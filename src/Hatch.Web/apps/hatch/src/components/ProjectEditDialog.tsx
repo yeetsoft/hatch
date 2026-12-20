@@ -21,6 +21,7 @@ import {
   putProjectKeysPickModels,
   putProjectDecisionsLimit,
   putProjectFeed,
+  putProjectScreening,
   getProjectFeeds,
   putProjectOnePrPolicy,
   putProjectStoriesOnEpics,
@@ -51,6 +52,8 @@ import {
   projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
   projectFeedDiff,
+  projectScreeningDiff,
+  screeningWaitsForPerson,
   projectOnePrPolicyDiff,
   projectStoriesOnEpicsDiff,
   projectDraftDiff,
@@ -258,6 +261,7 @@ export function ProjectEditDialog({
     const storiesOnEpicsDiff = projectStoriesOnEpicsDiff(draft!);
     const reflectionDiff = projectReflectionDiff(draft!);
     const feedDiff = projectFeedDiff(draft!);
+    const screeningDiff = projectScreeningDiff(draft!);
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
@@ -278,6 +282,7 @@ export function ProjectEditDialog({
       storiesOnEpicsDiff === null &&
       reflectionDiff === null &&
       feedDiff === null &&
+      screeningDiff === null &&
       runnerTagsDiff === null &&
       levelDiff === null &&
       logoPending === null &&
@@ -311,6 +316,7 @@ export function ProjectEditDialog({
         await putProjectFeed(project!.id, feedDiff);
         reloadFeeds();
       }
+      if (screeningDiff !== null) await putProjectScreening(project!.id, screeningDiff);
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
       for (const put of membersDiff.puts) await putProjectMember(project!.id, put.personId, put.role);
@@ -696,6 +702,23 @@ export function ProjectEditDialog({
             <label>
               <input
                 type="checkbox"
+                checked={draft.screensPitches ?? true}
+                onChange={(e) => setDraft((d) => d && { ...d, screensPitches: e.target.checked })}
+              />
+              Runners read pitches from outside
+            </label>
+            <p className="hatch-section-hint text-muted">
+              A runner gives each pitch a yes or a no with a reason. A person still decides.
+            </p>
+            {screeningWaitsForPerson(draft) && (
+              <p className="hatch-section-hint text-muted">
+                Each screening will wait in review for a person to close it. Turn on{' '}
+                <em>A no-code declaration closes the ticket</em>, below, and it closes itself.
+              </p>
+            )}
+            <label>
+              <input
+                type="checkbox"
                 checked={draft.repoSourced}
                 disabled={list.length === 0}
                 onChange={(e) => setDraft((d) => d && { ...d, repoSourced: e.target.checked })}
@@ -887,6 +910,7 @@ export function ProjectEditDialog({
             <p>{runnerTagsSentence(project.runnerTags ?? [])}</p>
             <p>{feedSentence(project)}</p>
             <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
+            <p>{(project.screensPitches ?? true) ? 'Runners read pitches from outside.' : 'Runners do not read pitches from outside.'}</p>
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}
               {project.checkApprovesMergeBy || project.checkApprovesMergeAt

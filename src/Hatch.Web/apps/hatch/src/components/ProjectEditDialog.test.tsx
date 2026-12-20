@@ -639,26 +639,26 @@ describe('ProjectEditDialog', () => {
   it('tells an owner a cadence will wait for a person while a no-code declaration does not close the ticket', () => {
     const html = render(project({ canAdminister: true, reflectionCadenceDays: 5, noCodeCloses: false }));
 
-    expect(html).toContain('will wait in review for a person');
+    expect(html).toContain('Each reflection, and each hypothesis it files, will wait in review');
     expect(html).toContain('A no-code declaration closes the ticket');
   });
 
   it('does not tell an owner that where a no-code declaration closes the ticket', () => {
     const html = render(project({ canAdminister: true, reflectionCadenceDays: 5, noCodeCloses: true }));
 
-    expect(html).not.toContain('will wait in review for a person');
+    expect(html).not.toContain('Each reflection, and each hypothesis it files, will wait in review');
   });
 
   it('does not tell an owner that where no cadence is set', () => {
     const html = render(project({ canAdminister: true, reflectionCadenceDays: null, noCodeCloses: false }));
 
-    expect(html).not.toContain('will wait in review for a person');
+    expect(html).not.toContain('Each reflection, and each hypothesis it files, will wait in review');
   });
 
   it('does not tell a person who cannot administer the cadence box that', () => {
     const html = render(project({ canAdminister: false, reflectionCadenceDays: 5, noCodeCloses: false }));
 
-    expect(html).not.toContain('will wait in review for a person');
+    expect(html).not.toContain('Each reflection, and each hypothesis it files, will wait in review');
   });
 
   it('shows an owner a Reflect now button beside the cadence box', () => {
@@ -728,6 +728,40 @@ describe('ProjectEditDialog', () => {
       ['the reader cannot administer', { canAdminister: false, feedFloor: 5, noCodeCloses: false }],
     ])('does not tell them that where %s', (_why, over) => {
       expect(render(project(over))).not.toContain('Each brainstorm will wait in review');
+    });
+  });
+
+  describe('runners reading pitches', () => {
+    it('shows an owner the box, ticked by default, with the line under it', () => {
+      const html = render(project({ canAdminister: true }));
+
+      expect(html).toContain('Runners read pitches from outside');
+      expect(html).toContain('A runner gives each pitch a yes or a no with a reason. A person still decides.');
+    });
+
+    it('tells an owner each screening will wait while runners read and a no-code declaration does not close the ticket', () => {
+      const html = render(project({ canAdminister: true, screensPitches: true, noCodeCloses: false }));
+
+      expect(html).toContain('Each screening will wait in review for a person to close it.');
+    });
+
+    it.each([
+      ['a no-code declaration closes the ticket', { canAdminister: true, screensPitches: true, noCodeCloses: true }],
+      ['runners do not read', { canAdminister: true, screensPitches: false, noCodeCloses: false }],
+      ['the reader cannot administer', { canAdminister: false, screensPitches: true, noCodeCloses: false }],
+    ])('does not tell them that where %s', (_why, over) => {
+      expect(render(project(over))).not.toContain('Each screening will wait in review');
+    });
+
+    it.each([
+      [true, 'Runners read pitches from outside.'],
+      [false, 'Runners do not read pitches from outside.'],
+      [undefined, 'Runners read pitches from outside.'],
+    ])('shows a person who cannot administer one sentence, and no box, for %s', (on, sentence) => {
+      const html = render(project({ canAdminister: false, screensPitches: on }));
+
+      expect(html).toContain(sentence);
+      expect(html).not.toContain('A runner gives each pitch');
     });
   });
 

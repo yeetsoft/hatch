@@ -1938,6 +1938,90 @@ public class ProjectsControllerTests
         Assert.Equal(Now.AddDays(-1), result.NoCodeClosesAt);
     }
 
+    // ---- Screening: runners read pitches ----
+
+    [Fact]
+    public async Task AKey_Is403OnPutScreening()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutScreening(h.ProjectId, new ProjectScreeningWriteRequest(false), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.True((await h.Db.Projects.FindAsync(h.ProjectId))!.ScreensPitches);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutScreeningNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(false), default);
+
+        Assert.Contains("403", Reason(result.Result));
+        Assert.Contains("only an owner of TST may change whether runners read its pitches", Reason(result.Result));
+        Assert.True((await h.Db.Projects.FindAsync(created.Id))!.ScreensPitches);
+    }
+
+    [Fact]
+    public async Task PutScreening_WithoutOn_Is400AndChangesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(null), default);
+
+        Assert.Contains("400", Reason(result.Result));
+        Assert.Contains("screening is set with on: true or on: false", Reason(result.Result));
+        Assert.True((await h.Db.Projects.FindAsync(created.Id))!.ScreensPitches);
+    }
+
+    [Fact]
+    public async Task PutScreening_OnAnUnknownProject_IsNotFound()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Projects.PutScreening(h.ProjectId + 1000, new ProjectScreeningWriteRequest(false), default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task ANewProject_ReadsPitchesFromOutside_AndTheSwitchRoundTripsThroughGetProjects()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        Assert.True(created.ScreensPitches);
+        Assert.True(Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).ScreensPitches);
+
+        var off = Value(await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(false), default));
+
+        Assert.False(off.ScreensPitches);
+        Assert.False(Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).ScreensPitches);
+
+        await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(true), default);
+
+        Assert.True(Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).ScreensPitches);
+    }
+
+    [Fact]
+    public async Task ResendingTheScreeningAProjectAlreadyHolds_WritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(false), default);
+        h.Db.ChangeTracker.Clear();
+
+        var result = Value(await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(false), default));
+
+        Assert.False(result.ScreensPitches);
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+    }
+
     [Fact]
     public async Task ProjectDto_RoundTripsNoCodeClosesFieldsThroughGetProjects()
     {

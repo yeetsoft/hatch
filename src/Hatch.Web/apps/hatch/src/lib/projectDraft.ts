@@ -30,6 +30,7 @@ import type {
   ProjectRepoSourcedWriteRequest,
   ProjectRepositoryWriteRequest,
   ProjectRunnerTagsWriteRequest,
+  ProjectScreeningWriteRequest,
 } from '../types';
 
 export interface ProjectDraft {
@@ -59,6 +60,8 @@ export interface ProjectDraft {
     filesContributions: boolean;
     allowsUnsignedCommits: boolean;
     keysPickModels: boolean;
+    /** Absent reads as on - see Project.screensPitches. */
+    screensPitches?: boolean;
     onePullRequestPolicy: OnePullRequestPolicy;
     runnerTags: string[];
     reflectionCadenceDays: number | null;
@@ -97,6 +100,8 @@ export interface ProjectDraft {
   filesContributions: boolean;
   allowsUnsignedCommits: boolean;
   keysPickModels: boolean;
+  /** Absent reads as on - see Project.screensPitches. */
+  screensPitches?: boolean;
   onePullRequestPolicy: OnePullRequestPolicy;
   runnerTags: string;
   /** Held as text, so a blank box reads as off rather than as 0. */
@@ -159,6 +164,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
       filesContributions: project.filesContributions,
       allowsUnsignedCommits: project.allowsUnsignedCommits,
       keysPickModels: project.keysPickModels,
+      screensPitches: project.screensPitches ?? true,
       onePullRequestPolicy: project.onePullRequestPolicy,
       runnerTags,
       reflectionCadenceDays: project.reflectionCadenceDays,
@@ -193,6 +199,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
     filesContributions: project.filesContributions,
     allowsUnsignedCommits: project.allowsUnsignedCommits,
     keysPickModels: project.keysPickModels,
+    screensPitches: project.screensPitches ?? true,
     onePullRequestPolicy: project.onePullRequestPolicy,
     runnerTags: runnerTagsDraft(runnerTags),
     reflectionCadenceDays: project.reflectionCadenceDays === null ? '' : String(project.reflectionCadenceDays),
@@ -400,6 +407,20 @@ export function feedWaitsForPerson(draft: Pick<ProjectDraft, 'feedFloor' | 'noCo
   const trimmed = draft.feedFloor.trim();
   const floor = Number(trimmed);
   return trimmed !== '' && Number.isFinite(floor) && floor > 0 && !draft.noCodeCloses;
+}
+
+/** True while runners read pitches and a no-code declaration cannot close the
+    ticket: each screening then waits in review for a person. Read from the draft,
+    like reflectionWaitsForPerson, so the line it drives comes and goes as either
+    box is ticked. Absent reads as on. */
+export function screeningWaitsForPerson(draft: Pick<ProjectDraft, 'screensPitches' | 'noCodeCloses'>): boolean {
+  return (draft.screensPitches ?? true) && !draft.noCodeCloses;
+}
+
+/** Its own route and its own request shape - null while the box stands as it was opened. */
+export function projectScreeningDiff(draft: ProjectDraft): ProjectScreeningWriteRequest | null {
+  const on = draft.screensPitches ?? true;
+  return on === (draft.known.screensPitches ?? true) ? null : { on };
 }
 
 /** Its own route and its own request shape, like projectRepoSourcedDiff -

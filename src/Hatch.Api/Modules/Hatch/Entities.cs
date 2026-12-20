@@ -515,6 +515,15 @@ public class EfHatchProject
     public DateTimeOffset? KeysPickModelsAt { get; set; }
 
     /// <summary>
+    /// Whether runners may read this project's pitches from outside, giving each
+    /// a yes or a no with a reason. On for every project, existing or new; a
+    /// person still decides. Changed only by an owner, through
+    /// <see cref="ProjectsController.PutScreening"/>. The job that obeys it reads
+    /// this column. No who-and-when columns: the log line names who changed it.
+    /// </summary>
+    public bool ScreensPitches { get; set; } = true;
+
+    /// <summary>
     /// How many decisions this project may owe a person at once, or null for no
     /// limit. A decision is a question waiting on an answer, or a pull request
     /// waiting on an approver. The board reads how many a limited project owes
