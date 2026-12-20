@@ -703,6 +703,10 @@ local a ⌂ mark in the primary colour, each with a tooltip carrying the same so
 marked human, own or inherited, also has a faint purple background, so it stands out from across the
 board; local keeps the plain one.
 
+A card with open human work anywhere beneath it, at any depth, wears a strong purple border, so an epic
+held up by a person reads so from across the board. The border goes once that work is done or deferred.
+A human card keeps only its background; a local card may wear the border.
+
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
 ## Design

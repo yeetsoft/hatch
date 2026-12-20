@@ -44,6 +44,9 @@ export interface CardProps {
   /** How long it has sat in its column, when that is longer than normal - null or
       absent for none. Worked out by the board (`cardAge`), which holds the normals. */
   age?: CardAge | null;
+  /** Open human work sits somewhere beneath this card: draws the border. Worked
+      out by the board (`awaitingHuman`), which holds every card. */
+  awaitsHuman?: boolean;
 }
 
 interface BoardCardProps {
@@ -85,6 +88,10 @@ const askingClass = (card: IssueCard) => (card.openQuestions > 0 ? ' asking' : '
     is seen from across the board; the chip carries the words. */
 const agedClass = (age?: CardAge | null) => (age ? ' aged' : '');
 const humanClass = (card: IssueCard) => (isHumanWork(card.humanWork) ? ' human' : '');
+
+/** Open human work somewhere beneath it. A ring in the human-work colour, drawn
+    wherever the card is, the preview under the cursor included. */
+const awaitsClass = (awaits?: boolean) => (awaits ? ' awaits-human' : '');
 
 /** Somebody said this one first, or emergency-first. Wherever the card is
     drawn, including the preview under the cursor - a card being moved is
@@ -160,6 +167,7 @@ export function BoardCard({
   stories = [],
   statuses = [],
   age = null,
+  awaitsHuman = false,
   found = false,
   onPeek,
   depth = 0,
@@ -183,7 +191,7 @@ export function BoardCard({
   const storiesId = useId();
 
   const classes = (carrying: boolean) =>
-    `hatch-card${carrying ? ' hatch-card--carrying' : ''}${isDragging ? ' dragging' : ''}${waiting ? ' waiting' : ''}${askingClass(card)}${agedClass(age)}${humanClass(card)}${band ?' banded' : ''}${priorityClass(card)}${found ? ' found' : ''}${nested ? ' nested' : ''}${spot ? ` hatch-spot-${spot}` : ''}`;
+    `hatch-card${carrying ? ' hatch-card--carrying' : ''}${isDragging ? ' dragging' : ''}${waiting ? ' waiting' : ''}${askingClass(card)}${agedClass(age)}${humanClass(card)}${awaitsClass(awaitsHuman)}${band ?' banded' : ''}${priorityClass(card)}${found ? ' found' : ''}${nested ? ' nested' : ''}${spot ? ` hatch-spot-${spot}` : ''}`;
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -276,9 +284,9 @@ export function BoardCard({
  * understood the gesture. This is the same face, drawn in an overlay layer that
  * is positioned by the cursor rather than by the column it came from.
  */
-export function CardPreview({ card, waiting = false, terminal = false, project = null, stories = [], statuses = [], age = null }: CardProps) {
+export function CardPreview({ card, waiting = false, terminal = false, project = null, stories = [], statuses = [], age = null, awaitsHuman = false }: CardProps) {
   return (
-    <div className={`hatch-card hatch-card-preview${askingClass(card)}${agedClass(age)}${humanClass(card)}${priorityClass(card)}`}>
+    <div className={`hatch-card hatch-card-preview${askingClass(card)}${agedClass(age)}${humanClass(card)}${awaitsClass(awaitsHuman)}${priorityClass(card)}`}>
       <CardFace card={card} waiting={waiting} terminal={terminal} project={project} stories={stories} statuses={statuses} age={age} />
     </div>
   );
@@ -302,7 +310,7 @@ function CardFace({
   age = null,
   showStrip = true,
   linkRunner = false,
-}: Required<Omit<CardProps, 'card' | 'age'>> & {
+}: Required<Omit<CardProps, 'card' | 'age' | 'awaitsHuman'>> & {
   card: IssueCard;
   age?: CardAge | null;
   showStrip?: boolean;
