@@ -18,6 +18,9 @@ public enum ChatMessageKind
 
     /// <summary>A stuck ticket, told to the project's blockers channel: one room, chosen by name. No switch chooses it.</summary>
     Blocker,
+
+    /// <summary>The flow report, to one room, whatever the room's switches say. No switch chooses it.</summary>
+    Flow,
 }
 
 /// <summary>
@@ -80,6 +83,8 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             throw new ArgumentException("A report goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (kind == ChatMessageKind.Blocker)
             throw new ArgumentException("A blocker goes to one room: use QueueToRoomAsync.", nameof(kind));
+        if (kind == ChatMessageKind.Flow)
+            throw new ArgumentException("A flow report goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (projectId is null && kind != ChatMessageKind.Problem)
             throw new ArgumentException("Only a problem may belong to no project.", nameof(projectId));
 
@@ -113,6 +118,8 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             throw new ArgumentException("A report goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (kind == ChatMessageKind.Blocker)
             throw new ArgumentException("A blocker goes to one room: use QueueToRoomAsync.", nameof(kind));
+        if (kind == ChatMessageKind.Flow)
+            throw new ArgumentException("A flow report goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (projectIds.Count == 0)
             throw new ArgumentException("Name at least one project; a message about none is QueueAsync with a null project.", nameof(projectIds));
 
@@ -181,7 +188,7 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     /// workspace and no project; nothing is saved here.
     /// </summary>
     /// <param name="kind">
-    /// <see cref="ChatMessageKind.Report"/>, filed under no project, or <see cref="ChatMessageKind.Blocker"/>,
+    /// <see cref="ChatMessageKind.Report"/> or <see cref="ChatMessageKind.Flow"/>, filed under no project, or <see cref="ChatMessageKind.Blocker"/>,
     /// filed under <paramref name="projectId"/>: unbinding that project from the room's workspace then removes a post still waiting.
     /// </param>
     /// <param name="subject">Unique to the post, so no later post edits this one.</param>
@@ -198,11 +205,11 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
         ChatMessageKind kind, string subject, int roomId, ChatMessageContent content, CancellationToken ct,
         ChatFile? file = null, int? projectId = null)
     {
-        if (kind is not (ChatMessageKind.Report or ChatMessageKind.Blocker))
-            throw new ArgumentException("Only a report or a blocker goes to one chosen room.", nameof(kind));
+        if (kind is not (ChatMessageKind.Report or ChatMessageKind.Flow or ChatMessageKind.Blocker))
+            throw new ArgumentException("Only a report, a flow report or a blocker goes to one chosen room.", nameof(kind));
         if (kind == ChatMessageKind.Blocker && projectId is null)
             throw new ArgumentException("A blocker belongs to a project.", nameof(projectId));
-        if (kind == ChatMessageKind.Report && projectId is not null)
+        if (kind is ChatMessageKind.Report or ChatMessageKind.Flow && projectId is not null)
             throw new ArgumentException("A report belongs to no project.", nameof(projectId));
 
         ValidateSubject(subject, content);
