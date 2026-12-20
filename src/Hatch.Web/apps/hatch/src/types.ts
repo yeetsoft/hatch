@@ -3760,6 +3760,12 @@ export interface ProjectLineHeld {
   sentence: string;
 }
 
+/** An open issue a person does themselves: its human-work level is human,
+    set on it or inherited from an ancestor. `from` names the ancestor it is
+    inherited from, and is null when the issue carries the level itself.
+    Mirrors HumanWorkRowDto. */
+export interface HumanWorkRow { key: string; title: string; type: string; from: string | null }
+
 /** One project whose clear implementation steps no live runner, or only one, can take, with the reasons the rest cannot. Mirrors RunnerCapacityDto. */
 export interface RunnerCapacity { projectKey: string; steps: number; keys: string[]; takers: string[]; reasons: RunnerReason[] }
 
@@ -4006,6 +4012,10 @@ export interface Attention {
       issue or moves it. Lights the control and draws no pill. Absent from a
       board that predates it. */
   heldAtProjectLine?: ProjectLineHeld[];
+  /** The open issues a person does themselves, and where each level is
+      inherited from. Lights the control and draws no pill. Absent from a
+      board that predates it. */
+  humanWork?: HumanWorkRow[];
   /** The projects whose clear implementation steps no live runner, or only
       one, can take, and why the rest cannot: a person's to fix, every time.
       Absent from a board that predates it. */

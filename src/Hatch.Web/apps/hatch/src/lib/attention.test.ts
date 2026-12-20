@@ -17,6 +17,8 @@ import {
   groupCollapsed,
   heldAtProjectLineEmptyWords,
   humanSectionRowCounts,
+  humanWorkEmptyWords,
+  humanWorkFromWords,
   landingHeldEmptyWords,
   noCodeHeldEmptyWords,
   contributionsHeldEmptyWords,
@@ -43,7 +45,7 @@ import {
   waitingOnARunnerEmptyWords,
   waitingOnARunnerLines,
 } from './attention';
-import type { ApprovedHeld, ApprovedWaiting, Attention, AttentionFinding, AttentionGoose, AttentionRunnerFailure, BackupAttention, Conflict, ContributionHeld, Deadlocked, ExhaustedRunner, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
+import type { ApprovedHeld, ApprovedWaiting, Attention, AttentionFinding, AttentionGoose, AttentionRunnerFailure, BackupAttention, Conflict, ContributionHeld, Deadlocked, ExhaustedRunner, HumanWorkRow, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 const NOW = new Date('2026-09-09T12:00:00Z');
 
@@ -144,6 +146,14 @@ const heldAtProjectLine = (over: Partial<ProjectLineHeld> = {}): ProjectLineHeld
   type: 'story',
   projectKey: 'AER',
   sentence: 'pre-approved on an ancestor in another project, not honoured in AER - its setter has no say there, so a person moves it',
+  ...over,
+});
+
+const humanWorkRow = (over: Partial<HumanWorkRow> = {}): HumanWorkRow => ({
+  key: 'AER-50',
+  title: 'A story a person does themselves',
+  type: 'story',
+  from: null,
   ...over,
 });
 
@@ -762,6 +772,47 @@ describe('heldAtProjectLineEmptyWords', () => {
   });
 });
 
+describe('humanWorkEmptyWords', () => {
+  it('says no human work is waiting', () => {
+    expect(humanWorkEmptyWords()).toBe('No human work is waiting.');
+  });
+});
+
+describe('humanWorkFromWords', () => {
+  it('names the ancestor the level is inherited from', () => {
+    expect(humanWorkFromWords('AER-12')).toBe('from AER-12');
+  });
+
+  it('says nothing when the issue carries the level itself', () => {
+    expect(humanWorkFromWords(null)).toBeNull();
+  });
+});
+
+describe('human work in the count and the label', () => {
+  it('counts every row, and a missing list as none', () => {
+    expect(attentionCount(attention({ humanWork: [humanWorkRow(), humanWorkRow({ key: 'AER-51', from: 'AER-12' })] }))).toBe(2);
+    expect(attentionCount(attention({ humanWork: [] }))).toBe(0);
+    expect(attentionCount(attention())).toBe(0);
+  });
+
+  it('lights the control as asking, with a neutral dot', () => {
+    const a = attention({ humanWork: [humanWorkRow()] });
+    expect(attentionTone(a)).toBe('asking');
+    expect(attentionDotTone(a)).toBe('neutral');
+  });
+
+  it('reads "1 human work" and "2 human work", a mass noun with no plural', () => {
+    expect(attentionLabel(attention({ humanWork: [humanWorkRow()] }))).toBe('1 human work');
+    expect(attentionLabel(attention({ humanWork: [humanWorkRow(), humanWorkRow({ key: 'AER-51' })] }))).toBe('2 human work');
+  });
+
+  it('sits after the question part and before the pull requests', () => {
+    expect(
+      attentionLabel(attention({ reviews: [review()], questions: [question()], humanWork: [humanWorkRow(), humanWorkRow({ key: 'AER-51' })] })),
+    ).toBe('1 question to answer, 2 human work, 1 pull request to review');
+  });
+});
+
 describe('waitingOnARunnerEmptyWords', () => {
   it('says nothing is waiting on a runner', () => {
     expect(waitingOnARunnerEmptyWords()).toBe('Nothing is waiting on a runner.');
@@ -1195,11 +1246,11 @@ describe('groupCollapsed', () => {
 describe('humanSectionRowCounts', () => {
   it('is all zeros, one per section, when there is no attention at all', () => {
     const counts = humanSectionRowCounts(null);
-    expect(counts).toHaveLength(16);
-    expect(counts).toEqual(new Array(16).fill(0));
+    expect(counts).toHaveLength(17);
+    expect(counts).toEqual(new Array(17).fill(0));
   });
 
-  it('pins the order: findings, trunk builds, backup, stalled trains, unelected drivers, deadlocked, questions, stalled, reviews, approved-held, landing-held, no-code-held, contributions-held, runner capacity, waiting on a runner, held at a project line', () => {
+  it('pins the order: findings, trunk builds, backup, stalled trains, unelected drivers, deadlocked, questions, human work, stalled, reviews, approved-held, landing-held, no-code-held, contributions-held, runner capacity, waiting on a runner, held at a project line', () => {
     expect(
       humanSectionRowCounts(
         attention({
@@ -1210,6 +1261,7 @@ describe('humanSectionRowCounts', () => {
           unelectedDrivers: Array(4).fill(unelectedDriver()),
           deadlocked: Array(5).fill(deadlocked()),
           questions: Array(6).fill(question()),
+          humanWork: Array(16).fill(humanWorkRow()),
           stalled: Array(7).fill(stalledIssue()),
           reviews: Array(8).fill(review()),
           approvedHeld: Array(9).fill(approvedHeld()),
@@ -1221,7 +1273,7 @@ describe('humanSectionRowCounts', () => {
           heldAtProjectLine: Array(15).fill(heldAtProjectLine()),
         }),
       ),
-    ).toEqual([1, 2, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    ).toEqual([1, 2, 1, 3, 4, 5, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   });
 
   it('counts a stopped goose as one more row in the findings section, so a group of only that stays open', () => {
@@ -1237,9 +1289,9 @@ describe('humanSectionRowCounts', () => {
   });
 
   it('raises the review row to 1 when reviewWordsCarryAFact is true, even with no reviews', () => {
-    expect(humanSectionRowCounts(attention({ reviews: [] }))[8]).toBe(0);
-    expect(humanSectionRowCounts(attention({ reviews: [], inReviewWithoutPullRequest: 1 }))[8]).toBe(1);
-    expect(humanSectionRowCounts(attention({ reviews: [], reviewsHeldBack: 1 }))[8]).toBe(1);
+    expect(humanSectionRowCounts(attention({ reviews: [] }))[9]).toBe(0);
+    expect(humanSectionRowCounts(attention({ reviews: [], inReviewWithoutPullRequest: 1 }))[9]).toBe(1);
+    expect(humanSectionRowCounts(attention({ reviews: [], reviewsHeldBack: 1 }))[9]).toBe(1);
   });
 });
 

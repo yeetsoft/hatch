@@ -11,6 +11,8 @@ import {
   findingWords,
   gooseStoppedWords,
   heldAtProjectLineEmptyWords,
+  humanWorkEmptyWords,
+  humanWorkFromWords,
   landingHeldEmptyWords,
   noCodeHeldEmptyWords,
   questionEmptyWords,
@@ -222,6 +224,7 @@ export function AttentionHuman({
   const deadlocked = attention?.deadlocked ?? [];
   const waitingOnARunner = attention?.waitingOnARunner ?? [];
   const heldAtProjectLine = attention?.heldAtProjectLine ?? [];
+  const humanWork = attention?.humanWork ?? [];
   const runnerCapacity = attention?.runnerCapacity ?? [];
   const trainStalled = attention?.trainStalled ?? [];
   /* A stalled train's row opens the merge trains dialog on the board, in the scope the person already has. */
@@ -414,6 +417,31 @@ export function AttentionHuman({
                 </Link>
               </li>
             ))}
+          </ul>
+        )}
+      </AttentionSection>
+
+      {/* Issues a person does themselves. Each row is the whole link, and the
+          section draws no pill: it lights the control only. */}
+      <AttentionSection title="Human work" rows={humanWork.length} startOpen={startOpen}>
+        {humanWork.length === 0 ? (
+          <p className="hatch-attention-empty">{humanWorkEmptyWords()}</p>
+        ) : (
+          <ul className="hatch-attention-rows">
+            {humanWork.map((h) => {
+              const from = humanWorkFromWords(h.from);
+              return (
+                <li key={h.key}>
+                  <Link className="hatch-attention-row" to={`/issues/${h.key}`}>
+                    <span className="hatch-attention-row-head">
+                      <span className="hatch-attention-key">{h.key}</span>
+                      <span className="hatch-attention-title">{h.title}</span>
+                    </span>
+                    {from !== null && <span className="hatch-attention-files">{from}</span>}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </AttentionSection>
