@@ -91,19 +91,36 @@
 /* ---- The bar at phone width ----
 
    TopBar's own markup never changes (HA-157's AC6): PrimaryNav is absent
-   from `leading` below the breakpoint instead (App.tsx), the battery stays in
-   `trailing` beside the attention control - which narrows to make room for
-   it, see .hatch-attention-control below. The wordmark is hidden at every
-   width, in TopBar.css, so the brand link keeps its accessible name. */
+   from `leading` below the breakpoint instead (App.tsx), and the menu button
+   (MainMenu.tsx) stands there for it. The battery stays in `trailing` beside
+   the attention control. The wordmark is hidden at every width, in TopBar.css,
+   so the brand link keeps its accessible name.
 
-/* Everything the primary nav shows on the desk, that App.tsx prepends to the
-   gear's panel at phone width - the flattened nav rows - draws ahead of
-   Theme, Settings, Docs and who's-here without TopBar.tsx's own DOM order
-   (Theme first, asserted by TopBar.test.tsx) ever changing: .hatch-menu__surface
-   is a column flex box, so moving this one wrapper is enough. */
+   Measured by BarFitsPhoneTests: with the ordinary gaps and paddings a 393px
+   bar shows no project key and a 375px one overlaps by 13px, so the gaps, the
+   two buttons and the project trigger close up. The descendant selectors beat
+   TopBar.css and the coarse-pointer block below, whatever the import order. */
 @media (max-width: 40rem) {
-  .hatch-phone-menu {
-    order: -1;
+  .hatch-app > .hatch-topbar .hatch-topbar__side {
+    gap: var(--sp-1);
+  }
+
+  .hatch-app > .hatch-topbar .hatch-menu-button,
+  .hatch-app > .hatch-topbar .hatch-topbar__side--end > .hatch-menu > .hatch-menu__trigger {
+    width: 44px;
+    min-width: 44px;
+    padding-inline: 0;
+  }
+
+  .hatch-app > .hatch-topbar .hatch-scope-control .hatch-menu__trigger {
+    justify-content: flex-start;
+    padding-inline: var(--sp-1);
+  }
+
+  /* The project trigger stands behind the menu button, so its 18rem panel would
+     run off a phone's right edge: it hangs from the menu button's left instead. */
+  .hatch-app > .hatch-topbar .hatch-scope-control .hatch-menu__panel {
+    inset-inline-start: calc(-44px - var(--sp-1));
   }
 }
 
@@ -124,9 +141,9 @@
   white-space: nowrap;
 }
 
-/* The white mark at the corner of the Assistant entry, and of the gear on a phone,
-   while a reply waits. The ring is the bar's own fill, so the mark stands clear of
-   the mark or word under it. On the Assistant's mark it sits in the gap between
+/* The white mark at the corner of the Assistant entry, and of the menu button on a
+   phone, while a reply waits. The ring is the bar's own fill, so the mark stands
+   clear of the mark or word under it. On the Assistant's mark it sits in the gap between
    two shards. The border is written in longhands: assistantCss.test.ts
    reads a 1.5px shorthand as a colour written by hand. */
 .hatch-assistant-entry {
@@ -152,9 +169,9 @@
   background: var(--on-chrome-warn);
 }
 
-/* In the phone menu the row sits on a card, where a white mark would not show, so
-   it is a filled dot in the accent colour, before the word. */
-.hatch-phone-menu .hatch-assistant-mark {
+/* In the menu button's panel the row sits on a card, where a white mark would
+   not show, so it is a filled dot in the accent colour, before the word. */
+.hatch-main-menu .hatch-assistant-mark {
   position: static;
   display: inline-block;
   vertical-align: middle;
@@ -163,7 +180,7 @@
   background: var(--primary);
 }
 
-.hatch-phone-menu .hatch-assistant-mark--held {
+.hatch-main-menu .hatch-assistant-mark--held {
   background: var(--warn);
 }
 
@@ -192,9 +209,19 @@
     min-height: 44px;
   }
 
-  /* The logo alone is the whole link now, so it is 44px wide as well as tall. */
-  .hatch-topbar .hatch-topbar__brand {
+  /* The logo alone is the whole link now, so it is 44px wide as well as tall,
+     and so is the menu button. */
+  .hatch-topbar .hatch-topbar__brand,
+  .hatch-topbar .hatch-menu-button {
     min-width: 44px;
+  }
+
+  /* The menu button's rows, under a finger. */
+  .hatch-main-menu .hatch-menu__item {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 44px;
   }
 }
 
@@ -1696,12 +1723,13 @@
     overflow: hidden;
     padding-inline: var(--sp-2);
   }
+}
 
-  .hatch-scope-control__more {
-    font-size: var(--t-micro);
-    font-weight: 600;
-    white-space: nowrap;
-  }
+/* The compact trigger's +N, on a phone or a narrow window. */
+.hatch-scope-control__more {
+  font-size: var(--t-micro);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 @media (pointer: coarse) {

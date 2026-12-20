@@ -16,7 +16,7 @@ const HeldRunnersContext = createContext<string[]>([]);
 
 /**
  * Holds how many conversations have a reply their person has not seen, and which runners are held,
- * so the bar, the phone menu and the gear read one answer. It reads while the tab is on screen: every
+ * so the bar, the phone's menu button read one answer. It reads while the tab is on screen: every
  * thirty seconds, on each change of page, and as soon as the Assistant page says a reply has been seen.
  * A read that fails leaves the last answer, silently.
  */

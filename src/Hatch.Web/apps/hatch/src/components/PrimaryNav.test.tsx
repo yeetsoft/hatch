@@ -16,6 +16,9 @@ vi.mock('../lib/useUnseenReplies', () => ({ useUnseenReplies: () => unseen, useH
 let peckOn = false;
 vi.mock('../lib/usePeck', () => ({ usePeck: () => peckOn }));
 
+let folded = false;
+vi.mock('../lib/viewport', () => ({ useMenuFolded: () => folded, useWidePanel: () => false }));
+
 function renderAt(path: string): string {
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
@@ -142,6 +145,25 @@ describe('PrimaryNav', () => {
     expect(link).toContain('<svg');
     expect(link).not.toContain('>Assistant<');
     expect(link).not.toContain('hatch-assistant-mark');
+  });
+
+  it('draws one Menu button after the Assistant, and no group triggers, where the menus fold', () => {
+    folded = true;
+    try {
+      const html = renderAt('/plan');
+      const assistant = html.indexOf('href="/assistant"');
+      const menu = html.indexOf('aria-label="Menu"');
+      expect(menu).toBeGreaterThan(assistant);
+      expect(html).not.toMatch(/<button[^>]*>(Track|Agents|Manage)</);
+      expect(html.match(/<button[^>]*aria-label="Menu"[^>]*>/)![0]).toContain('hatch-menu__trigger--active');
+      expect(html).toContain('href="/plan"');
+    } finally {
+      folded = false;
+    }
+  });
+
+  it('draws no Menu button where the menus fit', () => {
+    expect(renderAt('/plan')).not.toContain('aria-label="Menu"');
   });
 
   it('no longer shows Ballot', () => {

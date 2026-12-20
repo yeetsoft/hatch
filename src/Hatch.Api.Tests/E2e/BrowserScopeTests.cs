@@ -16,7 +16,7 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>All projects</c> on a desktop and <c>All</c> on a phone, and draws both
 /// cards. Run at the desktop viewport in Chromium (all four steps) and at the
 /// <c>iPhone 14 Pro</c> profile in WebKit (all but the brand link, reaching Plan
-/// through the phone menu, since a phone has no primary nav).
+/// through the menu button, since a phone has no primary nav).
 ///
 /// <para>One card per project, so what the page fetched is what it drew: the
 /// card titles are the assert, and each look is saved as a PNG beside the
@@ -86,8 +86,8 @@ public class BrowserScopeTests(ITestOutputHelper output)
             }
             else
             {
-                await harness.ClickAsync(deadline, E2eHarness.GearSelector);
-                await harness.ClickAsync(deadline, ".hatch-phone-menu a:text-is(\"Plan\")");
+                await harness.ClickAsync(deadline, E2eHarness.MenuSelector);
+                await harness.ClickAsync(deadline, ".hatch-main-menu a:text-is(\"Plan\")");
             }
 
             await harness.WaitForVisibleAsync(deadline, "h1:text-is(\"Plan\")");

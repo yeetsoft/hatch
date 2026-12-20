@@ -27,7 +27,7 @@ next for Peck**, opens this page.
 
 While Peck is on, the board's top bar has the Peck mark, an egg, right after the
 Hatch logo. It is named **Peck**, and its tooltip says so. On a phone it is a
-**Peck** row in the bar's menu, with the other pages. It opens Peck in the same
+**Peck** row behind the bar's **Menu** button, with the other pages. It opens Peck in the same
 window, as a new page: the board does not draw Peck inside itself, and it does
 not open a new tab.
 
@@ -38,7 +38,7 @@ An installed Hatch stays in its own window when you follow the link, because
 its scope covers `/peck/`.
 
 While you are clocked in, a mark right after the Peck mark says **Clocked in**
-and the time so far, such as `2h 5m`. On a phone it is in the bar's menu, with
+and the time so far, such as `2h 5m`. On a phone it is behind the **Menu** button, with
 the **Peck** row. Pressing it opens Peck's note form in the same window, so a
 note on your work is one press from any page. The board asks Hatch when a page
 opens and when the window comes back into view, and the time moves on its own
