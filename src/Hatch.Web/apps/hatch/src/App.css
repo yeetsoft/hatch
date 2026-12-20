@@ -16021,6 +16021,29 @@ button.hatch-option.chosen {
   outline-offset: -2px;
 }
 
+/* The flow charts' print view: a fixed 1200px sheet on the card colour, the
+   charts one under another. The plot's height above follows the viewport's
+   height, so whatever renders this page sets the viewport, and the document is
+   as tall as the sheet. */
+.hatch-flow-print {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  box-sizing: border-box;
+  width: 1200px;
+  padding: var(--sp-4);
+  background: var(--card);
+}
+
+.hatch-flow-print__title {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--t-heading);
+}
+
+.hatch-flow-print__message {
+  margin: var(--sp-4);
+}
+
 /* Drawn over each band's own fill to crisp its upper edge - the page's own
    background, so two neighbouring bands read as meeting with no seam and no
    gap between them. */

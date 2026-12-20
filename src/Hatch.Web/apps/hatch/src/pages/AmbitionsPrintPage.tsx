@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { applyChoice, useTheme } from '@hatch/ui';
+import { useState } from 'react';
 import paperCss from '../paper.css?inline';
 import { getStatuses } from '../api/client';
 import { AmbitionCards } from '../components/AmbitionCards';
@@ -18,6 +17,7 @@ import { failedFigures, LOADING } from '../lib/reportFigures';
 import { reportNotes } from '../lib/reportNote';
 import { coveringPeriod, coveringWords } from '../lib/reportSettings';
 import { useAmbitionReportRead } from '../lib/useAmbitionReportRead';
+import { useLightPage } from '../lib/useLightPage';
 import { useLoaded } from '../lib/useLoaded';
 import { useReadyMark } from '../lib/useReadyMark';
 import { useReportSettings } from '../lib/useReportSettings';
@@ -51,20 +51,6 @@ export function AmbitionsPrintPage() {
       )}
     </>
   );
-}
-
-/** Paper is light, whatever theme this browser has chosen. Nothing is stored, and
-    the choice goes back on the document when the page is left. */
-function useLightPage() {
-  const { choice, resolved, palette } = useTheme();
-
-  /* A passive effect, so it runs after the provider's own layout effect has
-     written the choice, and again each time that one does. */
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', 'light');
-
-    return () => applyChoice(choice);
-  }, [choice, resolved, palette]);
 }
 
 /** The sheet from Report mode's reads, once all of them have landed. */

@@ -24,6 +24,7 @@ import { HomeRoute } from './pages/HomeRoute';
 import { AmbitionsPage } from './pages/AmbitionsPage';
 import { AssistantPage } from './pages/AssistantPage';
 import { AmbitionsPrintPage } from './pages/AmbitionsPrintPage';
+import { FlowPrintPage } from './pages/FlowPrintPage';
 import { ReadinessPage } from './pages/ReadinessPage';
 import { BallotPage } from './pages/BallotPage';
 import { BoardPage } from './pages/BoardPage';
@@ -82,10 +83,12 @@ function BulkRedirect() {
 export function App() {
   const { pathname } = useLocation();
 
-  /* The progress report on paper is drawn alone: above every provider the shell
-     is made of, so none of what they read is asked for, and with no chrome. It
-     is no <Route> below, since it is never drawn inside the shell. */
+  /* The progress report on paper and the flow charts' print view are drawn
+     alone: above every provider the shell is made of, so none of what they read
+     is asked for, and with no chrome. Neither is a <Route> below, since neither
+     is ever drawn inside the shell. */
   if (matchPath('/ambitions/print', pathname)) return <AmbitionsPrintPage />;
+  if (matchPath('/flow/print', pathname)) return <FlowPrintPage />;
 
   return (
     <MeProvider>
