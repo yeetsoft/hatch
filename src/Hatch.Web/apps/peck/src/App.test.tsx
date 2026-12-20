@@ -67,6 +67,10 @@ vi.mock('./components/FocusScreen', () => ({
 }));
 // The note form is its own test, read the same way.
 vi.mock('./components/NoteScreen', () => ({ NoteScreen: () => 'the note form' }));
+// The stand-in above answers every `useSyncExternalStore` with the marker, which would read as installed.
+// Whether Peck is installed is `HatchEntry`'s own test.
+vi.mock('./lib/useStandalone', () => ({ useStandalone: () => false }));
+
 // The Time page is its own test, read the same way.
 vi.mock('./components/TimeScreen', () => ({ TimeScreen: () => 'the time page' }));
 vi.mock('./lib/useRoute', async () => {
