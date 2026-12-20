@@ -713,6 +713,8 @@ drill while open human work waits beneath. They wear the same purple, and the se
 open human work, and "human work below" when the work is further down, even under a done story.
 Done, deferred and Local work add nothing.
 
+The card's peek lists the nearest open human work beneath it, five at most, with a line for any more; each row opens its issue.
+
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
 ## Design
