@@ -13,6 +13,7 @@ import { goBack, replace, useSearch } from '../lib/useRoute';
 import { AttachControl } from './AttachControl';
 import { NoteBox, noteBoxField } from './NoteBox';
 import { PeckMark } from '@hatch/ui/peckMarkIcon';
+import { HatchEntry } from './HatchEntry';
 import { StatusStrip } from './StatusStrip';
 import { TicketButton } from './TicketButton';
 
@@ -118,6 +119,7 @@ export function AddSessionScreen() {
               ‹ Back
             </button>
             <PeckMark className="peck-mark" size={20} />
+            <HatchEntry size={20} />
             <p className="peck-list-masthead-name">Time</p>
           </div>
           <h1>Add a session</h1>

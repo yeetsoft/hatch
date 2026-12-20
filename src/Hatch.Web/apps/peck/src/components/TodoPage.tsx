@@ -44,6 +44,7 @@ import { NeedsTicketField } from './NeedsTicketField';
 import { NeedsYou } from './NeedsYou';
 import { SourceEditor } from './SourceEditor';
 import { StatusStrip } from './StatusStrip';
+import { HatchEntry } from './HatchEntry';
 import { FilingCard, TicketCard } from './TicketChips';
 import { TimeField } from './TimeField';
 import { SplitSheet } from './SplitSheet';
@@ -343,6 +344,7 @@ export function TodoBody({
         <button type="button" className="peck-todo-back" onClick={onBack}>
           ‹ Back
         </button>
+        <HatchEntry size={20} />
         <div className="peck-todo-masthead-text">
           <p className="peck-list-masthead-name">{listName}</p>
           {!todo.madeHere && <p className="peck-count peck-todo-key">{todo.key}</p>}
