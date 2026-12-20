@@ -25,7 +25,7 @@ next for Peck**, opens this page.
 
 ## Open it from the board
 
-While Peck is on, the board's top bar has the Peck mark, an egg, right after the
+While Peck is on, the board's top bar has the Peck mark, an orange egg ticked in ink, right after the
 Hatch logo. It is named **Peck**, and its tooltip says so. Where the bar is
 short of room it is a **Peck** row behind the **Menu** button, with the other
 pages. It opens Peck in the same

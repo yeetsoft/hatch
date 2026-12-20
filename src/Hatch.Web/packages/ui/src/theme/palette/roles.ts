@@ -94,6 +94,9 @@ const FIXED = [
   // same in both themes, authored once and kept as written.
   '--hatch-mark-from',
   '--hatch-mark-to',
+  // The Peck egg on the bar: Peck's own accent and ink, per theme, kept as written.
+  '--peck-mark',
+  '--on-peck-mark',
   ...Array.from({ length: 8 }, (_, at) => `--series-${at + 1}`),
   '--on-series',
   '--type-epic',
