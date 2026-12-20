@@ -5415,6 +5415,44 @@ export interface ChatReportPosted {
   reason?: string;
 }
 
+/** A room's flow schedule: a post every `everyHours` from `startsAt` round the clock, the one at
+    `startsAt` being the daily one. Mirrors ChatFlowScheduleDto. */
+export interface ChatFlowSchedule {
+  everyHours: number;
+  /** `HH:mm` on the clock in `timeZone`. */
+  startsAt: string;
+  timeZone: string;
+  setBy: string;
+  setAt: string;
+  nextPostAt: string;
+  nextIsDaily: boolean;
+}
+
+/** A room that carries a project the caller may see, with its flow schedule or null.
+    Mirrors ChatFlowScheduleRowDto. */
+export interface ChatFlowScheduleRow {
+  roomId: number;
+  channelName: string;
+  workspaceId: number;
+  workspaceName: string;
+  projects: string[];
+  carriesOthers: boolean;
+  schedule: ChatFlowSchedule | null;
+}
+
+/** When a flow schedule that is not saved would next post. Mirrors ChatFlowNextPostDto. */
+export interface ChatFlowNextPost {
+  nextPostAt: string;
+  nextIsDaily: boolean;
+}
+
+/** The fields of a flow schedule a person sets. Mirrors ChatFlowScheduleRequest. */
+export interface ChatFlowScheduleBody {
+  everyHours: number;
+  startsAt: string;
+  timeZone: string;
+}
+
 /** The app manifest to create the chat app from. Mirrors ChatManifestDto. */
 export interface ChatManifest {
   provider: string;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CARRIES_NONE, ChannelPicker, RemoveRoomDialog, RoomCard, type RoomTest } from './ChatRooms';
-import type { ChatChannel, ChatReportScheduleRow, ChatRoom, Project } from '../types';
+import type { ChatChannel, ChatFlowScheduleRow, ChatReportScheduleRow, ChatRoom, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -214,6 +214,66 @@ describe("a room card's report schedule", () => {
 
   it('names the schedule for its room', () => {
     expect(withSchedule(room(), read(sched()))).toContain('aria-label="Progress report, #general"');
+  });
+});
+
+describe("a room card's flow schedule", () => {
+  const flowRow = (schedule: ChatFlowScheduleRow['schedule'] = null): ChatFlowScheduleRow => ({
+    roomId: 5,
+    channelName: 'general',
+    workspaceId: 7,
+    workspaceName: 'Acme',
+    projects: ['AER'],
+    carriesOthers: false,
+    schedule,
+  });
+  const flow = (r: ChatFlowScheduleRow | null) => ({
+    state: { kind: 'read' as const, row: r },
+    zone: 'Europe/Berlin',
+    now: new Date('2027-01-20T12:00:00Z'),
+    saving: false,
+    onSave: async () => true,
+    onRemove: async () => true,
+    onPostNow: async () => 'Queued',
+  });
+  const progress = {
+    state: { kind: 'read' as const, row: null },
+    zone: 'Europe/Berlin',
+    now: new Date('2027-01-20T12:00:00Z'),
+    saving: false,
+    onSave: async () => true,
+    onRemove: async () => true,
+  };
+  const drawn = (r: ChatRoom, props: { flow?: ReturnType<typeof flow>; schedule?: typeof progress }) =>
+    renderToStaticMarkup(
+      <RoomCard room={r} boundProjects={BOUND} busy={false} {...props} onPatch={noop} onTest={noop} onRemove={noop} />,
+    );
+
+  it('draws no flow line where the card is given none', () => {
+    const html = drawn(room(), { schedule: progress });
+
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).not.toContain('Flow report');
+    expect(html).not.toContain('flow report');
+  });
+
+  it('draws both lines, the flow line under the progress report\'s', () => {
+    const html = drawn(room(), { schedule: progress, flow: flow(flowRow()) });
+
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).toContain('No flow report is scheduled.');
+    expect(html.indexOf('No progress report')).toBeLessThan(html.indexOf('No flow report'));
+    expect(html.indexOf('No flow report')).toBeLessThan(html.indexOf('Send a test message'));
+  });
+
+  it('adds no switch', () => {
+    expect(drawn(room(), { flow: flow(flowRow()) }).match(/type="checkbox"/g)).toHaveLength(5);
+  });
+
+  it('says a flow report needs a project where the room carries none', () => {
+    const html = drawn(room({ allProjects: false, projectIds: [] }), { flow: flow(null) });
+
+    expect(html).toContain('A flow report needs a project, and this room carries none.');
   });
 });
 
