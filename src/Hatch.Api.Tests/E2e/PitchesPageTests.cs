@@ -95,7 +95,7 @@ public class PitchesPageTests(ITestOutputHelper output)
             // The oldest first, and the count in the header.
             await deadline.BoundAsync("reading the oldest title", () => Assertions.Expect(title).ToHaveTextAsync("First pitch"));
             await deadline.BoundAsync("reading the count", () => Assertions.Expect(page.GetByText("4 pitches waiting")).ToBeVisibleAsync());
-            await deadline.BoundAsync("reading the position", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 3"));
+            await deadline.BoundAsync("reading the position", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 3, oldest first"));
             await deadline.BoundAsync("reading what a yes will do", () => Assertions.Expect(card.Locator(".hatch-pitch-yes-words")).ToContainTextAsync("files this as an epic"));
             await Shot("waiting");
 
@@ -159,10 +159,19 @@ public class PitchesPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("counting images in the text", () => Assertions.Expect(plain.Locator("img")).ToHaveCountAsync(0));
             await Shot("outside");
 
-            // The order switch changes what the position line ends with.
-            await deadline.BoundAsync("pressing Agents' pick", () => page.GetByRole(AriaRole.Group, new() { Name = "Order" }).GetByRole(AriaRole.Button, new() { Name = "Agents' pick", Exact = true }).ClickAsync());
-            await deadline.BoundAsync("reading the order on the position line", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 1, agents' pick"));
+            // An outside queue starts at the agents' pick, with no press on the order switch.
+            var orders = page.GetByRole(AriaRole.Group, new() { Name = "Order" });
+            await deadline.BoundAsync("reading the outside queue's own order", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 1, agents' pick"));
+            await deadline.BoundAsync("reading no count where no agent said no", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).Not.ToContainTextAsync("said no to"));
             await Shot("outside-ordered");
+
+            // A pick holds across both queues.
+            await deadline.BoundAsync("pressing Oldest first", () => orders.GetByRole(AriaRole.Button, new() { Name = "Oldest first", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the pick on the position line", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 1, oldest first"));
+            await deadline.BoundAsync("pressing Own pitches", () => whose.GetByRole(AriaRole.Button, new() { Name = "Own pitches" }).ClickAsync());
+            await deadline.BoundAsync("reading the pick held on the own queue", () => Assertions.Expect(orders.GetByRole(AriaRole.Button, new() { Name = "Oldest first", Exact = true })).ToHaveAttributeAsync("aria-pressed", "true"));
+            await deadline.BoundAsync("pressing the outside switch again", () => outside.ClickAsync());
+            await deadline.BoundAsync("reading the pick held on the outside queue", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 1, oldest first"));
 
             // Nothing asked anywhere for what the outside text names.
             lock (probed) Assert.Empty(probed);
