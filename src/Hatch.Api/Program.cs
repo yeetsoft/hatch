@@ -128,6 +128,8 @@ builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = ApiShutdown.Tim
 // instance AddQuartzHostedService starts, so this stays in sync with it.
 builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<ISchedulerFactory>().GetScheduler().GetAwaiter().GetResult());
+// An old copy in a rollout can trip the trigger of a job only the new build has.
+builder.Services.AddHostedService<StuckTriggerReset>();
 
 // The build's own git identity, and what Flux has reconciled from it
 // (docs/plans/version.md). Singletons: the first is immutable for the life of

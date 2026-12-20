@@ -82,7 +82,7 @@ function AssistantNavLink() {
         title={ASSISTANT_ROW.label}
         onClick={panel.toggle}
       >
-        <AssistantMark />
+        <AssistantMark paint="bar" />
         {(holding || waiting) && (
           <i className={`hatch-assistant-mark${holding ? ' hatch-assistant-mark--held' : ''}`} aria-hidden="true" />
         )}
@@ -97,7 +97,7 @@ function AssistantNavLink() {
       aria-label={holding ? assistantHolding(held) : waiting ? ASSISTANT_WAITING : ASSISTANT_ROW.label}
       title={ASSISTANT_ROW.label}
     >
-      <AssistantMark />
+      <AssistantMark paint="bar" />
       {(holding || waiting) && (
         <i className={`hatch-assistant-mark${holding ? ' hatch-assistant-mark--held' : ''}`} aria-hidden="true" />
       )}

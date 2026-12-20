@@ -18,7 +18,8 @@
    spark at 20.
 
    This file is the geometry's one source. <AssistantMark>
-   (components/AssistantMark.tsx) draws it in currentColor.
+   (components/AssistantMark.tsx) draws it in currentColor, or with paint="bar"
+   in the yolk and shell colours App.css gives the bar.
 
    It imports nothing, so Node can strip its types and run it from a script. */
 

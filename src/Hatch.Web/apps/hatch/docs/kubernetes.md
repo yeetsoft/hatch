@@ -35,7 +35,7 @@ API expects of a cluster, and what an operator writes.
     replication](backup-restore-and-replication)).
 - **The migration before every rollout.** The same image with
   `HATCH_MIGRATE=1`, run to completion before any `api` pod starts, on every
-  deploy (`Program.cs:368-422`). It migrates, logs, and exits `0`.
+  deploy (`Program.cs:272-310`). It migrates, logs, and exits `0`.
   - It needs the same `Auth__*` settings as the pods, because it is where
     the first-admin line is logged.
   - A pod started before the migration finishes does not crash. It stays up,
@@ -126,8 +126,11 @@ API expects of a cluster, and what an operator writes.
   a fleet. What a copy holds and what two copies at once do to it:
   - **Quartz.** Each copy generates its own scheduler instance id at start
     (`Jobs/QuartzInstanceId.cs`), so each has its own row in
-    `qrtz_scheduler_state` and a firing runs on one copy, never two.
-  - **The sign-in rate limiter** (`Program.cs:196-217`) is per process, so a
+    `qrtz_scheduler_state` and a firing runs on one copy, never two. The old
+    copy can pick up a job only the new build has, and sets its trigger to
+    `ERROR`. Every 30 seconds each copy resets the `ERROR` triggers of the
+    jobs it can load (`Jobs/StuckTriggerReset.cs`).
+  - **The sign-in rate limiter** (`Program.cs:198-225`) is per process, so a
     client gets up to twice the budget during the overlap. Safe: the budget
     is generous against a single-use, time-limited code, and the Warning
     logged on every refused redemption is the detector, not the limiter.

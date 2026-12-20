@@ -244,6 +244,11 @@ public class AssistantEntryTests(ITestOutputHelper output)
             Assert.True(clear.GetProperty("lit").GetBoolean(), "not lit under /assistant: " + clear);
             await Shot(harness, deadline, "computer-clear");
 
+            // At rest, on a page that is not the Assistant's, so the mark's own colours are what the bar shows.
+            await harness.GoToAsync(deadline, "");
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav .hatch-assistant-entry");
+            await Shot(harness, deadline, "computer-rest");
+
             harness.AssertNoPageErrors();
         }
         catch (Exception e) when (e is not Xunit.SkipException)

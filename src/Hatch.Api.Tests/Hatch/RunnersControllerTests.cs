@@ -1594,6 +1594,71 @@ public class RunnersControllerTests
         Assert.Null(current.BoardBuild);
     }
 
+    // ---- A beat carrying times at a non-UTC offset (HA-3772) ----
+
+    private static readonly TimeSpan Minus5 = TimeSpan.FromHours(-5);
+
+    private static DateTimeOffset At(int day) => new(2099, 1, day, 12, 0, 0, Minus5);
+
+    private static RunnerHeartbeatRequest BeatAtMinusFive() =>
+        new(Kind: "loop", Where: "host:/one",
+            UntilAt: At(1), BuiltAt: At(2), ProcessStartedAt: At(3), ThrottledUntil: At(4),
+            Exhausted: true, ExhaustedUntil: At(5),
+            AgentDown: true, AgentDownUntil: At(6),
+            Usage: [new RunnerUsageWindowDto(UtilizationWindows.Session, "Session", 10)],
+            UsageReadAt: At(7));
+
+    // TouchSession does not write UntilAt: a session takes it only when seeded, so an
+    // existing session is checked on the other six.
+    private static void AssertStoredAtUtc(EfHatchRunnerSession stored, bool seeded)
+    {
+        var sent = BeatAtMinusFive();
+        foreach (var (expected, actual) in new (DateTimeOffset?, DateTimeOffset?)[]
+        {
+            (seeded ? sent.UntilAt : null, seeded ? stored.UntilAt : null),
+            (sent.BuiltAt, stored.BuiltAt),
+            (sent.ProcessStartedAt, stored.ProcessStartedAt),
+            (sent.ThrottledUntil, stored.ThrottledUntil),
+            (sent.ExhaustedUntil, stored.ExhaustedUntil),
+            (sent.AgentDownUntil, stored.AgentDownUntil),
+            (sent.UsageReadAt, stored.UsageReadAt),
+        })
+        {
+            if (expected is null) continue;
+            Assert.Equal(expected, actual);
+            Assert.Equal(TimeSpan.Zero, actual!.Value.Offset);
+        }
+    }
+
+    private async Task<Harness> NonUtcHarnessAsync()
+    {
+        var h = await NewAsync(program: true, wall: true, connectionString: await ConnectAsync());
+        var key = await h.AddKeyAsync(h.Caller.Key!.Name);
+        h.Caller.Key = key;
+        return h;
+    }
+
+    [SkippableFact]
+    public async Task ANewSession_BeatingTimesAtMinusFive_IsStoredAtTheSameInstants()
+    {
+        var h = await NonUtcHarnessAsync();
+
+        Value(await h.SessionBeatAsync(BeatAtMinusFive()));
+
+        AssertStoredAtUtc(await h.Db.RunnerSessions.AsNoTracking().SingleAsync(), seeded: true);
+    }
+
+    [SkippableFact]
+    public async Task AnExistingSession_BeatingTimesAtMinusFive_IsStoredAtTheSameInstants()
+    {
+        var h = await NonUtcHarnessAsync();
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: "host:/one"));
+
+        Value(await h.SessionBeatAsync(BeatAtMinusFive()));
+
+        AssertStoredAtUtc(await h.Db.RunnerSessions.AsNoTracking().SingleAsync(), seeded: false);
+    }
+
     // ---- The row reads the build of its live loops (HA-3368) ----
 
     private static EfHatchRunnerSession BuiltOn(Guid apiKeyId, string where, string? revision, int? sequence, DateTimeOffset? endedAt = null)
