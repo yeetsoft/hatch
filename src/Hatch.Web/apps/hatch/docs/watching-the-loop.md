@@ -509,7 +509,7 @@ dollars and runner time, the epic's own and everything beneath it - one row to
 an epic. It opens on the last three months, with the same window controls -
 **Earlier**, **Today**, **Later** and a **Length**. **Projects** (drawn only
 where there is more than one) is the same checkbox per project, with **All** and
-**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, brainstorm, story,
+**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, brainstorm, screening, story,
 task, bug, or **All**; **Status** keeps the issues now standing in one column,
 **Any** to begin with. The table is sorted by clicking a column head - **Tokens**,
 **Notional USD**, **Runner time** or **Last session**, the most recent first to
@@ -696,6 +696,9 @@ off: ` and the reason; a reading that has not said where from shows neither.
 The page itself re-reads every thirty seconds while the tab is on screen.
 A tab nobody is looking at asks nothing, and asks once when it is brought
 forward, so it follows a runner within about a minute.
+On a phone the battery is a square of its colour with the glyph and no
+percentage; pressing it still opens the same windows, and its name and tooltip
+are unchanged.
 [Flow, WIP and the battery](flow-wip-and-the-battery) covers what the board
 does with this reading.
 
@@ -704,6 +707,14 @@ does with this reading.
 The control at the right of the bar is board-wide, not per person. At rest it
 reads **Clear**; the moment anything needs a person or the loop is stuck, it
 lights and opens a panel in two groups.
+
+On a phone the control is the robot alone in a square, with no word and no
+counts. While anything waits, one dot sits at its top right, in the colour of
+the worst thing waiting: red for a failing trunk build, a deadlock or a runner
+out of usage (even with a review or a question beside it), amber for a
+question, and white for a review or any other section that lights the control.
+At rest there is no dot. The control's name still reads the full sentence, and
+the panel is the same as on a desk.
 
 **Human** - things only a person can clear, in the order to work through
 them: **Findings**, **Trunk builds that fail**, **Backups**, **Stalled merge trains**,

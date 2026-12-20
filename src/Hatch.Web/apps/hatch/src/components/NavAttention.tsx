@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { attentionLabel, attentionTone, closesOnPress, pillCount } from '../lib/attention';
+import { attentionDotTone, attentionLabel, attentionTone, closesOnPress } from '../lib/attention';
 import { useAttentionContext } from '../lib/useAttentionContext';
 import { useAttentionNow } from '../lib/useAttentionNow';
 import { AttentionPanel } from './AttentionPanel';
@@ -12,10 +12,14 @@ import { Robot } from './Robot';
  * Loud the moment it is: the glyph lights, and one count pill per non-empty
  * section appears. On the desk it measures the same in both states, because a
  * widget that grew when something arrived would shove the battery leftwards
- * and move the bar out from under the cursor. A phone has the width for
- * neither: four pills with two-digit counts are wider than the row can hold
- * beside the battery, so there (App.css) they fold
- * into the one total drawn after them, which the desk hides.
+ * and move the bar out from under the cursor.
+ *
+ * `compact` is the small form: the robot alone in a square, with no word and no
+ * pills, and one dot at its top right while anything waits, coloured by the
+ * worst thing (`attentionDotTone`). The accessible name is the same full
+ * sentence either way, so nothing is lost to a reader that cannot see the dot.
+ * It is a prop of its own, set by the caller, rather than a phone rule in the
+ * stylesheet, so that the bar can fold it as a step of its own.
  *
  * Never returns null. Unlike the battery - which draws nothing on an install
  * with no Claude token, because there is no such thing as its answer there -
@@ -25,7 +29,7 @@ import { Robot } from './Robot';
  * links anchored to the thing that opened it, and a modal's overlay would dim
  * the board behind a list of links back into it.
  */
-export function NavAttention() {
+export function NavAttention({ compact = false }: { compact?: boolean }) {
   const { attention, reload } = useAttentionContext();
   const [open, setOpen] = useState(false);
   const now = useAttentionNow(open);
@@ -38,7 +42,8 @@ export function NavAttention() {
   const exhausted = attention?.exhaustedRunners?.length ?? 0;
   const trunkBuilds = attention?.trunkBuilds?.length ?? 0;
   const deadlocked = attention?.deadlocked?.length ?? 0;
-  const pills = pillCount(attention);
+  // The desk's one dot is the runner out of usage, which is always danger.
+  const dotTone = compact ? attentionDotTone(attention) : exhausted > 0 ? 'danger' : null;
 
   /* A pointer outside it closes it. Clicking a non-focusable area of the page
      fires no blur at all, which is why this exists as well as the focusout
@@ -82,7 +87,7 @@ export function NavAttention() {
     >
       <button
         type="button"
-        className={`hatch-attention-control hatch-attention-${tone}`}
+        className={`hatch-attention-control hatch-attention-${tone}${compact ? ' hatch-attention-compact' : ''}`}
         onClick={() => setOpen((was) => !was)}
         title={label}
         aria-label={label}
@@ -91,32 +96,32 @@ export function NavAttention() {
       >
         <span className="hatch-attention-glyph-wrap">
           <Robot lit={tone === 'asking'} className="hatch-attention-glyph" />
-          {/* A dot, not a pill: a runner out of usage is not a count of
-              anything to fix, so it never changes the control's width or its
-              review-and-question pills - only the accessible name above does
-              that, with a phrase of its own. */}
-          {exhausted > 0 && <span className="hatch-attention-dot" aria-hidden="true" />}
+          {/* A dot, not a pill: it is not a count of anything, so it never
+              changes the control's width - only the accessible name above does
+              that, with a phrase of its own. On the desk it is the runner out
+              of usage; compact draws it for whatever waits. */}
+          {dotTone !== null && (
+            <span className={`hatch-attention-dot hatch-attention-dot-${dotTone}`} aria-hidden="true" />
+          )}
         </span>
 
-        {tone === 'rest' ? (
-          <span className="hatch-attention-word">Clear</span>
-        ) : (
-          <span className="hatch-attention-pills">
-            {/* A digit in each pill, not a dot: the loud state has to be
-                legible without colour, and the accessible name above says the
-                same thing in words. A pill per non-empty section, so an empty
-                half takes no room rather than showing a zero. */}
-            {trunkBuilds > 0 && <span className="hatch-attention-pill hatch-attention-pill-trunk">{trunkBuilds}</span>}
-            {deadlocked > 0 && (
-              <span className="hatch-attention-pill hatch-attention-pill-deadlocked">{deadlocked}</span>
-            )}
-            {questions > 0 && <span className="hatch-attention-pill hatch-attention-pill-question">{questions}</span>}
-            {reviews > 0 && <span className="hatch-attention-pill hatch-attention-pill-review">{reviews}</span>}
-          </span>
-        )}
-        {tone === 'asking' && pills > 0 && (
-          <span className="hatch-attention-pill hatch-attention-pill-total">{pills}</span>
-        )}
+        {!compact &&
+          (tone === 'rest' ? (
+            <span className="hatch-attention-word">Clear</span>
+          ) : (
+            <span className="hatch-attention-pills">
+              {/* A digit in each pill, not a dot: the loud state has to be
+                  legible without colour, and the accessible name above says the
+                  same thing in words. A pill per non-empty section, so an empty
+                  half takes no room rather than showing a zero. */}
+              {trunkBuilds > 0 && <span className="hatch-attention-pill hatch-attention-pill-trunk">{trunkBuilds}</span>}
+              {deadlocked > 0 && (
+                <span className="hatch-attention-pill hatch-attention-pill-deadlocked">{deadlocked}</span>
+              )}
+              {questions > 0 && <span className="hatch-attention-pill hatch-attention-pill-question">{questions}</span>}
+              {reviews > 0 && <span className="hatch-attention-pill hatch-attention-pill-review">{reviews}</span>}
+            </span>
+          ))}
       </button>
 
       {open && <AttentionPanel attention={attention} now={now} reload={reload} />}

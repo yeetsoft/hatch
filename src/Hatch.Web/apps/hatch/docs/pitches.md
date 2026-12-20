@@ -20,7 +20,7 @@ into one: an **epic**, filed for you. See [the API](api-reference#pitches) for t
 
 ## Deciding one
 
-The page shows the waiting pitches **one at a time**, oldest first unless you pick
+The page shows the waiting pitches **one at a time**, oldest first in your own queue, and the agents' pick in an outside one, unless you pick
 [another order](#whose-pitches-and-in-what-order), because the person it is for checks in now and
 then, often from a phone, and wants each call to be one press. The header counts every pitch
 waiting in your scope, whoever's queue it is in. The page narrows to the project scope of the tab, as the
@@ -131,11 +131,18 @@ not carry you off into somebody else's queue. The emptied queue shows the empty 
 button, at 0. The choice is in the address as `?from=`, which is `own` or the source's name, so a
 link can name it; a source with nothing waiting is ignored there.
 
-**In what order.** *Oldest first* is the default. *Agents' pick* puts first the pitches with
+**In what order.** Your own queue starts at *Oldest first*; an outside source's starts at *Agents' pick*,
+so the pitches the runners favour come first and the ones they turned down come last. *Agents' pick* puts first the pitches with
 the most yeses from agents, a yes with design counting as a yes, less their noes. *Most asked for*
-puts the ideas put most often first. Either way, a tie goes to the older pitch. The position line on the card ends
-with the order, such as *1 of 8, agents' pick*. The order is kept for the tab, not for you, so a new
-tab starts at oldest first.
+puts the ideas put most often first. Either way, a tie goes to the older pitch. An order you press
+holds for the tab, across both queues, so moving between sources does not change it; a new tab starts
+each queue again at its own order.
+
+The position line on the card ends with the order, such as *1 of 8, agents' pick*. It may end with a
+count too, such as *1 of 17, agents' pick, 12 the agents said no to*. That is how many pitches in this
+queue every agent that called on them said no to. It says nothing where there are none. It counts the pitches
+loaded, which is at most 200 at once, so a longer queue is counted over its first 200. Nothing is hidden and
+nothing is called for you: a pitch the agents said no to is still in the queue, last in the agents' pick, for you to decide.
 
 ## The decided list
 

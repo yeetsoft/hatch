@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   afterWords,
   agentsWords,
+  agentsSaidNo,
   appendDecided,
   askedWords,
   choiceParam,
@@ -16,10 +17,12 @@ import {
   parseOrder,
   pitchEmptyWords,
   pitchQueue,
+  positionWords,
   readOrder,
   resolveChoice,
   saveOrder,
   sourceItems,
+  startingOrder,
   tallyRequest,
   tallyTotal,
   turnedDownReason,
@@ -298,12 +301,12 @@ describe('the order', () => {
     setItem: (k: string, v: string) => void (held[k] = v),
   });
 
-  it('is oldest first unless the tab chose another, and anything unknown is oldest first', () => {
-    expect(parseOrder(null)).toBe('oldest');
+  it('is no pick unless the tab chose one, and anything unknown is no pick', () => {
+    expect(parseOrder(null)).toBeNull();
     expect(parseOrder('agents')).toBe('agents');
     expect(parseOrder('asked')).toBe('asked');
-    expect(parseOrder('newest')).toBe('oldest');
-    expect(readOrder(store({ [ORDER_KEY]: 'weird' }))).toBe('oldest');
+    expect(parseOrder('newest')).toBeNull();
+    expect(readOrder(store({ [ORDER_KEY]: 'weird' }))).toBeNull();
   });
 
   it('keeps the order in the tab and reads it back', () => {
@@ -321,8 +324,8 @@ describe('the order', () => {
         throw new Error('locked');
       },
     };
-    expect(readOrder(null)).toBe('oldest');
-    expect(readOrder(locked)).toBe('oldest');
+    expect(readOrder(null)).toBeNull();
+    expect(readOrder(locked)).toBeNull();
     expect(() => saveOrder(locked, 'agents')).not.toThrow();
     expect(() => saveOrder(null, 'agents')).not.toThrow();
   });
@@ -331,6 +334,29 @@ describe('the order', () => {
     expect(orderWords('oldest')).toBe('oldest first');
     expect(orderWords('agents')).toBe("agents' pick");
     expect(orderWords('asked')).toBe('most asked for');
+  });
+
+  it('starts an outside queue at the agents\' pick and the own queue at oldest first', () => {
+    expect(startingOrder(own)).toBe('oldest');
+    expect(startingOrder(from('sentinel'))).toBe('agents');
+    expect(startingOrder(from('own'))).toBe('agents');
+  });
+
+  const said = (yes: number, yesDesign: number, no: number) => ({ yes, yesDesign, no });
+
+  it('counts a pitch every agent said no to, and no other', () => {
+    expect(agentsSaidNo([pitch(1, { agents: said(0, 0, 1) }), pitch(2, { agents: said(0, 0, 3) })])).toBe(2);
+    expect(agentsSaidNo([pitch(1, { agents: said(1, 0, 1) })])).toBe(0);
+    expect(agentsSaidNo([pitch(1, { agents: said(0, 1, 2) })])).toBe(0);
+    expect(agentsSaidNo([pitch(1, { agents: null }), pitch(2, { agents: said(0, 0, 0) })])).toBe(0);
+  });
+
+  it('says how many the agents said no to only where some did', () => {
+    const none = [pitch(1), pitch(2), pitch(3)];
+    expect(positionWords(none, none[0], 'agents')).toBe("1 of 3, agents' pick");
+    const some = [pitch(1), pitch(2, { agents: said(0, 0, 1) }), pitch(3, { agents: said(0, 0, 2) })];
+    expect(positionWords(some, some[0], 'agents')).toBe("1 of 3, agents' pick, 2 the agents said no to");
+    expect(positionWords(some, some[2], 'oldest')).toBe('3 of 3, oldest first, 2 the agents said no to');
   });
 });
 
