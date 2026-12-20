@@ -48,10 +48,17 @@ no mark. The public demo has none.
 
 ## Open the board from Peck
 
-Peck's own masthead carries the Hatch mark too, right after the Peck mark,
-named **Hatch**. Pressing it opens the board in the same window, whether you
-are signed in, signed out, or a phone is holding another person's lists. With
-no signal at all, what it does is not promised yet.
+Peck's mastheads carry the Hatch mark too, right after the Peck mark,
+named **Hatch**: the list, the home screen, Sort, Time, a work session's page,
+the form that adds a session, a list's report, the note form and a todo's
+page. Pressing it opens the board in the same window, whether you are signed
+in, signed out, or a phone is holding another person's lists. With no signal
+at all, what it does is not promised yet.
+
+A todo's page has no Peck mark, so there the Hatch mark sits right after Back.
+The meeting screen and the review that ends it do not carry it: a meeting is
+run to its end, and a link out of Peck would lose the room's place, so Back is
+the way out. Focus has no masthead and carries nothing.
 
 ## The list
 

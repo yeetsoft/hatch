@@ -23,3 +23,10 @@ describe('<HatchEntry>', () => {
     expect(markup).not.toMatch(/#[0-9a-fA-F]{3,6}/);
   });
 });
+
+describe('<HatchEntry size>', () => {
+  it('draws the mark at 28 unless asked for another size', () => {
+    expect(renderToStaticMarkup(<HatchEntry />)).toMatch(/<svg[^>]*width="28" height="28"/);
+    expect(renderToStaticMarkup(<HatchEntry size={20} />)).toMatch(/<svg[^>]*width="20" height="20"/);
+  });
+});
