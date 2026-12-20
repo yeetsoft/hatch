@@ -88,6 +88,7 @@ import { NewestFirstTitle } from '../components/NewestFirstGlyph';
 import { promotableAnswer, PromotePress } from '../components/PromotePress';
 import { StatusMeter } from '../components/StatusMeter';
 import { StatusPill } from '../components/StatusPill';
+import { HumanWorkBelow } from '../components/HumanWorkBelow';
 import { IssueStatusBar } from '../components/IssueStatusBar';
 import { ContributionBadge } from '../components/ContributionMark';
 import { ContributionMoveDialog } from '../components/ContributionMoveDialog';
@@ -112,7 +113,7 @@ import { joinTags, runnerTagsDraft, runnerTagsFromLabel, runnerTagsRequest, same
 import { dangerousDraft, dangerousRequest } from '../lib/dangerous';
 import { originChain } from '../lib/contribution';
 import { confirmMove, moveBlocked } from '../lib/protectedColumns';
-import { aboveHumanWork } from '../lib/awaitsHuman';
+import { aboveHumanWork, humanWorkBeneath } from '../lib/awaitsHuman';
 import { isHumanWork } from '../lib/humanWork';
 import { closeOffer, closeSubtree } from '../lib/closeSubtree';
 import type { CloseOffer } from '../lib/closeSubtree';
@@ -149,7 +150,7 @@ import { canMoveDown, canMoveUp, implementationNote, reordered, writeCapabilityO
 import { CapabilityAddForm, CapabilityEditForm, CapabilityRemoveDialog } from '../components/CapabilityEditor';
 import { homeCardApplies } from '../lib/homeScreen';
 import { useMe } from '../lib/useMe';
-import { issueTitle } from '../lib/scope';
+import { issueTitle, scopedPath } from '../lib/scope';
 import { usePageTitle } from '../lib/usePageTitle';
 import { useScope } from '../lib/useScope';
 import { findAmbitionAbove, sameSet, servedIds, toggleId, writeServes } from '../lib/serves';
@@ -1207,6 +1208,14 @@ export function IssuePage() {
         onConfirm={() => void clearTheClaim()}
         onClose={() => setClearingClaim(false)}
       />
+
+      {/* Beside Waiting, ClaimPanel and StallPanel, and for the same reason:
+          where the work is going next is a fact about the ticket, and it is
+          worth knowing before pressing anything below. Draws nothing on a page
+          with no open human work beneath it. Deliberately not an
+          IssueSection: folding it would let a reader hide what the ticket is
+          waiting on. */}
+      <HumanWorkAtop cards={board.issues} statuses={board.statuses} issueKey={key} scopeKeys={scope.keys} />
 
       {/* Not an IssueSection either, the same reason as Waiting and ClaimPanel
           above it: the column this ticket is in right now is not content to
@@ -2892,6 +2901,30 @@ function ServedByLink({ issueKey, board }: { issueKey: string; board: Board }) {
 }
 
 /**
+ * The open human work beneath this issue, at the top of its page.
+ *
+ * The page's own use of the list the card's peek draws. A component rather than
+ * a hook in `IssuePage`, since the page returns early while it loads and a hook
+ * must sit above that. "and N more" jumps to the Progress section, where the
+ * whole subtree is, keeping the scope in the address.
+ */
+export function HumanWorkAtop({
+  cards,
+  statuses,
+  issueKey,
+  scopeKeys,
+}: {
+  cards: IssueCard[];
+  statuses: Status[];
+  issueKey: string;
+  scopeKeys: string[];
+}) {
+  const below = useMemo(() => humanWorkBeneath(cards, statuses, issueKey), [cards, statuses, issueKey]);
+
+  return <HumanWorkBelow cards={below} moreTo={`${scopedPath(`/issues/${issueKey}`, scopeKeys)}#progress`} />;
+}
+
+/**
  * How far along this issue is, and what it is made of.
  *
  * The card an epic or a story grows the moment something is filed under it: the
@@ -2942,6 +2975,7 @@ export function Progress({
   return (
     <IssueSection
       id="progress"
+      domId="progress"
       title={
         <>
           {parentType === 'ambition' ? 'Epics' : 'Progress'}
