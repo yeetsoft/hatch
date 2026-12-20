@@ -7,7 +7,8 @@ import type { NavEntry } from '../lib/nav';
 import { useAssistantPanel } from '../lib/useAssistantPanel';
 import { useMe } from '../lib/useMe';
 import { useHeldRunners, useUnseenReplies } from '../lib/useUnseenReplies';
-import { useWidePanel } from '../lib/viewport';
+import { useMenuFolded, useWidePanel } from '../lib/viewport';
+import { MainMenu } from './MainMenu';
 import { SearchGlyph } from './SearchGlyph';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -105,11 +106,13 @@ function AssistantNavLink() {
 
 /**
  * The app's nav: Search as the magnifying glass, Track, Agents and Manage as
- * menus, with the Assistant's mark right after Search. Ambitions and Readiness are the first
- * rows of Track. The board is the logo's, and Docs the settings menu's. For a
- * person who chose Ambitions or Readiness as their home screen the logo is
- * that page's, so a Board row stands in its place in Track. `lib/nav.ts` is the one place to change what it shows
- * or where a page lives; this component only draws whatever that file returns.
+ * menus, with the Assistant's mark right after Search. Up to the menu fold line
+ * (`useMenuFolded`) the three menus are one `MainMenu` button instead.
+ * Ambitions and Readiness are the first rows of Track. The board is the logo's,
+ * and Docs the settings menu's. For a person who chose Ambitions or Readiness
+ * as their home screen the logo is that page's, so a Board row stands in its
+ * place in Track. `lib/nav.ts` is the one place to change what it shows or
+ * where a page lives; this component only draws whatever that file returns.
  *
  * Rides in the gradient bar's `leading` slot with `tone="accent"` - the
  * component itself does not change, only the tone it is passed and the box it
@@ -119,11 +122,13 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
   const { me, isAdmin } = useMe();
   const location = useLocation();
   const lit = activeGroup(location.pathname, me?.home);
+  const folded = useMenuFolded();
+  const entries = navFor(isAdmin, me?.home).filter((entry) => !folded || entry.kind === 'link');
 
   return (
     <nav className="hatch-primary-nav" aria-label="Primary">
       <Menu.Bar>
-        {navFor(isAdmin, me?.home).map((entry) =>
+        {entries.map((entry) =>
           entry.kind === 'link' ? (
             <Fragment key={entry.to}>
               <NavLinkEntry entry={entry} />
@@ -142,6 +147,8 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
             </Menu>
           ),
         )}
+        {/* Where the three menus do not fit, they are behind one button, after the two marks. */}
+        {folded && <MainMenu tone={tone} />}
       </Menu.Bar>
     </nav>
   );

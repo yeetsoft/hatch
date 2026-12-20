@@ -14,7 +14,9 @@ namespace Hatch.Api.Tests.E2e;
 /// fits an iPhone 14 Pro viewport on the board, the plan page and an issue page,
 /// and so does the bar at rest. Since HA-3726 the battery and the attention
 /// control are squares on a phone, so the widest bar is two squares, the scope
-/// control, New and the gear, whatever the readings say.
+/// control, New and the gear, whatever the readings say - and since HA-3727 the
+/// menu button, at 375px as well as 393. HA-3727 adds the tablet: at 820 and
+/// 1024px, with Peck on and a session clocked in, nothing in the bar overlaps.
 ///
 /// <para>A scratch database draws the narrowest bar, so the widest state is
 /// reached by fulfilling the bar's two session reads with
@@ -88,6 +90,13 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".hatch-issue-page");
             await MeasureAsync(harness, deadline, "issue", "widest", widest: true, violations);
 
+            // HA-3727: the narrowest phone the bar is held to, on the same widest state.
+            await harness.SetViewportAsync(deadline, 375, 667);
+            await MeasureAsync(harness, deadline, "issue at 375px", "widest", widest: true, violations);
+            violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, "375px"));
+            await harness.SetViewportAsync(deadline, 393, 660);
+            violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, "393px"));
+
             // The same three pages at rest, against the real host's own answers.
             await harness.UnrouteAllAsync(deadline);
 
@@ -118,6 +127,127 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    /// HA-3727: the fullest bar on a tablet - Peck on and clocked in, three
+    /// projects at three levels, a battery and four two-digit pills - overlaps
+    /// nothing at either width, with the three menus folded into one button.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheFullestBar_OverlapsNothingOnATablet()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        var harness = new E2eHarness("BarFitsTablet");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, new DeviceProfile("iPad Mini", "webkit"));
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing an issue", () => FileAnIssueAsync(baseUrl));
+
+            var violations = new List<string>();
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", async context =>
+            {
+                await StubTheSessionReads(context);
+                await FulfilAsync(context, "**/api/peck", new { enabled = true });
+                await FulfilAsync(context, "**/api/me/work-sessions/running",
+                    new { session = new { startedAt = DateTimeOffset.UtcNow.AddHours(-12), endedAt = (DateTimeOffset?)null } });
+            });
+
+            foreach (var (width, height) in new[] { (820, 1180), (1024, 768) })
+            {
+                await harness.SetViewportAsync(deadline, width, height);
+                await harness.WaitForTopBarAsync(deadline);
+                await harness.WaitForVisibleAsync(deadline, ".hatch-peck-mark");
+                await harness.WaitForVisibleAsync(deadline, ".hatch-clocked-in");
+                await harness.WaitForVisibleAsync(deadline, ".hatch-battery");
+                await harness.WaitForVisibleAsync(deadline, ".hatch-attention-control.hatch-attention-asking");
+                await harness.WaitForVisibleAsync(deadline, E2eHarness.ScopeSelector);
+                await harness.WaitForVisibleAsync(deadline, E2eHarness.MenuSelector);
+
+                output.WriteLine($"{width}px: {await harness.ScreenshotAsync(deadline, $"{width}-bar")}");
+                violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, $"{width}px"));
+
+                await harness.ClickAsync(deadline, E2eHarness.MenuSelector);
+                await harness.WaitForVisibleAsync(deadline, ".hatch-main-menu a");
+                await deadline.BoundAsync("letting the menu draw", () => harness.Page!.WaitForTimeoutAsync(200));
+                output.WriteLine($"{width}px menu: {await harness.ScreenshotAsync(deadline, $"{width}-menu")}");
+                var shortest = await harness.EvaluateAsync<double>(deadline, "reading the menu's rows",
+                    "() => Math.min(...[...document.querySelectorAll('.hatch-main-menu .hatch-menu__item')].map((a) => a.getBoundingClientRect().height))");
+                if (shortest < MinimumTarget - Tolerance)
+                    violations.Add($"{width}px: a menu row is {shortest:0.##}px tall, under {MinimumTarget}");
+                // A press outside closes it. Dispatched, not clicked, so it lands on no card underneath.
+                await harness.EvaluateAsync<bool>(deadline, "closing the menu",
+                    "() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+                await harness.WaitForHiddenAsync(deadline, ".hatch-main-menu a");
+            }
+
+            Assert.True(
+                violations.Count == 0,
+                $"The bar does not fit the tablet ({violations.Count} violation(s)):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Every link and button the bar itself draws, outside the menus' panels:
+    /// no two overlap and none ends outside the window.
+    /// </summary>
+    private static async Task<List<string>> CheckNothingOverlapsAsync(E2eHarness harness, Deadline deadline, string where)
+    {
+        var read = await harness.EvaluateAsync<JsonElement>(deadline, "reading the bar's controls", """
+            () => ({
+              window: window.innerWidth,
+              controls: [...document.querySelectorAll('header.hatch-topbar a, header.hatch-topbar button')]
+                .filter((e) => !e.closest('.hatch-menu__panel'))
+                .map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent.trim(), box: e.getBoundingClientRect() }))
+                .filter(({ box }) => box.width > 0 && box.height > 0)
+                .map(({ name, box }) => ({ name, x: box.x, y: box.y, right: box.right, bottom: box.bottom })),
+            })
+            """);
+
+        var window = read.GetProperty("window").GetDouble();
+        var controls = read.GetProperty("controls").EnumerateArray()
+            .Select(c => (
+                Name: c.GetProperty("name").GetString(),
+                X: c.GetProperty("x").GetDouble(), Y: c.GetProperty("y").GetDouble(),
+                Right: c.GetProperty("right").GetDouble(), Bottom: c.GetProperty("bottom").GetDouble()))
+            .ToList();
+
+        var found = new List<string>();
+        if (controls.Count < 5) found.Add($"{where}: only {controls.Count} control(s) in the bar, so nothing was measured");
+
+        for (var i = 0; i < controls.Count; i++)
+        {
+            var a = controls[i];
+            if (a.X < -Tolerance || a.Right > window + Tolerance)
+                found.Add($"{where}: {a.Name} [{a.X:0.##}, {a.Right:0.##}] lies outside [0, {window}]");
+
+            foreach (var b in controls.Skip(i + 1))
+                if (Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X) > Tolerance && Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y) > Tolerance)
+                    found.Add($"{where}: {a.Name} [{a.X:0.##}, {a.Right:0.##}] overlaps {b.Name} [{b.X:0.##}, {b.Right:0.##}]");
+        }
+
+        return found;
     }
 
     /// <summary>

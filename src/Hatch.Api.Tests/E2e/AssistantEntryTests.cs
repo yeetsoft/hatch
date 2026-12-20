@@ -8,7 +8,7 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-3684 and HA-3724, drawn: the Assistant is a mark right after the Search glass in the bar, the same size as it,
 /// lit on its own pages, with a white mark while a reply waits, and on a phone the first row of the menu with the
-/// mark on the gear. Each state is saved as a screenshot in both themes, and the design gallery's marks section
+/// mark on the menu button (HA-3727). Each state is saved as a screenshot in both themes, and the design gallery's marks section
 /// is looked at once.
 ///
 /// <para>A scratch database has no conversation, so the count is the one read this case answers itself, with
@@ -78,22 +78,26 @@ public class AssistantEntryTests(ITestOutputHelper output)
         }
         """;
 
-    /// <summary>What the phone's gear and the first row of its menu look like.</summary>
+    /// <summary>What the phone's menu button and the first row of its menu look like, and the gear beside them.</summary>
     private const string ReadPhoneScript = """
         () => {
+          const menu = document.querySelector('header.hatch-topbar button[aria-label^="Menu"]');
           const gear = document.querySelector('header.hatch-topbar button[aria-label^="Settings and theme"]');
-          const row = document.querySelector('.hatch-phone-menu a');
-          const rows = [...document.querySelectorAll('.hatch-phone-menu a')].map((a) => a.textContent.trim());
-          const headings = [...document.querySelectorAll('.hatch-phone-menu .hatch-menu__row-label')].map((h) => h.textContent.trim());
-          const mark = gear.querySelector('.hatch-assistant-mark');
+          const row = document.querySelector('.hatch-main-menu a');
+          const rows = [...document.querySelectorAll('.hatch-main-menu a')].map((a) => a.textContent.trim());
+          const headings = [...document.querySelectorAll('.hatch-main-menu .hatch-menu__row-label')].map((h) => h.textContent.trim());
+          const mark = menu.querySelector('.hatch-assistant-mark');
           const markBox = mark?.getBoundingClientRect() ?? null;
-          const gearBox = gear.getBoundingClientRect();
+          const menuBox = menu.getBoundingClientRect();
           return {
+            menuName: menu.getAttribute('aria-label'),
+            menuMarked: mark !== null,
+            menuMarkInside: markBox !== null && markBox.left >= menuBox.left && markBox.right <= menuBox.right + 0.5
+              && markBox.top >= menuBox.top && markBox.bottom <= menuBox.bottom,
+            menuMarkFill: mark ? getComputedStyle(mark).backgroundColor : null,
             gearName: gear.getAttribute('aria-label'),
-            gearMarked: mark !== null,
-            gearMarkInside: markBox !== null && markBox.left >= gearBox.left && markBox.right <= gearBox.right + 0.5
-              && markBox.top >= gearBox.top && markBox.bottom <= gearBox.bottom,
-            gearMarkFill: mark ? getComputedStyle(mark).backgroundColor : null,
+            gearMarked: gear.querySelector('.hatch-assistant-mark') !== null,
+            shortestRow: Math.min(...[...document.querySelectorAll('.hatch-main-menu a')].map((a) => a.getBoundingClientRect().height)),
             firstRow: row?.textContent.trim() ?? null,
             firstHref: row?.getAttribute('href') ?? null,
             firstName: row?.getAttribute('aria-label') ?? null,
@@ -315,7 +319,7 @@ public class AssistantEntryTests(ITestOutputHelper output)
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task OnAPhone_TheAssistantIsTheMenusFirstRow_AndTheGearCarriesTheMark()
+    public async Task OnAPhone_TheAssistantIsTheMenusFirstRow_AndTheMenuButtonCarriesTheMark()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
@@ -332,17 +336,20 @@ public class AssistantEntryTests(ITestOutputHelper output)
             Volatile.Write(ref unseen, 1);
             await harness.OpenAsync(deadline, baseUrl, "/", AnswerUnseen);
             await harness.WaitForTopBarAsync(deadline);
-            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme, a reply is waiting\"]");
+            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Menu, a reply is waiting\"]");
             await Shot(harness, deadline, "phone-bar-waiting");
 
-            await harness.ClickAsync(deadline, E2eHarness.TopBar + " button[aria-label^=\"Settings and theme\"]");
-            await harness.WaitForVisibleAsync(deadline, ".hatch-phone-menu a");
+            await harness.ClickAsync(deadline, E2eHarness.MenuSelector);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-main-menu a");
             var waiting = await ReadAsync(harness, deadline, ReadPhoneScript);
             output.WriteLine($"waiting: {waiting}");
-            Assert.Equal("Settings and theme, a reply is waiting", waiting.GetProperty("gearName").GetString());
-            Assert.True(waiting.GetProperty("gearMarked").GetBoolean(), "no mark on the gear: " + waiting);
-            Assert.True(waiting.GetProperty("gearMarkInside").GetBoolean(), "the gear's mark is outside the gear: " + waiting);
-            Assert.True(IsLight(waiting.GetProperty("gearMarkFill").GetString()), "the gear's mark is not white: " + waiting);
+            Assert.Equal("Menu, a reply is waiting", waiting.GetProperty("menuName").GetString());
+            Assert.Equal("Settings and theme", waiting.GetProperty("gearName").GetString());
+            Assert.False(waiting.GetProperty("gearMarked").GetBoolean(), "the gear is marked: " + waiting);
+            Assert.True(waiting.GetProperty("shortestRow").GetDouble() >= 43.5, "a menu row is under 44px: " + waiting);
+            Assert.True(waiting.GetProperty("menuMarked").GetBoolean(), "no mark on the menu button: " + waiting);
+            Assert.True(waiting.GetProperty("menuMarkInside").GetBoolean(), "the menu button's mark is outside it: " + waiting);
+            Assert.True(IsLight(waiting.GetProperty("menuMarkFill").GetString()), "the menu button's mark is not white: " + waiting);
             Assert.Equal("Assistant", waiting.GetProperty("firstRow").GetString());
             Assert.Equal("/assistant", waiting.GetProperty("firstHref").GetString());
             Assert.Equal(Waiting, waiting.GetProperty("firstName").GetString());
@@ -351,37 +358,37 @@ public class AssistantEntryTests(ITestOutputHelper output)
             Assert.True(waiting.GetProperty("scroll").GetInt32() <= waiting.GetProperty("client").GetInt32(), "the page scrolls sideways: " + waiting);
             await Shot(harness, deadline, "phone-menu-waiting");
 
-            // A held runner marks the gear and the row amber instead, and names it - ahead of the reply still waiting.
+            // A held runner marks the menu button and the row amber instead, and names it - ahead of the reply still waiting.
             Volatile.Write(ref holding, ["Nimbus"]);
             await deadline.BoundAsync("announcing a held runner", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
-            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme, a runner is held\"]");
+            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Menu, a runner is held\"]");
             var (held, heldDark) = await ReadInBothSchemesAsync(harness, deadline, ReadPhoneScript);
             output.WriteLine($"held: {held}; dark: {heldDark}");
-            Assert.Equal("Settings and theme, a runner is held", held.GetProperty("gearName").GetString());
-            Assert.False(IsLight(held.GetProperty("gearMarkFill").GetString()), "the gear's held mark is white: " + held);
-            Assert.True(IsAmber(held.GetProperty("gearMarkFill").GetString()), "the gear's held mark is not the bright amber in light: " + held);
-            Assert.True(IsAmber(heldDark.GetProperty("gearMarkFill").GetString()), "the gear's held mark is not the bright amber in dark: " + heldDark);
+            Assert.Equal("Menu, a runner is held", held.GetProperty("menuName").GetString());
+            Assert.False(IsLight(held.GetProperty("menuMarkFill").GetString()), "the menu button's held mark is white: " + held);
+            Assert.True(IsAmber(held.GetProperty("menuMarkFill").GetString()), "the menu button's held mark is not the bright amber in light: " + held);
+            Assert.True(IsAmber(heldDark.GetProperty("menuMarkFill").GetString()), "the menu button's held mark is not the bright amber in dark: " + heldDark);
             Assert.Equal("Assistant, holding Nimbus", held.GetProperty("firstName").GetString());
             await Shot(harness, deadline, "phone-menu-held");
 
-            // Given back, the gear and the row go back to the reply-waiting state.
+            // Given back, the menu button and the row go back to the reply-waiting state.
             Volatile.Write(ref holding, []);
             await deadline.BoundAsync("announcing the runner given back", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
-            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme, a reply is waiting\"]");
+            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Menu, a reply is waiting\"]");
 
             // Pressed, it goes to the page.
-            await harness.ClickAsync(deadline, ".hatch-phone-menu a");
+            await harness.ClickAsync(deadline, ".hatch-main-menu a");
             await deadline.BoundAsync("reaching the page", () => harness.Page!.WaitForURLAsync("**/assistant"));
 
-            // Seen: the gear and the row go plain, with no reload.
+            // Seen: the menu button and the row go plain, with no reload.
             Volatile.Write(ref unseen, 0);
             await deadline.BoundAsync("announcing a seen reply", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
-            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme\"]");
-            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
-            await harness.WaitForVisibleAsync(deadline, ".hatch-phone-menu a");
+            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Menu\"]");
+            await harness.ClickAsync(deadline, E2eHarness.MenuSelector);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-main-menu a");
             var clear = await ReadAsync(harness, deadline, ReadPhoneScript);
             output.WriteLine($"clear: {clear}");
-            Assert.False(clear.GetProperty("gearMarked").GetBoolean());
+            Assert.False(clear.GetProperty("menuMarked").GetBoolean());
             Assert.False(clear.GetProperty("firstMarked").GetBoolean());
             Assert.Equal(JsonValueKind.Null, clear.GetProperty("firstName").ValueKind);
             Assert.Equal("Assistant", clear.GetProperty("firstRow").GetString());

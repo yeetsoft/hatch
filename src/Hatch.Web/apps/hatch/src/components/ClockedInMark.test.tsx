@@ -27,7 +27,7 @@ describe('ClockedInMark', () => {
 });
 
 describe('ClockedInRow', () => {
-  it('is the phone menu row: an anchor to the note form with the same words', () => {
+  it('is the row in the phone menu: an anchor to the note form with the same words', () => {
     startedAt = Date.now() - 5 * 60_000;
     const html = render(<ClockedInRow />);
     expect(html).toContain('href="/peck/note"');

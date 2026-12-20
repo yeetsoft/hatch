@@ -10,7 +10,7 @@ bar opens, unless the person chose Ambitions or Readiness in the Home screen
 card on the Settings page: the board is the home page otherwise. It also has its own
 address, `/board`, which draws it for everybody whatever their home screen.
 A person who chose one of them has the logo for it, so a **Board** row
-takes that page's place in the Track menu and in the phone menu; anybody else's
+takes that page's place in Track, in the bar or behind the **Menu** button; anybody else's
 Track menu has no Board row of its own. An operator may rename its columns, add more and
 reorder them, so nothing below depends on a name: each column is described
 by what happens in it, and the names are only what a fresh install calls
@@ -401,12 +401,13 @@ rest of the trigger. An owner sees an **×** on a pill when the pointer or focus
 (always, on a touch screen, which has no hover); pressing it sets that
 project back to normal and the pill goes at once, with no reload. Anyone who
 is not an owner sees plain pills, each titled with the project's name, and no
-×. On the phone the pills are not drawn: the bar has no room for them. The
-trigger is compact there, and sits in the top bar right after the logo. It
-reads **All** when unscoped. Scoped, it shows the first project in scope as
+×. In a window up to 1200px wide the pills are not drawn: the bar has no room
+for them. Up to 1000px, a phone included, the trigger is compact too; on a phone
+it sits in the top bar right after the **Menu** button. It reads **All** when
+unscoped. Scoped, it shows the first project in scope as
 its chip, then **+N** for the others, though its hint and its accessible name
 still give every project's name. The glyphs still ride inside it, before the
-caret. To set a project back to normal on the phone, open the panel and press
+caret. To set a project back to normal where there are no pills, open the panel and press
 that project's glyph on its row. No strip is drawn under the bar.
 
 The scope lives in the address bar, as `?scope=KEY,KEY` — project keys,

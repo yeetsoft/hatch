@@ -1,17 +1,16 @@
-import { Fragment, useEffect } from 'react';
-import { NavLink, Navigate, Route, Routes, matchPath, useLocation } from 'react-router-dom';
-import { Menu, TopBar } from '@hatch/ui';
+import { useEffect } from 'react';
+import { Navigate, Route, Routes, matchPath, useLocation } from 'react-router-dom';
+import { TopBar } from '@hatch/ui';
 import './App.css';
 import { AssistantPanel, AssistantPanelProvider } from './components/AssistantPanel';
 import { AttentionProvider } from './components/AttentionProvider';
 import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
+import { GearRows } from './components/GearRows';
+import { MainMenu } from './components/MainMenu';
 import { NavAttention } from './components/NavAttention';
 import { NewerHatchNotice } from './components/NewerHatchNotice';
-import { NavBuild } from './components/NavBuild';
 import { NewIssueButton } from './components/NewIssueButton';
-import { NavLocalPerson } from './components/NavLocalPerson';
-import { NavSetupPrompt } from './components/NavSetupPrompt';
 import { NavUtilization } from './components/NavUtilization';
 import { PeckEntry } from './components/PeckEntry';
 import { PrimaryNav } from './components/PrimaryNav';
@@ -57,15 +56,14 @@ import { ChatPage } from './pages/ChatPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
-import { PeckProvider, usePeck } from './lib/usePeck';
+import { PeckProvider } from './lib/usePeck';
 import { ClockedInProvider } from './lib/useClockedIn';
-import { UnseenRepliesProvider, useHeldRunners, useUnseenReplies } from './lib/useUnseenReplies';
-import { ClockedInRow } from './components/ClockedInMark';
+import { UnseenRepliesProvider } from './lib/useUnseenReplies';
 import { scopedPath, scopeTitle } from './lib/scope';
 import { usePageTitle, PageTitleProvider } from './lib/usePageTitle';
 import { ScopeProvider, useScope } from './lib/useScope';
-import { ASSISTANT_ROW, ASSISTANT_WAITING, HOME, PECK_ROW, assistantHolding, homeLabel, isHomeCurrent, navRows } from './lib/nav';
-import { usePhone } from './lib/viewport';
+import { HOME, homeLabel, isHomeCurrent } from './lib/nav';
+import { useMenuFolded, usePhone, useSmallBar } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 
 /** The old Bulk edit address: bulk edit is done from Search now, so this opens
@@ -103,12 +101,10 @@ export function App() {
 }
 
 function AppShell() {
-  const { me, isAdmin } = useMe();
-  const peck = usePeck();
-  const replyWaiting = useUnseenReplies() > 0;
-  const held = useHeldRunners();
-  const holding = held.length > 0;
+  const { me } = useMe();
   const isPhone = usePhone();
+  const folded = useMenuFolded();
+  const isSmall = useSmallBar();
   const location = useLocation();
   const pull = usePullToRefresh();
   // ScopeProvider has already loaded the project list; a second useProjects()
@@ -145,17 +141,27 @@ function AppShell() {
               width="full"
               /* Below the phone breakpoint PrimaryNav is absent rather than
                  hidden by CSS - its triggers must not sit in the tab order when
-                 the same pages are reached from the gear's panel instead. The
-                 scope control stays, compact, right after the logo: it is the
-                 one control in the bar that gives way for room. */
+                 the same pages are reached from the menu button instead. The
+                 scope control stays, compact, after it: it is the one control
+                 in the bar that gives way for room. */
               leading={
                 isPhone ? (
-                  <ScopeControl compact projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
+                  <>
+                    <MainMenu tone="accent" phone />
+                    <ScopeControl compact projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
+                  </>
                 ) : (
                   <>
                     <PeckEntry />
                     <PrimaryNav tone="accent" />
-                    <ScopeControl projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
+                    <ScopeControl
+                      compact={isSmall}
+                      cluster={!folded}
+                      projects={allProjects}
+                      keys={keys}
+                      onChange={setScope}
+                      onApply={applyProject}
+                    />
                   </>
                 )
               }
@@ -168,90 +174,15 @@ function AppShell() {
                       board. Draws nothing until a runner of mine has reported a
                       reading - a fresh install, and anybody who has never run
                       one, are both in that state. */}
-                  <NavUtilization compact={isPhone} />
+                  <NavUtilization compact={isSmall} />
                   {/* Last, at the right end of the bar: whether the loop is
                       waiting on a person. Unlike the one above it this always draws
                       something - "nothing is waiting" is an answer, and it is the
                       one it gives most of the time. */}
-                  <NavAttention compact={isPhone} />
+                  <NavAttention compact={isSmall} />
                 </>
               }
-              /* The phone has no bar entries, so the gear says a reply waits. */
-              menuMark={isPhone && holding ? 'held' : isPhone && replyWaiting ? 'unread' : undefined}
-              menu={
-                <>
-                  {isPhone && (
-                    /* Everything the primary nav shows on the desk, flattened -
-                       order: -1 in App.css draws this ahead of Theme without
-                       TopBar.tsx's own DOM order (Theme first) ever changing. */
-                    <div className="hatch-phone-menu">
-                      {navRows(isAdmin, me?.home, peck).map((row, index, rows) => (
-                        <Fragment key={row.to}>
-                          {/* A top-level row after a group's rows (Docs) has no
-                              heading to set it apart, so it gets a rule. */}
-                          {index > 0 && row.groupLabel === null && rows[index - 1].groupLabel !== null ? (
-                            <hr className="hatch-menu__divider" />
-                          ) : null}
-                          {row.groupLabel !== null && row.groupLabel !== rows[index - 1]?.groupLabel ? (
-                            <div className="hatch-menu__row">
-                              <span className="hatch-menu__row-label">{row.groupLabel}</span>
-                            </div>
-                          ) : null}
-                          {row.to === ASSISTANT_ROW.to ? (
-                            <>
-                              <Menu.Item
-                                as={NavLink}
-                                to={row.to}
-                                className="hatch-assistant-entry"
-                                aria-label={holding ? assistantHolding(held) : replyWaiting ? ASSISTANT_WAITING : undefined}
-                              >
-                                {(holding || replyWaiting) && (
-                                  <i
-                                    className={`hatch-assistant-mark${holding ? ' hatch-assistant-mark--held' : ''}`}
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                {row.label}
-                              </Menu.Item>
-                              {/* It and Search are both top-level, so no rule would fall between them by itself. */}
-                              <hr className="hatch-menu__divider" />
-                            </>
-                          ) : row.to === PECK_ROW.to ? (
-                            /* Another app: an anchor that loads a new page in
-                               this window, which the board's router never sees. */
-                            <>
-                              <Menu.Item href={row.to}>{row.label}</Menu.Item>
-                              {/* The clocked-in mark, with the Peck row. */}
-                              <ClockedInRow />
-                            </>
-                          ) : (
-                            <Menu.Item as={NavLink} to={row.to} end={row.end}>
-                              {row.label}
-                            </Menu.Item>
-                          )}
-                        </Fragment>
-                      ))}
-                    </div>
-                  )}
-                  <Menu.Item as={NavLink} to="/settings">Settings</Menu.Item>
-                  {/* Docs is a page of this app. On the phone it is already in the
-                      panel above, from navRows, so it is drawn here only on the
-                      desk, where the primary nav has no room for it behind a menu. */}
-                  {!isPhone && <Menu.Item as={NavLink} to="/docs">Docs</Menu.Item>}
-                  {/* The line that brings somebody new on, one press from any page.
-                      Absent from a build stamped with no setup guide. */}
-                  <NavSetupPrompt />
-                  {me ? (
-                    <>
-                      <hr className="hatch-menu__divider" />
-                      <div className="hatch-menu__row">
-                        <NavLocalPerson />
-                      </div>
-                    </>
-                  ) : null}
-                  <NavBuild />
-                </>
-              }
+              menu={<GearRows />}
             />
 
             <NewerHatchNotice />

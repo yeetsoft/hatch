@@ -55,6 +55,9 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
     public const string GearSelector = "header.hatch-topbar button[aria-label=\"Settings and theme\"]";
 
+    /// <summary>The bar's menu button, <c>MainMenu.tsx</c>, plain or marked: drawn on a phone and where the three menus fold.</summary>
+    public const string MenuSelector = "header.hatch-topbar button[aria-label^=\"Menu\"]";
+
     /// <summary>What the board says when the module migrations did not run (BoardPage.tsx).</summary>
     public const string BoardTrailingSelector = ".hatch-filter-trailing";
 
@@ -590,6 +593,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         (string Name, string Selector)[] controls =
         [
             ("brand", BrandSelector),
+            ("menu", MenuSelector),
             ("scope", ScopeSelector),
             ("new", NewIssueSelector),
             ("battery", BatterySelector),

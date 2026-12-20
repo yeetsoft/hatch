@@ -85,7 +85,7 @@ public class RootHomeScreenTests(ITestOutputHelper output)
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"home-{profileName}-ambitions")}");
             Assert.Equal("Ambitions", ambitions.GetProperty("brandLabel").GetString());
 
-            // HA-2838: the board is still one click away. Ambitions has left Track for a Board row, in the Track menu on the desk and in the phone menu.
+            // HA-2838: the board is still one click away. Ambitions has left Track for a Board row, in the Track menu on the desk and behind the menu button on a phone.
             if (profile is null)
             {
                 await harness.ClickAsync(deadline, ".hatch-primary-nav button:text-is(\"Track\")");
@@ -94,8 +94,8 @@ public class RootHomeScreenTests(ITestOutputHelper output)
             }
             else
             {
-                await harness.ClickAsync(deadline, E2eHarness.GearSelector);
-                await harness.ClickAsync(deadline, ".hatch-phone-menu a:text-is(\"Board\")");
+                await harness.ClickAsync(deadline, E2eHarness.MenuSelector);
+                await harness.ClickAsync(deadline, ".hatch-main-menu a:text-is(\"Board\")");
             }
 
             await harness.WaitForFirstColumnAsync(deadline);

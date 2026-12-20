@@ -124,12 +124,14 @@ function LevelCluster({
  * paused: the level's glyph, then a pill per project, with an x on an owner's
  * pill that sets it back to normal. The glyphs ride inside the trigger too.
  *
- * `compact` is the phone's: the bar has room for little more than a word, so
+ * `compact` is the narrow bar's: there is room for little more than a word, so
  * the trigger reads All, or shows the first project in scope as its chip and
- * +N for the rest, and the cluster is not drawn - a project is set back to
- * normal from its row in the panel. The trigger's label and hint still name
- * every project in scope. A prop and not a hook in here, so a render test
- * reaches both shapes.
+ * +N for the rest. The trigger's label and hint still name every project in
+ * scope. `cluster` says whether the pills beside it are drawn: by default they
+ * are not beside a compact trigger, and a bar short of room drops them before
+ * it shortens the trigger - a project is then set back to normal from its row
+ * in the panel. Props and not hooks in here, so a render test reaches every
+ * shape.
  *
  * `null` on a single-project install: the gate lives here, not in the
  * caller, so the "one project -> nothing" acceptance is a direct render test
@@ -142,12 +144,15 @@ export function ScopeControl({
   onChange,
   onApply,
   compact = false,
+  cluster = !compact,
 }: {
   projects: Project[];
   keys: string[];
   onChange: (next: string[]) => void;
   onApply: (project: Project) => void;
   compact?: boolean;
+  /** Whether the cluster of level pills is drawn beside the trigger. */
+  cluster?: boolean;
 }) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +307,7 @@ export function ScopeControl({
           </div>
         </div>
       </Menu>
-      {!compact && (
+      {cluster && (
         <LevelCluster
           expedited={expedited}
           low={low}

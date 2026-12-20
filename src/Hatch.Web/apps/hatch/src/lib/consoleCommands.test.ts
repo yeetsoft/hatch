@@ -97,7 +97,7 @@ describe('commandList', () => {
   it('has a Go to for every row the nav lists, in its order', () => {
     for (const ctx of [admin, person]) {
       const list = commandList(ctx);
-      const goes = list.filter((c) => c.id.startsWith('go:') && c.id !== 'go:/board' && c.id !== 'go:/ballot' && c.id !== 'go:/settings');
+      const goes = list.filter((c) => c.id.startsWith('go:') && c.id !== 'go:/board' && c.id !== 'go:/ballot' && c.id !== 'go:/settings' && c.id !== 'go:/docs');
       expect(goes.map((c) => c.id)).toEqual(navRows(ctx.isAdmin).map((r) => `go:${r.to}`));
       expect(goes.map((c) => c.name)).toEqual(navRows(ctx.isAdmin).map((r) => `Go to ${r.label}`));
     }
