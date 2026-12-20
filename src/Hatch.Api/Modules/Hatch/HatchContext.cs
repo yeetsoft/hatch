@@ -342,6 +342,14 @@ public class HatchContext : DbContext, IModuleContext
         optionsBuilder.ConfigureWarnings(w =>
             w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
 
+    /// <summary>
+    /// Every <see cref="DateTimeOffset"/> is written at offset zero, whatever a
+    /// caller sent: Npgsql refuses any other offset (HA-3772). Here rather than in
+    /// a JSON converter so no route, query string or job can meet it again.
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<UtcDateTimeOffsetConverter>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
