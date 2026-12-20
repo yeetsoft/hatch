@@ -718,7 +718,8 @@ the panel is the same as on a desk.
 
 **Human** - things only a person can clear, in the order to work through
 them: **Findings**, **Trunk builds that fail**, **Backups**, **Stalled merge trains**,
-**Unelected drivers**, **Deadlocked**, **Questions to answer**, **Stalled issues**,
+**Unelected drivers**, **Deadlocked**, **Questions to answer**, **Human work**,
+**Stalled issues**,
 **Pull requests to review**,
 **Approved, not merging**, **Landed, not done**, **Finished with no code**,
 **Contributions runners will not work**, **Runner capacity**,
@@ -757,6 +758,11 @@ take for want of a model, a tool, a dependency its project declares, or - where
 the project allows only signed commits - a runner that signs them, and links to the Runners page, where each runner shows what it offers
 ([the runner](the-runner#what-a-runner-advertises) covers what that is); like
 **Backups**, it lights the control and adds no pill to the bar.
+**Human work** lists each open issue a person does themselves: its
+[human-work level](issues#human-work) is human, set on it or inherited. Each
+row is the issue's key and title, and "from KEY" where the level is inherited
+from that ancestor, and it opens the issue. It lights the control, adds no pill,
+and an issue at the local-work level is not listed.
 **Waiting on another project's approver** lists each issue that a level or a
 pull from another project would carry, but that the loop does not honour,
 because the person who set it has no say in this project. Each row is the
