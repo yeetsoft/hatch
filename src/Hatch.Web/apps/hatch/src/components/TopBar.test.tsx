@@ -42,31 +42,46 @@ describe('TopBar', () => {
     expect(html).toContain('<a href="/peck/">Peck</a>');
   });
 
-  it('marks the gear and says a reply is waiting only when asked to', () => {
-    const render = (menuMark?: 'unread' | 'held') =>
+  it('badges the gear and adds the note to its name only when asked to', () => {
+    const render = (menuBadge?: { tone: 'danger' | 'warn' | 'neutral'; note: string }) =>
       renderToStaticMarkup(
         <ThemeProvider>
-          <TopBar appName="Test" menuMark={menuMark} />
+          <TopBar appName="Test" menuBadge={menuBadge} />
         </ThemeProvider>,
       );
 
-    const marked = render('unread');
-    expect(marked).toMatch(/<button[^>]*aria-label="Settings and theme, a reply is waiting"/);
-    expect(marked).toContain('<i class="hatch-assistant-mark" aria-hidden="true"></i>');
-    expect(render()).not.toContain('hatch-assistant-mark');
+    const badged = render({ tone: 'warn', note: '2 questions to answer' });
+    expect(badged).toMatch(/<button[^>]*aria-label="Settings and theme, 2 questions to answer"/);
+    expect(badged).toContain('<i class="hatch-menu-badge hatch-menu-badge--warn" aria-hidden="true"></i>');
+    expect(badged).toContain('hatch-menu-badge-host');
+
+    const plain = render();
+    expect(plain).toMatch(/<button[^>]*aria-label="Settings and theme"/);
+    expect(plain).not.toContain('hatch-menu-badge');
   });
 
-  it('marks the gear amber and says a runner is held, ahead of a reply waiting', () => {
-    const render = (menuMark?: 'unread' | 'held') =>
-      renderToStaticMarkup(
+  it('carries each tone of the badge', () => {
+    for (const tone of ['danger', 'warn', 'neutral'] as const) {
+      const html = renderToStaticMarkup(
         <ThemeProvider>
-          <TopBar appName="Test" menuMark={menuMark} />
+          <TopBar appName="Test" menuBadge={{ tone, note: 'something waits' }} />
         </ThemeProvider>,
       );
+      expect(html).toContain(`hatch-menu-badge hatch-menu-badge--${tone}`);
+    }
+  });
 
-    const marked = render('held');
-    expect(marked).toMatch(/<button[^>]*aria-label="Settings and theme, a runner is held"/);
-    expect(marked).toContain('<i class="hatch-assistant-mark hatch-assistant-mark--held" aria-hidden="true"></i>');
+  it('draws the top rows first in the panel, ahead of the Theme row', () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <TopBar appName="Test" menuTop={<button type="button">Usage row</button>} menu={<a href="/x">X marks the spot</a>} />
+      </ThemeProvider>,
+    );
+
+    const top = html.indexOf('Usage row');
+    expect(top).toBeGreaterThan(-1);
+    expect(top).toBeLessThan(html.indexOf('<fieldset'));
+    expect(top).toBeLessThan(html.indexOf('X marks the spot'));
   });
 
   it('carries the full-width modifier only when asked for it', () => {

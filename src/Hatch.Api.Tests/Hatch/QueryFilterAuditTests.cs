@@ -381,8 +381,8 @@ public class QueryFilterAuditTests
             + "whoever the sweep runs as, so a scoped read would pick different rooms. What leaves is one room id, the "
             + "room that ticket's own project is bound to and named for."
             + " List: the project read is narrowed to boards, so a list's key and name never leave it."),
-        ["ChatReportSchedulesController.RowsAsync"] = (2, ListRule.Reads,
-            "The rooms' bound and chosen project rows, read twice - once through the caller's scope, once past it - "
+        ["ChatRoomCarriage.ReadAsync"] = (2, ListRule.Reads,
+            "The rooms' bound and chosen project rows, read for every schedule that hangs off a room, twice - once through the caller's scope, once past it - "
             + "so a row can say whether its room carries more than the caller may see. What leaves is one bool, "
             + "never a hidden project's id or key: the keys a row names come from the scoped read alone."
             + " List: a list the caller cannot see is a project the room carries beyond the caller's scope, so the read keeps it - a list's id counts toward the room carrying more than the caller sees, and nothing about the list itself leaves."),

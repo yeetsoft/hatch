@@ -264,7 +264,7 @@ On a desktop window the header is one row, left to right: **Search**,
 (*N of M*) and **×** (Reset filters) while a filter is set, then Go to Work,
 the work queue, the flow view and the merge trains. New issue is not in this row: it is the
 **New** button in the top bar, first in its right-hand group, on every page (a
-plus alone on a window narrower than 75rem, about 1200px, and on a phone). The
+plus alone where the bar is short of room). The
 work queue also opens from [the console](#the-console) with `>queue`. The train button, after the flow view, opens
 [the merge trains](#the-merge-trains) with `>trains`. **Search** rests narrow
 and widens while you type in it. **Project** shows only its key (or **All**)
@@ -402,9 +402,9 @@ rest of the trigger. An owner sees an **×** on a pill when the pointer or focus
 (always, on a touch screen, which has no hover); pressing it sets that
 project back to normal and the pill goes at once, with no reload. Anyone who
 is not an owner sees plain pills, each titled with the project's name, and no
-×. In a window up to 1200px wide the pills are not drawn: the bar has no room
-for them. Up to 1000px, a phone included, the trigger is compact too; on a phone
-it sits in the top bar right after the **Menu** button. It reads **All** when
+×. Where the top bar is short of room the pills are not drawn, and shorter
+still the trigger is compact ([the order the bar folds
+in](getting-started#the-top-bar)). Compact, it reads **All** when
 unscoped. Scoped, it shows the first project in scope as
 its chip, then **+N** for the others, though its hint and its accessible name
 still give every project's name. The glyphs still ride inside it, before the

@@ -58,24 +58,6 @@ export function usePhone(): boolean {
   return useMedia(PHONE_QUERY);
 }
 
-/** The width up to which the bar's three menus fold into its menu button, and
-    the project level marks beside the project control are not drawn. */
-export const MENU_FOLD_QUERY = '(max-width: 75rem)';
-
-/** Whether the bar folds its menus behind the menu button, re-answered as the viewport changes. */
-export function useMenuFolded(): boolean {
-  return useMedia(MENU_FOLD_QUERY);
-}
-
-/** The width up to which the bar draws the battery, the attention control and
-    the project control in their small forms. */
-export const SMALL_BAR_QUERY = '(max-width: 62.5rem)';
-
-/** Whether the bar draws its small forms, re-answered as the viewport changes. */
-export function useSmallBar(): boolean {
-  return useMedia(SMALL_BAR_QUERY);
-}
-
 export const PANEL_QUERY = '(min-width: 66.25rem)';
 
 /**

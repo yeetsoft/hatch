@@ -38,15 +38,43 @@ while it is the full board; it brings back the usual side-by-side columns. The
 choice is remembered per browser (in `localStorage`, under `hatch.board.view`),
 and stacked is the default. Off the phone the board is always the full one.
 
-**The bar.** To leave room, the usage battery and the attention control draw
-small on a phone. The battery is a square of its colour with the glyph and no
-percentage. The attention control is the robot alone, with no **Clear** and no
-counts, and one dot at its top right while anything waits: red for a failing
-trunk build, a deadlock or a runner out of usage, amber for a question, and
-white for anything else, a review included. At rest there is no dot. Both
-squares are 36px, 44px under a finger. Their names, their tooltips and the
-panel are the same as on a desk, so a screen reader still hears the full
-sentence.
+**The bar.** The bar is the same at every width, folded as far as it must be.
+What fits stays in it, and it folds in this order:
+
+1. The project level pills go. The project control and its list still show
+   each level.
+2. Track, Agents and Manage fold into the **Menu** button.
+3. New issue drops its word and keeps its plus.
+4. The usage battery shrinks to a square of its colour, with no percentage.
+5. The attention control shrinks to the robot, with one dot while anything
+   waits.
+6. [Peck](peck) and the clocked-in time, Search and the Assistant join the head
+   of the **Menu** button's list.
+7. The project control turns compact: **All**, or the first project's key and
+   a **+N** for the rest.
+8. The battery moves under the gear.
+9. The attention control moves under the gear.
+
+It measures what it holds, so it refolds by itself when a count, the battery,
+Peck or a clock-in changes, and controls come back when there is room, on a
+turned phone for one. A folded control is not drawn, so Tab does not stop on it
+where it was.
+
+The small battery is a square of its colour with the glyph. The small attention
+control is the robot alone, with no **Clear** and no counts, and one dot at its
+top right while anything waits: red for a failing trunk build, a deadlock or a
+runner out of usage, amber for a question, and white for anything else, a
+review included. At rest there is no dot. Both squares are 36px, 44px under a
+finger. Their names, their tooltips and the panel are the same as on a desk, so
+a screen reader still hears the full sentence.
+
+Under the gear, each is a row at the top of the gear's panel, the attention row
+above the usage row. The usage row is the battery's colour square and its
+percentage, and it opens the same usage dialog; it is absent when no battery
+reports. The attention row is the robot, its dot and the full sentence, and
+pressing it opens the attention panel under the right end of the bar. While the
+robot is a row and anything waits, the gear carries the same dot, and its name
+adds the sentence: **Settings and theme, 2 questions to answer**.
 
 Under the top bar the board draws one line: the search box, which takes the
 spare width, and a **Filters** button at its right end. The line never wraps.
@@ -73,25 +101,22 @@ trains fill the phone's screen.
 
 On a phone the top bar stays at the top of the screen as a page scrolls, so
 New issue, the projects in scope and what is waiting on you are always one
-press away. From the left the bar holds the logo, the **Menu** button, the
-projects in scope, New issue, the battery, the attention control and the gear.
-The projects in scope read **All**, or the first project's key and a **+N** for
-the rest. Press it for the list. The one exception is the board in the installed app, whose page
-does not scroll: its columns do, under the bar.
+press away. On most phones the bar holds, from the left, the logo, the **Menu**
+button, the projects in scope, New issue, the battery, the attention control
+and the gear; a wider one keeps more of it. On the narrowest, the projects in
+scope give way last: their words are clipped, and pressing them still opens the
+whole list. The one exception to the bar staying put is the board in the
+installed app, whose page does not scroll: its columns do, under the bar.
 
-The pages are behind the **Menu** button. It lists **Assistant**, where you
-[talk to your own runner](the-assistant), then **Search** and, while
-[Peck](peck) is on, **Peck**, then the Track, Agents and Manage pages under
-those headings. While a reply you have not seen is waiting, the button carries a
-white mark and the Assistant row a coloured dot; while a runner is held, both
-are amber. The button's name says which. The gear holds what it holds on a
-desk: the theme, **Settings**, **Docs** and the rest.
-
-**A tablet or a narrow window.** Up to 1200px wide, the Track, Agents and
-Manage menus are one **Menu** button after the Assistant mark, and the project
-level pills beside the projects in scope are not drawn; the control and its list
-still show each level. Up to 1000px wide, the battery, the attention control and
-the projects in scope also draw small, as on a phone.
+The pages are behind the **Menu** button: Track, Agents and Manage under those
+headings. Once the bar has folded that far, the button also leads with
+**Assistant**, where you [talk to your own runner](the-assistant), then
+**Search** and, while Peck is on, **Peck** and the clocked-in time. Then, while
+a reply you have not seen is waiting, the button carries a white mark and the
+Assistant row a coloured dot; while a runner is held, both are amber. The
+button's name says which. The gear holds what it holds on a desk: the theme,
+**Settings**, **Docs** and the rest, and the usage and attention rows above
+them once those have folded. It carries no mark for the Assistant.
 
 On a phone the board opens on what is waiting on you, with the columns stacked
 one under another instead of side by side. A **Full board** toggle, remembered

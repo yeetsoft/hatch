@@ -1974,8 +1974,9 @@ written and mention no one.
 ## The flow report
 
 An admin can post the board's **flow report** to a room at once: how fast work
-shipped, and which tickets cannot move without a person. It has no schedule and
-no chart. It is for the room that wants a look at the board now.
+shipped, and which tickets cannot move without a person, with [its charts](#the-charts)
+in one picture under the message. It has no schedule. It is for the room that
+wants a look at the board now.
 
 ### What the message holds
 
@@ -2019,11 +2020,34 @@ The title, the velocity lines and the count of stuck tickets are never dropped.
 Nothing in a title is read as Slack markup: `<@U1>`, `<!channel>` and `&` show as
 written and mention no one. A notification shows every line.
 
+### The charts
+
+Under the message goes one picture of the room's cumulative flow: how many
+tickets sat in each board column over time.
+
+- **The windows are fixed.** The picture holds a chart for the last 4 hours and
+  one for the last 2 days, always. Send `includeWeek: true` to add a third, for
+  the last 7 days. Each window ends where the post's period ends, whatever
+  `everyHours` says.
+- **Each chart is the cumulative flow report's.** The bands equal
+  `GET /reports/cumulative-flow` for the room's projects over that window, and the
+  axis reads on the clock of the zone you gave.
+- **It is drawn once, when the message is queued.** A retry sends the same
+  picture. It goes as its own Slack message under the report, as
+  [the PDF](#the-pdf) does, and is named `Flow charts` and the day.
+- **It never holds the message back.** Where the picture cannot be made, because
+  no browser is installed for it, the web bundle is not built or the drawing takes
+  too long, the message goes without it and the Chat screen says why: **the charts
+  could not be drawn:** and the reason. A Slack app without the `files:write`
+  permission gets the message and no picture, with the same sentence as for the
+  PDF.
+
 ### Post a flow report now
 
 An admin, as a person, posts it with `POST /chat/rooms/{id}/flow-report`. Give it
-the period in hours (1, 2, 3, 4, 6, 8, 12 or 24, and 4 where left out) and the
-time zone whose clock the title reads. The report is queued as one Slack message
+the period in hours (1, 2, 3, 4, 6, 8, 12 or 24, and 4 where left out), the
+time zone whose clock the title reads, and whether to add the 7-day chart with
+`includeWeek`. The report is queued as one Slack message
 to that room and sent like any other: Hatch tries again on the same back-off if
 Slack refuses it, and drops it after a day unsent. It counts under **Waiting** and
 **Dropped** on the delivery line.
@@ -2041,6 +2065,29 @@ room carries no project." A room that carries projects, none of which you may
 see, is not found. A key gets `403` with `key_not_accepted`, and a person who is
 not an admin gets `403`. See [the API reference](api-reference#chat) for the
 route.
+
+### Post a flow report on a schedule
+
+An admin, as a person, sets a room's flow schedule with
+`PUT /chat/rooms/{id}/flow-schedule`, reads every room's with
+`GET /chat/flow-schedules`, removes one with `DELETE`, and previews one that is
+not saved with `GET /chat/rooms/{id}/flow-schedule/next`. A key reads nothing
+here: it gets `403` with `key_not_accepted`. This saves the schedule and says when
+it next posts; the job that posts it comes after.
+
+- **The defaults are every 4 hours from 09:00.** Leave out `everyHours` and it is
+  4; leave out `startsAt` and it is 09:00. `timeZone` is needed. A save replaces
+  the whole schedule, so a body without `everyHours` goes back to 4.
+- **The slots fall every `everyHours` from `startsAt`, round the clock,** on the
+  zone's clock. With 09:00 and 4 they are 01:00, 05:00, 09:00, 13:00, 17:00 and
+  21:00. Only the one at `startsAt` is the daily post.
+- **The clocks changing do not move a post off its time.** A time the clocks skip
+  posts when they land, and two slots that land together are one post, the daily
+  one if either was. A time that comes twice posts the first time.
+- **A room holds one flow schedule and one progress report schedule.** Saving or
+  removing one leaves the other as it was, and removing the room removes both.
+- **A room you may not see is not found.** A room that carries none of your
+  projects is left out of the list and answers `404`, as an unknown room does.
 
 ## Remove a workspace
 

@@ -88,13 +88,40 @@
   gap: var(--sp-1);
 }
 
+/* ---- The bar folds as it narrows ----
+
+   What folds, and in what order, is measured and set in React
+   (lib/barFold.ts, lib/useBarMeter.ts). Nothing here decides it. Each control
+   keeps its own width, so that the measure reads what it needs, and the
+   compact project control is the one that gives way: it may shrink to a 44px
+   target, its trigger clipping what does not fit. */
+.hatch-app > .hatch-topbar .hatch-topbar__side > * {
+  flex: none;
+}
+
+.hatch-app > .hatch-topbar .hatch-topbar__side > .hatch-scope-control--compact {
+  flex: 0 1 auto;
+  min-width: 44px;
+}
+
+/* The Menu's own wrapper is a flex item that will not go below its content
+   unless it is told it may, and the trigger cannot give way inside one that
+   will not. */
+.hatch-scope-control--compact .hatch-menu {
+  min-width: 0;
+}
+
+.hatch-app > .hatch-topbar .hatch-scope-control--compact .hatch-menu__trigger {
+  justify-content: flex-start;
+  min-width: 44px;
+  overflow: hidden;
+  padding-inline: var(--sp-2);
+}
+
 /* ---- The bar at phone width ----
 
-   TopBar's own markup never changes (HA-157's AC6): PrimaryNav is absent
-   from `leading` below the breakpoint instead (App.tsx), and the menu button
-   (MainMenu.tsx) stands there for it. The battery stays in `trailing` beside
-   the attention control. The wordmark is hidden at every width, in TopBar.css,
-   so the brand link keeps its accessible name.
+   The wordmark is hidden at every width, in TopBar.css, so the brand link
+   keeps its accessible name.
 
    Measured by BarFitsPhoneTests: with the ordinary gaps and paddings a 393px
    bar shows no project key and a 375px one overlaps by 13px, so the gaps, the
@@ -117,10 +144,21 @@
     padding-inline: var(--sp-1);
   }
 
-  /* The project trigger stands behind the menu button, so its 18rem panel would
-     run off a phone's right edge: it hangs from the menu button's left instead. */
+  /* The project trigger stands well into the bar, so its 18rem panel would run
+     off a phone's right edge: it hangs from the bar's left instead, the bar
+     being the nearest positioned box once the control and its menu are not. */
+  .hatch-app > .hatch-topbar .hatch-topbar__inner {
+    position: relative;
+  }
+
+  .hatch-app > .hatch-topbar .hatch-scope-control,
+  .hatch-app > .hatch-topbar .hatch-scope-control .hatch-menu {
+    position: static;
+  }
+
   .hatch-app > .hatch-topbar .hatch-scope-control .hatch-menu__panel {
-    inset-inline-start: calc(-44px - var(--sp-1));
+    inset-inline-start: var(--sp-4);
+    min-width: 0;
   }
 }
 
@@ -184,18 +222,6 @@
   background: var(--warn);
 }
 
-/* Below 75rem the bar's entries close up. With Peck on and a session clocked in,
-   the Assistant entry otherwise runs over the New button from 1100px down. */
-@media (max-width: 75rem) {
-  .hatch-primary-nav {
-    gap: 0;
-  }
-
-  .hatch-primary-nav .hatch-menu__trigger {
-    padding-inline: var(--sp-1-5);
-  }
-}
-
 /* The brand link, the gear trigger and the attention control: every control
    still standing in the bar itself, 44px on a coarse pointer whatever the
    viewport width - layout follows width, touch follows pointer, the same
@@ -210,14 +236,18 @@
   }
 
   /* The logo alone is the whole link now, so it is 44px wide as well as tall,
-     and so is the menu button. */
+     and so are the menu button and the marks. */
   .hatch-topbar .hatch-topbar__brand,
-  .hatch-topbar .hatch-menu-button {
+  .hatch-topbar .hatch-menu-button,
+  .hatch-topbar .hatch-peck-mark,
+  .hatch-topbar .hatch-primary-nav .hatch-menu__trigger {
     min-width: 44px;
   }
 
   /* The menu button's rows, under a finger. */
-  .hatch-main-menu .hatch-menu__item {
+  .hatch-main-menu .hatch-menu__item,
+  .hatch-gear-attention,
+  .hatch-gear-usage {
     display: flex;
     align-items: center;
     box-sizing: border-box;
@@ -227,8 +257,9 @@
 
 /* New issue, the first control of the bar's right-hand group. A primary Button
    at the board's facet height (that variable is the board header's own, so it
-   is restated here). Plus and the word on a desktop window; the plus alone on a
-   phone, where it takes a 44px square so a thumb finds it. */
+   is restated here). Plus and the word where the bar has room, the plus alone
+   where it does not; the accessible name and the tooltip are the button's own,
+   so they stay. */
 .hatch-topbar-new {
   --facet-h: 2.25rem;
   display: inline-flex;
@@ -248,35 +279,24 @@
   fill: currentColor;
 }
 
-/* Below 75rem the word goes and the plus stays, a square at the bar's facet
-   height; the accessible name and the tooltip are the button's own, so they
-   stay. The nav and the scope control, with several projects in scope, need the
-   room more: at 1150px the word was what squeezed the brand link (see
-   BarFitsPhoneTests). */
-@media (max-width: 75rem) {
-  .hatch-topbar-new-word {
-    display: none;
-  }
-
-  .hatch-topbar-new {
-    min-width: var(--facet-h);
-    padding-left: 0;
-    padding-right: 0;
-  }
-
-  /* And one step less between the right-hand controls, so the brand link keeps
-     its whole name beside a scope control with several projects in it. */
-  .hatch-topbar .hatch-topbar__side--end {
-    gap: var(--sp-2);
-  }
+/* Only its colours ease. Button and base.css ease every property, and a width
+   caught halfway, as the word goes, would be measured as what the bar needs
+   (lib/useBarMeter.ts). */
+.hatch-topbar .hatch-topbar-new {
+  transition-property: color, background-color, border-color, box-shadow, filter;
 }
 
-/* The phone's button, the plus alone: a 44px square. After the 75rem rule above
-   so that rule's narrower minimum does not win at phone width. */
+/* The plus alone: a square at the bar's facet height, and 44px under a finger. */
 .hatch-topbar-new--icon {
-  min-width: 44px;
+  min-width: var(--facet-h);
   padding-left: 0;
   padding-right: 0;
+}
+
+@media (pointer: coarse) {
+  .hatch-topbar-new--icon {
+    min-width: 44px;
+  }
 }
 
 /* Who Hatch will name in the trail for anything done from this browser. Drawn
@@ -1696,36 +1716,7 @@
   opacity: 0.6;
 }
 
-/* On a phone the bar has room for the logo, the scope control, and the
-   right-hand group, and the scope trigger is the one of them that gives way:
-   the brand link keeps its size, the control may shrink down to a 44px target,
-   and the trigger clips what does not fit. The trigger's own words are short
-   here - ScopeControl's `compact` - so the clip is the last resort. */
-@media (max-width: 40rem) {
-  .hatch-topbar .hatch-topbar__brand {
-    flex: none;
-  }
-
-  .hatch-scope-control {
-    flex: 0 1 auto;
-    min-width: 44px;
-  }
-
-  /* The Menu's own wrapper is a flex item that will not go below its content
-     unless it is told it may, and the trigger cannot give way inside one that
-     will not. */
-  .hatch-scope-control .hatch-menu {
-    min-width: 0;
-  }
-
-  .hatch-scope-control .hatch-menu__trigger {
-    min-width: 44px;
-    overflow: hidden;
-    padding-inline: var(--sp-2);
-  }
-}
-
-/* The compact trigger's +N, on a phone or a narrow window. */
+/* The compact trigger's +N. */
 .hatch-scope-control__more {
   font-size: var(--t-micro);
   font-weight: 600;
@@ -16706,6 +16697,108 @@ button.hatch-option.chosen {
 
 .hatch-attention-dot-neutral {
   background: var(--on-chrome);
+}
+
+/* The gear's badge: the attention dot, moved onto the gear while the robot is
+   folded out of the bar (BarFoldProvider). The same size and ring as the dot on
+   the robot, and the same three tones, so it reads as the one thing. The
+   trigger is its anchor. */
+.hatch-menu-badge-host {
+  position: relative;
+}
+
+.hatch-menu-badge {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--on-chrome);
+  border: 1.5px solid var(--chrome);
+}
+
+.hatch-menu-badge--danger {
+  background: var(--on-chrome-danger);
+}
+
+.hatch-menu-badge--warn {
+  background: var(--on-chrome-warn);
+}
+
+.hatch-menu-badge--neutral {
+  background: var(--on-chrome);
+}
+
+/* The two rows the gear's panel carries while the bar has no room for the
+   battery and the robot (GearBarRows). Buttons dressed as the panel's rows:
+   the reset below is what a link needs none of. */
+.hatch-gear-attention,
+.hatch-gear-usage {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.25rem;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* The panel is a card, not the bar: the robot takes the card's ink, and the
+   dot its ring and tones from the card rather than the bar's chrome. */
+.hatch-gear-attention .hatch-attention-dot {
+  border-color: var(--card);
+}
+
+.hatch-gear-attention .hatch-attention-dot-danger {
+  background: var(--danger);
+}
+
+.hatch-gear-attention .hatch-attention-dot-warn {
+  background: var(--warn);
+}
+
+.hatch-gear-attention .hatch-attention-dot-neutral {
+  background: var(--primary);
+}
+
+/* A sentence of any length wraps in the row rather than widening the panel. */
+.hatch-gear-attention > span:last-child {
+  white-space: normal;
+  min-width: 0;
+}
+
+/* The battery's colour square: its chip, without the button. */
+.hatch-gear-usage-square {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: var(--r-ctl);
+  background: var(--usage-color);
+  color: var(--usage-ink);
+}
+
+.hatch-gear-usage > span:last-child {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* The robot is folded: the container is only the anchor for the panel, and
+   draws nothing, so it takes no room (or gap) in the bar. Focused by script
+   when the gear's row opens it, so it shows no ring of its own. */
+.hatch-attention--folded {
+  position: absolute;
+}
+
+.hatch-attention--folded:focus {
+  outline: none;
 }
 
 /* The glyph's own parts (fill, stroke, the lit states) are shared with a

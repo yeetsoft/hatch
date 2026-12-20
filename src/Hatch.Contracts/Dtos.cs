@@ -325,6 +325,32 @@ public record ChatReportScheduleRowDto(
 public record ChatReportLastPostDto(DateTimeOffset At, ChatReportCoversDto Covers);
 
 /// <summary>
+/// A room's flow schedule. <c>StartsAt</c> is <c>HH:mm</c> on the clock in <c>TimeZone</c>: the time of the daily
+/// post, with a post every <c>EveryHours</c> from it round the clock. <c>NextPostAt</c> is an instant, and
+/// <c>NextIsDaily</c> is whether that post is the daily one.
+/// </summary>
+public record ChatFlowScheduleDto(
+    int EveryHours, string StartsAt, string TimeZone, string SetBy, DateTimeOffset SetAt, DateTimeOffset NextPostAt, bool NextIsDaily);
+
+/// <summary>
+/// One room that carries a project the caller may see, with its flow schedule or null. Carries no channel id and
+/// no token. <c>Projects</c> are the keys of the projects it carries that the caller may see, and
+/// <c>CarriesOthers</c> is whether it carries more.
+/// </summary>
+public record ChatFlowScheduleRowDto(
+    int RoomId, string ChannelName, int WorkspaceId, string WorkspaceName, IReadOnlyList<string> Projects, bool CarriesOthers,
+    ChatFlowScheduleDto? Schedule);
+
+/// <summary>
+/// A flow schedule to set or to replace a room's with. A field left out takes its default: <c>EveryHours</c> 4 and
+/// <c>StartsAt</c> 09:00. <c>TimeZone</c> is required.
+/// </summary>
+public record ChatFlowScheduleRequest(int? EveryHours, string? StartsAt, string? TimeZone);
+
+/// <summary>When a flow schedule that is not saved would next post, and whether that post is the daily one.</summary>
+public record ChatFlowNextPostDto(DateTimeOffset NextPostAt, bool NextIsDaily);
+
+/// <summary>
 /// A schedule to set or to replace a room's with. A field left out is refused, but for <c>AttachPdf</c>,
 /// where null is false.
 /// </summary>
@@ -344,9 +370,10 @@ public record ChatReportPostRequest(string? Written, int? Every, string? TimeZon
 /// <summary>
 /// What to post to a room now as its flow report: how many hours the last count is of, and the mean is per
 /// (1, 2, 3, 4, 6, 8, 12 or 24; 4 where left out), and the time zone whose clock the title's times read in,
-/// which is required.
+/// which is required. The message goes with one picture of the flow charts for the last 4 hours and the
+/// last 2 days, drawn in that zone; <c>IncludeWeek</c> adds the chart for the last 7 days, where null is false.
 /// </summary>
-public record ChatFlowReportPostRequest(int? EveryHours, string? TimeZone);
+public record ChatFlowReportPostRequest(int? EveryHours, string? TimeZone, bool? IncludeWeek = null);
 
 /// <summary>Whether a report was queued, and the sentence saying why not where it was not. <c>Reason</c> is left out when it was.</summary>
 public record ChatReportPostedDto(bool Queued, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);

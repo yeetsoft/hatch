@@ -18,4 +18,8 @@ public record PrintJob(
 {
     public static PrintJob ForAmbitions(PrintedReport report) =>
         new(PrintApp.Board, PrintSandbox.PagePath, report, "__hatchReport", report.Images);
+
+    /// <summary>The flow charts' page: up to three charts of one window each, drawn from what is on the window.</summary>
+    public static PrintJob ForFlow(PrintedFlow flow) =>
+        new(PrintApp.Board, "/flow/print", flow, "__hatchFlow");
 }

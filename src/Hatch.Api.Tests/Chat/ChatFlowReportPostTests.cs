@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Printing;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
@@ -33,6 +34,9 @@ public class ChatFlowReportPostTests
         public required int Aer { get; init; }
         public required int Ops { get; init; }
         public int SaveCount { get; set; }
+
+        /// <summary>The printer every controller this world makes draws its charts with.</summary>
+        public StubReportPrinter Printer { get; } = new();
 
         /// <summary>What each child scope's request scope held when the stuck list was resolved from it.</summary>
         public List<VisibleProjects?> ScopesSeen { get; } = [];
@@ -66,7 +70,7 @@ public class ChatFlowReportPostTests
 
             return new ChatFlowReportController(
                 db, new MeScopeTests.StubCaller(null, null, null), G.Time, new ChatOutbox(db, G.Time), poster, Flow(origin, stuckMinutes),
-                NullLogger<ChatFlowReportController>.Instance)
+                new FlowChartFile(G.DbOptions, Printer), NullLogger<ChatFlowReportController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
@@ -140,6 +144,8 @@ public class ChatFlowReportPostTests
     }
 
     private static ChatFlowReportPostRequest Body(int? everyHours = 4, string? timeZone = "Europe/Berlin") => new(everyHours, timeZone);
+
+    private static Task<List<EfHatchChatMessageFile>> FilesAsync(World w) => w.Db.ChatMessageFiles.AsNoTracking().ToListAsync();
 
     private static async Task<ChatReportPostedDto> PostedAsync(ChatFlowReportController c, int room, ChatFlowReportPostRequest body)
     {
@@ -566,6 +572,143 @@ public class ChatFlowReportPostTests
         await w.MovedAsync(await w.ShipAsync(w.Aer, w.Now.AddHours(-1)), w.Now.AddHours(-1));
 
         Assert.True((await PostedAsync(w.Controller(stuckMinutes: 0), room, Body())).Queued);
+    }
+
+    // ---- The charts ----
+
+    private static async Task<World> MovedBoardAsync()
+    {
+        var w = await NewAsync();
+        await w.MovedAsync(await w.ShipAsync(w.Aer, w.Now.AddHours(-1)), w.Now.AddHours(-1));
+
+        return w;
+    }
+
+    private static PrintedFlow FlowOf(StubReportPrinter printer) =>
+        Assert.IsType<PrintedFlow>(Assert.Single(printer.HandedPictures).Job.Data);
+
+    [Fact]
+    public async Task APost_CarriesOnePicture_OfTheFourHourAndTwoDayCharts_EndingWhereThePostEnds()
+    {
+        var w = await MovedBoardAsync();
+        var room = await w.RoomAsync();
+        w.SaveCount = 0;
+
+        Assert.True((await PostedAsync(w.Controller(), room, Body())).Queued);
+
+        // The message and its picture land in one save.
+        Assert.Equal(1, w.SaveCount);
+        var message = Assert.Single(await FlowsAsync(w));
+        var file = Assert.Single(await FilesAsync(w));
+        Assert.Equal((message.Id, w.WorkspaceId), (file.MessageId, file.WorkspaceId));
+        Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"Flow charts {w.Now:yyyy-MM-dd}.png"), file.FileName);
+        Assert.Equal(StubReportPrinter.Png, file.Bytes);
+        Assert.Equal((null, null, 0, null), (file.PendingSince, file.DroppedAt, file.Attempts, file.LastRefusal));
+
+        var (job, zone, width) = Assert.Single(w.Printer.HandedPictures);
+        Assert.Equal(("/flow/print", "__hatchFlow", "Europe/Berlin", 1200), (job.PagePath, job.WindowProperty, zone, width));
+        Assert.Empty(w.Printer.Handed);
+        Assert.Empty(w.Printer.HandedJobs);
+
+        var flow = FlowOf(w.Printer);
+        Assert.Equal(["Last 4 hours", "Last 2 days"], flow.Charts.Select(c => c.Title));
+        Assert.Equal(60, flow.OffsetMinutes);
+        Assert.Equal(w.Now.ToString("o", CultureInfo.InvariantCulture), flow.Written);
+        Assert.All(flow.Charts, c => Assert.Equal(w.Now, c.Answer.To));
+        Assert.Equal(await w.Db.Statuses.CountAsync(), flow.Statuses.Count);
+    }
+
+    [Fact]
+    public async Task IncludeWeek_AddsTheSevenDayChart_AfterTheOthers()
+    {
+        var w = await MovedBoardAsync();
+        var room = await w.RoomAsync();
+
+        Assert.True((await PostedAsync(w.Controller(), room, Body() with { IncludeWeek = true })).Queued);
+
+        var flow = FlowOf(w.Printer);
+        Assert.Equal(["Last 4 hours", "Last 2 days", "Last 7 days"], flow.Charts.Select(c => c.Title));
+    }
+
+    [Fact]
+    public async Task EachChart_IsWhatTheCumulativeFlowRouteAnswers_ForTheRoomsProjects()
+    {
+        var w = await MovedBoardAsync();
+        var room = await w.RoomAsync();
+
+        await PostedAsync(w.Controller(), room, Body() with { IncludeWeek = true });
+
+        var flow = FlowOf(w.Printer);
+        var windows = new[] { TimeSpan.FromHours(4), TimeSpan.FromDays(2), TimeSpan.FromDays(7) };
+        for (var i = 0; i < windows.Length; i++)
+        {
+            var route = (await w.Reports().GetCumulativeFlow(
+                (w.Now - windows[i]).ToString("o", CultureInfo.InvariantCulture), w.Now.ToString("o", CultureInfo.InvariantCulture),
+                ["AER", "OPS"], default)).Value;
+
+            Assert.Equal(JsonSerializer.Serialize(route, JsonSerializerOptions.Web), JsonSerializer.Serialize(flow.Charts[i].Answer, JsonSerializerOptions.Web));
+        }
+    }
+
+    [Fact]
+    public async Task ASentenceFromThePrinter_QueuesTheMessage_AndKeepsWhyThereIsNoPicture()
+    {
+        var w = await MovedBoardAsync();
+        var room = await w.RoomAsync();
+        w.Printer.Sentence = "no browser is installed";
+
+        Assert.True((await PostedAsync(w.Controller(), room, Body())).Queued);
+
+        Assert.Single(await FlowsAsync(w));
+        var file = Assert.Single(await FilesAsync(w));
+        Assert.Equal((null, null), (file.Bytes, file.FileName));
+        Assert.Equal("the charts could not be drawn: no browser is installed", file.LastRefusal);
+    }
+
+    [Fact]
+    public async Task APrinterThatThrows_QueuesTheMessage_AndSaysOnlyThatTheChartsCouldNotBeRead()
+    {
+        var w = await MovedBoardAsync();
+        var room = await w.RoomAsync();
+        w.Printer.Throws = new InvalidOperationException("Host=db;Password=secret");
+
+        Assert.True((await PostedAsync(w.Controller(), room, Body())).Queued);
+
+        Assert.Single(await FlowsAsync(w));
+        var file = Assert.Single(await FilesAsync(w));
+        Assert.Equal((null, null), (file.Bytes, file.FileName));
+        Assert.Equal("the charts could not be drawn: the charts could not be read", file.LastRefusal);
+    }
+
+    [Fact]
+    public async Task ARoomRemovedWhileItsChartsWereDrawing_IsNotFound_AndNothingIsQueued()
+    {
+        var w = await MovedBoardAsync();
+        var room = await w.RoomAsync();
+        w.Printer.While = async () =>
+        {
+            await using var admin = new HatchContext(w.G.DbOptions);
+            admin.ChatRooms.Remove(await admin.ChatRooms.SingleAsync(r => r.Id == room));
+            await admin.SaveChangesAsync();
+        };
+
+        var result = await w.Controller().PostFlowReport(room, Body(), default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+        Assert.Empty(await FlowsAsync(w));
+        Assert.Empty(await FilesAsync(w));
+    }
+
+    [Fact]
+    public async Task AQuietBoard_DrawsNothing()
+    {
+        var w = await NewAsync();
+        var room = await w.RoomAsync();
+
+        Assert.False((await PostedAsync(w.Controller(), room, Body() with { IncludeWeek = true })).Queued);
+
+        Assert.Empty(w.Printer.HandedPictures);
+        Assert.Empty(await FilesAsync(w));
     }
 
     // ---- The link ----
