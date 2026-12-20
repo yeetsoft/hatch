@@ -292,9 +292,15 @@ scripts/rollout-probe.sh https://<your-host>
 It asks the front page, `/api/hatch-revision` and the board's own JS bundle
 once a second and prints every answer that is not `2xx`, with a final count
 when you stop it. A clean rollout prints nothing while it runs and ends
-`sent N, failed 0`. The probe needs a front page that answers without
-signing in, so with the wall up it refuses to start - see the script's own
-usage.
+`sent N, failed 0`. On a stock board that is all it asks. With the wall up,
+`/` answers `401` or `302` to a caller who has not signed in. The probe counts
+that as Hatch answering when the refusal carries a `Hatch-Revision` header, as
+Hatch's own refusal does, and on `/` only. It cannot read the board's bundle
+from `/`, so it reads the bundle from the sign-in shell at `/auth/`, which the
+wall lets through, and asks for that. If it finds none it prints one line
+saying it skips the asset, and runs. A refused connection, a timeout, a `5xx`,
+or a `401` or `302` with no `Hatch-Revision` still fails, and the probe sends
+no key.
 
 ## The objects you would write
 
