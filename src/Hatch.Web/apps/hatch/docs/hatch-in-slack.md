@@ -93,6 +93,11 @@ You need:
      **Schedule the report** where there is none. A room that carries no project
      says a report needs one, and **Schedule the report** is off. See
      [From a room's card](#from-a-rooms-card).
+   - A line for the flow report under it, in the same way: **Flow report: every
+     4 hours from 09:00, with the week's chart at 09:00. Next post 13:00
+     today.**, or **No flow report is scheduled.** Beside it is **Edit**, or
+     **Schedule the flow report**, and **Post one now**. See
+     [From a room's card](#from-a-rooms-card-1).
 
    **Remove room** asks first, and names the channel. Nothing in Slack is
    touched, and the channel can be added again.
@@ -1169,8 +1174,10 @@ room's projects in the last 48 hours and nothing is stuck, so nothing was sent.
 Where it answered `{ queued: true }`, the report is an ordinary message: look for
 it under **Waiting** and **Dropped** on the delivery line, and read **Slack
 said:** as for any other ([Messages waiting or
-dropped](#messages-waiting-or-dropped)). Each post is its own message, and there
-is no schedule to look for.
+dropped](#messages-waiting-or-dropped)). Each post is its own message. For a
+room on a schedule, see [Post a flow report on a
+schedule](#post-a-flow-report-on-a-schedule): the slot's own message is one per
+room and time.
 
 ## Change a token
 
@@ -1977,8 +1984,41 @@ written and mention no one.
 
 An admin can post the board's **flow report** to a room at once: how fast work
 shipped, and which tickets cannot move without a person, with [its charts](#the-charts)
-in one picture under the message. It has no schedule. It is for the room that
-wants a look at the board now.
+in one picture under the message. It posts at once, or on [a schedule](#post-a-flow-report-on-a-schedule)
+you set on the room's card. It is for the room that wants a look at the board.
+
+### From a room's card
+
+The Chat screen shows each room's flow schedule on its card, under the progress
+report's line and apart from the switches. The line reads **Flow report: every 4
+hours from 09:00, with the week's chart at 09:00. Next post 13:00 today.** One
+hour reads **every hour**. The next post reads **today**, **tomorrow**, or the
+weekday and date. A room with none reads **No flow report is scheduled.** A room
+that carries no project reads **A flow report needs a project, and this room
+carries none.**, and **Schedule the flow report** is off.
+
+**Schedule the flow report**, or **Edit** where there is one, opens **How often**
+(1, 2, 3, 4, 6, 8, 12 or 24 hours, and 4 to start) and **From** (09:00 to start),
+with the server's **Next post** line under them, read again as you change a
+field. **Save** writes it, **Remove schedule** removes it, and **Cancel** leaves it
+as it was. A refused write shows as a sentence on the card, and the fields stay
+open. Saving or removing leaves the switches, the projects and the progress
+report's schedule as they were.
+
+Times are in your own time zone. Where the schedule was set in another zone, the
+line says so: **Set in Europe/Berlin time.**, and **From** shows the daily post
+on your clock. Saving sends your zone, and a schedule you did not change is not
+written, so it keeps the zone it was set in.
+
+**Post one now** queues the flow report at once, with the 7-day chart, and leaves
+the schedule alone. It counts the period in the open fields' hours, else the
+saved schedule's, else 4. The card says **Queued**, or the reason where nothing
+was queued, such as a quiet board. It is shown where the room carries a project.
+
+Where [the charts](#the-charts) could not be drawn, the message goes without them
+and the workspace's delivery line says **the charts could not be drawn: …**,
+under **Slack said:**, as it does for the PDF. The card carries no sentence of
+its own for it.
 
 ### What the message holds
 

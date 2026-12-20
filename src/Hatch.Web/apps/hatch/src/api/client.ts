@@ -102,6 +102,9 @@ import type {
   ChatRoomPatch,
   ChatReportNextPost,
   ChatReportPosted,
+  ChatFlowNextPost,
+  ChatFlowScheduleBody,
+  ChatFlowScheduleRow,
   ChatReportScheduleBody,
   ChatReportScheduleRow,
   ChatTestResult,
@@ -1803,6 +1806,27 @@ export const postReportNow = (
   body: { written: 'client' | 'team'; every: number; timeZone: string; attachPdf: boolean },
 ) =>
   fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/report`, { method: 'POST', ...asJson(body) });
+
+/** The rooms that carry a project the caller may see, each with its flow schedule or null. */
+export const getFlowSchedules = () => fetchJson<ChatFlowScheduleRow[]>('/api/chat/flow-schedules');
+export const putFlowSchedule = (roomId: number, body: ChatFlowScheduleBody) =>
+  fetchJson<ChatFlowScheduleRow>(`/api/chat/rooms/${seg(String(roomId))}/flow-schedule`, {
+    method: 'PUT',
+    ...asJson(body),
+  });
+export const deleteFlowSchedule = (roomId: number) =>
+  fetchJson<void>(`/api/chat/rooms/${seg(String(roomId))}/flow-schedule`, { method: 'DELETE' });
+/** When a flow schedule that is not saved would next post: the one reckoning the card's line is drawn from. */
+export const getFlowNextPost = (roomId: number, q: { everyHours: number; startsAt: string; timeZone: string }) => {
+  const params = new URLSearchParams({ everyHours: String(q.everyHours), startsAt: q.startsAt, timeZone: q.timeZone });
+  return fetchJson<ChatFlowNextPost>(`/api/chat/rooms/${seg(String(roomId))}/flow-schedule/next?${params}`);
+};
+/** Queues the room's flow report at once, with the seven-day chart. The schedule is left alone. */
+export const postFlowNow = (roomId: number, body: { everyHours: number; timeZone: string }) =>
+  fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/flow-report`, {
+    method: 'POST',
+    ...asJson({ ...body, includeWeek: true }),
+  });
 
 /**
  * The grant this browser holds - how the Users page knows which session row is

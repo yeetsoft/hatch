@@ -14,6 +14,7 @@ const REFUSED = [
   '/api/me/chat/workspaces/x/suggestion',
   '/api/me/chat/workspaces/x/members',
   '/api/chat/rooms/x/report-schedule/next',
+  '/api/chat/rooms/x/flow-schedule/next',
   '/api/pitches/x',
   '/api/conversations/x',
   '/api/conversations/x/events',

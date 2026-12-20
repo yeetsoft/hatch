@@ -17,6 +17,7 @@ export const routes: Route[] = [
   }),
   get('/api/chat/links', () => json([])),
   get('/api/chat/report-schedules', () => json([])),
+  get('/api/chat/flow-schedules', () => json([])),
   get('/api/chat/manifest', () => {
     const manifest: ChatManifest = { provider: '', manifest: '' };
     return json(manifest);
