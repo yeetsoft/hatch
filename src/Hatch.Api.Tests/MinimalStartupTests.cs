@@ -1,7 +1,9 @@
+using Hatch.Api.Jobs;
 using Hatch.Api.Tests.Hatch;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Quartz;
 
@@ -145,6 +147,8 @@ public class MinimalStartupTests
             // here. factory.CreateClient() blocks on Task.Wait() rather than
             // awaiting, so Task.Run is what gives Deadline something to race.
             using var client = await deadline.BoundAsync("starting the host", () => Task.Run(() => factory.CreateClient()));
+
+            Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is StuckTriggerReset);
 
             var health = await deadline.BoundAsync("serving /health/ready", () => client.GetAsync("/health/ready"));
             Assert.Equal(HttpStatusCode.OK, health.StatusCode);
