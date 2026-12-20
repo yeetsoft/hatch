@@ -33,7 +33,7 @@ describe('boardSearch', () => {
   });
 
   it('writes no clause for every type, one type bare, and some in a list', () => {
-    expect(search({ types: ['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task', 'bug'] }).q).toBe('');
+    expect(search({ types: ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'story', 'task', 'bug'] }).q).toBe('');
     expect(search({ types: ['bug'] }).q).toBe('type = bug');
     // In ISSUE_TYPES order, whatever order they were chosen in.
     expect(search({ types: ['task', 'bug'] }).q).toBe('type in (task, bug)');

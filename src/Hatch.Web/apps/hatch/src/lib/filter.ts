@@ -84,13 +84,14 @@ export const DEFAULT_FILTER: CardFilter = {
     `hatch.board.view` (lib/phoneBoard.ts). */
 export const BOARD_TYPES_STORAGE_KEY = 'hatch.board.types';
 
-/** The types the board knew before `brainstorm`, in any order: either all six, or the five
-    before `ambition` too. A browser that saved one of those lists was saying "every type",
-    and it still is. */
+/** The types the board knew before `screening`, in any order: all seven, or the six before
+    `brainstorm` too, or the five before `ambition` too. A browser that saved one of those
+    lists was saying "every type", and it still is. */
 const isEveryOlderType = (stored: unknown[]): boolean => {
-  const six = ISSUE_TYPES.filter((type) => type !== 'brainstorm');
+  const seven = ISSUE_TYPES.filter((type) => type !== 'screening');
+  const six = seven.filter((type) => type !== 'brainstorm');
   const five = six.filter((type) => type !== 'ambition');
-  return [six, five].some((older) => stored.length === older.length && older.every((type) => stored.includes(type)));
+  return [seven, six, five].some((older) => stored.length === older.length && older.every((type) => stored.includes(type)));
 };
 
 /** The stored types, or the default - try/catch for the same reason
@@ -421,7 +422,7 @@ export const revealType = (filter: CardFilter, type: IssueType): CardFilter =>
     the reason `assigneeFacets` is: choosing a thing must not shrink the list
     you chose it from. */
 export function typeCounts(cards: IssueCard[]): Record<IssueType, number> {
-  const counts: Record<IssueType, number> = { ambition: 0, epic: 0, reflection: 0, brainstorm: 0, story: 0, task: 0, bug: 0 };
+  const counts: Record<IssueType, number> = { ambition: 0, epic: 0, reflection: 0, brainstorm: 0, screening: 0, story: 0, task: 0, bug: 0 };
   for (const card of cards) counts[card.type] += 1;
   return counts;
 }
@@ -431,6 +432,7 @@ const PLURALS: Record<IssueType, string> = {
   epic: 'epics',
   reflection: 'reflections',
   brainstorm: 'brainstorms',
+  screening: 'screenings',
   story: 'stories',
   task: 'tasks',
   bug: 'bugs',

@@ -14,12 +14,12 @@ export type OnePullRequestPolicy = 'optional' | 'enforced';
 /** How much a project matters to the loop. See ProjectPriorities (Hatch.Contracts). */
 export type ProjectPriority = 'paused' | 'low' | 'normal' | 'expedited';
 
-export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'story' | 'task' | 'bug';
+export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'screening' | 'story' | 'task' | 'bug';
 
-/** The seven types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
-    server has a seventh, the todo, which is added to a list and is never filed, retyped or
+/** The eight types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
+    server has a ninth, the todo, which is added to a list and is never filed, retyped or
     picked on the board - so it is in no type here, and no picker offers it. */
-export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task', 'bug'];
+export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'story', 'task', 'bug'];
 
 /** The types that run their children at once, and so carry a stories-at-once
     limit - mirrors IssueTypeKinds.RunsChildren. */
@@ -31,6 +31,7 @@ export const RUNS_CHILDREN: IssueType[] = ['ambition', 'epic', 'reflection'];
 export const LEGAL_PARENT_TYPES: Record<IssueType, IssueType[]> = {
   ambition: [],
   brainstorm: [],
+  screening: [],
   epic: ['epic', 'reflection', 'ambition'],
   reflection: ['epic'],
   story: ['epic', 'reflection'],
