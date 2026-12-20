@@ -17,7 +17,7 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/chat")]
 public class ChatFlowReportController(
     HatchContext db, ICallerIdentity caller, TimeProvider time, ChatOutbox outbox, ReportPoster poster, FlowPoster flow,
-    ILogger<ChatFlowReportController> logger) : ControllerBase
+    FlowChartFile charts, ILogger<ChatFlowReportController> logger) : ControllerBase
 {
     /// <summary>The periods a flow report may count in, in hours.</summary>
     internal static readonly int[] Periods = [1, 2, 3, 4, 6, 8, 12, 24];
@@ -36,7 +36,9 @@ public class ChatFlowReportController(
     /// <remarks>
     /// Checked in order: <c>everyHours</c>, the zone, then the room (unknown is <c>404</c>, one that carries
     /// no project is <c>409</c>, one that carries projects the caller may not see is <c>404</c>). Where
-    /// nothing moved in 48 hours and nothing is stuck, nothing is queued and the answer says so.
+    /// nothing moved in 48 hours and nothing is stuck, nothing is queued and the answer says so. The message
+    /// carries the flow charts as one picture, and a picture that could not be drawn leaves the message
+    /// to go without it.
     /// </remarks>
     [HttpPost("rooms/{id:int}/flow-report")]
     [RequireAdmin]
@@ -62,7 +64,13 @@ public class ChatFlowReportController(
         if (composed.Outcome == FlowOutcome.CarriesNone) return Conflict(ChatReportSchedulesController.CarriesNone);
         if (composed.Outcome == FlowOutcome.Quiet) return new ChatReportPostedDto(false, Quiet);
 
-        await outbox.QueueToRoomAsync(ChatMessageKind.Flow, $"flow:now:{id}:{Guid.NewGuid():N}", id, composed.Content!, ct);
+        // Made now, once, and kept with the message: a retry sends these bytes and draws nothing.
+        var file = await charts.MakeAsync(carried, end, request.IncludeWeek == true, zone, logger, ct);
+
+        // A render takes long enough for the room to have been removed meanwhile.
+        if (await poster.CarriedAsync(id, ct) is null) return NotFound();
+
+        await outbox.QueueToRoomAsync(ChatMessageKind.Flow, $"flow:now:{id}:{Guid.NewGuid():N}", id, composed.Content!, ct, file);
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Chat room {RoomId} flow report posted now by {Actor}, every {EveryHours} hours, in {Zone}", id, await caller.ActorNameAsync(ct), everyHours, name);

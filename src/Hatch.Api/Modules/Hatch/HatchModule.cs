@@ -270,6 +270,7 @@ public static class HatchModule
         // budget to keep. The poster is shared with the route that posts a report now.
         services.AddScoped<ReportPoster>();
         services.AddScoped<FlowPoster>();
+        services.AddScoped<FlowChartFile>();
         services.AddScoped<IAppJob, ChatReportJob>();
 
         // Edits the reply to a ticket filed from chat when the ticket's title, type or key changes.

@@ -124,11 +124,31 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
 
     public async Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default)
     {
+        var (pdf, sentence) = await RunAsync(job, timeZoneId, null, PrintAsync, cancellationToken);
+        return pdf is not null ? PrintResult.Of(pdf) : PrintResult.Failed(sentence!);
+    }
+
+    public async Task<PictureResult> RenderPictureAsync(PrintJob job, string? timeZoneId, int width, CancellationToken cancellationToken = default)
+    {
+        var (png, sentence) = await RunAsync(job, timeZoneId, width, CaptureAsync, cancellationToken);
+        return png is not null ? PictureResult.Of(png) : PictureResult.Failed(sentence!);
+    }
+
+    /// <summary>
+    /// Opens the job's page in a fresh context and hands it to <paramref name="capture"/>: the bytes it
+    /// answers, or the one sentence saying why there are none. The bundle, the browser, the deadline and
+    /// the failure sentences are the same whatever is captured. <paramref name="width"/> sets the window's
+    /// width for a picture and is left out for a PDF, which is laid out by its paper.
+    /// </summary>
+    private async Task<(byte[]? Bytes, string? Sentence)> RunAsync(
+        PrintJob job, string? timeZoneId, int? width, Func<IBrowserContext, PrintSandbox, PrintJob, Task<byte[]>> capture,
+        CancellationToken cancellationToken)
+    {
         var sandbox = sandboxes[job.App];
         if (!sandbox.BundleBuilt)
         {
             logger.LogWarning("The page was not printed: the {App} web bundle is not built", job.App);
-            return PrintResult.Failed(job.App == PrintApp.Peck ? NoPeckBundleSentence : NoBundleSentence);
+            return (null, job.App == PrintApp.Peck ? NoPeckBundleSentence : NoBundleSentence);
         }
 
         using var deadline = new CancellationTokenSource(bound, time);
@@ -137,28 +157,30 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
         try
         {
             var chromium = await BrowserAsync().WaitAsync(linked.Token);
-            if (chromium is null) return PrintResult.Failed(NoBrowserSentence);
+            if (chromium is null) return (null, NoBrowserSentence);
 
-            context = await chromium.NewContextAsync(new()
+            var options = new BrowserNewContextOptions
             {
                 TimezoneId = string.IsNullOrWhiteSpace(timeZoneId) ? "UTC" : timeZoneId,
                 Locale = "en-US",
                 ServiceWorkers = ServiceWorkerPolicy.Block,
-            }).WaitAsync(linked.Token);
+            };
+            if (width is { } wide) options.ViewportSize = new() { Width = wide, Height = PictureHeight };
 
-            var pdf = await PrintAsync(context, sandbox, job).WaitAsync(linked.Token);
-            return PrintResult.Of(pdf);
+            context = await chromium.NewContextAsync(options).WaitAsync(linked.Token);
+
+            return (await capture(context, sandbox, job).WaitAsync(linked.Token), null);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("The report was not printed: it took longer than {Seconds} seconds", bound.TotalSeconds);
-            return PrintResult.Failed(string.Create(
+            return (null, string.Create(
                 CultureInfo.InvariantCulture, $"The report took longer than {bound.TotalSeconds:0.##} seconds to print, so it was given up."));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.LogWarning(e, "The report was not printed");
-            return PrintResult.Failed("The report could not be printed: the browser stopped before it had drawn the page.");
+            return (null, "The report could not be printed: the browser stopped before it had drawn the page.");
         }
         finally
         {
@@ -166,15 +188,12 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
         }
     }
 
+    /// <summary>A picture's window is this tall to start with; the sheet grows past it and is taken whole.</summary>
+    private const int PictureHeight = 800;
+
     private async Task<byte[]> PrintAsync(IBrowserContext context, PrintSandbox sandbox, PrintJob job)
     {
-        await sandbox.InstallAsync(context, job.Images);
-        await context.AddInitScriptAsync(InitScript(job));
-
-        var page = await context.NewPageAsync();
-        var millis = (float)bound.TotalMilliseconds;
-        await page.GotoAsync(PrintSandbox.Origin + job.PagePath, new() { Timeout = millis });
-        await page.WaitForSelectorAsync(ReadySelector, new() { State = WaitForSelectorState.Attached, Timeout = millis });
+        var page = await OpenAsync(context, sandbox, job);
         await page.EmulateMediaAsync(new() { Media = Media.Print });
 
         return await page.PdfAsync(new()
@@ -186,6 +205,28 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
             HeaderTemplate = HeaderTemplate,
             FooterTemplate = FooterTemplate,
         });
+    }
+
+    /// <summary>The sheet as it is on screen, as a PNG: no print media, and only the sheet, not the window around it.</summary>
+    private async Task<byte[]> CaptureAsync(IBrowserContext context, PrintSandbox sandbox, PrintJob job)
+    {
+        var page = await OpenAsync(context, sandbox, job);
+
+        return await page.Locator(ReadySelector).ScreenshotAsync(new() { Type = ScreenshotType.Png });
+    }
+
+    /// <summary>Opens the job's page and waits for it to say it has drawn everything.</summary>
+    private async Task<IPage> OpenAsync(IBrowserContext context, PrintSandbox sandbox, PrintJob job)
+    {
+        await sandbox.InstallAsync(context, job.Images);
+        await context.AddInitScriptAsync(InitScript(job));
+
+        var page = await context.NewPageAsync();
+        var millis = (float)bound.TotalMilliseconds;
+        await page.GotoAsync(PrintSandbox.Origin + job.PagePath, new() { Timeout = millis });
+        await page.WaitForSelectorAsync(ReadySelector, new() { State = WaitForSelectorState.Attached, Timeout = millis });
+
+        return page;
     }
 
     /// <summary>Closing a context that the browser has already lost is not worth a second failure.</summary>

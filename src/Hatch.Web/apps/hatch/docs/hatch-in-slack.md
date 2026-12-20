@@ -1974,8 +1974,9 @@ written and mention no one.
 ## The flow report
 
 An admin can post the board's **flow report** to a room at once: how fast work
-shipped, and which tickets cannot move without a person. It has no schedule and
-no chart. It is for the room that wants a look at the board now.
+shipped, and which tickets cannot move without a person, with [its charts](#the-charts)
+in one picture under the message. It has no schedule. It is for the room that
+wants a look at the board now.
 
 ### What the message holds
 
@@ -2019,11 +2020,34 @@ The title, the velocity lines and the count of stuck tickets are never dropped.
 Nothing in a title is read as Slack markup: `<@U1>`, `<!channel>` and `&` show as
 written and mention no one. A notification shows every line.
 
+### The charts
+
+Under the message goes one picture of the room's cumulative flow: how many
+tickets sat in each board column over time.
+
+- **The windows are fixed.** The picture holds a chart for the last 4 hours and
+  one for the last 2 days, always. Send `includeWeek: true` to add a third, for
+  the last 7 days. Each window ends where the post's period ends, whatever
+  `everyHours` says.
+- **Each chart is the cumulative flow report's.** The bands equal
+  `GET /reports/cumulative-flow` for the room's projects over that window, and the
+  axis reads on the clock of the zone you gave.
+- **It is drawn once, when the message is queued.** A retry sends the same
+  picture. It goes as its own Slack message under the report, as
+  [the PDF](#the-pdf) does, and is named `Flow charts` and the day.
+- **It never holds the message back.** Where the picture cannot be made, because
+  no browser is installed for it, the web bundle is not built or the drawing takes
+  too long, the message goes without it and the Chat screen says why: **the charts
+  could not be drawn:** and the reason. A Slack app without the `files:write`
+  permission gets the message and no picture, with the same sentence as for the
+  PDF.
+
 ### Post a flow report now
 
 An admin, as a person, posts it with `POST /chat/rooms/{id}/flow-report`. Give it
-the period in hours (1, 2, 3, 4, 6, 8, 12 or 24, and 4 where left out) and the
-time zone whose clock the title reads. The report is queued as one Slack message
+the period in hours (1, 2, 3, 4, 6, 8, 12 or 24, and 4 where left out), the
+time zone whose clock the title reads, and whether to add the 7-day chart with
+`includeWeek`. The report is queued as one Slack message
 to that room and sent like any other: Hatch tries again on the same back-off if
 Slack refuses it, and drops it after a day unsent. It counts under **Waiting** and
 **Dropped** on the delivery line.

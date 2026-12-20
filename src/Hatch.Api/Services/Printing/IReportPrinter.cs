@@ -18,6 +18,12 @@ public interface IReportPrinter
 
     /// <summary>Prints <paramref name="job"/>'s page from the app it names.</summary>
     Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Draws <paramref name="job"/>'s page and returns the picture of its sheet, in a window <paramref name="width"/>
+    /// pixels wide. The page, the zone and the sentences are as for <see cref="RenderAsync(PrintJob, string?, CancellationToken)"/>.
+    /// </summary>
+    Task<PictureResult> RenderPictureAsync(PrintJob job, string? timeZoneId, int width, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The PDF's bytes, or one sentence saying why there are none.</summary>
@@ -36,4 +42,22 @@ public sealed record PrintResult
     public static PrintResult Of(byte[] pdf) => new() { Pdf = pdf };
 
     public static PrintResult Failed(string sentence) => new() { Sentence = sentence };
+}
+
+/// <summary>The PNG's bytes, or one sentence saying why there are none.</summary>
+public sealed record PictureResult
+{
+    private PictureResult() { }
+
+    /// <summary>The picture, where it was drawn.</summary>
+    public byte[]? Png { get; private init; }
+
+    /// <summary>Why it was not drawn, as one sentence, where it was not.</summary>
+    public string? Sentence { get; private init; }
+
+    public bool Drawn => Png is not null;
+
+    public static PictureResult Of(byte[] png) => new() { Png = png };
+
+    public static PictureResult Failed(string sentence) => new() { Sentence = sentence };
 }

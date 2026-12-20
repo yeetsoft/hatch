@@ -243,25 +243,10 @@ public class ReportsController(
             if (unknown.Count > 0) return BadRequest($"there is no project {string.Join(", ", unknown)}");
         }
 
-        var (statuses, rows) = await LoadBoardAsync(ct);
+        var (_, charts) = await CumulativeFlowRead.ReadAsync(
+            db, [(start, end)], now, keys.ToHashSet(), ct);
 
-        // From where the timeline would start. The fold clamps by the scoped
-        // issues' first creation, which is never earlier than this one, so the
-        // read reaches back far enough; the raw start is what the fold is given.
-        var readFrom = RangeBounds.ClampStart(start, end, rows.Count > 0 ? rows.Min(r => r.CreatedAt) : null);
-        var changes = await LoadTrailAsync(readFrom, end, keys.Count > 0 ? keys.ToHashSet() : null, ct);
-
-        var result = CumulativeFlowReport.Fold(
-            rows, changes, statuses, start, end, now, keys.Count > 0 ? keys.ToHashSet() : null);
-
-        return new CumulativeFlowDto(
-            result.From,
-            result.To,
-            result.StepMinutes,
-            result.Columns,
-            result.Projects,
-            result.Points.Select(p => new CumulativeFlowPointDto(p.At, p.Counts, p.ProjectCounts)).ToList(),
-            result.Unresolved);
+        return charts[0];
     }
 
     /// <summary>
@@ -1333,42 +1318,11 @@ public class ReportsController(
     /// from every move there is.
     /// </summary>
     /// <param name="scope">Project keys to read the moves of; every project when null.</param>
-    private async Task<List<TimelineReport.Change>> LoadTrailAsync(
+    private Task<List<TimelineReport.Change>> LoadTrailAsync(
         DateTimeOffset since, DateTimeOffset until, HashSet<string>? scope, CancellationToken ct) =>
-        (await BoardHealthTrail.ReadAsync(
-                db, [EfHatchIssueEvent.StatusChanged], since, scope, null, ct, until: until))
-            .Select(e => TimelineReport.ParseChange(e.IssueId, e.Id, e.At, e.Payload))
-            .OfType<TimelineReport.Change>()
-            .ToList();
+        CumulativeFlowRead.LoadTrailAsync(db, since, until, scope, ct);
 
     /// <summary>The board's statuses in board order, and every issue as the folds want it.</summary>
-    private async Task<(List<EfHatchStatus> Statuses, List<TimelineReport.Row> Rows)> LoadBoardAsync(CancellationToken ct)
-    {
-        var statuses = await db.Statuses.AsNoTracking()
-            .OrderBy(s => s.SortOrder)
-            .ThenBy(s => s.Id)
-            .ToListAsync(ct);
-
-        var rows = (await db.Issues.AsNoTracking()
-                .Select(i => new
-                {
-                    i.Id,
-                    i.ParentId,
-                    i.ProjectId,
-                    ProjectKey = i.Project!.Key,
-                    i.Number,
-                    i.Type,
-                    i.StatusId,
-                    i.Rank,
-                    i.CreatedAt,
-                    i.CreatedBy,
-                })
-                .ToListAsync(ct))
-            .Select(i => new TimelineReport.Row(
-                i.Id, i.ParentId, i.ProjectId, i.ProjectKey, i.Number, i.Type,
-                i.StatusId, i.Rank, i.CreatedAt, i.CreatedBy))
-            .ToList();
-
-        return (statuses, rows);
-    }
+    private Task<(List<EfHatchStatus> Statuses, List<TimelineReport.Row> Rows)> LoadBoardAsync(CancellationToken ct) =>
+        CumulativeFlowRead.LoadBoardAsync(db, ct);
 }
