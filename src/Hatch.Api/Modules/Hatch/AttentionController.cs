@@ -145,11 +145,30 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
             return new StalledIssueDto(IssueKey.Format(c.ProjectKey, c.Number), c.Title, c.Type, c.StalledAt, c.StalledWhy, c.Held, letGo, blocking?.Sentence, kind);
         }).ToList();
 
+        // Every open issue that is human work, in board order, whatever the board's shape. The
+        // query filter keeps the candidates to what this reader sees; the walk uses the whole
+        // tree, since an issue under an ancestor they cannot see is still human work - only the
+        // ancestor's name is withheld. A local issue is its own value, not this one.
+        var humanWorkCandidates = await db.Issues.AsNoTracking()
+            .Where(i => !i.Status!.IsTerminal && !i.Status!.IsDeferred)
+            .OrderBy(i => i.Status!.SortOrder).ThenBy(i => i.Rank).ThenBy(i => i.Id)
+            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Type, i.Title })
+            .ToListAsync(ct);
+        var humanWork = new List<HumanWorkRowDto>();
+        foreach (var c in humanWorkCandidates)
+        {
+            var (effective, _, fromKey) = tree.HumanWorkNames(c.Id);
+            if (effective != HumanWorkValues.Human) continue;
+            humanWork.Add(new HumanWorkRowDto(
+                IssueKey.Format(c.ProjectKey, c.Number), c.Title, c.Type,
+                reader.Disclose(c.Id).Key(DisclosedValues.HumanWork, fromKey)));
+        }
+
         // A board too short to have a review column has nothing in review, and
         // that is an answer rather than an error: the section draws its empty
         // state and the control stays quiet about a half that cannot exist here.
         if (Columns.AwaitingReview(statuses) is not { } review)
-            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains);
+            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork);
 
         // The column's own order, which is the board's: (Rank, Id), the same
         // ordering BoardController slices its columns with, so a row here sits
@@ -266,7 +285,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         return new AttentionDto(
             reviews, withoutPr, questions, conflicts, failingBuilds, reviewsHeldBack, trunkBuilds, exhausted,
             approvedHeld, approvedWaiting, landingHeld, noCodeHeld, deadlocked, backupRow, waitingOnARunner, trainStalled, runnerCapacity, stalled, dispatch.StallResumeSeconds,
-            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains);
+            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork);
     }
 
     /// <summary>

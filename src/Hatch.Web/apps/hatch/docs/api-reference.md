@@ -4265,6 +4265,15 @@ another project". An entry leaves when an approver of `projectKey` sets the leve
 on the issue itself, or when the issue moves; a child held for its parent's pull
 has no level to set, so it leaves only by a move. It is in the queue's order,
 and empty, not null, whatever the board's shape. It is not counted here.
+`humanWork` lists every issue you can see that is human work and open: its
+effective [human work](issues#human-work) is `human`, and its column is neither
+terminal nor deferred. A `local` issue, and a child that inherits `local`, is not
+listed. Each entry carries `key`, `title`, `type` and `from`: the key of the
+ancestor the value was inherited from, or null when it is the issue's own. An
+issue under an ancestor outside your scope is still listed, since it is still
+human work, but `from` reads null: that ancestor is never named. Entries come in
+board order - column, then rank, then id - and the list is empty, not null,
+whatever the board's shape. It is not counted here.
 `findings` lists every open [goose](the-goose#findings) finding you may see,
 longest-standing first (`beganAt`, then `id`); each entry carries `id`, `check`,
 `projectKey` (null where the check names no project), `sentence`, `beganAt`,

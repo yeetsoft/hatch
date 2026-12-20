@@ -3750,6 +3750,130 @@ public class AttentionControllerTests : IDisposable
         Assert.DoesNotContain("OTH", System.Text.Json.JsonSerializer.Serialize(seen));
     }
 
+    // ---- HumanWork: every open issue a person does ----
+
+    private static async Task SetHumanWorkAsync(Harness h, EfHatchIssue issue, bool human, bool local = false)
+    {
+        issue.HumanWork = human;
+        issue.HumanWorkLocal = local ? true : null;
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task HumanWork_ListsAnIssueSetToHumanAndOneThatInheritsIt_NamingWhereItCameFrom()
+    {
+        var h = await NewAsync();
+        var parent = await h.FileAsync("epic", "a person's epic", h.Todo, rank: 1024);
+        var child = await h.FileAsync("story", "inherits it", h.Todo, rank: 2048, parentId: parent.Id);
+        await h.FileAsync("story", "nobody's", h.Todo, rank: 3072);
+        await SetHumanWorkAsync(h, parent, true);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(parent), Key(child)], rows.Select(r => r.Key));
+        Assert.Equal("a person's epic", rows[0].Title);
+        Assert.Equal("epic", rows[0].Type);
+        Assert.Null(rows[0].From);
+        Assert.Equal("story", rows[1].Type);
+        Assert.Equal(Key(parent), rows[1].From);
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutAChildSetToAgentUnderAHumanParent()
+    {
+        var h = await NewAsync();
+        var parent = await h.FileAsync("epic", "a person's epic", h.Todo);
+        var child = await h.FileAsync("story", "opts back out", h.Todo, parentId: parent.Id);
+        await SetHumanWorkAsync(h, parent, true);
+        await SetHumanWorkAsync(h, child, false);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(parent)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutADoneIssueAndADeferredOne()
+    {
+        var h = await NewAsync();
+        var shelf = await h.ShelfAsync(37);
+        var open = await h.FileAsync("story", "open", h.Todo);
+        var done = await h.FileAsync("story", "done", h.Done);
+        var shelved = await h.FileAsync("story", "shelved", shelf);
+        foreach (var i in new[] { open, done, shelved })
+            await SetHumanWorkAsync(h, i, true);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(open)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutALocalIssueAndAChildUnderOne()
+    {
+        var h = await NewAsync();
+        var local = await h.FileAsync("epic", "worked locally", h.Todo, rank: 1024);
+        await h.FileAsync("story", "under the local one", h.Todo, rank: 2048, parentId: local.Id);
+        var human = await h.FileAsync("story", "a person's", h.Todo, rank: 3072);
+        await SetHumanWorkAsync(h, local, true, local: true);
+        await SetHumanWorkAsync(h, human, true);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(human)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_IsInBoardOrder_ColumnThenRankThenId()
+    {
+        var h = await NewAsync();
+        var inReview = await h.FileAsync("story", "in review", h.Review, rank: 1);
+        var lateRank = await h.FileAsync("story", "late rank", h.Todo, rank: 4096);
+        var tieFirst = await h.FileAsync("story", "tie, filed first", h.Todo, rank: 2048);
+        var tieSecond = await h.FileAsync("story", "tie, filed second", h.Todo, rank: 2048);
+        var early = await h.FileAsync("story", "early rank", h.Todo, rank: 1024);
+        foreach (var i in new[] { inReview, lateRank, tieFirst, tieSecond, early })
+            await SetHumanWorkAsync(h, i, true);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(early), Key(tieFirst), Key(tieSecond), Key(lateRank), Key(inReview)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_ForAReaderWhoCannotSeeTheAncestor_StillListsTheIssue_AndNamesNothingOfTheOtherProject()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var parent = await h.FileAsync("epic", "another project's epic", h.Todo, projectId: other);
+        var child = await h.FileAsync("story", "inherits across the line", h.Todo, parentId: parent.Id);
+        await SetHumanWorkAsync(h, parent, true);
+
+        var whole = Value(await h.Attention.GetAttention(default)).HumanWork!;
+        var seen = Value(await h.AttentionFor(h.ProjectId).GetAttention(default)).HumanWork!;
+
+        Assert.Equal(2, whole.Count);
+        Assert.Equal(IssueKey.Format("OTH", parent.Number), Assert.Single(whole, r => r.Key == Key(child)).From);
+
+        var row = Assert.Single(seen);
+        Assert.Equal(Key(child), row.Key);
+        Assert.Null(row.From);
+        Assert.DoesNotContain("OTH", System.Text.Json.JsonSerializer.Serialize(seen));
+    }
+
+    [Fact]
+    public async Task HumanWork_IsAnEmptyList_OnABoardWithNone_AndOnABoardWithNoReviewColumn()
+    {
+        var h = await NewAsync();
+        await h.FileAsync("story", "an agent's", h.Todo);
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).HumanWork!);
+
+        var bare = await OneColumnAsync();
+        var issue = await bare.FileAsync("story", "done and human", bare.Done);
+        await SetHumanWorkAsync(bare, issue, true);
+        Assert.Empty(Value(await bare.Attention.GetAttention(default)).HumanWork!);
+    }
+
     // ---- The goose: findings and whether it has stopped ----
 
     private static async Task<EfHatchGooseFinding> AddFindingAsync(

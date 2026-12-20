@@ -3620,6 +3620,13 @@ public record ReviewDto(
 /// button's pip reads it. Empty, not null, on every board shape. Defaults to null
 /// so an older client still reads.
 /// </param>
+/// <param name="HumanWork">
+/// Every open issue that is human work - see <see cref="HumanWorkRowDto"/> - whose
+/// column is neither terminal nor deferred, for the issues this reader may see, in
+/// board order: column, then rank, then id. A <c>local</c> issue is not listed.
+/// Adds to no count. Empty, not null, on every board shape. Defaults to null so an
+/// older client still reads.
+/// </param>
 public record AttentionDto(
     IReadOnlyList<ReviewDto> Reviews,
     int InReviewWithoutPullRequest,
@@ -3646,7 +3653,8 @@ public record AttentionDto(
     AttentionGooseDto? Goose = null,
     IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null,
     IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null,
-    IReadOnlyList<string>? StandingTrains = null);
+    IReadOnlyList<string>? StandingTrains = null,
+    IReadOnlyList<HumanWorkRowDto>? HumanWork = null);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see
@@ -3835,6 +3843,16 @@ public record WaitingOnARunnerDto(string Key, string Title, string Type, string 
 /// scope it names no key, only that it is in another project.
 /// </param>
 public record ProjectLineHeldDto(string Key, string Title, string Type, string ProjectKey, string Sentence);
+
+/// <summary>
+/// An open issue that is human work - see <see cref="AttentionDto.HumanWork"/>.
+/// </summary>
+/// <param name="From">
+/// The key of the ancestor the value was inherited from, or null when it is the
+/// issue's own. Null too where that ancestor is outside the reader's scope: it is
+/// never named.
+/// </param>
+public record HumanWorkRowDto(string Key, string Title, string Type, string? From);
 
 /// <summary>
 /// A project whose merge train passed its driver over - see

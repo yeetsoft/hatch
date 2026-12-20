@@ -165,10 +165,13 @@ public class DispatchReadCostTests
         // Three statements more since the trains answer learned who set a runner aside and who
         // chose a driver (HA-3403, HA-3404): attention builds that answer, so it pays them too,
         // flat in board size and fleet.
-        [(Attention, 100, 1)] = 72,
-        [(Attention, 100, 4)] = 72,
-        [(Attention, 1000, 1)] = 176,
-        [(Attention, 1000, 4)] = 176,
+        // One statement more since HA-3761: the open issues that are human work, read once for
+        // the whole request, whatever the board or the fleet; the walk that names each one is
+        // made over this request's own load, so it asks nothing further.
+        [(Attention, 100, 1)] = 73,
+        [(Attention, 100, 4)] = 73,
+        [(Attention, 1000, 1)] = 177,
+        [(Attention, 1000, 4)] = 177,
     };
 
     // ---- The shape ----
