@@ -19,6 +19,7 @@
     "./peckPhone": "./src/peckPhone.ts",
     "./peckMark": "./src/brand/peckMark.ts",
     "./peckMarkIcon": "./src/components/PeckMark.tsx",
+    "./hatchMarkIcon": "./src/components/HatchMark.tsx",
     "./sharedSeed": "./src/theme/sharedSeed.ts",
     "./palette": "./src/theme/palette/index.ts",
     "./menuState": "./src/components/menuState.ts",

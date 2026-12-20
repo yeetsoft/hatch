@@ -46,6 +46,13 @@ opens and when the window comes back into view, and the time moves on its own
 between the two. If you are not clocked in, or the board cannot tell, there is
 no mark. The public demo has none.
 
+## Open the board from Peck
+
+Peck's own masthead carries the Hatch mark too, right after the Peck mark,
+named **Hatch**. Pressing it opens the board in the same window, whether you
+are signed in, signed out, or a phone is holding another person's lists. With
+no signal at all, what it does is not promised yet.
+
 ## The list
 
 `/peck/lists/{list key}` shows one list: how today stands, and every open todo
