@@ -42,7 +42,7 @@ import { applySharedSeed, shareLink } from '../theme/sharedSeed';
 import { COPY_SHAPES, DIE_SHAPES, LINK_SHAPES, PICKER_ICON_VIEWBOX, type IconShape } from '../components/themePickerIcons';
 
 /* The mark's geometry, the same two paths <HatchMark> draws; see TopBar.tsx. */
-import { HATCH_MARK_BODY, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
+import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
 
 import '../tokens.css';
 import './topbar.css';
@@ -102,20 +102,43 @@ let menuSeq = 0;
 /* And for the refusal a seed field points at with aria-describedby. */
 let messageSeq = 0;
 
+/* And for the gradient each bar's egg owns. */
+let markSeq = 0;
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** HatchMark.tsx's artwork, restated in DOM calls - the same two paths from
-    brand/hatchMark.ts, in currentColor, so the mark takes the bar's own ink.
-    Decoration: aria-hidden, and the name beside it is the link's accessible
-    name. */
+    brand/hatchMark.ts, painted the way <HatchMark gradient="bar"> paints it:
+    one gradient over HATCH_MARK_BOUNDS in user space, its stops reading
+    --hatch-mark-from and --hatch-mark-to. Each call gets its own gradient id,
+    so two bars on one page never share one. Decoration: aria-hidden, and the
+    name beside it is the link's accessible name. */
 function hatchMark(): SVGSVGElement {
+  const id = `hatch-mark-standalone-${++markSeq}`;
   const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'hatch-mark--bar');
   svg.setAttribute('viewBox', HATCH_MARK_VIEWBOX);
   svg.setAttribute('width', '28');
   svg.setAttribute('height', '28');
-  svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('fill', `url(#${id})`);
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const gradient = document.createElementNS(SVG_NS, 'linearGradient');
+  gradient.setAttribute('id', id);
+  gradient.setAttribute('gradientUnits', 'userSpaceOnUse');
+  gradient.setAttribute('x1', String(HATCH_MARK_BOUNDS.x1));
+  gradient.setAttribute('y1', String(HATCH_MARK_BOUNDS.y1));
+  gradient.setAttribute('x2', String(HATCH_MARK_BOUNDS.x2));
+  gradient.setAttribute('y2', String(HATCH_MARK_BOUNDS.y2));
+  for (const [offset, token] of [['0', '--hatch-mark-from'], ['1', '--hatch-mark-to']]) {
+    const stop = document.createElementNS(SVG_NS, 'stop');
+    stop.setAttribute('offset', offset);
+    stop.setAttribute('style', `stop-color:var(${token})`);
+    gradient.appendChild(stop);
+  }
+  defs.appendChild(gradient);
+  svg.appendChild(defs);
   for (const d of [HATCH_MARK_CAP, HATCH_MARK_BODY]) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', d);

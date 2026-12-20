@@ -271,6 +271,23 @@ describe('tokens.css', () => {
     }
   });
 
+  /* The egg on the bar: the same two stops in every theme, fixed, so declared on
+     :root alone and inherited into dark. Each holds 3:1 on --chrome, and on
+     --chrome-end too, since the gallery's bar specimen runs to it. */
+  it('declares the egg stops on :root and in neither dark block, at 3:1 or better on the bar', () => {
+    for (const prop of ['--hatch-mark-from', '--hatch-mark-to']) {
+      expect(light, `${prop} is missing from :root`).toHaveProperty(prop);
+      expect(darkAttr, `${prop} must not be redefined in [data-theme='dark']`).not.toHaveProperty(prop);
+      expect(darkMedia, `${prop} must not be redefined under prefers-color-scheme`).not.toHaveProperty(prop);
+      for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+        for (const ground of ['--chrome', '--chrome-end']) {
+          const [hi, lo] = [luminance(light[prop]), luminance(block[ground])].sort((a, b) => b - a);
+          expect((hi + 0.05) / (lo + 0.05), `${prop} on ${ground} in ${name} is below 3:1`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
+
   /* The danger dot sits on the bar too, where --danger itself is 1.5:1 in light. */
   it('declares --on-chrome-danger on :root and in both dark blocks, at 3:1 or better on --chrome', () => {
     for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {

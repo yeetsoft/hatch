@@ -103,7 +103,7 @@ export function TopBarPage() {
 
       <GallerySection
         title="The marks"
-        note="The Hatch egg, the Peck egg and the Assistant's shell, at the bar's size (24) and at 96, on the bar's own gradient and on a light ground. Each is drawn in currentColor, so it takes the ink of whatever it sits on. The Assistant's mark is round, three shell pieces round a spark, with no egg outline, so it is not taken for the Hatch egg."
+        note="The Hatch egg, the Peck egg and the Assistant's shell, at the bar's size (24) and at 96, on the bar's own gradient and on a light ground. On the bar the Hatch egg wears its own light blue to violet gradient (--hatch-mark-from to --hatch-mark-to), and falls back to the link's ink under forced colours. On the page it stays in currentColor, as do the other two, so each takes the ink of whatever it sits on. The Assistant's mark is round, three shell pieces round a spark, with no egg outline, so it is not taken for the Hatch egg."
       >
         {[
           { ground: 'bar', name: 'On the bar' },
@@ -113,7 +113,7 @@ export function TopBarPage() {
             {[24, 96].map((size) => (
               <div key={size} className="design-marks-row">
                 <figure className="design-marks-mark">
-                  <HatchMark size={size} />
+                  <HatchMark size={size} gradient={ground === 'bar' ? 'bar' : false} />
                   <figcaption>Hatch, {size}px</figcaption>
                 </figure>
                 <figure className="design-marks-mark">

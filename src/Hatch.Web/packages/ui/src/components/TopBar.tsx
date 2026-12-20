@@ -113,7 +113,7 @@ export function TopBar({
             aria-label={homeLabel}
             aria-current={homeCurrent ? 'page' : undefined}
           >
-            <HatchMark size={28} />
+            <HatchMark size={28} gradient="bar" />
             <span className="hatch-topbar__name">{appName}</span>
           </a>
           {leading}
