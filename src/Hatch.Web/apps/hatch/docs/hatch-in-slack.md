@@ -986,7 +986,9 @@ says what each line is.
 
 ### A flow report
 
-A room hears a flow report when an admin [posts one](#post-a-flow-report-now). The
+A room hears a flow report when an admin [posts one](#post-a-flow-report-now), or when
+its [schedule](#post-a-flow-report-on-a-schedule) comes due; a scheduled one is the
+same message. The
 title names the projects and the period, then come two lines of what shipped, then
 the tickets that cannot move without a person:
 
@@ -2088,6 +2090,18 @@ it next posts; the job that posts it comes after.
   removing one leaves the other as it was, and removing the room removes both.
 - **A room you may not see is not found.** A room that carries none of your
   projects is left out of the list and answers `404`, as an unknown room does.
+- **A job posts each room's flow report once a minute, as its schedule comes due.**
+  When it posts, the daily slot's picture carries the 7-day chart too; the others
+  carry only the 4-hour and 2-day ones.
+- **A late slot posts once, at the next slot after now.** Hatch down for a run of
+  slots posts only the one it was already waiting on when it comes back; the slots
+  it missed in between are not posted one by one.
+- **A quiet board, or a room with no project left to carry, queues nothing** - the
+  schedule still moves on to its next slot.
+- **A tick draws at most five pictures.** A due schedule past that waits for the
+  next tick; nothing about it is lost in the meantime.
+- **The message's subject is one per room and slot**, so two copies of Hatch
+  looking at the same due schedule cannot both post it.
 
 ## Remove a workspace
 
