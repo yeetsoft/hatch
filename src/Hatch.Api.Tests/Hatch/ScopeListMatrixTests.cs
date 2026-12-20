@@ -209,6 +209,7 @@ public class ScopeListMatrixTests
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.GetReportSchedules",
         "ChatReportSchedulesController.PostReport",
+        "ChatFlowReportController.PostFlowReport",
         "ChatReportSchedulesController.PutReportSchedule",
         "DiagnosticsController.GetProcess",
         "DiagnosticsController.GetRequests",

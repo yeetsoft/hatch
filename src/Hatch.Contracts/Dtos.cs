@@ -341,6 +341,13 @@ public record ChatReportNextPostDto(DateTimeOffset NextPostAt, ChatReportCoversD
 /// </summary>
 public record ChatReportPostRequest(string? Written, int? Every, string? TimeZone, bool? AttachPdf = null);
 
+/// <summary>
+/// What to post to a room now as its flow report: how many hours the last count is of, and the mean is per
+/// (1, 2, 3, 4, 6, 8, 12 or 24; 4 where left out), and the time zone whose clock the title's times read in,
+/// which is required.
+/// </summary>
+public record ChatFlowReportPostRequest(int? EveryHours, string? TimeZone);
+
 /// <summary>Whether a report was queued, and the sentence saying why not where it was not. <c>Reason</c> is left out when it was.</summary>
 public record ChatReportPostedDto(bool Queued, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
 

@@ -95,6 +95,19 @@ public sealed class ChatLinks(IOptions<HatchOptions> options)
         return $"{origin}/ambitions?view=report{scope}&for={reader}&from={Instant(from)}&to={Instant(to)}";
     }
 
+    /// <summary>
+    /// The cumulative flow page, scoped to these projects as the page reads its own address: one
+    /// <c>project</c> for each key, keys escaped. Null where there is no address.
+    /// </summary>
+    public string? CumulativeFlow(IReadOnlyList<string> keys)
+    {
+        if (Origin is not { } origin) return null;
+
+        var scope = string.Join('&', keys.Select(k => $"project={Uri.EscapeDataString(k)}"));
+
+        return scope.Length == 0 ? $"{origin}/reports/cumulative-flow" : $"{origin}/reports/cumulative-flow?{scope}";
+    }
+
     private static string Instant(DateTimeOffset at) =>
         at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
