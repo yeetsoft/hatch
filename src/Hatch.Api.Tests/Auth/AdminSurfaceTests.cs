@@ -677,6 +677,8 @@ public class AdminSurfaceTests
         "IssueBudgetController.PatchIssueBudget",
         // What a session handed a brainstorm reads, in one call. Key-accepting and a read. See IssueBrainstormController.
         "IssueBrainstormController.GetBrainstorm",
+        // What a session handed a screening reads, in one call. Key-accepting and a read. See IssueScreeningController.
+        "IssueScreeningController.GetScreening",
         "IssueBudgetController.GetIssueBudget",
 
         // The runners, and the same split drawn a third time. The heartbeat and
@@ -1374,6 +1376,7 @@ public class AdminSurfaceTests
         "IssueDreamsController.GetIssueDreams",
         "IssueDreamsController.PutIssueDreams",
         "IssueAttachmentsController.PostIssueAttachment",
+        "IssueScreeningController.GetScreening",
         "IssueServesController.GetServes",
         "IssueServesController.PutServes",
         "IssueMessagesController.Deliver",

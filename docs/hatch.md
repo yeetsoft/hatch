@@ -4860,6 +4860,16 @@ brainstorm's pitch loop.
   insert. The answer is `200`, with each pitch's id and `created`, `raised` or
   `unchanged`, in the order sent, and the three counts. A project the caller
   cannot see is the same `404` as filing one pitch.
+- **A screening is handed pitches through `ScreeningPitches`.**
+  `EfHatchScreeningPitch` — `IssueId`, `PitchId`, keyed on both, each cascading
+  on delete, with an index on `PitchId`, filtered by the pitch's project as
+  `PitchSeeds` is. One row for each pitch a screening was handed; a screening
+  with none is one a person filed by hand. `ScreeningBatch` is the one place that
+  says which pitches are unread (from outside, waiting, no key's verdict, fewer
+  than two screenings handed it) and how many make a batch (the oldest first, at
+  most 25, stopping before their bodies pass 60,000 characters, the first always
+  taken). `GET /issues/{key}/screening` reads them and writes nothing. A row
+  never changes a pitch's state.
 - **A pitch may name the seeds it drew on.** `EfHatchPitchSeed` — `PitchId`,
   `SeedId`, keyed on both, each cascading on delete, with an index on `SeedId`.
   `POST /pitches` takes `SeedIds`: up to `PitchSeedLimits.Max` (20) pitches
@@ -11509,6 +11519,22 @@ the pitches of the last three earlier brainstorms, never a key's), `pitched` and
 in `Breakdown` at the review column, so the board marks the row *this row can
 never run*, as it does the reflection row; HA-3553 teaches the scan to aim at it.
 
+**The screening row.** `SeedScreeningPlaybook` (20261220060833, after
+`AddScreeningPitches`) adds the stock row for a `screening`: `Breakdown` to the
+review column, measured as the brainstorm row's is, `any` shape, at `sonnet` and
+`high`. Its `deniedTools` are the brainstorm row's list and, besides it,
+`WebFetch`, `WebSearch`, `Bash(curl *)` and `Bash(wget *)`: a session reading a
+stranger's text has no way to fetch what it points at. Where a row already covers
+`screening` on that move, nothing is seeded, and rolling back removes only a row
+still saying the stock text. `Columns.ReachesReview` names `screening` beside
+`brainstorm` and `reflection`, so the scan and a named dispatch aim a screening in
+`Breakdown` at the review column, and the board puts no red badge on the row. The
+row's session makes one read, `GET /api/issues/{key}/screening`, reads the
+changelog and as much of the repository as it needs, treats every pitch as a
+stranger's data, gives each pitch one call through `POST /api/pitches/{id}/verdicts`,
+writes the Specification and declares no code. The rules of the
+calls are on the Pitches docs page, under "What a screening reads".
+
 **A row says when its prompt is the operator's own.** Every stock row carries
 its prescribed text, `DefaultPrompt`, beside whatever the operator has made of
 it, `Prompt`. `Prompt` is null until somebody writes their own wording, and a
@@ -11548,8 +11574,9 @@ Every one of the eleven either edits the tree or judges it:
 *Judges* here means by instruction only, with one exception. None of the other
 ten is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
 specify, verify or report rather than to write the code, and nothing but the
-prompt keeps a session to that. The exception is the reflection row and the brainstorm row, whose
-`deniedTools` lists, the same list on both, remove the file writers (`Edit`, `Write`, `NotebookEdit`)
+prompt keeps a session to that. The exception is the reflection row, the brainstorm row and the screening row, whose
+`deniedTools` lists, the same list on the first two and that list plus four web-fetching
+tools on the third, remove the file writers (`Edit`, `Write`, `NotebookEdit`)
 and the git writers. It is still not a check — no migration sets `IsCheck` on
 it — and each keeps `Read`, plain `Bash` and the `hatch` verbs, so it still reads
 the repository and its files and moves its own ticket. Only a [check

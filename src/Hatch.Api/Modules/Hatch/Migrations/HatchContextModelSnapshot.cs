@@ -4620,6 +4620,21 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("RunnerTakeovers", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchScreeningPitch", b =>
+                {
+                    b.Property<long>("IssueId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PitchId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("IssueId", "PitchId");
+
+                    b.HasIndex("PitchId");
+
+                    b.ToTable("ScreeningPitches", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchServingBuild", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6100,6 +6115,25 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired();
 
                     b.Navigation("Conversation");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchScreeningPitch", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
+                        .WithMany()
+                        .HasForeignKey("IssueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchPitch", "Pitch")
+                        .WithMany()
+                        .HasForeignKey("PitchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Issue");
+
+                    b.Navigation("Pitch");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchTodoTime", b =>

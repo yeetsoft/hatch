@@ -210,6 +210,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPitch> Pitches => Set<EfHatchPitch>();
     public DbSet<EfHatchPitchVerdict> PitchVerdicts => Set<EfHatchPitchVerdict>();
     public DbSet<EfHatchPitchSeed> PitchSeeds => Set<EfHatchPitchSeed>();
+    public DbSet<EfHatchScreeningPitch> ScreeningPitches => Set<EfHatchScreeningPitch>();
     public DbSet<EfHatchArea> Areas => Set<EfHatchArea>();
     public DbSet<EfHatchAreaLevel> AreaLevels => Set<EfHatchAreaLevel>();
     public DbSet<EfHatchCapability> Capabilities => Set<EfHatchCapability>();
@@ -962,6 +963,21 @@ public class HatchContext : DbContext, IModuleContext
             e.HasIndex(l => l.SeedId);
         });
 
+        // A row goes with the screening or the pitch it joins. It never changes the pitch.
+        modelBuilder.Entity<EfHatchScreeningPitch>(e =>
+        {
+            e.HasKey(l => new { l.IssueId, l.PitchId });
+            e.HasOne(l => l.Issue)
+                .WithMany()
+                .HasForeignKey(l => l.IssueId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.Pitch)
+                .WithMany()
+                .HasForeignKey(l => l.PitchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(l => l.PitchId);
+        });
+
         // A runner set aside goes with its project. One row per project and
         // runner, so a repeated press is a no-op the controller can see.
         modelBuilder.Entity<EfHatchProjectRunnerAside>(e =>
@@ -1626,6 +1642,8 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchPitchVerdict>().HasQueryFilter(e =>
             e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
         modelBuilder.Entity<EfHatchPitchSeed>().HasQueryFilter(e =>
+            e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
+        modelBuilder.Entity<EfHatchScreeningPitch>().HasQueryFilter(e =>
             e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
         modelBuilder.Entity<EfHatchProjectRunnerAside>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
