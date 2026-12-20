@@ -220,6 +220,122 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// HA-3768: the marks at the head of the bar - Hatch, Peck, the clocked-in
+    /// mark, the Assistant and Search - sit one even step apart, ink to ink, and
+    /// the step is closer than the 28px it was; what follows Search stands
+    /// clearly further off. Measured on the glyphs, in light and in dark, with
+    /// Peck on and a session clocked in.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheMarks_SitOneEvenStepApart_OnADeskAndATablet() =>
+        MarksStepAsync("BarMarkSteps", null, [1280, 1024, 820]);
+
+    private async Task MarksStepAsync(string name, DeviceProfile? profile, int[] widths)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            var violations = new List<string>();
+            await harness.OpenAsync(deadline, baseUrl, "/", StubTheFullestBar);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-topbar__brand");
+
+            const string measure = """
+                () => {
+                  const bar = document.querySelector('.hatch-primary-nav__bar');
+                  const side = document.querySelector('header.hatch-topbar .hatch-topbar__side');
+                  const ink = (el) => {
+                    const svg = el.querySelector('svg');
+                    if (svg) return svg.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    return range.getBoundingClientRect();
+                  };
+                  // The clocked-in mark folds into the menu on a phone; the rest are always here.
+                  const marks = [
+                    side.querySelector('.hatch-topbar__brand'),
+                    side.querySelector('.hatch-peck-mark'),
+                    side.querySelector('.hatch-clocked-in'),
+                    ...(bar ? [bar.children[0], bar.children[1], bar.children[2]] : []),
+                  ].filter((m) => m);
+                  const rects = marks.map((m) => ink(m));
+                  return {
+                    names: marks.map((m) => m.className.toString().split(' ')[0] || m.tagName),
+                    steps: rects.slice(1).map((r, i) => r.left - rects[i].right),
+                    widths: marks.map((m) => m.getBoundingClientRect().width),
+                  };
+                }
+                """;
+
+            var schemes = new[] { ColorScheme.Light, ColorScheme.Dark };
+            foreach (var scheme in schemes)
+            {
+                await deadline.BoundAsync("emulating the scheme", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                foreach (var width in widths)
+                {
+                    await SetViewportAndSettleAsync(harness, deadline, width, 800);
+                    var read = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the marks", measure);
+                    var where = $"{scheme} {width}px";
+                    output.WriteLine($"{where}: {await harness.ScreenshotAsync(deadline, $"{scheme}-{width}-marks")}");
+                    var steps = read.GetProperty("steps").EnumerateArray().Select(s => s.GetDouble()).ToArray();
+                    var names = read.GetProperty("names").EnumerateArray().Select(s => s.GetString()).ToArray();
+                    output.WriteLine($"{where}: steps between {string.Join(" | ", names)} = {string.Join(", ", steps.Select(s => s.ToString("0.#")))}");
+
+                    if (steps.Length < 4)
+                    {
+                        violations.Add($"{where}: only {names.Length} marks measured: {string.Join(", ", names)}");
+                        continue;
+                    }
+
+                    // The last step is Search to what follows it; the rest are mark to mark.
+                    var run = steps[..^1];
+                    if (run.Max() - run.Min() > Tolerance)
+                        violations.Add($"{where}: the marks' steps are uneven: {string.Join(", ", run.Select(s => s.ToString("0.#")))}");
+                    if (run.Max() >= 28 - Tolerance)
+                        violations.Add($"{where}: the step is {run.Max():0.#}px, no closer than the 28px it was");
+                    if (steps[^1] < run.Max() + 8)
+                        violations.Add($"{where}: Search to what follows is {steps[^1]:0.#}px, not clearly more than the {run.Max():0.#}px step");
+
+                    var widthsRead = read.GetProperty("widths").EnumerateArray().Select(n => n.GetDouble()).ToArray();
+                    // The Assistant and Search, the two before whatever follows, are 44px wide on any pointer.
+                    for (var i = names.Length - 3; i < names.Length - 1; i++)
+                    {
+                        if (widthsRead[i] < MinimumTarget - Tolerance)
+                            violations.Add($"{where}: mark {i + 1} is {widthsRead[i]:0.#}px wide, under {MinimumTarget}");
+                    }
+                }
+            }
+
+            Assert.True(
+                violations.Count == 0,
+                $"The marks are not evenly spaced ({violations.Count} violation(s)):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
     /// HA-3728: where the bar has no room for the battery its row is the gear's
     /// first; where it has none for the robot that is a row too, and the gear
     /// carries its dot and its sentence. In the widest state on this board the

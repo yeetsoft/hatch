@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AttentionHuman } from './AttentionHuman';
-import { findingWords, gooseStoppedWords, approvedHeldEmptyWords, ballotRowWords, contributionsHeldEmptyWords, deadlockedEmptyWords, heldAtProjectLineEmptyWords, landingHeldEmptyWords, noCodeHeldEmptyWords, questionEmptyWords, reviewEmptyWords, runnerCapacityEmptyWords, runnerCapacityWords, stalledEmptyWords, trainStalledReasonWords, trainStalledWords, trunkBuildEmptyWords, unelectedDriverActWords, unelectedDriverWords, waitingOnARunnerEmptyWords } from '../lib/attention';
-import type { Attention, AttentionFinding, AttentionGoose, ApprovedHeld, ContributionHeld, Deadlocked, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
+import { findingWords, gooseStoppedWords, approvedHeldEmptyWords, ballotRowWords, contributionsHeldEmptyWords, deadlockedEmptyWords, heldAtProjectLineEmptyWords, humanWorkEmptyWords, humanWorkFromWords, landingHeldEmptyWords, noCodeHeldEmptyWords, questionEmptyWords, reviewEmptyWords, runnerCapacityEmptyWords, runnerCapacityWords, stalledEmptyWords, trainStalledReasonWords, trainStalledWords, trunkBuildEmptyWords, unelectedDriverActWords, unelectedDriverWords, waitingOnARunnerEmptyWords } from '../lib/attention';
+import type { Attention, AttentionFinding, AttentionGoose, ApprovedHeld, ContributionHeld, Deadlocked, HumanWorkRow, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 /* No DOM here, so this is structural - react-dom/server, the way
    Confirmations.test.tsx reads. What it pins is AC1's "same order, same
@@ -172,6 +172,14 @@ const heldAtProjectLine = (over: Partial<ProjectLineHeld> = {}): ProjectLineHeld
   ...over,
 });
 
+const humanWork = (over: Partial<HumanWorkRow> = {}): HumanWorkRow => ({
+  key: 'AER-50',
+  title: 'A story a person does themselves',
+  type: 'story',
+  from: null,
+  ...over,
+});
+
 const runnerCapacity = (over: Partial<RunnerCapacity> = {}): RunnerCapacity => ({
   projectKey: 'AER',
   steps: 2,
@@ -233,6 +241,7 @@ describe('AttentionHuman', () => {
       'Trunk builds that fail',
       'Deadlocked',
       'Questions to answer',
+      'Human work',
       'Stalled issues',
       'Pull requests to review',
       'Approved, not merging',
@@ -247,6 +256,7 @@ describe('AttentionHuman', () => {
     const trunkAt = html.indexOf(trunkBuildEmptyWords());
     const deadlockedAt = html.indexOf(deadlockedEmptyWords());
     const questionAt = html.indexOf(questionEmptyWords());
+    const humanWorkAt = html.indexOf(humanWorkEmptyWords());
     const stalledAt = html.indexOf(stalledEmptyWords());
     const reviewAt = html.indexOf(reviewEmptyWords(null));
     const approvedHeldAt = html.indexOf(approvedHeldEmptyWords());
@@ -261,7 +271,9 @@ describe('AttentionHuman', () => {
     expect(trunkAt).toBeLessThan(deadlockedAt);
     expect(deadlockedAt).toBeGreaterThan(-1);
     expect(deadlockedAt).toBeLessThan(questionAt);
-    expect(questionAt).toBeLessThan(stalledAt);
+    expect(questionAt).toBeLessThan(humanWorkAt);
+    expect(humanWorkAt).toBeGreaterThan(-1);
+    expect(humanWorkAt).toBeLessThan(stalledAt);
     expect(stalledAt).toBeGreaterThan(-1);
     expect(stalledAt).toBeLessThan(reviewAt);
     expect(reviewAt).toBeLessThan(approvedHeldAt);
@@ -838,15 +850,49 @@ describe('AttentionHuman held at a project line', () => {
   });
 });
 
+describe('AttentionHuman human work', () => {
+  const draw = (a: Attention, startOpen = false) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <AttentionHuman attention={a} now={new Date()} reload={noop} startOpen={startOpen} />
+      </MemoryRouter>,
+    );
+
+  it('shows the empty words when no human work is waiting', () => {
+    const html = draw(attention({ humanWork: [] }), true);
+
+    expect(html).toContain('>Human work</');
+    expect(html).toContain(humanWorkEmptyWords());
+  });
+
+  it('lists each row’s key and title, linked to the issue, and says "from" only for an inherited row', () => {
+    const own = humanWork();
+    const inherited = humanWork({ key: 'AER-51', title: 'A task under a human epic', type: 'task', from: 'AER-12' });
+
+    const html = draw(attention({ humanWork: [own, inherited] }));
+
+    expect(html).not.toContain(humanWorkEmptyWords());
+    expect(html).toContain(`href="/issues/${own.key}"`);
+    expect(html).toContain(own.title);
+    expect(html).toContain(`href="/issues/${inherited.key}"`);
+    expect(html).toContain(inherited.title);
+    expect(html).toContain(`>${humanWorkFromWords('AER-12')}<`);
+    expect(html).toContain('>from AER-12<');
+    expect(html.match(/>from /g)).toHaveLength(1);
+    expect(html.indexOf(own.key)).toBeLessThan(html.indexOf(inherited.key));
+  });
+});
+
 describe('AttentionHuman folding', () => {
   // Trunk builds, Deadlocked, Questions, Stalled issues, Pull requests,
   // Approved, Landed, Finished with no code, Contributions runners will not
-  // work, Runner capacity, Waiting on a runner, Waiting on another project's approver - the twelve sections AttentionSection wraps. Backups and Stalled
+  // work, Runner capacity, Waiting on a runner, Waiting on another project's approver, and Human work - the thirteen sections AttentionSection wraps. Backups and Stalled
   // merge trains are not among them: both stay their own plain <section>.
   const emptyWords = (a: Attention | null) => [
     trunkBuildEmptyWords(),
     deadlockedEmptyWords(),
     questionEmptyWords(),
+    humanWorkEmptyWords(),
     stalledEmptyWords(),
     reviewEmptyWords(a),
     approvedHeldEmptyWords(),
@@ -866,7 +912,7 @@ describe('AttentionHuman folding', () => {
         </MemoryRouter>,
       );
 
-      expect(html.match(/aria-expanded="false"/g)).toHaveLength(12);
+      expect(html.match(/aria-expanded="false"/g)).toHaveLength(13);
       for (const words of emptyWords(a)) {
         expect(html).not.toContain(words);
       }
@@ -887,7 +933,7 @@ describe('AttentionHuman folding', () => {
     expect(section).not.toContain('<button');
   });
 
-  it('opens Pull requests to review alone when its empty words carry a fact, leaving the other eleven folded', () => {
+  it('opens Pull requests to review alone when its empty words carry a fact, leaving the other twelve folded', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <AttentionHuman attention={attention({ inReviewWithoutPullRequest: 3 })} now={new Date()} reload={noop} />
@@ -896,7 +942,7 @@ describe('AttentionHuman folding', () => {
 
     expect(html).toContain('3 issues are in review with no pull request recorded.');
     expect(html).toContain('<h3 class="hatch-attention-heading">Pull requests to review</h3>');
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(11);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(12);
   });
 
   it('starts every section open, showing every empty words string, with startOpen', () => {
@@ -906,7 +952,7 @@ describe('AttentionHuman folding', () => {
       </MemoryRouter>,
     );
 
-    expect(html.match(/aria-expanded="true"/g)).toHaveLength(12);
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(13);
     for (const words of emptyWords(attention())) {
       expect(html).toContain(words);
     }

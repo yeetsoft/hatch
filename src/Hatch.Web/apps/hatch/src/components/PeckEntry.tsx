@@ -10,7 +10,7 @@ const MARK_SIZE = 29;
 
 /**
  * What the board's bar says about Peck, drawn right after the logo: the Peck
- * mark - an egg in the bar's ink - and, while a session is clocked in, the
+ * mark - an egg in Peck's orange, ticked in Peck's ink - and, while a session is clocked in, the
  * clocked-in mark beside it. Nothing at all while Peck is off.
  *
  * Peck is another app, so the mark is a plain anchor that loads a new page, in
@@ -29,7 +29,7 @@ export function PeckEntry() {
         aria-label={PECK_ROW.label}
         title={PECK_ROW.label}
       >
-        <PeckMark size={MARK_SIZE} />
+        <PeckMark size={MARK_SIZE} paint="bar" />
       </a>
       <ClockedInMark />
     </>

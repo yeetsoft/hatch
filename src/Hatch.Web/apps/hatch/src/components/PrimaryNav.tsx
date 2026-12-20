@@ -129,7 +129,7 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
 
   return (
     <nav className="hatch-primary-nav" aria-label="Primary">
-      <Menu.Bar>
+      <Menu.Bar className="hatch-primary-nav__bar">
         {entries.map((entry) =>
           entry.kind === 'link' ? (
             <Fragment key={entry.to}>

@@ -69,6 +69,9 @@ export type AttentionTone = 'rest' | 'asking';
  * project and is not honoured, so nothing dispatches until a person sets the
  * level on the issue or moves it.
  *
+ * `humanWork` counts every row: the issue is a person's to do and no runner
+ * will take it.
+ *
  * `findings` counts every open finding, and a stopped `goose` counts one more:
  * nothing dispatches at what the goose found, and a goose that has stopped
  * is a person's to restart, so each is a person's every time.
@@ -92,6 +95,7 @@ export function attentionCount(attention: Attention | null): number {
   return (
     attention.reviews.length +
     attention.questions.length +
+    (attention.humanWork?.length ?? 0) +
     (attention.findings?.length ?? 0) +
     (attention.goose?.stopped ? 1 : 0) +
     (attention.trunkBuilds?.length ?? 0) +
@@ -160,6 +164,7 @@ export function attentionLabel(attention: Attention | null): string {
   const stalledCount = attention.stalled?.filter((s) => s.kind === 'person' && !s.held).length ?? 0;
 
   const findings = attention.findings?.length ?? 0;
+  const humanWork = attention.humanWork?.length ?? 0;
 
   const parts: string[] = [];
   if (findings > 0) parts.push(count(findings, 'finding'));
@@ -168,6 +173,8 @@ export function attentionLabel(attention: Attention | null): string {
   if (attention.backup) parts.push('backup needs attention');
   if (deadlocked > 0) parts.push(`${count(deadlocked, 'issue')} deadlocked`);
   if (attention.questions.length > 0) parts.push(`${count(attention.questions.length, 'question')} to answer`);
+  // "Human work" is a mass noun, so no `count()`: it would read "2 human works".
+  if (humanWork > 0) parts.push(`${humanWork} human work`);
   if (stalledCount > 0) parts.push(`${count(stalledCount, 'issue')} stalled`);
   if (attention.reviews.length > 0) parts.push(`${count(attention.reviews.length, 'pull request')} to review`);
 
@@ -329,6 +336,13 @@ export const waitingOnARunnerEmptyWords = (): string => 'Nothing is waiting on a
 
 /** The empty state of the "Waiting on another project's approver" section. */
 export const heldAtProjectLineEmptyWords = (): string => "Nothing is waiting on another project's approver.";
+
+/** The empty state of the "Human work" section. */
+export const humanWorkEmptyWords = (): string => 'No human work is waiting.';
+
+/** A human-work row's note on where its level comes from, or null when the
+    issue carries the level itself. One wording for the panel and its test. */
+export const humanWorkFromWords = (from: string | null): string | null => (from ? `from ${from}` : null);
 
 const NO_LIVE_RUNNER = 'no live runner ';
 
@@ -565,7 +579,7 @@ export function groupCollapsed(sectionRowCounts: number[]): boolean {
 /**
  * One row count per Human section, in the panel's own order, for
  * `groupCollapsed` to fold over: findings, trunk builds, backup, stalled merge trains,
- * deadlocked, questions, stalled, reviews, approved-held, landing-held,
+ * deadlocked, questions, human work, stalled, reviews, approved-held, landing-held,
  * no-code-held, contributions-held, runner capacity, waiting on a runner, waiting on another project's
  * approver.
  *
@@ -579,7 +593,7 @@ export function groupCollapsed(sectionRowCounts: number[]): boolean {
  * the first - a group holding only that must not fold away.
  */
 export function humanSectionRowCounts(attention: Attention | null): number[] {
-  if (attention === null) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  if (attention === null) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   return [
     (attention.findings ?? []).length + (attention.goose?.stopped ? 1 : 0),
     (attention.trunkBuilds ?? []).length,
@@ -588,6 +602,7 @@ export function humanSectionRowCounts(attention: Attention | null): number[] {
     (attention.unelectedDrivers ?? []).length,
     (attention.deadlocked ?? []).length,
     (attention.questions ?? []).length,
+    (attention.humanWork ?? []).length,
     (attention.stalled ?? []).length,
     Math.max((attention.reviews ?? []).length, reviewWordsCarryAFact(attention) ? 1 : 0),
     (attention.approvedHeld ?? []).length,

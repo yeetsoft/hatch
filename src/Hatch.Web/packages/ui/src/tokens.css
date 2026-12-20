@@ -286,6 +286,17 @@
        --hatch-mark-to    4.17:1 on the light bar, 6.95:1 on the dark */
   --hatch-mark-from: #66b3ff;
   --hatch-mark-to: #c4b5ff;
+  /* The Peck egg on the bar: Peck's own accent, ticked in Peck's own ink, so it
+     reads as Peck's at a glance. Per theme like --on-chrome-danger, since Peck's
+     orange is per theme; apps/hatch tokens.test.ts holds these equal to
+     apps/peck's --accent and --on-accent. Fixed: a palette moves the bar, not
+     Peck. The tick is 6.00:1 on the light egg and 6.55:1 on the dark. The egg
+     itself is 2.46:1 on the light bar's #0052a3 and 4.11:1 on the dark #0f2f6b
+     (dark's #ff6a33 is 4.49:1 there). No orange in Peck's palette reaches 3:1
+     on the light bar (the lightest, #ff7a45, is 2.97:1), so Peck's colour is
+     kept and the ink tick carries the detail. */
+  --peck-mark: #ff5a1f;
+  --on-peck-mark: #14120f;
 
   /* The gradient ink: page text set in a blue-to-violet gradient (App.css,
      .hatch-gradient-ink), and two fills: the ambition's tile (TypeGlyph.tsx,
@@ -476,6 +487,8 @@
     --on-chrome-wash: rgba(230, 239, 255, 0.14);
     --on-chrome-warn: #ffb74d;
     --on-chrome-danger: #ff8a80;
+    --peck-mark: #ff6a33;
+    --on-peck-mark: #14120f;
     --chrome-glow: #c4b5ff;
 
     /* The gradient ink, dark pair: see the note on :root. */
@@ -582,6 +595,8 @@
   --on-chrome-wash: rgba(230, 239, 255, 0.14);
   --on-chrome-warn: #ffb74d;
   --on-chrome-danger: #ff8a80;
+  --peck-mark: #ff6a33;
+  --on-peck-mark: #14120f;
   --chrome-glow: #c4b5ff;
 
   /* The gradient ink, dark pair: see the note on :root. */
