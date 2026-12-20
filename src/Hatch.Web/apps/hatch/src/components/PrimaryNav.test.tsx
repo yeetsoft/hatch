@@ -3,6 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AssistantPanelProvider } from './AssistantPanel';
 import { PrimaryNav } from './PrimaryNav';
+import { barShape } from '../lib/barFold';
+import { BarFoldContext } from '../lib/useBarFold';
+import type { BarFoldValue } from '../lib/useBarFold';
 
 let home: string | undefined;
 vi.mock('../lib/useMe', () => ({
@@ -16,15 +19,28 @@ vi.mock('../lib/useUnseenReplies', () => ({ useUnseenReplies: () => unseen, useH
 let peckOn = false;
 vi.mock('../lib/usePeck', () => ({ usePeck: () => peckOn }));
 
-let folded = false;
-vi.mock('../lib/viewport', () => ({ useMenuFolded: () => folded, useWidePanel: () => false }));
+vi.mock('../lib/viewport', () => ({ useWidePanel: () => false }));
+
+/* The step of the bar's fold the nav is drawn at (lib/barFold.ts): 0 is nothing folded. */
+let step = 0;
 
 function renderAt(path: string): string {
+  const fold: BarFoldValue = {
+    ...barShape(step),
+    step,
+    setStep: () => {},
+    usageOpen: false,
+    setUsageOpen: () => {},
+    attentionOpen: false,
+    setAttentionOpen: () => {},
+  };
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
-      <AssistantPanelProvider>
-        <PrimaryNav tone="accent" />
-      </AssistantPanelProvider>
+      <BarFoldContext.Provider value={fold}>
+        <AssistantPanelProvider>
+          <PrimaryNav tone="accent" />
+        </AssistantPanelProvider>
+      </BarFoldContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -148,7 +164,7 @@ describe('PrimaryNav', () => {
   });
 
   it('draws one Menu button after the Assistant, and no group triggers, where the menus fold', () => {
-    folded = true;
+    step = 2;
     try {
       const html = renderAt('/plan');
       const assistant = html.indexOf('href="/assistant"');
@@ -158,7 +174,23 @@ describe('PrimaryNav', () => {
       expect(html.match(/<button[^>]*aria-label="Menu"[^>]*>/)![0]).toContain('hatch-menu__trigger--active');
       expect(html).toContain('href="/plan"');
     } finally {
-      folded = false;
+      step = 0;
+    }
+  });
+
+  it('draws the Menu button alone once Search and the Assistant join its list', () => {
+    step = 6;
+    try {
+      const html = renderAt('/plan');
+      const before = html.slice(0, html.indexOf('aria-label="Menu"'));
+      expect(html).toContain('aria-label="Menu"');
+      expect(before).not.toContain('href="/search"');
+      expect(before).not.toContain('href="/assistant"');
+      // Both are still reached, as the head of the button's list.
+      expect(html.indexOf('href="/assistant"')).toBeGreaterThan(html.indexOf('aria-label="Menu"'));
+      expect(html.indexOf('href="/search"')).toBeGreaterThan(html.indexOf('aria-label="Menu"'));
+    } finally {
+      step = 0;
     }
   });
 

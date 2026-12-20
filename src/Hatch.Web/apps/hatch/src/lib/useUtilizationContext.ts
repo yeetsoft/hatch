@@ -21,3 +21,9 @@ export function useUtilizationContext(): UtilizationContextValue {
   if (!held) throw new Error('useUtilizationContext outside UtilizationProvider');
   return held;
 }
+
+/** Whether there is a battery to draw. A context of its own, so a reader of
+    this alone is not drawn again each time the clock or the reading moves. */
+export const HasBatteryContext = createContext<boolean>(false);
+
+export const useHasBattery = (): boolean => useContext(HasBatteryContext);

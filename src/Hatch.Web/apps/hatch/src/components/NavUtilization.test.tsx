@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NavUtilization } from './NavUtilization';
+import { barShape } from '../lib/barFold';
 import { BarFoldContext } from '../lib/useBarFold';
 import type { BarFoldValue } from '../lib/useBarFold';
 import type { Utilization } from '../types';
@@ -28,8 +29,9 @@ const reading: Utilization = {
 };
 
 const fold = (over: Partial<BarFoldValue> = {}): BarFoldValue => ({
-  batteryFolded: false,
-  robotFolded: false,
+  ...barShape(0),
+  step: 0,
+  setStep: () => {},
   usageOpen: false,
   setUsageOpen: () => {},
   attentionOpen: false,

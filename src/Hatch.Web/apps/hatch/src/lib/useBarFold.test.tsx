@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { barShape } from './barFold';
 import { BarFoldContext, useBarFold } from './useBarFold';
 import type { BarFoldValue } from './useBarFold';
 
@@ -9,8 +10,9 @@ function Reader() {
 }
 
 const value: BarFoldValue = {
-  batteryFolded: true,
-  robotFolded: false,
+  ...barShape(8),
+  step: 8,
+  setStep: () => {},
   usageOpen: false,
   setUsageOpen: () => {},
   attentionOpen: true,

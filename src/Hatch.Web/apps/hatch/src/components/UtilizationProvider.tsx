@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useUtilization } from '../lib/useUtilization';
-import { UtilizationContext } from '../lib/useUtilizationContext';
+import { HasBatteryContext, UtilizationContext } from '../lib/useUtilizationContext';
+import { hasBattery } from '../lib/utilization';
 
 /** How often the phrases are re-read. The reading itself polls at the same
     pace; this timer still earns its keep so `resets in 1h 20m` does not sit
@@ -23,5 +24,9 @@ export function UtilizationProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ reading, refresh, now }), [reading, refresh, now]);
 
-  return <UtilizationContext.Provider value={value}>{children}</UtilizationContext.Provider>;
+  return (
+    <UtilizationContext.Provider value={value}>
+      <HasBatteryContext.Provider value={hasBattery(reading)}>{children}</HasBatteryContext.Provider>
+    </UtilizationContext.Provider>
+  );
 }

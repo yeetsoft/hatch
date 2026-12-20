@@ -17,6 +17,8 @@ namespace Hatch.Api.Tests.E2e;
 /// control, New and the gear, whatever the readings say - and since HA-3727 the
 /// menu button, at 375px as well as 393. HA-3727 adds the tablet: at 820 and
 /// 1024px, with Peck on and a session clocked in, nothing in the bar overlaps.
+/// HA-3729 folds the bar by what it measures rather than by the window's width,
+/// and sweeps it from 320 to 1600px on a desk in two engines.
 ///
 /// <para>A scratch database draws the narrowest bar, so the widest state is
 /// reached by fulfilling the bar's two session reads with
@@ -36,6 +38,17 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
 
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+
+    /// <summary>A sweep resizes the window some 160 times, so it is given longer than a case that draws a page or two.</summary>
+    private const int SweepBudgetSeconds = 150;
+
+    private const int SweepTimeoutMs = (SweepBudgetSeconds + 10) * 1000;
+
+    /// <summary>320 to 1600px by 40, and the common phones, tablets and laptops, widest first.</summary>
+    private static readonly int[] SweptWidths =
+        Enumerable.Range(0, 33).Select(i => 320 + 40 * i).Concat([375, 393, 768, 820, 1024, 1180, 1280]).Distinct().OrderDescending().ToArray();
+
+    private static readonly int[] PicturedWidths = [1280, 1024, 820, 393, 320];
 
     /// <summary>The smallest target a coarse pointer should be asked to hit, in CSS pixels.</summary>
     private const double MinimumTarget = 44;
@@ -155,20 +168,13 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
             await deadline.BoundAsync("filing an issue", () => FileAnIssueAsync(baseUrl));
 
             var violations = new List<string>();
-            await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", async context =>
-            {
-                await StubTheSessionReads(context);
-                await FulfilAsync(context, "**/api/peck", new { enabled = true });
-                await FulfilAsync(context, "**/api/me/work-sessions/running",
-                    new { session = new { startedAt = DateTimeOffset.UtcNow.AddHours(-12), endedAt = (DateTimeOffset?)null } });
-            });
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", StubTheFullestBar);
 
             foreach (var (width, height) in new[] { (820, 1180), (1024, 768) })
             {
                 await harness.SetViewportAsync(deadline, width, height);
                 await harness.WaitForTopBarAsync(deadline);
-                await harness.WaitForVisibleAsync(deadline, ".hatch-peck-mark");
-                await harness.WaitForVisibleAsync(deadline, ".hatch-clocked-in");
+                await SettleAsync(harness, deadline);
                 await harness.WaitForVisibleAsync(deadline, ".hatch-battery");
                 await harness.WaitForVisibleAsync(deadline, ".hatch-attention-control.hatch-attention-asking");
                 await harness.WaitForVisibleAsync(deadline, E2eHarness.ScopeSelector);
@@ -179,6 +185,11 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
 
                 await harness.ClickAsync(deadline, E2eHarness.MenuSelector);
                 await harness.WaitForVisibleAsync(deadline, ".hatch-main-menu a");
+                // Peck and the clocked-in mark are in the bar, or at the head of this list.
+                var peck = await harness.EvaluateAsync<bool>(deadline, "finding Peck and the clocked-in mark",
+                    "() => document.querySelector('header.hatch-topbar a[href=\"/peck/\"]') !== null"
+                    + " && document.querySelector('header.hatch-topbar a[href=\"/peck/note\"]') !== null");
+                if (!peck) violations.Add($"{width}px: Peck or the clocked-in mark is nowhere in the bar or its menu");
                 await deadline.BoundAsync("letting the menu draw", () => harness.Page!.WaitForTimeoutAsync(200));
                 output.WriteLine($"{width}px menu: {await harness.ScreenshotAsync(deadline, $"{width}-menu")}");
                 var shortest = await harness.EvaluateAsync<double>(deadline, "reading the menu's rows",
@@ -209,12 +220,11 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// HA-3728: below the battery line the bar has no battery and its row is the
-    /// gear's first; below the narrower robot line the robot is a row too, and the
-    /// gear carries its dot and its sentence. At 393px neither is folded. The bar,
-    /// in its widest state, overlaps nothing at any of the four widths. The lines
-    /// are the ones lib/viewport.ts measured: 361px and 313px, so 310px is below both
-    /// and 320px is below the battery line alone.
+    /// HA-3728: where the bar has no room for the battery its row is the gear's
+    /// first; where it has none for the robot that is a row too, and the gear
+    /// carries its dot and its sentence. In the widest state on this board the
+    /// bar keeps both at 393px, the battery alone folds at 359 and 320px, and
+    /// both do at 310px. It overlaps nothing at any of the four.
     /// </summary>
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task TheNarrowestPhones_FoldTheBatteryAndTheRobotIntoTheGear()
@@ -260,12 +270,12 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
             if (mid.Robot == mid.AttentionRow) violations.Add($"359px: the robot is in the bar ({mid.Robot}) and its row is in the gear ({mid.AttentionRow}); exactly one must be");
             violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, "359px"));
 
-            // 320px: above the robot line, so the robot is in the bar and the gear is plain; the battery is still a row.
+            // 320px: there is room for the robot, so the robot is in the bar and the gear is plain; the battery is still a row.
             await SetViewportAndSettleAsync(harness, deadline, 320, 640);
             var narrow320 = await ReadFoldAsync(harness, deadline);
             if (narrow320.Battery) violations.Add("320px: the battery is still in the bar");
             if (!narrow320.UsageRow) violations.Add("320px: the usage row is not in the gear");
-            if (!narrow320.Robot || narrow320.AttentionRow) violations.Add("320px: the robot is folded above its line");
+            if (!narrow320.Robot || narrow320.AttentionRow) violations.Add("320px: the robot is folded while there is room for it");
             if (narrow320.GearName != "Settings and theme" || narrow320.Badge) violations.Add("320px: the gear is marked while the robot is in the bar");
             violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, "320px"));
             await harness.ClickAsync(deadline, E2eHarness.GearSelector);
@@ -274,7 +284,7 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
             await harness.ScreenshotAsync(deadline, "gear-open-320");
             await harness.ClickAsync(deadline, E2eHarness.GearSelector);
 
-            // 310px, below the robot line: both folded. Both rows; the gear carries the dot and the sentence.
+            // 310px, too narrow for the robot: both folded. Both rows; the gear carries the dot and the sentence.
             await SetViewportAndSettleAsync(harness, deadline, 310, 640);
             var narrow = await ReadFoldAsync(harness, deadline);
             if (narrow.Battery) violations.Add("310px: the battery is still in the bar");
@@ -341,23 +351,17 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>
-    /// Resizes, then waits for the bar to agree with the two fold queries: the
-    /// media query flips at once, the markup a render later.
-    /// </summary>
+    /// <summary>Resizes, then lets the bar measure itself and draw.</summary>
     private static async Task SetViewportAndSettleAsync(E2eHarness harness, Deadline deadline, int width, int height)
     {
         await harness.SetViewportAsync(deadline, width, height);
-        await harness.WaitForFunctionAsync(deadline, "the bar following the fold lines", """
-            () => {
-              const bar = document.querySelector('header.hatch-topbar');
-              const batteryFolded = window.matchMedia('(max-width: 22.5625rem)').matches;
-              const robotFolded = window.matchMedia('(max-width: 19.5625rem)').matches;
-              return (bar.querySelector('.hatch-battery') === null) === batteryFolded
-                && (bar.querySelector('.hatch-attention-control') === null) === robotFolded;
-            }
-            """);
+        await SettleAsync(harness, deadline);
     }
+
+    /// <summary>Two frames: the resize observer answers in the first, and what it set is drawn by the second.</summary>
+    private static Task SettleAsync(E2eHarness harness, Deadline deadline) =>
+        harness.EvaluateAsync<bool>(deadline, "letting the bar fold",
+            "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
 
     private sealed record FoldRead(bool Battery, bool Robot, bool UsageRow, bool AttentionRow, bool Badge, string GearName, string AttentionWords);
 
@@ -396,8 +400,10 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
         var read = await harness.EvaluateAsync<JsonElement>(deadline, "reading the bar's controls", """
             () => ({
               window: window.innerWidth,
-              controls: [...document.querySelectorAll('header.hatch-topbar a, header.hatch-topbar button')]
+              controls: [...document.querySelectorAll('header.hatch-topbar a, header.hatch-topbar button, header.hatch-topbar .hatch-scope-cluster__group')]
                 .filter((e) => !e.closest('.hatch-menu__panel'))
+                // A run of level pills is one thing: its pills overlap one another by design, and the x in a pill is inside it.
+                .filter((e) => (e.closest('.hatch-scope-cluster__group') ?? e) === e)
                 .map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent.trim(), box: e.getBoundingClientRect() }))
                 .filter(({ box }) => box.width > 0 && box.height > 0)
                 .map(({ name, box }) => ({ name, x: box.x, y: box.y, right: box.right, bottom: box.bottom })),
@@ -427,6 +433,280 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// HA-3729: from 1600px down to 320px on a desk, no control sits over
+    /// another or leaves the bar, what has folded is absent, and the bar folds
+    /// no further at a wider window than at a narrower one - in the widest
+    /// state and at rest.
+    /// </summary>
+    [SkippableFact(Timeout = SweepTimeoutMs)]
+    public Task TheBar_FoldsWithoutOverlapping_InChromium() => SweepAsync("BarSweepChromium", profile: null);
+
+    [SkippableFact(Timeout = SweepTimeoutMs)]
+    public Task TheBar_FoldsWithoutOverlapping_InWebKit()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return SweepAsync("BarSweepWebKit", DeviceProfile.DesktopSafari);
+    }
+
+    private async Task SweepAsync(string name, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(SweepBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing an issue", () => FileAnIssueAsync(baseUrl));
+
+            var violations = new List<string>();
+
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", StubTheFullestBar);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForFirstColumnAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, E2eHarness.ScopeSelector);
+            await SweepWidthsAsync(harness, deadline, "widest", violations);
+
+            // The project list opens inside the window, from wherever its trigger stands.
+            foreach (var width in new[] { 320, 430, 700 })
+            {
+                await SetViewportAndSettleAsync(harness, deadline, width, 800);
+                await harness.ClickAsync(deadline, E2eHarness.ScopeSelector);
+                await harness.WaitForVisibleAsync(deadline, ".hatch-scope-control__panel");
+                await Task.Delay(300); // the panel slides in
+                var panel = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the project list",
+                    "() => { const r = document.querySelector('.hatch-scope-control__panel').getBoundingClientRect(); return { x: r.x, right: r.right, window: window.innerWidth }; }");
+                var (x, right, window) = (panel.GetProperty("x").GetDouble(), panel.GetProperty("right").GetDouble(), panel.GetProperty("window").GetDouble());
+                if (x < -Tolerance || right > window + Tolerance)
+                    violations.Add($"widest {width}px: the project list [{x:0.##}, {right:0.##}] leaves the window [0, {window}]");
+                await harness.ScreenshotAsync(deadline, $"{width}-projects");
+                await harness.ClickAsync(deadline, E2eHarness.ScopeSelector);
+                await harness.WaitForHiddenAsync(deadline, ".hatch-scope-control__panel");
+            }
+
+            await harness.UnrouteAllAsync(deadline);
+            await harness.GoToAsync(deadline, "");
+            await harness.WaitForFirstColumnAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, E2eHarness.ScopeSelector);
+            await SweepWidthsAsync(harness, deadline, "at rest", violations);
+
+            Assert.True(
+                violations.Count == 0,
+                $"The bar does not fold cleanly ({violations.Count} violation(s)):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// HA-3729: the bar is already folded in the first frame that draws it, and
+    /// refolds with no reload when what it holds changes - here the attention
+    /// counts and a clock-in going and coming back.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheBar_DrawsFoldedFirst_AndRefoldsWhenWhatItHoldsChanges()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("BarRefolds");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile: null);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing an issue", () => FileAnIssueAsync(baseUrl));
+
+            var quiet = false;
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", async context =>
+            {
+                await context.AddInitScriptAsync(WatchForAnUnfoldedFrame);
+                await StubTheFullestBar(context);
+                // Over the two stubs above while `quiet` holds: nothing waits and nobody is clocked in.
+                await context.RouteAsync("**/api/attention", route => Volatile.Read(ref quiet)
+                    ? route.FulfillAsync(new() { ContentType = "application/json", Body = QuietAttention })
+                    : route.FallbackAsync());
+                await context.RouteAsync("**/api/me/work-sessions/running", route => Volatile.Read(ref quiet)
+                    ? route.FulfillAsync(new() { ContentType = "application/json", Body = "{\"session\":null}" })
+                    : route.FallbackAsync());
+            });
+
+            var violations = new List<string>();
+            foreach (var width in new[] { 1180, 820, 393 })
+            {
+                await harness.SetViewportAsync(deadline, width, 800);
+                await harness.GoToAsync(deadline, "?scope=ALP,BET,GAM");
+                await harness.WaitForVisibleAsync(deadline, ".hatch-attention-asking");
+                await harness.WaitForVisibleAsync(deadline, E2eHarness.ScopeSelector);
+                await SettleAsync(harness, deadline);
+                var unfolded = await harness.EvaluateAsync<string>(deadline, "reading the frames seen", "() => window.__unfolded.slice(0, 3).join('; ')");
+                if (unfolded.Length > 0) violations.Add($"{width}px: a frame drew the bar unfolded ({unfolded})");
+            }
+
+            await SetViewportAndSettleAsync(harness, deadline, 1180, 800);
+            await harness.EvaluateAsync<bool>(deadline, "marking the page", "() => window.__notReloaded = true");
+            var busyStep = await CheckFoldAsync(harness, deadline, "1180px, busy", violations);
+
+            Volatile.Write(ref quiet, true);
+            await AnnounceVisibleAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-attention-rest");
+            await harness.WaitForHiddenAsync(deadline, ".hatch-clocked-in");
+            await SettleAsync(harness, deadline);
+            var quietStep = await CheckFoldAsync(harness, deadline, "1180px, quiet", violations);
+            if (quietStep >= busyStep) violations.Add($"1180px: the quiet bar is at step {quietStep}, no further out than the busy one's {busyStep}");
+
+            Volatile.Write(ref quiet, false);
+            await AnnounceVisibleAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-attention-asking");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-clocked-in");
+            await SettleAsync(harness, deadline);
+            var again = await CheckFoldAsync(harness, deadline, "1180px, busy again", violations);
+            if (again != busyStep) violations.Add($"1180px: busy again is at step {again}, not {busyStep}");
+
+            if (!await harness.EvaluateAsync<bool>(deadline, "reading the mark", "() => window.__notReloaded === true"))
+                violations.Add("the page reloaded");
+
+            Assert.True(
+                violations.Count == 0,
+                $"The bar does not refold ({violations.Count} violation(s)):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>Makes what polls while the window is seen ask again now.</summary>
+    private static Task AnnounceVisibleAsync(E2eHarness harness, Deadline deadline) =>
+        harness.EvaluateAsync<bool>(deadline, "announcing the window seen",
+            "() => document.dispatchEvent(new Event('visibilitychange'))");
+
+    private static readonly string QuietAttention =
+        JsonSerializer.Serialize(new AttentionDto([], 0, [], []), Web);
+
+    /// <summary>Notes each frame in which the bar's left side runs under its right, or the right leaves the window.</summary>
+    private const string WatchForAnUnfoldedFrame = """
+        window.__unfolded = [];
+        const look = () => {
+          const sides = document.querySelectorAll('header.hatch-topbar .hatch-topbar__side');
+          if (sides.length === 2) {
+            const end = sides[1].getBoundingClientRect();
+            const lead = Math.max(...[...sides[0].children].map((c) => c.getBoundingClientRect().right));
+            if (lead > end.left + 0.5 || end.right > window.innerWidth + 0.5)
+              window.__unfolded.push(`${Math.round(lead)} past ${Math.round(end.left)}, ends ${Math.round(end.right)} of ${window.innerWidth}`);
+          }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+        """;
+
+    /// <summary>Narrows through every swept width and widens back, checking each.</summary>
+    private async Task SweepWidthsAsync(E2eHarness harness, Deadline deadline, string state, List<string> violations)
+    {
+        var narrowing = new Dictionary<int, int>();
+        foreach (var width in SweptWidths)
+        {
+            await SetViewportAndSettleAsync(harness, deadline, width, 800);
+            narrowing[width] = await CheckFoldAsync(harness, deadline, $"{state} {width}px", violations);
+            if (PicturedWidths.Contains(width))
+                output.WriteLine($"{state} {width}px, step {narrowing[width]}: {await harness.ScreenshotAsync(deadline, $"{state.Replace(' ', '-')}-{width}")}");
+        }
+
+        output.WriteLine($"{state}: {string.Join(", ", narrowing.Select(n => $"{n.Key}={n.Value}"))}");
+
+        // Within each of the bar's two spacings: at 640px the phone's tighter one takes over, and may unfold a step.
+        foreach (var spacing in narrowing.GroupBy(n => n.Key <= 640))
+        {
+            var previous = 0;
+            foreach (var (width, step) in spacing.OrderByDescending(n => n.Key))
+            {
+                if (step < previous) violations.Add($"{state}: {width}px folds to step {step}, less than a wider window's {previous}");
+                previous = step;
+            }
+        }
+
+        // Widening brings the controls back to what narrowing drew.
+        foreach (var width in SweptWidths.Reverse())
+        {
+            await SetViewportAndSettleAsync(harness, deadline, width, 800);
+            var step = await CheckFoldAsync(harness, deadline, $"{state}, widening, {width}px", violations);
+            if (step != narrowing[width])
+                violations.Add($"{state}: widening to {width}px leaves step {step}, not the {narrowing[width]} narrowing drew");
+        }
+    }
+
+    /// <summary>
+    /// The step the bar says it is at, after checking it: nothing overlaps,
+    /// every control that can be reached with Tab is inside the bar, and what
+    /// the step folds is not there to be reached.
+    /// </summary>
+    private static async Task<int> CheckFoldAsync(E2eHarness harness, Deadline deadline, string where, List<string> violations)
+    {
+        violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, where));
+
+        var read = await harness.EvaluateAsync<JsonElement>(deadline, "reading the fold", """
+            () => {
+              const step = Number(document.querySelector('.hatch-app').dataset.barStep);
+              const bar = document.querySelector('header.hatch-topbar');
+              const box = bar.getBoundingClientRect();
+              const outside = [...bar.querySelectorAll('a[href], button, input, [tabindex]:not([tabindex="-1"])')]
+                .filter((e) => !e.closest('.hatch-menu__panel') && getComputedStyle(e).visibility === 'visible')
+                .map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent.trim(), r: e.getBoundingClientRect() }))
+                .filter(({ r }) => r.width > 0 && r.height > 0)
+                .filter(({ r }) => r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5)
+                .map(({ name }) => name);
+              const folded = [
+                [1, '.hatch-scope-cluster'],
+                [2, '.hatch-primary-nav > .hatch-menu:not(:has(.hatch-menu-button))'],
+                [3, '.hatch-topbar-new-word'],
+                [4, '.hatch-battery:not(.hatch-battery-compact)'],
+                [5, '.hatch-attention-control:not(.hatch-attention-compact)'],
+                [6, '.hatch-topbar__side > .hatch-peck-mark, .hatch-topbar__side > .hatch-clocked-in, .hatch-primary-nav > a, .hatch-primary-nav > button'],
+                [7, '.hatch-scope-control:not(.hatch-scope-control--compact)'],
+                [8, '.hatch-battery'],
+                [9, '.hatch-attention-control'],
+              ].filter(([at, selector]) => step >= at && bar.querySelector(selector) !== null).map(([, selector]) => selector);
+              return { step, outside, folded };
+            }
+            """);
+
+        var step = read.GetProperty("step").GetInt32();
+        foreach (var name in read.GetProperty("outside").EnumerateArray())
+            violations.Add($"{where}: {name.GetString()} is outside the bar");
+        foreach (var selector in read.GetProperty("folded").EnumerateArray())
+            violations.Add($"{where}: {selector.GetString()} is in the bar at step {step}");
+        return step;
     }
 
     /// <summary>
@@ -769,6 +1049,15 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
         var text = await response.Content.ReadAsStringAsync();
         Assert.True(response.IsSuccessStatusCode, $"POST {path} answered {(int)response.StatusCode}: {text}");
         return JsonSerializer.Deserialize<TResponse>(text, Web)!;
+    }
+
+    /// <summary>The widest state, with Peck on and a session clocked in twelve hours.</summary>
+    private static async Task StubTheFullestBar(IBrowserContext context)
+    {
+        await StubTheSessionReads(context);
+        await FulfilAsync(context, "**/api/peck", new { enabled = true });
+        await FulfilAsync(context, "**/api/me/work-sessions/running",
+            new { session = new { startedAt = DateTimeOffset.UtcNow.AddHours(-12), endedAt = (DateTimeOffset?)null } });
     }
 
     /// <summary>
