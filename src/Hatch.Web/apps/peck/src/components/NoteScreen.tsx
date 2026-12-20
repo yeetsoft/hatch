@@ -12,6 +12,7 @@ import { ClockInButton } from './ClockInButton';
 import { NoteBox, noteBoxField } from './NoteBox';
 import { NoteRow } from './NoteRow';
 import { PeckMark } from '@hatch/ui/peckMarkIcon';
+import { HatchEntry } from './HatchEntry';
 import { StatusStrip } from './StatusStrip';
 import { SessionTickets } from './TicketChips';
 import { TicketButton } from './TicketButton';
@@ -145,6 +146,7 @@ export function NoteScreen() {
             ‹ Back
           </button>
           <PeckMark className="peck-mark" size={20} />
+          <HatchEntry size={20} />
         </div>
         <h1>Notes</h1>
       </header>

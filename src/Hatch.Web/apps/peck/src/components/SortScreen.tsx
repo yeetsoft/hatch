@@ -19,6 +19,7 @@ import { Avatar } from './Avatar';
 import { ChoiceList } from './FieldSheet';
 import { LandedMark } from './LandedMark';
 import { PeckMark } from '@hatch/ui/peckMarkIcon';
+import { HatchEntry } from './HatchEntry';
 import { Sheet } from './Sheet';
 import { sourceLabel, SourceMark } from './SourceMark';
 import { StatusStrip } from './StatusStrip';
@@ -244,6 +245,7 @@ export function SortScreen({ listKey }: { listKey: string }) {
     <>
       <header className="peck-masthead peck-sort-masthead">
         <PeckMark className="peck-mark" size={28} />
+        <HatchEntry />
         <h1>Sort</h1>
       </header>
       <StatusStrip />

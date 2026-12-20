@@ -112,3 +112,13 @@ describe('<HatchLink> in an installed Peck', () => {
     expect(markup).not.toContain('aria-current');
   });
 });
+
+describe('<HatchEntry size>', () => {
+  it('draws the mark at 28 unless asked for another size', () => {
+    controlled.standing = { kind: 'clear' };
+    expect(renderToStaticMarkup(<HatchEntry />)).toMatch(/<svg[^>]*width="28" height="28"/);
+    expect(renderToStaticMarkup(<HatchEntry size={20} />)).toMatch(/<svg[^>]*width="20" height="20"/);
+    controlled.standing = { kind: 'no-signal', saved: 1 };
+    expect(renderToStaticMarkup(<HatchEntry size={20} />)).toMatch(/<svg[^>]*width="20" height="20"/);
+  });
+});
