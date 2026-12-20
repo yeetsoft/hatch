@@ -4761,6 +4761,13 @@ button.hatch-card-stories:focus-visible {
   gap: var(--sp-2);
 }
 
+/* A key is one word: left to shrink in the flex row it broke at its hyphen on a
+   phone, "AER-" over "3". The title takes the squeeze instead. */
+.hatch-humanbelow-row a {
+  flex: none;
+  white-space: nowrap;
+}
+
 /* min-width 0 lets a long title wrap inside the dialog rather than widen it. */
 .hatch-humanbelow-title {
   min-width: 0;
