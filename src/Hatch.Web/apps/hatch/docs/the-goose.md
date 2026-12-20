@@ -397,7 +397,9 @@ than piecing it together from several.
 A paused project or a paused ticket is left out: a person set it aside on
 purpose, and that is not a failure to move it. A merge-column ticket waiting
 on a driver is left out too while no runner is live at all, since with
-nobody watching the board, nobody failed to drive it.
+nobody watching the board, nobody failed to drive it. A ticket in the board's
+first column is left out as well, since it is still being written; it is
+counted from the sweep after it moves on.
 
 Each ticket has its own clock, which starts the first sweep it is seen on and
 keeps running for as long as any of the three keeps naming it - a ticket
