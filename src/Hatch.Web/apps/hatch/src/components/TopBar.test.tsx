@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ThemeProvider, TopBar } from '@hatch/ui';
@@ -81,5 +83,50 @@ describe('TopBar', () => {
 
     expect(full).toContain('hatch-topbar__inner--full');
     expect(measure).not.toContain('hatch-topbar__inner--full');
+  });
+
+  it('keeps the word inside the logo link, which is named for where it goes', () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <TopBar appName="Hatch" homeLabel="Board" />
+      </ThemeProvider>,
+    );
+
+    expect(html).toMatch(/<a[^>]*aria-label="Board"[^>]*>.*<span class="hatch-topbar__name">Hatch<\/span>.*<\/a>/);
+  });
+});
+
+/* The word is hidden at every width, so its rule carries no media query. There
+   is no DOM here to measure it in, so the stylesheet is read as text. */
+describe('the bar\'s stylesheet', () => {
+  const css = readFileSync(new URL('../../../../packages/ui/src/components/TopBar.css', import.meta.url), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  );
+
+  it('visually hides the name rather than removing it, at every width', () => {
+    const rule = /(^|\})\s*\.hatch-topbar__name\s*\{([^}]*)\}/.exec(css);
+    expect(rule, 'no .hatch-topbar__name rule').not.toBeNull();
+    expect(rule![2]).toContain('clip-path');
+    expect(rule![2]).not.toMatch(/display:\s*none/);
+  });
+
+  it('has no .hatch-topbar__name rule inside an @media block', () => {
+    let depth = 0;
+    let media = 0;
+    const found: boolean[] = [];
+    for (const token of css.matchAll(/@media[^{]*\{|[{}]|[^{}]+/g)) {
+      const text = token[0];
+      if (text.startsWith('@media')) {
+        media = depth + 1;
+        depth += 1;
+      } else if (text === '{') depth += 1;
+      else if (text === '}') {
+        depth -= 1;
+        if (depth < media) media = 0;
+      } else if (text.includes('.hatch-topbar__name')) found.push(media > 0);
+    }
+    expect(found.length).toBeGreaterThan(0);
+    expect(found).not.toContain(true);
   });
 });

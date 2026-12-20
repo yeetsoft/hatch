@@ -18,7 +18,7 @@ import { useTimeMonth, type TimeState } from '../lib/useTimeMonth';
 import { ClockInButton } from './ClockInButton';
 import { DownloadMonthCsv } from './DownloadMonthCsv';
 import { MonthTickets } from './MonthTickets';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { SessionItem } from './SessionItem';
 import { StatusStrip } from './StatusStrip';
 import { TimeCalendar } from './TimeCalendar';

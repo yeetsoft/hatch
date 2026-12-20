@@ -12,7 +12,7 @@ import { useNow } from '../lib/useNow';
 import { goBack, replace, useSearch } from '../lib/useRoute';
 import { AttachControl } from './AttachControl';
 import { NoteBox, noteBoxField } from './NoteBox';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { StatusStrip } from './StatusStrip';
 import { TicketButton } from './TicketButton';
 

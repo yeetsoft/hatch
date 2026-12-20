@@ -87,15 +87,16 @@ export const BOARD = '/board';
     home: the logo goes there for them, so the bar offers the board. */
 const BOARD_ROW: NavRow = { to: BOARD, label: HOME_LABEL };
 
-/** The bar's link to Peck, a separate app at its own address. It is not in
-    `NAV`: that list is held to the board's own routes, and Peck is not one.
-    It is drawn as a plain anchor, so the page loads fresh and the board's
-    router never sees it. */
+/** The link to Peck, a separate app at its own address. It is not in `NAV`:
+    that list is held to the board's own routes, and Peck is not one. The bar
+    draws it as the Peck mark (`PeckEntry`), ahead of the nav, and the phone
+    menu lists it by name (`navRows`). Either way it is a plain anchor, so the
+    page loads fresh and the board's router never sees it. */
 export const PECK_ROW: NavRow = { to: '/peck/', label: 'Peck' };
 
-/** The Assistant: last in the bar, after Peck, and first in the phone menu. It
-    is not in `NAV` or `navFor`, whose last entry is Peck's: the bar draws it
-    itself, after that and the clocked-in mark. */
+/** The Assistant: last in the bar, and first in the phone menu. It is not in
+    `NAV` or `navFor`, whose last entry is Manage: the bar draws it itself,
+    after them. */
 export const ASSISTANT_ROW: NavRow = { to: '/assistant', label: 'Assistant' };
 
 /** The Assistant entry's accessible name while a reply waits to be seen. */
@@ -142,16 +143,14 @@ export const PHONE_ONLY: NavRow[] = [{ to: '/docs', label: 'Docs' }];
     with nothing in it dropped along with them - a menu never opens on
     nothing. For a person whose `home` is Ambitions or Readiness, the Board link
     stands in that page's place: the logo is their way to it. */
-export function navFor(isAdmin: boolean, home?: Me['home'], peck = false): NavEntry[] {
-  const entries = NAV.map((entry): NavEntry | null => {
+export function navFor(isAdmin: boolean, home?: Me['home']): NavEntry[] {
+  return NAV.map((entry): NavEntry | null => {
     if (entry.kind === 'link') {
       return entry.to === chosenHome(home)?.to ? { kind: 'link', ...BOARD_ROW } : entry;
     }
     const rows = isAdmin ? entry.rows : entry.rows.filter((row) => !row.adminOnly);
     return rows.length > 0 ? { ...entry, rows } : null;
   }).filter((entry): entry is NavEntry => entry !== null);
-  // After Manage, and only while Peck is on.
-  return peck ? [...entries, { kind: 'link', ...PECK_ROW }] : entries;
 }
 
 export interface NavRowFlat {

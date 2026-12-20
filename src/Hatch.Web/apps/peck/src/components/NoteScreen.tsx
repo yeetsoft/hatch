@@ -11,7 +11,7 @@ import { AttachControl } from './AttachControl';
 import { ClockInButton } from './ClockInButton';
 import { NoteBox, noteBoxField } from './NoteBox';
 import { NoteRow } from './NoteRow';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { StatusStrip } from './StatusStrip';
 import { SessionTickets } from './TicketChips';
 import { TicketButton } from './TicketButton';

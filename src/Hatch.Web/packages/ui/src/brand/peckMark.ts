@@ -7,8 +7,9 @@
 
    This file is the geometry's one source. Peck's favicon and PNG icon set are
    generated from it by `npm run icons` in apps/peck, and brandAssets.test.ts
-   there refuses a favicon that drifts. <PeckMark> (in apps/peck) draws the
-   same two paths in currentColor, with the tick cut out of the egg.
+   there refuses a favicon that drifts. <PeckMark> (components/PeckMark.tsx,
+   reached as `@hatch/ui/peckMarkIcon`) draws the same two paths in
+   currentColor, with the tick cut out of the egg.
 
    It imports nothing, so Node can strip its types and run it from a script. */
 

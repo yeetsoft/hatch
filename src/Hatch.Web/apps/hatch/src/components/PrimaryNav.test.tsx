@@ -8,9 +8,6 @@ vi.mock('../lib/useMe', () => ({
   useMe: () => ({ me: { kind: 'person', name: 'a', role: 'user' }, isAdmin: false }),
 }));
 
-let clockedInAt: number | null = null;
-vi.mock('../lib/useClockedIn', () => ({ useClockedIn: () => clockedInAt }));
-
 let unseen = 0;
 let held: string[] = [];
 vi.mock('../lib/useUnseenReplies', () => ({ useUnseenReplies: () => unseen, useHeldRunners: () => held }));
@@ -48,53 +45,12 @@ describe('PrimaryNav', () => {
     expect(searchLink(renderAt('/ballot'))).not.toContain('hatch-menu__trigger--active');
   });
 
-  it('draws Peck as a plain anchor to /peck/ while Peck is on, never lit and opening in the same window', () => {
+  it('draws no link to /peck/ even while Peck is on: PeckEntry draws its mark, ahead of the nav', () => {
     peckOn = true;
-    try {
-      const html = renderAt('/peck/');
-      const match = html.match(/<a[^>]*href="\/peck\/"[^>]*>.*?<\/a>/);
-      expect(match, 'no Peck link').not.toBeNull();
-      expect(match![0]).toContain('>Peck<');
-      expect(match![0]).not.toContain('hatch-menu__trigger--active');
-      expect(match![0]).not.toContain('target=');
-      expect(match![0]).not.toContain('rel=');
-    } finally {
-      peckOn = false;
-    }
-  });
-
-  it('draws no link to /peck/ while Peck is off', () => {
-    peckOn = false;
-    const html = renderAt('/ambitions');
-    expect(html).not.toContain('/peck/');
-    expect(html).not.toContain('>Peck<');
-  });
-
-  it('draws the clocked-in mark as a plain anchor to the note form, right after the Peck link', () => {
-    peckOn = true;
-    clockedInAt = Date.now() - (2 * 60 + 5) * 60_000 - 10_000;
     try {
       const html = renderAt('/ambitions');
-      const match = html.match(/<a[^>]*href="\/peck\/note"[^>]*>.*?<\/a>/);
-      expect(match, 'no mark').not.toBeNull();
-      expect(match![0]).toContain('>Clocked in 2h 5m<');
-      expect(match![0]).toContain('title="Write a note on your work session"');
-      expect(match![0]).not.toContain('target=');
-      expect(match![0]).not.toContain('rel=');
-      expect(match![0]).not.toContain('aria-live');
-      expect(html.indexOf('href="/peck/"')).toBeGreaterThan(-1);
-      expect(html.indexOf('href="/peck/note"')).toBeGreaterThan(html.indexOf('href="/peck/"'));
-    } finally {
-      peckOn = false;
-      clockedInAt = null;
-    }
-  });
-
-  it('draws no mark when nobody is clocked in', () => {
-    peckOn = true;
-    clockedInAt = null;
-    try {
-      expect(renderAt('/ambitions')).not.toContain('/peck/note');
+      expect(html).not.toContain('/peck/');
+      expect(html).not.toContain('>Peck<');
     } finally {
       peckOn = false;
     }
@@ -102,20 +58,10 @@ describe('PrimaryNav', () => {
 
   const assistantLink = (html: string) => html.match(/<a[^>]*href="\/assistant"[^>]*>.*?<\/a>/)![0];
 
-  it('puts Assistant last, after Manage, and after Peck and its clocked-in mark', () => {
+  it('puts Assistant last, after Manage', () => {
     const off = renderAt('/ambitions');
     expect(off.indexOf('href="/assistant"')).toBeGreaterThan(off.indexOf('>Manage<'));
     expect(off.slice(off.indexOf('href="/assistant"'))).not.toContain('<button');
-
-    peckOn = true;
-    clockedInAt = Date.now() - 60_000;
-    try {
-      const html = renderAt('/ambitions');
-      expect(html.indexOf('href="/assistant"')).toBeGreaterThan(html.indexOf('href="/peck/note"'));
-    } finally {
-      peckOn = false;
-      clockedInAt = null;
-    }
   });
 
   it('lights Assistant on /assistant and every address under it, and not elsewhere', () => {

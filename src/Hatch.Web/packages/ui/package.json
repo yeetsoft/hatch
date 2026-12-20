@@ -18,6 +18,7 @@
     "./signIn": "./src/signIn.ts",
     "./peckPhone": "./src/peckPhone.ts",
     "./peckMark": "./src/brand/peckMark.ts",
+    "./peckMarkIcon": "./src/components/PeckMark.tsx",
     "./sharedSeed": "./src/theme/sharedSeed.ts",
     "./palette": "./src/theme/palette/index.ts",
     "./menuState": "./src/components/menuState.ts",
