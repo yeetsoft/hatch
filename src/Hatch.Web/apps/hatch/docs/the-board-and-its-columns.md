@@ -264,7 +264,7 @@ On a desktop window the header is one row, left to right: **Search**,
 (*N of M*) and **×** (Reset filters) while a filter is set, then Go to Work,
 the work queue, the flow view and the merge trains. New issue is not in this row: it is the
 **New** button in the top bar, first in its right-hand group, on every page (a
-plus alone on a window narrower than 75rem, about 1200px, and on a phone). The
+plus alone where the bar is short of room). The
 work queue also opens from [the console](#the-console) with `>queue`. The train button, after the flow view, opens
 [the merge trains](#the-merge-trains) with `>trains`. **Search** rests narrow
 and widens while you type in it. **Project** shows only its key (or **All**)
@@ -385,7 +385,8 @@ that glyph's level, with no stop at normal in between. The row redraws at once
 on a press, and if the write is refused the row goes back and the panel shows
 the refusal's own sentence. Anyone who is not an owner sees a plain mark
 instead — one filled glyph, titled *Expedited*, *Low priority* or
-*Paused* — and nothing for a project at its normal level.
+*Paused* — and nothing for a project at its normal level. A paused project
+stops the clock on its issues: see *Cards show their age*.
 
 Beside the trigger, never inside it, a small cluster says which projects are
 expedited, low or paused without opening the panel. A green up arrow leads a
@@ -401,9 +402,9 @@ rest of the trigger. An owner sees an **×** on a pill when the pointer or focus
 (always, on a touch screen, which has no hover); pressing it sets that
 project back to normal and the pill goes at once, with no reload. Anyone who
 is not an owner sees plain pills, each titled with the project's name, and no
-×. In a window up to 1200px wide the pills are not drawn: the bar has no room
-for them. Up to 1000px, a phone included, the trigger is compact too; on a phone
-it sits in the top bar right after the **Menu** button. It reads **All** when
+×. Where the top bar is short of room the pills are not drawn, and shorter
+still the trigger is compact ([the order the bar folds
+in](getting-started#the-top-bar)). Compact, it reads **All** when
 unscoped. Scoped, it shows the first project in scope as
 its chip, then **+N** for the others, though its hint and its accessible name
 still give every project's name. The glyphs still ride inside it, before the
@@ -1177,16 +1178,21 @@ in the inbox, or finished, or set aside, is not late.
 
 Normal is the 90th percentile of the stays that finished in that column over
 the last 30 days, taken over work with no children. Time paused is left out of
-each stay, whether the pause was the issue's own or came from an epic or story
-above it. A stay paused the whole time does not count. A column shows its normal
+each stay, whether the pause was the issue's own, came from an epic or story
+above it or was the whole project's. A stay paused the whole time does not count. A column shows its normal
 once it has ten stays that count; before that its cards show nothing. A card is
 aged when its stay so far is longer than that.
 
-A paused card shows no age, whether it is paused itself or takes `paused` from
-an epic or story above it. A card that sets its own level under a paused one
-keeps aging. Once a card is unpaused, its age carries on from where it stopped:
+A paused card shows no age, whether it is paused itself, takes `paused` from
+an epic or story above it or sits in a paused project. A card that sets its own level under a paused one
+keeps aging, but not inside a paused project, whose level is its own and is not
+overruled by a card's. A card in an unpaused project under an epic in a paused one
+keeps aging unless the epic itself is paused. Once a card is unpaused, its age carries on from where it stopped:
 every pause in its current column is left out, so a card that stood two hours,
-was paused for three days and was unpaused reads `2h` and counting. The
+was paused for three days and was unpaused reads `2h` and counting. Pause its
+whole project and every card in it loses its chip at the next read, and the
+Oldest in flight tile reads *none*; set the project back and each card returns
+at the age it had. The
 sentence says how much was left out: "In In Progress for 14h 20m, not counting
 3d paused. Normal here is under 6h (p90, last 30 days)."
 

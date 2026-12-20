@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider, TopBar } from '@hatch/ui';
 import { GearBarRows } from './GearBarRows';
 import { attentionLabel } from '../lib/attention';
+import { barShape } from '../lib/barFold';
 import { BarFoldContext } from '../lib/useBarFold';
 import type { BarFoldValue } from '../lib/useBarFold';
 import { batteryLabel } from '../lib/utilization';
@@ -43,8 +44,9 @@ const reading: Utilization = {
 };
 
 const fold = (over: Partial<BarFoldValue> = {}): BarFoldValue => ({
-  batteryFolded: false,
-  robotFolded: false,
+  ...barShape(0),
+  step: 0,
+  setStep: () => {},
   usageOpen: false,
   setUsageOpen: () => {},
   attentionOpen: false,

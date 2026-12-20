@@ -13,15 +13,14 @@ import { MenuGlyph } from './MenuGlyph';
  * The bar's menu button, and the pages behind it.
  *
  * On a window too narrow for the three menus it holds Track, Agents and Manage
- * under headings. On a phone (`phone`) the bar draws no nav entries at all, so
- * it also leads with the Assistant, Search and Peck, and carries the
- * Assistant's mark - white while a reply waits, amber while a runner is held -
+ * under headings. Where the bar draws no nav entries at all (`head`), it also
+ * leads with the Assistant, Search and Peck, and carries the Assistant's mark - white while a reply waits, amber while a runner is held -
  * and says so in its name. Elsewhere the Assistant's own mark in the bar says
  * that, so this one stays plain.
  *
  * `lib/nav.ts` says what is listed; this only draws it.
  */
-export function MainMenu({ tone, phone = false }: { tone: MenuTone; phone?: boolean }) {
+export function MainMenu({ tone, head = false }: { tone: MenuTone; head?: boolean }) {
   const { me, isAdmin } = useMe();
   const peck = usePeck();
   const replyWaiting = useUnseenReplies() > 0;
@@ -29,8 +28,8 @@ export function MainMenu({ tone, phone = false }: { tone: MenuTone; phone?: bool
   const holding = held.length > 0;
   const { pathname } = useLocation();
 
-  const rows = navRows(isAdmin, me?.home, peck).filter((row) => phone || row.groupLabel !== null);
-  const marked = phone && (holding || replyWaiting);
+  const rows = navRows(isAdmin, me?.home, peck).filter((row) => head || row.groupLabel !== null);
+  const marked = head && (holding || replyWaiting);
   const label = !marked ? 'Menu' : holding ? 'Menu, a runner is held' : 'Menu, a reply is waiting';
 
   return (
@@ -38,7 +37,7 @@ export function MainMenu({ tone, phone = false }: { tone: MenuTone; phone?: bool
       label={label}
       tone={tone}
       align="start"
-      active={menuLit(pathname, me?.home, phone)}
+      active={menuLit(pathname, me?.home, head)}
       trigger={(props) => (
         <button
           {...props}

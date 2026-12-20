@@ -4447,9 +4447,10 @@ public class EfHatchCapability
 }
 
 /// <summary>
-/// One thing that happened to a capability, kept on its project so it reads
+/// One thing that happened to a capability or an area, kept on its project so it reads
 /// whether or not an ambition drives the capability, and after the capability
-/// or the ambition is gone. See docs/hatch.md, "ProjectEvents".
+/// or the ambition is gone; and, for <see cref="PriorityChanged"/>, one thing that
+/// happened to the project's own level. See docs/hatch.md, "ProjectEvents".
 /// </summary>
 /// <remarks>
 /// <see cref="CapabilityId"/> and <see cref="AreaId"/> carry no foreign key: a
@@ -4478,6 +4479,12 @@ public class EfHatchProjectEvent
     public const string GoalSlotted = "goal_slotted";
     public const string NoteSet = "note_set";
     public const string NoteCleared = "note_cleared";
+
+    /// <summary>
+    /// The project's own level changed: <c>{ from, to, since }</c>, <c>since</c> being when the level it
+    /// replaced was set (null where it never was). It names no area and no capability, so neither history reads it.
+    /// </summary>
+    public const string PriorityChanged = "priority_changed";
 
     /// <summary>Not stored: <c>GET /api/areas/{id}/events</c> draws one from each row of the area's level history.</summary>
     public const string LevelChanged = "level_changed";

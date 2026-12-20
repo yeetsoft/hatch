@@ -141,6 +141,31 @@ that name forever afterwards, and a board where half the trail says `friend` is
 a board that cannot answer "who did this." The field appears only on a Hatch
 with its wall off.
 
+## The top bar
+
+The bar never draws one control over another. As the window narrows it folds
+them away in this order, and only as far as it must:
+
+1. The project level pills go. The project control and its list still show
+   each level.
+2. Track, Agents and Manage fold into the **Menu** button.
+3. New issue drops its word and keeps its plus.
+4. The usage battery shrinks to a square of its colour, with no percentage.
+5. The attention control shrinks to the robot, with one dot while anything
+   waits.
+6. [Peck](peck) and the clocked-in time, Search and the Assistant join the head
+   of the **Menu** button's list.
+7. The project control turns compact: **All**, or the first project's key and
+   a **+N** for the rest.
+8. The battery moves under the gear.
+9. The attention control moves under the gear.
+
+As the window widens they come back. It is the bar that is measured, not the
+window, so a long list of attention counts, a battery, Peck or a clock-in can
+fold it sooner. A phone follows the same order: what fits stays in the bar.
+[Hatch on your phone](hatch-on-your-phone) says what each folded control
+becomes.
+
 ## Your first project
 
 Open **Manage → Projects** ([`/projects`](/projects)). The

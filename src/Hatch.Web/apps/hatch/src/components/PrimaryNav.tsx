@@ -5,9 +5,10 @@ import type { MenuTone } from '@hatch/ui';
 import { ASSISTANT_ROW, ASSISTANT_WAITING, activeGroup, assistantHolding, navFor } from '../lib/nav';
 import type { NavEntry } from '../lib/nav';
 import { useAssistantPanel } from '../lib/useAssistantPanel';
+import { useBarFold } from '../lib/useBarFold';
 import { useMe } from '../lib/useMe';
 import { useHeldRunners, useUnseenReplies } from '../lib/useUnseenReplies';
-import { useMenuFolded, useWidePanel } from '../lib/viewport';
+import { useWidePanel } from '../lib/viewport';
 import { MainMenu } from './MainMenu';
 import { SearchGlyph } from './SearchGlyph';
 
@@ -106,8 +107,9 @@ function AssistantNavLink() {
 
 /**
  * The app's nav: Search as the magnifying glass, Track, Agents and Manage as
- * menus, with the Assistant's mark right after Search. Up to the menu fold line
- * (`useMenuFolded`) the three menus are one `MainMenu` button instead.
+ * menus, with the Assistant's mark right after Search. Where the bar is short
+ * of room (lib/barFold.ts) the three menus are one `MainMenu` button instead,
+ * and further along Search and the Assistant head its list too.
  * Ambitions and Readiness are the first rows of Track. The board is the logo's,
  * and Docs the settings menu's. For a person who chose Ambitions or Readiness
  * as their home screen the logo is that page's, so a Board row stands in its
@@ -122,8 +124,8 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
   const { me, isAdmin } = useMe();
   const location = useLocation();
   const lit = activeGroup(location.pathname, me?.home);
-  const folded = useMenuFolded();
-  const entries = navFor(isAdmin, me?.home).filter((entry) => !folded || entry.kind === 'link');
+  const { groupsFolded, head } = useBarFold();
+  const entries = head ? [] : navFor(isAdmin, me?.home).filter((entry) => !groupsFolded || entry.kind === 'link');
 
   return (
     <nav className="hatch-primary-nav" aria-label="Primary">
@@ -148,7 +150,7 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
           ),
         )}
         {/* Where the three menus do not fit, they are behind one button, after the two marks. */}
-        {folded && <MainMenu tone={tone} />}
+        {groupsFolded && <MainMenu tone={tone} head={head} />}
       </Menu.Bar>
     </nav>
   );

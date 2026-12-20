@@ -9,7 +9,7 @@ import { Robot } from './Robot';
 
 /**
  * The battery and the attention control, as the first rows of the gear's panel,
- * for the widths where the bar has no room for them (lib/viewport.ts).
+ * for the widths where the bar has no room for them (lib/barFold.ts).
  *
  * Each row appears only while its control is folded out of the bar, and the
  * usage row only while a battery reports. They open what the bar still holds,

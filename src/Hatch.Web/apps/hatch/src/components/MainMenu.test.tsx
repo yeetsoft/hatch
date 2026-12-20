@@ -22,10 +22,10 @@ beforeEach(() => {
   peckOn = false;
 });
 
-function renderAt(path: string, phone: boolean): string {
+function renderAt(path: string, head: boolean): string {
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
-      <MainMenu tone="accent" phone={phone} />
+      <MainMenu tone="accent" head={head} />
     </MemoryRouter>,
   );
 }

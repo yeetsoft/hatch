@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { NavAttention } from './NavAttention';
+import { barShape } from '../lib/barFold';
 import { BarFoldContext } from '../lib/useBarFold';
 import type { BarFoldValue } from '../lib/useBarFold';
 import type { Attention } from '../types';
@@ -29,8 +30,9 @@ const attention = (over: Record<string, unknown> = {}): Attention =>
   }) as Attention;
 
 const fold = (over: Partial<BarFoldValue> = {}): BarFoldValue => ({
-  batteryFolded: false,
-  robotFolded: false,
+  ...barShape(0),
+  step: 0,
+  setStep: () => {},
   usageOpen: false,
   setUsageOpen: () => {},
   attentionOpen: false,

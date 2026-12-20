@@ -238,6 +238,97 @@ public class BoardAgeTests
         Assert.DoesNotContain(board.Issues, i => i.Key == $"OTH-{epic.Number}");
     }
 
+    // ---- A paused project ----
+
+    [Fact]
+    public async Task ACardInAPausedProject_ShowsNoAge()
+    {
+        var h = await NewAsync();
+        await h.FinishedStaysAsync(h.InProgress, 10, 3600);
+        var card = await h.StandingAsync(h.InProgress, Now.AddDays(-9));
+        Assert.True((await h.CardAsync(card)).Aged);
+
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused, Now.AddDays(-1));
+
+        Assert.False((await h.CardAsync(card)).Aged);
+    }
+
+    [Fact]
+    public async Task AnUnpausedProject_BringsACardBackAtTheAgeItHad()
+    {
+        var h = await NewAsync();
+        // The column's normal is read from another project: a pause leaves the project's own stays out of it.
+        await h.FinishedStaysAsync(h.InProgress, 10, 3600, projectId: await h.AddProjectAsync("REF"));
+        // Three days and half an hour in the column, three of them with the project paused.
+        var card = await h.StandingAsync(h.InProgress, Now.AddDays(-3).AddMinutes(-30));
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused, Now.AddDays(-3));
+        Assert.False((await h.CardAsync(card)).Aged);
+
+        await h.SetProjectLevelAsync(ProjectPriorities.Normal, Now);
+
+        var seen = await h.CardAsync(card);
+        Assert.False(seen.Aged);   // half an hour of its own time, under the hour's normal
+        Assert.Equal((long)TimeSpan.FromDays(3).TotalSeconds, seen.PausedSeconds);
+    }
+
+    [Fact]
+    public async Task APauseBeforeTheRecord_IsLeftOutWhole_FromTheUnpauseEventAlone()
+    {
+        var h = await NewAsync();
+        // The column's normal is read from another project: a pause leaves the project's own stays out of it.
+        await h.FinishedStaysAsync(h.InProgress, 10, 3600, projectId: await h.AddProjectAsync("REF"));
+        var card = await h.StandingAsync(h.InProgress, Now.AddDays(-9));
+
+        // Paused four days ago by a change nothing recorded, unpaused one day ago by one that did:
+        // the event says when the level it replaced was set.
+        await h.SetProjectLevelAsync(ProjectPriorities.Normal, Now.AddDays(-1), since: Now.AddDays(-4), was: ProjectPriorities.Paused);
+
+        var seen = await h.CardAsync(card);
+
+        Assert.True(seen.Aged);
+        Assert.Equal((long)TimeSpan.FromDays(3).TotalSeconds, seen.PausedSeconds);
+    }
+
+    [Fact]
+    public async Task ACardPausedOnItsOwnInsideAPausedProject_HasTheOverlapCountedOnce()
+    {
+        var h = await NewAsync();
+        // The column's normal is read from another project: a pause leaves the project's own stays out of it.
+        await h.FinishedStaysAsync(h.InProgress, 10, 3600, projectId: await h.AddProjectAsync("REF"));
+        var card = await h.StandingAsync(h.InProgress, Now.AddDays(-9));
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused, Now.AddDays(-6));
+        await h.SetPriorityAsync(card, PriorityLevels.Paused, Now.AddDays(-5));   // inside the project's pause
+        await h.SetPriorityAsync(card, null, Now.AddDays(-2));                    // and out of it, still inside the project's
+        await h.SetProjectLevelAsync(ProjectPriorities.Normal, Now.AddDays(-1));
+
+        var seen = await h.CardAsync(card);
+
+        Assert.Equal((long)TimeSpan.FromDays(5).TotalSeconds, seen.PausedSeconds);   // -6d to -1d, once
+    }
+
+    [Fact]
+    public async Task ACardInAnUnpausedProject_UnderAnEpicInAPausedOne_KeepsAgingUnlessTheEpicIsPaused()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        await h.FinishedStaysAsync(h.InProgress, 10, 3600);
+        var epic = await h.IssueAsync("epic", h.ToDo, null, Now.AddDays(-30), other);
+        var card = await h.StandingAsync(h.InProgress, Now.AddDays(-4), parentId: epic.Id);
+
+        // A level crosses a project line only on its setter's authority.
+        epic.PrioritySetBy = h.Actors.AddPerson("Ada").Id;
+        await h.Db.SaveChangesAsync();
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused, Now.AddDays(-3), projectId: other);
+
+        var seen = await h.CardAsync(card);
+        Assert.True(seen.Aged);
+        Assert.Equal(0, seen.PausedSeconds);
+
+        await h.SetPriorityAsync(epic, PriorityLevels.Paused, Now.AddDays(-2));
+
+        Assert.False((await h.CardAsync(card)).Aged);
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
@@ -334,6 +425,30 @@ public class BoardAgeTests
                 At = at,
             });
             issue.Priority = priority;
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// A project's level, set on the row and recorded as the level route records it: one event saying what it was
+        /// and when that was set. <paramref name="was"/> and <paramref name="since"/> are what the project held before,
+        /// as the row says unless told otherwise (a null <paramref name="since"/> from the row's own <c>PriorityAt</c>).
+        /// </summary>
+        public async Task SetProjectLevelAsync(
+            string level, DateTimeOffset at, int? projectId = null, string? was = null, DateTimeOffset? since = null)
+        {
+            var project = await Db.Projects.SingleAsync(p => p.Id == (projectId ?? ProjectId));
+            var from = was ?? project.Priority;
+            var replaced = since ?? project.PriorityAt;
+            Db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = project.Id,
+                Actor = "someone",
+                Kind = EfHatchProjectEvent.PriorityChanged,
+                Payload = System.Text.Json.JsonSerializer.Serialize(new { from, to = level, since = replaced }),
+                At = at,
+            });
+            project.Priority = level;
+            project.PriorityAt = at;
             await Db.SaveChangesAsync();
         }
 
