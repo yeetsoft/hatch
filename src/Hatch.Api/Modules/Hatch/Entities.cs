@@ -1651,6 +1651,17 @@ public class EfHatchIssue
     /// </summary>
     public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "screening", "story", "task", "bug"];
 
+    /// <summary>
+    /// The types a changelog leaves out: they ship nothing, so closing one is
+    /// no news. Every place that lists, announces or files for a changelog asks
+    /// this one rule. In a query use <c>!LeftOutOfChangelog.Contains(i.Type)</c>,
+    /// which translates to SQL; <see cref="InChangelog"/> is for a loaded row.
+    /// </summary>
+    public static readonly string[] LeftOutOfChangelog = ["screening"];
+
+    /// <summary>Whether a changelog lists an issue of this type.</summary>
+    public static bool InChangelog(string? type) => type is null || !LeftOutOfChangelog.Contains(type);
+
     /// <summary>The type of an issue that lives on a list and never on a board.</summary>
     public const string Todo = "todo";
 

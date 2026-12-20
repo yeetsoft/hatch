@@ -8527,7 +8527,11 @@ lost to a mint conflict here: the board's drag and a patch, a bulk edit, the
 `/merged` and `/landed` runner calls, the close [hop](#the-hop), a remand, a
 column made terminal on the Statuses page (every parentless issue standing in
 it), and a plan import. A move between two terminal columns is not a close.
-A parented issue closing files nothing; it is carried by its parent.
+A parented issue closing files nothing; it is carried by its parent. A screening
+never counts as a close here, by any of these doors, and is left out of the
+changelog altogether: not listed by `GET /api/changelog` or its file, not
+announced to a chat room, and its prompt asks for no release note. One rule says
+which types are left out (`EfHatchIssue.LeftOutOfChangelog`).
 
 **One stands at a time.** A recorded task for that remote that is still left of
 the column where code gets written, and neither terminal nor deferred, stands
