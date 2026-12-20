@@ -713,6 +713,10 @@ drill while open human work waits beneath. They wear the same purple, and the se
 open human work, and "human work below" when the work is further down, even under a done story.
 Done, deferred and Local work add nothing.
 
+The issue page also lists that work near the top, above the status bar and after any claim or stall panel: each row is the
+issue's key as a link and its title, five at most, and the last line jumps to the Progress section (Epics, on an
+ambition) with the scope kept in the address. It cannot be folded, and draws nothing when no open human work lies below.
+
 The card's peek lists the nearest open human work beneath it, five at most, with a line for any more; each row opens its issue.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
