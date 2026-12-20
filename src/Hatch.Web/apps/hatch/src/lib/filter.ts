@@ -12,7 +12,7 @@
 
 import { UNASSIGNED, assigneeToken, compareAssignees } from './assignee';
 import { toggleChoice } from './checklist';
-import { isBlocked } from './queue';
+import { needsPerson } from './queue';
 import { ISSUE_TYPES } from '../types';
 import type { Assignee, IssueCard, IssueType, QueueEntry } from '../types';
 
@@ -22,15 +22,14 @@ export interface CardFilter {
   types: IssueType[];
   /** What was typed in the search box, raw. */
   query: string;
-  /** Only the cards holding a question nobody has answered.
-      Its own switch rather than a search term, because "what is waiting on me"
-      is the question an operator opens the board with when the loop has stopped
-      moving, and it should not depend on remembering a word to type. */
-  waiting: boolean;
-  /** Only the cards the work queue says no pass and no live runner will move
-      (`isBlocked`). Needs the queue read, which the board loads while this is
-      on. Not remembered between visits. */
-  blocked: boolean;
+  /** Only the cards a person has to move: human work (not local), a question
+      nobody has answered, or a queue row no pass and no live runner will move
+      (`needsPerson`). Its own switch rather than a search term, because "what
+      is waiting on me" is the question an operator opens the board with when
+      the loop has stopped moving. The queue-row part needs the queue read,
+      which the board loads while this is on; human work and questions do not.
+      Not remembered between visits. */
+  needsPerson: boolean;
   /** Whose cards to draw: `''` is everybody's, `UNASSIGNED` is the ones nobody
       owns, and anything else is one identity's token (lib/assignee.ts).
 
@@ -72,8 +71,7 @@ export const DEFAULT_TYPES: IssueType[] = [...ISSUE_TYPES];
 export const DEFAULT_FILTER: CardFilter = {
   types: DEFAULT_TYPES,
   query: '',
-  waiting: false,
-  blocked: false,
+  needsPerson: false,
   assignee: '',
   filedBy: null,
   project: '',
@@ -212,26 +210,26 @@ export function withBoardFilter(state: unknown, filter: CardFilter): Record<stri
   return { ...((state ?? {}) as Record<string, unknown>), [BOARD_FILTER_STATE]: filter };
 }
 
-/** The parts of the filter that are local to the page - the box, Needs me,
-    Blocked, the assignee and Filed by - read back off a history entry's state.
+/** The parts of the filter that are local to the page - the box, Needs a
+    person, the assignee and Filed by - read back off a history entry's state.
     Each is kept only when it has the shape of its field, so a hand-made or
-    older entry reads as the defaults for what it gets wrong. The types,
+    older entry reads as the defaults for what it gets wrong. An entry saved
+    with the old `waiting` or `blocked` switch on opens with Needs a person on. The types,
     contributions and project are not read here: storage and the address hold
     those. */
 export function readBoardFilterState(
   state: unknown,
-): Pick<CardFilter, 'query' | 'waiting' | 'blocked' | 'assignee' | 'filedBy'> {
+): Pick<CardFilter, 'query' | 'needsPerson' | 'assignee' | 'filedBy'> {
   const saved = (state as Record<string, unknown> | null | undefined)?.[BOARD_FILTER_STATE] as
     | Record<string, unknown>
     | null
     | undefined;
   const from = saved !== null && typeof saved === 'object' ? saved : {};
-  const { query, waiting, blocked, assignee, filedBy } = from;
+  const { query, needsPerson: needs, waiting, blocked, assignee, filedBy } = from;
 
   return {
     query: typeof query === 'string' ? query : DEFAULT_FILTER.query,
-    waiting: typeof waiting === 'boolean' ? waiting : DEFAULT_FILTER.waiting,
-    blocked: typeof blocked === 'boolean' ? blocked : DEFAULT_FILTER.blocked,
+    needsPerson: needs === true || waiting === true || blocked === true,
     assignee: typeof assignee === 'string' ? assignee : DEFAULT_FILTER.assignee,
     filedBy:
       Array.isArray(filedBy) && filedBy.every((name) => typeof name === 'string')
@@ -245,8 +243,7 @@ export function readBoardFilterState(
 export const isFiltering = (filter: CardFilter): boolean =>
   filter.types.length < ISSUE_TYPES.length ||
   filter.query.trim() !== '' ||
-  filter.waiting ||
-  filter.blocked ||
+  filter.needsPerson ||
   filter.assignee !== '' ||
   filter.filedBy !== null ||
   filter.project !== '' ||
@@ -300,13 +297,14 @@ export const matchesContributions = (card: IssueCard, choice: ContributionChoice
 /**
  * Whether a card passes the filter. `stories` is each epic's carried stories
  * (`storiesByEpic` from `carried()`, lib/storiesOnEpics.ts); an epic answers
- * the waiting, assignee, filed-by and query clauses for the group of itself and its
+ * the needs-a-person, assignee, filed-by and query clauses for the group of itself and its
  * stories, each clause decided on its own. The types, project and
  * contributions clauses stay the card's own. With no stories the group is the card alone.
  *
- * `rows` is the work queue by issue key. The blocked clause is decided here,
- * so it is tested here: with the switch on and no rows (the queue still
- * loading, or its read failed) nothing passes, rather than everything.
+ * `rows` is the work queue by issue key. The needs-a-person clause is decided
+ * here, so it is tested here: human work and an open question pass without
+ * rows, but with the switch on and no rows (the queue still loading, or its
+ * read failed) a queue row cannot pass, rather than every card.
  */
 export const matchesFilter = (
   card: IssueCard,
@@ -317,8 +315,10 @@ export const matchesFilter = (
   const group = [card, ...(stories.get(card.key) ?? [])];
   return (
     filter.types.includes(card.type) &&
-    (!filter.waiting || group.some((c) => c.openQuestions > 0)) &&
-    (!filter.blocked || (rows !== null && group.some((c) => isBlocked(rows.get(c.key), c)))) &&
+    (!filter.needsPerson ||
+      group.some(
+        (c) => c.humanWork === 'human' || c.openQuestions > 0 || (rows !== null && needsPerson(rows.get(c.key), c)),
+      )) &&
     group.some((c) => matchesAssignee(c, filter.assignee)) &&
     group.some((c) => matchesFiledBy(c, filter.filedBy)) &&
     (filter.project === '' || card.projectKey === filter.project) &&
@@ -397,11 +397,11 @@ export function filedBySummary(filedBy: string[] | null, offered: number): strin
   return `${filedBy.length} of ${offered}`;
 }
 
-/** Flips the waiting switch. */
-export const toggleWaiting = (filter: CardFilter): CardFilter => ({ ...filter, waiting: !filter.waiting });
-
-/** Flips the blocked switch. */
-export const toggleBlocked = (filter: CardFilter): CardFilter => ({ ...filter, blocked: !filter.blocked });
+/** Flips the Needs a person switch. */
+export const toggleNeedsPerson = (filter: CardFilter): CardFilter => ({
+  ...filter,
+  needsPerson: !filter.needsPerson,
+});
 
 /** Adds or removes one type, which is what a list of checkboxes does to a
     filter. Unticking the only one left gives `types: []`, which draws nothing. */

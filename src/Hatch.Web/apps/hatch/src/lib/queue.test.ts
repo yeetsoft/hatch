@@ -5,6 +5,7 @@ import {
   flowBand,
   flowSentence,
   isBlocked,
+  needsPerson,
   isRefusedRunner,
   mergeTrains,
   queueCard,
@@ -914,5 +915,39 @@ describe('isBlocked', () => {
 
     expect(isBlocked(stale, card({ statusId: 2 }))).toBe(false);
     expect(isBlocked(undefined, here)).toBe(false);
+  });
+});
+
+describe('needsPerson', () => {
+  const here = card({ statusId: 1 });
+  const row = (over: Partial<QueueEntry> = {}) => entry({ fromStatus: status({ id: 1 }), ...over });
+
+  it('is true for a person row, an other row and a deadlocked row', () => {
+    expect(needsPerson(row({ blocked: 'asks', blockedKind: 'person' }), here)).toBe(true);
+    expect(needsPerson(row({ blocked: 'something else', blockedKind: 'other' }), here)).toBe(true);
+    expect(needsPerson(row({ blocked: 'waiting on HA-2', blockedKind: 'dependency', deadlocked: true }), here)).toBe(true);
+  });
+
+  it('is true for a clear row no live runner can take', () => {
+    expect(needsPerson(row({ blocked: null, takers: [] }), here)).toBe(true);
+  });
+
+  it.each(['dependency', 'wip', 'usage', 'turn', 'family', 'working'] as const)(
+    'is false for a %s block a runner will clear',
+    (kind) => {
+      expect(needsPerson(row({ blocked: 'held', blockedKind: kind, takers: ['box:/a'] }), here)).toBe(false);
+    },
+  );
+
+  it('is false for a clear row with a taker, or none judged', () => {
+    expect(needsPerson(row({ blocked: null, takers: ['box:/a'] }), here)).toBe(false);
+    expect(needsPerson(row({ blocked: null, takers: null }), here)).toBe(false);
+  });
+
+  it('is false for a row of another column, or no row', () => {
+    const stale = row({ blocked: 'asks', blockedKind: 'person', deadlocked: true });
+
+    expect(needsPerson(stale, card({ statusId: 2 }))).toBe(false);
+    expect(needsPerson(undefined, here)).toBe(false);
   });
 });

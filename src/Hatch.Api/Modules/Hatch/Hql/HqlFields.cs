@@ -256,7 +256,7 @@ internal static class HqlFields
             // Nothing is read: only is empty and is not empty reach the field, and the check refuses the rest first.
             Read = (_, _) => Task.FromResult(HqlRead.No("question takes only is empty and is not empty")),
             InSet = (_, _) => throw new InvalidOperationException("question takes only is empty and is not empty"),
-            // No question waiting on an answer: the board's Needs me reads the same call, so there is one rule for waiting.
+            // No question waiting on an answer: the board's Needs a person reads the same call, so there is one rule for waiting.
             Empty = async r =>
             {
                 var waiting = (await Questions.WaitingAsync(r.Db, r.Ct)).Select(c => c.IssueId);

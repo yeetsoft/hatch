@@ -490,8 +490,8 @@ describe('bulkRedirectPath', () => {
 
 describe('what the board carried', () => {
   it('reads each left, drops the unknown and keeps a repeat once', () => {
-    const p = new URLSearchParams('left=blocked&left=nonsense&left=needs-me&left=blocked');
-    expect(readLeft(p)).toEqual(['blocked']);
+    const p = new URLSearchParams('left=needs-person&left=nonsense&left=needs-me&left=blocked&left=needs-person');
+    expect(readLeft(p)).toEqual(['needs-person']);
     expect(readLeft(params({}))).toEqual([]);
   });
 
@@ -502,17 +502,17 @@ describe('what the board carried', () => {
   });
 
   it('is not part of the filter, so the first change of the search drops it', () => {
-    const p = new URLSearchParams('q=x&from=board&left=blocked');
+    const p = new URLSearchParams('q=x&from=board&left=needs-person');
     expect(readSearch(p)).toEqual({ ...EMPTY_SEARCH, q: 'x' });
     expect(writeSearch(readSearch(p)).toString()).toBe('q=x');
     expect(searchRequest(readSearch(p), 0).has('from')).toBe(false);
   });
 
   it('keeps it through the bulk switch', () => {
-    const p = new URLSearchParams('q=x&from=board&left=blocked');
+    const p = new URLSearchParams('q=x&from=board&left=needs-person');
     const on = withBulk(p, true);
     expect(readFromBoard(on)).toBe(true);
-    expect(readLeft(on)).toEqual(['blocked']);
+    expect(readLeft(on)).toEqual(['needs-person']);
   });
 
   it('says it was carried when nothing stayed behind', () => {
@@ -520,15 +520,15 @@ describe('what the board carried', () => {
   });
 
   it('says what stayed behind, and why', () => {
-    expect(carriedLine(['blocked'])).toBe(
-      'Carried from the board; Blocked stayed behind, since Search cannot ask the work queue.',
+    expect(carriedLine(['needs-person'])).toBe(
+      'Carried from the board; Needs a person stayed behind, since Search cannot ask the work queue.',
     );
   });
 
   it('words the tooltip by reason too', () => {
     expect(behindTooltip([])).toBe('Open these in Search.');
-    expect(behindTooltip(['blocked'])).toBe(
-      'Open these in Search. Blocked stays behind: Search cannot ask the work queue.',
+    expect(behindTooltip(['needs-person'])).toBe(
+      'Open these in Search. Needs a person stays behind: Search cannot ask the work queue.',
     );
   });
 });

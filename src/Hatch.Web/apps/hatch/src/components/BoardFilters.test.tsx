@@ -56,28 +56,26 @@ describe('BoardFilters', () => {
     expect(render()).toContain('placeholder="Search…"');
   });
 
-  it('calls the switch Needs me', () => {
+  it('has one switch, Needs a person, and neither Needs me nor Blocked', () => {
     const html = render();
-    expect(html).toContain('>Needs me<');
-    expect(html).not.toContain('Waiting on me');
+    expect(html).toContain('>Needs a person<');
+    expect(html).not.toContain('>Needs me<');
+    expect(html).not.toContain('>Blocked<');
+    expect(html).toContain('title="Cards only a person can move"');
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Needs a person</);
   });
 
-  it('puts the Blocked switch right after Needs me', () => {
-    const html = render();
-    expect(html.indexOf('>Blocked<')).toBeGreaterThan(html.indexOf('>Needs me<'));
-    expect(html).toContain('title="Cards no pass and no live runner will move"');
-    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Blocked</);
-  });
-
-  it('lights Blocked, counts and offers Reset when it is on', () => {
-    const html = render({ ...DEFAULT_FILTER, blocked: true });
-    expect(html).toMatch(/<button[^>]*class="hatch-facet hatch-facet--lit"[^>]*aria-pressed="true"[^>]*>Blocked</);
+  it('lights Needs a person, counts and offers Reset when it is on', () => {
+    const html = render({ ...DEFAULT_FILTER, needsPerson: true });
+    expect(html).toMatch(
+      /<button[^>]*class="hatch-facet hatch-facet--lit"[^>]*aria-pressed="true"[^>]*>Needs a person</,
+    );
     expect(html).toContain('3 of 9');
     expect(html).toContain('aria-label="Reset filters"');
   });
 
-  it('keeps Blocked inside the Filters section on the phone', () => {
-    expect(section(render(DEFAULT_FILTER, true))).toContain('>Blocked<');
+  it('keeps Needs a person inside the Filters section on the phone', () => {
+    expect(section(render(DEFAULT_FILTER, true))).toContain('>Needs a person<');
   });
 
   it('closes the Project chooser on the key and keeps the names in its list', () => {
@@ -193,11 +191,11 @@ describe('BoardFilters', () => {
       const html = line(render(DEFAULT_FILTER, true));
       expect(html).not.toContain('hatch-filter-count');
       expect(html).not.toContain('hatch-facet--lit');
-      expect(html).not.toContain('Needs me');
+      expect(html).not.toContain('Needs a person');
     });
 
     it('tints the button and draws the count on the line while filtering, and keeps Reset in the section', () => {
-      const html = render({ ...DEFAULT_FILTER, blocked: true }, true);
+      const html = render({ ...DEFAULT_FILTER, needsPerson: true }, true);
       expect(line(html)).toMatch(/<button[^>]*class="hatch-facet hatch-facet--lit hatch-board-filters-toggle"/);
       expect(line(html)).toContain('3 of 9');
       expect(section(html)).not.toContain('3 of 9');
@@ -208,7 +206,7 @@ describe('BoardFilters', () => {
     it('draws what the page puts in the section after the filters, and not the trailing controls', () => {
       const html = render(DEFAULT_FILTER, true);
       expect(section(html)).toContain('in the section');
-      expect(section(html).indexOf('in the section')).toBeGreaterThan(section(html).indexOf('>Blocked<'));
+      expect(section(html).indexOf('in the section')).toBeGreaterThan(section(html).indexOf('>Needs a person<'));
       expect(html).not.toContain('trail');
     });
 
@@ -246,19 +244,20 @@ describe('BoardFilters', () => {
     });
 
     it('names what stays behind, one left each, in the tooltip', () => {
-      const link = open(render({ ...DEFAULT_FILTER, blocked: true, waiting: true }));
-      expect(link).toContain('href="/search?q=question+is+not+empty&amp;from=board&amp;left=blocked"');
-      expect(link).toContain('Blocked stays behind: Search cannot ask the work queue.');
+      const link = open(render({ ...DEFAULT_FILTER, needsPerson: true }));
+      expect(link).toContain('href="/search?from=board&amp;left=needs-person"');
+      expect(link).not.toContain('q=');
+      expect(link).toContain('Needs a person stays behind: Search cannot ask the work queue.');
     });
 
     it('is the last thing in the desktop row\'s controls, after Reset and before trailing', () => {
-      const html = render({ ...DEFAULT_FILTER, blocked: true });
+      const html = render({ ...DEFAULT_FILTER, needsPerson: true });
       expect(html.indexOf('Open in Search')).toBeGreaterThan(html.indexOf('aria-label="Reset filters"'));
       expect(html.indexOf('Open in Search')).toBeLessThan(html.indexOf('<span>trail</span>'));
     });
 
     it('is inside the phone section, after Reset and before what the page adds', () => {
-      const html = render({ ...DEFAULT_FILTER, blocked: true }, true);
+      const html = render({ ...DEFAULT_FILTER, needsPerson: true }, true);
       expect(line(html)).not.toContain('Open in Search');
       expect(section(html).indexOf('Open in Search')).toBeGreaterThan(section(html).indexOf('aria-label="Reset filters"'));
       expect(section(html).indexOf('Open in Search')).toBeLessThan(section(html).indexOf('in the section'));
