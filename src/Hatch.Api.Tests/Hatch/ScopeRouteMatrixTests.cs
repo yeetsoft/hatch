@@ -589,6 +589,7 @@ public class ScopeRouteMatrixTests
         // project N", for a hidden project as for one nothing has.
         ("BoardHealthController.GetBoardHealth", Lookup(t => Get($"/api/board/health?project={t.ProjectKey}"))),
         ("ReportsController.GetCumulativeFlow", Lookup(t => Get($"/api/reports/cumulative-flow?project={t.ProjectKey}"))),
+        ("ReportsController.GetVelocity", Lookup(t => Get($"/api/reports/velocity?project={t.ProjectKey}"))),
         ("ReportsController.GetChangelogReport", Lookup(t => Get($"/api/reports/changelog?projectId={t.ProjectId}"))),
         ("ReportsController.GetActivityReport", Lookup(t => Get($"/api/reports/activity?actor=someone&projectId={t.ProjectId}"))),
         ("ReportsController.GetConsumption", Lookup(t => Get($"/api/reports/consumption?projectId={t.ProjectId}"))),
@@ -642,6 +643,7 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutPlaybooksSource", Lookup(t => Put($"/api/projects/{t.ProjectId}/playbooks-source", new { repoSourced = false }))),
         ("ProjectsController.PutReflection", Lookup(t => Put($"/api/projects/{t.ProjectId}/reflection", new { cadenceDays = (int?)null }))),
         ("ProjectsController.PutFeed", Lookup(t => Put($"/api/projects/{t.ProjectId}/feed", new { floor = (int?)null }))),
+        ("ProjectsController.PutScreening", Lookup(t => Put($"/api/projects/{t.ProjectId}/screening", new { on = false }))),
         ("ProjectsController.PutRunnerTags", Lookup(t => Put($"/api/projects/{t.ProjectId}/runner-tags", new { tags = Array.Empty<string>() }))),
         ("ProjectsController.PutBindsTracker", Lookup(t => Put($"/api/projects/{t.ProjectId}/binds-tracker", new { bindsTracker = false }))),
         ("ProjectsController.PutStoriesOnEpics", Lookup(t => Put($"/api/projects/{t.ProjectId}/stories-on-epics", new { storiesOnEpics = false }))),

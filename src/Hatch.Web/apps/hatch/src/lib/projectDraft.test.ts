@@ -21,6 +21,8 @@ import {
   projectRepoSourcedDiff,
   projectRunnerTagsDiff,
   reflectionWaitsForPerson,
+  projectScreeningDiff,
+  screeningWaitsForPerson,
   type ProjectDraft,
 } from './projectDraft';
 import type { OnePullRequestPolicy, Project, ProjectPriority } from '../types';
@@ -120,6 +122,7 @@ describe('openProjectDraft', () => {
       filesContributions: false,
       allowsUnsignedCommits: true,
       keysPickModels: false,
+      screensPitches: true,
       onePullRequestPolicy: 'enforced',
       runnerTags: [],
       reflectionCadenceDays: null,
@@ -1539,6 +1542,37 @@ describe('feedWaitsForPerson', () => {
 
   it.each(['', '   ', 'abc', '0', '-3'])('is false when the box holds %j, which sets no floor', (box) => {
     expect(feedWaitsForPerson(draft(box, false))).toBe(false);
+  });
+});
+
+describe('projectScreeningDiff', () => {
+  const saved = (over: Partial<Project> = {}) => openProjectDraft({ repositories: [], runnerTags: [], reflectionCadenceDays: null, ...over } as unknown as Project);
+
+  it('opens ticked when the server says nothing, and is null while it stands', () => {
+    expect(saved().screensPitches).toBe(true);
+    expect(projectScreeningDiff(saved())).toBeNull();
+    expect(projectScreeningDiff(saved({ screensPitches: false }))).toBeNull();
+  });
+
+  it('sends { on: false } when a ticked box is cleared', () => {
+    expect(projectScreeningDiff({ ...saved({ screensPitches: true }), screensPitches: false })).toEqual({ on: false });
+    expect(projectScreeningDiff({ ...saved(), screensPitches: false })).toEqual({ on: false });
+  });
+
+  it('sends { on: true } when a cleared box is ticked', () => {
+    expect(projectScreeningDiff({ ...saved({ screensPitches: false }), screensPitches: true })).toEqual({ on: true });
+  });
+});
+
+describe('screeningWaitsForPerson', () => {
+  it('is true while runners read and a no-code declaration does not close the ticket', () => {
+    expect(screeningWaitsForPerson({ screensPitches: true, noCodeCloses: false })).toBe(true);
+    expect(screeningWaitsForPerson({ noCodeCloses: false })).toBe(true);
+  });
+
+  it('is false when a no-code declaration closes the ticket, or runners do not read', () => {
+    expect(screeningWaitsForPerson({ screensPitches: true, noCodeCloses: true })).toBe(false);
+    expect(screeningWaitsForPerson({ screensPitches: false, noCodeCloses: false })).toBe(false);
   });
 });
 

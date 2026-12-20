@@ -3553,6 +3553,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
 
+                    b.Property<bool>("ScreensPitches")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("StoriesOnEpics")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

@@ -90,6 +90,21 @@ The same holds on the page that one pitch opens at, and a decided row shows how 
 
 A seed that a pitch drew on says so: *Drawn on by* names each pitch that drew on it, as a link to that pitch and, once filed, to its epic.
 
+## Whether runners read them
+
+A project owner can stop runners reading the project's pitches from outside. The switch is the
+checkbox *Runners read pitches from outside*, below the feed's controls on the project dialog, and
+`PUT /api/projects/{id}/screening` with `{"on": true}` or `{"on": false}` sets it.
+
+- **It is on by default.** Every project, existing or new, starts with runners reading.
+- **Only an owner may press it.** Anyone else sees one sentence saying whether it is on, and no
+  checkbox. A key is refused, and so is a person who does not own the project, each with a sentence;
+  nothing changes.
+- **On means a runner gives each pitch a yes or a no with a reason.** Off means runners are not to
+  read them. Either way a person still decides.
+- **A screening may wait for a person.** While the switch is on and *A no-code declaration closes the
+  ticket* is not, the dialog says each screening will wait in review for a person to close it.
+
 ## What the agents think
 
 Keys may give a call on a pitch, and a key's call is advice: it never decides one. Above the calls
