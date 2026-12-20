@@ -1,6 +1,6 @@
-import { useCallback } from 'react';
+import { Fragment, useCallback } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Menu } from '@hatch/ui';
+import { AssistantMark, Menu } from '@hatch/ui';
 import type { MenuTone } from '@hatch/ui';
 import { ASSISTANT_ROW, ASSISTANT_WAITING, activeGroup, assistantHolding, navFor } from '../lib/nav';
 import type { NavEntry } from '../lib/nav';
@@ -31,14 +31,15 @@ function NavLinkEntry({ entry }: { entry: Extract<NavEntry, { kind: 'link' }> })
   );
 }
 
-/** The Assistant: on a window wide enough to dock the panel beside the page
+/** The Assistant, drawn as a mark with no word: on a window wide enough to dock the panel beside the page
     (`useWidePanel`, the same breakpoint the panel itself renders behind) and
     off `/assistant` itself, a toggle for the panel rather than a link to the
     page - its accessible name says whether the panel is open, the way
     ASSISTANT_WAITING already says a reply is waiting. The entry is also what
     Escape gives focus back to, so the panel's provider holds it
     (`registerEntry`). Lit on its own address and every one under it, with a
-    white mark while a reply waits, on either branch. */
+    white mark while a reply waits, on either branch. With no text to name it,
+    its accessible name is always set, and the tooltip says the same. */
 function AssistantNavLink() {
   const held = useHeldRunners();
   const holding = held.length > 0;
@@ -68,7 +69,7 @@ function AssistantNavLink() {
         ? assistantHolding(held)
         : waiting
           ? ASSISTANT_WAITING
-          : undefined;
+          : ASSISTANT_ROW.label;
     return (
       <button
         type="button"
@@ -76,9 +77,10 @@ function AssistantNavLink() {
         className={`hatch-menu__trigger hatch-menu__trigger--accent hatch-assistant-entry${panel.open ? ' hatch-menu__trigger--active' : ''}`}
         aria-pressed={panel.open}
         aria-label={label}
+        title={ASSISTANT_ROW.label}
         onClick={panel.toggle}
       >
-        {ASSISTANT_ROW.label}
+        <AssistantMark />
         {(holding || waiting) && (
           <i className={`hatch-assistant-mark${holding ? ' hatch-assistant-mark--held' : ''}`} aria-hidden="true" />
         )}
@@ -90,9 +92,10 @@ function AssistantNavLink() {
     <NavLink
       to={ASSISTANT_ROW.to}
       className={(state) => `${navLinkClass(state)} hatch-assistant-entry`}
-      aria-label={holding ? assistantHolding(held) : waiting ? ASSISTANT_WAITING : undefined}
+      aria-label={holding ? assistantHolding(held) : waiting ? ASSISTANT_WAITING : ASSISTANT_ROW.label}
+      title={ASSISTANT_ROW.label}
     >
-      {ASSISTANT_ROW.label}
+      <AssistantMark />
       {(holding || waiting) && (
         <i className={`hatch-assistant-mark${holding ? ' hatch-assistant-mark--held' : ''}`} aria-hidden="true" />
       )}
@@ -102,7 +105,7 @@ function AssistantNavLink() {
 
 /**
  * The app's nav: Search as the magnifying glass, Track, Agents and Manage as
- * menus, and the Assistant last of all. Ambitions and Readiness are the first
+ * menus, with the Assistant's mark right after Search. Ambitions and Readiness are the first
  * rows of Track. The board is the logo's, and Docs the settings menu's. For a
  * person who chose Ambitions or Readiness as their home screen the logo is
  * that page's, so a Board row stands in its place in Track. `lib/nav.ts` is the one place to change what it shows
@@ -122,7 +125,13 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
       <Menu.Bar>
         {navFor(isAdmin, me?.home).map((entry) =>
           entry.kind === 'link' ? (
-            <NavLinkEntry key={entry.to} entry={entry} />
+            <Fragment key={entry.to}>
+              <NavLinkEntry entry={entry} />
+              {/* Right after the Search glass, so the two marks sit together at the
+                  head of the bar. Peck's mark and the clocked-in mark are not here:
+                  PeckEntry draws them, ahead of this nav. */}
+              {entry.icon === 'search' && <AssistantNavLink />}
+            </Fragment>
           ) : (
             <Menu key={entry.label} label={entry.label} tone={tone} active={entry.label === lit?.label}>
               {entry.rows.map((row) => (
@@ -133,10 +142,6 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
             </Menu>
           ),
         )}
-        {/* Always last, so its marks are at the far end of the bar. Peck's mark
-            and the clocked-in mark are not here: PeckEntry draws them, ahead of
-            this nav. */}
-        <AssistantNavLink />
       </Menu.Bar>
     </nav>
   );

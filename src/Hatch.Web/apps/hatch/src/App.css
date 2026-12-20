@@ -126,7 +126,8 @@
 
 /* The white mark at the corner of the Assistant entry, and of the gear on a phone,
    while a reply waits. The ring is the bar's own fill, so the mark stands clear of
-   the word under it. The border is written in longhands: assistantCss.test.ts
+   the mark or word under it. On the Assistant's mark it sits in the gap between
+   two shards. The border is written in longhands: assistantCss.test.ts
    reads a 1.5px shorthand as a colour written by hand. */
 .hatch-assistant-entry {
   position: relative;
@@ -21186,6 +21187,47 @@ button.hatch-assistant-hint__link:hover {
    palette line beneath it. Fixed, as .design-stage--narrow's 420px is. */
 .design-stage--gear-open {
   min-height: 240px;
+}
+
+/* The marks gallery: each mark on a strip, once in the bar's gradient with the
+   bar's ink and once on the page's ground with the page's. The mark takes its
+   ink from the strip, as it does in the app. */
+.design-marks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.design-marks--bar {
+  background: linear-gradient(90deg, var(--chrome), var(--chrome-end));
+  color: var(--on-chrome);
+}
+
+.design-marks--page {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.design-marks-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-6);
+}
+
+.design-marks-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.design-marks-mark figcaption {
+  font-size: var(--t-label);
 }
 
 /* A genuine phone-width viewport, not a narrowed container - see the note on

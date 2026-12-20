@@ -151,18 +151,18 @@ export const ORDERS: { order: PitchOrder; label: string }[] = [
 /** Where the tab keeps the order. */
 export const ORDER_KEY = 'hatch.pitches.order';
 
-/** A stored order; anything unknown is oldest first. */
-export const parseOrder = (raw: string | null | undefined): PitchOrder =>
-  ORDERS.find((o) => o.order === raw)?.order ?? 'oldest';
+/** A stored order; null where there is none or the word is unknown, so the queue's own starting order stands. */
+export const parseOrder = (raw: string | null | undefined): PitchOrder | null =>
+  ORDERS.find((o) => o.order === raw)?.order ?? null;
 
 type OrderStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** The order this tab last chose. Reading can throw where storage is locked. */
-export function readOrder(storage: OrderStorage | null): PitchOrder {
+/** The order this tab last chose, or null where it has chosen none. Reading can throw where storage is locked. */
+export function readOrder(storage: OrderStorage | null): PitchOrder | null {
   try {
     return parseOrder(storage?.getItem(ORDER_KEY));
   } catch {
-    return 'oldest';
+    return null;
   }
 }
 
@@ -178,6 +178,20 @@ export function saveOrder(storage: OrderStorage | null, order: PitchOrder): void
 /** The order as it ends the position line: "3 of 8, agents' pick". */
 export const orderWords = (order: PitchOrder): string =>
   order === 'agents' ? "agents' pick" : order === 'asked' ? 'most asked for' : 'oldest first';
+
+/** The order a queue starts in until the person picks one: the agents' pick for an outside source, oldest first for the project's own. */
+export const startingOrder = (choice: Choice): PitchOrder => (choice.kind === 'outside' ? 'agents' : 'oldest');
+
+/** How many of these pitches every agent that called on said no to. A pitch no agent called on counts as none. */
+export const agentsSaidNo = (pitches: Pitch[]): number =>
+  pitches.filter((p) => p.agents !== null && p.agents.no > 0 && p.agents.yes === 0 && p.agents.yesDesign === 0).length;
+
+/** The position line: "3 of 8, agents' pick", ending ", 2 the agents said no to" where any did. `pitches` is the whole loaded list, skipped ones included. */
+export function positionWords(pitches: Pitch[], current: Pitch, order: PitchOrder): string {
+  const noes = agentsSaidNo(pitches);
+  const base = `${pitches.findIndex((p) => p.id === current.id) + 1} of ${pitches.length}, ${orderWords(order)}`;
+  return noes > 0 ? `${base}, ${noes} the agents said no to` : base;
+}
 
 // ---- What an outside pitch says ----
 

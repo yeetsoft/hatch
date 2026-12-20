@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { Badge, Button, Menu, TopBar } from '@hatch/ui';
+import { AssistantMark, Badge, Button, HatchMark, Menu, TopBar } from '@hatch/ui';
 import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { GalleryPage, GallerySection, PhoneFrame } from '../components/Gallery';
 
@@ -99,6 +99,35 @@ export function TopBarPage() {
             <p className="design-gallery-note">The page starts here.</p>
           </div>
         </div>
+      </GallerySection>
+
+      <GallerySection
+        title="The marks"
+        note="The Hatch egg, the Peck egg and the Assistant's shell, at the bar's size (24) and at 96, on the bar's own gradient and on a light ground. Each is drawn in currentColor, so it takes the ink of whatever it sits on. The Assistant's mark is round, three shell pieces round a spark, with no egg outline, so it is not taken for the Hatch egg."
+      >
+        {[
+          { ground: 'bar', name: 'On the bar' },
+          { ground: 'page', name: 'On the page' },
+        ].map(({ ground, name }) => (
+          <div key={ground} className={`design-marks design-marks--${ground}`} role="group" aria-label={name}>
+            {[24, 96].map((size) => (
+              <div key={size} className="design-marks-row">
+                <figure className="design-marks-mark">
+                  <HatchMark size={size} />
+                  <figcaption>Hatch, {size}px</figcaption>
+                </figure>
+                <figure className="design-marks-mark">
+                  <PeckMark size={size} />
+                  <figcaption>Peck, {size}px</figcaption>
+                </figure>
+                <figure className="design-marks-mark">
+                  <AssistantMark size={size} />
+                  <figcaption>Assistant, {size}px</figcaption>
+                </figure>
+              </div>
+            ))}
+          </div>
+        ))}
       </GallerySection>
 
       <GallerySection
