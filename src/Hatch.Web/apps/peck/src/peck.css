@@ -219,6 +219,26 @@ body {
   outline-offset: -3px;
 }
 
+/* The way to the board, right after the Peck mark: a thumb wide and tall
+   around the egg. The negative margins keep the masthead as tall, and the
+   egg where a bare 28px mark would sit. */
+.peck-hatch-entry {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.5rem;
+  color: inherit;
+  border-radius: 50%;
+}
+
+.peck-hatch-entry:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
 .peck-avatar {
   display: inline-flex;
   align-items: center;

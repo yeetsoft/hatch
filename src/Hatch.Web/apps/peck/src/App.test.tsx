@@ -171,6 +171,29 @@ describe('<App>', () => {
     expect(html).not.toContain('not in a list yet');
     expect(html).not.toContain('the new list button');
   });
+
+  it('carries the Hatch link after the Peck mark and before the name, whatever the sign-in state', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    const states: Array<typeof controlled> = [
+      { me: { kind: 'named', name: 'Mary' }, marker: 'owed' },
+      { me: { kind: 'named', name: 'Mary' }, marker: 'none' },
+      { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger },
+      { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists: [], last: undefined } },
+    ];
+
+    for (const state of states) {
+      controlled = state;
+      const html = markup();
+
+      const peckMark = html.indexOf('class="peck-mark"');
+      const hatchLink = html.indexOf('class="peck-hatch-entry"');
+      const name = html.indexOf('<h1>Peck</h1>');
+      expect(html).toContain('href="/" class="peck-hatch-entry" aria-label="Hatch" title="Hatch"');
+      expect(peckMark).toBeGreaterThanOrEqual(0);
+      expect(hatchLink).toBeGreaterThan(peckMark);
+      expect(name).toBeGreaterThan(hatchLink);
+    }
+  });
 });
 
 describe('<App> at /peck/ with lists on the phone', () => {
