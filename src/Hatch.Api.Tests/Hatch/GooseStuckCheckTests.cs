@@ -361,6 +361,8 @@ public class GooseStuckCheckTests
         public GooseStuckCheck NewCheck() =>
             new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Options.Create(goose), Time, Owners);
 
+        public StuckList NewStuckList() => new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Time);
+
         /// <summary>One sweep, the way a new job scope runs it: a fresh read of the board, and a fresh check.</summary>
         public async Task<GooseObservation> SweepAsync()
         {
