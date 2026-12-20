@@ -707,6 +707,8 @@ A card with open human work anywhere beneath it, at any depth, wears a strong pu
 held up by a person reads so from across the board. The border goes once that work is done or deferred.
 A human card keeps only its background; a local card may wear the border.
 
+The card's peek lists the nearest open human work beneath it, five at most, with a line for any more; each row opens its issue.
+
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
 ## Design
