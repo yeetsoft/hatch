@@ -81,7 +81,7 @@ public class AttentionFindingsTests(ITestOutputHelper output)
             if (found)
                 await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}[aria-label*=\"2 findings, the goose has stopped\"]");
             else
-                await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest .hatch-attention-word:text-is(\"Clear\")");
+                await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest");
 
             await harness.ClickAsync(deadline, E2eHarness.AttentionSelector);
             // With nothing found every Human section is empty, so the whole

@@ -30,10 +30,14 @@ export function UtilizationBattery({
   reading,
   now,
   onOpen,
+  compact = false,
 }: {
   reading: Utilization | null;
   now: Date;
   onOpen: () => void;
+  /** The small form: the glyph alone on its colour, with no figure. The name
+      and tooltip are the same either way. */
+  compact?: boolean;
 }) {
   // A document-unique id, because the clip path is referenced by url() and two
   // batteries on one page sharing one id would clip through each other.
@@ -56,7 +60,7 @@ export function UtilizationBattery({
   return (
     <button
       type="button"
-      className="hatch-battery"
+      className={compact ? 'hatch-battery hatch-battery-compact' : 'hatch-battery'}
       style={usageVars(worst ? rowPercent(worst, now) : 0)}
       onClick={onOpen}
       title={label}
@@ -109,7 +113,7 @@ export function UtilizationBattery({
         />
       </svg>
 
-      <span className="hatch-battery-percent">{percentLabel(limit, now)}</span>
+      {!compact && <span className="hatch-battery-percent">{percentLabel(limit, now)}</span>}
     </button>
   );
 }

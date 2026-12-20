@@ -8,11 +8,13 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-1047's acceptance, measured: the top bar in its widest state - a battery
-/// drawing a three-figure percentage beside all four attention pills with
-/// two-digit counts, and the scope control naming three projects, one expedited, one
-/// low and one paused (HA-3305, HA-3354) - fits an iPhone 14 Pro viewport on the board, the plan
-/// page and an issue page, and so does the bar at rest.
+/// HA-1047's acceptance, measured: the top bar in its widest state - the
+/// battery and the attention control both drawn, with the scope control naming
+/// three projects, one expedited, one low and one paused (HA-3305, HA-3354) -
+/// fits an iPhone 14 Pro viewport on the board, the plan page and an issue page,
+/// and so does the bar at rest. Since HA-3726 the battery and the attention
+/// control are squares on a phone, so the widest bar is two squares, the scope
+/// control, New and the gear, whatever the readings say.
 ///
 /// <para>A scratch database draws the narrowest bar, so the widest state is
 /// reached by fulfilling the bar's two session reads with
@@ -345,6 +347,37 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
         var bar = await harness.MeasureBarAsync(deadline);
         output.WriteLine($"--- {route}, {state}{Environment.NewLine}{bar}");
         violations.AddRange(Check(route, state, widest, bar));
+        violations.AddRange(await CheckSmallFormsAsync(harness, deadline, $"{route}, {state}", widest, bar));
+    }
+
+    /// <summary>
+    /// HA-3726: on a phone the battery and the attention control are 44px
+    /// squares with no figure, no word and no pill, and the attention control
+    /// carries one danger dot while the stubbed trunk builds wait - and no dot
+    /// at rest.
+    /// </summary>
+    private static async Task<List<string>> CheckSmallFormsAsync(
+        E2eHarness harness, Deadline deadline, string where, bool widest, BarMeasurement bar)
+    {
+        var found = new List<string>();
+
+        foreach (var name in widest ? new[] { "battery", "attention" } : new[] { "attention" })
+        {
+            if (bar.Controls[name] is not { } box) continue;
+            if (Math.Abs(box.Width - MinimumTarget) > Tolerance || Math.Abs(box.Height - MinimumTarget) > Tolerance)
+                found.Add($"{where}: {name} ({box}) is not a {MinimumTarget}px square");
+        }
+
+        foreach (var hidden in new[] { ".hatch-battery-percent", ".hatch-attention-pill", ".hatch-attention-word" })
+            if (await harness.IsVisibleAsync(deadline, hidden))
+                found.Add($"{where}: {hidden} is drawn, and the small form draws none");
+
+        var dot = await harness.IsVisibleAsync(deadline, ".hatch-attention-dot-danger");
+        if (widest && !dot) found.Add($"{where}: no danger dot on the attention control, with trunk builds failing");
+        if (!widest && await harness.IsVisibleAsync(deadline, ".hatch-attention-dot"))
+            found.Add($"{where}: a dot is drawn on the attention control at rest");
+
+        return found;
     }
 
     /// <summary>AC1, AC2 and AC4 against one measurement. Names the route, the state and the controls, with their boxes.</summary>
@@ -430,9 +463,12 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The widest each read can draw: <c>100%</c> in the battery and two digits
-    /// in each of the four attention pills.
-    /// <c>ExhaustedRunners</c> stays null: its dot adds no width.
+    /// The widest each read can draw. On a phone the battery and the attention
+    /// control are squares whatever they are told, so this is the busiest read
+    /// they can be given - <c>100%</c> in the battery, two digits in each of the
+    /// four attention pills - which the 1150px case draws in full.
+    /// The trunk builds make the attention dot danger.
+    /// <c>ExhaustedRunners</c> stays null: it too lights the same one dot.
     /// </summary>
     private static async Task StubTheSessionReads(IBrowserContext context)
     {

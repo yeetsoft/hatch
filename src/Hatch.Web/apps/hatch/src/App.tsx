@@ -168,12 +168,12 @@ function AppShell() {
                       board. Draws nothing until a runner of mine has reported a
                       reading - a fresh install, and anybody who has never run
                       one, are both in that state. */}
-                  <NavUtilization />
+                  <NavUtilization compact={isPhone} />
                   {/* Last, at the right end of the bar: whether the loop is
                       waiting on a person. Unlike the one above it this always draws
                       something - "nothing is waiting" is an answer, and it is the
                       one it gives most of the time. */}
-                  <NavAttention />
+                  <NavAttention compact={isPhone} />
                 </>
               }
               /* The phone has no bar entries, so the gear says a reply waits. */

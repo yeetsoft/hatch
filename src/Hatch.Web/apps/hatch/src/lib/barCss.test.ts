@@ -1,7 +1,7 @@
 /* The phone-width bar: the battery beside an attention control that carries
    no min-width at phone width, both 44px on a coarse pointer, the attention
-   control's two states still measuring the same, and its four pills folded
-   into one total.
+   control's two states still measuring the same, and the small forms of both -
+   squares, set by a `compact` prop and not by anything in the phone query.
    Read as text, the way touchCss.test.ts, wipCss.test.ts and
    confirmationsCss.test.ts read App.css - there is no DOM in this runner to
    lay anything out in. */
@@ -128,22 +128,27 @@ describe('the attention control at phone width', () => {
   });
 });
 
-describe('the attention pills at phone width', () => {
-  it('fold into one total: the pills are hidden and the total drawn inside the phone query', () => {
-    expect(declarationsWithin('max-width: 40rem', '.hatch-attention-pills').display).toBe('none');
-    expect(declarationsWithin('max-width: 40rem', '.hatch-attention-pill-total').display).toBe('inline-flex');
+describe('the small forms of the battery and the attention control', () => {
+  it('are squares as wide as the bar is tall: 2.25rem', () => {
+    expect(declarationsOutsideMedia('.hatch-battery-compact').width).toBe('2.25rem');
+    expect(declarationsOutsideMedia('.hatch-attention-control.hatch-attention-compact').width).toBe('2.25rem');
   });
 
-  it('draw the pills, and not the total, outside it', () => {
+  it('are 44px wide on a coarse pointer, as they are tall', () => {
+    expect(declarationsWithin('pointer: coarse', '.hatch-battery.hatch-battery-compact').width).toBe('44px');
+    expect(declarationsWithin('pointer: coarse', '.hatch-attention-control.hatch-attention-compact').width).toBe('44px');
+  });
+
+  it('are not drawn by the phone query: the prop decides, so the fold can switch each on alone', () => {
+    expect(declarationsWithin('max-width: 40rem', '.hatch-attention-pills', false)).toEqual({});
+    expect(declarationsWithin('max-width: 40rem', '.hatch-attention-compact', false)).toEqual({});
+    expect(declarationsWithin('max-width: 40rem', '.hatch-battery-compact', false)).toEqual({});
+    expect(declarationsWithin('max-width: 40rem', '.hatch-battery-percent', false)).toEqual({});
+  });
+
+  it('draw the pills outside any query, and have no total pill', () => {
     expect(declarationsOutsideMedia('.hatch-attention-pills').display).toBe('flex');
-    expect(declarationsOutsideMedia('.hatch-attention-pill-total').display).toBe('none');
-  });
-
-  it('give the total the colours of the review pill', () => {
-    const total = declarationsOf('.hatch-attention-pill-total');
-    const review = declarationsOf('.hatch-attention-pill-review');
-    expect(total.background).toBe(review.background);
-    expect(total.color).toBe(review.color);
+    expect(css).not.toContain('hatch-attention-pill-total');
   });
 });
 

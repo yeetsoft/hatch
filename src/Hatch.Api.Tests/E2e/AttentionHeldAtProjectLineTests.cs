@@ -111,7 +111,7 @@ public class AttentionHeldAtProjectLineTests(ITestOutputHelper output)
             }
             else
             {
-                await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest .hatch-attention-word:text-is(\"Clear\")");
+                await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest");
                 await harness.ClickAsync(deadline, E2eHarness.AttentionSelector);
                 // Every Human section is empty here, so HA-2193 folds the whole
                 // group behind its own heading button - open it first.
