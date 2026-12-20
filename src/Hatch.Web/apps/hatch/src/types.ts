@@ -2105,6 +2105,18 @@ export interface ProjectFeedStanding {
   nextMayFileAt: string | null;
 }
 
+/** Where one project's screening stands: the verdict sentence, and what it was made from. See ProjectScreeningStandingDto (Hatch.Contracts). */
+export interface ProjectScreeningStanding {
+  projectId: number;
+  projectKey: string;
+  on: boolean;
+  unread: number;
+  kind: 'off' | 'clear' | 'open' | 'limitReached' | 'noRow' | 'due';
+  sentence: string;
+  openKey: string | null;
+  nextMayFileAt: string | null;
+}
+
 /** A write to a project's feed; a null floor turns it off and ignores the rest. See ProjectFeedWriteRequest (Hatch.Contracts). */
 export interface ProjectFeedWriteRequest {
   floor: number | null;

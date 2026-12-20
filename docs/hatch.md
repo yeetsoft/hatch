@@ -795,7 +795,8 @@ and cut at 80 characters because a stranger wrote it, and none of the pitch's
 text. The sentence reads `AER: 12 pitches from outside unread. AER-40 is reading
 25.`, and adds `3 pitches were handed out twice and never read.` for
 `ScreeningBatch.Stuck`: unjudged pitches handed to two screenings, which are
-never handed out again (counted only once something is unread).
+never handed out again (counted only once something is unread). The project
+dialog and `hatch queue` print its `sentence`, the one the job logs.
 
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)
