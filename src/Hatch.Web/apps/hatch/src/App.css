@@ -88,6 +88,21 @@
   gap: var(--sp-1);
 }
 
+/* The bar inside the nav is the real flex box; the nav's own gap above has one
+   child to act on. It takes no gap beyond the triggers' own padding - a deliberate
+   0, not a ladder pick - so the Assistant and Search sit one 24px step apart, like
+   the marks before them. The compound selector outranks the shared .hatch-menu-bar
+   rule whatever the import order (see TopBar.css's .hatch-topbar__inner.hatch-menu-bar). */
+.hatch-primary-nav__bar.hatch-menu-bar {
+  gap: 0;
+}
+
+/* Whichever of Track or the Menu button follows the Assistant and Search stands
+   clear of them, so the two marks read as part of the group before it. */
+.hatch-primary-nav__bar > :nth-child(3) {
+  margin-inline-start: var(--sp-3);
+}
+
 /* ---- The bar folds as it narrows ----
 
    What folds, and in what order, is measured and set in React
@@ -162,19 +177,39 @@
   }
 }
 
-/* The Peck mark: an egg in the bar's ink, drawn by PeckEntry ahead of the nav.
-   The trigger rules give it the bar's height, hover and focus ring; this only
-   centres the egg and sets the side padding. Tokens only. */
+/* The Peck mark: an egg in Peck's orange ticked in Peck's ink, drawn by
+   PeckEntry ahead of the nav. The trigger rules give it the bar's height, hover
+   and focus ring; this only centres the egg and sets the side padding. Tokens
+   only. */
 .hatch-peck-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding-inline: var(--sp-1-5);
+  padding-inline: var(--sp-3);
+}
+
+/* The bar paint draws two groups (PeckMark.tsx, paint="bar"): the orange egg
+   and, beside it, the link's-ink egg with the tick cut out. Only the orange one
+   shows, until forced colours, where the system picks the ink. */
+.peck-mark--bar .peck-mark__ink {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .peck-mark--bar .peck-mark__paint {
+    display: none;
+  }
+
+  .peck-mark--bar .peck-mark__ink {
+    display: inline;
+  }
 }
 
 /* The clocked-in mark beside the Peck mark: the bar's own trigger look, with the
    digits held to one width so the time does not shift as it counts. Tokens only. */
 .hatch-clocked-in {
+  /* Hatch's own 4px inset, so the mark takes the same step on each side. */
+  padding-inline: var(--sp-1);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
