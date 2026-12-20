@@ -2082,6 +2082,15 @@ laxer, so every reading that clears economy's gate clears low's too. Nothing
 else about any of the three levels changes: its assignee, its claim, its
 questions and its dependencies stand exactly where they were.
 
+**A paused card does not age.** The board marks no paused card `aged`, and once
+it is unpaused the time it was paused in its current column is left out of its
+age (`PauseHistory`). The pauses are read off the `priority_changed` events of
+the card and of the ancestors it takes its level from: the first own level set,
+walking up, was the level in force at that instant, and an ancestor in another
+project counts only where its level is honoured today. One gap: such an
+ancestor that has since gone back to `inherit` has no setter to honour, so its
+past pauses are not left out.
+
 **A heavy row is a third gate, by its row rather than its level.** A row is
 heavy when `Dispatch.IsHeavy` says so: its resolved model is `opus` or `fable`
 (or a `claude-` id containing either), never a local model, and its effort — the
@@ -8399,8 +8408,11 @@ reader gets the same normal, and what leaves is a duration and never a row. Each
 card carries `enteredColumnAt`, the instant of its newest `status_changed` event
 in the [issue event](#issue-event) trail (its creation where it has none; a rank
 move writes no such event), and `aged`: true when its column has a normal, the
-card has stood there strictly longer, and `FamilyGate.IsLeaf` says no child of it
-is open work. The family is read only when some card is past its column's normal.
+card is not paused, its time there less the time it was paused there is strictly
+longer, and `FamilyGate.IsLeaf` says no child of it is open work. `pausedSeconds`
+is the time left out. The family is read only when some card is past its column's
+normal on plain time, and the priority trail only for those of them not paused
+now.
 
 ### The changelog report
 

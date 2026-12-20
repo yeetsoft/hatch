@@ -424,7 +424,7 @@ internal static class BoardHealthTrail
     }
 
     /// <summary>The <c>from</c> and <c>to</c> of a change payload, as text; null when it will not parse.</summary>
-    private static (string? From, string? To)? Sides(string? payload)
+    internal static (string? From, string? To)? Sides(string? payload)
     {
         if (IssueEventPayload.Parse(payload) is not { ValueKind: JsonValueKind.Object } json) return null;
 

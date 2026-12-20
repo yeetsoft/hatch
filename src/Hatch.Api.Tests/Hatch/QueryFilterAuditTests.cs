@@ -215,6 +215,9 @@ public class QueryFilterAuditTests
             + "anyone else - and the first reader to ask fills the cache for everyone. What leaves is a duration, "
             + "never a row."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["PauseTrail.ReadAsync"] = (1, ListRule.LeftOut,
+            "the priority changes of cards past normal on the board and of their ancestors, read past the "
+            + "caller's scope because a hidden parent can pause a visible card; only the paused seconds leave"),
         ["BoardHealthTrail.Events"] = (1, ListRule.LeftOut,
             "The events a column's normal is worked out from, when the caller asks for every project's "
             + "(HA-2786). A column is shared by every project, so a scoped reader must get the same normal as "

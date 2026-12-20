@@ -398,6 +398,9 @@ export interface IssueCard {
   /** The server's verdict: it has sat in this column longer than is normal for
       it. Absent reads as not aged. */
   aged?: boolean;
+  /** Seconds it was paused since it entered the column, which its age leaves
+      out. The server works it out only for a card that may be aged. */
+  pausedSeconds?: number;
   /** Who owns this card, or null for nobody - which is most of the board, and
       why the card draws no element at all rather than an empty chip. */
   assignee: Assignee | null;
