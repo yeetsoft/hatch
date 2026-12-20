@@ -186,6 +186,17 @@
   --aged-ground: color-mix(in srgb, var(--aged) 8%, var(--bg));
   --aged-ink: #3730a3;
 
+  /* A card whose work is a person's own (effective human work, own or inherited): a
+     faint purple wash over its whole face, so it is picked out from across the room.
+     The channel is --flow-person, the colour of its mark. Contrast is WCAG, --muted
+     on --person-ground (the wash laid over --bg):
+       4.77:1 light, 4.96:1 dark
+     Do not go stronger: at 8% light is 4.61:1 and at 10% it fails. --person-bg is
+     translucent, so a card lays it over its own surface; the ground is that result,
+     for what a tile draws its outline against. */
+  --person-bg: rgba(123, 31, 162, 0.06);
+  --person-ground: color-mix(in srgb, var(--flow-person) 6%, var(--bg));
+
   /* The work-queue bands of the flow-viz: eight kinds, four of which already
      have an accent - clear is --success, working --primary, wip --warn,
      dependency --danger, each with --on-accent laid on it. The other four have
@@ -426,6 +437,9 @@
     --aged-ground: color-mix(in srgb, var(--aged) 14%, var(--bg));
     --aged-ink: #d6d7ff;
 
+    --person-bg: rgba(206, 147, 216, 0.12);
+    --person-ground: color-mix(in srgb, var(--flow-person) 12%, var(--bg));
+
     --flow-turn: #fff176;
     --on-flow-turn: #1a1a1a;
     --flow-family: #4dd0c4;
@@ -528,6 +542,9 @@
   --aged-bg: rgba(165, 166, 255, 0.14);
   --aged-ground: color-mix(in srgb, var(--aged) 14%, var(--bg));
   --aged-ink: #d6d7ff;
+
+  --person-bg: rgba(206, 147, 216, 0.12);
+  --person-ground: color-mix(in srgb, var(--flow-person) 12%, var(--bg));
 
   --flow-turn: #fff176;
   --on-flow-turn: #1a1a1a;

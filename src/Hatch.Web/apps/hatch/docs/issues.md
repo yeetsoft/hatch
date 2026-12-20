@@ -699,7 +699,9 @@ nothing is filed. An unknown name from a person is a 400. The issue page shows t
 value, its own value and the ticket it was inherited from, beside Local
 model; the status bar and the facts say **Local** for a local ticket, naming the
 ancestor when inherited. A board card marked human wears a ◆ mark, and one marked
-local a ⌂ mark in the primary colour, each with a tooltip carrying the same source.
+local a ⌂ mark in the primary colour, each with a tooltip carrying the same source. A card
+marked human, own or inherited, also has a faint purple background, so it stands out from across the
+board; local keeps the plain one.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 

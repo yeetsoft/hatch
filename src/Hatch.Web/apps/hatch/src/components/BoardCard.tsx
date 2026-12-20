@@ -18,7 +18,7 @@ import { localModelLevel } from '../lib/localModel';
 import { PRE_APPROVAL_LEVELS } from '../lib/preApproval';
 import { tileMarks } from '../lib/tileMarks';
 import { PRIORITY_LEVELS } from '../lib/priority';
-import { humanWorkValue, keepsRunnersOff } from '../lib/humanWork';
+import { humanWorkValue, isHumanWork, keepsRunnersOff } from '../lib/humanWork';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { isPlainClick, type ClickIntent } from '../lib/pointer';
 import type { FlowBandKind } from '../lib/queue';
@@ -84,6 +84,7 @@ const askingClass = (card: IssueCard) => (card.openQuestions > 0 ? ' asking' : '
 /** Sat in its column longer than is normal for it. A tint over the whole card, so it
     is seen from across the board; the chip carries the words. */
 const agedClass = (age?: CardAge | null) => (age ? ' aged' : '');
+const humanClass = (card: IssueCard) => (isHumanWork(card.humanWork) ? ' human' : '');
 
 /** Somebody said this one first, or emergency-first. Wherever the card is
     drawn, including the preview under the cursor - a card being moved is
@@ -182,7 +183,7 @@ export function BoardCard({
   const storiesId = useId();
 
   const classes = (carrying: boolean) =>
-    `hatch-card${carrying ? ' hatch-card--carrying' : ''}${isDragging ? ' dragging' : ''}${waiting ? ' waiting' : ''}${askingClass(card)}${agedClass(age)}${band ? ' banded' : ''}${priorityClass(card)}${found ? ' found' : ''}${nested ? ' nested' : ''}${spot ? ` hatch-spot-${spot}` : ''}`;
+    `hatch-card${carrying ? ' hatch-card--carrying' : ''}${isDragging ? ' dragging' : ''}${waiting ? ' waiting' : ''}${askingClass(card)}${agedClass(age)}${humanClass(card)}${band ?' banded' : ''}${priorityClass(card)}${found ? ' found' : ''}${nested ? ' nested' : ''}${spot ? ` hatch-spot-${spot}` : ''}`;
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -277,7 +278,7 @@ export function BoardCard({
  */
 export function CardPreview({ card, waiting = false, terminal = false, project = null, stories = [], statuses = [], age = null }: CardProps) {
   return (
-    <div className={`hatch-card hatch-card-preview${askingClass(card)}${agedClass(age)}${priorityClass(card)}`}>
+    <div className={`hatch-card hatch-card-preview${askingClass(card)}${agedClass(age)}${humanClass(card)}${priorityClass(card)}`}>
       <CardFace card={card} waiting={waiting} terminal={terminal} project={project} stories={stories} statuses={statuses} age={age} />
     </div>
   );
