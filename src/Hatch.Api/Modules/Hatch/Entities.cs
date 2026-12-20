@@ -515,6 +515,15 @@ public class EfHatchProject
     public DateTimeOffset? KeysPickModelsAt { get; set; }
 
     /// <summary>
+    /// Whether runners may read this project's pitches from outside, giving each
+    /// a yes or a no with a reason. On for every project, existing or new; a
+    /// person still decides. Changed only by an owner, through
+    /// <see cref="ProjectsController.PutScreening"/>. The job that obeys it reads
+    /// this column. No who-and-when columns: the log line names who changed it.
+    /// </summary>
+    public bool ScreensPitches { get; set; } = true;
+
+    /// <summary>
     /// How many decisions this project may owe a person at once, or null for no
     /// limit. A decision is a question waiting on an answer, or a pull request
     /// waiting on an approver. The board reads how many a limited project owes
@@ -1649,7 +1658,7 @@ public class EfHatchIssue
     /// report's filter - it is this set that is meant. Declared before
     /// <see cref="Types"/>, which is built from it.
     /// </summary>
-    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "story", "task", "bug"];
+    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "screening", "story", "task", "bug"];
 
     /// <summary>The type of an issue that lives on a list and never on a board.</summary>
     public const string Todo = "todo";
@@ -1673,6 +1682,8 @@ public class EfHatchIssue
             ["ambition"] = [],
             // A brainstorm files epics by filedFromKey, never as children: it hangs under nothing, and no type lists it.
             ["brainstorm"] = [],
+            // A screening reads pitches from outside and files nothing under itself: it hangs under nothing, and no type lists it.
+            ["screening"] = [],
             ["epic"] = ["epic", "reflection", "ambition"],
             ["reflection"] = ["epic"],
             ["story"] = ["epic", "reflection"],

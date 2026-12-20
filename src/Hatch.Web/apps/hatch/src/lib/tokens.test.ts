@@ -251,6 +251,15 @@ describe('tokens.css', () => {
     }
   });
 
+  /* The danger dot sits on the bar too, where --danger itself is 1.5:1 in light. */
+  it('declares --on-chrome-danger on :root and in both dark blocks, at 3:1 or better on --chrome', () => {
+    for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+      expect(block, `--on-chrome-danger is missing from ${name}`).toHaveProperty('--on-chrome-danger');
+      const [hi, lo] = [luminance(block['--on-chrome-danger']), luminance(block['--chrome'])].sort((a, b) => b - a);
+      expect((hi + 0.05) / (lo + 0.05), `--on-chrome-danger on --chrome in ${name} is below 3:1`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('runs the stage ramp pale to deep in light and dim to bright in dark', () => {
     const ramp = (block: Record<string, string>) => TRL_STAGES.map((stage) => luminance(block[`--trl-${stage}`]));
 

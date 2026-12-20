@@ -87,12 +87,14 @@ const FIXED = [
   // The held mark's amber on the bar: the bar is what a palette moves, so this is
   // authored once and kept as written.
   '--on-chrome-warn',
+  '--on-chrome-danger',
   ...Array.from({ length: 8 }, (_, at) => `--series-${at + 1}`),
   '--on-series',
   '--type-epic',
   '--type-task',
   '--type-reflection',
   '--type-brainstorm',
+  '--type-screening',
   // The aged chip and tint: authored once, so a re-themed palette cannot pull it
   // toward the selection blue (see tokens.css, where its hue gap is argued).
   '--aged',

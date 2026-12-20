@@ -14,12 +14,12 @@ export type OnePullRequestPolicy = 'optional' | 'enforced';
 /** How much a project matters to the loop. See ProjectPriorities (Hatch.Contracts). */
 export type ProjectPriority = 'paused' | 'low' | 'normal' | 'expedited';
 
-export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'story' | 'task' | 'bug';
+export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'screening' | 'story' | 'task' | 'bug';
 
-/** The seven types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
-    server has a seventh, the todo, which is added to a list and is never filed, retyped or
+/** The eight types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
+    server has a ninth, the todo, which is added to a list and is never filed, retyped or
     picked on the board - so it is in no type here, and no picker offers it. */
-export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task', 'bug'];
+export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'story', 'task', 'bug'];
 
 /** The types that run their children at once, and so carry a stories-at-once
     limit - mirrors IssueTypeKinds.RunsChildren. */
@@ -31,6 +31,7 @@ export const RUNS_CHILDREN: IssueType[] = ['ambition', 'epic', 'reflection'];
 export const LEGAL_PARENT_TYPES: Record<IssueType, IssueType[]> = {
   ambition: [],
   brainstorm: [],
+  screening: [],
   epic: ['epic', 'reflection', 'ambition'],
   reflection: ['epic'],
   story: ['epic', 'reflection'],
@@ -90,6 +91,9 @@ export interface Project {
   /** Whether the merge train brings a branch current with the trunk before merging it. Absent from a
       server that predates it, which reads as on. See ProjectDto.UpdateBeforeMerge. */
   updateBeforeMerge?: boolean;
+  /** Whether runners may read this project's pitches from outside. Absent from a server that predates it,
+      which reads as on. See ProjectDto.ScreensPitches. */
+  screensPitches?: boolean;
   /** How many decisions this project may owe a person at once, or null for no limit. Absent from a
       server that predates it. See ProjectDto.DecisionsLimit. */
   decisionsLimit?: number | null;
@@ -2108,6 +2112,11 @@ export interface ProjectFeedWriteRequest {
   columnIds?: number[];
   brief?: string;
   dailyLimit?: number;
+}
+
+/** A write to whether runners read a project's pitches. See ProjectScreeningWriteRequest (Hatch.Contracts). */
+export interface ProjectScreeningWriteRequest {
+  on: boolean;
 }
 
 /** A write to which runners may be handed a project's work. See ProjectRunnerTagsWriteRequest (Hatch.Contracts). */

@@ -159,6 +159,12 @@ public class ReportReadCostTests
         ["GET /api/reports/decisions"] = (
             new(15, 4, 2147, 1335, "Comments=568;IssueEvents=1204;Issues=2437;Projects=22;Statuses=6"),
             new(15, 4, 2147, 1335, "Comments=245;IssueEvents=1204;Issues=2437;Projects=22;Statuses=6")),
+        // Three statements, none of them a scan of history: the first issue's creation, for the clamp, the
+        // issues closed in the range off the (status, close) index, and which of those are anyone's parent.
+        // Rows returned are the closed issues and their parents, the same at both sizes.
+        ["GET /api/reports/velocity"] = (
+            new(3, 3, 27, 0, "Issues=406;Projects=3;Statuses=6"),
+            new(3, 3, 27, 0, "Issues=406;Projects=3;Statuses=6")),
         // The column normals read the thirty days' moves alone (HA-2786): the issues once for the rows,
         // and the trail's probe, which reads them again. The same rows at both sizes. Unlike the flow
         // report, the read opts out of the query filters; since HA-3101 it keeps the board rows by a join to
@@ -294,6 +300,7 @@ public class ReportReadCostTests
         new("GET /api/reports/timeline", h => Ok(h.Reports.GetTimeline(From, To, null, null, default))),
         new("GET /api/reports/cumulative-flow", h => Ok(h.Reports.GetCumulativeFlow(From, To, null, default))),
         new("GET /api/reports/flow", h => Ok(h.Reports.GetFlow(From, To, null, null, default))),
+        new("GET /api/reports/velocity", h => Ok(h.Reports.GetVelocity(From, To, null, null, default))),
         new("GET /api/reports/rework", h => Ok(h.Reports.GetRework(From, To, null, default))),
         new("GET /api/reports/decisions", h => Ok(h.Reports.GetDecisions(From, To, null, default))),
         new("GET /api/reports/changelog (epic level)",

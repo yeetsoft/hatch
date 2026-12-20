@@ -86,7 +86,7 @@ export function IssueTypesPage() {
     >
       <GallerySection
         title="Every type"
-        note="Each tile is the real component, sized here and nowhere else. The colour ramp runs deepest at the largest thing: epic, then story, then task. Red is the bug's alone. A rounded square is a size of work; a disc marks the two types that are not one, bug and reflection. The picture is always --on-accent, whatever the type's colour."
+        note="Each tile is the real component, sized here and nowhere else. The colour ramp runs deepest at the largest thing: epic, then story, then task. Red is the bug's alone. A rounded square is a size of work; a disc marks the types that are not one: bug, reflection, brainstorm and screening. The picture is always --on-accent, whatever the type's colour."
       >
         <div>
           {TOKEN_ROWS.map((row) => {

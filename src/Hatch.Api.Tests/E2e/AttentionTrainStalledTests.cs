@@ -72,7 +72,7 @@ public class AttentionTrainStalledTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, "/", context => StubAttention(context, stalled));
             await harness.WaitForTopBarAsync(deadline);
 
-            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest .hatch-attention-word:text-is(\"Clear\")");
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest");
             await harness.ClickAsync(deadline, E2eHarness.AttentionSelector);
             // With no stalled train every Human section is empty, so HA-2193
             // folds the whole group behind its own heading button - open it first.

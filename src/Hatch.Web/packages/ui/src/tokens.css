@@ -259,6 +259,10 @@
      --warn is too dark for the bar in light theme (1.8:1). Fixed: a palette moves
      the bar, not this, so a custom --chrome is not re-measured against it. */
   --on-chrome-warn: #ffb74d;
+  /* The danger dot on the bar. --danger is 1.5:1 on the light bar, so the dot
+     takes a salmon that reads at 3:1 or better on --chrome in both themes. Fixed
+     for the same reason as --on-chrome-warn. */
+  --on-chrome-danger: #ff8a80;
   --chrome-glow: #f0edff;
 
   /* The gradient ink: page text set in a blue-to-violet gradient (App.css,
@@ -349,6 +353,7 @@
   --type-bug: var(--danger);
   --type-reflection: #b97a00;
   --type-brainstorm: #b5179e;
+  --type-screening: #4d7c0f;
 
   /* The flame a tile wears for priority: an amber body with a paler core. Heat
      is amber so that red stays the bug's. The same in both themes, as
@@ -445,6 +450,7 @@
     --on-chrome: #e6efff;
     --on-chrome-wash: rgba(230, 239, 255, 0.14);
     --on-chrome-warn: #ffb74d;
+    --on-chrome-danger: #ff8a80;
     --chrome-glow: #c4b5ff;
 
     /* The gradient ink, dark pair: see the note on :root. */
@@ -479,6 +485,7 @@
     --type-bug: var(--danger);
     --type-reflection: #f0b93a;
     --type-brainstorm: #f06ad8;
+    --type-screening: #9be564;
     --trl-concept: #3f6fae;
     --trl-concept-ink: #8db7ee;
     --trl-prototype: #3f8fe0;
@@ -546,6 +553,7 @@
   --on-chrome: #e6efff;
   --on-chrome-wash: rgba(230, 239, 255, 0.14);
   --on-chrome-warn: #ffb74d;
+  --on-chrome-danger: #ff8a80;
   --chrome-glow: #c4b5ff;
 
   /* The gradient ink, dark pair: see the note on :root. */
@@ -580,6 +588,7 @@
   --type-bug: var(--danger);
   --type-reflection: #f0b93a;
   --type-brainstorm: #f06ad8;
+  --type-screening: #9be564;
   --trl-concept: #3f6fae;
   --trl-concept-ink: #8db7ee;
   --trl-prototype: #3f8fe0;

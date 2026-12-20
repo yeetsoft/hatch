@@ -722,6 +722,19 @@ public sealed partial class MergeTrainTests
     }
 
     [Fact]
+    public async Task A_screening_root_mirrors_as_a_task_and_takes_no_parent_in_the_table()
+    {
+        var chain = new[] { Chained("HA-2", "Own", "task"), Chained("HA-1", "Pitches", "screening") };
+        using var rig = Mirror(Enveloped(chain));
+
+        await rig.RunAsync();
+
+        var created = rig.H.Wire.To("POST", Issues).Select(c => c.Read<IssueCreateRequest>()).ToList();
+        Assert.Equal("task", created[0].Type);
+        Assert.Empty(OutsidePullRequests.LegalParents["screening"]);
+    }
+
+    [Fact]
     public async Task A_brainstorm_root_mirrors_as_a_task_and_takes_no_parent_in_the_table()
     {
         var chain = new[] { Chained("HA-2", "Own", "task"), Chained("HA-1", "Ideas", "brainstorm") };

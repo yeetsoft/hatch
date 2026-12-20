@@ -82,6 +82,7 @@ export const project: Project = {
   checkApprovesMerge: false,
   checkApprovesMergeBy: null,
   checkApprovesMergeAt: null,
+  screensPitches: true,
   noCodeCloses: false,
   noCodeClosesBy: null,
   noCodeClosesAt: null,
