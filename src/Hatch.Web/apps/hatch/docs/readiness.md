@@ -75,11 +75,11 @@ Four **stages** group the nine levels into words a client already knows. A stage
 
 ## The Readiness page
 
-The Readiness page, at `/readiness`, is a top-level link after Ambitions on the nav bar and in the phone menu. It draws every area of the projects in the tab's scope as one chart on the scale above, with what stops each one. The one thing stored for it is when you last opened it. The rest is read each time from `GET /api/readiness`, as [the API reference](api-reference#areas-and-placement) lists it.
+The Readiness page, at `/readiness`, is the second row of the Track menu on the nav bar, after Ambitions, and sits under Track in the phone menu. It draws every area of the projects in the tab's scope as one chart on the scale above, with what stops each one. The one thing stored for it is when you last opened it. The rest is read each time from `GET /api/readiness`, as [the API reference](api-reference#areas-and-placement) lists it.
 
 It follows the tab's project scope as Plan and Ambitions do. With one project in scope the page asks for that project alone. With several it reads the lot and keeps the ones in scope. A scope that holds no project gets one sentence, as the Ambitions page does.
 
-A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Readiness, the **Hatch** logo leads there, and a **Board** link stands in its place on the bar and in the phone menu. The board keeps its own address, `/board`.
+A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Readiness, the **Hatch** logo leads there, and a **Board** row stands in its place in Track and in the phone menu. The board keeps its own address, `/board`.
 
 The page has these parts, top to bottom.
 

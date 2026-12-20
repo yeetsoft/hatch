@@ -109,7 +109,8 @@ public class AssistantPanelFocusTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Box);
             await harness.WaitForVisibleAsync(deadline, $"{Head} h2");
             Assert.False(await Focused(harness, deadline, Box), "the box took focus on a reload");
-            await harness.ClickAsync(deadline, "nav.hatch-primary-nav a[href$='/ambitions']");
+            await harness.ClickAsync(deadline, ".hatch-primary-nav button:text-is(\"Track\")");
+            await harness.ClickAsync(deadline, ".hatch-primary-nav .hatch-menu__item[href$='/ambitions']");
             await deadline.BoundAsync("waiting for Ambitions", () => page.WaitForURLAsync("**/ambitions**"));
             await harness.WaitForVisibleAsync(deadline, Box);
             Assert.False(await Focused(harness, deadline, Box), "the box took focus on a change of page");
