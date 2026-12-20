@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awaitingHuman, humanWorkBeneath } from './awaitsHuman';
+import { aboveHumanWork, awaitingHuman, humanWorkBeneath } from './awaitsHuman';
 import type { HumanWork, IssueCard, Status } from '../types';
 
 const TODO = 1;
@@ -172,5 +172,77 @@ describe('humanWorkBeneath', () => {
   it('is empty for an unknown key and for a parent cycle of agent cards', () => {
     expect(beneath([card('E', TODO, null), card('T', TODO, 'E', 'human')], 'GONE')).toEqual([]);
     expect(beneath([card('A', TODO, 'B'), card('B', TODO, 'A')], 'A')).toEqual([]);
+  });
+});
+
+const above = (cards: IssueCard[]) => [...aboveHumanWork(cards, statuses)].sort();
+
+describe('aboveHumanWork', () => {
+  it('marks every ancestor of an open human task', () => {
+    const cards = [card('E', TODO, null), card('S', TODO, 'E'), card('T', TODO, 'S', 'human')];
+    expect(above(cards)).toEqual(['E', 'S']);
+  });
+
+  it('marks a done story above an open human task', () => {
+    const cards = [card('E', TODO, null), card('S', DONE, 'E'), card('T', TODO, 'S', 'human')];
+    expect(above(cards)).toEqual(['E', 'S']);
+  });
+
+  it('marks a human story above a human task', () => {
+    const cards = [card('E', TODO, null), card('S', TODO, 'E', 'human'), card('T', TODO, 'S', 'human')];
+    expect(above(cards)).toEqual(['E', 'S']);
+  });
+
+  it('marks nothing for done, won\'t-do, deferred or local human cards', () => {
+    const cards = [
+      card('E', TODO, null),
+      card('A', DONE, 'E', 'human'),
+      card('B', DROPPED, 'E', 'human'),
+      card('C', SHELVED, 'E', 'human'),
+      card('D', TODO, 'E', 'local'),
+    ];
+    expect(above(cards)).toEqual([]);
+  });
+
+  it('does not mark the human card itself, or a sibling', () => {
+    const cards = [card('E', TODO, null), card('T', TODO, 'E', 'human'), card('U', TODO, 'E')];
+    expect(above(cards)).toEqual(['E']);
+  });
+
+  it('ends the climb at a parent the board does not hold', () => {
+    const cards = [card('S', TODO, 'GONE'), card('T', TODO, 'S', 'human')];
+    expect(above(cards)).toEqual(['S']);
+  });
+
+  it('terminates on a parent cycle', () => {
+    const cards = [card('A', TODO, 'B'), card('B', TODO, 'A'), card('T', TODO, 'A', 'human')];
+    expect(above(cards)).toEqual(['A', 'B']);
+  });
+
+  it('is empty for no cards', () => {
+    expect(above([])).toEqual([]);
+  });
+
+  it('agrees with humanWorkBeneath for every card in a spread of trees', () => {
+    const cards = [
+      card('E', TODO, null),
+      card('S1', DONE, 'E'),
+      card('T1', TODO, 'S1', 'human'),
+      card('S2', TODO, 'E', 'human'),
+      card('T2', TODO, 'S2', 'human'),
+      card('S3', TODO, 'E'),
+      card('T3', DONE, 'S3', 'human'),
+      card('T4', SHELVED, 'S3', 'human'),
+      card('T5', TODO, 'S3', 'local'),
+      card('S4', DOING, 'E', 'local'),
+      card('T6', TODO, 'S4'),
+      card('O', TODO, null),
+      card('P', TODO, 'O', 'human'),
+      card('Q', TODO, 'GONE', 'human'),
+    ];
+    const marked = aboveHumanWork(cards, statuses);
+    for (const c of cards) {
+      expect(marked.has(c.key), c.key).toBe(humanWorkBeneath(cards, statuses, c.key).length > 0);
+    }
   });
 });

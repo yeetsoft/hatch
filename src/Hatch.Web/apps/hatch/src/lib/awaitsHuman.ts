@@ -113,3 +113,46 @@ export function humanWorkBeneath(cards: IssueCard[], statuses: Status[], key: st
   }
   return cards.filter((card) => found.has(card.key));
 }
+
+/**
+ * The key of every card that has open human work anywhere beneath it, whatever
+ * the card is itself.
+ *
+ * It answers "which way do I drill" for the issue page: the Progress section
+ * and each child row mark the way to human work. That is a wider question than
+ * `awaitingHuman` asks, which spares a settled or a human card because the
+ * board's border says "the runners ran out of work here". A Done story above
+ * an open human task, and a human story above another human task, still lead
+ * somewhere a person has to go, so both are returned here.
+ *
+ * Open, human and local mean what they mean in `awaitingHuman`: `local` work is
+ * never the human work beneath anything. The climb is the same too, up from
+ * each open human card with a per-climb `seen` set, so a parent cycle ends and
+ * a parent the board does not hold ends the climb. For any key, membership
+ * agrees with `humanWorkBeneath(cards, statuses, key).length > 0`.
+ */
+export function aboveHumanWork(cards: IssueCard[], statuses: Status[]): Set<string> {
+  const byKey = new Map<string, IssueCard>();
+  for (const card of cards) byKey.set(card.key, card);
+
+  const statusById = new Map<number, Status>();
+  for (const status of statuses) statusById.set(status.id, status);
+
+  const open = (card: IssueCard) => !isSettled(statusById.get(card.statusId));
+
+  const above = new Set<string>();
+  for (const card of cards) {
+    if (!isHumanWork(card.humanWork) || !open(card)) continue;
+
+    const seen = new Set<string>([card.key]);
+    let parentKey = card.parentKey;
+    while (parentKey !== null && !seen.has(parentKey)) {
+      seen.add(parentKey);
+      const parent = byKey.get(parentKey);
+      if (!parent) break;
+      above.add(parent.key);
+      parentKey = parent.parentKey;
+    }
+  }
+  return above;
+}

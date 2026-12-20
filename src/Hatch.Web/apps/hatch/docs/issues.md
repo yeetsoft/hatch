@@ -707,6 +707,12 @@ A card with open human work anywhere beneath it, at any depth, wears a strong pu
 held up by a person reads so from across the board. The border goes once that work is done or deferred.
 A human card keeps only its background; a local card may wear the border.
 
+On an issue's page, the Progress section (Epics, on an ambition) and each row in it show which way to
+drill while open human work waits beneath. They wear the same purple, and the section's heading says
+"human work below", which shows when the section is folded. A row says "human work" when it is itself
+open human work, and "human work below" when the work is further down, even under a done story.
+Done, deferred and Local work add nothing.
+
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
 ## Design

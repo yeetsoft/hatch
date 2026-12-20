@@ -6405,6 +6405,51 @@ input.hatch-inline-title-input {
   padding-left: var(--sp-2);
 }
 
+/* An issue page's Progress section with open human work somewhere beneath it:
+   the same purple rule and wash a board card wears, so a person reading the
+   page sees which way to drill. The ground is opaque and the wash sits over it,
+   as on .hatch-card.human - --person-bg is translucent, so a row washed inside
+   a washed section would otherwise double it and fail contrast. The title says
+   so in words too (.hatch-human-below), and it is the <summary>, so the mark
+   shows while the section is folded. */
+.hatch-issue-section--human {
+  border-left: 3px solid var(--flow-person);
+  padding-left: var(--sp-2);
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--person-bg), var(--person-bg));
+}
+
+/* A child row that is open human work, or has some beneath it. Padded in and
+   pulled back out by the same amount, so its columns line up with the rows that
+   wear nothing. */
+.hatch-progress-row.hatch-progress-row--human {
+  padding-inline: var(--sp-2);
+  margin-inline: calc(-1 * var(--sp-2));
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--person-bg), var(--person-bg));
+  box-shadow: inset 3px 0 0 var(--flow-person);
+}
+
+/* The words on a marked row: "human work" where it is the work, "human work
+   below" where it is the way to it. Sized as .hatch-meter-waiting is, drawn in
+   the hue of .hatch-card-humanwork. */
+.hatch-human-chip {
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--flow-person) 12%, transparent);
+  color: var(--flow-person);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* "- human work below" in a section's title, which is bold: plain weight so
+   the section's name stays the heading. */
+.hatch-human-below {
+  font-weight: 400;
+  color: var(--flow-person);
+}
+
 /* The surface a file is dropped onto (components/AttachmentDropZone.tsx) -
    positioned so the overlay below can cover it edge to edge. */
 .hatch-dropzone {
