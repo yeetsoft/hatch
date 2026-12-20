@@ -288,6 +288,49 @@ describe('tokens.css', () => {
     }
   });
 
+  /* The Peck egg on the bar wears Peck's own colours. They are Peck's to change,
+     so this reads peck.css itself and fails, naming the token, when they part.
+     The egg is not held to 3:1 on the bar: Peck's orange is 2.46:1 on the light
+     bar's #0052a3 and 4.11:1 on the dark #0f2f6b (dark's #ff6a33 is 4.49:1), and
+     no orange in Peck's palette reaches 3:1 on the light bar (its lightest,
+     #ff7a45, is 2.97:1). Peck's colour is kept and the ink tick carries the
+     detail, so the tick is held to 4.5:1 on the egg. */
+  it('holds the Peck egg tokens equal to peck.css, with a tick at 4.5:1 on the egg', () => {
+    const peckCss = readFileSync(new URL('../../../peck/src/peck.css', import.meta.url), 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    const declarations = (block: string | undefined): Record<string, string> => {
+      const found: Record<string, string> = {};
+      for (const statement of (block ?? '').split(';')) {
+        const colon = statement.indexOf(':');
+        if (colon === -1) continue;
+        const name = statement.slice(0, colon).trim();
+        if (name.startsWith('--')) found[name] = statement.slice(colon + 1).trim();
+      }
+      return found;
+    };
+    const peckLight = declarations(/^:root\s*\{([^}]*)\}/m.exec(peckCss)?.[1]);
+    const peckDark = declarations(
+      /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(peckCss)?.[1],
+    );
+
+    for (const [name, block, peck] of [
+      ['light', light, peckLight],
+      ['dark', darkAttr, peckDark],
+      ['dark (media)', darkMedia, peckDark],
+    ] as const) {
+      expect(block['--peck-mark'], `--peck-mark is not peck.css's --accent in ${name}`).toBe(peck['--accent']);
+      expect(block['--on-peck-mark'], `--on-peck-mark is not peck.css's --on-accent in ${name}`).toBe(
+        peck['--on-accent'],
+      );
+      const [hi, lo] = [luminance(block['--on-peck-mark']), luminance(block['--peck-mark'])].sort((a, b) => b - a);
+      expect((hi + 0.05) / (lo + 0.05), `--on-peck-mark on --peck-mark in ${name} is below 4.5:1`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  });
+
   /* The danger dot sits on the bar too, where --danger itself is 1.5:1 in light. */
   it('declares --on-chrome-danger on :root and in both dark blocks, at 3:1 or better on --chrome', () => {
     for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {

@@ -162,14 +162,32 @@
   }
 }
 
-/* The Peck mark: an egg in the bar's ink, drawn by PeckEntry ahead of the nav.
-   The trigger rules give it the bar's height, hover and focus ring; this only
-   centres the egg and sets the side padding. Tokens only. */
+/* The Peck mark: an egg in Peck's orange ticked in Peck's ink, drawn by
+   PeckEntry ahead of the nav. The trigger rules give it the bar's height, hover
+   and focus ring; this only centres the egg and sets the side padding. Tokens
+   only. */
 .hatch-peck-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding-inline: var(--sp-1-5);
+}
+
+/* The bar paint draws two groups (PeckMark.tsx, paint="bar"): the orange egg
+   and, beside it, the link's-ink egg with the tick cut out. Only the orange one
+   shows, until forced colours, where the system picks the ink. */
+.peck-mark--bar .peck-mark__ink {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .peck-mark--bar .peck-mark__paint {
+    display: none;
+  }
+
+  .peck-mark--bar .peck-mark__ink {
+    display: inline;
+  }
 }
 
 /* The clocked-in mark beside the Peck mark: the bar's own trigger look, with the
