@@ -12,7 +12,7 @@ import { MeetingReview } from './components/MeetingReview';
 import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
 import { NoteScreen } from './components/NoteScreen';
-import { PeckMark } from './components/PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { ReportScreen } from './components/ReportScreen';
 import { SessionEndedCard } from './components/SessionEndedCard';
 import { SortScreen } from './components/SortScreen';

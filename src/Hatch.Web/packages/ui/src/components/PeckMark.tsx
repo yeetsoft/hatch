@@ -1,7 +1,5 @@
 import { useId } from 'react';
-// The subpath, never the `@hatch/ui` barrel: that one brings the board's
-// component styles with it.
-import { PECK_MARK_EGG, PECK_MARK_TICK, PECK_MARK_TICK_WIDTH, PECK_MARK_VIEWBOX } from '@hatch/ui/peckMark';
+import { PECK_MARK_EGG, PECK_MARK_TICK, PECK_MARK_TICK_WIDTH, PECK_MARK_VIEWBOX } from '../brand/peckMark';
 
 export interface PeckMarkProps {
   /** Height. The width follows from the mark's 20 by 24 box. */
@@ -13,7 +11,9 @@ export interface PeckMarkProps {
  * The Peck mark - the done egg - with the egg in currentColor and the tick cut
  * out of it, so the tick shows whatever the mark sits on. Decoration, never a
  * control on its own: aria-hidden, with the text beside it naming whatever it
- * is attached to. The geometry is peckMark.ts's.
+ * is attached to. The geometry is `../brand/peckMark.ts`'s.
+ * Reached as `@hatch/ui/peckMarkIcon`, never from the barrel, which brings the
+ * board's component styles with it.
  */
 export function PeckMark({ size = 24, className }: PeckMarkProps) {
   const rawId = useId();

@@ -2,14 +2,12 @@ import { useCallback } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Menu } from '@hatch/ui';
 import type { MenuTone } from '@hatch/ui';
-import { ASSISTANT_ROW, ASSISTANT_WAITING, PECK_ROW, activeGroup, assistantHolding, navFor } from '../lib/nav';
+import { ASSISTANT_ROW, ASSISTANT_WAITING, activeGroup, assistantHolding, navFor } from '../lib/nav';
 import type { NavEntry } from '../lib/nav';
 import { useAssistantPanel } from '../lib/useAssistantPanel';
 import { useMe } from '../lib/useMe';
-import { usePeck } from '../lib/usePeck';
 import { useHeldRunners, useUnseenReplies } from '../lib/useUnseenReplies';
 import { useWidePanel } from '../lib/viewport';
-import { ClockedInMark } from './ClockedInMark';
 import { SearchGlyph } from './SearchGlyph';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -18,16 +16,6 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 const ICONS = { search: SearchGlyph };
 
 function NavLinkEntry({ entry }: { entry: Extract<NavEntry, { kind: 'link' }> }) {
-  /* Peck is another app, so this is a plain anchor that loads a new page, in
-     the same window: never a NavLink (the board's router would claim it), never
-     lit as current, and no target or rel. */
-  if (entry.to === PECK_ROW.to) {
-    return (
-      <a href={entry.to} className="hatch-menu__trigger hatch-menu__trigger--accent">
-        {entry.label}
-      </a>
-    );
-  }
   if (!entry.icon) {
     return (
       <NavLink to={entry.to} end={entry.end} className={navLinkClass}>
@@ -126,14 +114,13 @@ function AssistantNavLink() {
  */
 export function PrimaryNav({ tone }: { tone: MenuTone }) {
   const { me, isAdmin } = useMe();
-  const peck = usePeck();
   const location = useLocation();
   const lit = activeGroup(location.pathname, me?.home);
 
   return (
     <nav className="hatch-primary-nav" aria-label="Primary">
       <Menu.Bar>
-        {navFor(isAdmin, me?.home, peck).map((entry) =>
+        {navFor(isAdmin, me?.home).map((entry) =>
           entry.kind === 'link' ? (
             <NavLinkEntry key={entry.to} entry={entry} />
           ) : (
@@ -146,9 +133,9 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
             </Menu>
           ),
         )}
-        {/* Peck is the last entry, so this sits right after its link. */}
-        <ClockedInMark />
-        {/* Always last, so its marks are at the far end of the bar. */}
+        {/* Always last, so its marks are at the far end of the bar. Peck's mark
+            and the clocked-in mark are not here: PeckEntry draws them, ahead of
+            this nav. */}
         <AssistantNavLink />
       </Menu.Bar>
     </nav>

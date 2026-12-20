@@ -16,7 +16,7 @@ import { ClientReport } from './ClientReport';
 import { CopyAsText } from './CopyAsText';
 import { DownloadPdf } from './DownloadPdf';
 import { noticeFor } from './ListScreen';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { ReportBody } from './ReportBody';
 import { ReportSwitch } from './ReportSwitch';
 import { SendPanel } from './SendPanel';
