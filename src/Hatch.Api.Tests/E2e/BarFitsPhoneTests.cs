@@ -209,6 +209,185 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// HA-3728: below the battery line the bar has no battery and its row is the
+    /// gear's first; below the narrower robot line the robot is a row too, and the
+    /// gear carries its dot and its sentence. At 393px neither is folded. The bar,
+    /// in its widest state, overlaps nothing at any of the four widths. The lines
+    /// are the ones lib/viewport.ts measured: 361px and 313px, so 310px is below both
+    /// and 320px is below the battery line alone.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheNarrowestPhones_FoldTheBatteryAndTheRobotIntoTheGear()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        var harness = new E2eHarness("BarFoldsIntoTheGear");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14Pro);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing an issue", () => FileAnIssueAsync(baseUrl));
+
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", StubTheSessionReads);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForFirstColumnAsync(deadline);
+
+            var violations = new List<string>();
+
+            // 393px: both controls are in the bar, neither row exists, the gear is plain.
+            await SetViewportAndSettleAsync(harness, deadline, 393, 660);
+            var wide = await ReadFoldAsync(harness, deadline);
+            if (!wide.Battery) violations.Add("393px: the battery is not in the bar");
+            if (!wide.Robot) violations.Add("393px: the attention control is not in the bar");
+            if (wide.UsageRow || wide.AttentionRow) violations.Add("393px: a gear row exists while nothing is folded");
+            if (wide.GearName != "Settings and theme") violations.Add($"393px: the gear is named '{wide.GearName}'");
+            if (wide.Badge) violations.Add("393px: the gear carries a dot while nothing is folded");
+            violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, "393px"));
+
+            // 359px: the battery is folded, so its row is the gear's; the robot is in the bar xor its row is in the gear.
+            await SetViewportAndSettleAsync(harness, deadline, 359, 660);
+            var mid = await ReadFoldAsync(harness, deadline);
+            if (mid.Battery) violations.Add("359px: the battery is still in the bar");
+            if (!mid.UsageRow) violations.Add("359px: the usage row is not in the gear");
+            if (mid.Robot == mid.AttentionRow) violations.Add($"359px: the robot is in the bar ({mid.Robot}) and its row is in the gear ({mid.AttentionRow}); exactly one must be");
+            violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, "359px"));
+
+            // 320px: above the robot line, so the robot is in the bar and the gear is plain; the battery is still a row.
+            await SetViewportAndSettleAsync(harness, deadline, 320, 640);
+            var narrow320 = await ReadFoldAsync(harness, deadline);
+            if (narrow320.Battery) violations.Add("320px: the battery is still in the bar");
+            if (!narrow320.UsageRow) violations.Add("320px: the usage row is not in the gear");
+            if (!narrow320.Robot || narrow320.AttentionRow) violations.Add("320px: the robot is folded above its line");
+            if (narrow320.GearName != "Settings and theme" || narrow320.Badge) violations.Add("320px: the gear is marked while the robot is in the bar");
+            violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, "320px"));
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-gear-usage");
+            await Task.Delay(500); // the panel fades in; a picture of the fade shows the page through it
+            await harness.ScreenshotAsync(deadline, "gear-open-320");
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+
+            // 310px, below the robot line: both folded. Both rows; the gear carries the dot and the sentence.
+            await SetViewportAndSettleAsync(harness, deadline, 310, 640);
+            var narrow = await ReadFoldAsync(harness, deadline);
+            if (narrow.Battery) violations.Add("310px: the battery is still in the bar");
+            if (narrow.Robot) violations.Add("310px: the attention control is still in the bar");
+            if (!narrow.UsageRow) violations.Add("310px: the usage row is not in the gear");
+            if (!narrow.AttentionRow) violations.Add("310px: the attention row is not in the gear");
+            if (!narrow.Badge) violations.Add("310px: the gear carries no dot while things wait");
+            if (!narrow.GearName.StartsWith("Settings and theme, ", StringComparison.Ordinal) || !narrow.GearName.Contains("questions to answer"))
+                violations.Add($"310px: the gear is named '{narrow.GearName}', not with the sentence");
+            if (narrow.GearName.Length > "Settings and theme, ".Length && narrow.AttentionWords != narrow.GearName["Settings and theme, ".Length..])
+                violations.Add($"310px: the attention row says '{narrow.AttentionWords}', the gear '{narrow.GearName}'");
+            violations.AddRange(await CheckNothingOverlapsAsync(harness, deadline, "310px"));
+
+            // The gear open at 310px, in the widest state: the picture for the ticket.
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-gear-attention");
+            await Task.Delay(500); // the panel fades in; a picture of the fade shows the page through it
+            await harness.ScreenshotAsync(deadline, "gear-open-310");
+
+            // The attention row closes the gear's panel and opens the attention panel, with the focus in it.
+            await harness.ClickAsync(deadline, ".hatch-gear-attention");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-attention-panel");
+            var afterAttention = await harness.EvaluateAsync<JsonElement>(deadline, "reading the gear after the attention row", """
+                () => ({
+                  gearOpen: document.querySelector('header.hatch-topbar button[aria-label^="Settings and theme"]').getAttribute('aria-expanded'),
+                  focusIn: document.activeElement?.closest('.hatch-attention') !== null && document.activeElement?.closest('.hatch-attention') !== undefined,
+                })
+                """);
+            if (afterAttention.GetProperty("gearOpen").GetString() != "false") violations.Add("310px: the gear's panel is still open behind the attention panel");
+            if (!afterAttention.GetProperty("focusIn").GetBoolean()) violations.Add("310px: the focus did not move into the attention panel's container");
+            await Task.Delay(500); // the panel fades in; a picture of the fade shows the page through it
+            await harness.ScreenshotAsync(deadline, "attention-panel-310");
+
+            // Escape closes it and hands the focus back to the gear.
+            await harness.PressKeyAsync(deadline, "Escape");
+            await harness.WaitForHiddenAsync(deadline, ".hatch-attention-panel");
+            var afterEscape = await harness.EvaluateAsync<string>(deadline, "reading the focus after Escape", """
+                () => document.activeElement?.getAttribute('aria-label') ?? ''
+                """);
+            if (!afterEscape.StartsWith("Settings and theme", StringComparison.Ordinal)) violations.Add($"310px: Escape left the focus on '{afterEscape}', not the gear");
+
+            // The usage row opens the usage dialog.
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-gear-usage");
+            await harness.ClickAsync(deadline, ".hatch-gear-usage");
+            await harness.WaitForVisibleAsync(deadline, "[role=\"dialog\"]");
+            await Task.Delay(500); // the panel fades in; a picture of the fade shows the page through it
+            await harness.ScreenshotAsync(deadline, "usage-dialog-310");
+
+            Assert.True(
+                violations.Count == 0,
+                $"The bar does not fold into the gear ({violations.Count} violation(s)):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Resizes, then waits for the bar to agree with the two fold queries: the
+    /// media query flips at once, the markup a render later.
+    /// </summary>
+    private static async Task SetViewportAndSettleAsync(E2eHarness harness, Deadline deadline, int width, int height)
+    {
+        await harness.SetViewportAsync(deadline, width, height);
+        await harness.WaitForFunctionAsync(deadline, "the bar following the fold lines", """
+            () => {
+              const bar = document.querySelector('header.hatch-topbar');
+              const batteryFolded = window.matchMedia('(max-width: 22.5625rem)').matches;
+              const robotFolded = window.matchMedia('(max-width: 19.5625rem)').matches;
+              return (bar.querySelector('.hatch-battery') === null) === batteryFolded
+                && (bar.querySelector('.hatch-attention-control') === null) === robotFolded;
+            }
+            """);
+    }
+
+    private sealed record FoldRead(bool Battery, bool Robot, bool UsageRow, bool AttentionRow, bool Badge, string GearName, string AttentionWords);
+
+    /// <summary>What is in the bar and what is in the gear's panel, by the markup: a folded control is absent, not hidden.</summary>
+    private static async Task<FoldRead> ReadFoldAsync(E2eHarness harness, Deadline deadline)
+    {
+        var read = await harness.EvaluateAsync<JsonElement>(deadline, "reading what the bar folded", """
+            () => {
+              const bar = document.querySelector('header.hatch-topbar');
+              const gear = bar.querySelector('button[aria-label^="Settings and theme"]');
+              return {
+                battery: bar.querySelector('.hatch-battery') !== null,
+                robot: bar.querySelector('.hatch-attention-control') !== null,
+                usageRow: bar.querySelector('.hatch-gear-usage') !== null,
+                attentionRow: bar.querySelector('.hatch-gear-attention') !== null,
+                badge: gear.querySelector('.hatch-menu-badge') !== null,
+                gearName: gear.getAttribute('aria-label'),
+                attentionWords: bar.querySelector('.hatch-gear-attention > span:last-child')?.textContent ?? '',
+              };
+            }
+            """);
+
+        return new FoldRead(
+            read.GetProperty("battery").GetBoolean(), read.GetProperty("robot").GetBoolean(),
+            read.GetProperty("usageRow").GetBoolean(), read.GetProperty("attentionRow").GetBoolean(),
+            read.GetProperty("badge").GetBoolean(), read.GetProperty("gearName").GetString() ?? "",
+            read.GetProperty("attentionWords").GetString() ?? "");
+    }
+
+    /// <summary>
     /// Every link and button the bar itself draws, outside the menus' panels:
     /// no two overlap and none ends outside the window.
     /// </summary>

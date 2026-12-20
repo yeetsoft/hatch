@@ -4,8 +4,10 @@ import { TopBar } from '@hatch/ui';
 import './App.css';
 import { AssistantPanel, AssistantPanelProvider } from './components/AssistantPanel';
 import { AttentionProvider } from './components/AttentionProvider';
+import { BarFoldProvider } from './components/BarFoldProvider';
 import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
+import { GearBarRows } from './components/GearBarRows';
 import { GearRows } from './components/GearRows';
 import { MainMenu } from './components/MainMenu';
 import { NavAttention } from './components/NavAttention';
@@ -15,6 +17,7 @@ import { NavUtilization } from './components/NavUtilization';
 import { PeckEntry } from './components/PeckEntry';
 import { PrimaryNav } from './components/PrimaryNav';
 import { PullToRefresh } from './components/PullToRefresh';
+import { UtilizationProvider } from './components/UtilizationProvider';
 import { ScopeControl } from './components/ScopeControl';
 import { DesignIndexPage, DesignPage } from './design/DesignPage';
 import { HomeRoute } from './pages/HomeRoute';
@@ -64,6 +67,9 @@ import { scopedPath, scopeTitle } from './lib/scope';
 import { usePageTitle, PageTitleProvider } from './lib/usePageTitle';
 import { ScopeProvider, useScope } from './lib/useScope';
 import { HOME, homeLabel, isHomeCurrent } from './lib/nav';
+import { attentionDotTone, attentionLabel } from './lib/attention';
+import { useAttentionContext } from './lib/useAttentionContext';
+import { useBarFold } from './lib/useBarFold';
 import { useMenuFolded, usePhone, useSmallBar } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 
@@ -90,11 +96,15 @@ export function App() {
         <ClockedInProvider>
           <UnseenRepliesProvider>
             <AttentionProvider>
-              <ScopeProvider>
-                <PageTitleProvider>
-                  <AppShell />
-                </PageTitleProvider>
-              </ScopeProvider>
+              <UtilizationProvider>
+                <BarFoldProvider>
+                  <ScopeProvider>
+                    <PageTitleProvider>
+                      <AppShell />
+                    </PageTitleProvider>
+                  </ScopeProvider>
+                </BarFoldProvider>
+              </UtilizationProvider>
             </AttentionProvider>
           </UnseenRepliesProvider>
         </ClockedInProvider>
@@ -110,6 +120,12 @@ function AppShell() {
   const isSmall = useSmallBar();
   const location = useLocation();
   const pull = usePullToRefresh();
+  const { attention } = useAttentionContext();
+  const { robotFolded } = useBarFold();
+  /* While the robot is folded into the gear, the gear carries its dot and its
+     sentence, so what waits is not lost with the button. */
+  const waitingTone = robotFolded ? attentionDotTone(attention) : null;
+  const menuBadge = waitingTone ? { tone: waitingTone, note: attentionLabel(attention) } : undefined;
   // ScopeProvider has already loaded the project list; a second useProjects()
   // here would be a second fetch.
   const { keys, allProjects, setScope, applyProject } = useScope();
@@ -186,6 +202,8 @@ function AppShell() {
                 </>
               }
               menu={<GearRows />}
+              menuTop={<GearBarRows />}
+              menuBadge={menuBadge}
             />
 
             <NewerHatchNotice />

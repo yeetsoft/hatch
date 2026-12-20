@@ -713,7 +713,7 @@ with no word and no counts. While anything waits, one dot sits at its top right,
 the worst thing waiting: red for a failing trunk build, a deadlock or a runner
 out of usage (even with a review or a question beside it), amber for a
 question, and white for a review or any other section that lights the control.
-At rest there is no dot. The control's name still reads the full sentence, and
+At rest there is no dot. On the narrowest phones (below about 314px) the control leaves the bar altogether: it is a row at the top of the gear's panel, and the gear carries the dot. The control's name still reads the full sentence, and
 the panel is the same as on a desk.
 
 **Human** - things only a person can clear, in the order to work through
