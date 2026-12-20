@@ -6,9 +6,10 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-3684, drawn: the Assistant is the last entry in the bar, lit on its own pages, with a white mark while a
-/// reply waits, and on a phone the first row of the menu with the mark on the gear. Each state is saved as a
-/// screenshot in both themes.
+/// HA-3684 and HA-3724, drawn: the Assistant is a mark right after the Search glass in the bar, the same size as it,
+/// lit on its own pages, with a white mark while a reply waits, and on a phone the first row of the menu with the
+/// mark on the gear. Each state is saved as a screenshot in both themes, and the design gallery's marks section
+/// is looked at once.
 ///
 /// <para>A scratch database has no conversation, so the count is the one read this case answers itself, with
 /// <c>page.RouteAsync</c>. Everything else, and the bundle, is real.</para>
@@ -37,17 +38,25 @@ public class AssistantEntryTests(ITestOutputHelper output)
             Body = JsonSerializer.Serialize(new { count = Volatile.Read(ref unseen), holding = Volatile.Read(ref holding) }),
         }));
 
-    /// <summary>What the bar's Assistant entry looks like: whether it is last, lit, named and marked, and the mark's place and colour.</summary>
+    /// <summary>What the bar's Assistant entry looks like: where it stands against Search and Track, its size against Search's, whether it is lit, named and marked, and the mark's place and colour.</summary>
     private const string ReadBarScript = """
         () => {
           const nav = document.querySelector('nav.hatch-primary-nav');
-          const entries = [...nav.querySelectorAll('a, button')].filter((e) => e.getBoundingClientRect().width > 0);
-          const last = entries[entries.length - 1];
+          const last = nav.querySelector('.hatch-assistant-entry');
+          const search = nav.querySelector('a[href="/search"]');
+          const track = [...nav.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Track');
           const mark = last.querySelector('.hatch-assistant-mark');
           const box = last.getBoundingClientRect();
+          const searchBox = search.getBoundingClientRect();
+          const trackBox = track.getBoundingClientRect();
           const markBox = mark?.getBoundingClientRect() ?? null;
           return {
             lastText: last.textContent.trim(),
+            hasGlyph: last.querySelector('svg') !== null,
+            title: last.getAttribute('title'),
+            order: searchBox.right <= box.left + 0.5 && box.right <= trackBox.left + 0.5,
+            size: [box.width, box.height],
+            searchSize: [searchBox.width, searchBox.height],
             lastHref: last.getAttribute('href'),
             tag: last.tagName,
             lit: last.getAttribute('aria-current') === 'page',
@@ -146,7 +155,7 @@ public class AssistantEntryTests(ITestOutputHelper output)
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task OnAComputer_TheAssistantIsLast_LitOnItsPages_MarkedWhileAReplyWaits_AndClearsWithoutAReload()
+    public async Task OnAComputer_TheAssistantFollowsSearch_LitOnItsPages_MarkedWhileAReplyWaits_AndClearsWithoutAReload()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -166,7 +175,13 @@ public class AssistantEntryTests(ITestOutputHelper output)
 
             var waiting = await ReadAsync(harness, deadline, ReadBarScript);
             output.WriteLine($"waiting: {waiting}");
-            Assert.Equal("Assistant", waiting.GetProperty("lastText").GetString());
+            // A mark with no word, right after Search and the same size as it.
+            Assert.Equal("", waiting.GetProperty("lastText").GetString());
+            Assert.True(waiting.GetProperty("hasGlyph").GetBoolean(), "the entry draws no mark: " + waiting);
+            Assert.Equal("Assistant", waiting.GetProperty("title").GetString());
+            Assert.True(waiting.GetProperty("order").GetBoolean(), "the entry is not between Search and Track: " + waiting);
+            Assert.Equal(waiting.GetProperty("searchSize")[0].GetDouble(), waiting.GetProperty("size")[0].GetDouble(), 0.5);
+            Assert.Equal(waiting.GetProperty("searchSize")[1].GetDouble(), waiting.GetProperty("size")[1].GetDouble(), 0.5);
             // Off the page, at this width, the entry opens the panel: a button, with no address.
             Assert.Equal(JsonValueKind.Null, waiting.GetProperty("lastHref").ValueKind);
             Assert.Equal("BUTTON", waiting.GetProperty("tag").GetString());
@@ -203,6 +218,7 @@ public class AssistantEntryTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, "nav.hatch-primary-nav button.hatch-assistant-entry");
             await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav button.hatch-assistant-entry[aria-pressed=\"true\"]");
             Assert.Equal(before, harness.Page!.Url);
+            await Shot(harness, deadline, "computer-open");
             await harness.ClickAsync(deadline, "nav.hatch-primary-nav button.hatch-assistant-entry");
             await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav button.hatch-assistant-entry[aria-pressed=\"false\"]");
 
@@ -219,10 +235,71 @@ public class AssistantEntryTests(ITestOutputHelper output)
             var clear = await ReadAsync(harness, deadline, ReadBarScript);
             output.WriteLine($"clear: {clear}");
             Assert.False(clear.GetProperty("marked").GetBoolean());
-            Assert.Equal(JsonValueKind.Null, clear.GetProperty("name").ValueKind);
-            Assert.Equal("Assistant", clear.GetProperty("lastText").GetString());
+            Assert.Equal("Assistant", clear.GetProperty("name").GetString());
+            Assert.Equal("", clear.GetProperty("lastText").GetString());
             Assert.True(clear.GetProperty("lit").GetBoolean(), "not lit under /assistant: " + clear);
             await Shot(harness, deadline, "computer-clear");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheDesignGallery_ShowsTheHatchPeckAndAssistantMarks_AtTwentyFourAndNinetySix()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("AssistantMarksGallery");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile: null);
+            Assert.True(File.Exists(E2eHarness.BundleIndex()), $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            await harness.OpenAsync(deadline, baseUrl, "/design/top-bar");
+            await harness.WaitForVisibleAsync(deadline, ".design-marks--bar");
+
+            var read = await ReadAsync(harness, deadline, """
+                () => [...document.querySelectorAll('.design-marks')].map((strip) => ({
+                  ground: strip.className,
+                  marks: [...strip.querySelectorAll('figure')].map((f) => ({
+                    caption: f.querySelector('figcaption').textContent.trim(),
+                    height: f.querySelector('svg').getBoundingClientRect().height,
+                    ink: getComputedStyle(f.querySelector('svg')).color,
+                  })),
+                }))
+                """);
+            output.WriteLine($"marks: {read}");
+            Assert.Equal(2, read.GetArrayLength());
+            foreach (var strip in read.EnumerateArray())
+            {
+                var captions = strip.GetProperty("marks").EnumerateArray().Select(m => m.GetProperty("caption").GetString()).ToArray();
+                Assert.Equal(["Hatch, 24px", "Peck, 24px", "Assistant, 24px", "Hatch, 96px", "Peck, 96px", "Assistant, 96px"], captions);
+                foreach (var mark in strip.GetProperty("marks").EnumerateArray().Where(m => m.GetProperty("caption").GetString()!.StartsWith("Assistant")))
+                {
+                    var size = mark.GetProperty("caption").GetString()!.Contains("96") ? 96 : 24;
+                    Assert.Equal(size, mark.GetProperty("height").GetDouble(), 0.5);
+                }
+            }
+
+            await deadline.BoundAsync("scrolling the marks into view", () => harness.Page!.EvaluateAsync("document.querySelector('.design-marks--bar').scrollIntoView({ block: 'start' })"));
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                await deadline.BoundAsync("emulating the scheme", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                await deadline.BoundAsync("letting it draw", () => harness.Page!.WaitForTimeoutAsync(150));
+                output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"assistant-marks-gallery-{scheme.ToString().ToLowerInvariant()}")}");
+            }
 
             harness.AssertNoPageErrors();
         }
