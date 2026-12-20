@@ -221,6 +221,13 @@ public class QueryFilterAuditTests
             + "ancestors, read past the caller's scope because a hidden parent can pause a visible card; only "
             + "seconds worked out from them, and whether a card was paused, leave"
             + " List: the read is narrowed to boards, so a list's event never leaves it."),
+        ["PauseTrail.ProjectSpansAsync"] = (2, ListRule.LeftOut,
+            "When each project was paused, for the cards, issues and stays whose age leaves paused time out (HA-3747). "
+            + "Two calls: the projects, and each one's level changes in the same statement. "
+            + "A project the caller cannot see still pauses a card they can, so the read is over every board project and "
+            + "its level changes; only seconds worked out from them, and whether a card was paused, leave, never a "
+            + "project's name or an event."
+            + " List: the read is narrowed to boards, so a list's project never leaves it."),
         ["Dispatch.ForChainsAsync"] = (1, ListRule.LeftOut,
             "Every issue's parent, priority and setter, for the chain a pause reaches a finished stay through "
             + "(HA-3746). A parent in a project the caller cannot see still pauses a stay they can, and only the "

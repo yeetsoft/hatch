@@ -71,8 +71,8 @@ the next heading of the same level and stop.
     mean in one?
   - [Capability](#capability) - What has to be true of a project, and how
     would anyone tell? An ambition may drive it.
-  - [ProjectEvents](#projectevents) - What happened to a project's areas and
-    capabilities, and who did it?
+  - [ProjectEvents](#projectevents) - What happened to a project's areas,
+    capabilities and level, and who did it?
   - [Issue event](#issue-event) - What has happened to an issue, and what
     kinds of event record it?
   - [Todo change](#todo-change) - How is a change sent twice written once?
@@ -2119,6 +2119,22 @@ project counts only where its level is honoured today. One gap: such an
 ancestor that has since gone back to `inherit` has no setter to honour, so its
 past pauses are not left out.
 
+**A paused project stops the clock on its issues too.** A card in a paused
+project is paused whatever its own level says, so it shows no age and leaves
+Oldest in flight, the age bands, the past normal count and the dialog's list.
+When the project goes back it returns at the age it had, and a finished stay
+leaves the project's paused time out of the column's normal and the flow
+report's dwell. The project's level is its own and is not inherited, so an
+issue in an unpaused project under an epic in a paused one keeps aging unless
+the epic itself is paused. An instant paused twice over, by the issue and by its
+project, counts once. The stretches come from the project's `priority_changed`
+events (see [ProjectEvents](#projectevents)) and from the level it holds now:
+`PauseHistory.Span`, read by `PauseTrail.ProjectSpansAsync`. A pause that ended
+before those events were written left none of its own, but the event that
+ended it says when the level it replaced was set, so the whole of it is left
+out. The board, the health tiles, the normals and the flow report all read their
+pauses from `PauseTrail.ForAsync`, so they cannot disagree.
+
 **A heavy row is a third gate, by its row rather than its level.** A row is
 heavy when `Dispatch.IsHeavy` says so: its resolved model is `opus` or `fable`
 (or a `claude-` id containing either), never a local model, and its effort — the
@@ -2212,6 +2228,9 @@ up until they set it back*, kind `person`, an emergency issue included. The
 merge column's own judgement still comes first, so a merge-column row in a
 paused project keeps the merge judge's sentence. A paused project's rows also
 stop counting against the [WIP section](#wip), the way a paused issue's do.
+A paused project's issues also stop aging, as a paused issue's do (see *A paused
+card does not age*), and each change of the level writes a `priority_changed`
+[project event](#projectevents).
 `QueueEntryDto.ProjectPriority` carries each row's project level.
 
 Setting it is closed to an API key; see [The one edge that is deliberately
@@ -5234,8 +5253,8 @@ the other.
 ### ProjectEvents
 
 `EfHatchProjectEvent` — `Id`, `ProjectId`, `AreaId`, `CapabilityId`, `Actor`,
-`Kind`, `Payload`, `At`. What happened to a project's areas and capabilities, and
-who did it. It is the history of a [capability](#capability) that has no ambition, kept
+`Kind`, `Payload`, `At`. What happened to a project's areas, capabilities and
+level, and who did it. It is the history of a [capability](#capability) that has no ambition, kept
 on the project because an ambition's own history is the issue's events and a
 loose capability has none. Table `ProjectEvents`, indexed on `CapabilityId` and
 on `ProjectId`.
@@ -5265,6 +5284,17 @@ on `ProjectId`.
   and `goal_cleared` `{ id, from: { level, by }, to: null }`. The same goal again and a
   clear with none set write nothing. `goal_slotted` `{ id, ambition, carried, staying }` is the
   area, the key of the ambition filed for its gap, and the capability ids joined and left.
+- **`priority_changed`** - `{ from, to, since }`, one for each change to the project's
+  own level by `PUT /api/projects/{id}/priority`, written in the same save as the
+  level. `from` and `to` are level names; `since` is when the level it replaced was
+  set (`PriorityAt` before the change), null where it never was. `Actor` is who set
+  it. It names no area and no capability, so neither history reads it. The same level
+  again and a refused call write none. It is what a pause read folds to know when a
+  project was paused (`PauseTrail.ProjectSpansAsync`): a change *from* paused closes a
+  stretch that began at `since`, so a pause that ended before this kind existed is
+  still left out whole. A change *to* paused is not read; the stretch it opens is
+  closed by the next event, or is the one the project holds now. Older rows
+  carry none.
 - **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
   `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
   [issue event](#issue-event)'s shape with the project, area and capability.
@@ -8262,15 +8292,17 @@ counts and the two are held equal at every bar. Neither do `moved`, the runner
 lanes or anything about waiting on a person. When every in-flight issue is paused
 the tile reads "none" and "none past normal". The pause is the one the board card
 reads (`PauseHistory`): the issue's own level, else the nearest ancestor's that
-sets one, at that instant, so an issue under a paused epic is left out too. A paused
-project is not read here.
+sets one, at that instant, so an issue under a paused epic is left out too. So is an
+issue in a paused project, for the time the project was paused (`PauseTrail.ForAsync`).
 
-The pauses are one more statement: the `priority_changed` events of the issues in
-flight at some bar and of their ancestors, from the earliest entry any bar reads.
-Older events are not read, which is exact, since an instant before the first event
-kept is answered with what that event replaced. None is sent when nothing is in
-flight. `ReportReadCostTests` pins the cost: one statement more at both sizes of
-history, and the rows read grow only by the board's priority changes.
+The pauses are two more statements: the `priority_changed` events of the issues in
+flight at some bar and of their ancestors, from the earliest entry any bar reads, and
+the level and `priority_changed` events of the projects those issues sit in, bounded
+the same way. Older events are not read, which is exact, since an instant before the
+first event kept is answered with what that event replaced. None is sent when nothing is
+in flight. `ReportReadCostTests` pins the cost: two statements more at both sizes of
+history, and the rows read grow only by the board's priority changes and a row for
+each project read.
 
 **The last bar is the attention control's own count.** Its waiting pull requests
 and questions are what [the attention panel](#what-is-waiting-on-you) lists as
@@ -8460,7 +8492,9 @@ the board, left out of every column above.
   unpaused time has no dwell, because a zero would pull the percentiles down; it
   is still in `left`. A past pause is read through the parents an issue has
   today, and an ancestor in another project counts only where the board honours
-  its level today. A paused project is not yet left out.
+  its level today. So is the time the issue's own project was paused, read off the
+  project's `priority_changed` events and the level it holds now (the project's level
+  is not inherited: an ancestor's project does not count).
 - **`standing` is read at `to`**, not at the window's last instant: a stretch
   that begins exactly at `to` is standing there without having entered.
 - **`projectId` and `type` filter the issues themselves**, not the roots the
@@ -8487,7 +8521,7 @@ column (after the first, not terminal, not deferred, by flag and never by name),
 and `at`, the instant the board was read at. `seconds` is the column's
 `p90DwellSeconds` from this very fold, over the last thirty days, over every
 project and over issues with no children at all, so the board and the flow page
-cannot disagree. Time paused is left out of each stay, as above; it is null
+cannot disagree. Time paused is left out of each stay, as above, a paused project's included; it is null
 where the column has under ten stays with a dwell. The fold is
 run by `ColumnNormals`, which reads the thirty days' moves of the issues with no
 children and not the whole trail (the bounded read the flow report makes), with
@@ -8501,8 +8535,8 @@ move writes no such event), and `aged`: true when its column has a normal, the
 card is not paused, its time there less the time it was paused there is strictly
 longer, and `FamilyGate.IsLeaf` says no child of it is open work. `pausedSeconds`
 is the time left out. The family is read only when some card is past its column's
-normal on plain time, and the priority trail only for those of them not paused
-now.
+normal on plain time, and the priority trail (the issues' and their projects') only for
+those of them not paused now. A card in a paused project is paused now.
 
 ### The velocity
 

@@ -12,14 +12,24 @@ internal static class PauseHistory
     /// <summary>One change to an issue's own priority; a null side is <c>inherit</c>.</summary>
     internal sealed record Change(long IssueId, long EventId, DateTimeOffset At, int? From, int? To);
 
+    /// <summary>A stretch when the issue's own project was paused: <see cref="From"/> inside it, <see cref="To"/> outside.</summary>
+    internal sealed record Span(DateTimeOffset From, DateTimeOffset To)
+    {
+        public bool Covers(DateTimeOffset at) => From <= at && at < To;
+    }
+
     /// <summary>
-    /// Whether the level in force on the first issue of <paramref name="chain"/>
-    /// was paused at <paramref name="at"/>: the first own level set, walking up.
+    /// Whether the issue was paused at <paramref name="at"/>: its project was, by one of
+    /// <paramref name="spans"/> (the issue's own project's, never an ancestor's), or the level in force on
+    /// the first issue of <paramref name="chain"/> was: the first own level set, walking up.
     /// Any level stops the walk, normal included; only <c>inherit</c> passes on.
     /// </summary>
     public static bool PausedAt(
-        IReadOnlyList<(long Id, int? Priority)> chain, ILookup<long, Change> changes, DateTimeOffset at)
+        IReadOnlyList<(long Id, int? Priority)> chain, ILookup<long, Change> changes, DateTimeOffset at,
+        IReadOnlyList<Span>? spans = null)
     {
+        if (spans is not null && spans.Any(s => s.Covers(at))) return true;
+
         foreach (var (id, today) in chain)
             if (LevelAt(today, changes[id], at) is { } level)
                 return level == PriorityLevels.Paused;
@@ -29,12 +39,12 @@ internal static class PauseHistory
 
     /// <summary>
     /// How much of the time from <paramref name="from"/> to <paramref name="to"/>
-    /// the issue was paused. An instant paused twice over - by itself and by an
-    /// ancestor - counts once.
+    /// the issue was paused. An instant paused twice over - by itself, by an
+    /// ancestor, by its project - counts once.
     /// </summary>
     public static TimeSpan PausedBetween(
         IReadOnlyList<(long Id, int? Priority)> chain, ILookup<long, Change> changes,
-        DateTimeOffset from, DateTimeOffset to)
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<Span>? spans = null)
     {
         if (to <= from) return TimeSpan.Zero;
 
@@ -43,6 +53,7 @@ internal static class PauseHistory
         var cuts = chain
             .SelectMany(link => changes[link.Id])
             .Select(c => c.At)
+            .Concat((spans ?? []).SelectMany(s => new[] { s.From, s.To }))
             .Where(at => at > from && at < to)
             .Append(from)
             .Append(to)
@@ -52,7 +63,7 @@ internal static class PauseHistory
 
         var paused = TimeSpan.Zero;
         for (var i = 1; i < cuts.Count; i++)
-            if (PausedAt(chain, changes, cuts[i - 1]))
+            if (PausedAt(chain, changes, cuts[i - 1], spans))
                 paused += cuts[i] - cuts[i - 1];
 
         return paused;

@@ -148,10 +148,13 @@ public class ReportReadCostTests
         // seed now holds (HA-2850) the large size reads less of it. That is the planner's choice on
         // a few hundred rows, not the read's, so the test below keeps holding apart what the report
         // is meant to keep equal. Three loads of Issues: the report's rows, the trail's probe, and the
-        // chains a pause reaches a stay through (HA-3746), which also reads who may set a level.
+        // chains a pause reaches a stay through (HA-3746), which also reads who may set a level. One statement
+        // more than it was, 15 to 16 (HA-3747): the level changes of the projects the stays sit in, so a paused
+        // project's time stays out of a dwell. Two more rows of Projects, the project read's own, and no more
+        // of anything else: the seed holds no project level change.
         ["GET /api/reports/flow"] = (
-            new(15, 3, 1445, 836, "Comments=568;IssueEvents=704;Issues=1625;Projects=16;Statuses=6;WorkLogEntries=500"),
-            new(15, 3, 1445, 836, "Comments=245;IssueEvents=704;Issues=1625;Projects=16;Statuses=6;WorkLogEntries=300")),
+            new(16, 3, 1447, 838, "Comments=568;IssueEvents=704;Issues=1625;Projects=18;Statuses=6;WorkLogEntries=500"),
+            new(16, 3, 1447, 838, "Comments=245;IssueEvents=704;Issues=1625;Projects=18;Statuses=6;WorkLogEntries=300")),
         // The decisions-owed read (HA-3492) is the board health trail's own five reads and the flow
         // report's question read, each bounded in the query to the window and the newest event before
         // it, so it does not grow with history: the rows are the same at both sizes. Comments reads
@@ -171,9 +174,10 @@ public class ReportReadCostTests
         // report, the read opts out of the query filters; since HA-3101 it keeps the board rows by a join to
         // the issue and its project, which reads Issues and Projects once more. One statement more for the
         // priority changes its stays are read against (HA-3746), bounded by the earliest entry.
+        // And one more, 5 to 6 (HA-3747): the level changes of the stays' projects. Two more rows of Projects, its own.
         ["ColumnNormals.ForAsync"] = (
-            new(5, 2, 928, 563, "IssueEvents=704;Issues=812;Projects=8"),
-            new(5, 2, 928, 563, "IssueEvents=704;Issues=812;Projects=8")),
+            new(6, 2, 930, 565, "IssueEvents=704;Issues=812;Projects=10"),
+            new(6, 2, 930, 565, "IssueEvents=704;Issues=812;Projects=10")),
     };
 
     /// <summary>
@@ -256,12 +260,15 @@ public class ReportReadCostTests
         // ancestors, from the earliest entry any bar reads, so paused time stays out of the ages. It is one
         // statement, bounded in time and by those ids, and is not sent when nothing is in flight
         // (BoardHealthPausesReadTests). The seed holds no priority changes, so the rows are as they were.
+        // Two statements more again (HA-3747), 64 to 66 and 68 to 70: the projects of those issues with their
+        // level changes, one for the bars' ages and one for the column normals' stays. The rows are the same,
+        // but for the project read's own: four more of Projects.
         ["GET /api/board/health"] = (
-            new(64, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
-            new(64, 14, 5137, 2648, "Comments=2790;IssueEvents=2647;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
+            new(66, 14, 5141, 2652, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
+            new(66, 14, 5141, 2652, "Comments=2790;IssueEvents=2647;Issues=7090;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(68, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
-            new(68, 15, 5101, 2598, "Comments=2790;IssueEvents=2691;Issues=7323;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
+            new(70, 15, 5104, 2601, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
+            new(70, 15, 5104, 2601, "Comments=2790;IssueEvents=2691;Issues=7323;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too

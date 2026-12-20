@@ -385,7 +385,8 @@ that glyph's level, with no stop at normal in between. The row redraws at once
 on a press, and if the write is refused the row goes back and the panel shows
 the refusal's own sentence. Anyone who is not an owner sees a plain mark
 instead — one filled glyph, titled *Expedited*, *Low priority* or
-*Paused* — and nothing for a project at its normal level.
+*Paused* — and nothing for a project at its normal level. A paused project
+stops the clock on its issues: see *Cards show their age*.
 
 Beside the trigger, never inside it, a small cluster says which projects are
 expedited, low or paused without opening the panel. A green up arrow leads a
@@ -1177,16 +1178,21 @@ in the inbox, or finished, or set aside, is not late.
 
 Normal is the 90th percentile of the stays that finished in that column over
 the last 30 days, taken over work with no children. Time paused is left out of
-each stay, whether the pause was the issue's own or came from an epic or story
-above it. A stay paused the whole time does not count. A column shows its normal
+each stay, whether the pause was the issue's own, came from an epic or story
+above it or was the whole project's. A stay paused the whole time does not count. A column shows its normal
 once it has ten stays that count; before that its cards show nothing. A card is
 aged when its stay so far is longer than that.
 
-A paused card shows no age, whether it is paused itself or takes `paused` from
-an epic or story above it. A card that sets its own level under a paused one
-keeps aging. Once a card is unpaused, its age carries on from where it stopped:
+A paused card shows no age, whether it is paused itself, takes `paused` from
+an epic or story above it or sits in a paused project. A card that sets its own level under a paused one
+keeps aging, but not inside a paused project, whose level is its own and is not
+overruled by a card's. A card in an unpaused project under an epic in a paused one
+keeps aging unless the epic itself is paused. Once a card is unpaused, its age carries on from where it stopped:
 every pause in its current column is left out, so a card that stood two hours,
-was paused for three days and was unpaused reads `2h` and counting. The
+was paused for three days and was unpaused reads `2h` and counting. Pause its
+whole project and every card in it loses its chip at the next read, and the
+Oldest in flight tile reads *none*; set the project back and each card returns
+at the age it had. The
 sentence says how much was left out: "In In Progress for 14h 20m, not counting
 3d paused. Normal here is under 6h (p90, last 30 days)."
 

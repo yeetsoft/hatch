@@ -53,13 +53,20 @@ public static class BoardHealthReport
 
     /// <summary>
     /// The pauses of the issues in <paramref name="chains"/> (<see cref="PriorityTree.PriorityChain"/>, one per issue)
-    /// as <see cref="PauseHistory"/> reads them from <paramref name="changes"/>. An issue with no chain is never paused.
+    /// as <see cref="PauseHistory"/> reads them from <paramref name="changes"/>, and <paramref name="spans"/> (the stretches
+    /// each issue's own project was paused, by issue id; none for an issue not in it). An issue with no chain is never paused.
     /// </summary>
     internal static Pauses PausesOf(
-        IReadOnlyDictionary<long, IReadOnlyList<(long Id, int? Priority)>> chains, ILookup<long, PauseHistory.Change> changes) =>
+        IReadOnlyDictionary<long, IReadOnlyList<(long Id, int? Priority)>> chains, ILookup<long, PauseHistory.Change> changes,
+        IReadOnlyDictionary<long, IReadOnlyList<PauseHistory.Span>>? spans = null) =>
         new(
-            (id, at) => chains.TryGetValue(id, out var chain) && PauseHistory.PausedAt(chain, changes, at),
-            (id, from, to) => chains.TryGetValue(id, out var chain) ? PauseHistory.PausedBetween(chain, changes, from, to) : TimeSpan.Zero);
+            (id, at) => chains.TryGetValue(id, out var chain) && PauseHistory.PausedAt(chain, changes, at, SpansOf(spans, id)),
+            (id, from, to) => chains.TryGetValue(id, out var chain)
+                ? PauseHistory.PausedBetween(chain, changes, from, to, SpansOf(spans, id))
+                : TimeSpan.Zero);
+
+    private static IReadOnlyList<PauseHistory.Span>? SpansOf(IReadOnlyDictionary<long, IReadOnlyList<PauseHistory.Span>>? spans, long id) =>
+        spans is not null && spans.TryGetValue(id, out var list) ? list : null;
 
     /// <summary>
     /// The four age groups of the in-flight issues with no children at one read. They add up

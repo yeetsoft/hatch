@@ -6000,7 +6000,7 @@ public sealed class PriorityTree
     }
 
     /// <summary>
-    /// A tree that answers <see cref="PriorityChain"/> and nothing else, for a
+    /// A tree that answers <see cref="PriorityChain"/> and <see cref="ProjectOf"/> and nothing else, for a
     /// read that looks back at pauses. It reads every board issue's parent,
     /// priority and setter, over every project, and who may set a level across
     /// a project line. It reads no question, claim or omission, so its cost
