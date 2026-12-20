@@ -631,6 +631,7 @@ public static class TakeoverInstructions
             Before you change a checkout, read its CLAUDE.md or AGENTS.md and follow it.
             Run `hatch start KEY` before you work a ticket. It moves the ticket, and tells this runner to hold it so that no other runner takes it. Never work a ticket you have not started.
             Test before you push. Push what you commit. Never skip signing: no --no-gpg-sign, and no change to commit.gpgsign. If a commit cannot be signed, say so and stop.
+            To end a process that hung, end the one you started, by its id: `taskkill /F /PID <id>` on Windows, `kill <id>` elsewhere. Never end every process with a program's name - `taskkill /IM`, `pkill`, `killall` - since that ends the operator's own windows and programs too.
             When the work is pushed, open the pull request or record the landing as above, then move the ticket to review with `hatch move KEY "In Review"`.
             Say what you did and what you could not. When you are done, ask the person: "Give it back?" Run `hatch takeover give-back` only when they say yes. Giving it back puts every checkout on the trunk and stashes anything uncommitted.
             """);

@@ -643,6 +643,12 @@ so the quote is trimmed to fit. Where the work needs something else this
 runner lacks, it uses `hatch recuse` with the reason. `hatch ask` stays for a
 choice between named things.
 
+The same section tells it to end a process that hung by the id of the one it
+started: `taskkill /F /PID` on Windows, `kill` elsewhere. It is never to end
+every process with a program's name, as `taskkill /IM`, `pkill` and `killall`
+do, since that ends the operator's own windows and programs too. A check is
+told the same, since a check runs commands too.
+
 ### This ticket is express
 
 Only on an express ticket ([issues](issues) has the levels). The loop carries
