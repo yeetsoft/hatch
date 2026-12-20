@@ -36,6 +36,9 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     /// <summary>The smallest target a coarse pointer should be asked to hit, in CSS pixels.</summary>
     private const double MinimumTarget = 44;
 
+    /// <summary>The bar's control height on a fine pointer, in CSS pixels.</summary>
+    private const double FineHeight = 36;
+
     /// <summary>Sub-pixel layout is fractional; two boxes that touch are not overlapping.</summary>
     private const double Tolerance = 0.5;
 
@@ -189,6 +192,127 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
             await harness.DisposeAsync();
         }
     }
+
+    /// <summary>
+    /// HA-3725: New, the project control, the battery and the attention control
+    /// are one height - 36px on a fine pointer at a desk, a tablet and a
+    /// phone's width - with the scope control drawn and every attention pill.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheFourControls_ShareOneHeight()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("BarHeights");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile: null);
+            await OpenTheFourControlsAsync(harness, deadline);
+
+            var violations = new List<string>();
+            foreach (var width in new[] { 1280, 820, 390 })
+            {
+                await harness.SetViewportAsync(deadline, width, 800);
+                var heights = await MeasureHeightsAsync(harness, deadline, $"{width}px", violations);
+                if (heights.Count == 0) continue;
+
+                if (heights.Values.Max() - heights.Values.Min() > Tolerance)
+                    violations.Add($"{width}px: the heights differ: {Describe(heights)}");
+                foreach (var (name, height) in heights.Where(h => Math.Abs(h.Value - FineHeight) > Tolerance))
+                    violations.Add($"{width}px: {name} is {height:0.##}px tall, not {FineHeight}");
+            }
+
+            Assert.True(violations.Count == 0, $"The bar's controls are not one height:{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>HA-3725: the same four on a coarse pointer, none under 44px.</summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheFourControls_AreThumbSizedOnAPhone()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        var harness = new E2eHarness("BarHeightsPhone");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14Pro);
+            await OpenTheFourControlsAsync(harness, deadline);
+
+            var violations = new List<string>();
+            var heights = await MeasureHeightsAsync(harness, deadline, "phone", violations);
+            foreach (var (name, height) in heights.Where(h => h.Value < MinimumTarget - Tolerance))
+                violations.Add($"phone: {name} is {height:0.##}px tall, under {MinimumTarget}");
+            if (!(await harness.MeasureBarAsync(deadline)).CoarsePointerMatches)
+                violations.Add("phone: (pointer: coarse) does not match, so the 44px rule is not being measured");
+
+            Assert.True(violations.Count == 0, $"The bar's controls are too small for a thumb:{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>The board with three of four projects in scope, so the project control is drawn, and both session reads stubbed.</summary>
+    private static async Task OpenTheFourControlsAsync(E2eHarness harness, Deadline deadline)
+    {
+        Assert.True(
+            File.Exists(E2eHarness.BundleIndex()),
+            $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+        await harness.CreateDatabasesAsync(deadline);
+        var baseUrl = await harness.StartHostAsync(deadline);
+        await deadline.BoundAsync("filing the projects", () => FileProjectsAsync(baseUrl, "ALP", "BET", "GAM", "DEL"));
+
+        await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", StubTheSessionReads);
+        await harness.WaitForTopBarAsync(deadline);
+        await harness.WaitForVisibleAsync(deadline, ".hatch-battery");
+        await harness.WaitForVisibleAsync(deadline, ".hatch-attention-control.hatch-attention-asking");
+        await harness.WaitForVisibleAsync(deadline, E2eHarness.NewIssueSelector);
+        await harness.WaitForVisibleAsync(deadline, E2eHarness.ScopeSelector);
+    }
+
+    /// <summary>The four controls' heights by name. An absent one is a violation, and then nothing is returned.</summary>
+    private async Task<Dictionary<string, double>> MeasureHeightsAsync(
+        E2eHarness harness, Deadline deadline, string label, List<string> violations)
+    {
+        output.WriteLine($"{label}: " + await harness.ScreenshotAsync(deadline, $"{label}-heights"));
+        var bar = await harness.MeasureBarAsync(deadline);
+        output.WriteLine($"--- {label}{Environment.NewLine}{bar}");
+
+        var heights = new Dictionary<string, double>();
+        foreach (var name in new[] { "new", "scope", "battery", "attention" })
+        {
+            if (bar.Controls[name] is { } box) heights[name] = box.Height;
+            else violations.Add($"{label}: {name} is absent");
+        }
+
+        return heights.Count == 4 ? heights : [];
+    }
+
+    private static string Describe(Dictionary<string, double> heights) =>
+        string.Join(", ", heights.Select(h => $"{h.Key} {h.Value:0.##}px"));
 
     private static async Task FileProjectsAsync(string baseUrl, params string[] keys)
     {

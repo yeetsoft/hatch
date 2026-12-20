@@ -16423,6 +16423,10 @@ button.hatch-option.chosen {
   display: flex;
   align-items: center;
   gap: var(--sp-1-5);
+  /* New and the project control's height. height, not min-height: the
+     coarse-pointer rule near the top of this file asks for 44px by
+     min-height, at this specificity, and comes first. */
+  height: 2.25rem;
   padding: var(--sp-1) var(--sp-2);
   border: 1px solid transparent;
   border-radius: var(--r-ctl);
@@ -16525,6 +16529,8 @@ button.hatch-option.chosen {
      what makes them measure the same. At phone width there is no floor at
      all - a phone has no cursor to protect and no row width to spare. */
   min-width: 136px;
+  /* The battery's height, set the battery's way. */
+  height: 2.25rem;
   padding: var(--sp-1) var(--sp-2);
   border: 1px solid transparent;
   border-radius: var(--r-ctl);

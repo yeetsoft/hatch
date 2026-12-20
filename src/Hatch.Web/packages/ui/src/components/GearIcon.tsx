@@ -16,8 +16,8 @@ export function GearIcon({ className }: { className?: string }) {
     <svg
       className={className}
       viewBox="0 0 24 24"
-      width={20}
-      height={20}
+      width={24}
+      height={24}
       fill="currentColor"
       /* Decoration: the trigger around it carries the accessible name, and a
          mark that also announced itself would say the same thing twice.

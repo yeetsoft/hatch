@@ -153,3 +153,22 @@ describe('the battery and the attention control on a coarse pointer', () => {
     expect(declarationsOf('.hatch-attention-control')['min-height']).toBe('44px');
   });
 });
+
+describe('the battery and the attention control on a fine pointer', () => {
+  it('stand as tall as New and the project control', () => {
+    expect(declarationsOf('.hatch-battery').height).toBe('2.25rem');
+    expect(declarationsOf('.hatch-attention-control').height).toBe('2.25rem');
+  });
+});
+
+describe('the gear', () => {
+  it('is 24px in the app bar and in the standalone bar', () => {
+    const icon = readFileSync(new URL('../../../../packages/ui/src/components/GearIcon.tsx', import.meta.url), 'utf8');
+    expect(icon).toContain('width={24}');
+    expect(icon).toContain('height={24}');
+    const standalone = readFileSync(new URL('../../../../packages/ui/src/standalone/topbar.ts', import.meta.url), 'utf8');
+    const gear = standalone.slice(standalone.indexOf('function gearIcon()'));
+    expect(gear).toContain("setAttribute('width', '24')");
+    expect(gear).toContain("setAttribute('height', '24')");
+  });
+});
