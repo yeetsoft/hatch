@@ -760,6 +760,11 @@ The prompt is one half of it; the other is how the agent CLI is started. For
   false, through `GIT_CONFIG_COUNT` and its numbered pairs, added after any the
   environment already held. For that increment only, and written to no
   settings file. See [signing commits](the-runner#signing-commits).
+- On Windows nothing a session started outlives it: the loop puts each
+  unattended session in a job and ends the job when the agent CLI exits, so a
+  hung test or a window the session opened is gone before the loop goes on. A
+  build server the session left, such as an MSBuild node, ends too, and the
+  next build starts it again. macOS and Linux are unchanged.
 
 The playbook's **budget** is never in the prompt. A session that crosses it is
 told once, mid-run, to wrap up.
