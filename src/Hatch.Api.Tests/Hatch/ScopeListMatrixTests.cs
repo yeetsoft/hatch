@@ -421,6 +421,7 @@ public class ScopeListMatrixTests
         "ReportsController.GetFlow",
         "ReportsController.GetRework",
         "ReportsController.GetTimeline",
+        "ReportsController.GetVelocity",
         "RunnerController.Download",
         "RunnerController.Get",
         "RunnersController.CreateRunner",
