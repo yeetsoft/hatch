@@ -232,4 +232,101 @@ public sealed class AgentSessionRunnerTests
         Assert.Equal(0, code);
         Assert.Single(adapter.Released);
     }
+
+    /// <summary>
+    /// An agent that starts a <c>ping</c> and prints its pid; with <paramref name="stayAlive"/>
+    /// it then sleeps, so it is still running when the test stops it.
+    /// </summary>
+    private static FakeAdapter StartsAChild(bool stayAlive) => new()
+    {
+        PromptOnStdin = false,
+        Spawn = _ =>
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = "powershell",
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+            };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-Command");
+            start.ArgumentList.Add(
+                "$p = Start-Process -PassThru ping -ArgumentList '-n','60','127.0.0.1' -WindowStyle Hidden; "
+                + "Write-Output $p.Id" + (stayAlive ? "; Start-Sleep 60" : ""));
+            return start;
+        },
+    };
+
+    private static bool Gone(int pid)
+    {
+        try
+        {
+            using var child = Process.GetProcessById(pid);
+            return child.WaitForExit(5000);
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    private static void Kill(int pid)
+    {
+        try
+        {
+            using var child = Process.GetProcessById(pid);
+            child.Kill(entireProcessTree: true);
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
+    [SkippableFact]
+    public async Task On_Windows_a_process_the_agent_left_running_is_ended_when_it_exits()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "jobs are Windows only");
+
+        var pid = 0;
+        try
+        {
+            var result = await new AgentSessionRunner(StartsAChild(stayAlive: false)).RunAsync(Request(), null, default);
+            pid = int.Parse(result.Output.Trim());
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.True(Gone(pid), $"the child (pid {pid}) was left running");
+        }
+        finally
+        {
+            if (pid != 0) Kill(pid);
+        }
+    }
+
+    [SkippableFact]
+    public async Task On_Windows_a_session_stopped_mid_run_ends_its_whole_tree()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "jobs are Windows only");
+
+        var pid = 0;
+        using var cts = new CancellationTokenSource();
+        try
+        {
+            await new AgentSessionRunner(StartsAChild(stayAlive: true)).RunAsync(Request(), line =>
+            {
+                if (int.TryParse(line.Trim(), out var seen))
+                {
+                    pid = seen;
+                    cts.Cancel();
+                }
+            }, cts.Token);
+
+            Assert.NotEqual(0, pid);
+            Assert.True(Gone(pid), $"the child (pid {pid}) was left running");
+        }
+        finally
+        {
+            if (pid != 0) Kill(pid);
+        }
+    }
 }

@@ -19,6 +19,7 @@ import { useWorkSessionPage } from '../lib/useWorkSessionPage';
 import { NoteForm } from './NoteForm';
 import { NoteRow } from './NoteRow';
 import { PeckMark } from '@hatch/ui/peckMarkIcon';
+import { HatchEntry } from './HatchEntry';
 import { SessionFocus } from './SessionFocus';
 import { StatusStrip } from './StatusStrip';
 import { SessionTickets } from './TicketChips';
@@ -323,6 +324,7 @@ export function SessionScreen({ id }: { id: string }) {
               ‹ Back
             </button>
             <PeckMark className="peck-mark" size={20} />
+            <HatchEntry size={20} />
             <p className="peck-list-masthead-name">Session</p>
           </div>
           <h1>{session === null ? 'Session' : dayWords(localDay(session.startedAt), now)}</h1>

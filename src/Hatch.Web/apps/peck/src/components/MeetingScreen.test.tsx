@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Note } from '../keep/meeting';
 import { noteReading } from '../lib/noteReading';
 import type { ShownTodo } from '../keep';
-import { AddPersonSheet, AskerChips, minutesWords, NoteLine } from './MeetingScreen';
+import { AddPersonSheet, AskerChips, MeetingScreen, minutesWords, NoteLine } from './MeetingScreen';
 
 const at = new Date(2026, 11, 6, 9, 5).getTime();
 
@@ -99,5 +99,11 @@ describe('<AddPersonSheet>', () => {
 
     expect(markup).not.toContain('Names this list has heard');
     expect(markup).toContain('A new name');
+  });
+});
+
+describe('<MeetingScreen> the way out', () => {
+  it('draws no Hatch mark: a meeting is run to its end, and Back is the way out', () => {
+    expect(renderToStaticMarkup(<MeetingScreen listKey="FERN" />)).not.toContain('peck-hatch-entry');
   });
 });

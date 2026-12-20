@@ -317,3 +317,14 @@ function findAllButton(label: string) {
 function notesOf(): string[] {
   return findAll(screen(), NoteBox).map((one) => String(one.props.id).replace('f-note-', ''));
 }
+
+describe('<AddSessionScreen> the way back to the board', () => {
+  it('carries the Hatch mark at 20 right after the Peck mark', () => {
+    const html = drawn();
+    const peckMark = html.indexOf('class="peck-mark"');
+
+    expect(peckMark).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf('href="/" class="peck-hatch-entry" aria-label="Hatch" title="Hatch"')).toBeGreaterThan(peckMark);
+    expect(html).toMatch(/class="peck-hatch-entry"[^>]*><svg[^>]*width="20" height="20"/);
+  });
+});

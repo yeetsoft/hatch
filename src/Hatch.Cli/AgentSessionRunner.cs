@@ -43,6 +43,12 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
             using var process = new Process { StartInfo = start };
             process.Start();
 
+            // On Windows the session goes in a job, so what it started and left
+            // running can be ended once it is done. Not kill-on-close: a loop that
+            // dies leaves its session running, for the next loop to end.
+            using var job = OperatingSystem.IsWindows() ? WindowsJob.TryCreate() : null;
+            job?.TryAdd(process);
+
             if (onStarted is not null)
             {
                 try
@@ -121,6 +127,11 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
             {
                 Stop(process);
             }
+
+            // The agent CLI is done, or was stopped. Whatever it left running goes
+            // now, before the readers are awaited: a leftover that holds the
+            // session's output open would otherwise hold them.
+            job?.End();
 
             // Whatever was written before the kill is still worth having, and the
             // reader ends of its own accord once the pipe closes.

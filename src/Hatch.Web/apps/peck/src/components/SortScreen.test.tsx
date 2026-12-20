@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ShownTodo } from '../keep';
-import { noticeFor, OneTodo } from './SortScreen';
+import { noticeFor, OneTodo, SortScreen } from './SortScreen';
 
 const now = new Date('2026-12-05T12:00:00Z');
 
@@ -157,5 +157,16 @@ describe('<OneTodo> a todo that came back with a draft', () => {
     expect(markup).toContain('<p class="peck-sort-given">Draft from your agent, 4 Dec 2026</p>');
     expect(markup).toContain('<blockquote class="peck-sort-note peck-sort-note--draft">Hi Dana,\nit ships today.</blockquote>');
     expect(markup).not.toContain('From mary-agent');
+  });
+});
+
+describe('<SortScreen> the way back to the board', () => {
+  it('carries the Hatch mark at 28 right after the Peck mark', () => {
+    const html = renderToStaticMarkup(<SortScreen listKey="FERN" />);
+    const peckMark = html.indexOf('class="peck-mark"');
+
+    expect(peckMark).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf('href="/" class="peck-hatch-entry" aria-label="Hatch" title="Hatch"')).toBeGreaterThan(peckMark);
+    expect(html).toMatch(/class="peck-hatch-entry"[^>]*><svg[^>]*width="28" height="28"/);
   });
 });

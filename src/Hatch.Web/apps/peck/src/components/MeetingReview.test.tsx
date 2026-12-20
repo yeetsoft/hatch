@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
 import type { Note } from '../keep/meeting';
 import type { RepeatRow, ReviewRow } from '../lib/meetingReview';
-import { AskedAgain, GiveSheet, giveWords, ReviewChoices, ReviewRowView } from './MeetingReview';
+import { AskedAgain, GiveSheet, giveWords, MeetingReview, ReviewChoices, ReviewRowView } from './MeetingReview';
 
 const at = new Date(2026, 11, 6, 9, 5).getTime();
 const now = new Date(2026, 11, 6, 10, 0);
@@ -110,5 +110,11 @@ describe('<GiveSheet>', () => {
 
   it('says so where the list has nobody', () => {
     expect(renderToStaticMarkup(<GiveSheet members={[]} onPick={noop} onClose={noop} />)).toContain('Nobody else is on this list yet.');
+  });
+});
+
+describe('<MeetingReview> the way out', () => {
+  it('draws no Hatch mark: the review ends a meeting, and Back is the way out', () => {
+    expect(renderToStaticMarkup(<MeetingReview listKey="FERN" />)).not.toContain('peck-hatch-entry');
   });
 });

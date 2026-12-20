@@ -580,3 +580,14 @@ describe('<NoteScreen>', () => {
     });
   });
 });
+
+describe('<NoteScreen> the way back to the board', () => {
+  it('carries the Hatch mark at 20 right after the Peck mark', () => {
+    const markup = html();
+    const peckMark = markup.indexOf('class="peck-mark"');
+
+    expect(peckMark).toBeGreaterThanOrEqual(0);
+    expect(markup.indexOf('href="/" class="peck-hatch-entry" aria-label="Hatch" title="Hatch"')).toBeGreaterThan(peckMark);
+    expect(markup).toMatch(/class="peck-hatch-entry"[^>]*><svg[^>]*width="20" height="20"/);
+  });
+});
