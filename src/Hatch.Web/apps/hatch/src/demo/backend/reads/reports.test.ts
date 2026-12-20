@@ -251,6 +251,36 @@ describe('GET /api/board/health', () => {
     expect(body.lastWaitedIsFloor).toBe(false);
   });
 
+  it('leaves a paused issue out of the ages, the oldest and the list, and counts the time a resumed one was paused', async () => {
+    // T-4 (in doing 12h) is paused from 2h ago and still is. T-5 (in doing 7h) was paused from 6h to 3h ago and resumed.
+    const priority = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
+      id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),
+    });
+    const paused: DemoState = {
+      ...health,
+      issues: health.issues.map((issue) => (issue.key === 'T-4' ? { ...issue, priorityOwn: 'paused' } : issue)),
+      events: {
+        ...health.events,
+        'T-4': newestFirst([move(50, 12 * HOUR, todo, doing, 'Hatch'), priority(60, 2 * HOUR, 'inherit', 'paused')]),
+        'T-5': newestFirst([move(51, 7 * HOUR, todo, doing, 'Ada Quasar'), priority(61, 6 * HOUR, 'inherit', 'paused'), priority(62, 3 * HOUR, 'paused', 'inherit')]),
+      },
+    };
+
+    const { body } = await readFrom<BoardHealth>(paused, '/api/board/health');
+    // 06:40, before the pause: T-4 still counts at 9h10m. The cumulative flow counts the paused issue throughout.
+    expect(body.bars[14]).toMatchObject({ inFlight: 4, oldestInFlightSeconds: 33_000 });
+    const last = body.bars[23];
+    // Now: T-4 is left out, T-5 stood 7h less 3h paused, T-3 stood 100 minutes.
+    expect(last).toMatchObject({ inFlight: 4, oldestInFlightSeconds: 14_400 });
+    expect(last.ages).toEqual({ healthy: 2, aging: 0, pastNormal: 0, noNormal: 0 });
+    expect(body.inFlightIssues.map((issue) => [issue.key, issue.seconds, issue.band])).toEqual([
+      ['T-5', 14_400, 'healthy'],
+      ['T-3', 6000, 'healthy'],
+    ]);
+    expect(body.inFlightIssues[0].enteredAt).toBe(before(7 * HOUR));
+    expect(body.pastNormal).toBe(0);
+  });
+
   it('draws a lane for each runner, working where it held a claim', async () => {
     const { body } = await readFrom<BoardHealth>(health, '/api/board/health');
     expect(body.runners).toMatchObject({ up: 1, paused: 0, withLane: 1 });

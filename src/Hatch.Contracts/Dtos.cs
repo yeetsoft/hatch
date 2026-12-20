@@ -341,6 +341,13 @@ public record ChatReportNextPostDto(DateTimeOffset NextPostAt, ChatReportCoversD
 /// </summary>
 public record ChatReportPostRequest(string? Written, int? Every, string? TimeZone, bool? AttachPdf = null);
 
+/// <summary>
+/// What to post to a room now as its flow report: how many hours the last count is of, and the mean is per
+/// (1, 2, 3, 4, 6, 8, 12 or 24; 4 where left out), and the time zone whose clock the title's times read in,
+/// which is required.
+/// </summary>
+public record ChatFlowReportPostRequest(int? EveryHours, string? TimeZone);
+
 /// <summary>Whether a report was queued, and the sentence saying why not where it was not. <c>Reason</c> is left out when it was.</summary>
 public record ChatReportPostedDto(bool Queued, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
 
@@ -438,6 +445,18 @@ public record ProjectFeedWriteRequest(int? Floor, int? BatchSize = null, IReadOn
 /// <param name="OpenKey">The brainstorm standing open, where there is one.</param>
 /// <param name="NextMayFileAt">The earliest instant the daily limit lets another be filed, where it is reached.</param>
 public record ProjectFeedStandingDto(int ProjectId, string ProjectKey, int? Floor, int Count, string Kind, string Sentence, string? OpenKey, DateTimeOffset? NextMayFileAt);
+
+/// <summary>
+/// Where one project's screening of pitches stands - the verdict of <c>ScreeningStanding.ReadAsync</c>.
+/// <paramref name="Unread"/> is 0 where the setting is off.
+/// </summary>
+/// <param name="On">Whether the project screens pitches from outside.</param>
+/// <param name="Unread">Pitches from outside that no screening has read, and that one may still be handed.</param>
+/// <param name="Kind">The verdict's kind, lower-camel: off, clear, open, limitReached, noRow or due.</param>
+/// <param name="Sentence">The verdict's own sentence - the one the screening job logs.</param>
+/// <param name="OpenKey">The screening standing open, where there is one.</param>
+/// <param name="NextMayFileAt">The earliest instant the daily limit lets another be filed, where it is reached.</param>
+public record ProjectScreeningStandingDto(int ProjectId, string ProjectKey, bool On, int Unread, string Kind, string Sentence, string? OpenKey, DateTimeOffset? NextMayFileAt);
 
 /// <summary>A write to a project's playbook source - see <see cref="EfHatchProject.RepoSourced"/>.</summary>
 public record ProjectRepoSourcedWriteRequest(bool RepoSourced);

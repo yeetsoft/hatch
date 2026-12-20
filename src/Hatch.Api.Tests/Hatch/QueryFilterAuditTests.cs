@@ -216,9 +216,10 @@ public class QueryFilterAuditTests
             + "never a row."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["PauseTrail.ReadAsync"] = (1, ListRule.LeftOut,
-            "the priority changes of cards past normal on the board, of the stays a column's normal and the flow "
-            + "report's dwell are worked out from, and of their ancestors, read past the caller's scope because a "
-            + "hidden parent can pause a visible card; only seconds worked out from them leave"
+            "the priority changes of cards past normal on the board, of the issues in flight in the board health read, "
+            + "and of the stays a column's normal and the flow report's dwell are worked out from, and of all their "
+            + "ancestors, read past the caller's scope because a hidden parent can pause a visible card; only "
+            + "seconds worked out from them, and whether a card was paused, leave"
             + " List: the read is narrowed to boards, so a list's event never leaves it."),
         ["Dispatch.ForChainsAsync"] = (1, ListRule.LeftOut,
             "Every issue's parent, priority and setter, for the chain a pause reaches a finished stay through "

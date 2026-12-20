@@ -312,7 +312,8 @@ public class GooseStuckCheckTests
         public Harness(int stallResumeMinutes = TestClaims.StallResumeMinutes)
         {
             claims = TestClaims.With(stallResumeMinutes: stallResumeMinutes);
-            Db = new(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+            DbOptions = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+            Db = new(DbOptions);
 
             project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
             var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
@@ -360,6 +361,14 @@ public class GooseStuckCheckTests
 
         public GooseStuckCheck NewCheck() =>
             new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Options.Create(goose), Time, Owners);
+
+        public StuckList NewStuckList() => new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Time);
+
+        /// <summary>The stuck list over another context on the same store, as a room's flow report reads it in a scope of its own.</summary>
+        public StuckList NewStuckList(HatchContext db) => new(db, new ReadyWork(new Dispatch(db, actors, claims, Time), db, runners, claims, Time), Time);
+
+        /// <summary>The options <see cref="Db"/> was made with, so another context can read the same store.</summary>
+        public DbContextOptions<HatchContext> DbOptions { get; }
 
         /// <summary>One sweep, the way a new job scope runs it: a fresh read of the board, and a fresh check.</summary>
         public async Task<GooseObservation> SweepAsync()

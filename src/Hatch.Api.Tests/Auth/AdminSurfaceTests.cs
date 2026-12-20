@@ -82,6 +82,7 @@ public class AdminSurfaceTests
         "BoardHealthController.GetBoardHealth",
         "ProjectsController.GetProjects",
         "ProjectsController.GetFeeds",
+        "ProjectsController.GetScreenings",
         "ProjectsController.CreateProject",
         "ProjectsController.PatchProject",
         "ProjectsController.DeleteProject",
@@ -759,6 +760,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
+        "ChatFlowReportController.PostFlowReport",
         "ChatReportSchedulesController.GetReportSchedules",
 
         // A related edge, cut the same way and for a different reason: under
@@ -1151,6 +1153,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
+        "ChatFlowReportController.PostFlowReport",
 
         // Choosing a home screen is a person's own, never a key's or a
         // keyless runner's. See MeHomeController.PutHome. So is the clock:
@@ -1468,6 +1471,7 @@ public class AdminSurfaceTests
         "ProjectsController.CreateProject",
         "ProjectsController.DeleteProject",
         "ProjectsController.GetFeeds",
+        "ProjectsController.GetScreenings",
         "ProjectsController.GetLogo",
         "ProjectsController.GetMembers",
         "ProjectsController.GetProjects",
@@ -1573,6 +1577,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
+        "ChatFlowReportController.PostFlowReport",
         "ListsController.GetAllLists",
         "ServingBuildsController.Get",
         "ListsController.HandListOver",

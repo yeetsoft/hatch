@@ -984,6 +984,27 @@ without, it is a link on the last line, as in the examples. Where Hatch has no
 address to link to, there is neither. [What the message holds](#what-the-message-holds)
 says what each line is.
 
+### A flow report
+
+A room hears a flow report when an admin [posts one](#post-a-flow-report-now). The
+title names the projects and the period, then come two lines of what shipped, then
+the tickets that cannot move without a person:
+
+```
+Flow · Alpha and Beta · 09:00 – 13:00
+Increments shipped: 6 in the last 4 hours · 4.2 per 4 hours over the last 7 days
+Epics shipped: 1 in the last 4 hours · 0.6 per 4 hours over the last 7 days
+Cannot move without a person: 3
+• HA-12 The export page will not load · 1 unanswered question - it is waiting on a person, not on an agent · 3h 10m
+• HA-9 Retry the upload · No live runner can take it - runner-1: no docker · 1h 5m
+• HA-4 Split the importer · The board cannot move it · 1h 1m
+Open the cumulative flow
+```
+
+**Open the cumulative flow** is a button in a workspace with an
+[app-level token](#turn-answering-on) and a link on the last line in one
+without. [What the message holds](#what-the-flow-message-holds) says what each line is.
+
 ## When something is wrong
 
 Each of these is what you see, then what to do.
@@ -1137,6 +1158,17 @@ should have. Look in this order:
 6. **Does the host know the time zone?** A schedule that names a zone the host does
    not know is skipped, with a warning in the log, and stays due. Set the schedule
    again with a zone the host knows.
+
+### The flow report did not arrive
+
+A [flow report](#the-flow-report) was posted and the room did not get it. Read
+the answer first: `{ queued: false }` with a reason means nothing moved in the
+room's projects in the last 48 hours and nothing is stuck, so nothing was sent.
+Where it answered `{ queued: true }`, the report is an ordinary message: look for
+it under **Waiting** and **Dropped** on the delivery line, and read **Slack
+said:** as for any other ([Messages waiting or
+dropped](#messages-waiting-or-dropped)). Each post is its own message, and there
+is no schedule to look for.
 
 ## Change a token
 
@@ -1810,7 +1842,7 @@ copies of Hatch cannot both post the same slot.
 The post covers every project its room carries, however few of them any one
 person may see. A failure in one schedule is logged and does not stop the others.
 
-### What the message holds
+### What the flow message holds
 
 The message is made from the same read as the report page and the PDF, so a
 number in the room is the number on the page. It holds no money, in either
@@ -1938,6 +1970,77 @@ A notification shows the text and none of the layout, so every line is in it, an
 the bar is followed by its count: "▰▰▰▰▰▰▰▰▱▱ Weave · 7 of 9". Nothing in a
 title or a note is read as Slack markup: `<@U1>`, `<!channel>` and `&` show as
 written and mention no one.
+
+## The flow report
+
+An admin can post the board's **flow report** to a room at once: how fast work
+shipped, and which tickets cannot move without a person. It has no schedule and
+no chart. It is for the room that wants a look at the board now.
+
+### What the message holds
+
+```
+Flow · Alpha and Beta · 09:00 – 13:00
+Increments shipped: 6 in the last 4 hours · 4.2 per 4 hours over the last 7 days
+Epics shipped: 1 in the last 4 hours · 0.6 per 4 hours over the last 7 days
+Cannot move without a person: 3
+• HA-12 The export page will not load · 1 unanswered question - it is waiting on a person, not on an agent · 3h 10m
+• HA-9 Retry the upload · No live runner can take it - runner-1: no docker · 1h 5m
+• HA-4 Split the importer · The board cannot move it · 1h 1m
+Open the cumulative flow
+```
+
+- **The title** says "Flow", the room's projects named as the progress report
+  names them, then the period on the clock of the zone you gave. A period that
+  crosses midnight names the day at each end: "Wed 16 Dec 21:00 – Thu 17 Dec 01:00".
+- **The two velocity lines** count what shipped. The first figure is the last
+  period's count, and the second is the mean per period over the 7 days that end
+  at the post, to one decimal, so they equal `GET /reports/velocity` for the
+  same projects, with `bucketMinutes` of the period in minutes. A board younger
+  than 7 days is counted from its first ticket, as the report does. A count of
+  nothing reads "none". The period reads "hour" for 1, "4 hours" for 4 and "a day"
+  for 24.
+- **What cannot move** lists the tickets the [goose](the-goose) counts as stuck in
+  the room's projects, past its bound, longest stuck first: the key, the title,
+  the goose's own sentence for why, and how long. The list is the goose's list, so
+  the sentences are the ones its findings and owner messages use. A ticket in a
+  project the room does not carry is not listed. At most ten are listed, then "and
+  4 more". With none it reads "Nothing is stuck." With `Hatch__GooseStuckMinutes`
+  at `0`, the goose is not counting, and it reads "The goose is not counting stuck
+  tickets."
+- **Open the cumulative flow** goes to the cumulative flow report for the room's
+  projects. In a workspace with an [app-level token](#turn-answering-on) it is a
+  button under the message. In one without, it is a link on the last line. Where
+  Hatch has no address to link to, there is neither.
+
+A Slack block holds 3,000 characters, and the message is held to that. If it
+would run over, stuck lines drop from the last and the message ends "and 7 more".
+The title, the velocity lines and the count of stuck tickets are never dropped.
+Nothing in a title is read as Slack markup: `<@U1>`, `<!channel>` and `&` show as
+written and mention no one. A notification shows every line.
+
+### Post a flow report now
+
+An admin, as a person, posts it with `POST /chat/rooms/{id}/flow-report`. Give it
+the period in hours (1, 2, 3, 4, 6, 8, 12 or 24, and 4 where left out) and the
+time zone whose clock the title reads. The report is queued as one Slack message
+to that room and sent like any other: Hatch tries again on the same back-off if
+Slack refuses it, and drops it after a day unsent. It counts under **Waiting** and
+**Dropped** on the delivery line.
+
+- **It goes to the room asked for, whatever its switches say.**
+- **It covers every project the room carries,** as the progress report does,
+  even where you may see only some of them.
+- **Each post is its own message.** Two posts a minute apart are two messages.
+- **A quiet board posts nothing.** Where no ticket in the room's projects changed
+  column in the last 48 hours and none is stuck, nothing is queued and the answer
+  says so. With the goose off, only the first half counts.
+
+The room must carry a project. A room that carries none is refused with "This
+room carries no project." A room that carries projects, none of which you may
+see, is not found. A key gets `403` with `key_not_accepted`, and a person who is
+not an admin gets `403`. See [the API reference](api-reference#chat) for the
+route.
 
 ## Remove a workspace
 

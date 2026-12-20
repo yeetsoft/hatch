@@ -57,54 +57,20 @@ public sealed class GooseStuckCheck(
             return new GooseObservation("turned off", "nothing standing");
         }
 
-        var snapshot = await work.ReadAsync(ct);
-        if (snapshot.Board is not { } scan) return new GooseObservation("the board could not be read", "left as it stood");
+        var read = await new StuckList(db, work, time).ReadAsync(ct);
+        if (read is null) return new GooseObservation("the board could not be read", "left as it stood");
 
-        var now = time.GetUtcNow();
-        var steps = snapshot.ByProject.Values.SelectMany(p => p.Steps).ToList();
-
-        // Every id this sweep can name, with its key and project - the mark
-        // and the rings-and-chains walk both carry a ScanRow; a ready step
-        // carries its own, so it needs no row lookup (TryAdd keeps the row's
-        // own entry where both have one).
-        var info = new Dictionary<long, (string Key, int ProjectId)>();
-        foreach (var row in scan.Rows)
-            info[row.Issue.Id] = (IssueKey.Format(row.Issue.Project!.Key, row.Issue.Number), row.Issue.ProjectId);
-        foreach (var step in steps)
-            info.TryAdd(step.IssueId, (step.Key, step.ProjectId));
-
-        var ids = new HashSet<long>();
-        foreach (var row in MarkedRows(scan.Rows, snapshot.LiveRunnerCount)) ids.Add(row.Issue.Id);
-        foreach (var id in UntakenSteps(steps, snapshot.LiveRunnerCount)) ids.Add(id);
-        foreach (var id in RingsAndChains(scan.Rows)) ids.Add(id);
-
-        var candidates = ids.Where(info.ContainsKey)
-            .Select(id => new FindingCandidate(info[id].Key, Token, info[id].ProjectId))
-            .ToList();
-
-        // ---- Read everything, with no mutation in between - see FindingCheck.RunAsync. ----
-
-        var sightings = await db.GooseSightings.Where(s => s.Check == CheckName).ToListAsync(ct);
-        var began = candidates.ToDictionary(
-            c => c.Subject,
-            c => sightings.FirstOrDefault(s => s.Subject == c.Subject)?.BeganAt ?? now,
-            StringComparer.Ordinal);
+        var now = read.Now;
+        var candidates = read.Rows.Select(r => new FindingCandidate(r.Key, Token, r.ProjectId)).ToList();
+        var sightings = read.Sightings;
+        var began = read.Rows.ToDictionary(r => r.Key, r => r.Began, StringComparer.Ordinal);
 
         // A project's only owner hears of each ticket past the bound, once. Tickets
         // under it are not passed, so a new sighting never needs the unsaved row.
-        var rowsById = scan.Rows.ToDictionary(r => r.Issue.Id);
-        var stepsById = steps.GroupBy(s => s.IssueId).ToDictionary(g => g.Key, g => g.First());
-        var past = ids.Where(info.ContainsKey)
-            .Where(id => now - began[info[id].Key] >= bound)
-            .OrderBy(id => id)
-            .Select(id =>
-            {
-                var row = rowsById.GetValueOrDefault(id);
-                var (key, projectId) = info[id];
-                return new StuckOwnerMessages.StuckTicket(
-                    id, key, projectId, row?.Issue.Title,
-                    StuckOwnerMessages.ReasonOf(row, stepsById.GetValueOrDefault(id), snapshot.LiveRunnerCount), began[key]);
-            })
+        var past = read.Rows
+            .Where(r => now - r.Began >= bound)
+            .OrderBy(r => r.IssueId)
+            .Select(r => new StuckOwnerMessages.StuckTicket(r.IssueId, r.Key, r.ProjectId, r.Title, r.Reason, r.Began))
             .ToList();
         var plan = await owners.PlanAsync(past, ct);
 
@@ -143,7 +109,7 @@ public sealed class GooseStuckCheck(
     /// same way and carries <see cref="WorkKinds.Conflicts"/>, so it is not told
     /// apart here and stays counted - a known limit, not a bug.
     /// </summary>
-    private static IEnumerable<ScanRow> MarkedRows(IReadOnlyList<ScanRow> rows, int liveRunnerCount) =>
+    internal static IEnumerable<ScanRow> MarkedRows(IReadOnlyList<ScanRow> rows, int liveRunnerCount) =>
         rows.Where(r => r.Stuck
             && r.ProjectLevel != ProjectPriorities.Paused
             && r.EffectivePriority != PriorityLevels.Paused

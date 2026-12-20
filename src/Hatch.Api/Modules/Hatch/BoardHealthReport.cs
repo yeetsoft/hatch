@@ -41,14 +41,36 @@ public static class BoardHealthReport
     public sealed record Axis(DateTimeOffset From, DateTimeOffset To, int BarMinutes);
 
     /// <summary>
+    /// When each issue was paused, as two questions: whether issue <c>id</c> was paused at an instant, and how much
+    /// of the time between two instants it was. Two delegates, since <see cref="PauseHistory"/> is internal and
+    /// <see cref="Fold"/> is public. An issue the delegates know nothing of is never paused.
+    /// </summary>
+    public sealed record Pauses(Func<long, DateTimeOffset, bool> At, Func<long, DateTimeOffset, DateTimeOffset, TimeSpan> Between)
+    {
+        /// <summary>Nothing is ever paused.</summary>
+        public static readonly Pauses None = new((_, _) => false, (_, _, _) => TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// The pauses of the issues in <paramref name="chains"/> (<see cref="PriorityTree.PriorityChain"/>, one per issue)
+    /// as <see cref="PauseHistory"/> reads them from <paramref name="changes"/>. An issue with no chain is never paused.
+    /// </summary>
+    internal static Pauses PausesOf(
+        IReadOnlyDictionary<long, IReadOnlyList<(long Id, int? Priority)>> chains, ILookup<long, PauseHistory.Change> changes) =>
+        new(
+            (id, at) => chains.TryGetValue(id, out var chain) && PauseHistory.PausedAt(chain, changes, at),
+            (id, from, to) => chains.TryGetValue(id, out var chain) ? PauseHistory.PausedBetween(chain, changes, from, to) : TimeSpan.Zero);
+
+    /// <summary>
     /// The four age groups of the in-flight issues with no children at one read. They add up
-    /// to those issues, not to <see cref="Bar.InFlight"/>, which also counts parents.
+    /// to those issues that were not paused at the read, not to <see cref="Bar.InFlight"/>, which also
+    /// counts parents and paused issues.
     /// </summary>
     public sealed record Ages(int Healthy, int Aging, int PastNormal, int NoNormal);
 
     /// <summary>
-    /// One issue in flight at <c>now</c>: its row, the column and when it entered, how long it
-    /// has stood there in whole seconds, the column's normal, and its <see cref="ColumnNormals.AgeBand"/>.
+    /// One issue in flight and not paused at <c>now</c>: its row, the column and when it entered, how long it
+    /// has stood there in whole seconds with the time it was paused left out (<see cref="Opens"/> stays the true entry), the column's normal, and its <see cref="ColumnNormals.AgeBand"/>.
     /// </summary>
     public sealed record InFlightRow(
         TimelineReport.Row Row, int StatusId, DateTimeOffset Opens, long Seconds, long? NormalSeconds, string Band);
@@ -121,8 +143,9 @@ public static class BoardHealthReport
         IReadOnlyList<PreApprovalChange> levels, IReadOnlyList<PullRequestChange> prRecords,
         IReadOnlyList<FlowReport.Question> questions, IReadOnlyList<EfHatchStatus> statuses,
         int windowHours, DateTimeOffset now, IReadOnlySet<string>? projectKeys, IReadOnlySet<long> leaves,
-        IReadOnlyDictionary<int, long> normals, Attention? attention)
+        IReadOnlyDictionary<int, long> normals, Attention? attention, Pauses? pauses = null)
     {
+        var paused = pauses ?? Pauses.None;
         var axis = AxisOf(windowHours, now);
         var width = TimeSpan.FromMinutes(axis.BarMinutes);
 
@@ -189,11 +212,13 @@ public static class BoardHealthReport
             else movedPerson[bar]++;
         }
 
-        void Longest(long?[] into, int bar, DateTimeOffset since, DateTimeOffset read)
+        void LongestSeconds(long?[] into, int bar, long seconds)
         {
-            var seconds = (long)Math.Round((read - since).TotalSeconds);
             if (into[bar] is not { } current || seconds > current) into[bar] = seconds;
         }
+
+        void Longest(long?[] into, int bar, DateTimeOffset since, DateTimeOffset read) =>
+            LongestSeconds(into, bar, (long)Math.Round((read - since).TotalSeconds));
 
         foreach (var issue in scoped)
         {
@@ -221,11 +246,13 @@ public static class BoardHealthReport
                         else if (at < workSlot) waiting[k]++;
                         else
                         {
+                            // The cumulative flow counts a paused issue in flight; the ages do not.
                             inFlight[k]++;
-                            if (isLeaf)
+                            if (isLeaf && !paused.At(row.Id, reads[k]))
                             {
-                                Longest(oldestFlight, k, s.Opens, reads[k]);
-                                switch (ColumnNormals.AgeBand(normals, s.Id, s.Opens, reads[k]))
+                                var pausedFor = paused.Between(row.Id, s.Opens, reads[k]);
+                                LongestSeconds(oldestFlight, k, (long)Math.Round((reads[k] - s.Opens - pausedFor).TotalSeconds));
+                                switch (ColumnNormals.AgeBand(normals, s.Id, s.Opens, reads[k], pausedFor))
                                 {
                                     case ColumnNormals.NoNormal: ageNone[k]++; break;
                                     case ColumnNormals.PastNormalBand: agePast[k]++; break;
@@ -240,12 +267,13 @@ public static class BoardHealthReport
                 foreach (var s in stretches.Where(s => Reads(s, now)))
                 {
                     var at = slot[s.Id];
-                    if (board[at].IsTerminal || at == 0 || at < workSlot || (firstTerminal >= 0 && at > firstTerminal)) continue;
-                    if (!isLeaf) continue;
+                    if (!InFlightAt(at, board, workSlot, firstTerminal)) continue;
+                    if (!isLeaf || paused.At(row.Id, now)) continue;
+                    var pausedNow = paused.Between(row.Id, s.Opens, now);
                     listed.Add(new InFlightRow(
-                        row, s.Id, s.Opens, (long)Math.Round((now - s.Opens).TotalSeconds),
+                        row, s.Id, s.Opens, (long)Math.Round((now - s.Opens - pausedNow).TotalSeconds),
                         normals.TryGetValue(s.Id, out var normal) ? normal : null,
-                        ColumnNormals.AgeBand(normals, s.Id, s.Opens, now)));
+                        ColumnNormals.AgeBand(normals, s.Id, s.Opens, now, pausedNow)));
                 }
             }
 
@@ -284,6 +312,60 @@ public static class BoardHealthReport
         var pastNormal = inFlightNow.Count(r => r.Band == ColumnNormals.PastNormalBand);
 
         return new Result(axis.From, axis.To, axis.BarMinutes, bars, bars.Sum(b => b.Moved), previousTotal, pastNormal, hasWork, inFlightNow);
+    }
+
+    /// <summary>
+    /// Whether a stretch in the board column at <paramref name="at"/> is in flight: past the
+    /// work column's entry, short of the first terminal one, and not the first column. The one
+    /// test <see cref="Fold"/>'s bars and its list, and <see cref="PauseNeeds"/>, all read.
+    /// </summary>
+    private static bool InFlightAt(int at, IReadOnlyList<EfHatchStatus> board, int workSlot, int firstTerminal) =>
+        workSlot >= 0 && !board[at].IsTerminal && at != 0 && !(firstTerminal >= 0 && at > firstTerminal) && at >= workSlot;
+
+    /// <summary>
+    /// For each issue with no children that stands in flight at some read of <see cref="Fold"/>
+    /// (any bar's, the last at <paramref name="now"/>): when its earliest such stretch opened.
+    /// The controller reads pauses from the earliest of these, and not at all when there are none.
+    /// </summary>
+    internal static IReadOnlyDictionary<long, DateTimeOffset> PauseNeeds(
+        IReadOnlyList<Issue> rows, IReadOnlyList<Move> moves, IReadOnlyList<EfHatchStatus> statuses,
+        int windowHours, DateTimeOffset now, IReadOnlySet<string>? projectKeys, IReadOnlySet<long> leaves)
+    {
+        var needs = new Dictionary<long, DateTimeOffset>();
+
+        var axis = AxisOf(windowHours, now);
+        var width = TimeSpan.FromMinutes(axis.BarMinutes);
+        var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var board = Columns.Board(ordered);
+        var work = Columns.Implementation(ordered);
+        var workSlot = work is { } w ? board.FindIndex(s => s.Id == w.Id) : -1;
+        if (workSlot < 0) return needs;
+
+        var firstTerminal = board.FindIndex(s => s.IsTerminal);
+        var index = TimelineReport.IndexOf(statuses);
+        var slot = new Dictionary<int, int>();
+        for (var i = 0; i < board.Count; i++) slot[board[i].Id] = i;
+
+        var reads = Enumerable.Range(0, BarCount)
+            .Select(k => k == BarCount - 1 ? now : axis.From + width * k + width)
+            .ToList();
+
+        var movesByIssue = moves.ToLookup(m => m.IssueId);
+        foreach (var issue in rows)
+        {
+            var row = issue.Row;
+            if (!leaves.Contains(row.Id)) continue;
+            if (projectKeys is not null && !projectKeys.Contains(row.ProjectKey)) continue;
+
+            foreach (var s in StretchesOf(row, movesByIssue[row.Id], index, slot))
+            {
+                if (!InFlightAt(slot[s.Id], board, workSlot, firstTerminal)) continue;
+                if (!reads.Any(r => s.Opens <= r && (s.To is null || s.To > r))) continue;
+                if (!needs.TryGetValue(row.Id, out var earliest) || s.Opens < earliest) needs[row.Id] = s.Opens;
+            }
+        }
+
+        return needs;
     }
 
     /// <summary>One person's decision owed at one read: which read, whether it is a question, and since when.</summary>

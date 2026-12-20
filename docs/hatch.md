@@ -773,6 +773,30 @@ every project in key order, with the count `FeedVerdict` carries (`FeedVerdict.P
 the feed off answers a null floor and kind `off` without reading the board. The
 project dialog and `hatch queue` print its `sentence`, the one the job logs.
 
+`ScreeningJob` (every fifteen minutes) is `FeedJob`'s pattern for pitches from
+outside. For each project with `ScreensPitches` on it files one `screening` as
+the board, into the from-column of the row `Dispatch.MatchScreening` picks, with
+one `ScreeningPitches` row per pitch of its batch added in the same
+`SaveChangesAsync` as the ticket (rebuilt on each mint attempt, since the retry
+clears the tracker). `ScreeningStanding.ReadAsync` makes the call and returns
+the verdict, the row and the batch's pitch ids, so `GET /projects/screenings`
+(`ProjectsController.GetScreenings`) and the job cannot disagree. It returns
+early so a quiet project is cheap: the setting off reads nothing; no unread pitch
+(`ScreeningBatch.Unread`) is one count and nothing else. **The verdict**
+(`ScreeningVerdict.Judge`, pure) is the first check that holds: setting off
+(`Off`); nothing unread (`Clear`); a screening of the project stands left of
+the review column, whoever filed it (`Open`); the board has filed six in the
+last 24 hours (`LimitReached`; a screening a person filed never counts); no row
+would run a screening (`NoRow`, which the job logs as a warning); otherwise
+`Due`. The batch is `ScreeningBatch.Take`: at most 25, under 60,000 body
+characters, at least one. The title is `Screening: <n> pitches on <date>`; the
+Specification lists each pitch's id and source, the source collapsed to one line
+and cut at 80 characters because a stranger wrote it, and none of the pitch's
+text. The sentence reads `AER: 12 pitches from outside unread. AER-40 is reading
+25.`, and adds `3 pitches were handed out twice and never read.` for
+`ScreeningBatch.Stuck`: unjudged pitches handed to two screenings, which are
+never handed out again (counted only once something is unread).
+
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)
 are a sixth and seventh field, written through their own route, `PUT
@@ -4882,6 +4906,7 @@ brainstorm's pitch loop.
   most 25, stopping before their bodies pass 60,000 characters, the first always
   taken). `GET /issues/{key}/screening` reads them and writes nothing. A row
   never changes a pitch's state.
+  `ScreeningJob` files the screening and its rows (see `### Project`).
 - **A pitch may name the seeds it drew on.** `EfHatchPitchSeed` — `PitchId`,
   `SeedId`, keyed on both, each cascading on delete, with an index on `SeedId`.
   `POST /pitches` takes `SeedIds`: up to `PitchSeedLimits.Max` (20) pitches
@@ -8160,8 +8185,9 @@ hasWorkColumn, runners, inFlightIssues, lastWaitedAt, lastWaitedIsFloor }`. `run
 `lastWaitedAt` is when anything last waited, under **When anything last waited** below.
 `total` is the moves right in the window and `previousTotal`
 the same over the window before it, for comparison. `pastNormal` is how many
-issues with no children now stand in flight longer than their column's
-[normal](#the-flow). Each bar carries:
+issues with no children, and not paused now, stand in flight longer than their
+column's [normal](#the-flow), counting only the time they were not paused (see
+[Paused issues](#paused-issues-in-the-health-read)). Each bar carries:
 
 - `start`, `end`;
 - `board`, `runner`, `person` and `moved` - the moves **right** made inside the
@@ -8178,28 +8204,31 @@ issues with no children now stand in flight longer than their column's
 - `waitingPullRequests` and `waitingQuestions` - what waited on a person at the
   bar's end, and `oldestWaitSeconds` for the longest of either;
 - `oldestInFlightSeconds` - how long the oldest issue with no children had
-  stood in flight;
+  stood in flight, leaving out an issue that was paused at the bar's read and the
+  time any issue was paused in its column;
 - `ages` - `{ healthy, aging, pastNormal, noNormal }`, four counts of the in-flight
-  issues with no children, read at the bar's end (at now for the last bar), each
-  by how long it had stood in its column against that column's
+  issues with no children that were not paused, read at the bar's end (at now for
+  the last bar), each by how long it had stood in its column, less the time it was
+  paused there, against that column's
   [normal](#the-flow). **healthy** is under half the normal, **aging** is from half
   the normal up to and including the normal, **pastNormal** is longer than the
   normal (the rule `ColumnNormals.PastNormal` gives, the one the card's age chip
   uses) and **noNormal** is a column with none yet. The four add up to the
-  in-flight issues with no children, **not** to `inFlight`, which also counts
-  parents. The last bar's `pastNormal` equals the answer's `pastNormal`. The seconds
+  in-flight issues with no children that were not paused, **not** to `inFlight`,
+  which also counts parents and paused issues. The last bar's `pastNormal` equals the answer's `pastNormal`. The seconds
   are compared unrounded, so exactly half the normal and exactly the normal are
   both aging.
 
 #### The issues in flight now
 
-`inFlightIssues` lists every issue with no children that stands in flight now,
-longest stay first (ties by when it entered, then by id). A row is `{ key, title,
+`inFlightIssues` lists every issue with no children that stands in flight now and
+is not paused, longest counted stay first (ties by when it entered, then by id). A row is `{ key, title,
 statusId, statusName, enteredAt, seconds, normalSeconds, band }`: the issue, the
-column it stands in and when it entered, how many seconds it has stood there,
-the column's normal in seconds or null, and which of the four groups it is in
+column it stands in and when it entered, how many seconds it has stood there
+less the time it was paused there, the column's normal in seconds or null, and which of the four groups it is in
 (`healthy`, `aging`, `pastNormal` or `noNormal`). `enteredAt` is the start of the
-stretch, never earlier than the issue's creation. The first row's `seconds` equal
+stretch, never earlier than the issue's creation, and is the true instant of
+entry whatever was paused since. The first row's `seconds` equal
 the last bar's `oldestInFlightSeconds`, and the rows with `band` `pastNormal` number
 `pastNormal`: the answer's count is taken from the list, so the two cannot
 differ. An empty board, or one with nothing in flight, answers an empty list.
@@ -8208,6 +8237,35 @@ left out.
 
 The counts and the list come from the same pass over the issues that finds the
 oldest in flight; no new read of the status history is made.
+
+#### Paused issues in the health read
+
+A paused issue is not in play, so the health read leaves it out of what is about
+work in play and keeps it in what is about the board. For issues with no children:
+
+- each bar's `ages` and `oldestInFlightSeconds` leave out an issue that was paused
+  when the bar was read (the last bar is read at now), and `pastNormal` and
+  `inFlightIssues` leave out one that is paused now;
+- every age is the **counted** time: how long the issue stood in the column, less
+  the time it was paused there. That covers the bands, the oldest, and each row's
+  `seconds`, which is what the list is sorted by. `enteredAt` stays the true entry;
+- a bar from before a pause keeps the issue, at the age it had then, and an issue
+  unpaused comes back at the age it had when it was paused.
+
+`inFlight`, `waiting` and `done` do not change: they are the cumulative flow's own
+counts and the two are held equal at every bar. Neither do `moved`, the runner
+lanes or anything about waiting on a person. When every in-flight issue is paused
+the tile reads "none" and "none past normal". The pause is the one the board card
+reads (`PauseHistory`): the issue's own level, else the nearest ancestor's that
+sets one, at that instant, so an issue under a paused epic is left out too. A paused
+project is not read here.
+
+The pauses are one more statement: the `priority_changed` events of the issues in
+flight at some bar and of their ancestors, from the earliest entry any bar reads.
+Older events are not read, which is exact, since an instant before the first event
+kept is answered with what that event replaced. None is sent when nothing is in
+flight. `ReportReadCostTests` pins the cost: one statement more at both sizes of
+history, and the rows read grow only by the board's priority changes.
 
 **The last bar is the attention control's own count.** Its waiting pull requests
 and questions are what [the attention panel](#what-is-waiting-on-you) lists as
@@ -8221,7 +8279,8 @@ past bar; only the attention panel knows the difference today. Pre-approval is
 walked up the parents an issue has today and ignores the project line a level
 may not cross. A question of the merge level, or one awaiting its look back,
 ends at a terminal column in a past bar yet counts now. Whether an issue has
-children is today's answer, not the answer then. A parent in a project the
+children is today's answer, not the answer then, and so is which parents it has
+when a past pause is read through them. A parent in a project the
 caller cannot see carries no level into a past bar.
 
 **Two more approximations.** An earlier bar's `ages` are judged against today's

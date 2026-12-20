@@ -7,7 +7,7 @@ export interface NavRow {
       "/" would also light on every other route. */
   end?: boolean;
   adminOnly?: boolean;
-  /** The bar draws this row as a glyph instead of its label; the phone menu
+  /** The bar draws this row as a glyph instead of its label; the menu button
       and the console never read it. */
   icon?: 'search';
 }
@@ -89,14 +89,14 @@ const BOARD_ROW: NavRow = { to: BOARD, label: HOME_LABEL };
 
 /** The link to Peck, a separate app at its own address. It is not in `NAV`:
     that list is held to the board's own routes, and Peck is not one. The bar
-    draws it as the Peck mark (`PeckEntry`), ahead of the nav, and the phone
-    menu lists it by name (`navRows`). Either way it is a plain anchor, so the
-    page loads fresh and the board's router never sees it. */
+    draws it as the Peck mark (`PeckEntry`), ahead of the nav, and on a phone
+    the menu button lists it by name (`navRows`). Either way it is a plain
+    anchor, so the page loads fresh and the board's router never sees it. */
 export const PECK_ROW: NavRow = { to: '/peck/', label: 'Peck' };
 
-/** The Assistant: a mark right after Search in the bar, and first in the phone
+/** The Assistant: a mark right after Search in the bar, and first in the phone's
     menu. It is not in `NAV` or `navFor`: the bar draws it itself, after the
-    Search link, and the phone menu's `navRows` adds it, so listing it there
+    Search link, and `navRows` adds it for the menu button, so listing it there
     would double it. */
 export const ASSISTANT_ROW: NavRow = { to: '/assistant', label: 'Assistant' };
 
@@ -135,10 +135,9 @@ export function homeLabel(home?: Me['home']): string {
   return chosenHome(home)?.label ?? HOME_LABEL;
 }
 
-/** Rows the phone menu lists that the desktop bar does not. Docs is one: on
-    the desk it is a row of the settings menu, which the phone has no room to
-    repeat. Listed last, under no heading. */
-export const PHONE_ONLY: NavRow[] = [{ to: '/docs', label: 'Docs' }];
+/** The Docs page. It is a row of the gear's menu at every width, so it is in
+    neither `NAV` nor the menu button's rows. */
+export const DOCS_ROW: NavRow = { to: '/docs', label: 'Docs' };
 
 /** `row`, or the Board row where `row` is the page `home` names. */
 const standIn = (row: NavRow, home?: Me['home']): NavRow => (row.to === chosenHome(home)?.to ? BOARD_ROW : row);
@@ -167,19 +166,17 @@ export interface NavRowFlat {
 
 /** `navFor(isAdmin, home)`, flattened to one row per entry: a top-level link keeps
     its place with no heading, and a group's rows each carry that group's
-    label, so the phone menu can draw a heading exactly where the label
-    changes. The Assistant leads them all, under no heading. */
+    label, so the menu button's panel can draw a heading exactly where the label
+    changes. The Assistant leads them all, under no heading, and Peck, while it
+    is on, follows Search: the top-level rows stand together, above the groups. */
 export function navRows(isAdmin: boolean, home?: Me['home'], peck = false): NavRowFlat[] {
-  const bar = navFor(isAdmin, home).flatMap((entry): NavRowFlat[] =>
-    entry.kind === 'link'
-      ? [{ to: entry.to, label: entry.label, end: entry.end, groupLabel: null }]
-      : entry.rows.map((row) => ({ to: row.to, label: row.label, groupLabel: entry.label })),
-  );
-  // Peck leads the phone-only run, just before Docs, under the rule that
-  // already sets that run apart from the groups above it.
-  const phoneOnly = [...(peck ? [PECK_ROW] : []), ...PHONE_ONLY];
+  const entries = navFor(isAdmin, home);
   const topLevel = (row: NavRow): NavRowFlat => ({ to: row.to, label: row.label, end: row.end, groupLabel: null });
-  return [topLevel(ASSISTANT_ROW), ...bar, ...phoneOnly.map(topLevel)];
+  const links = entries.flatMap((entry) => (entry.kind === 'link' ? [topLevel(entry)] : []));
+  const grouped = entries.flatMap((entry): NavRowFlat[] =>
+    entry.kind === 'group' ? entry.rows.map((row) => ({ to: row.to, label: row.label, groupLabel: entry.label })) : [],
+  );
+  return [topLevel(ASSISTANT_ROW), ...links, ...(peck ? [topLevel(PECK_ROW)] : []), ...grouped];
 }
 
 function matches(pathname: string, to: string): boolean {
@@ -205,4 +202,13 @@ export function activeGroup(pathname: string, home?: Me['home']): NavGroup | nul
     if (entry.rows.some((row) => matches(pathname, row.to) || matches(pathname, standIn(row, home).to))) return entry;
   }
   return null;
+}
+
+/** Whether the menu button is lit at `pathname`: on a page its panel lists.
+    That is a page of one of the groups, and on a phone, where the panel also
+    lists the Assistant and Search, a page under either of those. */
+export function menuLit(pathname: string, home: Me['home'] | undefined, phone: boolean): boolean {
+  if (activeGroup(pathname, home) !== null) return true;
+  if (!phone) return false;
+  return matches(pathname, ASSISTANT_ROW.to) || NAV.some((entry) => entry.kind === 'link' && matches(pathname, entry.to));
 }

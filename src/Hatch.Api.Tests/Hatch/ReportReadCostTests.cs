@@ -252,12 +252,16 @@ public class ReportReadCostTests
         // answers it. The attention panel's Questions.WaitingAsync also joins Issues through the query
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
+        // One statement more than it was (HA-3745): the priority changes of the issues in flight and of their
+        // ancestors, from the earliest entry any bar reads, so paused time stays out of the ages. It is one
+        // statement, bounded in time and by those ids, and is not sent when nothing is in flight
+        // (BoardHealthPausesReadTests). The seed holds no priority changes, so the rows are as they were.
         ["GET /api/board/health"] = (
-            new(63, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
-            new(63, 14, 5137, 2648, "Comments=2790;IssueEvents=2647;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
+            new(64, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
+            new(64, 14, 5137, 2648, "Comments=2790;IssueEvents=2647;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(67, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
-            new(67, 15, 5101, 2598, "Comments=2790;IssueEvents=2691;Issues=7323;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
+            new(68, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
+            new(68, 15, 5101, 2598, "Comments=2790;IssueEvents=2691;Issues=7323;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too

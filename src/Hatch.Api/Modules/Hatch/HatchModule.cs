@@ -78,6 +78,7 @@ public static class HatchModule
         services.AddScoped<TrunkBuildMessages>();
         services.AddScoped<RunnerFailureMessages>();
         services.AddScoped<StuckOwnerMessages>();
+        services.AddScoped<StuckList>();
         services.AddScoped<ChangelogMessages>();
 
         // Scoped, for the context it reads. The Assistant page and a chat handler both call it, each with its own person.
@@ -235,6 +236,10 @@ public static class HatchModule
         // epics. Scoped for the same reason as ReflectionCadenceJob, and a module's own.
         services.AddScoped<IAppJob, FeedJob>();
 
+        // Files a screening of the unread pitches from outside where a project screens
+        // them. Scoped for the same reason as FeedJob, and a module's own.
+        services.AddScoped<IAppJob, ScreeningJob>();
+
         // Scoped like ReflectionCadenceJob, though it holds only singletons: a
         // module's own job, not one of Program.cs's house jobs. Its "on start,
         // then daily" is JobsInit's, not a trigger of its own.
@@ -264,6 +269,7 @@ public static class HatchModule
         // The progress report's own job, once a minute: the sender ticks every few seconds and has a
         // budget to keep. The poster is shared with the route that posts a report now.
         services.AddScoped<ReportPoster>();
+        services.AddScoped<FlowPoster>();
         services.AddScoped<IAppJob, ChatReportJob>();
 
         // Edits the reply to a ticket filed from chat when the ticket's title, type or key changes.

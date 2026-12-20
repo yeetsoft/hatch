@@ -55,51 +55,6 @@ function forwardMoves(state: DemoState, scope: Issue[]): Move[] {
   return moves;
 }
 
-/**
- * One issue's own priority at `at`: what the newest change at or before it set,
- * else what the first change after it replaced, else the level it carries now.
- */
-function ownLevelAt(state: DemoState, issue: Issue, at: number): unknown {
-  const changes = (state.events[issue.key] ?? [])
-    .filter((event) => event.kind === 'priority_changed')
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id);
-  if (changes.length === 0) return issue.priorityOwn;
-  const last = changes.filter((event) => Date.parse(event.at) <= at).pop();
-  return last === undefined ? changes[0].payload?.from : last.payload?.to;
-}
-
-/** Whether the level in force was paused at `at`: the first own level set, walking up. */
-function pausedAt(state: DemoState, issue: Issue, at: number): boolean {
-  let link: Issue | undefined = issue;
-  while (link !== undefined) {
-    const level = ownLevelAt(state, link, at);
-    if (level !== 'inherit') return level === 'paused';
-    const parentKey: string | null = link.parentKey;
-    link = state.issues.find((candidate) => candidate.key === parentKey);
-  }
-  return false;
-}
-
-/** How long between `from` and `to` the issue was paused, by itself or from above. */
-function pausedMs(state: DemoState, issue: Issue, from: number, to: number): number {
-  const chain: Issue[] = [];
-  let link: Issue | undefined = issue;
-  while (link !== undefined) {
-    chain.push(link);
-    const parentKey: string | null = link.parentKey;
-    link = state.issues.find((candidate) => candidate.key === parentKey);
-  }
-  // The level in force only moves at a change, so the range cut at each holds one answer a piece.
-  const cuts = chain
-    .flatMap((each) => state.events[each.key] ?? [])
-    .filter((event) => event.kind === 'priority_changed')
-    .map((event) => Date.parse(event.at))
-    .filter((at) => at > from && at < to)
-    .concat(from, to)
-    .sort((a, b) => a - b);
-  return cuts.slice(1).reduce((sum, end, at) => (pausedAt(state, issue, cuts[at]) ? sum + end - cuts[at] : sum), 0);
-}
-
 /** The nearest-rank 90th percentile of `values`, or null with too few. */
 function normalOf(values: number[]): number | null {
   if (values.length < MOST_STAYS_FOR_NORMAL) return null;
@@ -111,6 +66,56 @@ function bandOf(seconds: number, normal: number | null): BoardHealthBand {
   if (normal === null) return 'noNormal';
   if (seconds < normal / 2) return 'healthy';
   return seconds <= normal ? 'aging' : 'pastNormal';
+}
+
+/**
+ * One issue's own level at `at`: what the newest `priority_changed` at or before it set, else what
+ * the first one after it replaced, else the level on the issue today. A level that is not named is
+ * `inherit`.
+ */
+function ownLevelAt(state: DemoState, issue: Issue, at: number): string {
+  const trail = (state.events[issue.key] ?? [])
+    .filter((event) => event.kind === 'priority_changed')
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id);
+  if (trail.length === 0) return issue.priorityOwn;
+  const last = trail.filter((event) => Date.parse(event.at) <= at).pop();
+  const level = last === undefined ? trail[0].payload?.from : last.payload?.to;
+  return typeof level === 'string' ? level : 'inherit';
+}
+
+/** The issue and the ancestors whose level can reach it, nearest first. Projects are not read. */
+function chainOf(state: DemoState, issue: Issue): Issue[] {
+  const chain: Issue[] = [];
+  let at: Issue | undefined = issue;
+  while (at !== undefined && !chain.includes(at)) {
+    chain.push(at);
+    const parentKey: string | null = at.parentKey;
+    at = parentKey === null ? undefined : state.issues.find((candidate) => candidate.key === parentKey);
+  }
+  return chain;
+}
+
+/** Whether the level in force on the first issue of `chain` was paused at `at`: the first own level set, walking up. */
+function pausedAt(state: DemoState, chain: Issue[], at: number): boolean {
+  for (const link of chain) {
+    const level = ownLevelAt(state, link, at);
+    if (level !== 'inherit') return level === 'paused';
+  }
+  return false;
+}
+
+/** How many milliseconds of `from` to `to` the issue was paused, once however many links paused it. */
+function pausedBetween(state: DemoState, chain: Issue[], from: number, to: number): number {
+  if (to <= from) return 0;
+  const inside = chain
+    .flatMap((link) => state.events[link.key] ?? [])
+    .filter((event) => event.kind === 'priority_changed')
+    .map((event) => Date.parse(event.at))
+    .filter((at) => at > from && at < to);
+  const cuts = [...new Set([from, to, ...inside])].sort((a, b) => a - b);
+  let paused = 0;
+  for (let i = 1; i < cuts.length; i += 1) if (pausedAt(state, chain, cuts[i - 1])) paused += cuts[i] - cuts[i - 1];
+  return paused;
 }
 
 /** The moment a question was answered, or null while it is open. */
@@ -168,7 +173,7 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
           .filter((stay) => stay.statusId === status.id && stay.to !== null && stay.to <= now && stay.to > now - 30 * DAY)
           .flatMap((stay) => {
             const to = stay.to ?? 0;
-            const paused = pausedMs(state, issue, stay.from, to);
+            const paused = pausedBetween(state, chainOf(state, issue), stay.from, to);
             const counted = to - stay.from - paused;
             return paused > 0 && counted <= 0 ? [] : [Math.floor(counted / 1000)];
           }),
@@ -180,6 +185,9 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
   const moves = forwardMoves(state, scope);
   const seconds = (from: number, at: number): number => Math.max(0, Math.floor((at - from) / 1000));
   const longest = (values: number[]): number | null => (values.length === 0 ? null : Math.max(...values));
+  /** How long the issue stood in the column to `at`, less the time it was paused there. */
+  const countedSeconds = (issue: Issue, stay: Stay, at: number): number =>
+    Math.max(0, Math.floor((at - stay.from - pausedBetween(state, chainOf(state, issue), stay.from, at)) / 1000));
 
   const barAt = (position: number): BoardHealthBar => {
     const start = first + position * barMs;
@@ -207,11 +215,13 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
       return answered === null || answered > read;
     });
 
+    // Only the issues in play are aged: a leaf that was paused at the read is left out, and the time
+    // one was paused in its column is left out of its age. The count in flight above keeps it.
+    const counted = flying.flatMap(({ issue, stay }) =>
+      hasChildren(issue) || pausedAt(state, chainOf(state, issue), read) ? [] : [{ issue, stay, age: countedSeconds(issue, stay, read) }],
+    );
     const ages: BoardHealthAges = { healthy: 0, aging: 0, pastNormal: 0, noNormal: 0 };
-    for (const { issue, stay } of flying) {
-      if (hasChildren(issue)) continue;
-      ages[bandOf(seconds(stay.from, read), normals.get(stay.statusId) ?? null)] += 1;
-    }
+    for (const { stay, age } of counted) ages[bandOf(age, normals.get(stay.statusId) ?? null)] += 1;
     const waits = [
       ...reviewing.map((issue) => seconds(stayAt(issue, read)?.from ?? read, read)),
       ...asking.map((question) => seconds(Date.parse(question.askedAt), read)),
@@ -228,7 +238,7 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
       done,
       waitingPullRequests: reviewing.length,
       waitingQuestions: asking.length,
-      oldestInFlightSeconds: longest(flying.map(({ stay }) => seconds(stay.from, read))),
+      oldestInFlightSeconds: longest(counted.map(({ age }) => age)),
       oldestWaitSeconds: longest(waits),
       ages,
     };
@@ -242,9 +252,9 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
   const flyingNow: BoardHealthIssue[] = scope
     .flatMap((issue) => {
       const stay = stayAt(issue, now);
-      if (stay === undefined || !active.has(stay.statusId) || hasChildren(issue)) return [];
+      if (stay === undefined || !active.has(stay.statusId) || hasChildren(issue) || pausedAt(state, chainOf(state, issue), now)) return [];
       const normal = normals.get(stay.statusId) ?? null;
-      const age = seconds(stay.from, now);
+      const age = countedSeconds(issue, stay, now);
       return [
         {
           key: issue.key,

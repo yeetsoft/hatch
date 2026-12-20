@@ -43,6 +43,15 @@ public static class ScreeningBatch
             && db.ScreeningPitches.Count(s => s.PitchId == p.Id) < MaxScreeningsPerPitch);
 
     /// <summary>
+    /// The unjudged pitches of one project that have been handed to as many
+    /// screenings as the limit allows and are still unjudged: no screening will
+    /// be handed them again, and no key has read them.
+    /// </summary>
+    public static IQueryable<EfHatchPitch> Stuck(HatchContext db, int projectId) =>
+        Unjudged(db).Where(p => p.ProjectId == projectId
+            && db.ScreeningPitches.Count(s => s.PitchId == p.Id) >= MaxScreeningsPerPitch);
+
+    /// <summary>
     /// The batch: oldest first, at most <see cref="Max"/>, stopping before the
     /// bodies passing <see cref="MaxBodyChars"/>, and never fewer than one if
     /// there is one - however long it is.

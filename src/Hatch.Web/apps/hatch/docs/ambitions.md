@@ -15,7 +15,7 @@ Every step below is a press in the browser. Each ends with a link to the part fu
 
 ### Say what you want
 
-Open **Ambitions** in the Track menu on the nav bar, or in the phone menu, and press **New ambition**. Pick the project if the dialog has not already, write what you want in plain words, and add images or videos if they help. Say what you are driving at, not how to build it.
+Open **Ambitions** in the Track menu on the nav bar, or behind the **Menu** button on a phone or a narrow window, and press **New ambition**. Pick the project if the dialog has not already, write what you want in plain words, and add images or videos if they help. Say what you are driving at, not how to build it.
 
 Press **Shape**. Hatch files a draft ambition and opens its page. Only a person can press it, because shaping spends a session. It needs a project with a row on the Playbooks page that shapes ambitions, and says so by name where there is none. The form is described in [Shaping an ambition](dreams#shaping-an-ambition), and [A draft ambition](#a-draft-ambition) says what happens next.
 
@@ -651,9 +651,10 @@ API is shown beside the field as its own sentence. If the budget cannot be read,
 ## The Ambitions page
 
 The Ambitions page, at `/ambitions`, is the first row of the Track menu on the nav
-bar, and sits under Track in the phone menu, except for a person who made it
+bar, and sits under Track behind the **Menu** button on a phone or a narrow
+window, except for a person who made it
 their home screen (below): the logo is theirs to Ambitions, and a **Board** row
-stands in its place in Track and in the phone menu. It lists every ambition across every
+stands in its place in Track, in the bar or behind that button. It lists every ambition across every
 project, in one read, each with the stage it is at and what it needs next. It
 follows the tab's project scope the same way Plan and Ballot do, and nothing is
 stored for it.

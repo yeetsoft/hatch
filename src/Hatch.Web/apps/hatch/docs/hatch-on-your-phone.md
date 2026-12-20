@@ -73,13 +73,25 @@ trains fill the phone's screen.
 
 On a phone the top bar stays at the top of the screen as a page scrolls, so
 New issue, the projects in scope and what is waiting on you are always one
-press away. The projects in scope are in the bar right after the logo: **All**,
-or the first project's key and a **+N** for the rest. Press it for the list. The one exception is the board in the installed app, whose page
+press away. From the left the bar holds the logo, the **Menu** button, the
+projects in scope, New issue, the battery, the attention control and the gear.
+The projects in scope read **All**, or the first project's key and a **+N** for
+the rest. Press it for the list. The one exception is the board in the installed app, whose page
 does not scroll: its columns do, under the bar.
 
-The pages are in the menu behind the gear. Its first row is **Assistant**, where
-you [talk to your own runner](the-assistant). While a reply you have not seen is
-waiting, the gear carries a white mark and that row a coloured dot.
+The pages are behind the **Menu** button. It lists **Assistant**, where you
+[talk to your own runner](the-assistant), then **Search** and, while
+[Peck](peck) is on, **Peck**, then the Track, Agents and Manage pages under
+those headings. While a reply you have not seen is waiting, the button carries a
+white mark and the Assistant row a coloured dot; while a runner is held, both
+are amber. The button's name says which. The gear holds what it holds on a
+desk: the theme, **Settings**, **Docs** and the rest.
+
+**A tablet or a narrow window.** Up to 1200px wide, the Track, Agents and
+Manage menus are one **Menu** button after the Assistant mark, and the project
+level pills beside the projects in scope are not drawn; the control and its list
+still show each level. Up to 1000px wide, the battery, the attention control and
+the projects in scope also draw small, as on a phone.
 
 On a phone the board opens on what is waiting on you, with the columns stacked
 one under another instead of side by side. A **Full board** toggle, remembered

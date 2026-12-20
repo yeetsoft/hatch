@@ -10,9 +10,9 @@ ask about the board or the code, and the answer is written back as the agent
 works.
 
 **Assistant** is the mark after the Search glass in the top bar, and on a phone
-the first row of the menu. While a reply has ended that you have not seen, it
-carries a mark: a white one in the top bar and on the phone's gear, and a coloured dot in the
-phone menu. Opening that conversation clears it. So does reading the reply in
+the first row behind the **Menu** button. While a reply has ended that you have
+not seen, it carries a mark: a white one in the top bar and on the phone's
+**Menu** button, and a coloured dot in that menu. Opening that conversation clears it. So does reading the reply in
 the docked panel; a closed panel leaves the mark. While one of your own
 conversations holds a runner, the mark is amber instead, and names the runner;
 it wins over the white one whenever both would otherwise show.
