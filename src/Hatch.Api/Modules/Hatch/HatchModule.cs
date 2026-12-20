@@ -78,6 +78,7 @@ public static class HatchModule
         services.AddScoped<TrunkBuildMessages>();
         services.AddScoped<RunnerFailureMessages>();
         services.AddScoped<StuckOwnerMessages>();
+        services.AddScoped<StuckList>();
         services.AddScoped<ChangelogMessages>();
 
         // Scoped, for the context it reads. The Assistant page and a chat handler both call it, each with its own person.
