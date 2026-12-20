@@ -38,7 +38,7 @@ import { InboxBanner } from './InboxBanner';
 import { ListPeople } from './ListPeople';
 import { ListSwitcher } from './ListSwitcher';
 import { MeetingEntry } from './MeetingEntry';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { StatusStrip } from './StatusStrip';
 import { TimeLink } from './TimeLink';
 import { AgentRow, DoneRow, TodoRow, WaitingRow } from './TodoRow';

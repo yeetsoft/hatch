@@ -13,6 +13,7 @@ import { NewIssueButton } from './components/NewIssueButton';
 import { NavLocalPerson } from './components/NavLocalPerson';
 import { NavSetupPrompt } from './components/NavSetupPrompt';
 import { NavUtilization } from './components/NavUtilization';
+import { PeckEntry } from './components/PeckEntry';
 import { PrimaryNav } from './components/PrimaryNav';
 import { PullToRefresh } from './components/PullToRefresh';
 import { ScopeControl } from './components/ScopeControl';
@@ -152,6 +153,7 @@ function AppShell() {
                   <ScopeControl compact projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
                 ) : (
                   <>
+                    <PeckEntry />
                     <PrimaryNav tone="accent" />
                     <ScopeControl projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
                   </>
@@ -219,7 +221,7 @@ function AppShell() {
                                this window, which the board's router never sees. */
                             <>
                               <Menu.Item href={row.to}>{row.label}</Menu.Item>
-                              {/* The clocked-in mark, with the Peck link. */}
+                              {/* The clocked-in mark, with the Peck row. */}
                               <ClockedInRow />
                             </>
                           ) : (

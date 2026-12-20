@@ -382,9 +382,9 @@ describe('the Assistant', () => {
     }
   });
 
-  it('is left out of navFor, since the bar draws it after Peck itself', () => {
+  it('is left out of navFor, since the bar draws it itself, last', () => {
     for (const isAdmin of [false, true]) {
-      expect(navFor(isAdmin, undefined, true).map((entry) => entry.label)).not.toContain(ASSISTANT_ROW.label);
+      expect(navFor(isAdmin, undefined).map((entry) => entry.label)).not.toContain(ASSISTANT_ROW.label);
     }
   });
 });
@@ -397,13 +397,13 @@ describe('the Peck link', () => {
     expect(PHONE_ONLY.map((row) => row.to)).not.toContain(PECK_ROW.to);
   });
 
-  it('is the last entry of the bar, after Manage, only with peck on', () => {
+  it('is no entry of navFor: the bar draws it as the Peck mark, ahead of the nav', () => {
     for (const isAdmin of [false, true]) {
-      const on = navFor(isAdmin, undefined, true);
-      expect(on[on.length - 1]).toEqual({ kind: 'link', ...PECK_ROW });
-      expect(on.slice(0, -1)).toEqual(navFor(isAdmin));
-      expect(navFor(isAdmin, undefined, false)).toEqual(navFor(isAdmin));
-      expect(navFor(isAdmin).map((entry) => (entry.kind === 'link' ? entry.to : entry.label))).not.toContain(PECK_ROW.to);
+      for (const home of [undefined, 'ambitions', 'readiness'] as const) {
+        const entries = navFor(isAdmin, home);
+        expect(entries.map((entry) => (entry.kind === 'link' ? entry.to : entry.label))).not.toContain(PECK_ROW.to);
+        expect(entries[entries.length - 1].label).toBe('Manage');
+      }
     }
   });
 

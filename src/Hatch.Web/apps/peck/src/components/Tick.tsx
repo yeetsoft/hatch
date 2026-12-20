@@ -1,7 +1,7 @@
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's
 // component styles with it.
 import { PECK_MARK_EGG, PECK_MARK_VIEWBOX } from "@hatch/ui/peckMark";
-import { PeckMark } from "./PeckMark";
+import { PeckMark } from "@hatch/ui/peckMarkIcon";
 
 /** The egg with nothing ticked on it yet: the row's own bullet, inside the checkbox. */
 export function EmptyEgg({ size = 14.4 }: { size?: number }) {

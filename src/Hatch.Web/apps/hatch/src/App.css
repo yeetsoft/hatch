@@ -93,26 +93,8 @@
    TopBar's own markup never changes (HA-157's AC6): PrimaryNav is absent
    from `leading` below the breakpoint instead (App.tsx), the battery stays in
    `trailing` beside the attention control - which narrows to make room for
-   it, see .hatch-attention-control below - and the wordmark is hidden here
-   rather than removed, so the brand link keeps its accessible name. */
-
-/* display: none would drop this text from the brand link's accessible-name
-   computation entirely, leaving it named by the logo alone - which is
-   alt="" (TopBar.tsx), deliberately decorative. Visually hidden instead, the
-   same technique @hatch/ui's own ThemeSwitch.css uses for its legend. */
-@media (max-width: 40rem) {
-  .hatch-topbar__name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-}
+   it, see .hatch-attention-control below. The wordmark is hidden at every
+   width, in TopBar.css, so the brand link keeps its accessible name. */
 
 /* Everything the primary nav shows on the desk, that App.tsx prepends to the
    gear's panel at phone width - the flattened nav rows - draws ahead of
@@ -125,7 +107,17 @@
   }
 }
 
-/* The clocked-in mark beside the Peck link: the bar's own trigger look, with the
+/* The Peck mark: an egg in the bar's ink, drawn by PeckEntry ahead of the nav.
+   The trigger rules give it the bar's height, hover and focus ring; this only
+   centres the egg and sets the side padding. Tokens only. */
+.hatch-peck-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--sp-1-5);
+}
+
+/* The clocked-in mark beside the Peck mark: the bar's own trigger look, with the
    digits held to one width so the time does not shift as it counts. Tokens only. */
 .hatch-clocked-in {
   font-variant-numeric: tabular-nums;
@@ -197,6 +189,11 @@
   .hatch-battery,
   .hatch-topbar-new {
     min-height: 44px;
+  }
+
+  /* The logo alone is the whole link now, so it is 44px wide as well as tall. */
+  .hatch-topbar .hatch-topbar__brand {
+    min-width: 44px;
   }
 }
 

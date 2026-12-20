@@ -18,7 +18,7 @@ import { makeInOrder } from '../lib/useClosing';
 import { Avatar } from './Avatar';
 import { ChoiceList } from './FieldSheet';
 import { LandedMark } from './LandedMark';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { Sheet } from './Sheet';
 import { sourceLabel, SourceMark } from './SourceMark';
 import { StatusStrip } from './StatusStrip';

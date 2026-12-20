@@ -77,28 +77,33 @@
   justify-content: flex-end;
 }
 
+/* The word is for the accessible name only: the logo is the mark. display: none
+   would drop this text from the brand link's accessible-name computation
+   entirely, leaving it named by the logo alone - which is alt="" (TopBar.tsx),
+   deliberately decorative. Visually hidden instead, the same technique
+   ThemeSwitch.css uses for its legend. At every width. */
 .hatch-topbar__name {
-  /* Down from --t-display: at 32px the name alone is two thirds of the bar's
-     new height. The weight is the header's own 800, carried across. */
-  font-size: var(--t-section);
-  font-weight: 800;
-  line-height: var(--lh-tight);
-  white-space: nowrap;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
-/* The logo and the name, one link home. The box is a 36px hit target, a fixed
-   ornament rather than a rung on the spacing ladder: it is sized to be
-   pressable, and retuning --sp-* must not resize it. */
+/* The logo, one link home (the name is visually hidden, above). The box is a
+   36px hit target, a fixed ornament rather than a rung on the spacing ladder:
+   it is sized to be pressable, and retuning --sp-* must not resize it. */
 .hatch-topbar__brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
+  justify-content: center;
   height: 36px;
-  padding-inline: var(--sp-2);
-  /* So the name still ellipses instead of pushing the theme switch away. */
-  min-width: 0;
+  width: 36px;
+  padding-inline: 0;
   border-radius: var(--r-ctl);
   color: inherit;
   text-decoration: none;

@@ -18,7 +18,7 @@ import { go, goBack, replace } from '../lib/useRoute';
 import { useWorkSessionPage } from '../lib/useWorkSessionPage';
 import { NoteForm } from './NoteForm';
 import { NoteRow } from './NoteRow';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { SessionFocus } from './SessionFocus';
 import { StatusStrip } from './StatusStrip';
 import { SessionTickets } from './TicketChips';

@@ -30,7 +30,7 @@ function useClockedInWords(): string | null {
 }
 
 /**
- * The mark in the board's top bar, beside the Peck link: that you are clocked in, and for how long. A plain
+ * The mark in the board's top bar, beside the Peck mark (PeckEntry): that you are clocked in, and for how long. A plain
  * anchor to Peck's note form, as the Peck link is one to Peck - a new page in the same window, never a router
  * link. Its name is its visible text, and it is no live region, so it does not speak each minute.
  */
