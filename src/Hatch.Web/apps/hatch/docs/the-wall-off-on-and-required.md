@@ -90,7 +90,7 @@ and, if a Google variable above did not arrive, it also says:
 > Auth__Google__ClientSecret.
 
 Both are written once, by the one-shot `migrate` step, and only when the
-wall is on (`Program.cs:416-419`).
+wall is on (`Program.cs:302-307`).
 
 **4. The first new Google identity to sign in while no admin exists becomes
 one,** so sign in yourself before you share the address.
@@ -119,7 +119,7 @@ people and keys are all there when the wall goes back up.
 
 TLS ends at the proxy. The API itself serves plain http on 8080, and
 redirects to https only when an https port is configured — which neither
-Compose nor the image does (`Program.cs:468-482`). Compose passes the `Auth__*`
+Compose nor the image does (`Program.cs:408-414`). Compose passes the `Auth__*`
 lines it already names (`compose.yaml:59-64` and `86-91`) and none of the
 ones below; to set one, add it under `environment:` for `api` in a
 `compose.override.yaml` beside `compose.yaml`.
@@ -134,7 +134,7 @@ ones below; to set one, add it under `environment:` for `api` in a
   localhost. That is why the proxy has to speak https.
 - **The redirect address.** The API honours only `X-Forwarded-For` and
   `X-Forwarded-Proto`, from any proxy, and never `X-Forwarded-Host`
-  (`Program.cs:457-466`), so the host it sees is the proxy's own, not the one
+  (`Program.cs:377-386`), so the host it sees is the proxy's own, not the one
   people type. Behind a proxy, set both in `.env`:
 
   ```
