@@ -51,7 +51,9 @@ no mark. The public demo has none.
 Peck's own masthead carries the Hatch mark too, right after the Peck mark,
 named **Hatch**. Pressing it opens the board in the same window, whether you
 are signed in, signed out, or a phone is holding another person's lists. With
-no signal at all, what it does is not promised yet.
+no signal the mark waits: it is dimmed, pressing it does nothing, and a screen
+reader reads it as "Hatch needs a connection" instead of as a link. It is a
+link again as soon as signal returns, with no reload.
 
 ## The list
 
