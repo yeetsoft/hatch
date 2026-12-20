@@ -97,6 +97,12 @@ const FIXED = [
   // The Peck egg on the bar: Peck's own accent and ink, per theme, kept as written.
   '--peck-mark',
   '--on-peck-mark',
+  // The Assistant's mark on the bar: a yolk and three shell tints, the same in
+  // both themes, authored once and kept as written.
+  '--assistant-yolk',
+  '--assistant-shell-1',
+  '--assistant-shell-2',
+  '--assistant-shell-3',
   ...Array.from({ length: 8 }, (_, at) => `--series-${at + 1}`),
   '--on-series',
   '--type-epic',

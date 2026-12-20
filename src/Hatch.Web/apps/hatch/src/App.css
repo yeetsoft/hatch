@@ -242,6 +242,37 @@
   background: var(--on-chrome-warn);
 }
 
+/* The Assistant's mark on the bar (AssistantMark.tsx, paint="bar"): the yolk and
+   the three shell pieces in colours of their own, flat. The svg keeps
+   fill="currentColor", so the mark is still one ink anywhere the class is
+   absent. Under forced colours the pieces go back to that ink: same
+   specificity, so the later rule wins, and a browser without the query keeps the
+   colours. Not .hatch-assistant-mark, which is the white or amber dot. */
+.assistant-mark--bar .assistant-mark__yolk {
+  fill: var(--assistant-yolk);
+}
+
+.assistant-mark--bar .assistant-mark__shell--1 {
+  fill: var(--assistant-shell-1);
+}
+
+.assistant-mark--bar .assistant-mark__shell--2 {
+  fill: var(--assistant-shell-2);
+}
+
+.assistant-mark--bar .assistant-mark__shell--3 {
+  fill: var(--assistant-shell-3);
+}
+
+@media (forced-colors: active) {
+  .assistant-mark--bar .assistant-mark__yolk,
+  .assistant-mark--bar .assistant-mark__shell--1,
+  .assistant-mark--bar .assistant-mark__shell--2,
+  .assistant-mark--bar .assistant-mark__shell--3 {
+    fill: currentColor;
+  }
+}
+
 /* In the menu button's panel the row sits on a card, where a white mark would
    not show, so it is a filled dot in the accent colour, before the word. */
 .hatch-main-menu .hatch-assistant-mark {

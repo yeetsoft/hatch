@@ -32,6 +32,24 @@ describe('AssistantMark', () => {
     expect(renderToStaticMarkup(<AssistantMark size={96} />)).toContain('width="96" height="96"');
   });
 
+  it('carries no assistant-mark class by default', () => {
+    expect(renderToStaticMarkup(<AssistantMark />)).not.toContain('assistant-mark');
+  });
+
+  it('with paint="bar" names the svg, each shell piece and the yolk, once each, and keeps currentColor', () => {
+    const html = renderToStaticMarkup(<AssistantMark paint="bar" className="x" />);
+
+    expect(html).toContain('class="assistant-mark--bar x"');
+    expect(html).toContain('fill="currentColor"');
+    expect(html.match(/<path /g)).toHaveLength(4);
+    for (const piece of ['assistant-mark__shell--1', 'assistant-mark__shell--2', 'assistant-mark__shell--3', 'assistant-mark__yolk']) {
+      expect(html.match(new RegExp(`class="${piece}"`, 'g')), piece).toHaveLength(1);
+    }
+    expect(html).not.toContain('hatch-assistant-mark');
+    expect(html).not.toContain('<defs');
+    expect(html).not.toContain('style=');
+  });
+
   it('closes every path', () => {
     for (const d of [...ASSISTANT_MARK_SHARDS, ASSISTANT_MARK_SPARK]) expect(d.trim().endsWith('Z')).toBe(true);
   });

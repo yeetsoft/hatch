@@ -288,6 +288,36 @@ describe('tokens.css', () => {
     }
   });
 
+  /* The Assistant's mark on the bar: four flat colours, the same in every theme,
+     fixed, so declared on :root alone. Each holds 3:1 on --chrome and on
+     --chrome-end, and App.css fills its piece with it. */
+  it('declares the Assistant mark colours on :root and in neither dark block, at 3:1 or better on the bar, and fills each piece', () => {
+    const css = readFileSync(new URL('../App.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const pieces = {
+      '--assistant-yolk': 'assistant-mark__yolk',
+      '--assistant-shell-1': 'assistant-mark__shell--1',
+      '--assistant-shell-2': 'assistant-mark__shell--2',
+      '--assistant-shell-3': 'assistant-mark__shell--3',
+    };
+    for (const [prop, piece] of Object.entries(pieces)) {
+      expect(light, `${prop} is missing from :root`).toHaveProperty(prop);
+      expect(darkAttr, `${prop} must not be redefined in [data-theme='dark']`).not.toHaveProperty(prop);
+      expect(darkMedia, `${prop} must not be redefined under prefers-color-scheme`).not.toHaveProperty(prop);
+      for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+        for (const ground of ['--chrome', '--chrome-end']) {
+          const [hi, lo] = [luminance(light[prop]), luminance(block[ground])].sort((a, b) => b - a);
+          expect((hi + 0.05) / (lo + 0.05), `${prop} on ${ground} in ${name} is below 3:1`).toBeGreaterThanOrEqual(3);
+        }
+      }
+      expect(css, `${prop} does not fill .${piece} in App.css`).toMatch(
+        new RegExp(`\\.assistant-mark--bar \\.${piece}\\s*\\{\\s*fill:\\s*var\\(${prop}\\);`),
+      );
+    }
+    expect(css, 'forced colours must give the pieces back to currentColor').toMatch(
+      /@media \(forced-colors: active\) \{\s*\.assistant-mark--bar \.assistant-mark__yolk,[^{]*\{\s*fill:\s*currentColor;/,
+    );
+  });
+
   /* The Peck egg on the bar wears Peck's own colours. They are Peck's to change,
      so this reads peck.css itself and fails, naming the token, when they part.
      The egg is not held to 3:1 on the bar: Peck's orange is 2.46:1 on the light
