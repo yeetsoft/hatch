@@ -137,7 +137,7 @@ function AppShell() {
             <TopBar
               appName="Hatch"
               homeHref={appHref(scopedPath(HOME, keys))}
-              /* The bar has no Board link: the logo is the way home, so it is
+              /* The bar has no Board word: the logo is the way home, so it is
                  named for where it goes - the board, unless the person chose
                  Ambitions or Readiness as their home screen on Settings. */
               homeLabel={homeLabel(me?.home)}

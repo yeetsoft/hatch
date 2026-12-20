@@ -9,9 +9,9 @@ This is the stock board, which is what the **Hatch** logo at the left of the
 bar opens, unless the person chose Ambitions or Readiness in the Home screen
 card on the Settings page: the board is the home page otherwise. It also has its own
 address, `/board`, which draws it for everybody whatever their home screen.
-A person who chose one of them has the logo for it, so a **Board** link
-takes that page's place on the bar and in the phone menu; anybody else's bar
-has no Board link of its own. An operator may rename its columns, add more and
+A person who chose one of them has the logo for it, so a **Board** row
+takes that page's place in the Track menu and in the phone menu; anybody else's
+Track menu has no Board row of its own. An operator may rename its columns, add more and
 reorder them, so nothing below depends on a name: each column is described
 by what happens in it, and the names are only what a fresh install calls
 them. [The lifecycle of a ticket](the-lifecycle-of-a-ticket) follows a

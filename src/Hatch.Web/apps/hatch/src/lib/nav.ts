@@ -28,14 +28,14 @@ export type NavEntry = ({ kind: 'link' } & NavRow) | ({ kind: 'group' } & NavGro
  */
 export const NAV: NavEntry[] = [
   { kind: 'link', to: '/search', label: 'Search', icon: 'search' },
-  { kind: 'link', to: '/ambitions', label: 'Ambitions' },
-  { kind: 'link', to: '/readiness', label: 'Readiness' },
   {
     kind: 'group',
     label: 'Track',
-    // How the work is going, and what happened to it: the plan ahead, the
-    // measures of flow, and the record behind both.
+    // The aims and where they stand, how the work is going, and what happened
+    // to it: the plan ahead, the measures of flow, and the record behind both.
     rows: [
+      { to: '/ambitions', label: 'Ambitions' },
+      { to: '/readiness', label: 'Readiness' },
       { to: '/dreams', label: 'Dreams' },
       { to: '/pitches', label: 'Pitches' },
       { to: '/plan', label: 'Plan' },
@@ -83,8 +83,8 @@ export const HOME_LABEL = 'Board';
     screen. */
 export const BOARD = '/board';
 
-/** The bar's Board link, offered in the place of the page a person chose as
-    home: the logo goes there for them, so the bar offers the board. */
+/** The Board row of the Track menu, offered in the place of the page a person
+    chose as home: the logo goes there for them, so Track offers the board. */
 const BOARD_ROW: NavRow = { to: BOARD, label: HOME_LABEL };
 
 /** The link to Peck, a separate app at its own address. It is not in `NAV`:
@@ -139,16 +139,18 @@ export function homeLabel(home?: Me['home']): string {
     repeat. Listed last, under no heading. */
 export const PHONE_ONLY: NavRow[] = [{ to: '/docs', label: 'Docs' }];
 
+/** `row`, or the Board row where `row` is the page `home` names. */
+const standIn = (row: NavRow, home?: Me['home']): NavRow => (row.to === chosenHome(home)?.to ? BOARD_ROW : row);
+
 /** `NAV`, with the admin-only rows dropped for anybody else, and a group left
     with nothing in it dropped along with them - a menu never opens on
-    nothing. For a person whose `home` is Ambitions or Readiness, the Board link
-    stands in that page's place: the logo is their way to it. */
+    nothing. For a person whose `home` is Ambitions or Readiness, a Board row
+    stands in that page's place in Track: the logo is their way to it. */
 export function navFor(isAdmin: boolean, home?: Me['home']): NavEntry[] {
   return NAV.map((entry): NavEntry | null => {
-    if (entry.kind === 'link') {
-      return entry.to === chosenHome(home)?.to ? { kind: 'link', ...BOARD_ROW } : entry;
-    }
-    const rows = isAdmin ? entry.rows : entry.rows.filter((row) => !row.adminOnly);
+    if (entry.kind === 'link') return entry;
+    const swapped = entry.rows.map((row) => standIn(row, home));
+    const rows = isAdmin ? swapped : swapped.filter((row) => !row.adminOnly);
     return rows.length > 0 ? { ...entry, rows } : null;
   }).filter((entry): entry is NavEntry => entry !== null);
 }
@@ -189,11 +191,17 @@ function matches(pathname: string, to: string): boolean {
     equal up to a following "/", ignoring case - so a trigger and its marked
     row never disagree. Gated rows still count, so an Admin reaching a Manage
     page by URL still lights Manage. Top-level links are never a match, and
-    neither is the board (`HOME`), which the logo lights instead. */
-export function activeGroup(pathname: string): NavGroup | null {
+    neither is the root (`HOME`). Ambitions and Readiness are rows of Track, so
+    they light it - except on the person's own home page, which the logo lights
+    instead. Where `home` names one of them, the board is that row's stand-in
+    and lights Track the same way. */
+export function activeGroup(pathname: string, home?: Me['home']): NavGroup | null {
+  if (isHomeCurrent(pathname, home)) return null;
   for (const entry of NAV) {
     if (entry.kind !== 'group') continue;
-    if (entry.rows.some((row) => matches(pathname, row.to))) return entry;
+    // A row and its stand-in both count: the home page's own sub-pages still
+    // belong to Track, though its row now reads Board.
+    if (entry.rows.some((row) => matches(pathname, row.to) || matches(pathname, standIn(row, home).to))) return entry;
   }
   return null;
 }

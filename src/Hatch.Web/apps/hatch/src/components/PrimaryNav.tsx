@@ -101,11 +101,11 @@ function AssistantNavLink() {
 }
 
 /**
- * The app's nav: Search as the magnifying glass, Ambitions as a word,
- * Track, Agents and Manage as menus, and the Assistant last of all. The
- * board is the logo's, and Docs the settings menu's. For a person who chose
- * Ambitions as their home screen the logo is Ambitions', so a Board word
- * stands in its place. `lib/nav.ts` is the one place to change what it shows
+ * The app's nav: Search as the magnifying glass, Track, Agents and Manage as
+ * menus, and the Assistant last of all. Ambitions and Readiness are the first
+ * rows of Track. The board is the logo's, and Docs the settings menu's. For a
+ * person who chose Ambitions or Readiness as their home screen the logo is
+ * that page's, so a Board row stands in its place in Track. `lib/nav.ts` is the one place to change what it shows
  * or where a page lives; this component only draws whatever that file returns.
  *
  * Rides in the gradient bar's `leading` slot with `tone="accent"` - the
@@ -115,7 +115,7 @@ function AssistantNavLink() {
 export function PrimaryNav({ tone }: { tone: MenuTone }) {
   const { me, isAdmin } = useMe();
   const location = useLocation();
-  const lit = activeGroup(location.pathname);
+  const lit = activeGroup(location.pathname, me?.home);
 
   return (
     <nav className="hatch-primary-nav" aria-label="Primary">

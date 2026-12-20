@@ -4,8 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { AssistantPanelProvider } from './AssistantPanel';
 import { PrimaryNav } from './PrimaryNav';
 
+let home: string | undefined;
 vi.mock('../lib/useMe', () => ({
-  useMe: () => ({ me: { kind: 'person', name: 'a', role: 'user' }, isAdmin: false }),
+  useMe: () => ({ me: { kind: 'person', name: 'a', role: 'user', home }, isAdmin: false }),
 }));
 
 let unseen = 0;
@@ -32,6 +33,30 @@ function searchLink(html: string): string {
 }
 
 describe('PrimaryNav', () => {
+  it('lights Track on /readiness, with Ambitions and Readiness its first rows and no word of their own in the bar', () => {
+    const html = renderAt('/readiness');
+    expect(html).toMatch(/<button[^>]*hatch-menu__trigger--active[^>]*>[^<]*Track/);
+    const at = (to: string) => html.indexOf(`href="${to}"`);
+    expect(at('/ambitions')).toBeGreaterThan(at('/search'));
+    expect(at('/readiness')).toBeGreaterThan(at('/ambitions'));
+    expect(at('/dreams')).toBeGreaterThan(at('/readiness'));
+    expect(html.indexOf('>Track<')).toBeLessThan(at('/ambitions'));
+    expect(at('/ambitions')).toBeLessThan(html.indexOf('>Agents<'));
+  });
+
+  it('leaves Track dark on the home page and offers Board in its place, lit on the board', () => {
+    home = 'ambitions';
+    try {
+      const onHome = renderAt('/ambitions');
+      expect(onHome).not.toContain('hatch-menu__trigger--active');
+      expect(onHome).not.toContain('href="/ambitions"');
+      expect(onHome).toContain('href="/board"');
+      expect(renderAt('/board')).toMatch(/<button[^>]*hatch-menu__trigger--active[^>]*>[^<]*Track/);
+    } finally {
+      home = undefined;
+    }
+  });
+
   it('gives the Search link an aria-label and title of "Search", holding an svg and no visible text', () => {
     const link = searchLink(renderAt('/ballot'));
     expect(link).toContain('aria-label="Search"');

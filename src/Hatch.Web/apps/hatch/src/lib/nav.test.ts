@@ -10,7 +10,7 @@ import type { NavEntry } from './nav';
 // /changelog from the docs Reference section, never the nav;
 // /docs/* is the same page as /docs, for any path under it; / is the logo's and /docs the
 // settings menu's and the phone list's (below), neither a bar entry; /board is the board's own
-// address, which the bar offers only as a stand-in for Ambitions (navFor's home argument), never as a
+// address, which Track offers only as a stand-in for Ambitions or Readiness (navFor's home argument), never as a
 // NAV row; /settings and * (the
 // unknown-route fallback) are not pages a menu lists. :name is /runners'
 // nested detail route - the regex below captures a nested <Route>'s path
@@ -88,10 +88,16 @@ describe('NAV', () => {
 });
 
 describe('the bar', () => {
-  it('shows Search, Ambitions, Readiness, Track, Agents and Manage and nothing else, for anybody', () => {
+  it('shows Search, Track, Agents and Manage and nothing else, for anybody', () => {
     for (const isAdmin of [false, true]) {
-      expect(navFor(isAdmin).map((entry) => entry.label)).toEqual(['Search', 'Ambitions', 'Readiness', 'Track', 'Agents', 'Manage']);
+      expect(navFor(isAdmin).map((entry) => entry.label)).toEqual(['Search', 'Track', 'Agents', 'Manage']);
     }
+  });
+
+  it('has no top-level link to Ambitions or Readiness: both are rows of Track', () => {
+    const links = NAV.flatMap((entry) => (entry.kind === 'link' ? [entry.to] : []));
+    expect(links).not.toContain('/ambitions');
+    expect(links).not.toContain('/readiness');
   });
 
   it('has no Ballot entry in the bar or the phone rows, for anybody', () => {
@@ -125,10 +131,10 @@ describe('the bar', () => {
     expect(homeLabel('readiness')).toBe('Readiness');
   });
 
-  it('puts Dreams, Pitches, Plan, Reports and History under Track, in that order', () => {
+  it('puts Ambitions, Readiness, Dreams, Pitches, Plan, Reports and History under Track, in that order', () => {
     const track = NAV.find((entry) => entry.kind === 'group' && entry.label === 'Track');
     if (!track || track.kind !== 'group') throw new Error('Track not found');
-    expect(track.rows.map((row) => row.to)).toEqual(['/dreams', '/pitches', '/plan', '/reports', '/history']);
+    expect(track.rows.map((row) => row.to)).toEqual(['/ambitions', '/readiness', '/dreams', '/pitches', '/plan', '/reports', '/history']);
   });
 
   it('no longer lists History under Manage', () => {
@@ -152,19 +158,29 @@ describe('the board has its own address', () => {
     }
   });
 
-  it('puts Board where Ambitions was for a person who chose Ambitions', () => {
+  function trackRows(entries: NavEntry[]) {
+    const track = entries.find((entry) => entry.kind === 'group' && entry.label === 'Track');
+    if (!track || track.kind !== 'group') throw new Error('Track not found');
+    return track.rows;
+  }
+
+  it('puts Board in Track where Ambitions was for a person who chose Ambitions', () => {
     for (const isAdmin of [false, true]) {
       const bar = navFor(isAdmin, 'ambitions');
-      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Board', 'Readiness', 'Track', 'Agents', 'Manage']);
-      expect(bar[1]).toEqual({ kind: 'link', to: '/board', label: 'Board' });
+      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Track', 'Agents', 'Manage']);
+      const rows = trackRows(bar);
+      expect(rows.slice(0, 3).map((row) => row.label)).toEqual(['Board', 'Readiness', 'Dreams']);
+      expect(rows[0]).toEqual({ to: '/board', label: 'Board' });
     }
   });
 
-  it('puts Board where Readiness was for a person who chose Readiness', () => {
+  it('puts Board in Track where Readiness was for a person who chose Readiness', () => {
     for (const isAdmin of [false, true]) {
       const bar = navFor(isAdmin, 'readiness');
-      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Ambitions', 'Board', 'Track', 'Agents', 'Manage']);
-      expect(bar[2]).toEqual({ kind: 'link', to: '/board', label: 'Board' });
+      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Track', 'Agents', 'Manage']);
+      const rows = trackRows(bar);
+      expect(rows.slice(0, 3).map((row) => row.label)).toEqual(['Ambitions', 'Board', 'Dreams']);
+      expect(rows[1]).toEqual({ to: '/board', label: 'Board' });
     }
   });
 
@@ -242,11 +258,36 @@ describe('activeGroup', () => {
     }
   });
 
+  it('finds Track from Ambitions, Readiness and every address under them', () => {
+    for (const path of ['/ambitions', '/ambitions/x', '/Ambitions/x', '/readiness', '/readiness/x']) {
+      expect(activeGroup(path)?.label).toBe('Track');
+    }
+  });
+
+  it('leaves Track dark on the home page, where the logo is lit', () => {
+    expect(activeGroup('/ambitions', 'ambitions')).toBeNull();
+    expect(activeGroup('/readiness', 'readiness')).toBeNull();
+    expect(activeGroup('/board', 'board')).toBeNull();
+    expect(activeGroup('/', 'ambitions')).toBeNull();
+  });
+
+  it('lights Track on the other page and on the home page sub-pages, and on the board when it stands in', () => {
+    expect(activeGroup('/ambitions/x', 'ambitions')?.label).toBe('Track');
+    expect(activeGroup('/readiness', 'ambitions')?.label).toBe('Track');
+    expect(activeGroup('/board', 'ambitions')?.label).toBe('Track');
+    expect(activeGroup('/board', 'readiness')?.label).toBe('Track');
+    expect(activeGroup('/ambitions', 'readiness')?.label).toBe('Track');
+  });
+
+  it('does not light Track on the board for a person with no home chosen', () => {
+    expect(activeGroup('/board')).toBeNull();
+    expect(activeGroup('/board', undefined)).toBeNull();
+  });
+
   it('is null for the board, a top-level link and a page with no group', () => {
     expect(activeGroup('/')).toBeNull();
     expect(activeGroup('/search')).toBeNull();
     expect(activeGroup('/ballot')).toBeNull();
-    expect(activeGroup('/ambitions')).toBeNull();
     expect(activeGroup('/issues/HA-1')).toBeNull();
     expect(activeGroup('/docs')).toBeNull();
     expect(activeGroup('/docs/x')).toBeNull();
@@ -294,13 +335,13 @@ describe('navRows', () => {
     return entries.reduce((sum, entry) => sum + (entry.kind === 'link' ? 1 : entry.rows.length), 0);
   }
 
-  it('puts Assistant, Search, Ambitions and Readiness first, all with no group label, then Track under its heading', () => {
+  it('puts Assistant and Search first, with no group label, then Track under its heading, Ambitions and Readiness first', () => {
     const rows = navRows(false).slice(0, 9);
     expect(rows).toEqual([
       { to: '/assistant', label: 'Assistant', end: undefined, groupLabel: null },
       { to: '/search', label: 'Search', end: undefined, groupLabel: null },
-      { to: '/ambitions', label: 'Ambitions', end: undefined, groupLabel: null },
-      { to: '/readiness', label: 'Readiness', end: undefined, groupLabel: null },
+      { to: '/ambitions', label: 'Ambitions', groupLabel: 'Track' },
+      { to: '/readiness', label: 'Readiness', groupLabel: 'Track' },
       { to: '/dreams', label: 'Dreams', groupLabel: 'Track' },
       { to: '/pitches', label: 'Pitches', groupLabel: 'Track' },
       { to: '/plan', label: 'Plan', groupLabel: 'Track' },
