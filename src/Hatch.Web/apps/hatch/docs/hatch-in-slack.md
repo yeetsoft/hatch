@@ -2066,6 +2066,29 @@ see, is not found. A key gets `403` with `key_not_accepted`, and a person who is
 not an admin gets `403`. See [the API reference](api-reference#chat) for the
 route.
 
+### Post a flow report on a schedule
+
+An admin, as a person, sets a room's flow schedule with
+`PUT /chat/rooms/{id}/flow-schedule`, reads every room's with
+`GET /chat/flow-schedules`, removes one with `DELETE`, and previews one that is
+not saved with `GET /chat/rooms/{id}/flow-schedule/next`. A key reads nothing
+here: it gets `403` with `key_not_accepted`. This saves the schedule and says when
+it next posts; the job that posts it comes after.
+
+- **The defaults are every 4 hours from 09:00.** Leave out `everyHours` and it is
+  4; leave out `startsAt` and it is 09:00. `timeZone` is needed. A save replaces
+  the whole schedule, so a body without `everyHours` goes back to 4.
+- **The slots fall every `everyHours` from `startsAt`, round the clock,** on the
+  zone's clock. With 09:00 and 4 they are 01:00, 05:00, 09:00, 13:00, 17:00 and
+  21:00. Only the one at `startsAt` is the daily post.
+- **The clocks changing do not move a post off its time.** A time the clocks skip
+  posts when they land, and two slots that land together are one post, the daily
+  one if either was. A time that comes twice posts the first time.
+- **A room holds one flow schedule and one progress report schedule.** Saving or
+  removing one leaves the other as it was, and removing the room removes both.
+- **A room you may not see is not found.** A room that carries none of your
+  projects is left out of the list and answers `404`, as an unknown room does.
+
 ## Remove a workspace
 
 **Remove** asks first, and names the workspace. Confirming removes the

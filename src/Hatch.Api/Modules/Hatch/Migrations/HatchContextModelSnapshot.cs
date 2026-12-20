@@ -1075,6 +1075,41 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("ChatRooms", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatRoomFlowSchedule", b =>
+                {
+                    b.Property<int>("RoomId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EveryHours")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("NextPostAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SetBy")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<TimeOnly>("StartsAt")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("RoomId");
+
+                    b.ToTable("ChatRoomFlowSchedules", "hatch", t =>
+                        {
+                            t.HasCheckConstraint("CK_ChatRoomFlowSchedules_EveryHours", "\"EveryHours\" IN (1, 2, 3, 4, 6, 8, 12, 24)");
+                        });
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatRoomProject", b =>
                 {
                     b.Property<int>("Id")
@@ -5534,6 +5569,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired();
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatRoomFlowSchedule", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchChatRoom", "Room")
+                        .WithOne()
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchChatRoomFlowSchedule", "RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Room");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatRoomProject", b =>

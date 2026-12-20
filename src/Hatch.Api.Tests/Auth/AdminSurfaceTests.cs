@@ -761,6 +761,10 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
         "ChatFlowReportController.PostFlowReport",
+        "ChatFlowSchedulesController.PutFlowSchedule",
+        "ChatFlowSchedulesController.DeleteFlowSchedule",
+        "ChatFlowSchedulesController.GetNextFlowPost",
+        "ChatFlowSchedulesController.GetFlowSchedules",
         "ChatReportSchedulesController.GetReportSchedules",
 
         // A related edge, cut the same way and for a different reason: under
@@ -1154,6 +1158,10 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
         "ChatFlowReportController.PostFlowReport",
+        "ChatFlowSchedulesController.PutFlowSchedule",
+        "ChatFlowSchedulesController.DeleteFlowSchedule",
+        "ChatFlowSchedulesController.GetNextFlowPost",
+        "ChatFlowSchedulesController.GetFlowSchedules",
 
         // Choosing a home screen is a person's own, never a key's or a
         // keyless runner's. See MeHomeController.PutHome. So is the clock:
@@ -1578,6 +1586,10 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
         "ChatFlowReportController.PostFlowReport",
+        "ChatFlowSchedulesController.PutFlowSchedule",
+        "ChatFlowSchedulesController.DeleteFlowSchedule",
+        "ChatFlowSchedulesController.GetNextFlowPost",
+        "ChatFlowSchedulesController.GetFlowSchedules",
         "ListsController.GetAllLists",
         "ServingBuildsController.Get",
         "ListsController.HandListOver",

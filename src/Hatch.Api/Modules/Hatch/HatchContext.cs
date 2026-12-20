@@ -281,6 +281,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>When a room's progress report posts - see <see cref="EfHatchChatRoomReportSchedule"/>.</summary>
     public DbSet<EfHatchChatRoomReportSchedule> ChatRoomReportSchedules => Set<EfHatchChatRoomReportSchedule>();
 
+    /// <summary>When a room's flow report posts - see <see cref="EfHatchChatRoomFlowSchedule"/>.</summary>
+    public DbSet<EfHatchChatRoomFlowSchedule> ChatRoomFlowSchedules => Set<EfHatchChatRoomFlowSchedule>();
+
     /// <summary>Each scheduled progress report, and the period it covered - see <see cref="EfHatchChatRoomReportPost"/>.</summary>
     public DbSet<EfHatchChatRoomReportPost> ChatRoomReportPosts => Set<EfHatchChatRoomReportPost>();
 
@@ -1177,6 +1180,18 @@ public class HatchContext : DbContext, IModuleContext
                 "CK_ChatRoomReportSchedules_Every", "\"Every\" IN (1, 2, 4)"));
         });
 
+        // A room's flow schedule goes with its room, as its report schedule does.
+        modelBuilder.Entity<EfHatchChatRoomFlowSchedule>(e =>
+        {
+            e.HasOne(r => r.Room)
+                .WithOne()
+                .HasForeignKey<EfHatchChatRoomFlowSchedule>(r => r.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_ChatRoomFlowSchedules_EveryHours", "\"EveryHours\" IN (1, 2, 3, 4, 6, 8, 12, 24)"));
+        });
+
         // A scheduled post goes with its room, as its schedule does.
         modelBuilder.Entity<EfHatchChatRoomReportPost>(e =>
         {
@@ -1592,7 +1607,7 @@ public class HatchContext : DbContext, IModuleContext
         // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
         // (a line is the person's own and must survive its todo leaving their sight, so a filter would hide it; the title is read through the filtered Issues),
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
-        // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
+        // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
         // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatTakeoverMessages and ServingBuilds and
         // ContractSteps (none names a project), PersonScopes and

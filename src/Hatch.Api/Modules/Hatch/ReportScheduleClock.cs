@@ -102,6 +102,6 @@ public static class ReportScheduleClock
         return new DateTimeOffset(local, offset).ToUniversalTime();
     }
 
-    private static DateOnly LocalDate(TimeZoneInfo zone, DateTimeOffset instant) =>
+    internal static DateOnly LocalDate(TimeZoneInfo zone, DateTimeOffset instant) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime);
 }
