@@ -278,9 +278,26 @@ public class PeckOfflineTests(ITestOutputHelper output)
             Assert.EndsWith("/peck/lists/FERN", harness.Page!.Url);
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"peck-offline-{profileName}-deep-link")}");
 
+            // The board cannot be reached with no signal, so the mark to it waits: no address, named for why,
+            // and the same 44 by 44 box it has with signal.
+            var entry = harness.Page!.Locator(".peck-hatch-entry").First;
+            await harness.WaitForVisibleAsync(deadline, ".peck-hatch-entry");
+            Assert.Null(await deadline.BoundAsync("reading the mark's address", () => entry.GetAttributeAsync("href")));
+            Assert.Equal("Hatch needs a connection", await deadline.BoundAsync("reading the mark's name", () => entry.GetAttributeAsync("aria-label")));
+            var waiting = (await deadline.BoundAsync("measuring the mark with no signal", () => entry.BoundingBoxAsync()))!;
+            Assert.InRange(waiting.Width, 43.5, 44.5);
+            Assert.InRange(waiting.Height, 43.5, 44.5);
+
             var whileOffline = counter.Count - before;
 
             await deadline.BoundAsync("coming back online", () => context.SetOfflineAsync(false));
+
+            // With no reload: the mark is a link again as soon as the page hears signal is back.
+            await deadline.BoundAsync("waiting for the mark to be a link again", () => Assertions.Expect(entry).ToHaveAttributeAsync("href", "/"));
+            Assert.Equal("Hatch", await deadline.BoundAsync("reading the mark's name", () => entry.GetAttributeAsync("aria-label")));
+            var back = (await deadline.BoundAsync("measuring the mark with signal", () => entry.BoundingBoxAsync()))!;
+            Assert.Equal((waiting.X, waiting.Y, waiting.Width, waiting.Height), (back.X, back.Y, back.Width, back.Height));
+
             await harness.GoToAsync(deadline, "/");
             await harness.WaitForTopBarAsync(deadline);
 

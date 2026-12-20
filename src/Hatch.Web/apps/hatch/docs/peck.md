@@ -52,8 +52,10 @@ Peck's mastheads carry the Hatch mark too, right after the Peck mark,
 named **Hatch**: the list, the home screen, Sort, Time, a work session's page,
 the form that adds a session, a list's report, the note form and a todo's
 page. Pressing it opens the board, whether you are signed in, signed out, or a
-phone is holding another person's lists. With no signal at all, what it does
-is not promised yet.
+phone is holding another person's lists. With no signal the mark
+waits: it is dimmed, pressing it does nothing, and a screen reader reads it as
+"Hatch needs a connection" instead of as a link. It is a link again as soon as
+signal returns, with no reload.
 
 A todo's page has no Peck mark, so there the Hatch mark sits right after Back.
 The meeting screen and the review that ends it do not carry it: a meeting is

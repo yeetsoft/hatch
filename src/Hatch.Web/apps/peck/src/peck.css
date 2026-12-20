@@ -239,6 +239,13 @@ body {
   outline-offset: -3px;
 }
 
+/* With no signal the board cannot be reached, so the mark waits: the same box,
+   dimmed, with no address. */
+.peck-hatch-entry:not([href]) {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .peck-avatar {
   display: inline-flex;
   align-items: center;
