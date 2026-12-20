@@ -228,6 +228,36 @@ one call through `POST /api/pitches/<id>/verdicts`:
 A verdict is advice. It files nothing and changes no pitch's state. A pitch the session cannot
 judge gets no call, and the screening's Specification says which.
 
+## When a screening is filed
+
+The board files screenings itself. Every fifteen minutes it looks at each project that screens
+pitches and, where a pitch from outside is unread, files one **screening** for a batch of them. It
+is filed by the board, into the column its [playbook](playbooks) row starts from, with one row in
+`ScreeningPitches` for each pitch in its batch, all saved together with the ticket. The batch is the
+oldest unread pitches, at most 25, stopping before their bodies pass 60,000 characters, and always
+at least one. The title is `Screening: 25 pitches on 2026-12-20` (`1 pitch` for one). The
+Specification lists each pitch's id and where it came from, one line each, and none of its text: the
+text is in the screening's read.
+
+Four limits keep it from filing too much:
+
+- While a screening of the project stands in a column left of review, whoever filed it, the board
+  files none. A second firing with nothing changed files nothing.
+- The board files at most 6 screenings in 24 hours for one project. One a person filed does not count.
+- A pitch any key has judged is never handed out again, however often it was asked. A person's verdict
+  does not hide one.
+- A pitch handed to two screenings is never handed out a third time, so a pitch no screening can judge
+  does not come back for ever.
+
+With the setting off, or with no pitch from outside unread, nothing is filed. Where no playbook row
+would run a screening, nothing is filed and the board logs a warning with the sentence below.
+
+**Where a project stands.** [`GET /api/projects/screenings`](api-reference) gives each project one
+sentence, in key order, and the job logs the same one: `AER: 12 pitches from outside unread. AER-40 is
+reading 25.` It ends with `No playbook row would run a screening.` where there is no row, or with `A
+screening for 25 is due.` where one is about to be filed. Pitches handed out twice and never read add
+`3 pitches were handed out twice and never read.`
+
 ## When none is waiting
 
 The page says that no pitch is waiting, and points to the decided list. On an outside source's

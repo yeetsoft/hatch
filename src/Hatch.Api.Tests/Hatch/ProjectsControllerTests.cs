@@ -2954,6 +2954,84 @@ public class ProjectsControllerTests
         Assert.Equal(["AER", "BEE", "ZED"], keys);
     }
 
+    private static async Task AddOutsidePitchesAsync(Harness h, int projectId, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            h.Db.Pitches.Add(new EfHatchPitch
+            {
+                ProjectId = projectId,
+                Title = "An idea",
+                Body = "Why it is worth doing.",
+                SourceKind = PitchSourceKinds.Outside,
+                Source = "support-desk",
+                FiledBy = "someone",
+                State = PitchStates.Waiting,
+                CreatedAt = Now.AddMinutes(i),
+                UpdatedAt = Now,
+            });
+        }
+
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AKeyReadingTheScreenings_GetsTheVerdictsSentenceAndCount()
+    {
+        var h = await NewAsync(program: true);
+        await AddPlaybookRowsAsync(h, h.ProjectId, 1);
+        await AddOutsidePitchesAsync(h, h.ProjectId, 4);
+
+        var screening = Assert.Single(Value(await h.Projects.GetScreenings(default)));
+
+        Assert.Equal(h.ProjectId, screening.ProjectId);
+        Assert.Equal("AER", screening.ProjectKey);
+        Assert.True(screening.On);
+        Assert.Equal(4, screening.Unread);
+        Assert.Equal("due", screening.Kind);
+        Assert.Equal("AER: 4 pitches from outside unread. A screening for 4 is due.", screening.Sentence);
+        Assert.Null(screening.OpenKey);
+    }
+
+    [Fact]
+    public async Task AProjectWithNoRowForScreenings_SaysSo()
+    {
+        var h = await NewAsync();
+        await AddOutsidePitchesAsync(h, h.ProjectId, 2);
+
+        var screening = Assert.Single(Value(await h.Projects.GetScreenings(default)));
+
+        Assert.Equal("noRow", screening.Kind);
+        Assert.Equal("AER: 2 pitches from outside unread. No playbook row would run a screening.", screening.Sentence);
+    }
+
+    [Fact]
+    public async Task AProjectNotScreening_AnswersOffAndNoneUnread()
+    {
+        var h = await NewAsync();
+        await AddOutsidePitchesAsync(h, h.ProjectId, 2);
+        (await h.Db.Projects.FirstAsync(p => p.Id == h.ProjectId)).ScreensPitches = false;
+        await h.Db.SaveChangesAsync();
+
+        var screening = Assert.Single(Value(await h.Projects.GetScreenings(default)));
+
+        Assert.False(screening.On);
+        Assert.Equal("off", screening.Kind);
+        Assert.Equal(0, screening.Unread);
+    }
+
+    [Fact]
+    public async Task TheScreenings_AnswerInKeyOrder()
+    {
+        var h = await NewAsync();
+        Created(await h.Projects.CreateProject(new ProjectCreateRequest("ZED", "Zed"), default));
+        Created(await h.Projects.CreateProject(new ProjectCreateRequest("BEE", "Bee"), default));
+
+        var keys = Value(await h.Projects.GetScreenings(default)).Select(f => f.ProjectKey).ToList();
+
+        Assert.Equal(["AER", "BEE", "ZED"], keys);
+    }
+
     [Fact]
     public async Task TurningTheFeedOff_IsNeverRefusedWhateverElseTheBodyCarries()
     {

@@ -116,6 +116,31 @@ public class ProjectsController(
         return standings;
     }
 
+    /// <summary>
+    /// Where every project's screening of pitches stands, in key order - <see cref="ScreeningStanding.ReadAsync"/>'s
+    /// verdict, so the dialog, `hatch queue` and the screening job's log say one sentence. A project that does not
+    /// screen returns before any pitch is read, and a project with nothing unread after one count.
+    /// </summary>
+    [HttpGet("screenings")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    public async Task<ActionResult<IReadOnlyList<ProjectScreeningStandingDto>>> GetScreenings(CancellationToken ct)
+    {
+        var projects = await db.Projects.AsNoTracking().OrderBy(p => p.Key).ToListAsync(ct);
+        var now = time.GetUtcNow();
+        var standings = new List<ProjectScreeningStandingDto>(projects.Count);
+        foreach (var project in projects)
+        {
+            var (verdict, _, _) = await ScreeningStanding.ReadAsync(db, project, now, ct);
+            var kind = verdict.Kind.ToString();
+            standings.Add(new ProjectScreeningStandingDto(
+                project.Id, project.Key, project.ScreensPitches, verdict.Unread,
+                char.ToLowerInvariant(kind[0]) + kind[1..],
+                verdict.Sentence, verdict.OpenKey, verdict.NextMayFileAt));
+        }
+
+        return standings;
+    }
+
     [HttpPost]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<ActionResult<ProjectDto>> CreateProject(ProjectCreateRequest request, CancellationToken ct)

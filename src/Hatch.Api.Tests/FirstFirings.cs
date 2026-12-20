@@ -9,20 +9,20 @@ namespace Hatch.Api.Tests;
 internal static class FirstFirings
 {
     /// <summary>
-    /// Everything ReflectionCadence, Feed, Backup, Goose, ChatSend, ChatReport, ServingBuildsPrune, ChatFiledReplySync and
-    /// ChatConversationRelay are registered under - the nine jobs, and so the nine triggers, this group is left holding.
+    /// Everything ReflectionCadence, Feed, Screening, Backup, Goose, ChatSend, ChatReport, ServingBuildsPrune, ChatFiledReplySync and
+    /// ChatConversationRelay are registered under - the ten jobs, and so the ten triggers, this group is left holding.
     /// </summary>
     internal const string JobGroup = "Hatch.Api";
 
     /// <summary>
-    /// ReflectionCadence's, Feed's, Backup's, the goose's, ChatSend's, ChatReport's, ServingBuildsPrune's, ChatFiledReplySync's and
+    /// ReflectionCadence's, Feed's, Screening's, Backup's, the goose's, ChatSend's, ChatReport's, ServingBuildsPrune's, ChatFiledReplySync's and
     /// ChatConversationRelay's triggers start now, so their first firings land inside the few hundred milliseconds
     /// between /health/ready answering and this host being disposed. Disposed
     /// mid-firing, Quartz fails to build the job from a service provider that
     /// is already gone and says so at Error - the test's own teardown, not a
-    /// fault in startup. So the host is not stopped until all nine firings
+    /// fault in startup. So the host is not stopped until all ten firings
     /// have run their course; the next is five seconds away for ChatSend, two for ChatConversationRelay, thirty
-    /// for ChatFiledReplySync, and a minute, fifteen minutes and a day away for the other six. Backup
+    /// for ChatFiledReplySync, and a minute, fifteen minutes and a day away for the other seven. Backup
     /// with no path set is a no-op, but it is still a firing to be caught
     /// mid-construction. Bounded at ten seconds and then let go, so a firing that
     /// never comes is not this case's failure to report. The bound reaches the
@@ -56,6 +56,7 @@ internal static class FirstFirings
         {
             new TriggerKey("ReflectionCadence_Trigger", JobGroup),
             new TriggerKey("Feed_Trigger", JobGroup),
+            new TriggerKey("Screening_Trigger", JobGroup),
             new TriggerKey("Backup_Trigger", JobGroup),
             new TriggerKey("Goose_Trigger", JobGroup),
             new TriggerKey("ChatSend_Trigger", JobGroup),
