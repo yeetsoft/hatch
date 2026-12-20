@@ -94,9 +94,10 @@ const BOARD_ROW: NavRow = { to: BOARD, label: HOME_LABEL };
     page loads fresh and the board's router never sees it. */
 export const PECK_ROW: NavRow = { to: '/peck/', label: 'Peck' };
 
-/** The Assistant: last in the bar, and first in the phone menu. It is not in
-    `NAV` or `navFor`, whose last entry is Manage: the bar draws it itself,
-    after them. */
+/** The Assistant: a mark right after Search in the bar, and first in the phone
+    menu. It is not in `NAV` or `navFor`: the bar draws it itself, after the
+    Search link, and the phone menu's `navRows` adds it, so listing it there
+    would double it. */
 export const ASSISTANT_ROW: NavRow = { to: '/assistant', label: 'Assistant' };
 
 /** The Assistant entry's accessible name while a reply waits to be seen. */
