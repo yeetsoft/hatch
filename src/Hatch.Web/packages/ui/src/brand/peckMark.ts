@@ -9,7 +9,8 @@
    generated from it by `npm run icons` in apps/peck, and brandAssets.test.ts
    there refuses a favicon that drifts. <PeckMark> (components/PeckMark.tsx,
    reached as `@hatch/ui/peckMarkIcon`) draws the same two paths in
-   currentColor, with the tick cut out of the egg.
+   currentColor, with the tick cut out of the egg, or on the board's bar in
+   Peck's orange (--peck-mark) with an ink tick drawn over it.
 
    It imports nothing, so Node can strip its types and run it from a script. */
 

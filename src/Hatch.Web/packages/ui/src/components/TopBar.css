@@ -49,7 +49,9 @@
 .hatch-topbar__side {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  /* One 8px step between the boxes. With Hatch's 4px, Peck's 12px and the
+     Assistant's 12px insets it makes every space from mark to mark 24px. */
+  gap: var(--sp-2);
   /* Without this a long app name or a wide slot refuses to shrink and pushes
      the theme switch off the end instead of ellipsing. */
   min-width: 0;
