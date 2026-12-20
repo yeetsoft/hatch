@@ -107,7 +107,7 @@ function AssistantNavLink() {
 
 /**
  * The app's nav: Search as the magnifying glass, Track, Agents and Manage as
- * menus, with the Assistant's mark right after Search. Where the bar is short
+ * menus, with the Assistant's mark right before Search. Where the bar is short
  * of room (lib/barFold.ts) the three menus are one `MainMenu` button instead,
  * and further along Search and the Assistant head its list too.
  * Ambitions and Readiness are the first rows of Track. The board is the logo's,
@@ -133,11 +133,11 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
         {entries.map((entry) =>
           entry.kind === 'link' ? (
             <Fragment key={entry.to}>
-              <NavLinkEntry entry={entry} />
-              {/* Right after the Search glass, so the two marks sit together at the
+              {/* Right before the Search glass, so the two marks sit together at the
                   head of the bar. Peck's mark and the clocked-in mark are not here:
                   PeckEntry draws them, ahead of this nav. */}
               {entry.icon === 'search' && <AssistantNavLink />}
+              <NavLinkEntry entry={entry} />
             </Fragment>
           ) : (
             <Menu key={entry.label} label={entry.label} tone={tone} active={entry.label === lit?.label}>

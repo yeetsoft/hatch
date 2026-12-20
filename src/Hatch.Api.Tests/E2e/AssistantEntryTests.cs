@@ -6,7 +6,7 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-3684 and HA-3724, drawn: the Assistant is a mark right after the Search glass in the bar, the same size as it,
+/// HA-3684 and HA-3724, drawn: the Assistant is a mark right before the Search glass in the bar, the same size as it,
 /// lit on its own pages, with a white mark while a reply waits, and on a phone the first row of the menu with the
 /// mark on the menu button (HA-3727). Each state is saved as a screenshot in both themes, and the design gallery's marks section
 /// is looked at once.
@@ -54,7 +54,7 @@ public class AssistantEntryTests(ITestOutputHelper output)
             lastText: last.textContent.trim(),
             hasGlyph: last.querySelector('svg') !== null,
             title: last.getAttribute('title'),
-            order: searchBox.right <= box.left + 0.5 && box.right <= trackBox.left + 0.5,
+            order: box.right <= searchBox.left + 0.5 && searchBox.right <= trackBox.left + 0.5,
             size: [box.width, box.height],
             searchSize: [searchBox.width, searchBox.height],
             lastHref: last.getAttribute('href'),
@@ -159,7 +159,7 @@ public class AssistantEntryTests(ITestOutputHelper output)
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task OnAComputer_TheAssistantFollowsSearch_LitOnItsPages_MarkedWhileAReplyWaits_AndClearsWithoutAReload()
+    public async Task OnAComputer_TheAssistantLeadsSearch_LitOnItsPages_MarkedWhileAReplyWaits_AndClearsWithoutAReload()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -179,11 +179,11 @@ public class AssistantEntryTests(ITestOutputHelper output)
 
             var waiting = await ReadAsync(harness, deadline, ReadBarScript);
             output.WriteLine($"waiting: {waiting}");
-            // A mark with no word, right after Search and the same size as it.
+            // A mark with no word, right before Search and the same size as it.
             Assert.Equal("", waiting.GetProperty("lastText").GetString());
             Assert.True(waiting.GetProperty("hasGlyph").GetBoolean(), "the entry draws no mark: " + waiting);
             Assert.Equal("Assistant", waiting.GetProperty("title").GetString());
-            Assert.True(waiting.GetProperty("order").GetBoolean(), "the entry is not between Search and Track: " + waiting);
+            Assert.True(waiting.GetProperty("order").GetBoolean(), "the entry is not ahead of Search and Track: " + waiting);
             Assert.Equal(waiting.GetProperty("searchSize")[0].GetDouble(), waiting.GetProperty("size")[0].GetDouble(), 0.5);
             Assert.Equal(waiting.GetProperty("searchSize")[1].GetDouble(), waiting.GetProperty("size")[1].GetDouble(), 0.5);
             // Off the page, at this width, the entry opens the panel: a button, with no address.

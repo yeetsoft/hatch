@@ -102,15 +102,14 @@ describe('PrimaryNav', () => {
 
   const assistantLink = (html: string) => html.match(/<a[^>]*href="\/assistant"[^>]*>.*?<\/a>/)![0];
 
-  it('puts the Assistant right after Search and before Track', () => {
-    /* Static markup never has a wide window, so this is the link variant. */
+  it('puts the Assistant before Search and before Track', () => {
     const off = renderAt('/ambitions');
-    const search = off.indexOf('href="/search"');
     const assistant = off.indexOf('href="/assistant"');
-    expect(search).toBeGreaterThan(-1);
-    expect(assistant).toBeGreaterThan(search);
-    expect(assistant).toBeLessThan(off.indexOf('>Track<'));
-    expect(off.indexOf('>Manage<')).toBeGreaterThan(assistant);
+    const search = off.indexOf('href="/search"');
+    expect(assistant).toBeGreaterThan(-1);
+    expect(search).toBeGreaterThan(assistant);
+    expect(search).toBeLessThan(off.indexOf('>Track<'));
+    expect(off.indexOf('>Manage<')).toBeGreaterThan(search);
   });
 
   it('lights Assistant on /assistant and every address under it, and not elsewhere', () => {
