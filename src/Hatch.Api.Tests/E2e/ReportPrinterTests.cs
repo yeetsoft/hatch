@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Hatch.Api.Services.Printing;
 using Hatch.Api.Tests.Hatch;
+using Hatch.Contracts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.Playwright;
@@ -538,6 +539,92 @@ public class ReportPrinterTests(ITestOutputHelper output)
             30, logs.CreateLogger("ReportPrinter"), TimeProvider.System, null);
 
         var result = await printer.RenderAsync(EmptyReport());
+
+        Assert.Equal(ReportPrinter.NoBundleSentence, result.Sentence);
+    }
+
+    // ---- The picture ----
+
+    /// <summary>Three columns and two charts over them, built by hand as the flow print view's own case builds them.</summary>
+    private static PrintedFlow SampleFlow()
+    {
+        var written = new DateTimeOffset(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
+        StatusDto[] statuses =
+        [
+            new(1, "To Do", 10, false, false, false, "#6b7280"),
+            new(2, "In Progress", 20, false, false, true, "#2563eb"),
+            new(3, "Done", 30, true, false, false, "#16a34a"),
+        ];
+
+        PrintedFlowChart Chart(string title, int hours)
+        {
+            var from = written.AddHours(-hours);
+            var points = Enumerable.Range(0, 5)
+                .Select(i => new CumulativeFlowPointDto(from.AddMinutes(i * 60), [2 + i, 3, 1 + i / 2], []))
+                .ToList();
+
+            return new PrintedFlowChart(title, new CumulativeFlowDto(from, written, 60, [1, 2, 3], [], points, 0));
+        }
+
+        return new PrintedFlow([Chart("Last 4 hours", 4), Chart("Last 2 days", 48)], statuses, 0, written.ToString("o"));
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task APicture_OfTheFlowCharts_IsAPngAsWideAsAsked()
+    {
+        await RequireChromiumAndBundleAsync();
+
+        var logs = new CapturedLogs();
+        await using var printer = Printer(logs);
+        var result = await printer.RenderPictureAsync(PrintJob.ForFlow(SampleFlow()), "UTC", 1200);
+
+        if (result.Sentence == ReportPrinter.NoBrowserSentence) throw new SkipException("Chromium is not installed for Playwright: run `make browsers`");
+        Assert.True(result.Drawn, result.Sentence);
+        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A }, result.Png!.Take(8).ToArray());
+
+        // The width is the IHDR chunk's first field: after the signature, a length and the chunk's name.
+        Assert.Equal(1200, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(result.Png!.AsSpan(16, 4)));
+        Assert.Empty(logs.AtLevel(LogLevel.Warning));
+
+        Directory.CreateDirectory(Artifacts());
+        await File.WriteAllBytesAsync(Path.Combine(Artifacts(), "flow-charts.png"), result.Png!);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task WithNoChromiumInstalled_ThePictureIsTheSameSentence()
+    {
+        var empty = Directory.CreateTempSubdirectory("no-browsers-").FullName;
+        var stub = Directory.CreateTempSubdirectory("stub-bundle-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(stub, "index.html"), "<!doctype html>");
+        try
+        {
+            var logs = new CapturedLogs();
+            await using var printer = new ReportPrinter(
+                new Dictionary<PrintApp, string> { [PrintApp.Board] = stub },
+                ReportPrinter.DefaultPrintSeconds, logs.CreateLogger("ReportPrinter"), new FakeTimeProvider(), () => StartDriverWithBrowsersAtAsync(empty));
+
+            var result = await printer.RenderPictureAsync(PrintJob.ForFlow(SampleFlow()), "UTC", 1200);
+
+            Assert.False(result.Drawn);
+            Assert.Equal(ReportPrinter.NoBrowserSentence, result.Sentence);
+            Assert.Equal(1, printer.LaunchAttempts);
+        }
+        finally
+        {
+            Directory.Delete(empty, recursive: true);
+            Directory.Delete(stub, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WithNoBundleBuilt_ThePictureIsTheSameSentence()
+    {
+        var logs = new CapturedLogs();
+        await using var printer = new ReportPrinter(
+            new Dictionary<PrintApp, string> { [PrintApp.Board] = Path.Combine(Path.GetTempPath(), "no-such-bundle") },
+            30, logs.CreateLogger("ReportPrinter"), TimeProvider.System, null);
+
+        var result = await printer.RenderPictureAsync(PrintJob.ForFlow(SampleFlow()), "UTC", 1200);
 
         Assert.Equal(ReportPrinter.NoBundleSentence, result.Sentence);
     }
