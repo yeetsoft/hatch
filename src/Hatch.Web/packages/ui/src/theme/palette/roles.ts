@@ -90,6 +90,10 @@ const FIXED = [
   // authored once and kept as written.
   '--on-chrome-warn',
   '--on-chrome-danger',
+  // The egg on the bar: two light stops of the house's blue-to-violet run, the
+  // same in both themes, authored once and kept as written.
+  '--hatch-mark-from',
+  '--hatch-mark-to',
   ...Array.from({ length: 8 }, (_, at) => `--series-${at + 1}`),
   '--on-series',
   '--type-epic',

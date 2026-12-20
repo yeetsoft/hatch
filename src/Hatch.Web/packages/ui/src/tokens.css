@@ -275,6 +275,17 @@
      for the same reason as --on-chrome-warn. */
   --on-chrome-danger: #ff8a80;
   --chrome-glow: #f0edff;
+  /* The Hatch egg on the bar: a gradient from the near stop at its top left to
+     the far stop at its bottom right. They are the light ends of the house's
+     blue-to-violet run that the favicon egg wears (#0066cc to #4b2fc4), and the
+     dark theme's --gradient-ink-from and --gradient-ink-to. The same in both
+     themes, so declared here and in neither dark block, like --console*:
+     tokens.test.ts holds that line. Fixed like --on-chrome-warn: a palette moves
+     the bar, not the egg. Contrast is WCAG, measured against --chrome:
+       --hatch-mark-from  3.46:1 on the light bar's #0052a3, 5.77:1 on the dark #0f2f6b
+       --hatch-mark-to    4.17:1 on the light bar, 6.95:1 on the dark */
+  --hatch-mark-from: #66b3ff;
+  --hatch-mark-to: #c4b5ff;
 
   /* The gradient ink: page text set in a blue-to-violet gradient (App.css,
      .hatch-gradient-ink), and two fills: the ambition's tile (TypeGlyph.tsx,
