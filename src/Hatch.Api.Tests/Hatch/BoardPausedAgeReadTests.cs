@@ -6,8 +6,8 @@ using Microsoft.Extensions.Time.Testing;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// The board reads the priority trail only for a card past its column's normal. Counted
-/// on a real Postgres. Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
+/// The board reads the priority trail once for the column normals, and again only for a
+/// card past its column's normal. Counted on a real Postgres. Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
 /// </summary>
 public class BoardPausedAgeReadTests
 {
@@ -18,8 +18,8 @@ public class BoardPausedAgeReadTests
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset - the statements come from a real Postgres. Run `make test-api-db`.");
 
-        Assert.Equal(0, await TrailReadsAsync(pastNormal: false));
-        Assert.Equal(1, await TrailReadsAsync(pastNormal: true));
+        Assert.Equal(1, await TrailReadsAsync(pastNormal: false));
+        Assert.Equal(2, await TrailReadsAsync(pastNormal: true));
     }
 
     private static async Task<int> TrailReadsAsync(bool pastNormal)

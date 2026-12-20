@@ -180,6 +180,28 @@ const health: DemoState = {
 };
 
 describe('GET /api/board/health', () => {
+  it('leaves the time a finished task was paused out of what is normal', async () => {
+    const paused = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
+      id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),
+    });
+    // Ten days in doing, all but an hour of it paused.
+    const withPause: DemoState = {
+      ...health,
+      issues: [...health.issues, ...issuesOf([{ key: 'T-20', type: 'task', title: 'Set aside', statusId: done, createdAt: before(25 * DAY) }])],
+      events: {
+        ...health.events,
+        'T-20': newestFirst([
+          move(200, 20 * DAY, todo, doing, 'Ada Quasar'),
+          paused(201, 20 * DAY - HOUR, 'inherit', 'paused'),
+          paused(202, 10 * DAY, 'paused', 'inherit'),
+          move(203, 10 * DAY, doing, done, 'Ada Quasar'),
+        ]),
+      },
+    };
+    const { body } = await readFrom<BoardHealth>(withPause, '/api/board/health');
+    expect(body.inFlightIssues.map((issue) => issue.normalSeconds)).toEqual([36_000, 36_000, 36_000]);
+  });
+
   it('draws 24 bars of twenty minutes across the default eight hours', async () => {
     const { status, body } = await readFrom<BoardHealth>(health, '/api/board/health');
     expect(status).toBe(200);

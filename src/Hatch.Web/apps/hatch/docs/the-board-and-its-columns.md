@@ -1176,9 +1176,11 @@ not, a terminal column does not, and a deferred column does not: a card waiting
 in the inbox, or finished, or set aside, is not late.
 
 Normal is the 90th percentile of the stays that finished in that column over
-the last 30 days, taken over work with no children. A column shows it once it
-has ten such stays; before that its cards show nothing. A card is aged when its
-stay so far is longer than that.
+the last 30 days, taken over work with no children. Time paused is left out of
+each stay, whether the pause was the issue's own or came from an epic or story
+above it. A stay paused the whole time does not count. A column shows its normal
+once it has ten stays that count; before that its cards show nothing. A card is
+aged when its stay so far is longer than that.
 
 A paused card shows no age, whether it is paused itself or takes `paused` from
 an epic or story above it. A card that sets its own level under a paused one

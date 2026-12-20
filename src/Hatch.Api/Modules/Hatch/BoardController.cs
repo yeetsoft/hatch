@@ -264,7 +264,7 @@ public class BoardController(
         // card is a candidate for aged when its column has a normal and it has
         // stood there strictly longer. Only then is the family read, which
         // re-reads every issue, so a quiet board pays nothing for it.
-        IReadOnlyList<ColumnNormals.Normal> table = normals is null ? [] : await normals.ForAsync(db, statuses, now, ct);
+        IReadOnlyList<ColumnNormals.Normal> table = normals is null ? [] : await normals.ForAsync(db, statuses, now, priorities, ct);
         var normalOf = table.Where(n => n.Seconds is not null).ToDictionary(n => n.StatusId, n => n.Seconds!.Value);
 
         bool Candidate(CardRow i) => ColumnNormals.PastNormal(normalOf, i.StatusId, EnteredAt(i), now);

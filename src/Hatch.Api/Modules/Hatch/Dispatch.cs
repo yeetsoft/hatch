@@ -5999,6 +5999,30 @@ public sealed class PriorityTree
         return await ForAsync(db, actors, ct, ignoreFilters: true, await VisibleIdsAsync(db, ct), boardsOnly: false);
     }
 
+    /// <summary>
+    /// A tree that answers <see cref="PriorityChain"/> and nothing else, for a
+    /// read that looks back at pauses. It reads every board issue's parent,
+    /// priority and setter, over every project, and who may set a level across
+    /// a project line. It reads no question, claim or omission, so its cost
+    /// does not grow with the history. Every other answer it gives is wrong.
+    /// </summary>
+    internal static async Task<PriorityTree> ForChainsAsync(
+        HatchContext db, IActorDirectory actors, IReadOnlyList<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        ScanTally.Current?.RecordTreeBuild();
+        ScanMetrics.TreeBuilt(ScanFrame.Current?.Caller.Name ?? ScanTally.Current?.Route ?? "unrouted");
+
+        var rows = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Select(i => new { i.Id, i.ParentId, i.Priority, i.ProjectId, i.PrioritySetBy })
+            .ToListAsync(ct);
+
+        return new PriorityTree(
+            rows.ToDictionary(r => r.Id, r => (r.ParentId, "", r.Priority, (int?)null)),
+            projects: rows.ToDictionary(r => r.Id, r => r.ProjectId),
+            setters: rows.ToDictionary(r => r.Id, r => ((Guid?)null, r.PrioritySetBy)),
+            authority: await SetterAuthority.ReadAsync(db, actors, statuses.ToList(), ct));
+    }
+
     private static async Task<PriorityTree> ForAsync(HatchContext db, IActorDirectory actors, CancellationToken ct, bool ignoreFilters, HashSet<long>? visible, bool boardsOnly)
     {
         // The one funnel every build passes through, scan or not, so it is

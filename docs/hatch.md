@@ -8404,8 +8404,9 @@ included — as:
 - `statusId` and `name`;
 - `entered` — how many stretches in the column **began** in the window;
 - `left` — how many stretches in the column **ended** in the window;
-- `dwelled` — how many of those stretches have a dwell to measure, which is the
-  ones that ended in the window, so it is `left`'s count;
+- `dwelled` — how many of those stretches have a dwell to measure: the ones
+  that ended in the window, less any that were paused from entry to exit, so it
+  is never more than `left`;
 - `medianDwellSeconds` and `p90DwellSeconds` — the median and the ninetieth
   percentile of those dwells, the latter by nearest rank, both `null` when
   `dwelled` is `0`;
@@ -8445,9 +8446,16 @@ the board, left out of every column above.
 - **Creation is entry to the first column.** An issue's first stretch begins when
   it was made, so it counts in `entered` for the board's first column.
 - **Dwell is of stretches that ended in the window**, and is the stretch's whole
-  length: it is **never clipped** to `from`, so a stretch that began long before
-  the range and ended inside it is measured from where it began. A stretch still
-  open at `to` has no dwell yet; it is `standing`.
+  length less the time it was paused: it is **never clipped** to `from`, so a
+  stretch that began long before the range and ended inside it is measured from
+  where it began, and a pause before `from` is left out of it too. A stretch
+  still open at `to` has no dwell yet; it is `standing`.
+- **Paused is the level in force**, the issue's own or the nearest ancestor's
+  that sets one, read off the `priority_changed` events. A stretch with no
+  unpaused time has no dwell, because a zero would pull the percentiles down; it
+  is still in `left`. A past pause is read through the parents an issue has
+  today, and an ancestor in another project counts only where the board honours
+  its level today. A paused project is not yet left out.
 - **`standing` is read at `to`**, not at the window's last instant: a stretch
   that begins exactly at `to` is standing there without having entered.
 - **`projectId` and `type` filter the issues themselves**, not the roots the
@@ -8459,8 +8467,8 @@ the board, left out of every column above.
 - **Questions are read from comments**, because the `asked` event carries no
   question id: an ask and its answer cannot be paired from the trail alone, so
   the fold pairs them from the comments that carry them.
-- **Only `status_changed` and `claim_released` are read** from the
-  [issue event](#issue-event) trail; sessions come from the work log.
+- **Only `status_changed`, `claim_released` and `priority_changed` are read**
+  from the [issue event](#issue-event) trail; sessions come from the work log.
 
 **No row names an issue, and there is no flag that adds them**, so what a
 session reads is the whole answer and cannot be widened by a parameter. There is
@@ -8474,9 +8482,11 @@ column (after the first, not terminal, not deferred, by flag and never by name),
 and `at`, the instant the board was read at. `seconds` is the column's
 `p90DwellSeconds` from this very fold, over the last thirty days, over every
 project and over issues with no children at all, so the board and the flow page
-cannot disagree; it is null where the column has under ten stays. The fold is
+cannot disagree. Time paused is left out of each stay, as above; it is null
+where the column has under ten stays with a dwell. The fold is
 run by `ColumnNormals`, which reads the thirty days' moves of the issues with no
-children and not the whole trail (the bounded read the flow report makes), keeps
+children and not the whole trail (the bounded read the flow report makes), with
+the priority changes their stays can be read against, keeps
 its answer for five minutes and recomputes at once when a column's flags or
 place change. It reads past project scope on purpose: a column is shared by every project, as its WIP count is, so a scoped
 reader gets the same normal, and what leaves is a duration and never a row. Each

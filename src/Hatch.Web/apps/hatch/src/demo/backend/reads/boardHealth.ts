@@ -162,14 +162,22 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
   const runnerNames = new Set(state.runners.map((runner) => runner.name));
   const personNames = new Set(state.people.map((person) => person.name));
 
-  // What is normal for a column: the stays of childless issues that ended in the last thirty days.
+  // What is normal for a column: the stays of childless issues that ended in the last thirty days,
+  // less the time each was paused. A stay paused from entry to exit says nothing.
   const normals = new Map<number, number | null>();
   for (const status of state.statuses) {
     const seconds = scope
       .filter((issue) => !hasChildren(issue))
-      .flatMap((issue) => stays.get(issue.key) ?? [])
-      .filter((stay) => stay.statusId === status.id && stay.to !== null && stay.to <= now && stay.to > now - 30 * DAY)
-      .map((stay) => Math.floor(((stay.to ?? 0) - stay.from) / 1000));
+      .flatMap((issue) =>
+        (stays.get(issue.key) ?? [])
+          .filter((stay) => stay.statusId === status.id && stay.to !== null && stay.to <= now && stay.to > now - 30 * DAY)
+          .flatMap((stay) => {
+            const to = stay.to ?? 0;
+            const paused = pausedBetween(state, chainOf(state, issue), stay.from, to);
+            const counted = to - stay.from - paused;
+            return paused > 0 && counted <= 0 ? [] : [Math.floor(counted / 1000)];
+          }),
+      );
     normals.set(status.id, normalOf(seconds));
   }
 
