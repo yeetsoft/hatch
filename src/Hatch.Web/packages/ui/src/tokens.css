@@ -297,6 +297,20 @@
      kept and the ink tick carries the detail. */
   --peck-mark: #ff5a1f;
   --on-peck-mark: #14120f;
+  /* The Assistant's mark on the bar: a yolk and three shell pieces (top, right,
+     bottom left), flat fills, the same in both themes, so declared here alone.
+     Each holds 3:1 or better on --chrome and --chrome-end in every theme, and
+     apps/hatch tokens.test.ts holds that floor. On --chrome, the light bar's
+     #0052a3 and the dark #0f2f6b:
+       --assistant-yolk     5.55:1 light, 9.26:1 dark
+       --assistant-shell-1  4.81:1 light, 8.03:1 dark
+       --assistant-shell-2  3.59:1 light, 5.99:1 dark
+       --assistant-shell-3  3.59:1 light, 5.99:1 dark
+     and 3.92:1 or better on --chrome-end. */
+  --assistant-yolk: #ffd84d;
+  --assistant-shell-1: #7fd8ff;
+  --assistant-shell-2: #b9a4ff;
+  --assistant-shell-3: #ff8fb1;
 
   /* The gradient ink: page text set in a blue-to-violet gradient (App.css,
      .hatch-gradient-ink), and two fills: the ambition's tile (TypeGlyph.tsx,

@@ -103,7 +103,7 @@ export function TopBarPage() {
 
       <GallerySection
         title="The marks"
-        note="The Hatch egg, the Peck egg and the Assistant's shell, at the bar's size (24) and at 96, on the bar and on a light ground. On the bar the Hatch egg wears its own light blue to violet gradient (--hatch-mark-from to --hatch-mark-to), and falls back to the link's ink under forced colours. The Peck egg is Peck's orange (--peck-mark) ticked in Peck's ink (--on-peck-mark) on the bar, and likewise falls back to the link's ink, with the tick cut out, under forced colours. On the page all three stay in currentColor, so each takes the ink of whatever it sits on. The Assistant's mark is round, three shell pieces round a spark, with no egg outline, so it is not taken for the Hatch egg."
+        note="The Hatch egg, the Peck egg and the Assistant's shell, at the bar's size (24) and at 96, on the bar and on a light ground. On the bar the Hatch egg wears its own light blue to violet gradient (--hatch-mark-from to --hatch-mark-to), and falls back to the link's ink under forced colours. The Peck egg is Peck's orange (--peck-mark) ticked in Peck's ink (--on-peck-mark) on the bar, and likewise falls back to the link's ink, with the tick cut out, under forced colours. On the bar the Assistant's mark wears --assistant-yolk and --assistant-shell-1 to -3, and falls back to the link's ink under forced colours. On the page all three stay in currentColor, so each takes the ink of whatever it sits on. The Assistant's mark is round, three shell pieces round a spark, with no egg outline, so it is not taken for the Hatch egg."
       >
         {[
           { ground: 'bar', name: 'On the bar' },
@@ -121,7 +121,7 @@ export function TopBarPage() {
                   <figcaption>Peck, {size}px</figcaption>
                 </figure>
                 <figure className="design-marks-mark">
-                  <AssistantMark size={size} />
+                  <AssistantMark size={size} paint={ground === 'bar' ? 'bar' : 'ink'} />
                   <figcaption>Assistant, {size}px</figcaption>
                 </figure>
               </div>

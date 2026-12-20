@@ -19,7 +19,9 @@ vi.mock('../lib/useUnseenReplies', () => ({ useUnseenReplies: () => unseen, useH
 let peckOn = false;
 vi.mock('../lib/usePeck', () => ({ usePeck: () => peckOn }));
 
-vi.mock('../lib/viewport', () => ({ useWidePanel: () => false }));
+/* Whether the docked panel has room: the Assistant entry is the panel's button when it does. */
+let widePanel = false;
+vi.mock('../lib/viewport', () => ({ useWidePanel: () => widePanel }));
 
 /* The step of the bar's fold the nav is drawn at (lib/barFold.ts): 0 is nothing folded. */
 let step = 0;
@@ -160,6 +162,23 @@ describe('PrimaryNav', () => {
     expect(link).toContain('<svg');
     expect(link).not.toContain('>Assistant<');
     expect(link).not.toContain('hatch-assistant-mark');
+  });
+
+  it('paints the Assistant link in the bar colours, and the panel button too', () => {
+    const link = assistantLink(renderAt('/ambitions'));
+    expect(link).toContain('class="assistant-mark--bar"');
+    expect(link.match(/assistant-mark__shell--\d/g)).toHaveLength(3);
+    expect(link.match(/assistant-mark__yolk/g)).toHaveLength(1);
+    widePanel = true;
+    try {
+      const html = renderAt('/ambitions');
+      const button = html.match(/<button[^>]*hatch-assistant-entry[^>]*>.*?<\/button>/)![0];
+      expect(button).toContain('class="assistant-mark--bar"');
+      expect(button.match(/assistant-mark__yolk/g)).toHaveLength(1);
+      expect(button).not.toContain('hatch-assistant-mark');
+    } finally {
+      widePanel = false;
+    }
   });
 
   it('draws one Menu button after the Assistant, and no group triggers, where the menus fold', () => {
