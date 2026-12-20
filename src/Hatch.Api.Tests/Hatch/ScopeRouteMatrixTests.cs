@@ -702,6 +702,16 @@ public class ScopeRouteMatrixTests
         {
             everyHours = 4, timeZone = "Europe/Berlin",
         })) with { AdminOnly = true }),
+
+        // ---- Chat flow schedules: the same rooms read the same way, but every route is an admin's, a key
+        // reading nothing, so the list is held to AdminOnly as ChatController.GetRooms is.
+        ("ChatFlowSchedulesController.PutFlowSchedule", Lookup(t => Put($"/api/chat/rooms/{t.ScheduleRoomId}/flow-schedule", new
+        {
+            timeZone = "Europe/Berlin",
+        })) with { AdminOnly = true }),
+        ("ChatFlowSchedulesController.DeleteFlowSchedule", Lookup(t => Delete($"/api/chat/rooms/{t.ScheduleRoomId}/flow-schedule")) with { Destructive = true, AdminOnly = true }),
+        ("ChatFlowSchedulesController.GetNextFlowPost", Lookup(t => Get($"/api/chat/rooms/{t.ScheduleRoomId}/flow-schedule/next?timeZone=Europe/Berlin")) with { AdminOnly = true }),
+        ("ChatFlowSchedulesController.GetFlowSchedules", Rows(false, t => Get("/api/chat/flow-schedules"), t => Get($"/api/chat/flow-schedules?projectId={t.ProjectId}")) with { AdminOnly = true }),
     ];
 
     // ---- The lists are held to the code ----
