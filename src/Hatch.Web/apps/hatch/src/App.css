@@ -20079,6 +20079,19 @@ button.hatch-option.chosen {
   overflow: hidden;
 }
 
+/* Open human work somewhere beneath this card (lib/awaitsHuman.ts): a strong ring
+   in the human-work colour, so an epic held up by a person reads so from across the
+   board. An outline and not a border, because .asking and :hover own border-colour
+   and .expedited an inset box-shadow, and the ring composes with all three. It is
+   after the resting transparent ring above, and four classes deep, so it beats it;
+   it steps aside for .found and for the browser's own keyboard ring, which both
+   have to stay visible. The drag preview and the carried card wear it too: same
+   element, same class. A human card never carries the class - it keeps its wash. */
+.hatch-card.awaits-human:not(.found):not(:focus-visible) {
+  outline: 3px solid var(--flow-person);
+  outline-offset: 0;
+}
+
 /* The console's scanline, carried onto the board: a band of --primary-bg
    crosses the card once, left to right, as the ring arrives. */
 .hatch-card.found::after {

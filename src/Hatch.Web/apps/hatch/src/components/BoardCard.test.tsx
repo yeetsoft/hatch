@@ -773,6 +773,38 @@ describe('BoardCard, human work background', () => {
   });
 });
 
+describe('BoardCard, awaiting human work', () => {
+  const classOf = (html: string, root: string): string[] =>
+    (new RegExp(`class="(${root}[^"]*)"`).exec(html)?.[1] ?? '').split(' ');
+  const board = (over: Partial<IssueCard>, awaitsHuman?: boolean) =>
+    classOf(renderSortable(<BoardCard card={card(over)} awaitsHuman={awaitsHuman} />, ['AER-1']), 'hatch-card');
+  const preview = (over: Partial<IssueCard>, awaitsHuman?: boolean) =>
+    classOf(
+      renderToStaticMarkup(
+        <CardPreview card={card(over)} waiting={false} terminal={false} project={project()} awaitsHuman={awaitsHuman} />,
+      ),
+      'hatch-card hatch-card-preview',
+    );
+
+  it('wears the awaits-human class on the card and on the drag preview', () => {
+    expect(board({}, true)).toContain('awaits-human');
+    expect(preview({}, true)).toContain('awaits-human');
+  });
+
+  it('is plain when it is false or absent', () => {
+    for (const awaits of [false, undefined]) {
+      expect(board({}, awaits)).not.toContain('awaits-human');
+      expect(preview({}, awaits)).not.toContain('awaits-human');
+    }
+  });
+
+  it('sits beside asking and human together', () => {
+    const classes = board({ humanWork: 'human', openQuestions: 1 }, true);
+
+    expect(classes).toEqual(expect.arrayContaining(['asking', 'human', 'awaits-human']));
+  });
+});
+
 describe('BoardCard, aged', () => {
   const age = {
     words: '14h 20m',
