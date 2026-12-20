@@ -72,6 +72,7 @@ namespace Hatch.Contracts;
 /// <param name="KeysPickModels">Whether an API key may set an issue's picks here, only where there is none or lower - see <see cref="EfHatchProject.KeysPickModels"/>. Off by default.</param>
 /// <param name="KeysPickModelsBy">Who last changed <paramref name="KeysPickModels"/>, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsBy"/>.</param>
 /// <param name="KeysPickModelsAt">When <paramref name="KeysPickModels"/> was last changed, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsAt"/>.</param>
+/// <param name="ScreensPitches">Whether runners may read this project's pitches from outside, giving each a yes or a no with a reason - see <see cref="EfHatchProject.ScreensPitches"/>. On by default.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -100,7 +101,8 @@ public record ProjectDto(
     int? DecisionsOwed = null,
     // Contracts cannot see ProjectFeed in Hatch.Api, so its defaults (10 and 1) are written out here.
     int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1,
-    bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null)
+    bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null,
+    bool ScreensPitches = true)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -416,6 +418,10 @@ public record ProjectLandingWriteRequest(
 /// <summary>A write to a project's reflection cadence - see <see cref="EfHatchProject.ReflectionCadenceDays"/>.</summary>
 /// <param name="CadenceDays">A positive number of days, or null to turn reflection off.</param>
 public record ProjectReflectionWriteRequest(int? CadenceDays);
+
+/// <summary>A write to whether runners read a project's pitches - see <see cref="EfHatchProject.ScreensPitches"/>.</summary>
+/// <param name="On">True to let runners read them, false to stop. Required: a body without it is refused.</param>
+public record ProjectScreeningWriteRequest(bool? On);
 
 /// <summary>
 /// A write to a project's feed setting - see <see cref="EfHatchProject.FeedFloor"/>. A null
@@ -6550,6 +6556,40 @@ public record FlowDto(
     IReadOnlyList<FlowColumnDto> Columns,
     FlowWindowDto Window,
     int Unresolved);
+
+/// <summary>How many increments and epics shipped in one period, or in the whole range.</summary>
+/// <param name="Increments">Issues with no children of their own that shipped.</param>
+/// <param name="Epics">Issues of type epic that shipped, whatever their children.</param>
+public record VelocityCountsDto(int Increments, int Epics);
+
+/// <summary>The same two counts, divided by the range's length in periods and left unrounded.</summary>
+/// <param name="Increments">Increments shipped per period.</param>
+/// <param name="Epics">Epics shipped per period.</param>
+public record VelocityMeanDto(double Increments, double Epics);
+
+/// <summary>One period of the velocity read, half-open: <c>[Start, End)</c>.</summary>
+/// <param name="Start">The period's start; the range's start in the first, which may be short.</param>
+/// <param name="End">The period's end; the range's end in the last.</param>
+/// <param name="Increments">Increments that shipped in the period.</param>
+/// <param name="Epics">Epics that shipped in the period.</param>
+public record VelocityBucketDto(DateTimeOffset Start, DateTimeOffset End, int Increments, int Epics);
+
+/// <summary>
+/// How many increments and epics shipped in each period of a range. No member names an issue.
+/// </summary>
+/// <param name="From">The start of the range, clamped forward to the first issue's creation and never past <see cref="To"/>.</param>
+/// <param name="To">The end of the range, as resolved.</param>
+/// <param name="BucketMinutes">The length of one period, in minutes.</param>
+/// <param name="Buckets">The periods, oldest first. The last ends at <see cref="To"/>.</param>
+/// <param name="Totals">The counts over the whole range.</param>
+/// <param name="MeanPerBucket">Each total over the range's length in periods; a fraction where the first period is short.</param>
+public record VelocityDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int BucketMinutes,
+    IReadOnlyList<VelocityBucketDto> Buckets,
+    VelocityCountsDto Totals,
+    VelocityMeanDto MeanPerBucket);
 
 /// <summary>An issue and how many of its sessions errored having spent nothing.</summary>
 /// <param name="Key">The issue's display key, as <c>HA-12</c>.</param>

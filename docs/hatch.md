@@ -486,6 +486,9 @@ first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
 `KeysPickModels` (`bool`, default `false` - whether an API key may set an issue's
 picks, and then only where there is none or lower), with `KeysPickModelsBy` and
 `KeysPickModelsAt` beside it, a name and an instant, null until the first change.
+`ScreensPitches` (`bool`, default `true` - whether runners may read the project's
+pitches from outside, giving each a yes or a no with a reason), with no who-and-when
+columns beside it: the log line names who changed it. Only an owner changes it.
 `DecisionsLimit` (`int?`, default null - how many decisions the project may owe a
 person at once, null for no limit), with `DecisionsLimitBy` and `DecisionsLimitAt`
 beside it - who changed it last and when, a clear included, null until the first
@@ -6085,6 +6088,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/files-contributions` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ filesContributions }` — whether the board files its repositories' outside pull requests as contributions (on, the project's elected driver files an open pull request nobody on the board knows as a task in review; off, the default, the project is left alone); this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `filesContributionsBy`/`filesContributionsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. A project that owes as many decisions as its limit holds its own stories and bugs out of the WIP section ([a project's limit on decisions owed](#a-projects-limit-on-decisions-owed)). This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/screening` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ on }` — whether runners may read the project's pitches from outside, on until an owner says otherwise; the answer is the `ProjectDto`, with `screensPitches`. `403` with a sentence from a key or from anybody but an owner, `400` on a body without `on`, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, off until an owner says otherwise; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |
@@ -6207,6 +6211,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/reports/timeline` | GET | When the work happened: top-level epics active in a range, and the work beneath each, as stretches in the board's active columns. `from`, `to` (default: the 90 days ending now), `projectId`, `createdBy`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `projectId` — see [the timeline](#the-timeline) |
 | `/reports/cumulative-flow` | GET | How many issues sat in each board column over time, read off the same status history as the timeline; a terminal column baselines at zero at the window start and counts only what closed inside it. Also cut by project (`projects`/`projectCounts`), agreeing with `columns`/`counts` on the total at every point. `from`, `to` (default: the 90 days ending now), `project` (repeatable). Open to a key. `400` for an unparseable or inverted bound, or an unknown `project` key — see [the cumulative flow](#the-cumulative-flow) |
 | `/reports/flow` | GET | How work moved through the board in a range: per column how many issues entered, left and dwelled, with median and p90 dwell and how many stand there at the end; and the window's drops, hops, send-backs, questions and sessions, as counts and durations with no per-issue rows. `from`, `to` (default: the 90 days ending now), `projectId`, `type`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `type` or `projectId` — see [the flow](#the-flow) |
+| `/reports/velocity` | GET | How many increments and epics shipped in each period of a range, with totals and a mean per period, as counts with no per-issue rows. `from`, `to` (default: the 90 days ending now), `project` (repeatable), `bucketMinutes` (1 to 10080, default 240). Open to a key. `400` for an unparseable or inverted bound, an unknown `project`, a `bucketMinutes` out of range and a range of more than 1000 periods — see [the velocity](#the-velocity) |
 | `/reports/changelog` | GET | Closed top-level epics, bucketed over a range rather than split by day, each bucket's epics aligned to the reader's own clock. `from`, `to` (default: the 14 days ending now), `projectId` (repeatable), `bucket` (`hour`, `day`, `week` or `month`; default `day`), `offsetMinutes` (minutes east of UTC, default `0`), `level` (`epic` only, for now), `loose` (`true`/`false`, case-insensitive; closed bugs and parentless stories, with `priority`, at `level=epic`). Open to a key. `400` for an unparseable or inverted bound, an `offsetMinutes` outside -1440..1440, an unrecognised `bucket`, a `level` other than `epic`, an unparseable `loose`, or an unknown `projectId` — see [the changelog report](#the-changelog-report) |
 | `/reports/activity` | GET | One actor's events in a range, as counts by kind, a per-issue rundown and the newest 500 rows. `actor` (required, matched exactly), `from`, `to` (default: the 14 days ending now), `projectId` (repeatable), `offsetMinutes`, `gap`, `lead`, `window`, `includeKeys` — also the rate of work as a `series`, the bracketed `sessions` and their `estimate`. Open to a key. `400` for a blank `actor`, an unparseable or inverted bound, an out-of-range `offsetMinutes`, `gap`, `lead` or `window`, or an unknown `projectId` — see [the activity report](#the-activity-report) |
 | `/reports/consumption` | GET | What each issue matching the filter — and everything beneath it — consumed in a window: tokens, notional USD and runner time, plus a time series for a graph. `from`, `to` (default: the 90 days ending now), `type` (one of the issue types, or `all`; default `epic`), `sort` (`activity`, `tokens`, `cost` or `time`; default `activity`), `limit` (1-500, default 100, caps the rows only), `offsetMinutes`, `statusId` (repeatable), `projectId` (repeatable). Open to a key. `400`s in order: bound, offset, type, sort, limit, an unknown `statusId` or `projectId` — see [the consumption report](#the-consumption-report) |
@@ -7913,8 +7918,9 @@ per report, each stating the question it answers. There are five reports with
 a card each: the Timeline, the Cumulative flow, the
 [Changelog](#the-changelog-report), the [Consumption](#the-consumption-report)
 report at `/reports/consumption`, and the [Activity](#the-activity-report)
-report. **One further read, the [flow](#the-flow), has no page and no index
-card** — it is for a program, not a person at a screen. A new report with a
+report. **Two further reads, the [flow](#the-flow) and the
+[velocity](#the-velocity), have no page and no index card** — they are for a
+program, not a person at a screen. A new report with a
 page is one more entry in that index and a route; no report gets a nav entry
 of its own, and the index card stays the only way in.
 
@@ -8401,6 +8407,60 @@ in the [issue event](#issue-event) trail (its creation where it has none; a rank
 move writes no such event), and `aged`: true when its column has a normal, the
 card has stood there strictly longer, and `FamilyGate.IsLeaf` says no child of it
 is open work. The family is read only when some card is past its column's normal.
+
+### The velocity
+
+```
+GET /api/reports/velocity?from=&to=&project=&bucketMinutes=
+```
+
+The flow says what moved and how long it took; the velocity says **how much
+shipped**: in each period of a range, how many increments and how many epics.
+It is the number the flow post's velocity lines are made from. It is **for a
+program**: counts only, with **no page**, no index card and **no CLI
+subcommand**; a script reaches it with `hatch api GET /api/reports/velocity?...`,
+which is the [API surface](#api-surface)'s row for it.
+
+- **`from` and `to`** are the flow's own bounds: instants, the 90 days ending
+  now by default, a `400` for an unparseable or inverted range, and `from`
+  clamped forward to the first issue's creation, as the timeline's is.
+- **`project`** narrows every count to those projects' issues and repeats, as on
+  the cumulative flow. Absent or empty counts every project the caller may see.
+  A key that names no board project (a list's key included) is a `400` naming it.
+- **`bucketMinutes`** is the length of one period: 240 unless given, at least 1
+  and at most 10,080 (a week). Any other value is a `400`, and so is a range
+  that needs more periods than the work log's cap of 1000.
+- **Open to a person or to a key.** The caller's project scope holds, as on every
+  report.
+
+**What counts.** An issue *shipped* when its `closedAt` falls in the period, which
+is the last time it entered a terminal column; the period is half-open,
+`[start, end)`, so a close at `to` is out and a close at `from` is in. A
+ticket reopened and closed again counts once, in the period of its later close,
+and one reopened and still open does not count. A deferred column is not terminal,
+so shelved work never counts, whatever else the column is flagged. Only board
+issues count, never a list's todo.
+
+- **An increment** is an issue with no children of its own at the time of the read.
+- **An epic** is an issue of type `epic`, whatever its children. An epic with no
+  children counts in both.
+- **Children are read in any project.** A caller scoped to one project still sees an
+  epic as an epic with children when they sit in a project it cannot see; only a
+  boolean about them leaves.
+
+**The answer** is `{ from, to, bucketMinutes, buckets, totals, meanPerBucket }`.
+`buckets` is one `{ start, end, increments, epics }` per period, oldest first; the
+**last period ends at `to`** and each one before it ends where the next begins,
+so the first may be shorter than `bucketMinutes`, and its own `start` and `end`
+say so. A range of no length has no periods. `totals` is `{ increments, epics }`
+over the whole range. `meanPerBucket` is `{ increments, epics }`: each total over
+the range's length in periods (the span over `bucketMinutes`, a fraction where the
+first period is short), **unrounded** — whoever shows it rounds it. **No row names
+an issue, and no flag adds them.**
+
+It reads two statements: the issues closed in the range by `(StatusId, ClosedAt)`,
+then which of them are anyone's parent. The second ignores the caller's project
+scope, which is why it is not a subquery of the first.
 
 ### The changelog report
 
