@@ -166,6 +166,7 @@ public sealed class PromptTests
         Assert.Contains("Do not push an empty branch", prompt, StringComparison.Ordinal);
     }
 
+    private const string EndByIdSentence = "end the one you started, by its id";
     private const string MachineFaultSentence = "A tool or a sign-in this runner lacks is not a decision, so do not ask about it.";
     [Theory]
     [InlineData("ordinary", true)]
@@ -221,6 +222,10 @@ public sealed class PromptTests
         Assert.Contains(".hatch/dependencies.json", text, StringComparison.Ordinal);
         Assert.Contains("global.json", text, StringComparison.Ordinal);
         Assert.Contains("quoting the sentence it printed", text, StringComparison.Ordinal);
+
+        Assert.Contains(EndByIdSentence, text, StringComparison.Ordinal);
+        Assert.Contains("taskkill /IM", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf(EndByIdSentence, StringComparison.Ordinal) > fault, "the end-by-id sentence sits inside the machine-fault section");
     }
 
     [Fact]
@@ -230,6 +235,7 @@ public sealed class PromptTests
         var text = Prompt.Compose(work);
 
         Assert.Contains(MachineFaultSentence, text, StringComparison.Ordinal);
+        Assert.Contains(EndByIdSentence, text, StringComparison.Ordinal);
         Assert.True(Branches.IsShared(work));
         Assert.DoesNotContain(MachineFaultPullRequestSentence, text, StringComparison.Ordinal);
     }
@@ -2416,8 +2422,8 @@ public sealed class PromptTests
         var fixedPart = string.Join('\n', Prompt.Tail(
             "AER-12", "In Review", "https://hatch.example.test/issues/AER-12", null, preApproval: PreApprovalLevels.NoneName));
 
-        Assert.True(fixedPart.Length < 7800,
-            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 7,800.");
+        Assert.True(fixedPart.Length < 8100,
+            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 8,100.");
     }
 
     [Fact]

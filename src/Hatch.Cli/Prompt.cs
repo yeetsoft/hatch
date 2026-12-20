@@ -1674,6 +1674,11 @@ public static class Prompt
         "Where the work needs something else this runner lacks, use `hatch recuse`",
         "with the reason. `hatch ask` stays for a choice between named things.",
         "",
+        "To end a process that hung, end the one you started, by its id: `taskkill /F /PID <id>`",
+        "on Windows, `kill <id>` elsewhere. Never end every process with a program's name -",
+        "`taskkill /IM`, `pkill`, `killall` - since that ends the operator's own windows and",
+        "programs too.",
+        "",
     ];
 
     /// <summary>

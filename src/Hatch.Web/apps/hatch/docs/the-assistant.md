@@ -130,7 +130,9 @@ the conversation's row in the list reads **holds** *runner*. **Give back**
 returns the machine to its loop. The board also gives it back by itself after 30
 minutes with no turn running and nothing said, and ends the takeover if the
 runner stops answering. The conversation records when the machine was taken and
-given back, with anything that was set aside and where it is.
+given back, with anything that was set aside and where it is. A conversation that holds the
+machine is told, as a work session is, to end a hung process by its id and never
+every process with a program's name.
 
 Where the board refuses, for a runner that is offline or too old to stand down,
 say, its reason is shown under the button you pressed. The routes are in
