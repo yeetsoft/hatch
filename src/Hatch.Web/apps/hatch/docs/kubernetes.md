@@ -38,16 +38,25 @@ API expects of a cluster, and what an operator writes.
   deploy (`Program.cs:368-422`). It migrates, logs, and exits `0`.
   - It needs the same `Auth__*` settings as the pods, because it is where
     the first-admin line is logged.
-  - The API exits rather than wait for a schema that is not there
-    (`compose.yaml:73-75`). A pod started before the migration finishes
-    crash-loops until the Job completes.
+  - A pod started before the migration finishes does not crash. It stays up,
+    answers `503` on `/health/ready` and `200` on `/health/live`, and takes
+    no traffic until the Job has applied every migration the build carries
+    (see Probes below).
 - **Probes.**
   - Liveness is `GET /health/live`. It has no checks, so it is up whenever
     the process is, and it stays up while the pod stops.
   - Readiness is `GET /health/ready`: the `hatch` database is reachable
     (`Common/DatabaseHealthCheck.cs`, with the `ready` tag), and the process
-    is not stopping (`Common/ShuttingDownHealthCheck.cs`). Quartz's database
-    is not checked.
+    is not stopping (`Common/ShuttingDownHealthCheck.cs`), and this build's
+    EF Core migrations are applied in every context (`Common/MigrationHealthCheck.cs`).
+    Quartz's database is not checked.
+  - **A copy waits for its migration.** Until the `hatch` database holds every
+    migration the build carries, `/health/ready` answers `503` and names what
+    is missing. A database ahead of the build is still ready: that is the old
+    copy during a rollout. A destructive contract step is not a migration and
+    does not hold readiness, since it waits for the old copies to leave and
+    holding for it would deadlock the rollout. `/health/live` stays `200`, so
+    the pod waits and is not restarted.
   - Both stay open with the wall up (`Services/Auth/AuthGate.cs`).
   - They are split so a database blip takes a pod out of the Service
     without restarting it.
@@ -57,11 +66,15 @@ API expects of a cluster, and what an operator writes.
     early. On an empty scratch board the process took 9 to 11 seconds from
     launch to the first `200` (three runs). It waits up to two minutes for a
     database that is not up yet, so size the start-up probe for that, not for
-    the 10 seconds:
+    the 10 seconds. Point it at `/health/live`, not `/health/ready`: readiness
+    now also waits for the migrate step, and that wait is unrelated to the
+    database wait the probe covers and has no upper bound. A startup probe on readiness would restart a pod
+    that is only waiting. Live answers `200` once the process is listening,
+    then readiness takes over to gate traffic for as long as migration takes:
 
     ```yaml
     startupProbe:
-      httpGet: { path: /health/ready, port: 8080 }
+      httpGet: { path: /health/live, port: 8080 }
       periodSeconds: 5
       failureThreshold: 30   # 150 s: the two-minute database wait, and the start
     ```
@@ -235,7 +248,7 @@ expects](#what-the-api-expects)'s own probes bullet:
 
 ```yaml
 startupProbe:
-  httpGet: { path: /health/ready, port: 8080 }
+  httpGet: { path: /health/live, port: 8080 }
   periodSeconds: 5
   failureThreshold: 30   # 150 s: the two-minute database wait, and the start
 readinessProbe:
@@ -246,6 +259,11 @@ livenessProbe:
 
 9 to 11 seconds to the first `200` on an empty board (three runs); not
 measured on a big one.
+
+A new copy waits for its migration. Readiness answers `503` until the
+database holds every migration the build carries, so with `maxUnavailable: 0`
+the old copies stay until the migrate Job has run, however long that takes.
+The startup probe is on `/health/live` so that wait does not restart the pod.
 
 ### Stop
 
@@ -266,8 +284,16 @@ endpoint.
 
 ### Migrate Job before the rollout
 
-See [the migration before every rollout](#what-the-api-expects). A
-destructive contract step - dropping or renaming a column - holds until every
+See [the migration before every rollout](#what-the-api-expects). The gate is
+the copy's own readiness, not your deploy tool's ordering: a Helm hook or a
+Flux `dependsOn` may order the two and still not hold a new copy back. The
+trap is an image tag filled in from a ConfigMap, or anything else that is not
+carried in the Git source the Kustomization reads. When the tag moves, that
+source's revision does not, so the app's `dependsOn` on the migrate
+Kustomization is already met, and each applies the new tag on its own interval,
+in either order. Readiness catches it: the new copy answers `503` until the
+migration has run. Putting the tag in the Git source is the other fix, and each
+cluster's call. A destructive contract step - dropping or renaming a column - holds until every
 copy still serving carries it, so a `migrate` log that says a step is waiting
 during a rollout is the design, not a hang: see [Removing a
 column](upgrading#removing-a-column) and [Reading its
