@@ -9,7 +9,7 @@ The Assistant page, at `/assistant`, is where you talk to your own runner. You
 ask about the board or the code, and the answer is written back as the agent
 works.
 
-**Assistant** is the mark after the Search glass in the top bar, and, where the
+**Assistant** is the mark before the Search glass in the top bar, and, where the
 bar is short of room, the first row behind the **Menu** button. While a reply has ended that you have
 not seen, it carries a mark: a white one in the top bar, or on the
 **Menu** button while the Assistant is behind it, and a coloured dot in that menu. Opening that conversation clears it. So does reading the reply in

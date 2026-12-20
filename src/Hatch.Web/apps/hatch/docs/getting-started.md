@@ -153,7 +153,7 @@ them away in this order, and only as far as it must:
 4. The usage battery shrinks to a square of its colour, with no percentage.
 5. The attention control shrinks to the robot, with one dot while anything
    waits.
-6. [Peck](peck) and the clocked-in time, Search and the Assistant join the head
+6. [Peck](peck) and the clocked-in time, the Assistant and Search join the head
    of the **Menu** button's list.
 7. The project control turns compact: **All**, or the first project's key and
    a **+N** for the rest.
