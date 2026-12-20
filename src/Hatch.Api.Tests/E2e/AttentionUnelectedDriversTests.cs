@@ -76,7 +76,7 @@ public class AttentionUnelectedDriversTests(ITestOutputHelper output)
             {
                 // Counted: the control is lit, and never reads Clear.
                 await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-asking");
-                Assert.False(await harness.IsVisibleAsync(deadline, $"{E2eHarness.AttentionSelector} .hatch-attention-word:text-is(\"Clear\")"));
+                Assert.False(await harness.IsVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest"));
                 await harness.ClickAsync(deadline, E2eHarness.AttentionSelector);
                 await harness.WaitForVisibleAsync(deadline, $"{PanelSelector} h3:text-is(\"{Heading}\")");
                 await harness.WaitForVisibleAsync(
@@ -84,7 +84,7 @@ public class AttentionUnelectedDriversTests(ITestOutputHelper output)
             }
             else
             {
-                await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest .hatch-attention-word:text-is(\"Clear\")");
+                await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest");
                 await harness.ClickAsync(deadline, E2eHarness.AttentionSelector);
                 // With nothing listed every Human section is empty, so HA-2193
                 // folds the whole group behind its own heading button - open it first.
