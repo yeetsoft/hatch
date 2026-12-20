@@ -4732,6 +4732,54 @@ button.hatch-card-stories:focus-visible {
   flex-wrap: wrap;
 }
 
+/* The open human work beneath the peeked card: the person wash and a leading
+   edge in the person colour, as the issue page's bars do. The heading and the
+   ◆ carry the meaning as well, so it is not colour alone. */
+.hatch-humanbelow {
+  background: var(--person-bg);
+  border-left: 3px solid var(--flow-person);
+  border-radius: var(--r-ctl);
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.hatch-humanbelow-heading {
+  margin: 0 0 var(--sp-1);
+  color: var(--flow-person);
+  font-size: var(--t-small);
+  font-weight: 700;
+}
+
+.hatch-humanbelow-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-humanbelow-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+/* min-width 0 lets a long title wrap inside the dialog rather than widen it. */
+.hatch-humanbelow-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .hatch-humanbelow-row {
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .hatch-humanbelow-row a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
 /* The status picker's band, on a line of its own under the peek's meta row or
    the issue page's status bar: flex-basis 100% forces the wrap regardless of
    what else sits in the row before it, and order puts it after every chip

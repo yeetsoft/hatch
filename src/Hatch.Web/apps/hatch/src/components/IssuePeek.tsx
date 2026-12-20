@@ -7,6 +7,7 @@ import { DescriptionEditor } from './DescriptionEditor';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { MomentChip } from './MomentChip';
+import { HumanWorkBelow } from './HumanWorkBelow';
 import { Waiting } from './OpenQuestions';
 import { PullRequestLink } from './PullRequestLink';
 import { StatusPicker } from './StatusPicker';
@@ -132,6 +133,7 @@ export function IssuePeek({
   statuses,
   directory,
   project,
+  humanBelow,
   projectsByKey,
   onExpedited,
   onMove,
@@ -154,6 +156,11 @@ export function IssuePeek({
       board and handed down, the same convention as `directory`. Null draws no
       mark, exactly as today. */
   project?: Project | null;
+  /** The nearest open human work beneath the card, in board order -
+      `humanWorkBeneath` on the board's scoped cards. Listed first in the peek,
+      five rows at most. Omitted or empty draws no list and no heading (the
+      Ballot passes none). */
+  humanBelow?: IssueCard[];
   /** Every project, keyed, for the move permission check - independent of
       `project` above, which is display-only and reads null on a single-project
       board regardless of the real project's `canApprove`. Omitted the same as
@@ -416,6 +423,7 @@ export function IssuePeek({
     >
       {/* data-console-over: the console may open over this dialog (components/ConsoleProvider.tsx). */}
       <div className="hatch-peek" data-console-over="">
+        <HumanWorkBelow cards={humanBelow ?? []} moreTo={`/issues/${card.key}`} onFollow={onClose} />
         <div className="hatch-peek-meta">
           <TypeBadge type={card.type} />
           <TrunkFixMark fixes={card.trunkFix} />

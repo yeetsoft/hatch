@@ -59,7 +59,7 @@ import {
   writeBoardTypes,
 } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
-import { awaitingHuman } from '../lib/awaitsHuman';
+import { awaitingHuman, humanWorkBeneath } from '../lib/awaitsHuman';
 import { OPEN_QUEUE, OPEN_TRAINS, OPEN_TRAINS_AT, cardsInScope, withoutOpenQueue, withoutOpenTrains } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
@@ -1073,6 +1073,7 @@ function BoardContent() {
         status={peeked ? board.statuses.find((s) => s.id === peeked.statusId) : undefined}
         statuses={board.statuses}
         directory={directory}
+        humanBelow={peeked ? humanWorkBeneath(cards, board.statuses, peeked.key) : []}
         project={peeked && showProjectMark ? (projectsByKey.get(peeked.projectKey) ?? null) : null}
         projectsByKey={projectsByKey}
         onExpedited={() => void reload()}
