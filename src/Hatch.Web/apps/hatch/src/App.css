@@ -12958,6 +12958,20 @@ button.hatch-readiness-since-item[aria-current='true'] {
   border-color: var(--primary);
 }
 
+/* A person's own work (effective human work, own or inherited): a faint purple wash
+   over the whole card, so it is picked out from across the room. Laid over --bg as
+   asking is: --person-bg is translucent, so background-image sits over a pinned
+   background-color, and the drag preview - --card otherwise - washes over the same
+   surface a resting card does, where --muted holds 4.5:1. It is below .asking, with
+   the same specificity, so it replaces the asking and aged washes by order. It sets
+   no border colour, so a human card that is also asking keeps the warn border and
+   both facts show. */
+.hatch-card.human {
+  --tile-ground: var(--person-ground);
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--person-bg), var(--person-bg));
+}
+
 /* Sat in its column longer than is normal for it (the server's call: see
    lib/cardAge.ts). A faint indigo wash over the whole card and nothing on the
    border, so it is seen from across the board without being mistaken for the
@@ -12965,7 +12979,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
    background-image over a pinned background-color. :not(.asking) is what lets
    a card that is both keep the asking wash and border; its chip is drawn
    either way. */
-.hatch-card.aged:not(.asking) {
+.hatch-card.aged:not(.asking):not(.human) {
   --tile-ground: var(--aged-ground);
   background-color: var(--bg);
   background-image: linear-gradient(var(--aged-bg), var(--aged-bg));

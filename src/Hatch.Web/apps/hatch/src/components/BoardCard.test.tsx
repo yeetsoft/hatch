@@ -734,6 +734,45 @@ const anchorSpans = (html: string): Array<[number, number]> => {
   return spans;
 };
 
+describe('BoardCard, human work background', () => {
+  // The class as a whole word, so hatch-card-humanwork (the mark) does not satisfy it.
+  const classOf = (html: string, root: string): string[] =>
+    (new RegExp(`class="(${root}[^"]*)"`).exec(html)?.[1] ?? '').split(' ');
+  const board = (over: Partial<IssueCard>) =>
+    classOf(renderSortable(<BoardCard card={card(over)} />, ['AER-1']), 'hatch-card');
+  const preview = (over: Partial<IssueCard>) =>
+    classOf(
+      renderToStaticMarkup(
+        <CardPreview card={card(over)} waiting={false} terminal={false} project={project()} />,
+      ),
+      'hatch-card hatch-card-preview',
+    );
+
+  it('wears the human class on the card and on the drag preview, own or inherited', () => {
+    for (const over of [
+      { humanWork: 'human', humanWorkOwn: 'human' },
+      { humanWork: 'human', humanWorkFrom: 'HA-5' },
+    ] as Partial<IssueCard>[]) {
+      expect(board(over)).toContain('human');
+      expect(preview(over)).toContain('human');
+    }
+  });
+
+  it('leaves a local, agent or inherit card plain', () => {
+    for (const humanWork of ['local', 'agent', 'inherit'] as const) {
+      expect(board({ humanWork })).not.toContain('human');
+      expect(preview({ humanWork })).not.toContain('human');
+    }
+  });
+
+  it('carries both asking and human on a human card that holds a question', () => {
+    const classes = board({ humanWork: 'human', openQuestions: 1 });
+
+    expect(classes).toContain('asking');
+    expect(classes).toContain('human');
+  });
+});
+
 describe('BoardCard, aged', () => {
   const age = {
     words: '14h 20m',

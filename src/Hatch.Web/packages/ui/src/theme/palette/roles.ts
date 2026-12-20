@@ -66,6 +66,8 @@ export const WASH_OF: Readonly<Record<string, string>> = {
   ...Object.fromEntries(FAMILIES.map((name) => [`--${name}-bg`, `--${name}`])),
   '--on-accent-wash': '--on-accent',
   '--on-chrome-wash': '--on-chrome',
+  // The human-work card's wash follows its mark's colour.
+  '--person-bg': '--flow-person',
 };
 
 /** The text form of each family: authored lightness, chroma offset from its accent. */
