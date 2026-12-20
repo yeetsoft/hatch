@@ -22,9 +22,8 @@ import {
   revealType,
   scrubbedFiledBy,
   scrubbedProject,
-  toggleBlocked,
   toggleType,
-  toggleWaiting,
+  toggleNeedsPerson,
   typeCounts,
   typesSummary,
   withBoardFilter,
@@ -179,7 +178,7 @@ describe('filterCards', () => {
   it('keeps only the cards holding an unanswered question', () => {
     const asked = [...cards, card({ key: 'AER-4', title: 'Retry policy', openQuestions: 2 })];
 
-    expect(filterCards(asked, filter({ waiting: true })).map((c) => c.key)).toEqual(['AER-4']);
+    expect(filterCards(asked, filter({ needsPerson: true })).map((c) => c.key)).toEqual(['AER-4']);
   });
 
   /* The switch narrows alongside everything else rather than replacing it, so
@@ -190,7 +189,7 @@ describe('filterCards', () => {
       card({ key: 'AER-5', type: 'task', openQuestions: 1 }),
     ];
 
-    expect(filterCards(asked, filter({ waiting: true, types: ['bug'] })).map((c) => c.key)).toEqual(['AER-4']);
+    expect(filterCards(asked, filter({ needsPerson: true, types: ['bug'] })).map((c) => c.key)).toEqual(['AER-4']);
   });
 });
 
@@ -209,21 +208,33 @@ const blockedRow = (c: IssueCard, over: Partial<QueueEntry> = {}): [string, Queu
   } as unknown as QueueEntry,
 ];
 
-describe('the blocked switch', () => {
+describe('the Needs a person switch', () => {
   const stuck = card({ key: 'AER-1', statusId: 1 });
   const held = card({ key: 'AER-2', statusId: 1 });
   const unread = card({ key: 'AER-3', statusId: 1 });
   const board = [stuck, held, unread];
   const rows = new Map([blockedRow(stuck), blockedRow(held, { blockedKind: 'dependency' })]);
-  const keys = (f: ReturnType<typeof filter>, map: ReadonlyMap<string, QueueEntry> | null) =>
-    filterCards(board, f, new Map(), map).map((c) => c.key);
+  const keys = (f: ReturnType<typeof filter>, map: ReadonlyMap<string, QueueEntry> | null, cards = board) =>
+    filterCards(cards, f, new Map(), map).map((c) => c.key);
 
-  it('draws only the blocked cards when it is on', () => {
-    expect(keys(filter({ blocked: true }), rows)).toEqual(['AER-1']);
+  it('draws a card whose queue row is blocked, and hides one held by a dependency', () => {
+    expect(keys(filter({ needsPerson: true }), rows)).toEqual(['AER-1']);
   });
 
-  it('draws nothing while there are no rows to read', () => {
-    expect(keys(filter({ blocked: true }), null)).toEqual([]);
+  it('draws a card whose queue row wears the person band', () => {
+    const asks = new Map([blockedRow(held, { blockedKind: 'person' })]);
+    expect(keys(filter({ needsPerson: true }), asks)).toEqual(['AER-2']);
+  });
+
+  it('hides the bands a person has nothing to do with', () => {
+    for (const blockedKind of ['dependency', 'wip', 'usage', 'turn', 'family', 'working'] as const) {
+      const only = new Map([blockedRow(stuck, { blockedKind, takers: null })]);
+      expect(keys(filter({ needsPerson: true }), only)).toEqual([]);
+    }
+  });
+
+  it('waits for the rows to show a queue row, and shows nothing it cannot read', () => {
+    expect(keys(filter({ needsPerson: true }), null)).toEqual([]);
   });
 
   it('ignores the rows when it is off', () => {
@@ -232,35 +243,63 @@ describe('the blocked switch', () => {
   });
 
   it('does not read a row for a column the card has left', () => {
-    expect(keys(filter({ blocked: true }), new Map([blockedRow({ ...stuck, statusId: 2 })]))).toEqual([]);
+    expect(keys(filter({ needsPerson: true }), new Map([blockedRow({ ...stuck, statusId: 2 })]))).toEqual([]);
+  });
+
+  it('shows human work at once, with no rows, and not local work', () => {
+    const human = card({ key: 'AER-4', humanWork: 'human' });
+    const local = card({ key: 'AER-5', humanWork: 'local' });
+    const agent = card({ key: 'AER-6', humanWork: 'agent' });
+
+    expect(keys(filter({ needsPerson: true }), null, [human, local, agent])).toEqual(['AER-4']);
+    expect(keys(filter({ needsPerson: true }), new Map(), [human, local, agent])).toEqual(['AER-4']);
+  });
+
+  it('shows a card holding a question at once, with no rows', () => {
+    const asks = card({ key: 'AER-4', openQuestions: 1 });
+
+    expect(keys(filter({ needsPerson: true }), null, [asks, unread])).toEqual(['AER-4']);
   });
 
   it('narrows with the other clauses rather than instead of them', () => {
-    expect(keys(filter({ blocked: true, query: 'AER-2' }), rows)).toEqual([]);
+    expect(keys(filter({ needsPerson: true, query: 'AER-2' }), rows)).toEqual([]);
   });
 
-  it("draws an epic for its carried story's block, and not when neither is blocked", () => {
+  it("draws an epic for its carried story's need, and not when neither has one", () => {
     const epic = card({ key: 'AER-10', type: 'epic' });
     const story = card({ key: 'AER-11', type: 'story', parentKey: 'AER-10' });
     const carried = new Map([['AER-10', [story]]]);
-    const on = filter({ blocked: true });
+    const on = filter({ needsPerson: true });
 
     expect(filterCards([epic], on, carried, new Map([blockedRow(story)])).map((c) => c.key)).toEqual(['AER-10']);
-    expect(filterCards([epic], on, carried, new Map([blockedRow(story, { blockedKind: 'person' })]))).toEqual([]);
+    expect(filterCards([epic], on, carried, new Map([blockedRow(story, { blockedKind: 'person' })])).map((c) => c.key)).toEqual([
+      'AER-10',
+    ]);
+    expect(filterCards([epic], on, carried, new Map([blockedRow(story, { blockedKind: 'dependency' })]))).toEqual([]);
+  });
+
+  it('draws an epic for a carried story that is human work or asks a question', () => {
+    const epic = card({ key: 'AER-10', type: 'epic' });
+    const on = filter({ needsPerson: true });
+    const human = card({ key: 'AER-11', type: 'story', parentKey: 'AER-10', humanWork: 'human' });
+    const asks = card({ key: 'AER-12', type: 'story', parentKey: 'AER-10', openQuestions: 1 });
+
+    expect(filterCards([epic], on, new Map([['AER-10', [human]]]), null).map((c) => c.key)).toEqual(['AER-10']);
+    expect(filterCards([epic], on, new Map([['AER-10', [asks]]]), null).map((c) => c.key)).toEqual(['AER-10']);
   });
 
   it('counts as filtering, and Reset and a fresh visit leave it off', () => {
-    expect(isFiltering(filter({ blocked: true }))).toBe(true);
-    expect(DEFAULT_FILTER.blocked).toBe(false);
+    expect(isFiltering(filter({ needsPerson: true }))).toBe(true);
+    expect(DEFAULT_FILTER.needsPerson).toBe(false);
   });
 });
 
-describe('toggleBlocked', () => {
+describe('toggleNeedsPerson', () => {
   it('flips the switch and leaves the rest of the filter alone', () => {
-    const on = toggleBlocked(filter({ types: ['bug'], query: 'cert' }));
+    const on = toggleNeedsPerson(filter({ types: ['bug'], query: 'cert' }));
 
-    expect(on).toMatchObject({ blocked: true, types: ['bug'], query: 'cert' });
-    expect(toggleBlocked(on).blocked).toBe(false);
+    expect(on).toMatchObject({ needsPerson: true, types: ['bug'], query: 'cert' });
+    expect(toggleNeedsPerson(on).needsPerson).toBe(false);
   });
 });
 
@@ -280,8 +319,8 @@ describe('carried stories', () => {
   });
 
   it('is waiting when only a story asks', () => {
-    expect(keys(filter({ waiting: true }))).toEqual(['AER-10']);
-    expect(keys(filter({ waiting: true }), [epic], new Map([['AER-10', [s1]]]))).toEqual([]);
+    expect(keys(filter({ needsPerson: true }))).toEqual(['AER-10']);
+    expect(keys(filter({ needsPerson: true }), [epic], new Map([['AER-10', [s1]]]))).toEqual([]);
   });
 
   it('belongs to the assignee of a story it carries', () => {
@@ -296,7 +335,7 @@ describe('carried stories', () => {
   });
 
   it('decides each clause on its own, so two stories can satisfy two clauses', () => {
-    expect(keys(filter({ assignee: assigneeToken(ada), waiting: true, query: 'audit' }))).toEqual(['AER-10']);
+    expect(keys(filter({ assignee: assigneeToken(ada), needsPerson: true, query: 'audit' }))).toEqual(['AER-10']);
   });
 
   it("keeps the types and project clauses the epic's own", () => {
@@ -312,7 +351,7 @@ describe('carried stories', () => {
     const board = [epic, s1, s2];
     expect(keys(filter({ query: 'AER-11' }), board, new Map())).toEqual(['AER-11']);
     expect(filterCards(board, filter({ query: 'AER-11' })).map((c) => c.key)).toEqual(['AER-11']);
-    expect(filterCards(board, filter({ waiting: true })).map((c) => c.key)).toEqual(['AER-12']);
+    expect(filterCards(board, filter({ needsPerson: true })).map((c) => c.key)).toEqual(['AER-12']);
   });
 });
 
@@ -326,7 +365,7 @@ describe('isFiltering', () => {
     expect(isFiltering(filter({ types: ['bug'] }))).toBe(true);
     expect(isFiltering(filter({ types: [] }))).toBe(true);
     expect(isFiltering(filter({ query: 'cert' }))).toBe(true);
-    expect(isFiltering(filter({ waiting: true }))).toBe(true);
+    expect(isFiltering(filter({ needsPerson: true }))).toBe(true);
     expect(isFiltering(filter({ assignee: UNASSIGNED }))).toBe(true);
     expect(isFiltering(filter({ assignee: assigneeToken(person('Ada')) }))).toBe(true);
     expect(isFiltering(filter({ project: 'AER' }))).toBe(true);
@@ -474,20 +513,6 @@ describe('assigneeFacets', () => {
   });
 });
 
-describe('toggleWaiting', () => {
-  it('turns the switch on and off again', () => {
-    const on = toggleWaiting(DEFAULT_FILTER);
-    expect(on.waiting).toBe(true);
-    expect(toggleWaiting(on).waiting).toBe(false);
-  });
-
-  it('leaves the rest of the filter alone', () => {
-    const narrowed = toggleWaiting(filter({ types: ['bug'], query: 'cert' }));
-    expect(narrowed.types).toEqual(['bug']);
-    expect(narrowed.query).toBe('cert');
-  });
-});
-
 describe('toggleType', () => {
   it('adds a type that is off and removes one that is on', () => {
     const once = toggleType(filter({ types: ['epic'] }), 'bug');
@@ -512,9 +537,9 @@ describe('toggleType', () => {
   });
 
   it('leaves the rest of the filter alone', () => {
-    const next = toggleType(filter({ types: ['bug'], query: 'cert', waiting: true }), 'epic');
+    const next = toggleType(filter({ types: ['bug'], query: 'cert', needsPerson: true }), 'epic');
     expect(next.query).toBe('cert');
-    expect(next.waiting).toBe(true);
+    expect(next.needsPerson).toBe(true);
   });
 });
 
@@ -842,11 +867,10 @@ describe('contributions', () => {
 
 describe('the board filter kept on a history entry', () => {
   it('reads back the parts that are local to the page', () => {
-    const kept = filter({ query: 'cert', waiting: true, blocked: true, assignee: 'person:p-Ada', filedBy: ['Ada', 'zoe'] });
+    const kept = filter({ query: 'cert', needsPerson: true, assignee: 'person:p-Ada', filedBy: ['Ada', 'zoe'] });
     expect(readBoardFilterState(withBoardFilter({ other: 1 }, kept))).toEqual({
       query: 'cert',
-      waiting: true,
-      blocked: true,
+      needsPerson: true,
       assignee: 'person:p-Ada',
       filedBy: ['Ada', 'zoe'],
     });
@@ -863,8 +887,7 @@ describe('the board filter kept on a history entry', () => {
   it('reads the defaults from no state, or state of another shape', () => {
     const defaults = {
       query: '',
-      waiting: false,
-      blocked: false,
+      needsPerson: false,
       assignee: '',
       filedBy: null,
     };
@@ -877,14 +900,20 @@ describe('the board filter kept on a history entry', () => {
 
   it('checks each field on its own', () => {
     const state = {
-      [BOARD_FILTER_STATE]: { query: 4, waiting: 'yes', blocked: true, assignee: ['x'], filedBy: ['Ada', 3] },
+      [BOARD_FILTER_STATE]: { query: 4, needsPerson: 'yes', assignee: ['x'], filedBy: ['Ada', 3] },
     };
     expect(readBoardFilterState(state)).toEqual({
       query: '',
-      waiting: false,
-      blocked: true,
+      needsPerson: false,
       assignee: '',
       filedBy: null,
     });
+  });
+
+  it('reads an entry saved with the old Needs me or Blocked switch on as Needs a person on', () => {
+    expect(readBoardFilterState({ [BOARD_FILTER_STATE]: { waiting: true } }).needsPerson).toBe(true);
+    expect(readBoardFilterState({ [BOARD_FILTER_STATE]: { blocked: true } }).needsPerson).toBe(true);
+    expect(readBoardFilterState({ [BOARD_FILTER_STATE]: { waiting: false, blocked: false } }).needsPerson).toBe(false);
+    expect(readBoardFilterState({ [BOARD_FILTER_STATE]: { waiting: 'yes', blocked: 1 } }).needsPerson).toBe(false);
   });
 });

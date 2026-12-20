@@ -10,7 +10,7 @@
    reach "Go to Board". Pure and tested in node. */
 
 import type { ThemeChoice } from '@hatch/ui';
-import { DEFAULT_FILTER, isFiltering, toggleBlocked, toggleWaiting } from './filter';
+import { DEFAULT_FILTER, isFiltering, toggleNeedsPerson } from './filter';
 import type { CardFilter } from './filter';
 import { BOARD, DOCS_ROW, HOME_LABEL, navRows } from './nav';
 import { PERMISSION_TITLE, PRE_APPROVAL_OWN_LEVELS, approvalLocked } from './preApproval';
@@ -132,16 +132,10 @@ export function filterCommands(filters?: FilterHandle): Command[] {
 
   const commands: Command[] = [
     {
-      id: 'filter:blocked',
-      name: 'Filter → Blocked',
-      hint: onOff(filter.blocked),
-      run: (env) => env.changeFilter(toggleBlocked(filter)),
-    },
-    {
-      id: 'filter:waiting',
-      name: 'Filter → Needs me',
-      hint: onOff(filter.waiting),
-      run: (env) => env.changeFilter(toggleWaiting(filter)),
+      id: 'filter:needs-person',
+      name: 'Filter → Needs a person',
+      hint: onOff(filter.needsPerson),
+      run: (env) => env.changeFilter(toggleNeedsPerson(filter)),
     },
   ];
   /* One row per project, drawn only when there is a choice, as the picker is,

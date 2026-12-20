@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Assignee, IssueCard, Project } from '../types';
-import { DEFAULT_FILTER, filedByFacets, isFiltering, toggleBlocked, toggleWaiting, typeCounts } from '../lib/filter';
+import { DEFAULT_FILTER, filedByFacets, isFiltering, toggleNeedsPerson, typeCounts } from '../lib/filter';
 import type { CardFilter, ContributionChoice } from '../lib/filter';
 import { Facet } from './Facet';
 import { facetClass } from '../lib/facet';
@@ -26,7 +26,7 @@ function openInSearch(filter: CardFilter, cards: IssueCard[], doneHorizonHours: 
 }
 
 /**
- * What the board is showing: a search box, a project, the types, two switches (Needs me, Blocked) and
+ * What the board is showing: a search box, a project, the types, one switch (Needs a person) and
  * an assignee and who filed (both behind "…" on a desktop), all in one look (see `.hatch-facet`). A control holding its
  * default sits at rest and one holding anything else is tinted, so the bar reads
  * as "what have I changed" and not as three-of-four-lit.
@@ -149,29 +149,18 @@ export function BoardFilters({
 
       <TypesFacet filter={filter} counts={typeCounts(cards)} onChange={onChange} />
 
-      {/* Its own switch beside the types rather than a fifth type: a
-          card waiting on an answer is not a kind of work, it is work that has
-          stopped, and it is the first thing to look for when the board has. */}
+      {/* Its own switch beside the types rather than a fifth type: a card a
+          person has to move is not a kind of work, it is work that has
+          stopped, and it is the first thing to look for when the board has.
+          Show-only; the queue-row part waits for the work queue. */}
       <button
         type="button"
-        className={facetClass(filter.waiting)}
-        aria-pressed={filter.waiting}
-        title="Cards holding a question nobody has answered"
-        onClick={() => onChange(toggleWaiting(filter))}
+        className={facetClass(filter.needsPerson)}
+        aria-pressed={filter.needsPerson}
+        title="Cards only a person can move"
+        onClick={() => onChange(toggleNeedsPerson(filter))}
       >
-        Needs me
-      </button>
-
-      {/* Show-only, beside Needs me: the cards the work queue says nothing
-          will move, so the list can be seen and made shorter. */}
-      <button
-        type="button"
-        className={facetClass(filter.blocked)}
-        aria-pressed={filter.blocked}
-        title="Cards no pass and no live runner will move"
-        onClick={() => onChange(toggleBlocked(filter))}
-      >
-        Blocked
+        Needs a person
       </button>
 
       {/* Contributions are cards that came from outside - see lib/contribution.ts.

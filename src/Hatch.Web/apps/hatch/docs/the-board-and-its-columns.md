@@ -260,7 +260,7 @@ nothing itself: every state, order and sentence in it is the board's, from
 ## Narrowing the board
 
 On a desktop window the header is one row, left to right: **Search**,
-**Project**, **Types**, **Needs me**, **Blocked**, **Contributions**, **…** (More filters), the count
+**Project**, **Types**, **Needs a person**, **Contributions**, **…** (More filters), the count
 (*N of M*) and **×** (Reset filters) while a filter is set, then Go to Work,
 the work queue, the flow view and the merge trains. New issue is not in this row: it is the
 **New** button in the top bar, first in its right-hand group, on every page (a
@@ -273,16 +273,18 @@ type, each with the number of cards it holds; hovering a row shows **Only**,
 which keeps that row alone (on a touch screen it is always shown). **All** and
 **None** sit at its foot: **None** leaves the board blank on purpose, with the
 count reading *0 of N*, and **×** brings every type back. The choice, None
-included, is remembered in this browser; a choice saved as every type but `screening`, or but `brainstorm` and `screening`, with or without `ambition`, reads as all eight. **Needs me** shows the
-cards holding a question nobody has answered. **Blocked** shows only the cards
-the work queue says no pass and no live runner will move: a
-deadlock, a step with no playbook, a stall, or a ready step no live runner can
-take. It does not show a card waiting on a dependency, a full WIP section, a
-family or its turn, a running session, a merge train's head that a live runner
-drives (it reads **Building**), a review waiting on a person to close or approve it, nor one the queue does not
-read. Pressing it reads the queue, so the board draws nothing until the queue
-lands, and a failed read shows its sentence beside the board; it works with the
-flow view on or off, and is not remembered between visits. **Contributions** has three
+included, is remembered in this browser; a choice saved as every type but `screening`, or but `brainstorm` and `screening`, with or without `ambition`, reads as all eight. **Needs a person** (tooltip: "Cards only a person can move")
+shows only the cards a person has to move: human work (a card set to **Human**,
+not **Local**), a card holding a question nobody has answered, and a card whose
+row in the work queue no pass and no live runner will move - a deadlock, a step
+with no playbook, a stall, a ready step no live runner can take, or a step
+waiting on a person. It does not show a card waiting on a dependency, a full
+WIP section, a family or its turn, a running session, a merge train's head that
+a live runner drives (it reads **Building**), nor one the queue does not read. An
+epic shows when it, or a story it carries, qualifies. Human work and questions
+show at once; the cards that need the queue appear once the queue lands, and a
+failed read shows its sentence beside the board. It works with the flow view on
+or off, and is not remembered between visits. **Contributions** has three
 choices: **All** (the default, a contribution drawn with everything else),
 **Only** (just the cards with a contribution record) and **Hidden** (every card
 but those); the count and **×** treat it like any other filter, and the choice
@@ -312,26 +314,25 @@ is set and at least one card shows: a filter that shows no card, such as **Types
 or **Filed by** at **None**, has nothing to open. It opens Search in the same tab
 with the filter written in the box as [HQL](hql#the-search-page), in the order
 **Project**, **Types**, the **Search** box, **Assignee**, **Filed by**,
-**Needs me**, **Contributions**, then the Done column's fold, joined by "and". **Types** at All writes nothing; one type
+**Contributions**, then the Done column's fold, joined by "and". **Types** at All writes nothing; one type
 reads `type = bug` and several `type in (bug, task)`. A **Search** box holding
 one issue key some card carries or hangs under reads
 `(key = AER-12 or parent = AER-12)`; anything else reads as `title ~ "words"`,
 with terms that hold no letter or digit dropped. Names are quoted, **Project**
 and a key are not. A board that folds old Done cards writes
 `(closed is empty or closed >= -48h)`, so Search finds the same issues. The
-button's tooltip names what stays behind. **Needs me** reads
-`question is not empty`. **Contributions** at **Alone** reads
+button's tooltip names what stays behind. **Contributions** at **Alone** reads
 `contribution is not empty` and at **Hidden** `contribution is empty`.
 
 One part of the filter stays behind, because Search cannot ask for it:
-**Blocked**, which Search cannot ask because it is the work queue's reading. Search says so under its box, beside the sentence that it carried the
+**Needs a person**, which Search cannot ask because it is partly the work queue's reading. Search says so under its box, beside the sentence that it carried the
 board's filter. The match is not exact, and the page says in what ways: words
 match the title only, where the board's box also matches the key, the type and the
 parent's key; `assignee = "name"` matches a person and a key of the same name;
 the person's own to-do lists can appear when **Types** is **All**, since HQL
 cannot leave them out; and HQL refuses a query over 1,000 characters, so a very
 long box shows Search's sentence about it instead of results. Back returns to the
-board with the whole filter as it was - the box, **Needs me**, **Blocked**,
+board with the whole filter as it was - the box, **Needs a person**,
 **Assignee** and **Filed by** included - kept on that history entry and nowhere
 else, so it is forgotten once the entry is.
 
@@ -664,9 +665,9 @@ The commands are:
   of the theme switch. You stay on the page you were on.
 - **Print this page**, found by `>print`. It closes the console and opens the
   browser's print dialog, so the printed page does not show the console.
-- On the board only, the filter rows. **Filter → Blocked** and **Filter → Needs me**
-  each switch the same button in the filter row, and say **on** or **off** at
-  their right according to what the board shows now. When the board offers more
+- On the board only, the filter rows. **Filter → Needs a person**
+  switches the same button in the filter row, and says **on** or **off** at
+  its right according to what the board shows now. When the board offers more
   than one project there is a **Filter →** row per project (`>filter ha`), named as
   the Project picker names it; taking one sets the project and writes
   `?project=`. **Clear filters** is there only while a filter is set, and
@@ -948,7 +949,7 @@ on a column never counts one. With the setting off, the board draws exactly as
 it always has.
 
 The filter bar finds a carried story through its epic. Searching a carried
-story's key or words from its title, the **Needs me** and **Blocked** switches and the Assignee filter
+story's key or words from its title, the **Needs a person** switch and the Assignee filter
 each draw the epic whose carried story matches. The Types and Project filters
 judge the epic itself. The story is never drawn as a card.
 

@@ -160,7 +160,7 @@ function BoardContent() {
   // band or a card holding keyboard focus, whichever last changed it.
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
-  // Above the loader, which reads `filter.blocked`: a hook cannot be called
+  // Above the loader, which reads `filter.needsPerson`: a hook cannot be called
   // before the state it takes its argument from.
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -172,7 +172,7 @@ function BoardContent() {
      initialProject) on the way into local state, rather than off `params`
      or storage on every render - a pasted link's `?project=` wins over
      storage when it names one. The write-back lives in its own
-     effect, below. The rest - the box, Needs me, Blocked, the assignee and Filed
+     effect, below. The rest - the box, Needs a person, the assignee and Filed
      by - is the page's own and is lost when it unmounts, except that Open in
      Search leaves it on the history entry (`onBeforeOpen`), so Back reads it
      here (readBoardFilterState). */
@@ -184,11 +184,11 @@ function BoardContent() {
     project: initialProject(params.get(PROJECT)),
   }));
 
-  // The queue is read for the flow view and for the Blocked switch, which
+  // The queue is read for the flow view and for the Needs a person switch, which
   // works at phone width too, so unlike `flowing` this has no `!stacked`.
-  const queueing = flowing || filter.blocked;
+  const queueing = flowing || filter.needsPerson;
   // A changed `load` re-runs useLoaded's effect, so pressing FlowVizControl
-  // or Blocked reads at once rather than waiting for the next 30s tick - see
+  // or Needs a person reads at once rather than waiting for the next 30s tick - see
   // lib/flowViz.ts. Board and queue land under one ledger this way, so the
   // drag/move pause below holds both.
   const {
@@ -401,8 +401,8 @@ function BoardContent() {
   }, [filter, filers]);
   /* The work queue keyed by `row.issue.key`, for a lookup rather than a scan:
      null before the queue has landed or when its read failed, and while
-     neither the flow view nor Blocked is asking for it. Cards the Blocked
-     switch reads, and (through `rows`) the bands the flow view draws. */
+     neither the flow view nor Needs a person is asking for it. Cards the
+     Needs a person switch reads, and (through `rows`) the bands the flow view draws. */
   const queueRows = useMemo(
     () => (board?.queue ? new Map(board.queue.map((row) => [row.issue.key, row])) : null),
     [board?.queue],
@@ -415,12 +415,12 @@ function BoardContent() {
      the whole board, exactly as lib/lineage.ts's docstring requires, so a
      parent hidden by the type filter still costs its children no depth. */
   const visible: LineageCard[] = useMemo(() => {
-    const vis = filterCards(cards, shown, storiesByEpic, filter.blocked ? queueRows : null);
+    const vis = filterCards(cards, shown, storiesByEpic, filter.needsPerson ? queueRows : null);
     const carriedCards = vis.filter((c) => !carriedKeys.has(c.key));
     const statusIds: number[] = [];
     for (const c of carriedCards) if (!statusIds.includes(c.statusId)) statusIds.push(c.statusId);
     return statusIds.flatMap((id) => lineage(cards, carriedCards.filter((c) => c.statusId === id)));
-  }, [cards, shown, carriedKeys, storiesByEpic, filter.blocked, queueRows]);
+  }, [cards, shown, carriedKeys, storiesByEpic, filter.needsPerson, queueRows]);
   const visibleKeys = useMemo(() => new Set(visible.map((c) => c.key)), [visible]);
 
   /* The board's own columns. The API sends every status - the issue page needs
