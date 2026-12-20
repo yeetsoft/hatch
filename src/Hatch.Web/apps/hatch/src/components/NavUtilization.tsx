@@ -1,35 +1,25 @@
-import { useEffect, useState } from 'react';
-import { useUtilization } from '../lib/useUtilization';
 import { hasBattery } from '../lib/utilization';
+import { useBarFold } from '../lib/useBarFold';
+import { useUtilizationContext } from '../lib/useUtilizationContext';
 import { UtilizationBattery } from './UtilizationBattery';
 import { UtilizationModal } from './UtilizationModal';
-
-/** How often the phrases are re-read. The reading itself polls at the same
-    pace now; this timer still earns its keep so `resets in 1h 20m` does not
-    sit still between polls while the ring beside it says otherwise. */
-const TICK_MS = 30 * 1000;
 
 /**
  * The battery and its modal, and the one place they meet.
  *
- * Its own component rather than four more lines in App.tsx, because there are
- * three pieces of state here - the reading, whether the modal is open, and a
- * clock - and only the first of them is App's business. App mounts one element
- * and the bar stays a row of controls.
+ * The reading and the clock come from <UtilizationProvider>, so the gear's
+ * usage row reads the same ones: the refresh inside the modal moves the glyph
+ * on the bar and the row alike. Whether the modal is open is the bar fold's
+ * (lib/useBarFold.ts), because the row in the gear opens it too.
  *
- * The reading is held here and passed to both, which is what makes the modal
- * free to open (it renders what the nav already has) and what makes the refresh
- * inside it move the glyph on the bar: one piece of state, not two.
+ * While the battery is folded into the gear (below the battery line), the
+ * battery is absent from the markup, and the modal stays drawn: it is not
+ * portalled, so it cannot live inside the gear's hidden panel, and the row
+ * there only sets the state that opens it.
  */
 export function NavUtilization({ compact = false }: { compact?: boolean }) {
-  const { reading, refresh } = useUtilization();
-  const [open, setOpen] = useState(false);
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), TICK_MS);
-    return () => clearInterval(timer);
-  }, []);
+  const { reading, refresh, now } = useUtilizationContext();
+  const { batteryFolded, usageOpen, setUsageOpen } = useBarFold();
 
   // The 204: no runner of mine has ever reported a reading. Nothing renders at
   // all - not the modal either, which is why this sits above both rather than
@@ -38,10 +28,12 @@ export function NavUtilization({ compact = false }: { compact?: boolean }) {
 
   return (
     <>
-      <UtilizationBattery reading={reading} now={now} onOpen={() => setOpen(true)} compact={compact} />
+      {!batteryFolded && (
+        <UtilizationBattery reading={reading} now={now} onOpen={() => setUsageOpen(true)} compact={compact} />
+      )}
       <UtilizationModal
-        open={open}
-        onClose={() => setOpen(false)}
+        open={usageOpen}
+        onClose={() => setUsageOpen(false)}
         reading={reading}
         now={now}
         onRefresh={refresh}

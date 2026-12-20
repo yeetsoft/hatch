@@ -48,6 +48,17 @@ squares are 36px, 44px under a finger. Their names, their tooltips and the
 panel are the same as on a desk, so a screen reader still hears the full
 sentence.
 
+On the narrowest phones there is no room for them even so. Below about 360px
+wide the battery leaves the bar, and below about 314px the attention control
+does too; neither is hidden, they are not drawn. Each becomes a row at the top
+of the gear's panel, the attention row above the usage row. The usage row is the
+battery's colour square and its percentage, and it opens the same usage dialog;
+it is absent when no battery reports. The attention row is the robot, its dot
+and the full sentence, and pressing it opens the attention panel under the right
+end of the bar. While the robot is a row and anything waits, the gear carries
+the same dot, and its name adds the sentence: **Settings and theme, 2 questions
+to answer**.
+
 Under the top bar the board draws one line: the search box, which takes the
 spare width, and a **Filters** button at its right end. The line never wraps.
 Press **Filters** and a section opens under it, as wide as the page; press it
@@ -85,7 +96,9 @@ The pages are behind the **Menu** button. It lists **Assistant**, where you
 those headings. While a reply you have not seen is waiting, the button carries a
 white mark and the Assistant row a coloured dot; while a runner is held, both
 are amber. The button's name says which. The gear holds what it holds on a
-desk: the theme, **Settings**, **Docs** and the rest.
+desk: the theme, **Settings**, **Docs** and the rest, and on the narrowest
+phones the usage and attention rows above them. It carries no mark for the
+Assistant; the menu button does.
 
 **A tablet or a narrow window.** Up to 1200px wide, the Track, Agents and
 Manage menus are one **Menu** button after the Assistant mark, and the project

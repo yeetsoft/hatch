@@ -39,9 +39,15 @@ export interface TopBarProps {
       divider - Settings, Docs, whatever the app's own install-level menu
       needs. Omitted, the panel is the Theme row alone and no divider. */
   menu?: ReactNode;
-  /** Draws a mark on the gear, and says so in its name, while something in the
-      panel is waiting. The app styles the mark (`.hatch-assistant-mark`). */
-  menuMark?: 'unread' | 'held';
+  /** A dot on the gear, in a tone, and a note in its name -
+      `Settings and theme, 2 questions to answer` - while something the bar has
+      folded into the panel is waiting. Omitted, the gear is unmarked and its
+      name is `Settings and theme`. */
+  menuBadge?: { tone: 'danger' | 'warn' | 'neutral'; note: string };
+  /** App-supplied rows at the top of the gear's panel, before the Theme row.
+      For what the bar has no room for at the narrowest widths. The app draws
+      its own divider after them. */
+  menuTop?: ReactNode;
   /** Opens the gear's panel on first render, uncontrolled. For the gallery's
       "open" specimens - see `Menu`'s own `defaultOpen`, which this forwards to. */
   menuDefaultOpen?: boolean;
@@ -87,7 +93,8 @@ export function TopBar({
   leading,
   trailing,
   menu,
-  menuMark,
+  menuBadge,
+  menuTop,
   menuDefaultOpen,
   className,
 }: TopBarProps) {
@@ -114,28 +121,18 @@ export function TopBar({
         <div className="hatch-topbar__side hatch-topbar__side--end">
           {trailing}
           <Menu
-            label={
-              menuMark === 'held'
-                ? 'Settings and theme, a runner is held'
-                : menuMark
-                  ? 'Settings and theme, a reply is waiting'
-                  : 'Settings and theme'
-            }
+            label={menuBadge ? `Settings and theme, ${menuBadge.note}` : 'Settings and theme'}
             tone="accent"
             align="end"
             defaultOpen={menuDefaultOpen}
             trigger={(props) => (
-              <button {...props} className={menuMark ? `${props.className} hatch-assistant-entry` : props.className}>
+              <button {...props} className={menuBadge ? `${props.className} hatch-menu-badge-host` : props.className}>
                 <GearIcon />
-                {menuMark && (
-                  <i
-                    className={`hatch-assistant-mark${menuMark === 'held' ? ' hatch-assistant-mark--held' : ''}`}
-                    aria-hidden="true"
-                  />
-                )}
+                {menuBadge && <i className={`hatch-menu-badge hatch-menu-badge--${menuBadge.tone}`} aria-hidden="true" />}
               </button>
             )}
           >
+            {menuTop}
             <div className="hatch-menu__row">
               <span className="hatch-menu__row-label">Theme</span>
               <ThemeSwitch tone="surface" />

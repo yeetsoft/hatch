@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { NavAttention } from './NavAttention';
+import { BarFoldContext } from '../lib/useBarFold';
+import type { BarFoldValue } from '../lib/useBarFold';
 import type { Attention } from '../types';
 
 /* No DOM here, so this is structural - react-dom/server, the way
@@ -26,11 +28,23 @@ const attention = (over: Record<string, unknown> = {}): Attention =>
     ...over,
   }) as Attention;
 
-const render = (a: Attention | null, compact?: boolean): string => {
+const fold = (over: Partial<BarFoldValue> = {}): BarFoldValue => ({
+  batteryFolded: false,
+  robotFolded: false,
+  usageOpen: false,
+  setUsageOpen: () => {},
+  attentionOpen: false,
+  setAttentionOpen: () => {},
+  ...over,
+});
+
+const render = (a: Attention | null, compact?: boolean, over: Partial<BarFoldValue> = {}): string => {
   state.attention = a;
   return renderToStaticMarkup(
     <MemoryRouter>
-      <NavAttention compact={compact} />
+      <BarFoldContext.Provider value={fold(over)}>
+        <NavAttention compact={compact} />
+      </BarFoldContext.Provider>
     </MemoryRouter>,
   );
 };
@@ -106,5 +120,29 @@ describe('NavAttention, not compact', () => {
   it('draws the one dot for an exhausted runner only, in danger', () => {
     expect(dots(render(attention({ exhaustedRunners: rows(1), questions: rows(1) })))).toEqual(['danger']);
     expect(dots(render(attention({ trunkBuilds: rows(1) })))).toEqual([]);
+  });
+});
+
+describe('NavAttention, folded into the gear', () => {
+  it('draws no button, with or without something waiting', () => {
+    for (const a of [attention(), attention({ questions: rows(2) })]) {
+      const html = render(a, true, { robotFolded: true });
+      expect(html).not.toContain('<button');
+      expect(html).not.toContain('hatch-attention-control');
+      expect(html).not.toContain('hatch-robot');
+    }
+  });
+
+  it('keeps the container the panel is anchored to, out of the tab order but focusable by script', () => {
+    const html = render(attention(), true, { robotFolded: true });
+    expect(html).toContain('hatch-attention hatch-attention--folded');
+    expect(html).toContain('tabindex="-1"');
+  });
+
+  it('draws the container with no tabindex, and the button, when it is not folded', () => {
+    const html = render(attention(), true, { robotFolded: false });
+    expect(html).toContain('hatch-attention-control');
+    expect(html).not.toContain('tabindex');
+    expect(html).not.toContain('hatch-attention--folded');
   });
 });

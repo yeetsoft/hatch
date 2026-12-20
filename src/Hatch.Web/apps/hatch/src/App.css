@@ -217,7 +217,9 @@
   }
 
   /* The menu button's rows, under a finger. */
-  .hatch-main-menu .hatch-menu__item {
+  .hatch-main-menu .hatch-menu__item,
+  .hatch-gear-attention,
+  .hatch-gear-usage {
     display: flex;
     align-items: center;
     box-sizing: border-box;
@@ -16683,6 +16685,108 @@ button.hatch-option.chosen {
 
 .hatch-attention-dot-neutral {
   background: var(--on-chrome);
+}
+
+/* The gear's badge: the attention dot, moved onto the gear while the robot is
+   folded out of the bar (BarFoldProvider). The same size and ring as the dot on
+   the robot, and the same three tones, so it reads as the one thing. The
+   trigger is its anchor. */
+.hatch-menu-badge-host {
+  position: relative;
+}
+
+.hatch-menu-badge {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--on-chrome);
+  border: 1.5px solid var(--chrome);
+}
+
+.hatch-menu-badge--danger {
+  background: var(--on-chrome-danger);
+}
+
+.hatch-menu-badge--warn {
+  background: var(--on-chrome-warn);
+}
+
+.hatch-menu-badge--neutral {
+  background: var(--on-chrome);
+}
+
+/* The two rows the gear's panel carries while the bar has no room for the
+   battery and the robot (GearBarRows). Buttons dressed as the panel's rows:
+   the reset below is what a link needs none of. */
+.hatch-gear-attention,
+.hatch-gear-usage {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.25rem;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* The panel is a card, not the bar: the robot takes the card's ink, and the
+   dot its ring and tones from the card rather than the bar's chrome. */
+.hatch-gear-attention .hatch-attention-dot {
+  border-color: var(--card);
+}
+
+.hatch-gear-attention .hatch-attention-dot-danger {
+  background: var(--danger);
+}
+
+.hatch-gear-attention .hatch-attention-dot-warn {
+  background: var(--warn);
+}
+
+.hatch-gear-attention .hatch-attention-dot-neutral {
+  background: var(--primary);
+}
+
+/* A sentence of any length wraps in the row rather than widening the panel. */
+.hatch-gear-attention > span:last-child {
+  white-space: normal;
+  min-width: 0;
+}
+
+/* The battery's colour square: its chip, without the button. */
+.hatch-gear-usage-square {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: var(--r-ctl);
+  background: var(--usage-color);
+  color: var(--usage-ink);
+}
+
+.hatch-gear-usage > span:last-child {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* The robot is folded: the container is only the anchor for the panel, and
+   draws nothing, so it takes no room (or gap) in the bar. Focused by script
+   when the gear's row opens it, so it shows no ring of its own. */
+.hatch-attention--folded {
+  position: absolute;
+}
+
+.hatch-attention--folded:focus {
+  outline: none;
 }
 
 /* The glyph's own parts (fill, stroke, the lit states) are shared with a
