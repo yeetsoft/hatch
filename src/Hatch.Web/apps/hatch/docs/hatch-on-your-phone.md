@@ -38,6 +38,16 @@ while it is the full board; it brings back the usual side-by-side columns. The
 choice is remembered per browser (in `localStorage`, under `hatch.board.view`),
 and stacked is the default. Off the phone the board is always the full one.
 
+**The bar.** To leave room, the usage battery and the attention control draw
+small on a phone. The battery is a square of its colour with the glyph and no
+percentage. The attention control is the robot alone, with no **Clear** and no
+counts, and one dot at its top right while anything waits: red for a failing
+trunk build, a deadlock or a runner out of usage, amber for a question, and
+white for anything else, a review included. At rest there is no dot. Both
+squares are 36px, 44px under a finger. Their names, their tooltips and the
+panel are the same as on a desk, so a screen reader still hears the full
+sentence.
+
 Under the top bar the board draws one line: the search box, which takes the
 spare width, and a **Filters** button at its right end. The line never wraps.
 Press **Filters** and a section opens under it, as wide as the page; press it

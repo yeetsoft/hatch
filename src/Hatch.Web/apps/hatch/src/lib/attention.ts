@@ -110,29 +110,36 @@ export function attentionCount(attention: Attention | null): number {
   );
 }
 
-/**
- * What the bar's attention pills add up to at phone width, where they fold
- * into one count: exactly the four sections that draw a pill - deadlocked,
- * trunk, review and question. Deliberately not `attentionCount`, which also
- * counts `approvedHeld`, `landingHeld`, `noCodeHeld`, `waitingOnARunner`, `heldAtProjectLine`, `runnerCapacity` and `backup`: those light
- * the control and have a row in the panel, but no pill, so a total that included them would not
- * be the sum of the pills it stands in for.
- */
-export function pillCount(attention: Attention | null): number {
-  if (attention === null) return 0;
-  return (
-    (attention.deadlocked?.length ?? 0) +
-    (attention.trunkBuilds?.length ?? 0) +
-    attention.reviews.length +
-    attention.questions.length
-  );
-}
-
 /** Loud only when there is something a person can act on. Nothing read yet is
     resting, not a third state: "we have not asked yet" and "nothing is waiting"
     are the same thing to draw. */
 export const attentionTone = (attention: Attention | null): AttentionTone =>
   attentionCount(attention) > 0 ? 'asking' : 'rest';
+
+/** The colour of the one dot a phone draws on the attention control. */
+export type AttentionDotTone = 'danger' | 'warn' | 'neutral';
+
+/**
+ * The colour of the worst thing waiting, or null when nothing is.
+ *
+ * Danger is what is broken: a failing trunk build, a deadlock, a runner out of
+ * usage. Warn is a question, which holds a ticket until somebody answers. Every
+ * other section that lights the control - a review, a finding, the backup and
+ * the rest - is neutral. A runner out of usage lights the dot even when
+ * `attentionTone` is `rest`, since it has no row to count: it was always a dot.
+ */
+export function attentionDotTone(attention: Attention | null): AttentionDotTone | null {
+  if (attention === null) return null;
+  if (
+    (attention.trunkBuilds?.length ?? 0) > 0 ||
+    (attention.deadlocked?.length ?? 0) > 0 ||
+    (attention.exhaustedRunners?.length ?? 0) > 0
+  ) {
+    return 'danger';
+  }
+  if (attentionTone(attention) === 'rest') return null;
+  return attention.questions.length > 0 ? 'warn' : 'neutral';
+}
 
 /**
  * What the control is called, in words - which is the whole of what a screen
