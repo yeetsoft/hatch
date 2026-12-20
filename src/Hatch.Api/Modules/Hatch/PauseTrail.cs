@@ -39,23 +39,102 @@ internal static class PauseTrail
     }
 
     /// <summary>
+    /// When each of these projects was paused, as <see cref="PauseHistory.Span"/>s, in one statement: a
+    /// span for each <c>priority_changed</c> event whose <c>from</c> was paused, from when that level was set
+    /// (<c>since</c>, none read as the beginning of time) to the event, and one from <c>PriorityAt</c> to
+    /// forever where the project is paused now. An event going <em>to</em> paused is not read: the span it
+    /// starts is closed by the next event, or is the one paused now. Read past the caller's scope, as
+    /// <see cref="ReadAsync"/> is: only seconds worked out from the spans leave.
+    /// <paramref name="since"/>, when given, drops the events before it, exact for a caller that asks
+    /// only about instants at or after it. A project with no pause has no entry.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<int, IReadOnlyList<PauseHistory.Span>>> ProjectSpansAsync(
+        HatchContext db, IReadOnlyCollection<int> projectIds, CancellationToken ct, DateTimeOffset? since = null)
+    {
+        var rows = await db.Projects.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(p => projectIds.Contains(p.Id))
+            .Select(p => new
+            {
+                p.Id,
+                p.Priority,
+                p.PriorityAt,
+                Events = db.ProjectEvents.IgnoreQueryFilters().AsNoTracking()
+                    .Where(e => e.ProjectId == p.Id && e.Kind == EfHatchProjectEvent.PriorityChanged
+                        && (since == null || e.At >= since))
+                    .Select(e => new { e.At, e.Payload })
+                    .ToList(),
+            })
+            .ToListAsync(ct);
+
+        var spans = new Dictionary<int, IReadOnlyList<PauseHistory.Span>>();
+        foreach (var p in rows)
+        {
+            var list = new List<PauseHistory.Span>();
+            foreach (var e in p.Events)
+            {
+                if (ChangeOf(e.Payload) is not { } change || change.From != ProjectPriorities.Paused) continue;
+                list.Add(new PauseHistory.Span(change.Since ?? DateTimeOffset.MinValue, e.At));
+            }
+
+            if (p.Priority == ProjectPriorities.Paused)
+                list.Add(new PauseHistory.Span(p.PriorityAt ?? DateTimeOffset.MinValue, DateTimeOffset.MaxValue));
+
+            if (list.Count > 0) spans[p.Id] = list;
+        }
+
+        return spans;
+    }
+
+    /// <summary>The <c>from</c> and <c>since</c> of a project's level change; null where the payload will not parse.</summary>
+    private static (string? From, DateTimeOffset? Since)? ChangeOf(string? payload)
+    {
+        if (IssueEventPayload.Parse(payload) is not { ValueKind: System.Text.Json.JsonValueKind.Object } json) return null;
+
+        var from = json.TryGetProperty("from", out var f) && f.ValueKind == System.Text.Json.JsonValueKind.String ? f.GetString() : null;
+        DateTimeOffset? since = json.TryGetProperty("since", out var s) && s.ValueKind == System.Text.Json.JsonValueKind.String
+            && DateTimeOffset.TryParse(s.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : null;
+        return (from, since);
+    }
+
+    /// <summary>
+    /// When each of these issues was paused, as <see cref="BoardHealthReport.Pauses"/> answers it: by its own
+    /// level, an ancestor's (<see cref="PriorityTree.PriorityChain"/>) or its own project's level
+    /// (<see cref="PriorityTree.ProjectOf"/>, never an ancestor's project's). Two statements, the issues' and
+    /// the projects'. <see cref="BoardHealthReport.Pauses.None"/> for no ids, and then nothing is read.
+    /// <paramref name="since"/> is as for <see cref="ReadAsync"/>: no instant before it may be asked about.
+    /// The tree needs only <see cref="PriorityTree.PriorityChain"/> and <see cref="PriorityTree.ProjectOf"/>
+    /// (<see cref="PriorityTree.ForChainsAsync"/> answers both).
+    /// </summary>
+    public static async Task<BoardHealthReport.Pauses> ForAsync(
+        HatchContext db, PriorityTree tree, IReadOnlyCollection<long> ids, CancellationToken ct, DateTimeOffset? since = null)
+    {
+        if (ids.Count == 0) return BoardHealthReport.Pauses.None;
+
+        var chains = ids.Distinct().ToDictionary(id => id, id => tree.PriorityChain(id));
+        var changes = await ReadAsync(
+            db, chains.Values.SelectMany(c => c).Select(link => link.Id).Distinct().ToList(), ct, since);
+        var projects = await ProjectSpansAsync(db, ids.Select(tree.ProjectOf).Distinct().ToList(), ct, since);
+
+        var spans = new Dictionary<long, IReadOnlyList<PauseHistory.Span>>();
+        foreach (var id in ids)
+            if (projects.TryGetValue(tree.ProjectOf(id), out var list)) spans[id] = list;
+
+        return BoardHealthReport.PausesOf(chains, changes, spans);
+    }
+
+    /// <summary>
     /// How long each of these issues was paused between two instants, as
     /// <see cref="FlowReport.Fold"/> asks it. <paramref name="needs"/> is
     /// <see cref="FlowReport.PauseNeeds"/>'s answer: an issue not in it reads as
-    /// never paused, and no instant before its own may be asked about. The one
-    /// statement is skipped when there is nothing to ask.
+    /// never paused, and no instant before its own may be asked about. Nothing
+    /// is read when there is nothing to ask.
     /// </summary>
     public static async Task<Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>> BetweenAsync(
         HatchContext db, PriorityTree tree, IReadOnlyDictionary<long, DateTimeOffset> needs, CancellationToken ct)
     {
         if (needs.Count == 0) return (_, _, _) => TimeSpan.Zero;
 
-        var chains = needs.Keys.ToDictionary(id => id, tree.PriorityChain);
-        var changes = await ReadAsync(
-            db, chains.Values.SelectMany(c => c).Select(link => link.Id).Distinct().ToList(), ct, needs.Values.Min());
-
-        return (id, from, to) => chains.TryGetValue(id, out var chain)
-            ? PauseHistory.PausedBetween(chain, changes, from, to)
-            : TimeSpan.Zero;
+        return (await ForAsync(db, tree, needs.Keys.ToList(), ct, needs.Values.Min())).Between;
     }
 }

@@ -7,19 +7,22 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// The board reads the priority trail once for the column normals, and again only for a
-/// card past its column's normal. Counted on a real Postgres. Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
+/// card past its column's normal. Each read is two statements, the issues' level changes and
+/// the projects' (a project's pause stops its issues' clocks too, HA-3747); both name the event kind. Counted on a real Postgres. Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
 /// </summary>
 public class BoardPausedAgeReadTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
 
     [SkippableFact]
-    public async Task ThePriorityTrail_IsReadOnce_AndOnlyForACardPastNormal()
+    public async Task ThePriorityTrail_IsReadOnceOverTwoStatements_AndOnlyForACardPastNormal()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset - the statements come from a real Postgres. Run `make test-api-db`.");
 
-        Assert.Equal(1, await TrailReadsAsync(pastNormal: false));
-        Assert.Equal(2, await TrailReadsAsync(pastNormal: true));
+        // The normals' read: one for the issues' changes, one for the projects'.
+        Assert.Equal(2, await TrailReadsAsync(pastNormal: false));
+        // And the same two again for the card past normal.
+        Assert.Equal(4, await TrailReadsAsync(pastNormal: true));
     }
 
     private static async Task<int> TrailReadsAsync(bool pastNormal)

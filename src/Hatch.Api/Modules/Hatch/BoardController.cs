@@ -275,25 +275,21 @@ public class BoardController(
             ? await FamilyGate.ForAsync(db, actors, statuses, ct)
             : null;
 
-        bool PausedNow(CardRow i) => priorities.Effective(i.Id).Level == PriorityLevels.Paused;
+        // A card in a paused project is paused too, as the dispatcher reads it.
+        bool PausedNow(CardRow i) =>
+            priorities.Effective(i.Id).Level == PriorityLevels.Paused
+            || priorities.ProjectLevel(i.Id) == ProjectPriorities.Paused;
 
         // A paused card shows no age, and one that was paused leaves that time
         // out of it. Leaving time out only makes a card younger, so the trail is
         // read for the candidates alone, and not for one that is paused now.
-        var chains = candidates
-            .Where(i => !PausedNow(i))
-            .ToDictionary(i => i.Id, i => priorities.PriorityChain(i.Id));
+        var unpaused = candidates.Where(i => !PausedNow(i)).Select(i => i.Id).ToHashSet();
+        var pauses = await PauseTrail.ForAsync(db, priorities, unpaused, ct);
 
         var pausedFor = new Dictionary<long, TimeSpan>();
-        if (chains.Count > 0)
-        {
-            var changes = await PauseTrail.ReadAsync(
-                db, chains.Values.SelectMany(c => c).Select(link => link.Id).Distinct().ToList(), ct);
-
-            foreach (var i in candidates)
-                if (chains.TryGetValue(i.Id, out var chain))
-                    pausedFor[i.Id] = PauseHistory.PausedBetween(chain, changes, EnteredAt(i), now);
-        }
+        foreach (var i in candidates)
+            if (unpaused.Contains(i.Id))
+                pausedFor[i.Id] = pauses.Between(i.Id, EnteredAt(i), now);
 
         bool PastNormalUnpaused(CardRow i) =>
             !PausedNow(i)

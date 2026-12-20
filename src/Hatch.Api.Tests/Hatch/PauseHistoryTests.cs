@@ -109,4 +109,57 @@ public class PauseHistoryTests
         Assert.Equal(0, Hours(Alone(PriorityLevels.Paused), Trail(), from: 10, to: 10));
         Assert.Equal(0, Hours(Alone(PriorityLevels.Paused), Trail(), from: 10, to: 5));
     }
+
+    // ---- A paused project ----
+
+    private static PauseHistory.Span[] Spans(params (int From, int To)[] spans) =>
+        spans.Select(s => new PauseHistory.Span(Hour(s.From), Hour(s.To))).ToArray();
+
+    [Fact]
+    public void ASpan_PausesFromItsFirstInstant_AndNotFromItsLast()
+    {
+        var spans = Spans((10, 20));
+
+        Assert.False(PauseHistory.PausedAt(Alone(), Trail(), Hour(9), spans));
+        Assert.True(PauseHistory.PausedAt(Alone(), Trail(), Hour(10), spans));
+        Assert.True(PauseHistory.PausedAt(Alone(), Trail(), Hour(19), spans));
+        Assert.False(PauseHistory.PausedAt(Alone(), Trail(), Hour(20), spans));
+    }
+
+    [Fact]
+    public void ASpan_IsClippedToTheRange_AndOneOutsideItCountsNothing()
+    {
+        var spans = Spans((10, 20), (200, 300));
+
+        Assert.Equal(10, PauseHistory.PausedBetween(Alone(), Trail(), Hour(0), Hour(100), spans).TotalHours);
+        Assert.Equal(5, PauseHistory.PausedBetween(Alone(), Trail(), Hour(15), Hour(100), spans).TotalHours);
+        Assert.Equal(5, PauseHistory.PausedBetween(Alone(), Trail(), Hour(0), Hour(15), spans).TotalHours);
+        Assert.Equal(0, PauseHistory.PausedBetween(Alone(), Trail(), Hour(30), Hour(100), spans).TotalHours);
+    }
+
+    [Fact]
+    public void AProjectPausedFromTheBeginningToForever_IsPausedThroughoutAnyRange()
+    {
+        var spans = new[] { new PauseHistory.Span(DateTimeOffset.MinValue, DateTimeOffset.MaxValue) };
+
+        Assert.Equal(100, PauseHistory.PausedBetween(Alone(), Trail(), Hour(0), Hour(100), spans).TotalHours);
+    }
+
+    [Fact]
+    public void PausedByItsProjectAndByItself_CountsOnce()
+    {
+        var trail = Trail((Card, 15, null, PriorityLevels.Paused), (Card, 25, PriorityLevels.Paused, null));
+
+        // The project 10-20, the card 15-25: 15 hours together, not 20.
+        Assert.Equal(15, PauseHistory.PausedBetween(Alone(), trail, Hour(0), Hour(100), Spans((10, 20))).TotalHours);
+    }
+
+    [Fact]
+    public void ACardSetNormalInAPausedProject_IsStillPaused_AsTheDispatcherReadsIt()
+    {
+        // The project's level is the project's own, whatever the card says of itself.
+        var chain = new (long, int?)[] { (Card, PriorityLevels.Normal) };
+
+        Assert.True(PauseHistory.PausedAt(chain, Trail(), Hour(15), Spans((10, 20))));
+    }
 }

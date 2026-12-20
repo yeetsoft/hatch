@@ -20,8 +20,9 @@ public class BoardHealthPausesReadTests
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset - the statements come from a real Postgres. Run `make test-api-db`.");
 
         Assert.Equal(0, await TrailReadsAsync(inFlight: false));
-        // The issue in flight has left a column to get there, so the normals read the trail too.
-        Assert.Equal(2, await TrailReadsAsync(inFlight: true));
+        // The issue in flight has left a column to get there, so the normals read the trail too. Each read
+        // is two statements, the issues' level changes and the projects' (HA-3747): four in all.
+        Assert.Equal(4, await TrailReadsAsync(inFlight: true));
     }
 
     private static async Task<int> TrailReadsAsync(bool inFlight)

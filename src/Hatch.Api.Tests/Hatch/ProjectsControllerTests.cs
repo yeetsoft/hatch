@@ -3746,6 +3746,69 @@ public class ProjectsControllerTests
         Assert.Equal(Now.AddMinutes(3), read.PriorityAt);
     }
 
+    private static async Task<List<(string Actor, DateTimeOffset At, string? From, string? To, DateTimeOffset? Since, long? AreaId, long? CapabilityId)>> LevelEventsAsync(Harness h, int projectId)
+    {
+        var rows = await h.Db.ProjectEvents.AsNoTracking()
+            .Where(e => e.ProjectId == projectId && e.Kind == EfHatchProjectEvent.PriorityChanged)
+            .OrderBy(e => e.Id).ToListAsync();
+
+        return rows.Select(e =>
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(e.Payload!);
+            var root = json.RootElement;
+            var since = root.GetProperty("since");
+            return (e.Actor, e.At, root.GetProperty("from").GetString(), root.GetProperty("to").GetString(),
+                since.ValueKind == System.Text.Json.JsonValueKind.Null ? (DateTimeOffset?)null : since.GetDateTimeOffset(),
+                e.AreaId, e.CapabilityId);
+        }).ToList();
+    }
+
+    [Fact]
+    public async Task EachChangeOfLevel_WritesOneEvent_WithWhatItReplacedAndWhenThatWasSet()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        h.Time.SetUtcNow(Now.AddMinutes(1));
+        await PutLevel(h, created.Id, ProjectPriorities.Paused);
+        h.Time.SetUtcNow(Now.AddMinutes(2));
+        await PutLevel(h, created.Id, ProjectPriorities.Normal);
+
+        var events = await LevelEventsAsync(h, created.Id);
+        Assert.Equal(2, events.Count);
+        // The first replaces a level never set: no since.
+        Assert.Equal((h.Nathan.Name, Now.AddMinutes(1), "normal", "paused", (DateTimeOffset?)null, (long?)null, (long?)null), events[0]);
+        // The second replaces the one set a minute before.
+        Assert.Equal((h.Nathan.Name, Now.AddMinutes(2), "paused", "normal", (DateTimeOffset?)Now.AddMinutes(1), (long?)null, (long?)null), events[1]);
+    }
+
+    [Fact]
+    public async Task TheSameLevel_OrARefusedCall_WritesNoEvent()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        await PutLevel(h, created.Id, ProjectPriorities.Normal);
+        await h.Projects.PutPriority(created.Id, new ProjectPriorityWriteRequest("nonsense"), default);
+        h.Actors.Me = h.Actors.AddPerson("Bob");
+        await h.Projects.PutPriority(created.Id, new ProjectPriorityWriteRequest(ProjectPriorities.Paused), default);
+
+        Assert.Empty(await LevelEventsAsync(h, created.Id));
+    }
+
+    [Fact]
+    public async Task ALevelChange_ShowsInNeitherAnAreasHistoryNorACapabilitys()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        await PutLevel(h, created.Id, ProjectPriorities.Paused);
+
+        var event_ = Assert.Single(await h.Db.ProjectEvents.AsNoTracking().Where(e => e.ProjectId == created.Id).ToListAsync());
+        Assert.Null(event_.AreaId);
+        Assert.Null(event_.CapabilityId);
+    }
+
     [Fact]
     public async Task ANonOwnerApprover_Is403OnPutPriorityNamingTheProjectKey()
     {

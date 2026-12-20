@@ -102,6 +102,20 @@ public class BoardHealthControllerTests
             await Db.SaveChangesAsync();
         }
 
+        /// <summary>A project's level, set on the row and recorded as the level route records it.</summary>
+        public async Task SetProjectLevelAsync(string level, DateTimeOffset at, int? projectId = null)
+        {
+            var project = await Db.Projects.SingleAsync(p => p.Id == (projectId ?? ProjectId));
+            Db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = project.Id, Actor = "ann", Kind = EfHatchProjectEvent.PriorityChanged, At = at,
+                Payload = System.Text.Json.JsonSerializer.Serialize(new { from = project.Priority, to = level, since = project.PriorityAt }),
+            });
+            project.Priority = level;
+            project.PriorityAt = at;
+            await Db.SaveChangesAsync();
+        }
+
         public async Task<EfHatchComment> AskAsync(EfHatchIssue issue, DateTimeOffset at)
         {
             var question = new EfHatchComment
@@ -504,6 +518,26 @@ public class BoardHealthControllerTests
         var row = Assert.Single(back.InFlightIssues);
         Assert.Equal("the child", row.Title);
         Assert.Equal(At(8, 0), row.EnteredAt);
+        Assert.Equal(2 * 3600 + 7 * 60 + 30, row.Seconds);   // 4h07m30s stood, 2h paused
+    }
+
+    [Fact]
+    public async Task AnIssueInAPausedProject_IsLeftOut_AndAnUnpausedOneReturnsAtItsPlayedAge()
+    {
+        var h = await NewAsync();
+        var child = await h.FileTitledAsync("the child", h.Doing, At(8, 0));
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused, At(9, 0));
+
+        var paused = Value(await h.Health.GetBoardHealth(null, null, default));
+        Assert.Empty(paused.InFlightIssues);
+        Assert.Null(paused.Bars[^1].OldestInFlightSeconds);
+        Assert.Equal(0, paused.Bars[^1].Ages.Healthy + paused.Bars[^1].Ages.Aging + paused.Bars[^1].Ages.PastNormal + paused.Bars[^1].Ages.NoNormal);
+
+        await h.SetProjectLevelAsync(ProjectPriorities.Normal, At(11, 0));
+
+        var back = Value(await h.Health.GetBoardHealth(null, null, default));
+        var row = Assert.Single(back.InFlightIssues);
+        Assert.Equal($"AER-{child.Number}", row.Key);
         Assert.Equal(2 * 3600 + 7 * 60 + 30, row.Seconds);   // 4h07m30s stood, 2h paused
     }
 

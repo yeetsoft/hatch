@@ -122,6 +122,34 @@ public class ReportsControllerFlowTests
         Assert.Equal(2 * 86_400, doing.MedianDwellSeconds);
     }
 
+    [Fact]
+    public async Task AStayInAProjectPausedFromEntryToExit_IsLeftAndNotDwelled()
+    {
+        var h = await NewAsync();
+        var held = await AddProjectAsync(h, "HLD");
+        foreach (var inHeld in new[] { true, false })
+        {
+            var issue = await AddIssueAsync(h, h.Status["done"], Now.AddDays(-30), inHeld ? held : null);
+            await MoveAsync(h, issue.Id, "todo", "doing", daysAgo: 10);
+            await MoveAsync(h, issue.Id, "doing", "done", daysAgo: 8);
+        }
+
+        // Paused from the day the stays began until the day they ended, recorded by the unpause alone.
+        h.Db.ProjectEvents.Add(new EfHatchProjectEvent
+        {
+            ProjectId = held, Actor = "ann", Kind = EfHatchProjectEvent.PriorityChanged, At = Now.AddDays(-8),
+            Payload = System.Text.Json.JsonSerializer.Serialize(
+                new { from = ProjectPriorities.Paused, to = ProjectPriorities.Normal, since = Now.AddDays(-10) }),
+        });
+        await h.Db.SaveChangesAsync();
+
+        var doing = Value(await h.Reports.GetFlow(null, null, null, null, default))
+            .Columns.Single(c => c.StatusId == h.Status["doing"]);
+
+        Assert.Equal((2, 1), (doing.Left, doing.Dwelled));
+        Assert.Equal(2 * 86_400, doing.MedianDwellSeconds);
+    }
+
     // ---- Refusals ----
 
     [Theory]
