@@ -2075,7 +2075,7 @@ An admin, as a person, sets a room's flow schedule with
 `GET /chat/flow-schedules`, removes one with `DELETE`, and previews one that is
 not saved with `GET /chat/rooms/{id}/flow-schedule/next`. A key reads nothing
 here: it gets `403` with `key_not_accepted`. This saves the schedule and says when
-it next posts; the job that posts it comes after.
+it next posts; a job posts it as it falls due, as the bullets below say.
 
 - **The defaults are every 4 hours from 09:00.** Leave out `everyHours` and it is
   4; leave out `startsAt` and it is 09:00. `timeZone` is needed. A save replaces
@@ -2092,7 +2092,7 @@ it next posts; the job that posts it comes after.
   projects is left out of the list and answers `404`, as an unknown room does.
 - **A job posts each room's flow report once a minute, as its schedule comes due.**
   When it posts, the daily slot's picture carries the 7-day chart too; the others
-  carry only the 4-hour and 2-day ones.
+  carry only the 4-hour and 2-day ones, whatever the period.
 - **A late slot posts once, at the next slot after now.** Hatch down for a run of
   slots posts only the one it was already waiting on when it comes back; the slots
   it missed in between are not posted one by one.
