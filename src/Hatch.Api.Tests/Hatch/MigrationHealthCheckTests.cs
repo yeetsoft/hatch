@@ -61,6 +61,26 @@ public class MigrationHealthCheckTests
     }
 
     /// <summary>
+    /// A role named for a module's schema (CI's <c>hatch</c> role, and the
+    /// <c>hatch</c> schema) puts that schema first in the search path. The core
+    /// context's history table is then not the one a bare name finds, and a
+    /// check that read it by bare name called every core migration pending.
+    /// The path is set on the connection here, so the case does not depend on
+    /// which role the test database is reached as.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task AModuleSchemaFirstInTheSearchPath_DoesNotMakeTheCoreMigrationsPending()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        await RunAsync(async (client, _, deadline) =>
+        {
+            var ready = await deadline.BoundAsync("serving /health/ready", () => client.GetAsync("/health/ready"));
+            Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        }, searchPath: "hatch,public");
+    }
+
+    /// <summary>
     /// <c>MigrateAsync</c> never runs a contract step, so on a migrated pair
     /// every one is still pending. Holding readiness for one would deadlock a
     /// rollout, since a contract step waits for the old copies to leave.
@@ -77,13 +97,15 @@ public class MigrationHealthCheckTests
         });
     }
 
-    private static async Task RunAsync(Func<HttpClient, string, Deadline, Task> body)
+    private static async Task RunAsync(Func<HttpClient, string, Deadline, Task> body, string? searchPath = null)
     {
         var logs = new CapturedLogs();
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), () => string.Join(Environment.NewLine, logs.Messages));
 
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateMigratedAsync);
-        var factory = new MinimalFactory(hatch, quartz, logs);
+        var factory = new MinimalFactory(
+            searchPath is null ? hatch : new NpgsqlConnectionStringBuilder(hatch) { SearchPath = searchPath }.ConnectionString,
+            quartz, logs);
         try
         {
             using var client = await deadline.BoundAsync("starting the host", () => Task.Run(factory.CreateClient));

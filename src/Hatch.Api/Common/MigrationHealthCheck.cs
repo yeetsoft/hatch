@@ -1,6 +1,7 @@
 using Hatch.Api.Ef;
 using Hatch.Api.Modules;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Hatch.Api.Common;
@@ -16,10 +17,21 @@ namespace Hatch.Api.Common;
 // Contract steps (IModuleMigrationStep) are not EF migrations and are not
 // counted: a contract step waits for the old copies to leave, so holding
 // readiness for one would deadlock the rollout.
-public class MigrationHealthCheck(AppDbContext appDb, IEnumerable<IModuleContext> moduleContexts) : IHealthCheck
+//
+// The core context's history table is named with its schema. Left to the
+// connection's search_path it would sit in "$user" before public, and where
+// the database role shares a module's schema name (a role called hatch, with
+// the hatch schema) the lookup would read that module's history instead and
+// call every core migration pending. The module contexts already name theirs.
+public class MigrationHealthCheck(DatabaseConnections connections, IEnumerable<IModuleContext> moduleContexts) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
     {
+        await using var appDb = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(connections.Hatch, npgsql =>
+                npgsql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, "public"))
+            .Options);
+
         var contexts = new List<DbContext> { appDb };
         contexts.AddRange(moduleContexts.OfType<DbContext>());
 
