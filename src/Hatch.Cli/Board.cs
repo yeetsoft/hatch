@@ -310,6 +310,9 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <summary>Where each project's feed stands - the sentence the project dialog and the feed job's log say too.</summary>
     public Task<List<ProjectFeedStandingDto>?> FeedStandingsAsync(CancellationToken ct) => Client.GetAsync<List<ProjectFeedStandingDto>>("/api/projects/feeds", ct);
 
+    /// <summary>Where each project's screening stands - the sentence the project dialog and the screening job's log say too.</summary>
+    public Task<List<ProjectScreeningStandingDto>?> ScreeningStandingsAsync(CancellationToken ct) => Client.GetAsync<List<ProjectScreeningStandingDto>>("/api/projects/screenings", ct);
+
     /// <summary>
     /// A verdict on one issue's branch in one repository - see
     /// <see cref="MergeCheckRequest"/>. The remote is spelled the way this

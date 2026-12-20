@@ -37,4 +37,25 @@ internal static class PauseTrail
 
         return changes.ToLookup(c => c.IssueId);
     }
+
+    /// <summary>
+    /// How long each of these issues was paused between two instants, as
+    /// <see cref="FlowReport.Fold"/> asks it. <paramref name="needs"/> is
+    /// <see cref="FlowReport.PauseNeeds"/>'s answer: an issue not in it reads as
+    /// never paused, and no instant before its own may be asked about. The one
+    /// statement is skipped when there is nothing to ask.
+    /// </summary>
+    public static async Task<Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>> BetweenAsync(
+        HatchContext db, PriorityTree tree, IReadOnlyDictionary<long, DateTimeOffset> needs, CancellationToken ct)
+    {
+        if (needs.Count == 0) return (_, _, _) => TimeSpan.Zero;
+
+        var chains = needs.Keys.ToDictionary(id => id, tree.PriorityChain);
+        var changes = await ReadAsync(
+            db, chains.Values.SelectMany(c => c).Select(link => link.Id).Distinct().ToList(), ct, needs.Values.Min());
+
+        return (id, from, to) => chains.TryGetValue(id, out var chain)
+            ? PauseHistory.PausedBetween(chain, changes, from, to)
+            : TimeSpan.Zero;
+    }
 }

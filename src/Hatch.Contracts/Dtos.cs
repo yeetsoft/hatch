@@ -6551,8 +6551,13 @@ public record BoardHealthCellDto(string State, string? Why, DateTimeOffset? Unti
 /// <param name="Name">The column's name, as the board spells it.</param>
 /// <param name="Entered">How many times an issue entered the column in the window.</param>
 /// <param name="Left">How many times an issue left the column in the window.</param>
-/// <param name="Dwelled">How many stretches in the column ended in the window and so have a dwell.</param>
-/// <param name="MedianDwellSeconds">The median of those dwells; null when there are none.</param>
+/// <param name="Dwelled">
+/// How many stretches in the column ended in the window and have a dwell: every one of them
+/// but those paused from entry to exit, so it is never more than <paramref name="Left"/>.
+/// </param>
+/// <param name="MedianDwellSeconds">
+/// The median of those dwells, each a stretch's length less the time it was paused; null when there are none.
+/// </param>
 /// <param name="P90DwellSeconds">The ninetieth percentile of those dwells; null when there are none.</param>
 /// <param name="Standing">How many issues stand in the column at the window's end.</param>
 public record FlowColumnDto(

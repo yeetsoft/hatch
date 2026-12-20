@@ -62,11 +62,17 @@ public static class FlowReport
     /// each scoped to a kept row's <see cref="TimelineReport.Row.Id"/> - an
     /// event, question or session against an issue the filters drop counts
     /// nothing.
+    ///
+    /// A stay's dwell is its time in the column less what
+    /// <paramref name="pausedBetween"/> says of it, and a stay with no unpaused
+    /// time has no dwell: a zero would pull the percentiles down. It still counts
+    /// as left. With no <paramref name="pausedBetween"/> nothing was ever paused.
     /// </remarks>
     public static Result Fold(
         IReadOnlyList<TimelineReport.Row> rows, IReadOnlyList<Event> events, IReadOnlyList<Question> questions,
         IReadOnlyList<Session> sessions, IReadOnlyList<EfHatchStatus> statuses,
-        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type)
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type,
+        Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>? pausedBetween = null)
     {
         var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
         var columns = Columns.Board(ordered).Select(s => s.Id).ToList();
@@ -99,12 +105,7 @@ public static class FlowReport
         var unresolved = 0;
         foreach (var row in kept)
         {
-            var changes = eventsByIssue[row.Id]
-                .Where(e => e.Kind == EfHatchIssueEvent.StatusChanged)
-                .Select(e => TimelineReport.ParseChange(e.IssueId, e.EventId, e.At, e.Payload))
-                .OfType<TimelineReport.Change>();
-
-            var (stretches, rowUnresolved) = TimelineReport.RebuildOf(row, changes, board, from, to);
+            var (stretches, rowUnresolved) = StretchesOf(row, eventsByIssue[row.Id], board, from, to);
             unresolved += rowUnresolved;
 
             foreach (var s in stretches)
@@ -113,10 +114,14 @@ public static class FlowReport
 
                 if (s.From >= from && s.From < to) entered[at]++;
 
-                if (s.To is { } end && end >= from && end < to)
+                if (LeavesIn(s, from, to) is { } end)
                 {
                     left[at]++;
-                    dwell[at].Add((long)Math.Round((end - s.From).TotalSeconds));
+
+                    var paused = pausedBetween?.Invoke(row.Id, s.From, end) ?? TimeSpan.Zero;
+                    var counted = end - s.From - paused;
+                    if (paused <= TimeSpan.Zero || counted > TimeSpan.Zero)
+                        dwell[at].Add((long)Math.Round(counted.TotalSeconds));
                 }
 
                 if (s.From <= to && (s.To is null || s.To > to)) standing[at]++;
@@ -180,6 +185,49 @@ public static class FlowReport
 
         return new Result(cols, window, unresolved);
     }
+
+    /// <summary>
+    /// The issues <see cref="Fold"/> would ask about a pause, over the same rows,
+    /// events and filters: each kept row with a stay in a board column that ends
+    /// in <c>[from, to)</c>, and the instant the earliest such stay began.
+    /// Nothing before that instant can change a dwell.
+    /// </summary>
+    internal static Dictionary<long, DateTimeOffset> PauseNeeds(
+        IReadOnlyList<TimelineReport.Row> rows, IReadOnlyList<Event> events, IReadOnlyList<EfHatchStatus> statuses,
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type)
+    {
+        var columns = Columns.Board(statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList()).Select(s => s.Id).ToHashSet();
+        var board = TimelineReport.IndexOf(statuses);
+        var eventsByIssue = events.ToLookup(e => e.IssueId);
+
+        var needs = new Dictionary<long, DateTimeOffset>();
+        foreach (var row in Kept(rows, projectIds, type))
+        {
+            // Stretches come in time order, so the first that leaves is the earliest.
+            var (stretches, _) = StretchesOf(row, eventsByIssue[row.Id], board, from, to);
+            var first = stretches.FirstOrDefault(s =>
+                s.Resolved && s.StatusId is { } id && columns.Contains(id) && LeavesIn(s, from, to) is not null);
+            if (first is not null) needs[row.Id] = first.From;
+        }
+
+        return needs;
+    }
+
+    /// <summary>One row's stretches, rebuilt from its own status changes.</summary>
+    private static (List<TimelineReport.Stretch> Stretches, int Unresolved) StretchesOf(
+        TimelineReport.Row row, IEnumerable<Event> events, TimelineReport.BoardIndex board,
+        DateTimeOffset from, DateTimeOffset to) =>
+        TimelineReport.RebuildOf(
+            row,
+            events
+                .Where(e => e.Kind == EfHatchIssueEvent.StatusChanged)
+                .Select(e => TimelineReport.ParseChange(e.IssueId, e.EventId, e.At, e.Payload))
+                .OfType<TimelineReport.Change>(),
+            board, from, to);
+
+    /// <summary>When this stretch ended, if that was inside <c>[from, to)</c>; otherwise null.</summary>
+    private static DateTimeOffset? LeavesIn(TimelineReport.Stretch stretch, DateTimeOffset from, DateTimeOffset to) =>
+        stretch.To is { } end && end >= from && end < to ? end : null;
 
     /// <summary>The rows the filters keep: these projects when any are named, and this type when one is.</summary>
     internal static IEnumerable<TimelineReport.Row> Kept(

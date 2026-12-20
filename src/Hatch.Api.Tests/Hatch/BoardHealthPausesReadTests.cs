@@ -5,8 +5,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// The board health reads the priority trail only when an issue with no children is in flight, and in
-/// one statement bounded by the earliest entry any bar reads. Counted on a real Postgres. Skipped without
+/// The board health reads the priority trail for its bars only when an issue with no children is in flight,
+/// and in one statement bounded by the earliest entry any bar reads. The column normals read it once more
+/// when such an issue has a stay that ended. Counted on a real Postgres. Skipped without
 /// <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
 /// </summary>
 public class BoardHealthPausesReadTests
@@ -14,12 +15,13 @@ public class BoardHealthPausesReadTests
     private static readonly DateTimeOffset Now = new(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
 
     [SkippableFact]
-    public async Task ThePriorityTrail_IsReadOnce_AndOnlyWhenALeafIsInFlight()
+    public async Task ThePriorityTrail_IsRead_OnlyWhenALeafIsInFlight()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset - the statements come from a real Postgres. Run `make test-api-db`.");
 
         Assert.Equal(0, await TrailReadsAsync(inFlight: false));
-        Assert.Equal(1, await TrailReadsAsync(inFlight: true));
+        // The issue in flight has left a column to get there, so the normals read the trail too.
+        Assert.Equal(2, await TrailReadsAsync(inFlight: true));
     }
 
     private static async Task<int> TrailReadsAsync(bool inFlight)

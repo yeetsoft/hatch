@@ -104,6 +104,9 @@ checkbox *Runners read pitches from outside*, below the feed's controls on the p
   read them. Either way a person still decides.
 - **A screening may wait for a person.** While the switch is on and *A no-code declaration closes the
   ticket* is not, the dialog says each screening will wait in review for a person to close it.
+- **Where screening stands is drawn under the switch.** `GET /api/projects/screenings`'s sentence is
+  drawn, muted, directly under the switch while it is ticked, and under the one-sentence non-owner
+  view too. A project with nothing to say shows none.
 
 ## What the agents think
 

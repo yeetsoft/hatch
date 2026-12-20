@@ -78,6 +78,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(ChangelogMonthDto))]
 [JsonSerializable(typeof(List<ProjectDto>))]
 [JsonSerializable(typeof(List<ProjectFeedStandingDto>))]
+[JsonSerializable(typeof(List<ProjectScreeningStandingDto>))]
 [JsonSerializable(typeof(DreamDto))]
 [JsonSerializable(typeof(AttentionDto))]
 [JsonSerializable(typeof(RunnerMintedDto))]

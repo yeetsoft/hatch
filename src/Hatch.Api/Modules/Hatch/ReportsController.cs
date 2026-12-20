@@ -325,7 +325,8 @@ public class ReportsController(
     /// may have begun earlier than that cut shows is read back to where it began.
     /// Questions come from the bounded form of <see cref="QuestionTrail.ReadAsync"/>.
     /// Dropped claims, sessions and session errors are counted by the database
-    /// and no row comes back for one.
+    /// and no row comes back for one. A stay's dwell leaves out the time it was
+    /// paused.
     /// </remarks>
     [HttpGet("flow")]
     public async Task<ActionResult<FlowDto>> GetFlow(
@@ -347,7 +348,7 @@ public class ReportsController(
         DateTimeOffset? first = rows.Count > 0 ? rows.Min(r => r.CreatedAt) : null;
         start = RangeBounds.ClampStart(start, end, first);
 
-        var result = await FlowRead.ReadAsync(db, rows, statuses, start, end, ids, type, ct);
+        var result = await FlowRead.ReadAsync(db, rows, statuses, start, end, ids, type, actors, ct);
 
         // Decoration only: the fold answers non-deferred board columns, every
         // one of which is in the board just loaded.

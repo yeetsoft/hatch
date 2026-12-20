@@ -332,16 +332,26 @@ public sealed class BoardCommands(Cli cli)
             if (waiting.Count > 0) cli.Say.Lines(Waiting(waiting));
         }
 
-        // Where each project's feed stands, whole-board only: a --mine or an
-        // ancestor-key queue is about some tickets, not about a project's
-        // feed. Best-effort like the attention read above - the rows are the
-        // answer, and an older server with no such route must not spoil them.
+        // Where each project's feed and screening stand, whole-board only: a
+        // --mine or an ancestor-key queue is about some tickets, not about a
+        // project's feed or screening. Best-effort like the attention read
+        // above - the rows are the answer, and an older server with no such
+        // route must not spoil them.
         if (!narrowed)
         {
             try
             {
                 foreach (var standing in await cli.Board.FeedStandingsAsync(ct) ?? [])
                     if (standing.Floor is not null) cli.Say.Line(standing.Sentence);
+            }
+            catch (HatchException)
+            {
+            }
+
+            try
+            {
+                foreach (var standing in await cli.Board.ScreeningStandingsAsync(ct) ?? [])
+                    if (standing.Unread > 0) cli.Say.Line(standing.Sentence);
             }
             catch (HatchException)
             {
