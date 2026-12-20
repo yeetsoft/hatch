@@ -567,6 +567,7 @@ describe('place, with an aged card', () => {
     ...card(key, statusId, rank),
     aged: true,
     enteredColumnAt: '2026-11-22T06:00:00Z',
+    pausedSeconds: 60,
   });
   const issues = [aged('AER-1', INBOX, 1024), aged('AER-2', INBOX, 2048), card('AER-9', TODO, 1024)];
   const find = (placed: NonNullable<ReturnType<typeof place>>, key: string) =>
@@ -578,6 +579,7 @@ describe('place, with an aged card', () => {
     expect(moved.statusId).toBe(TODO);
     expect(moved.aged).toBe(false);
     expect(moved.enteredColumnAt).toBeUndefined();
+    expect(moved.pausedSeconds).toBeUndefined();
   });
 
   it('keeps its age when only its rank changes', () => {
@@ -585,6 +587,7 @@ describe('place, with an aged card', () => {
 
     expect(moved.aged).toBe(true);
     expect(moved.enteredColumnAt).toBe('2026-11-22T06:00:00Z');
+    expect(moved.pausedSeconds).toBe(60);
   });
 
   it('leaves the cards it did not move alone', () => {

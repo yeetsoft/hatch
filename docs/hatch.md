@@ -2085,6 +2085,15 @@ laxer, so every reading that clears economy's gate clears low's too. Nothing
 else about any of the three levels changes: its assignee, its claim, its
 questions and its dependencies stand exactly where they were.
 
+**A paused card does not age.** The board marks no paused card `aged`, and once
+it is unpaused the time it was paused in its current column is left out of its
+age (`PauseHistory`). The pauses are read off the `priority_changed` events of
+the card and of the ancestors it takes its level from: the first own level set,
+walking up, was the level in force at that instant, and an ancestor in another
+project counts only where its level is honoured today. One gap: such an
+ancestor that has since gone back to `inherit` has no setter to honour, so its
+past pauses are not left out.
+
 **A heavy row is a third gate, by its row rather than its level.** A row is
 heavy when `Dispatch.IsHeavy` says so: its resolved model is `opus` or `fable`
 (or a `claude-` id containing either), never a local model, and its effort — the
@@ -4863,6 +4872,16 @@ brainstorm's pitch loop.
   insert. The answer is `200`, with each pitch's id and `created`, `raised` or
   `unchanged`, in the order sent, and the three counts. A project the caller
   cannot see is the same `404` as filing one pitch.
+- **A screening is handed pitches through `ScreeningPitches`.**
+  `EfHatchScreeningPitch` — `IssueId`, `PitchId`, keyed on both, each cascading
+  on delete, with an index on `PitchId`, filtered by the pitch's project as
+  `PitchSeeds` is. One row for each pitch a screening was handed; a screening
+  with none is one a person filed by hand. `ScreeningBatch` is the one place that
+  says which pitches are unread (from outside, waiting, no key's verdict, fewer
+  than two screenings handed it) and how many make a batch (the oldest first, at
+  most 25, stopping before their bodies pass 60,000 characters, the first always
+  taken). `GET /issues/{key}/screening` reads them and writes nothing. A row
+  never changes a pitch's state.
 - **A pitch may name the seeds it drew on.** `EfHatchPitchSeed` — `PitchId`,
   `SeedId`, keyed on both, each cascading on delete, with an index on `SeedId`.
   `POST /pitches` takes `SeedIds`: up to `PitchSeedLimits.Max` (20) pitches
@@ -8405,8 +8424,11 @@ reader gets the same normal, and what leaves is a duration and never a row. Each
 card carries `enteredColumnAt`, the instant of its newest `status_changed` event
 in the [issue event](#issue-event) trail (its creation where it has none; a rank
 move writes no such event), and `aged`: true when its column has a normal, the
-card has stood there strictly longer, and `FamilyGate.IsLeaf` says no child of it
-is open work. The family is read only when some card is past its column's normal.
+card is not paused, its time there less the time it was paused there is strictly
+longer, and `FamilyGate.IsLeaf` says no child of it is open work. `pausedSeconds`
+is the time left out. The family is read only when some card is past its column's
+normal on plain time, and the priority trail only for those of them not paused
+now.
 
 ### The velocity
 
@@ -8587,7 +8609,11 @@ lost to a mint conflict here: the board's drag and a patch, a bulk edit, the
 `/merged` and `/landed` runner calls, the close [hop](#the-hop), a remand, a
 column made terminal on the Statuses page (every parentless issue standing in
 it), and a plan import. A move between two terminal columns is not a close.
-A parented issue closing files nothing; it is carried by its parent.
+A parented issue closing files nothing; it is carried by its parent. A screening
+never counts as a close here, by any of these doors, and is left out of the
+changelog altogether: not listed by `GET /api/changelog` or its file, not
+announced to a chat room, and its prompt asks for no release note. One rule says
+which types are left out (`EfHatchIssue.LeftOutOfChangelog`).
 
 **One stands at a time.** A recorded task for that remote that is still left of
 the column where code gets written, and neither terminal nor deferred, stands
@@ -11569,6 +11595,22 @@ the pitches of the last three earlier brainstorms, never a key's), `pitched` and
 in `Breakdown` at the review column, so the board marks the row *this row can
 never run*, as it does the reflection row; HA-3553 teaches the scan to aim at it.
 
+**The screening row.** `SeedScreeningPlaybook` (20261220060833, after
+`AddScreeningPitches`) adds the stock row for a `screening`: `Breakdown` to the
+review column, measured as the brainstorm row's is, `any` shape, at `sonnet` and
+`high`. Its `deniedTools` are the brainstorm row's list and, besides it,
+`WebFetch`, `WebSearch`, `Bash(curl *)` and `Bash(wget *)`: a session reading a
+stranger's text has no way to fetch what it points at. Where a row already covers
+`screening` on that move, nothing is seeded, and rolling back removes only a row
+still saying the stock text. `Columns.ReachesReview` names `screening` beside
+`brainstorm` and `reflection`, so the scan and a named dispatch aim a screening in
+`Breakdown` at the review column, and the board puts no red badge on the row. The
+row's session makes one read, `GET /api/issues/{key}/screening`, reads the
+changelog and as much of the repository as it needs, treats every pitch as a
+stranger's data, gives each pitch one call through `POST /api/pitches/{id}/verdicts`,
+writes the Specification and declares no code. The rules of the
+calls are on the Pitches docs page, under "What a screening reads".
+
 **A row says when its prompt is the operator's own.** Every stock row carries
 its prescribed text, `DefaultPrompt`, beside whatever the operator has made of
 it, `Prompt`. `Prompt` is null until somebody writes their own wording, and a
@@ -11608,8 +11650,9 @@ Every one of the eleven either edits the tree or judges it:
 *Judges* here means by instruction only, with one exception. None of the other
 ten is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
 specify, verify or report rather than to write the code, and nothing but the
-prompt keeps a session to that. The exception is the reflection row and the brainstorm row, whose
-`deniedTools` lists, the same list on both, remove the file writers (`Edit`, `Write`, `NotebookEdit`)
+prompt keeps a session to that. The exception is the reflection row, the brainstorm row and the screening row, whose
+`deniedTools` lists, the same list on the first two and that list plus four web-fetching
+tools on the third, remove the file writers (`Edit`, `Write`, `NotebookEdit`)
 and the git writers. It is still not a check — no migration sets `IsCheck` on
 it — and each keeps `Read`, plain `Bash` and the `hatch` verbs, so it still reads
 the repository and its files and moves its own ticket. Only a [check

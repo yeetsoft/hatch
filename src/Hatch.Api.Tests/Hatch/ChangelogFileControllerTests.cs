@@ -100,6 +100,25 @@ public class ChangelogFileControllerTests
     // ---- The judgement ----
 
     [Fact]
+    public async Task AClosedScreening_IsNotInTheFile()
+    {
+        var h = await NewAsync();
+        await h.CloseAsync(1);
+        h.Db.Issues.Add(new EfHatchIssue
+        {
+            ProjectId = h.ProjectId, Number = 2, Type = "screening", Title = "A look", Description = "",
+            StatusId = h.Done, Rank = 2, CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now, ClosedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var text = Encoding.UTF8.GetString(await h.ProjectionAsync());
+
+        Assert.Contains("AER-1", text);
+        Assert.DoesNotContain("AER-2", text);
+        Assert.DoesNotContain("A look", text);
+    }
+
+    [Fact]
     public async Task TheBoardsOwnBytes_AreStoredCurrent_WithTheirHash_AndFileNothing()
     {
         var h = await NewAsync();

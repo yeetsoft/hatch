@@ -2139,7 +2139,7 @@ public class WorkController(
 
         var hopped = hop && blocked is null;
         var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, trunkOutages, fixOutages);
-        var asksReleaseNote = issue.ParentId is null && !hopped && kind == WorkKinds.Advance
+        var asksReleaseNote = issue.ParentId is null && EfHatchIssue.InChangelog(issue.Type) && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
         var verifies = issue.Type == "epic" && children.Count > 0 && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;

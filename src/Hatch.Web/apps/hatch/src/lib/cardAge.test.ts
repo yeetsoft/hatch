@@ -47,6 +47,20 @@ describe('cardAge', () => {
     );
   });
 
+  it('leaves the paused time out and says how much', () => {
+    const paused = { ...card, enteredColumnAt: '2026-11-19T06:00:00Z', pausedSeconds: 3 * DAY };
+    expect(cardAge(paused, status, normals, at)).toEqual({
+      words: '14h 20m',
+      title: 'In In Progress for 14h 20m, not counting 3d paused. Normal here is under 6h (p90, last 30 days).',
+    });
+  });
+
+  it('says nothing of pauses where there were none', () => {
+    expect(cardAge({ ...card, pausedSeconds: 0 }, status, normals, at)?.title).toBe(
+      'In In Progress for 14h 20m. Normal here is under 6h (p90, last 30 days).',
+    );
+  });
+
   it('is null for a card the server did not mark aged', () => {
     expect(cardAge({ ...card, aged: false }, status, normals, at)).toBeNull();
     expect(cardAge({ enteredColumnAt: card.enteredColumnAt }, status, normals, at)).toBeNull();

@@ -192,6 +192,20 @@ public class ChangelogMessagesTests
     }
 
     [Fact]
+    public async Task ABulkClose_QueuesNoMessageForAScreening_ButOneForABrainstorm()
+    {
+        var h = await NewAsync();
+        await h.RoomAsync("C1");
+        await h.FileAsync("screening", "a look", h.Doing);
+        await h.FileAsync("brainstorm", "an idea", h.Doing);
+
+        var result = await h.Issues.BulkEdit(new IssueBulkEditRequest(["AER-1", "AER-2"], StatusId: h.Done), default);
+        Assert.Empty(result.Value!.Failures);
+
+        Assert.Equal(["issue:2"], (await h.MessagesAsync()).Select(r => r.Subject));
+    }
+
+    [Fact]
     public async Task ABulkCloseThatMovesTheProject_QueuesTheMessageUnderTheNewKey()
     {
         var h = await NewAsync();

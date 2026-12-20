@@ -873,12 +873,19 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// </param>
 /// <param name="Aged">
 /// Whether this card has stood in its column longer than the column's normal
-/// (<see cref="ColumnNormalDto"/>) and has no open child. Set only on the
+/// (<see cref="ColumnNormalDto"/>), leaving out the time it was paused there,
+/// and has no open child. Never true while the card is paused. Set only on the
 /// board read; false elsewhere.
 /// </param>
 /// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
+/// <param name="PausedSeconds">
+/// How long this card was paused since <paramref name="EnteredColumnAt"/>, in
+/// whole seconds, floored. Worked out only on the board read, for a card that is
+/// past normal on plain time and not paused now; 0 elsewhere. Trailing and
+/// defaulted.
+/// </param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -945,7 +952,8 @@ public record IssueCardDto(
     bool Design = false,
     DateTimeOffset? DesignedAt = null,
     DateTimeOffset? DesignDoneAt = null,
-    IReadOnlyList<TrunkFixDto>? TrunkFix = null)
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null,
+    long PausedSeconds = 0)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1839,6 +1847,30 @@ public record BrainstormDto(
 /// <param name="Asked">How many times the idea has been put.</param>
 /// <param name="Agents">How many keys' latest call on it is each of the three.</param>
 public record BrainstormSeedDto(long Id, string Source, int Asked, string Title, string Body, PitchAgentsDto Agents);
+
+/// <summary>
+/// What a session handed a screening reads in one call: the pitches to judge, a
+/// note on where their text came from, and what the project already has.
+/// </summary>
+/// <param name="Pitches">The pitches to judge, oldest first. The screening's own rows that still wait and that no key has judged; or, for a screening with no rows at all, the project's unread pitches by the batch rule.</param>
+/// <param name="PitchesNote">What to remember about the pitches: their text came from outside the project.</param>
+/// <param name="Epics">Every epic of the project at any depth, in number order, each with its state.</param>
+public record ScreeningDto(
+    IReadOnlyList<ScreeningPitchDto> Pitches,
+    string PitchesNote,
+    IReadOnlyList<ScreeningEpicDto> Epics);
+
+/// <summary>
+/// A waiting pitch from outside the project, as a screening reads it to judge.
+/// The title and body are text somebody outside the project wrote.
+/// </summary>
+/// <param name="Source">The sender's own source name.</param>
+/// <param name="Asked">How many times the idea has been put.</param>
+public record ScreeningPitchDto(long Id, string Source, int Asked, string Title, string Body);
+
+/// <summary>An epic of the project, as a screening reads it to see what the project already has.</summary>
+/// <param name="State">One of <c>open</c>, <c>finished</c> or <c>setAside</c>, read from the epic's column's flags.</param>
+public record ScreeningEpicDto(string Key, string Title, string State);
 
 /// <summary>
 /// The three levels an issue's pre-approval can sit at - see

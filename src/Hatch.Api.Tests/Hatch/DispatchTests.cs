@@ -2855,6 +2855,29 @@ public class DispatchTests
         Assert.Null(Dispatch.Match(rows, 10, 20, "brainstorm", isParent: false, projectId: 1));
     }
 
+    [Fact]
+    public void Match_FindsTheReviewEdgeRowForAScreening_OnlyWhereItsTypesNameIt()
+    {
+        var rows = new List<EfHatchPlaybook>
+        {
+            DesignsRow(1, "screening", designs: false, fromSort: 10, toSort: 40),
+            DesignsRow(2, "brainstorm", designs: false, fromSort: 10, toSort: 40),
+        };
+
+        var row = Dispatch.Match(rows, 10, 40, "screening", isParent: false, projectId: 1);
+        Assert.Equal(1, row!.Id);
+        Assert.True(Dispatch.RunsToReview(row, "screening"));
+        Assert.False(Dispatch.RunsToReview(row, "brainstorm"));
+        Assert.False(Dispatch.RunsToReview(null, "screening"));
+
+        // A row with empty types matches a screening on that edge but is not one it runs on.
+        var open = Dispatch.Match([DesignsRow(3, "", designs: false, fromSort: 10, toSort: 40)], 10, 40, "screening", isParent: false, projectId: 1);
+        Assert.Equal(3, open!.Id);
+        Assert.False(Dispatch.RunsToReview(open, "screening"));
+
+        Assert.Null(Dispatch.Match(rows, 10, 20, "screening", isParent: false, projectId: 1));
+    }
+
     // ---- A row that designs is never matched by the ordinary matches ----
 
     private static EfHatchPlaybook DesignsRow(int id, string types, bool designs, int fromSort = 30, int? toSort = null, int? projectId = null, string shape = EfHatchPlaybook.AnyShape) => new()

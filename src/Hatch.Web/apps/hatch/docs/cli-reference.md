@@ -672,7 +672,7 @@ hatch changelog [--days <n>] [--before <date>] [--project <KEY>] [--json]
 hatch changelog --file [<path>] [--repo <remote>]
 ```
 
-What shipped, as markdown: a heading per day, a bullet per feature carrying how
+What shipped, as markdown (a screening ships nothing, so it is never listed): a heading per day, a bullet per feature carrying how
 much shipped beneath it, and an *Also* list of that day's fixes. A window with
 nothing in it prints one sentence saying so. Without `--file` it writes
 nothing. This is the agent-facing feed, unchanged; the web view is the
