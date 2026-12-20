@@ -112,6 +112,8 @@ import { joinTags, runnerTagsDraft, runnerTagsFromLabel, runnerTagsRequest, same
 import { dangerousDraft, dangerousRequest } from '../lib/dangerous';
 import { originChain } from '../lib/contribution';
 import { confirmMove, moveBlocked } from '../lib/protectedColumns';
+import { aboveHumanWork } from '../lib/awaitsHuman';
+import { isHumanWork } from '../lib/humanWork';
 import { closeOffer, closeSubtree } from '../lib/closeSubtree';
 import type { CloseOffer } from '../lib/closeSubtree';
 import type { PreApprovalOwn } from '../lib/preApproval';
@@ -1534,6 +1536,7 @@ export function IssuePage() {
           rollup={rollup}
           error={rollupError}
           statuses={board.statuses}
+          cards={board.issues}
           next={next}
           hasChildren={issue.childKeys.length > 0}
           projectId={issue.projectId}
@@ -2898,10 +2901,11 @@ function ServedByLink({ issueKey, board }: { issueKey: string; board: Board }) {
  * beside it. Two lists of the same children on one page is one list going
  * stale, and the keys are still here - each row starts with one.
  */
-function Progress({
+export function Progress({
   rollup,
   error,
   statuses,
+  cards,
   next,
   hasChildren,
   projectId,
@@ -2913,6 +2917,9 @@ function Progress({
   rollup: IssueRollup | null;
   error: string | null;
   statuses: Status[];
+  /** The board's cards, which say where open human work sits beneath this issue
+      at any depth - the rollup only carries the direct children. */
+  cards: IssueCard[];
   next: NextAnswer | null;
   /** Whether anything is filed under this issue, off the issue rather than off
       the rollup, so the card does not change shape when the fifth read lands. */
@@ -2927,8 +2934,23 @@ function Progress({
   parentType: IssueType;
   onFiled: () => void;
 }) {
+  // Every card with open human work beneath it, settled and human ones too: the
+  // section and each row mark the way to drill, so they share this one answer.
+  const above = aboveHumanWork(cards, statuses);
+  const marked = above.has(parentKey);
+
   return (
-    <IssueSection id="progress" title={parentType === 'ambition' ? 'Epics' : 'Progress'} count={rollup ? rollup.children.length : undefined}>
+    <IssueSection
+      id="progress"
+      title={
+        <>
+          {parentType === 'ambition' ? 'Epics' : 'Progress'}
+          {marked && <span className="hatch-human-below"> - human work below</span>}
+        </>
+      }
+      count={rollup ? rollup.children.length : undefined}
+      className={marked ? 'hatch-issue-section--human' : undefined}
+    >
       {hasChildren && (
         <>
           {/* Said here, where the thing that failed was going to be. The rest of
@@ -2949,7 +2971,7 @@ function Progress({
                   next. */}
               <ul className="hatch-progress-list">
                 {rollup.children.map((child) => (
-                  <ChildRow key={child.issue.key} child={child} statuses={statuses} />
+                  <ChildRow key={child.issue.key} child={child} statuses={statuses} below={above.has(child.issue.key)} />
                 ))}
               </ul>
             </>
@@ -3050,17 +3072,36 @@ function Next({ answer, rollup }: { answer: NextAnswer | null; rollup: IssueRoll
 }
 
 /** One direct child: what it is, and either how far along it is or where it sits. */
-function ChildRow({ child, statuses }: { child: ChildRollup; statuses: Status[] }) {
+function ChildRow({ child, statuses, below }: { child: ChildRollup; statuses: Status[]; below: boolean }) {
   const status = statuses.find((s) => s.id === child.issue.statusId);
   const waiting = child.rollup.waiting;
+  // Open human work itself, or open human work somewhere beneath. A row that is
+  // both says the first: the work is here, not further down.
+  const own = isHumanWork(child.issue.humanWork) && !isSettled(status);
+  const marked = own || below;
 
   return (
-    <li className="hatch-progress-row">
+    <li className={marked ? 'hatch-progress-row hatch-progress-row--human' : 'hatch-progress-row'}>
       <Link to={`/issues/${child.issue.key}`} className="hatch-plan-key">
         {child.issue.key}
       </Link>
       <TypeBadge type={child.issue.type} fill={tileFill(statuses, child.issue.statusId)} />
       <span className="hatch-progress-title">{child.issue.title}</span>
+
+      {/* Which way to drill. Said in words as well as the wash, so the colour is
+          never the only signal. */}
+      {marked && (
+        <span
+          className="hatch-human-chip"
+          title={
+            own
+              ? `${child.issue.key} is open human work: a person has to do it`
+              : `Open human work waits somewhere beneath ${child.issue.key}`
+          }
+        >
+          {own ? 'human work' : 'human work below'}
+        </span>
+      )}
 
       {/* Somebody owes an answer at or below this child, which is why the bar
           above has stopped. Worn by the row rather than printed inside the
