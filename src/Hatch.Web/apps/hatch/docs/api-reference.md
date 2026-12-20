@@ -75,6 +75,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/playbooks-source` | **person** | Toggles `repoSourced` |
 | PUT | `/projects/{id}/reflection` | **person** | Sets `reflectionCadenceDays` |
 | PUT | `/projects/{id}/feed` | **person** | Sets the project's feed setting: `floor` (null turns it off), `batchSize`, `columnIds`, `brief` and `dailyLimit`; owner only |
+| PUT | `/projects/{id}/screening` | **person** | Sets whether runners read the project's pitches from outside: `{ on }`; owner only, never a key |
 | POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control; its text is the issue's Specification, naming no writer, with an empty description |
 | PUT | `/projects/{id}/runner-tags` | **person** | Replaces the whole list of runner tags |
 | PUT | `/projects/{id}/binds-tracker` | **person** | Sets `bindsTracker`, clearing it elsewhere |
@@ -142,7 +143,9 @@ only the reflection job does. The feed PUT body is
 `ProjectFeedWriteRequest(Floor, BatchSize, ColumnIds, Brief, DailyLimit)` - a null
 `floor` turns the feed off and a null on any other field leaves it alone; the project
 answers with `feedFloor`, `feedBatchSize`, `feedColumnIds`, `feedBrief` and
-`feedDailyLimit`. `POST .../reflect` takes no body, and answers
+`feedDailyLimit`. The screening PUT body is `ProjectScreeningWriteRequest(On)` - `true` lets runners
+read the project's pitches from outside, `false` stops them, and the project answers with
+`screensPitches`, which is true for every project until an owner turns it off. `POST .../reflect` takes no body, and answers
 an `IssueDto` - the reflection it just filed, or, pressed again while that
 one is still open, the same issue with nothing filed; it never writes
 `reflectionLastPeriodStart` either, only the job does. The runner-tags PUT body is
@@ -219,7 +222,9 @@ run the reflection a non-null cadence files. The feed PUT 403s if the caller
 is not an owner, and 400s on a floor, batch size or daily limit below one, a brief over 4000
 characters, a column that is not a status or is terminal or deferred, a floor with no
 columns, and, naming the Playbooks page, a floor turned on where no playbook row would
-run a brainstorm; turning it off is never refused. `POST .../reflect` 403s if the
+run a brainstorm; turning it off is never refused. The screening PUT 403s with a sentence if the
+caller is a key or is not an owner, and 400s if the body has no `on`; sending the value a project
+already holds writes nothing. `POST .../reflect` 403s if the
 caller is not an owner, and 400s naming the Playbooks page the same way if no
 playbook row covers it. The
 runner-tags PUT 403s if the caller is not an owner, and 400s on a tag that
@@ -4325,6 +4330,7 @@ PUT    /projects/{id}/one-pr-policy
 PUT    /projects/{id}/priority
 PUT    /projects/{id}/reflection
 PUT    /projects/{id}/feed
+PUT    /projects/{id}/screening
 POST   /projects/{id}/reflect
 PUT    /statuses/{id}/express-skips
 PUT    /statuses/{id}/parent-pulls

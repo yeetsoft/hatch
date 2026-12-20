@@ -865,6 +865,42 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// Whether runners may read this project's pitches from outside -
+    /// <see cref="EfHatchProject.ScreensPitches"/>. Only an owner may call this, and
+    /// no API key may: it is a person's switch. The body is <c>{"on": true}</c> or
+    /// <c>{"on": false}</c>; a body without <c>on</c> is refused. Sending what is
+    /// already stored writes nothing.
+    /// </summary>
+    [HttpPut("{id:int}/screening")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutScreening(int id, ProjectScreeningWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change whether runners read its pitches") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.On is not { } on)
+            return BadRequest("screening is set with on: true or on: false");
+
+        if (on != project.ScreensPitches)
+        {
+            project.ScreensPitches = on;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} runners' reads of pitches set to {ScreensPitches} by {Actor}", project.Key, project.ScreensPitches, await caller.ActorNameAsync(ct));
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Files one reflection on the spot - the route behind the reflect-now
     /// control. Only an owner may call this. Pressed again while the last one
     /// filed is still open, this answers that same issue and files nothing;
@@ -1509,7 +1545,8 @@ public class ProjectsController(
             project.DecisionsLimit, project.DecisionsLimitBy, project.DecisionsLimitAt,
             decisionsOwed,
             project.FeedFloor, project.FeedBatchSize, RunnerStatusIdsColumn.Read(project.FeedColumnIds), project.FeedBrief, project.FeedDailyLimit,
-            project.KeysPickModels, project.KeysPickModelsBy, project.KeysPickModelsAt);
+            project.KeysPickModels, project.KeysPickModelsBy, project.KeysPickModelsAt,
+            project.ScreensPitches);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique
