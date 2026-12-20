@@ -83,10 +83,15 @@ describe('PrimaryNav', () => {
 
   const assistantLink = (html: string) => html.match(/<a[^>]*href="\/assistant"[^>]*>.*?<\/a>/)![0];
 
-  it('puts Assistant last, after Manage', () => {
+  it('puts the Assistant right after Search and before Track', () => {
+    /* Static markup never has a wide window, so this is the link variant. */
     const off = renderAt('/ambitions');
-    expect(off.indexOf('href="/assistant"')).toBeGreaterThan(off.indexOf('>Manage<'));
-    expect(off.slice(off.indexOf('href="/assistant"'))).not.toContain('<button');
+    const search = off.indexOf('href="/search"');
+    const assistant = off.indexOf('href="/assistant"');
+    expect(search).toBeGreaterThan(-1);
+    expect(assistant).toBeGreaterThan(search);
+    expect(assistant).toBeLessThan(off.indexOf('>Track<'));
+    expect(off.indexOf('>Manage<')).toBeGreaterThan(assistant);
   });
 
   it('lights Assistant on /assistant and every address under it, and not elsewhere', () => {
@@ -130,10 +135,12 @@ describe('PrimaryNav', () => {
     }
   });
 
-  it('draws the word alone when nothing is waiting', () => {
+  it('draws the mark alone, named and with a tooltip, when nothing is waiting', () => {
     const link = assistantLink(renderAt('/ambitions'));
-    expect(link).toContain('>Assistant</a>');
-    expect(link).not.toContain('aria-label');
+    expect(link).toContain('aria-label="Assistant"');
+    expect(link).toContain('title="Assistant"');
+    expect(link).toContain('<svg');
+    expect(link).not.toContain('>Assistant<');
     expect(link).not.toContain('hatch-assistant-mark');
   });
 

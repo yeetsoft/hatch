@@ -50,6 +50,9 @@ export { TopBar } from './components/TopBar';
 export type { TopBarProps } from './components/TopBar';
 export { HatchMark } from './components/HatchMark';
 export type { HatchMarkProps } from './components/HatchMark';
+export { AssistantMark } from './components/AssistantMark';
+export type { AssistantMarkProps } from './components/AssistantMark';
+export { ASSISTANT_MARK_VIEWBOX, ASSISTANT_MARK_SHARDS, ASSISTANT_MARK_SPARK } from './brand/assistantMark';
 export {
   HATCH_MARK_VIEWBOX,
   HATCH_MARK_CAP,
