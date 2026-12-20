@@ -101,7 +101,7 @@ public class AttentionFailingRunnersTests(ITestOutputHelper output)
             }
             else
             {
-                await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest .hatch-attention-word:text-is(\"Clear\")");
+                await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.AttentionSelector}.hatch-attention-rest");
                 await harness.ClickAsync(deadline, E2eHarness.AttentionSelector);
                 await harness.WaitForVisibleAsync(deadline, $"{PanelSelector} h2:has-text(\"Human\")");
                 Assert.False(await harness.IsVisibleAsync(deadline, $"{PanelSelector} h3:has-text(\"Failing runners\")"));

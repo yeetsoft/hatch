@@ -9,11 +9,11 @@ import {
   afterWords,
   agentsWords,
   askedWords,
-  orderWords,
   outsideWords,
   pitchEmptyWords,
   pitchPath,
   pitchQueue,
+  positionWords,
   verdictLine,
 } from '../lib/pitches';
 import type { Choice, VerdictOutcome } from '../lib/pitches';
@@ -168,7 +168,7 @@ export function PitchCards({
     <PitchCard
       key={current.id}
       pitch={current}
-      position={`${pitches.findIndex((p) => p.id === current.id) + 1} of ${pitches.length}, ${orderWords(order)}`}
+      position={positionWords(pitches, current, order)}
       canSkip={queue.length > 1}
       onSkip={() => sendBack(current.id)}
       onDecided={(outcome) => {

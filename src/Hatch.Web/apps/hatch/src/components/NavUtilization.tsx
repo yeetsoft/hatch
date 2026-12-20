@@ -21,7 +21,7 @@ const TICK_MS = 30 * 1000;
  * free to open (it renders what the nav already has) and what makes the refresh
  * inside it move the glyph on the bar: one piece of state, not two.
  */
-export function NavUtilization() {
+export function NavUtilization({ compact = false }: { compact?: boolean }) {
   const { reading, refresh } = useUtilization();
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -38,7 +38,7 @@ export function NavUtilization() {
 
   return (
     <>
-      <UtilizationBattery reading={reading} now={now} onOpen={() => setOpen(true)} />
+      <UtilizationBattery reading={reading} now={now} onOpen={() => setOpen(true)} compact={compact} />
       <UtilizationModal
         open={open}
         onClose={() => setOpen(false)}

@@ -13,6 +13,7 @@ import {
   readOrder,
   resolveChoice,
   saveOrder,
+  startingOrder,
   tallyRequest,
   tallyTotal,
   waitingCountWords,
@@ -35,8 +36,10 @@ interface WaitingView {
   sources: PitchSourceCount[];
   /** Whose pitches `page` holds. */
   choice: Choice;
-  /** What the address's `from` said when this was fetched, and the order asked, so a view for another is not shown. */
+  /** What the address's `from` said when this was fetched, and the order the person had picked, so a view for another is not shown. */
   from: string | null;
+  picked: PitchOrder | null;
+  /** The order in force: the pick, or the queue's own starting order. */
   order: PitchOrder;
   /** The scope this was fetched under, in the form `scopeKey` below takes. */
   scopeKey: string;
@@ -54,7 +57,8 @@ interface WaitingView {
  * default, or the outside source with most waiting where none of them wait;
  * that is chosen once per visit and never again, so finishing a queue does not
  * jump to another. `?from=` names it and a press on the switch writes it. The
- * order is kept for the tab.
+ * order is kept for the tab once a person picks one; until then an outside
+ * queue starts at the agents' pick and the own queue at oldest first.
  */
 export function PitchesPage() {
   return (
@@ -83,7 +87,9 @@ function PitchesContent() {
   };
 
   const from = params.get('from');
-  const [order, setOrder] = useState<PitchOrder>(() => readOrder(tabStorage()));
+  /* What the person picked, not the order in force: until they pick, the order
+     is the queue's own starting one, which is known only once the choice is. */
+  const [picked, setPicked] = useState<PitchOrder | null>(() => readOrder(tabStorage()));
 
   const ids = scope.isScoped ? scope.ids : NO_IDS;
   /* The scope in force, as one string: `scope.ids` is empty until the
@@ -99,8 +105,9 @@ function PitchesContent() {
     const { sources } = await getPitchSources(tallyRequest(ids));
     const choice = resolveChoice(from, sources, held.current?.scopeKey === scopeKey ? held.current.choice : null);
     held.current = { scopeKey, choice };
-    return { page: await getPitches(waitingRequest(ids, choice, order)), sources, choice, from, order, scopeKey };
-  }, [ids, scopeKey, from, order]);
+    const order = picked ?? startingOrder(choice);
+    return { page: await getPitches(waitingRequest(ids, choice, order)), sources, choice, from, picked, order, scopeKey };
+  }, [ids, scopeKey, from, picked]);
   const { data, error, reload } = useLoaded<WaitingView>(load);
 
   const [filed, setFiled] = useState<string | null>(null);
@@ -117,7 +124,7 @@ function PitchesContent() {
     [reload],
   );
 
-  const current = data !== null && scope.loaded && data.scopeKey === scopeKey && data.from === from && data.order === order;
+  const current = data !== null && scope.loaded && data.scopeKey === scopeKey && data.from === from && data.picked === picked;
 
   const pickChoice = (choice: Choice) => {
     held.current = { scopeKey, choice };
@@ -127,7 +134,7 @@ function PitchesContent() {
   };
   const pickOrder = (next: PitchOrder) => {
     saveOrder(tabStorage(), next);
-    setOrder(next);
+    setPicked(next);
   };
 
   if (error && !data) return <p className="text-danger">{error}</p>;
@@ -154,7 +161,7 @@ function PitchesContent() {
       {queue && (
         <>
           <PitchSourceSwitch sources={data.sources} choice={data.choice} onPick={pickChoice} />
-          <PitchOrderSwitch order={order} onPick={pickOrder} />
+          <PitchOrderSwitch order={data.order} onPick={pickOrder} />
         </>
       )}
 

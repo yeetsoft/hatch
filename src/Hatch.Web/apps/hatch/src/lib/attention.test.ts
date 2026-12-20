@@ -3,6 +3,7 @@ import {
   agentSectionRowCounts,
   approvedHeldEmptyWords,
   attentionCount,
+  attentionDotTone,
   attentionLabel,
   attentionTone,
   buildIconTone,
@@ -19,7 +20,6 @@ import {
   landingHeldEmptyWords,
   noCodeHeldEmptyWords,
   contributionsHeldEmptyWords,
-  pillCount,
   ballotRowWords,
   questionEmptyWords,
   resetWords,
@@ -285,10 +285,6 @@ describe('findings and the goose', () => {
     );
   });
 
-  it('adds no pill: pillCount does not change', () => {
-    expect(pillCount(attention({ findings: [finding(), finding({ id: 2 })], goose: goose({ stopped: true }) }))).toBe(0);
-  });
-
   it('words a finding\u2019s age from when its condition began', () => {
     expect(findingWords(finding({ beganAt: ago(3 * 3_600_000) }), NOW)).toBe('3 hours');
     expect(findingWords(finding({ beganAt: ago(2 * 86_400_000) }), NOW)).toBe('2 days');
@@ -469,65 +465,48 @@ describe('attentionCount', () => {
   });
 });
 
-describe('pillCount', () => {
-  it('counts each of the four sections that draw a pill, alone', () => {
-    expect(pillCount(attention({ deadlocked: [deadlocked()] }))).toBe(1);
-    expect(pillCount(attention({ trunkBuilds: [trunkBuild(), trunkBuild()] }))).toBe(2);
-    expect(pillCount(attention({ reviews: [review(), review(), review()] }))).toBe(3);
-    expect(pillCount(attention({ questions: [question(), question(), question(), question()] }))).toBe(4);
+describe('attentionDotTone', () => {
+  it('is none at rest and before the first answer', () => {
+    expect(attentionDotTone(attention())).toBeNull();
+    expect(attentionDotTone(null)).toBeNull();
   });
 
-  it('is the sum of all four', () => {
+  it('is danger for a failing trunk build, a deadlock or an exhausted runner, each alone', () => {
+    expect(attentionDotTone(attention({ trunkBuilds: [trunkBuild()] }))).toBe('danger');
+    expect(attentionDotTone(attention({ deadlocked: [deadlocked()] }))).toBe('danger');
+    expect(attentionDotTone(attention({ exhaustedRunners: [exhaustedRunner()] }))).toBe('danger');
+  });
+
+  it('is danger even with a review or a question beside it', () => {
+    expect(attentionDotTone(attention({ trunkBuilds: [trunkBuild()], reviews: [review()] }))).toBe('danger');
+    expect(attentionDotTone(attention({ deadlocked: [deadlocked()], questions: [question()] }))).toBe('danger');
     expect(
-      pillCount(
-        attention({
-          deadlocked: [deadlocked()],
-          trunkBuilds: [trunkBuild(), trunkBuild()],
-          reviews: [review(), review(), review()],
-          questions: [question(), question(), question(), question()],
-        }),
-      ),
-    ).toBe(10);
+      attentionDotTone(attention({ exhaustedRunners: [exhaustedRunner()], reviews: [review()], questions: [question()] })),
+    ).toBe('danger');
   });
 
-  it('does not count a section that lights the control but draws no pill', () => {
-    // approvedHeld and landingHeld are in attentionCount and have panel rows,
-    // but the bar has no pill for them, so the folded total must not either.
-    expect(pillCount(attention({ approvedHeld: [approvedHeld()] }))).toBe(0);
-    expect(attentionCount(attention({ approvedHeld: [approvedHeld()] }))).toBe(1);
+  it('is warn for a question, alone or with a review', () => {
+    expect(attentionDotTone(attention({ questions: [question()] }))).toBe('warn');
+    expect(attentionDotTone(attention({ questions: [question()], reviews: [review()] }))).toBe('warn');
   });
 
-  it('does not count a backup, which lights the control but draws no pill', () => {
+  it('is neutral for a review alone', () => {
+    expect(attentionDotTone(attention({ reviews: [review()] }))).toBe('neutral');
+  });
+
+  it('is neutral for any other section that lights the control', () => {
     const backup = { sentence: 'The last backup failed.', lastSuccessfulAt: null };
-
-    expect(pillCount(attention({ backup }))).toBe(0);
-    expect(attentionCount(attention({ backup }))).toBe(1);
+    expect(attentionDotTone(attention({ approvedHeld: [approvedHeld()] }))).toBe('neutral');
+    expect(attentionDotTone(attention({ backup }))).toBe('neutral');
+    expect(attentionDotTone(attention({ findings: [finding()] }))).toBe('neutral');
+    expect(attentionDotTone(attention({ waitingOnARunner: [waitingOnARunner()] }))).toBe('neutral');
   });
 
-  it('counts every held-at-a-project-line row, which lights the control but draws no pill', () => {
-    const rows = [heldAtProjectLine(), heldAtProjectLine({ key: 'AER-41' })];
-    expect(pillCount(attention({ heldAtProjectLine: rows }))).toBe(0);
-    expect(attentionCount(attention({ heldAtProjectLine: rows }))).toBe(2);
-    expect(attentionCount(attention({ reviews: [review()], heldAtProjectLine: [heldAtProjectLine()] }))).toBe(2);
-  });
-
-  it('does not count a waiting-on-a-runner row, which lights the control but draws no pill', () => {
-    expect(pillCount(attention({ waitingOnARunner: [waitingOnARunner()] }))).toBe(0);
-    expect(attentionCount(attention({ waitingOnARunner: [waitingOnARunner()] }))).toBe(1);
-  });
-
-  it('does not count a runner capacity row, which lights the control but draws no pill', () => {
-    expect(pillCount(attention({ runnerCapacity: [runnerCapacity({ takers: [] })] }))).toBe(0);
-    expect(attentionCount(attention({ runnerCapacity: [runnerCapacity({ takers: [] })] }))).toBe(1);
-  });
-
-  it('is zero before the first answer', () => {
-    expect(pillCount(null)).toBe(0);
-  });
-
-  it('does not count a stalled row, board-held or otherwise, which lights the control but draws no pill', () => {
-    expect(pillCount(attention({ stalled: [stalledIssue({ kind: 'person', held: false })] }))).toBe(0);
-    expect(attentionCount(attention({ stalled: [stalledIssue({ kind: 'person', held: false })] }))).toBe(1);
+  it('lights exactly when the control does, except for an exhausted runner, which lights it by itself', () => {
+    expect(attentionTone(attention({ reviews: [review()] }))).toBe('asking');
+    expect(attentionDotTone(attention({ reviews: [review()] }))).not.toBeNull();
+    expect(attentionTone(attention({ exhaustedRunners: [exhaustedRunner()] }))).toBe('rest');
+    expect(attentionDotTone(attention({ exhaustedRunners: [exhaustedRunner()] }))).toBe('danger');
   });
 });
 
@@ -867,7 +846,6 @@ describe('trainStalledWords', () => {
 
   it('is not counted: the row waits on a runner that may never beat again', () => {
     expect(attentionCount(attention({ trainStalled: [trainStalled()] }))).toBe(0);
-    expect(pillCount(attention({ trainStalled: [trainStalled()] }))).toBe(0);
   });
 });
 
@@ -884,11 +862,10 @@ describe('unelectedDriverWords', () => {
     );
   });
 
-  it('is counted, one row each, and adds no pill', () => {
+  it('is counted, one row each', () => {
     expect(attentionCount(attention({ unelectedDrivers: [unelectedDriver()] }))).toBe(1);
     expect(attentionCount(attention({ unelectedDrivers: [unelectedDriver(), unelectedDriver({ projectKey: 'OTH' })] }))).toBe(2);
     expect(attentionCount(attention({ unelectedDrivers: [] }))).toBe(0);
-    expect(pillCount(attention({ unelectedDrivers: [unelectedDriver()] }))).toBe(0);
   });
 });
 
