@@ -35,6 +35,7 @@ export const routes: Route[] = [
     return json(files);
   }),
   get('/api/projects/feeds', () => json([])),
+  get('/api/projects/screenings', () => json([])),
   get('/api/changelog-files', () => {
     const files: ChangelogFilesDto = { path: '', elected: [], files: [], electedRemotes: null };
     return json(files);

@@ -23,6 +23,7 @@ import {
   putProjectFeed,
   putProjectScreening,
   getProjectFeeds,
+  getProjectScreenings,
   putProjectOnePrPolicy,
   putProjectStoriesOnEpics,
   putProjectLanding,
@@ -36,7 +37,7 @@ import {
 } from '../api/client';
 import { message } from '../lib/errors';
 import { boardColumns } from '../lib/columns';
-import { feedSentence, feedStandingSentence } from '../lib/feedSentence';
+import { feedSentence, feedStandingSentence, screeningStandingSentence } from '../lib/feedSentence';
 import { feedColumnChoices, suggestedFeedColumns } from '../lib/feedColumns';
 import { changelogSentence } from '../lib/changelogFiles';
 import { declarationSentence, fileForRepository, invalidSentence } from '../lib/dependencyFiles';
@@ -139,6 +140,7 @@ export function ProjectEditDialog({
   const { data: dependencyFiles } = useLoaded(getDependencyFiles);
   const { data: changelogFiles } = useLoaded(getChangelogFiles);
   const { data: feeds, reload: reloadFeeds } = useLoaded(getProjectFeeds);
+  const { data: screenings, reload: reloadScreenings } = useLoaded(getProjectScreenings);
 
   // Reset whenever a different project is picked, so a half-typed
   // confirmation and a stale draft cannot be carried from one project to
@@ -317,6 +319,7 @@ export function ProjectEditDialog({
         reloadFeeds();
       }
       if (screeningDiff !== null) await putProjectScreening(project!.id, screeningDiff);
+      reloadScreenings();
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
       for (const put of membersDiff.puts) await putProjectMember(project!.id, put.personId, put.role);
@@ -707,6 +710,7 @@ export function ProjectEditDialog({
               />
               Runners read pitches from outside
             </label>
+            {(draft.screensPitches ?? true) && <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />}
             <p className="hatch-section-hint text-muted">
               A runner gives each pitch a yes or a no with a reason. A person still decides.
             </p>
@@ -911,6 +915,7 @@ export function ProjectEditDialog({
             <p>{feedSentence(project)}</p>
             <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
             <p>{(project.screensPitches ?? true) ? 'Runners read pitches from outside.' : 'Runners do not read pitches from outside.'}</p>
+            {(project.screensPitches ?? true) && <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />}
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}
               {project.checkApprovesMergeBy || project.checkApprovesMergeAt
