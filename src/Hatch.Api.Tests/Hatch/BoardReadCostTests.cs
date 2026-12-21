@@ -206,6 +206,50 @@ public class BoardReadCostTests(ITestOutputHelper output)
                 if (!leftOut.ContainsKey(epic)) failures.Add($"trimmedStories says {count} for {epic}, and no story of it was left out");
         }
 
+        // 8. A read that also cuts the queued columns (HA-3814): smaller still, at most the limit in
+        //    every limited column, no deferred card, and the whole of each cut column counted.
+        await using (var db = Open(heavy.ConnectionString))
+        {
+            var normals = new ColumnNormals();
+            var whole = (await Build(db, normals).GetBoard(default)).Value!;
+            var terminalOnly = (await Build(db, normals).GetBoard(default, LimitedCards)).Value!;
+            var cut = (await Build(db, normals).GetBoard(default, LimitedCards, LimitedCards)).Value!;
+            var (terminalSize, cutSize) = (JsonSerializer.Serialize(terminalOnly).Length, JsonSerializer.Serialize(cut).Length);
+            output.WriteLine($"terminalCards={LimitedCards}: {terminalSize} bytes; with columnCards={LimitedCards}: {cutSize} bytes, {cut.Issues.Count} cards");
+
+            if (cutSize >= terminalSize)
+                failures.Add($"the cut answer is {cutSize} bytes, the terminal-only one {terminalSize}");
+
+            var limitedIds = whole.Statuses.Where(st => !st.IsTerminal && !st.IsDeferred && !st.IsWip).Select(st => st.Id).ToHashSet();
+            var deferred = whole.Statuses.Where(st => st.IsDeferred).Select(st => st.Id).ToHashSet();
+            if (limitedIds.Count == 0) failures.Add("the seed has no limited column");
+            foreach (var id in limitedIds)
+            {
+                var held = cut.Issues.Count(i => i.StatusId == id);
+                var all = whole.Issues.Count(i => i.StatusId == id);
+                if (all <= LimitedCards) failures.Add($"column {id} holds only {all} cards in the seed, so the cut proves nothing");
+                if (held != Math.Min(LimitedCards, all)) failures.Add($"column {id} holds {held} cards in the cut answer, not {Math.Min(LimitedCards, all)}");
+            }
+
+            if (cut.Issues.Any(i => deferred.Contains(i.StatusId)))
+                failures.Add("the cut answer holds a card from a deferred column");
+
+            foreach (var group in whole.Issues.Where(i => limitedIds.Contains(i.StatusId)).GroupBy(i => (i.StatusId, i.ProjectKey)))
+            {
+                var counted = cut.ColumnCounts!.SingleOrDefault(c => c.StatusId == group.Key.StatusId && c.ProjectKey == group.Key.ProjectKey)?.Count;
+                if (counted != group.Count())
+                    failures.Add($"columnCounts says {counted} for column {group.Key.StatusId} of {group.Key.ProjectKey}, the whole answer holds {group.Count()}");
+            }
+
+            if (cut.ColumnCounts!.Sum(c => c.Count) != whole.Issues.Count(i => limitedIds.Contains(i.StatusId)))
+                failures.Add("columnCounts names a column or a project the whole answer does not");
+
+            // The WIP and terminal columns are what the terminal-only read held.
+            foreach (var id in whole.Statuses.Where(st => st.IsWip || st.IsTerminal).Select(st => st.Id))
+                if (cut.Issues.Count(i => i.StatusId == id) != terminalOnly.Issues.Count(i => i.StatusId == id))
+                    failures.Add($"column {id} differs between the terminal-only and the cut answer");
+        }
+
         if (failures.Count > 0)
             Assert.Fail(string.Join(Environment.NewLine, failures));
     }
