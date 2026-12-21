@@ -161,6 +161,42 @@ describe('place, across columns', () => {
   });
 });
 
+describe('place, in a column with cards not loaded', () => {
+  const limited = new Set([TODO]);
+
+  it('sends a drop on the column to the true bottom, naming no neighbour', () => {
+    const placed = place(board, board, 'AER-1', columnDroppableId(TODO), limited)!;
+
+    expect(placed.statusId).toBe(TODO);
+    expect(placed.afterKey).toBeNull();
+    expect(placed.beforeKey).toBeNull();
+    expect(keysIn(placed.issues, TODO)).toEqual(['AER-9', 'AER-1']);
+  });
+
+  it('leaves the same drop on an unlimited column naming the bottom card', () => {
+    const placed = place(board, board, 'AER-1', columnDroppableId(TODO), new Set([INBOX]))!;
+
+    expect(placed.afterKey).toBe('AER-9');
+    expect(placed.beforeKey).toBeNull();
+  });
+
+  it('still moves the last loaded card when dropped on its own limited column', () => {
+    const placed = place(board, board, 'AER-3', columnDroppableId(INBOX), new Set([INBOX]))!;
+
+    expect(placed).not.toBeNull();
+    expect(placed.afterKey).toBeNull();
+    expect(placed.beforeKey).toBeNull();
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-1', 'AER-2', 'AER-3']);
+  });
+
+  it('reads a drop on a card as it always did', () => {
+    const placed = place(board, board, 'AER-1', 'AER-9', limited)!;
+
+    expect(placed.afterKey).toBeNull();
+    expect(placed.beforeKey).toBe('AER-9');
+  });
+});
+
 /* The reason this is a module with tests rather than a closure in the page.
    With a filter on, the operator drops a card next to a card they can see, and
    the hidden rows in between must not be what decides where it goes. */

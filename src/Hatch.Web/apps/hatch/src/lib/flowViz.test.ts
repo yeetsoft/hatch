@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBoard, getBoardTrimmed, getQueue } from '../api/client';
-import { boardLoader, getFlowBoard, getFlowBoardTrimmed, readFlowBoard } from './flowViz';
+import { boardLoader, getFlowBoard, readFlowBoard } from './flowViz';
 import type { Board, QueueEntry } from '../types';
 
 vi.mock('../api/client', () => ({ getBoard: vi.fn(), getBoardTrimmed: vi.fn(), getQueue: vi.fn() }));
@@ -55,39 +55,47 @@ describe('getFlowBoard', () => {
 describe('boardLoader', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('reads the queue with takers when the queue is wanted', async () => {
-    vi.mocked(getBoard).mockResolvedValueOnce(board);
+  it('reads the limited board with the queue beside it when the queue is wanted', async () => {
+    vi.mocked(getBoardTrimmed).mockResolvedValueOnce(board);
     vi.mocked(getQueue).mockResolvedValueOnce(queue);
 
-    const result = await boardLoader(true, true)();
+    const result = await boardLoader(true, new Set())();
 
+    expect(getBoardTrimmed).toHaveBeenCalledWith([]);
+    expect(getBoard).not.toHaveBeenCalled();
     expect(getQueue).toHaveBeenCalledWith(null, true, false);
     expect((result as { queue?: QueueEntry[] | null }).queue).toBe(queue);
   });
 
-  it('reads the board alone when it is not', async () => {
-    vi.mocked(getBoard).mockResolvedValueOnce(board);
+  it('reads the limited board alone when it is not', async () => {
+    vi.mocked(getBoardTrimmed).mockResolvedValueOnce(board);
 
-    await boardLoader(false, true)();
+    await boardLoader(false, new Set())();
 
+    expect(getBoardTrimmed).toHaveBeenCalledWith([]);
     expect(getQueue).not.toHaveBeenCalled();
   });
 
-  it('picks each of the four reads', () => {
-    expect(boardLoader(false, true)).toBe(getBoard);
-    expect(boardLoader(true, true)).toBe(getFlowBoard);
-    expect(boardLoader(false, false)).toBe(getBoardTrimmed);
-    expect(boardLoader(true, false)).toBe(getFlowBoardTrimmed);
+  it('asks for the columns that were pressed, and only those', async () => {
+    vi.mocked(getBoardTrimmed).mockResolvedValue(board);
+    vi.mocked(getQueue).mockResolvedValue(queue);
+
+    await boardLoader(false, new Set([7]))();
+    expect(getBoardTrimmed).toHaveBeenLastCalledWith([7]);
+
+    await boardLoader(true, new Set([9, 7]))();
+    expect(getBoardTrimmed).toHaveBeenLastCalledWith([7, 9]);
   });
 
-  it('reads the limited board, with the queue beside it, when the flow view is on and nobody pressed Show all', async () => {
-    vi.mocked(getBoardTrimmed).mockResolvedValueOnce(board);
-    vi.mocked(getQueue).mockResolvedValueOnce(queue);
+  it('gives the same function for the same ids, in any order, from a fresh set', () => {
+    expect(boardLoader(false, new Set([8, 7]))).toBe(boardLoader(false, new Set([7, 8])));
+    expect(boardLoader(true, new Set([8, 7]))).toBe(boardLoader(true, new Set([7, 8])));
+    expect(boardLoader(false, new Set())).toBe(boardLoader(false, new Set()));
+  });
 
-    await boardLoader(true, false)();
-
-    expect(getBoardTrimmed).toHaveBeenCalledTimes(1);
-    expect(getBoard).not.toHaveBeenCalled();
-    expect(getQueue).toHaveBeenCalledWith(null, true, false);
+  it('gives another function for another set, or for the queue', () => {
+    expect(boardLoader(false, new Set([7]))).not.toBe(boardLoader(false, new Set([8])));
+    expect(boardLoader(false, new Set([7]))).not.toBe(boardLoader(false, new Set()));
+    expect(boardLoader(false, new Set([7]))).not.toBe(boardLoader(true, new Set([7])));
   });
 });

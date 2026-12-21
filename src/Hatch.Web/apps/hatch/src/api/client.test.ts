@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Issue, Runner, Status } from '../types';
 import {
   getBoardCards,
+  getBoardTrimmed,
   addCapability,
   addPitch,
   addPitchVerdict,
@@ -1525,5 +1526,32 @@ describe('getBoardCards', () => {
     await getBoardCards(Array.from({ length: 230 }, (_, i) => `HA-${i + 1}`));
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('getBoardTrimmed', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('limits the Done and the limited columns, naming no full column by default', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getBoardTrimmed();
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/board?terminalCards=30&columnCards=30', expect.anything());
+  });
+
+  it('names the columns pressed whole', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getBoardTrimmed([7, 8]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/board?terminalCards=30&columnCards=30&fullColumns=7,8',
+      expect.anything(),
+    );
   });
 });
