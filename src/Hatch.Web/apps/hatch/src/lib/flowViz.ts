@@ -43,14 +43,25 @@ export async function readFlowBoard(
     one of them - see `lib/useLoaded.ts`'s own doc comment on `load`. */
 export const getFlowBoard = () => readFlowBoard(getBoard, () => getQueue(null, true, false));
 
-/** `getFlowBoard` over the board with each Done column limited to its newest
-    cards. */
-export const getFlowBoardTrimmed = () => readFlowBoard(getBoardTrimmed, () => getQueue(null, true, false));
+/** `getFlowBoard` over the limited board, with the columns in `full` whole. */
+export const getFlowBoardTrimmed = (full: readonly number[] = []) =>
+  readFlowBoard(() => getBoardTrimmed(full), () => getQueue(null, true, false));
+
+const loaders = new Map<string, () => Promise<FlowBoard>>();
 
 /** The board read to use: with the queue beside it while the flow view or the
-    Blocked switch needs the queue, the plain board otherwise; and with each
-    Done column limited to its newest cards unless `all` says a person asked
-    for every card. All four are module-level, so the reference stays stable
-    for `useLoaded`. */
-export const boardLoader = (queueing: boolean, all: boolean) =>
-  all ? (queueing ? getFlowBoard : getBoard) : queueing ? getFlowBoardTrimmed : getBoardTrimmed;
+    Blocked switch needs the queue, the board alone otherwise; and always
+    limited, each Done and limited column to its first cards, except the
+    columns in `full`, which a person pressed "Show all" on and which come
+    whole. The same set in any order gives the same function, cached here, so
+    the reference stays stable for `useLoaded`. */
+export const boardLoader = (queueing: boolean, full: ReadonlySet<number>) => {
+  const ids = [...full].sort((a, b) => a - b);
+  const key = `${queueing}:${ids.join(',')}`;
+  let loader = loaders.get(key);
+  if (!loader) {
+    loader = queueing ? () => getFlowBoardTrimmed(ids) : () => getBoardTrimmed(ids);
+    loaders.set(key, loader);
+  }
+  return loader;
+};

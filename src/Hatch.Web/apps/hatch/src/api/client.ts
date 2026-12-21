@@ -278,13 +278,19 @@ export const getBoardCards = async (keys: string[], signal?: AbortSignal): Promi
   return (await Promise.all(reads)).flat();
 };
 
-/** How many cards each Done column is asked for on the board page until a
-    person presses "Show all". */
-export const BOARD_TERMINAL_CARDS = 30;
+/** How many cards each Done column, and each limited column (Draft, Breakdown,
+    Backlog), is asked for on the board page until a person presses "Show all". */
+export const BOARD_LIMITED_CARDS = 30;
 
-/** The board with each terminal column limited to its newest cards. The
-    answer carries `terminalCounts` and `trimmedStories`. */
-export const getBoardTrimmed = () => fetchJson<Board>(`/api/board?terminalCards=${BOARD_TERMINAL_CARDS}`);
+/** The board with each terminal column limited to its newest cards and each
+    limited column to its first. The answer carries `terminalCounts`,
+    `columnCounts` and `trimmedStories`. `fullColumns` names the columns a
+    person pressed "Show all" on, which come whole. */
+export const getBoardTrimmed = (fullColumns: readonly number[] = []) =>
+  fetchJson<Board>(
+    `/api/board?terminalCards=${BOARD_LIMITED_CARDS}&columnCards=${BOARD_LIMITED_CARDS}` +
+      (fullColumns.length > 0 ? `&fullColumns=${fullColumns.join(',')}` : ''),
+  );
 
 // ---- Projects ----
 

@@ -1934,6 +1934,11 @@ export interface Board {
       newest cards alone can still say how many the column holds in all.
       Undefined on a whole-board read. */
   terminalCounts?: TerminalCount[];
+  /** How many cards each limited column (not terminal, not deferred, not WIP,
+      not pressed with "Show all") holds, one entry for every such column of
+      every project that has a card there, counted before the cut. Sent only
+      where `columnCards` was asked; undefined otherwise. */
+  columnCounts?: TerminalCount[];
   /** An epic's key to the number of its stories the limit left out of `issues`
       and `pastHorizon`; an epic with none left out has no entry. Sent only
       for a limited read. */

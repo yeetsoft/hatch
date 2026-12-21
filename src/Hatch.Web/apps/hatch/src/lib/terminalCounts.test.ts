@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fullCount } from './terminalCounts';
+import { countsOf, fullCount } from './terminalCounts';
 import type { TerminalCount } from '../types';
 
 const counts: TerminalCount[] = [
@@ -35,5 +35,31 @@ describe('fullCount', () => {
     expect(fullCount(counts, 77, [])).toBe(0);
     expect(fullCount(counts, 12, ['BB'])).toBe(0);
     expect(fullCount([], 9, [])).toBe(0);
+  });
+});
+
+describe('countsOf', () => {
+  const columnCounts: TerminalCount[] = [{ statusId: 3, projectKey: 'AA', count: 135 }];
+
+  it('is undefined where the board carries neither list', () => {
+    expect(countsOf({})).toBeUndefined();
+    expect(countsOf(null)).toBeUndefined();
+    expect(countsOf(undefined)).toBeUndefined();
+  });
+
+  it('reads either list alone', () => {
+    expect(countsOf({ terminalCounts: counts })).toEqual(counts);
+    expect(countsOf({ columnCounts })).toEqual(columnCounts);
+  });
+
+  it('joins both', () => {
+    expect(countsOf({ terminalCounts: counts, columnCounts })).toEqual([...counts, ...columnCounts]);
+  });
+
+  it('lets fullCount read a limited column through the join', () => {
+    const both = countsOf({ terminalCounts: counts, columnCounts });
+    expect(fullCount(both, 3, [])).toBe(135);
+    expect(fullCount(both, 9, [])).toBe(250);
+    expect(fullCount(both, 5, [])).toBe(0);
   });
 });

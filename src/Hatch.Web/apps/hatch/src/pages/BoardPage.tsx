@@ -63,7 +63,7 @@ import { awaitingHuman, humanWorkBeneath } from '../lib/awaitsHuman';
 import { OPEN_QUEUE, OPEN_TRAINS, OPEN_TRAINS_AT, cardsInScope, withoutOpenQueue, withoutOpenTrains } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
-import { fullCount } from '../lib/terminalCounts';
+import { countsOf, fullCount } from '../lib/terminalCounts';
 import type { FlowBoard } from '../lib/flowViz';
 import { whereOnBoard } from '../lib/goTo';
 import { planGoToWork, statusLine } from '../lib/goToWork';
@@ -141,11 +141,12 @@ function BoardContent() {
   // layout's own PhoneColumn never gets a rows map, so a band would have
   // nowhere to land.
   const [flowViz, setFlowViz] = useState(false);
-  /* The page asks for each Done column's newest cards only. "Show all" sets
-     this, and nothing resets it: it holds through reloads and polls until the
-     page is left. The loader changes, so the read goes at once, and useLoaded
-     keeps the old cards on screen until the answer lands. */
-  const [showAll, setShowAll] = useState(false);
+  /* The page asks for each Done column's newest cards and each Draft,
+     Breakdown and Backlog column's first. A "Show all" press adds that one
+     column here, and nothing resets it: it holds through reloads and polls
+     until the page is left. The loader changes, so the read goes at once, and
+     useLoaded keeps the old cards on screen until the answer lands. */
+  const [fullColumns, setFullColumns] = useState<ReadonlySet<number>>(() => new Set());
   /* Whether the health strip is drawn. Above the early returns with the other
      state; the strip reads only while it is mounted, so hidden means no read. */
   const [stripShown, setStripShown] = useState(readStripShown);
@@ -205,7 +206,7 @@ function BoardContent() {
     error,
     setError,
     reload,
-  } = useLoaded<FlowBoard>(boardLoader(queueing, showAll), {
+  } = useLoaded<FlowBoard>(boardLoader(queueing, fullColumns), {
     everyMs: POLL_MS,
     paused: dragging !== null || moving > 0,
   });
@@ -402,13 +403,13 @@ function BoardContent() {
       ),
     [board, cards, projectsByKey, scope.keys],
   );
-  /* How many of a terminal column's cards a limited read left out, and how many
-     it holds in all. Worked out against the cards *loaded* into the column
+  /* How many of a limited column's cards (Done, Draft, Breakdown, Backlog) a
+     limited read left out, and how many it holds in all. Worked out against the cards *loaded* into the column
      (`cards`: scoped, before the carry and the filter), never the ones drawn:
      the carry and the filter both take drawn cards away, and a press offered
      over a column with nothing left out would load nothing. */
   const leftOut = (status: Status): { unloaded: number; total: number } => {
-    const total = status.isTerminal ? fullCount(board?.terminalCounts, status.id, scope.keys) : null;
+    const total = fullCount(countsOf(board), status.id, scope.keys);
     if (total === null) return { unloaded: 0, total: 0 };
     const loaded = cards.filter((i) => i.statusId === status.id).length;
     return { unloaded: Math.max(0, total - loaded), total };
@@ -623,6 +624,14 @@ function BoardContent() {
     commitRef.current = commit;
   }, [commit]);
 
+  /* The columns with cards not loaded, which a drop on the foot of must send to
+     the true bottom (lib/place.ts). Same arithmetic as the header's press. */
+  const limitedIds = columns
+    .filter((s) => leftOut(s).unloaded > 0)
+    .map((s) => s.id)
+    .join(',');
+  const limited = useMemo(() => new Set(limitedIds === '' ? [] : limitedIds.split(',').map(Number)), [limitedIds]);
+
   const onDragEnd = useCallback(
     async (event: DragEndEvent) => {
       setDragging(null);
@@ -637,7 +646,7 @@ function BoardContent() {
         return;
       }
 
-      const placed = place(board.issues, visible, String(event.active.id), event.over ? String(event.over.id) : null);
+      const placed = place(board.issues, visible, String(event.active.id), event.over ? String(event.over.id) : null, limited);
       if (!placed) return;
 
       const drop = async () => {
@@ -665,7 +674,7 @@ function BoardContent() {
       if (sentence) askContribution(placed.key, sentence, drop);
       else await drop();
     },
-    [board, visible, commit, setError, reload, zoneIds, askContribution, askRemand],
+    [board, visible, limited, commit, setError, reload, zoneIds, askContribution, askRemand],
   );
 
   /** The peek's status picker, sending a card to a column by a press rather
@@ -1020,7 +1029,7 @@ function BoardContent() {
                 awaiting={awaiting}
                 trimmedByEpic={trimmedByEpic}
                 {...leftOut(status)}
-                onShowAll={() => setShowAll(true)}
+                onShowAll={() => setFullColumns((prev) => new Set(prev).add(status.id))}
               />
             ))}
           </div>
@@ -1083,7 +1092,7 @@ function BoardContent() {
                   awaiting={awaiting}
                   trimmedByEpic={trimmedByEpic}
                   {...leftOut(status)}
-                  onShowAll={() => setShowAll(true)}
+                  onShowAll={() => setFullColumns((prev) => new Set(prev).add(status.id))}
                 />
               ))}
             </div>
