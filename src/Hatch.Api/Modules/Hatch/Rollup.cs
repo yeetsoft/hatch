@@ -1,3 +1,4 @@
+using Hatch.Api.Ef;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -46,6 +47,69 @@ public static class Rollup
 
         return new Tree(
             statuses.Select(s => (s.Id, s.IsTerminal, s.IsDeferred)).ToList(),
+            nodes,
+            waiting);
+    }
+
+    /// <summary>
+    /// One issue's subtree, folded alone: the issue and everything below it at
+    /// any depth, and the waiting questions on those issues, and nothing else.
+    /// What <see cref="LoadAsync"/> answers for one key at the cost of the
+    /// subtree rather than the tracker - the same <see cref="Tree"/>, so a total
+    /// read off it is the total the whole fold would give.
+    /// </summary>
+    /// <remarks>
+    /// One statement a generation, by parent, in board order, through the
+    /// caller's own scope as <see cref="NodesAsync"/> reads it: an issue the
+    /// reader cannot see is not walked into, and what hangs under it is not
+    /// reached, exactly as the whole fold would have read it. An id met twice is
+    /// kept the first time only, so a loop that got into the data ends the walk
+    /// with a wrong answer rather than never.
+    /// </remarks>
+    public static async Task<Tree> LoadSubtreeAsync(
+        HatchContext db, long rootId, IReadOnlyList<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        var root = await db.Issues.AsNoTracking()
+            .Where(i => i.Id == rootId)
+            .Select(i => new Node(i.Id, i.ParentId, i.StatusId))
+            .FirstOrDefaultAsync(ct);
+
+        var nodes = new List<Node>();
+        var seen = new HashSet<long>();
+
+        if (root is { } first)
+        {
+            nodes.Add(first);
+            seen.Add(first.Id);
+
+            var generation = new List<long> { first.Id };
+
+            while (generation.Count > 0)
+            {
+                var parents = generation;
+
+                var below = await db.Issues.AsNoTracking()
+                    .Where(i => i.ParentId != null && parents.Contains(i.ParentId.Value))
+                    .OrderBy(i => i.Rank)
+                    .ThenBy(i => i.Id)
+                    .Select(i => new Node(i.Id, i.ParentId, i.StatusId))
+                    .ToListAsync(ct);
+
+                generation = [];
+                foreach (var node in below)
+                {
+                    if (!seen.Add(node.Id)) continue;
+
+                    nodes.Add(node);
+                    generation.Add(node.Id);
+                }
+            }
+        }
+
+        var waiting = await Questions.WaitingCountsAsync(db, ct, seen);
+
+        return new Tree(
+            statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).Select(s => (s.Id, s.IsTerminal, s.IsDeferred)).ToList(),
             nodes,
             waiting);
     }
