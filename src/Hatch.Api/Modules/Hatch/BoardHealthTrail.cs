@@ -17,6 +17,15 @@ internal static class BoardHealthTrail
     /// <summary>One event, as the fold's inputs are cut from it.</summary>
     internal sealed record Ev(long IssueId, long Id, string Kind, DateTimeOffset At, string Actor, string? Payload);
 
+    /// <summary>One issue's probe for one kind: the newest event before the window and, with a closed one, the first after it.</summary>
+    private sealed class KindProbe
+    {
+        public long Id { get; init; }
+        public string Kind { get; init; } = "";
+        public DateTimeOffset? At { get; init; }
+        public DateTimeOffset? After { get; init; }
+    }
+
     /// <summary>A row per issue, every project the context can see: a parent outside the scope still carries a level down.</summary>
     internal static async Task<List<BoardHealthReport.Issue>> IssuesAsync(HatchContext db, CancellationToken ct) =>
         (await db.Issues.AsNoTracking()
@@ -232,17 +241,22 @@ internal static class BoardHealthTrail
         // events to their issue and project again, once per driver.
         var newest = new Dictionary<(long IssueId, string Kind), DateTimeOffset>();
         var after = new Dictionary<(long IssueId, string Kind), DateTimeOffset>();
+        // One statement for every kind: a probe pass per kind, joined with UNION ALL,
+        // so the claims read's four kinds are one trip and not four. Each pass is the
+        // statement it was; the kind is a column of its own to tell them apart.
+        IQueryable<KindProbe>? probes = null;
         foreach (var kind in kinds)
         {
             var k = kind;
             // With a closed window the same statement also probes the first event
             // after it, one column more. Without one it is the statement it always
             // was: a second shape, not a null parameter, so the SQL does not change.
-            var probed = until is { } closes
-                ? await drivers
-                    .Select(i => new
+            var pass = until is { } closes
+                ? drivers
+                    .Select(i => new KindProbe
                     {
-                        i.Id,
+                        Id = i.Id,
+                        Kind = k,
                         At = db.IssueEvents.IgnoreQueryFilters()
                             .Where(x => x.IssueId == i.Id && x.Kind == k && x.At < since)
                             .Max(x => (DateTimeOffset?)x.At),
@@ -250,21 +264,25 @@ internal static class BoardHealthTrail
                             .Where(x => x.IssueId == i.Id && x.Kind == k && x.At > closes)
                             .Min(x => (DateTimeOffset?)x.At),
                     })
-                    .ToListAsync(ct)
-                : await drivers
-                    .Select(i => new
+                : drivers
+                    .Select(i => new KindProbe
                     {
-                        i.Id,
+                        Id = i.Id,
+                        Kind = k,
                         At = db.IssueEvents.IgnoreQueryFilters()
                             .Where(x => x.IssueId == i.Id && x.Kind == k && x.At < since)
                             .Max(x => (DateTimeOffset?)x.At),
-                        After = (DateTimeOffset?)null,
-                    })
-                    .ToListAsync(ct);
-            foreach (var p in probed)
+                        After = null,
+                    });
+            probes = probes is null ? pass : probes.Concat(pass);
+        }
+
+        if (probes is not null)
+        {
+            foreach (var p in await probes.ToListAsync(ct))
             {
-                if (p.At is { } at) newest[(p.Id, k)] = at;
-                if (p.After is { } later) after[(p.Id, k)] = later;
+                if (p.At is { } at) newest[(p.Id, p.Kind)] = at;
+                if (p.After is { } later) after[(p.Id, p.Kind)] = later;
             }
         }
 
@@ -372,30 +390,54 @@ internal static class BoardHealthTrail
 
     /// <summary>
     /// The state rows of these runners at or after <paramref name="from"/>, plus
-    /// for each name the newest one before it, in time order. Probes
-    /// (<c>Runner</c>, <c>At</c>, <c>Id</c>) once per name, so a long history
-    /// is never read.
+    /// for each name the newest one before it, in time order. One statement
+    /// whatever the fleet: a lateral probe of (<c>Runner</c>, <c>At</c>, <c>Id</c>)
+    /// for each name, so a long history is never read and a runner added does
+    /// not add a statement.
     /// </summary>
     internal static async Task<List<EfHatchRunnerState>> RunnerStatesAsync(
         HatchContext db, List<string> names, DateTimeOffset from, CancellationToken ct)
     {
-        var rows = await db.RunnerStates.AsNoTracking()
-            .Where(s => s.At >= from && names.Contains(s.Runner))
-            .ToListAsync(ct);
+        var distinct = names.Distinct(StringComparer.Ordinal).ToArray();
 
-        foreach (var name in names.Distinct(StringComparer.Ordinal))
-        {
-            var n = name;
-            var before = await db.RunnerStates.AsNoTracking()
-                .Where(x => x.Runner == n && x.At < from)
-                .OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
-                .Take(1)
+        // The in-memory provider the controller tests run on takes no raw SQL: the same rows, by LINQ.
+        var rows = db.Database.IsRelational()
+            ? await db.RunnerStates.FromSqlRaw(StatesSql, distinct, from).AsNoTracking().ToListAsync(ct)
+            : await db.RunnerStates.AsNoTracking()
+                .Where(s => distinct.Contains(s.Runner) && (s.At >= from
+                    || s.Id == db.RunnerStates
+                        .Where(x => x.Runner == s.Runner && x.At < from)
+                        .OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
+                        .Select(x => (long?)x.Id)
+                        .FirstOrDefault()))
                 .ToListAsync(ct);
-            rows.AddRange(before);
-        }
 
         return rows.OrderBy(s => s.At).ThenBy(s => s.Id).ToList();
     }
+
+    // The window, then for each name one backward probe of (Runner, At, Id): the
+    // newest row before it. A GROUP BY or ROW_NUMBER over the older rows would read
+    // every one of them, and an OR against a per-row subquery cannot use the index.
+    // {0} is the names, {1} the start of the window.
+    private const string StatesSql =
+        "SELECT w.* FROM " + HatchContext.Schema + "." + "\"RunnerStates\" w " +
+        "WHERE w.\"At\" >= {1} AND w.\"Runner\" = ANY({0}) " +
+        "UNION ALL " +
+        "SELECT p.* FROM unnest({0}::text[]) AS n(name) " +
+        "CROSS JOIN LATERAL (" +
+        "SELECT x.* FROM " + HatchContext.Schema + "." + "\"RunnerStates\" x " +
+        "WHERE x.\"Runner\" = n.name AND x.\"At\" < {1} " +
+        "ORDER BY x.\"At\" DESC, x.\"Id\" DESC LIMIT 1) p";
+
+    private const string IdleReasonsSql =
+        "SELECT w.* FROM " + HatchContext.Schema + "." + "\"RunnerIdleReasons\" w " +
+        "WHERE w.\"At\" >= {1} AND w.\"Runner\" = ANY({0}) " +
+        "UNION ALL " +
+        "SELECT p.* FROM unnest({0}::text[]) AS n(name) " +
+        "CROSS JOIN LATERAL (" +
+        "SELECT x.* FROM " + HatchContext.Schema + "." + "\"RunnerIdleReasons\" x " +
+        "WHERE x.\"Runner\" = n.name AND x.\"At\" < {1} " +
+        "ORDER BY x.\"At\" DESC, x.\"Id\" DESC LIMIT 1) p";
 
     /// <summary>
     /// The idle reasons of these runners at or after <paramref name="from"/>, plus
@@ -405,20 +447,18 @@ internal static class BoardHealthTrail
     internal static async Task<List<EfHatchRunnerIdleReason>> RunnerIdleReasonsAsync(
         HatchContext db, List<string> names, DateTimeOffset from, CancellationToken ct)
     {
-        var rows = await db.RunnerIdleReasons.AsNoTracking()
-            .Where(s => s.At >= from && names.Contains(s.Runner))
-            .ToListAsync(ct);
+        var distinct = names.Distinct(StringComparer.Ordinal).ToArray();
 
-        foreach (var name in names.Distinct(StringComparer.Ordinal))
-        {
-            var n = name;
-            var before = await db.RunnerIdleReasons.AsNoTracking()
-                .Where(x => x.Runner == n && x.At < from)
-                .OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
-                .Take(1)
+        var rows = db.Database.IsRelational()
+            ? await db.RunnerIdleReasons.FromSqlRaw(IdleReasonsSql, distinct, from).AsNoTracking().ToListAsync(ct)
+            : await db.RunnerIdleReasons.AsNoTracking()
+                .Where(s => distinct.Contains(s.Runner) && (s.At >= from
+                    || s.Id == db.RunnerIdleReasons
+                        .Where(x => x.Runner == s.Runner && x.At < from)
+                        .OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
+                        .Select(x => (long?)x.Id)
+                        .FirstOrDefault()))
                 .ToListAsync(ct);
-            rows.AddRange(before);
-        }
 
         return rows.OrderBy(s => s.At).ThenBy(s => s.Id).ToList();
     }
