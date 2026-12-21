@@ -241,7 +241,12 @@ public class BoardController(
         // The live fleet, once: parked work is judged against what the runners
         // declare, never by running a scan. None where there is no dispatcher.
         var fleet = dispatch is null ? [] : await dispatch.LiveFleetAsync(ct);
-        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, priorities);
+
+        // What the board asks of the family is whether a card is a leaf, and that is the tree's own
+        // structure, which the tree above already holds: no statement, whatever the board holds.
+        // The full gate would build a second tree and read the changelog tasks and the work log.
+        var family = await FamilyGate.ForAsync(db, actors, statuses, ct, priorities, structureOnly: true);
+        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, priorities, family);
         // The count is the house's; the list names only the cards this reader may see.
         var visibleCards = issues.ToDictionary(i => i.Id, i => (IssueKey.Format(i.ProjectKey, i.Number), i.Title));
         var wipDto = await WipWithDecisionsAsync(wip, priorities, visibleCards, ct);
@@ -251,9 +256,11 @@ public class BoardController(
 
         // When each card last changed column: its newest status change. A rank
         // move writes no such event, so it changes nothing. One grouped read for
-        // the whole board; a card with no move entered at its creation.
+        // the cards on the board, by id, so it reads their moves and not the
+        // house's; a card with no move entered at its creation.
+        var onBoard = issues.Concat(past).Select(i => i.Id).ToList();
         var moved = await db.IssueEvents.AsNoTracking()
-            .Where(e => e.Kind == EfHatchIssueEvent.StatusChanged)
+            .Where(e => e.Kind == EfHatchIssueEvent.StatusChanged && onBoard.Contains(e.IssueId))
             .GroupBy(e => e.IssueId)
             .Select(g => new { g.Key, At = g.Max(e => e.At) })
             .ToDictionaryAsync(g => g.Key, g => g.At, ct);
@@ -262,18 +269,13 @@ public class BoardController(
 
         // The normals, over every project and at most once in five minutes. A
         // card is a candidate for aged when its column has a normal and it has
-        // stood there strictly longer. Only then is the family read, which
-        // re-reads every issue, so a quiet board pays nothing for it.
+        // stood there strictly longer.
         IReadOnlyList<ColumnNormals.Normal> table = normals is null ? [] : await normals.ForAsync(db, statuses, now, priorities, ct);
         var normalOf = table.Where(n => n.Seconds is not null).ToDictionary(n => n.StatusId, n => n.Seconds!.Value);
 
         bool Candidate(CardRow i) => ColumnNormals.PastNormal(normalOf, i.StatusId, EnteredAt(i), now);
 
         var candidates = issues.Concat(past).Where(Candidate).ToList();
-
-        var gate = candidates.Count > 0
-            ? await FamilyGate.ForAsync(db, actors, statuses, ct)
-            : null;
 
         // A card in a paused project is paused too, as the dispatcher reads it.
         bool PausedNow(CardRow i) =>
@@ -359,7 +361,7 @@ public class BoardController(
                 FromBeyondScope: disclosed.FromBeyondScope,
                 ProjectPriority: priorities.ProjectLevel(i.Id),
                 EnteredColumnAt: EnteredAt(i),
-                Aged: gate is not null && PastNormalUnpaused(i) && gate.IsLeaf(i.Id, i.Type, statuses),
+                Aged: PastNormalUnpaused(i) && family.IsLeaf(i.Id, i.Type, statuses),
                 Design: i.Design,
                 DesignedAt: i.DesignedAt,
                 DesignDoneAt: i.DesignDoneAt,
