@@ -478,4 +478,48 @@ public class BoardController(
             Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now,
             TerminalCounts: terminalCounts, TrimmedStories: trimmedStories);
     }
+
+    /// <summary>
+    /// How many keys <see cref="GetCards"/> answers for at a time. Far past what
+    /// a page drawing a handful of named issues ever asks for, and low enough
+    /// that a request built by a loop somewhere cannot turn into a read nobody
+    /// is watching.
+    /// </summary>
+    private const int MaxKeys = 100;
+
+    /// <summary>
+    /// The card for each of a comma-joined list of issue keys, in no particular
+    /// order - what an issue page draws for a dependency, a filed-from issue, an
+    /// origin ancestor or a capability's served-by epic, without reading the
+    /// whole board. A key that does not parse, does not exist, or sits outside
+    /// the caller's scope is left out rather than refused.
+    /// </summary>
+    [HttpGet("cards")]
+    public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> GetCards([FromQuery] string? keys, CancellationToken ct)
+    {
+        var entries = (keys ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (entries.Length > MaxKeys) return BadRequest($"That is {entries.Length} keys - {MaxKeys} at a time is the limit.");
+
+        var parsed = new List<(string ProjectKey, int Number)>();
+        foreach (var entry in entries)
+            if (IssueKey.TryParse(entry, out var projectKey, out var number)) parsed.Add((projectKey, number));
+        if (parsed.Count == 0) return new List<IssueCardDto>();
+
+        var byProject = parsed.GroupBy(p => p.ProjectKey).ToList();
+        var projectKeys = byProject.Select(g => g.Key).ToList();
+        var projectIds = await db.Projects.AsNoTracking()
+            .Where(p => projectKeys.Contains(p.Key)).ToDictionaryAsync(p => p.Key, p => p.Id, ct);
+
+        IQueryable<EfHatchIssue>? query = null;
+        foreach (var group in byProject)
+        {
+            if (!projectIds.TryGetValue(group.Key, out var projectId)) continue;
+            var numbers = group.Select(g => g.Number).ToList();
+            var branch = db.Issues.AsNoTracking().Where(i => i.ProjectId == projectId && numbers.Contains(i.Number));
+            query = query is null ? branch : query.Concat(branch);
+        }
+        if (query is null) return new List<IssueCardDto>();
+
+        return await IssueCardProjection.ForAsync(db, actors, claims, time, query, ct);
+    }
 }
