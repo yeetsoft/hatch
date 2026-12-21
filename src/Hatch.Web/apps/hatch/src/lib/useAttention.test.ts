@@ -86,4 +86,24 @@ describe('useAttention', () => {
     await reload();
     expect(getAttention).toHaveBeenCalledTimes(1);
   });
+
+  it('reads nothing while the frame is held back', () => {
+    stubDocument('visible');
+    useAttention(false);
+    vi.advanceTimersByTime(HOUR);
+    expect(getAttention).not.toHaveBeenCalled();
+  });
+
+  it('lets an explicit reload ask while the frame is held back', async () => {
+    stubDocument('visible');
+    const { reload } = useAttention(false);
+    await reload();
+    expect(getAttention).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads at once when enabled, which is the default', () => {
+    stubDocument('visible');
+    useAttention(true);
+    expect(getAttention).toHaveBeenCalledTimes(1);
+  });
 });

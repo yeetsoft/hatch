@@ -48,6 +48,7 @@ import {
 } from '../api/client';
 import { AmbitionCrumb, AmbitionHeader } from '../components/AmbitionHeader';
 import { useHoldsUnsavedText } from '../lib/unsavedText';
+import { useFrameDrawn } from '../lib/useFrameGateContext';
 import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
 import { QuestionOptions, Waiting } from '../components/OpenQuestions';
@@ -218,6 +219,8 @@ export function IssuePage() {
   const { setTitle: setPageTitle } = usePageTitle();
 
   const [issue, setIssue] = useState<Issue | null>(null);
+  // The frame's own reads (the attention bar, the battery) start once the issue has drawn.
+  useFrameDrawn(issue !== null);
   const [board, setBoard] = useState<Board | null>(null);
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const { projects, byKey: projectsByKey } = useProjects();
@@ -492,6 +495,101 @@ export function IssuePage() {
     setChangesError(changed.failure);
   }, [key]);
 
+  /* The key the page is on now, so a refresh that outlives a navigation draws
+     nothing onto the next issue. */
+  const liveKey = useRef(key);
+  useEffect(() => {
+    liveKey.current = key;
+  }, [key]);
+  /* One refresh in flight, and whether another save asked for one meanwhile. */
+  const refreshing = useRef(false);
+  const queued = useRef(false);
+  const refreshAmbition = useRef(false);
+
+  /* What a write may have changed around the issue: the trail, the comments,
+     the board, the rollup, the next work, the work log and the answered
+     questions. The issue itself is already drawn by `drawSaved`, so nothing
+     waits on this and a failure is dropped - the old value stays, as the claim
+     poll drops a failed read. The reads `load` makes for an issue's type
+     (capabilities, passes, budget, serves and the rest) are left to the focus
+     read, except an ambition's row and forecast, which a move changes.
+
+     One at a time: a save while one runs sets `queued`, and the running one
+     goes round once more when it ends, so any number of saves cost one run. */
+  const refreshAround = useCallback(
+    (ambition: boolean) => {
+      refreshAmbition.current = refreshAmbition.current || ambition;
+      if (refreshing.current) {
+        queued.current = true;
+        return;
+      }
+      refreshing.current = true;
+      const run = async () => {
+        do {
+          queued.current = false;
+          const withAmbition = refreshAmbition.current;
+          refreshAmbition.current = false;
+          const [loadedComments, loadedEvents, loadedDreams, loadedRemanded, loadedBoard, loadedRollup, loadedNext, loadedLog, loadedAnswered, loadedRow, loadedForecast] =
+            await Promise.allSettled([
+              getComments(key),
+              getEvents(key),
+              getIssueDreams(key),
+              getDreams(new URLSearchParams({ remandedFromKey: key, limit: '50' })),
+              getBoard(),
+              getIssuePlan(key),
+              getNextWorkUnder(key),
+              getWorkLog(key),
+              getIssueQuestions(key, false),
+              withAmbition ? getAmbitionRow(key) : Promise.reject(new Error('not read')),
+              withAmbition ? getAmbitionProgress(key) : Promise.reject(new Error('not read')),
+            ]);
+          if (liveKey.current !== key) return;
+          if (loadedComments.status === 'fulfilled') setComments(loadedComments.value);
+          if (loadedEvents.status === 'fulfilled') setEvents(loadedEvents.value);
+          if (loadedDreams.status === 'fulfilled') setDreams(loadedDreams.value);
+          if (loadedRemanded.status === 'fulfilled') setRemandedDreams(loadedRemanded.value.dreams);
+          if (loadedBoard.status === 'fulfilled') setBoard(loadedBoard.value);
+          if (loadedRollup.status === 'fulfilled') {
+            setRollup(loadedRollup.value);
+            setRollupError(null);
+          }
+          if (loadedNext.status === 'fulfilled') setNext({ work: loadedNext.value, error: null });
+          if (loadedLog.status === 'fulfilled') {
+            setWorkLog(loadedLog.value);
+            setWorkLogError(null);
+          }
+          if (loadedAnswered.status === 'fulfilled') setAnswered(loadedAnswered.value);
+          if (withAmbition && loadedRow.status === 'fulfilled') {
+            setAmbitionRow(loadedRow.value);
+            setAmbitionRowError(null);
+          }
+          if (withAmbition && loadedForecast.status === 'fulfilled') {
+            setAmbitionProgress(loadedForecast.value);
+            setAmbitionProgressError(null);
+          }
+        } while (queued.current);
+      };
+      void run().finally(() => {
+        refreshing.current = false;
+      });
+    },
+    [key],
+  );
+
+  /* Draws what the server answered to a write, at once, and starts the refresh
+     of what is around it. The server's answer and never the press: two people
+     may press at the same moment, a rule may have bent the value, and a control
+     that shows what was assumed is wrong in exactly the cases that matter. A
+     good save also ends an old refusal, which `load` does the same way. */
+  const drawSaved = useCallback(
+    (saved: Issue) => {
+      setIssue(saved);
+      setError(null);
+      refreshAround(saved.type === 'ambition');
+    },
+    [refreshAround],
+  );
+
   useEffect(() => {
     void load();
     const onFocus = () => void load();
@@ -585,32 +683,30 @@ export function IssuePage() {
   const save = useCallback(
     async (patch: Parameters<typeof patchIssue>[1]): Promise<boolean> => {
       try {
-        await patchIssue(key, patch);
-        await load();
+        drawSaved(await patchIssue(key, patch));
         return true;
       } catch (err) {
         setError(message(err));
         return false;
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* The two the ordinary patch route does not carry. Its own call because it
      is its own endpoint: setting an override is closed to an API key, and that
      refusal is a property of the route rather than of a rule anybody is asked
-     to follow. Otherwise exactly `save` - it re-reads, and a refusal lands in
+     to follow. Otherwise exactly `save` - it draws the answer, and a refusal lands in
      `error` above in the server's own words. */
   const savePlaybook = useCallback(
     async (patch: Parameters<typeof patchIssuePlaybook>[1]) => {
       try {
-        await patchIssuePlaybook(key, patch);
-        await load();
+        drawSaved(await patchIssuePlaybook(key, patch));
       } catch (err) {
         setError(message(err));
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* The picks, on their own route: a key may write them only downwards, which
@@ -618,13 +714,12 @@ export function IssuePage() {
   const savePicks = useCallback(
     async (patch: Parameters<typeof patchIssuePicks>[1]) => {
       try {
-        await patchIssuePicks(key, patch);
-        await load();
+        drawSaved(await patchIssuePicks(key, patch));
       } catch (err) {
         setError(message(err));
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* How many of this epic's stories may run at once. Its own call for
@@ -633,70 +728,66 @@ export function IssuePage() {
   const saveWipLimit = useCallback(
     async (limit: string) => {
       try {
-        await setWipLimit(key, limit);
-        await load();
+        drawSaved(await setWipLimit(key, limit));
       } catch (err) {
         setError(message(err));
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Who owns it. Its own call for the reason `savePlaybook` is - it is its own
      endpoint, and writing one is closed to an API key - and otherwise exactly
-     `save`: it re-reads, so the card, the hint and the directory's idea of who
-     is signed in all redraw together, and a refusal lands in `error` above in
+     `save`: it draws the answer at once, so the card and the hint redraw
+     together, and a refusal lands in `error` above in
      the server's own words. */
   const saveAssignee = useCallback(
     async (request: AssigneeRequest) => {
       try {
-        await setAssignee(key, request);
-        await load();
+        drawSaved(await setAssignee(key, request));
       } catch (err) {
         setError(message(err));
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Whether this one goes first. Its own call for the reason `saveAssignee` is -
-     its own endpoint, closed to an API key - and otherwise exactly `save`: it
-     re-reads, so the control, the trail below and the board behind this page
-     all redraw from the server's answer rather than from the assumption that
-     the press worked. A refusal lands in `error` above in the server's own
+     its own endpoint, closed to an API key - and otherwise exactly `save`: the
+     control draws the server's answer as soon as it comes, rather than the
+     assumption that the press worked, and the trail below and the board behind
+     this page follow without anything waiting on them. A refusal lands in `error` above in the server's own
      words, and the control goes back to saying what the issue still holds. */
   const savePriority = useCallback(
     async (priority: PriorityOwn) => {
       setPriorityBusy(true);
       try {
-        await setPriority(key, priority);
-        await load();
+        drawSaved(await setPriority(key, priority));
       } catch (err) {
         setError(message(err));
       } finally {
         setPriorityBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* A story's own say over whether its tasks share its branch and one pull
      request. Its own call for the reason `savePriority` is, though unlike it
-     the write is open to an API key - and otherwise exactly it: re-read, so the
-     control and the trail redraw from the server's answer. */
+     the write is open to an API key - and otherwise exactly it: the
+     control draws the server's answer and the trail follows. */
   const saveOnePr = useCallback(
     async (setting: OnePrSetting) => {
       setOnePrBusy(true);
       try {
-        await setOnePr(key, setting);
-        await load();
+        drawSaved(await setOnePr(key, setting));
       } catch (err) {
         setError(message(err));
       } finally {
         setOnePrBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Saves the release note through the sibling lib call, which never throws -
@@ -789,15 +880,14 @@ export function IssuePage() {
     async (level: PreApprovalOwn) => {
       setPreApprovalBusy(true);
       try {
-        await setPreApproval(key, level);
-        await load();
+        drawSaved(await setPreApproval(key, level));
       } catch (err) {
         setError(message(err));
       } finally {
         setPreApprovalBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* How far the issue leans on a local model. Its own call for the reason
@@ -806,15 +896,14 @@ export function IssuePage() {
     async (level: LocalModel) => {
       setLocalModelBusy(true);
       try {
-        await setLocalModel(key, level);
-        await load();
+        drawSaved(await setLocalModel(key, level));
       } catch (err) {
         setError(message(err));
       } finally {
         setLocalModelBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* How far a session may change the title. Its own call for the reason
@@ -824,15 +913,14 @@ export function IssuePage() {
     async (level: TitleLevel) => {
       setTitleLevelBusy(true);
       try {
-        await setTitleLevel(key, level);
-        await load();
+        drawSaved(await setTitleLevel(key, level));
       } catch (err) {
         setError(message(err));
       } finally {
         setTitleLevelBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Who works the issue. Its own call for the reason `savePreApproval` is -
@@ -841,15 +929,14 @@ export function IssuePage() {
     async (value: HumanWork) => {
       setHumanWorkBusy(true);
       try {
-        await setHumanWork(key, value);
-        await load();
+        drawSaved(await setHumanWork(key, value));
       } catch (err) {
         setError(message(err));
       } finally {
         setHumanWorkBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Whether a person marked the issue for a design session. Its own call for
@@ -858,15 +945,14 @@ export function IssuePage() {
     async (on: boolean) => {
       setDesignBusy(true);
       try {
-        await setDesign(key, on);
-        await load();
+        drawSaved(await setDesign(key, on));
       } catch (err) {
         setError(message(err));
       } finally {
         setDesignBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Whether the issue is ticked as the trunk's fix. Its own call for the reason
@@ -875,15 +961,14 @@ export function IssuePage() {
     async (on: boolean) => {
       setTrunkFixBusy(true);
       try {
-        await setTrunkFix(key, on);
-        await load();
+        drawSaved(await setTrunkFix(key, on));
       } catch (err) {
         setError(message(err));
       } finally {
         setTrunkFixBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* The own-tags save, the same shape savePreApproval is. */
@@ -891,15 +976,14 @@ export function IssuePage() {
     async (tags: string[]) => {
       setRunnerTagsBusy(true);
       try {
-        await setIssueRunnerTags(key, { tags });
-        await load();
+        drawSaved(await setIssueRunnerTags(key, { tags }));
       } catch (err) {
         setError(message(err));
       } finally {
         setRunnerTagsBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* The dangerous-reason save, the same shape saveRunnerTags is. */
@@ -907,15 +991,14 @@ export function IssuePage() {
     async (reason: string) => {
       setDangerousBusy(true);
       try {
-        await setIssueDangerous(key, { reason });
-        await load();
+        drawSaved(await setIssueDangerous(key, { reason }));
       } catch (err) {
         setError(message(err));
       } finally {
         setDangerousBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Lifting one of this issue's own omitted runners, the same shape saveDangerous is. */
@@ -923,15 +1006,14 @@ export function IssuePage() {
     async (runner: string) => {
       setOmissionLifting(runner);
       try {
-        await liftRunnerOmission(key, runner);
-        await load();
+        drawSaved(await liftRunnerOmission(key, runner));
       } catch (err) {
         setError(message(err));
       } finally {
         setOmissionLifting(null);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Posting a new omission. Resolves null once added, else the API's refusal
@@ -952,21 +1034,20 @@ export function IssuePage() {
     async (held: boolean) => {
       setStallBusy(true);
       try {
-        await setHold(key, held);
-        await load();
+        drawSaved(await setHold(key, held));
       } catch (err) {
         setError(message(err));
       } finally {
         setStallBusy(false);
       }
     },
-    [key, load],
+    [key, drawSaved],
   );
 
   /* Taking the ticket back off a runner. Its own call for the reason
      `saveAssignee` is - its own endpoint, closed to an API key - and otherwise
-     exactly `save`: it re-reads, so the section, the card and the trail below
-     all redraw together, and a refusal lands in `error` above in the server's
+     exactly `save`, except that the claim's own answer is nothing (a 204), so the
+     issue is read alone and drawn, and the rest follows. A refusal lands in `error` above in the server's
      own words.
 
      The dialog is shut either way, including on a refusal - the page's error
@@ -976,30 +1057,30 @@ export function IssuePage() {
     setClaimClearing(true);
     try {
       await clearClaim(key);
-      await load();
+      const loaded = await getIssue(key);
+      drawSaved(loaded);
     } catch (err) {
       setError(message(err));
     } finally {
       setClaimClearing(false);
       setClearingClaim(false);
     }
-  }, [key, load]);
+  }, [key, drawSaved]);
 
   /* An edge added or taken off. Its own call rather than a field on the patch
      for the reason `savePlaybook` is - it is its own endpoint - and otherwise
-     exactly `save`: it re-reads, and a refusal lands in `error` above in the
+     exactly `save`: it draws the answer, and a refusal lands in `error` above in the
      server's own words, which are the sentences naming which rule the edge
      broke. */
   const saveDependency = useCallback(
-    async (write: () => Promise<unknown>) => {
+    async (write: () => Promise<Issue>) => {
       try {
-        await write();
-        await load();
+        drawSaved(await write());
       } catch (err) {
         setError(message(err));
       }
     },
-    [load],
+    [drawSaved],
   );
 
   // Handed `load`, so a confirmed cascade re-reads the rollup too and the
@@ -1037,17 +1118,15 @@ export function IssuePage() {
     // at when they pressed; asked after it, so a refused move asks nothing.
     const offer = closeOffer(board, key, issue.statusId, statusId);
     try {
-      await patchIssue(key, { statusId });
-      await load();
+      drawSaved(await patchIssue(key, { statusId }));
       (onOffer ?? closing.ask)(offer);
       return 'moved';
     } catch (err) {
       const refusal = wipRefusal(err);
       if (refusal) {
-        await load();
+        setIssue(await getIssue(key));
         wip.ask(key, refusal, async () => {
-          await patchIssue(key, overridden({ statusId }));
-          await load();
+          drawSaved(await patchIssue(key, overridden({ statusId })));
         });
         return 'asked';
       }

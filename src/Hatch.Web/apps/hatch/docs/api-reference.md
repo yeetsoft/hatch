@@ -1012,7 +1012,7 @@ The per-issue PATCH 400s if the issue is not an `epic`.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/board` | key | Every column and every card in the house, in one request - the WIP meter alongside it, read from the same instant, and in `wip.projects` what each project with a decisions limit owes. Each slice of the meter's `wip` block carries `parked`, how many parked issues (waiting on a person or a runner nobody has) left its load, across every project, and `parkedIssues`, `{ key, title, why }` for those the reader may see, in queue order: `why` is one of five fixed sentences, so the list may be shorter than the count |
+| GET | `/board` | key | Every column and every card in the house, in one request - the WIP meter alongside it, read from the same instant, and in `wip.projects` what each project with a decisions limit owes. Each slice of the meter's `wip` block carries `parked`, how many parked issues (waiting on a person or a runner nobody has) left its load, across every project, and `parkedIssues`, `{ key, title, why }` for those the reader may see, in queue order: `why` is one of five fixed sentences, so the list may be shorter than the count. `?terminalCards=n` limits the read: each terminal column holds only its `n` newest closed cards (a card with no closing time counts as the oldest), `pastHorizon` holds at most `n` for each terminal column, and the answer then also carries `terminalCounts`, `{ statusId, projectKey, count }` for how many cards each terminal column holds in all inside the horizon, and `trimmedStories`, an epic's key to how many of its stories were left out. An `n` below 1, or one that is not a number, is a `400` with a sentence. With no parameter the answer is what it always was, and carries neither field |
 | GET | `/board/health` | key | The board's health over a window in one read: twenty-four bars of moves right (by the board, a runner or a person), what waited, flew and finished, and what waited on a person. `window` is one of `2h`, `4h`, `8h` (default), `12h`, `24h`; `project` repeats. `400` for any other window or an unknown project |
 
 The answer is a `BoardDto`: `Statuses`, `Issues` (each an `IssueCardDto`), an
@@ -4076,10 +4076,17 @@ answered began counting and `machine` is the name of the machine it runs on,
 read at the time of the call: with more than one process each keeps its own
 table, so the answer is for the one that gave it, and these two say which. Each
 row is a method and a route pattern - never a path, so an issue key does not
-appear - with `count`, `totalMs`, `maxMs`, `p50Ms` and `p95Ms` (the upper edge
-of the bucket holding that request, never above `maxMs`), `statements` sent,
-`bytes` of body sent, `errors5xx`, and the dispatch `scans` and `loads` the
-request tally counts. A request that matched no route counts under `unrouted`
+appear - with `count`, `totalMs`, `dbMs`, `connectionWaitMs`, `maxMs`, `p50Ms`
+and `p95Ms` (the upper edge of the bucket holding that request, never above
+`maxMs`), `statements` sent, `bytes` of body sent, `errors5xx`, and the
+dispatch `scans` and `loads` the request tally counts. `dbMs` is the time the
+commands took in the database, from sent until their results were read, and
+`connectionWaitMs` is the time spent opening connections: a wait for a free
+pooled connection, or the opening of a new one. Each is summed over every
+command and every open of every request on the row, so statements that ran at
+once can add up to more than `totalMs`. Both are `0` for a route that touches
+no database, and neither counts work outside a request, such as a background
+job. A request that matched no route counts under `unrouted`
 and a static file under `static file`. `top` limits the rows and is 1 or more;
 anything lower is a `400`. It reads memory only, and the table starts empty
 when the process does. An Admin may read it in a browser and a key may read

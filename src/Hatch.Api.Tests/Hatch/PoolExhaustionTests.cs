@@ -125,6 +125,79 @@ public class PoolExhaustionTests
         }
     }
 
+    /// <summary>
+    /// HA-3792: a request that has to wait for a pooled connection reads the
+    /// wait in <c>connectionWaitMs</c>. The pool is held full, the request is
+    /// sent and left waiting, and the slots are given back after a second - well
+    /// inside the wait, so the request is answered and not refused.
+    /// </summary>
+    [SkippableFact(Timeout = 60_000)]
+    public async Task A_request_that_waits_for_a_connection_reads_the_wait_in_the_request_table()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
+
+        // Without the chat listener, as above: it holds a slot of its own.
+        var factory = new MinimalFactory(hatch, quartz, new CapturedLogs(), settings: new Dictionary<string, string>
+        {
+            ["Database:HatchPoolSize"] = PoolSize.ToString(),
+            ["Database:PoolWaitSeconds"] = "5",
+        }, services: services =>
+        {
+            foreach (var listener in services
+                .Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(ChatListenService)).ToList())
+                services.Remove(listener);
+        });
+
+        var held = new List<AppDbContext>();
+        try
+        {
+            using var client = await Task.Run(() => factory.CreateClient());
+
+            // The host's own jobs use this pool too, so keep trying until every slot is held.
+            var factoryDb = factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+            while (held.Count < PoolSize && DateTimeOffset.UtcNow < deadline)
+            {
+                var db = factoryDb.CreateDbContext();
+                try
+                {
+                    await db.Database.OpenConnectionAsync();
+                    held.Add(db);
+                }
+                catch (Exception e) when (PoolExhaustedMiddleware.IsPoolExhausted(e))
+                {
+                    db.Dispose();
+                    await Task.Delay(50);
+                }
+            }
+            Assert.Equal(PoolSize, held.Count);
+
+            var waiting = client.GetAsync("/api/issues");
+            await Task.Delay(1000);
+            foreach (var db in held) await db.DisposeAsync();
+            held.Clear();
+
+            using var response = await waiting;
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            // Read off the services rather than over the route: while the pool
+            // was full, the wall's key lookup would have found it full too.
+            var row = Assert.Single(
+                factory.Services.GetRequiredService<RequestTable>().Snapshot(), r => r.Route == "api/issues" && r.Method == "GET");
+            Assert.True(row.ConnectionWaitMs >= 500, $"connectionWaitMs was {row.ConnectionWaitMs}");
+            Assert.True(row.DbMs <= row.TotalMs, $"dbMs {row.DbMs} was over totalMs {row.TotalMs}");
+        }
+        finally
+        {
+            foreach (var db in held) await db.DisposeAsync();
+            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
+            await factory.DisposeAsync();
+            await MinimalDatabases.DropAsync(hatch, quartz);
+        }
+    }
+
     private static async Task<long> ActiveCountAsync(string connectionString, string applicationName)
     {
         await using var connection = new NpgsqlConnection(connectionString);

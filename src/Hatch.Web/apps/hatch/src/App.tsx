@@ -17,6 +17,7 @@ import { NavUtilization } from './components/NavUtilization';
 import { PeckEntry } from './components/PeckEntry';
 import { PrimaryNav } from './components/PrimaryNav';
 import { PullToRefresh } from './components/PullToRefresh';
+import { FrameGateProvider } from './components/FrameGateProvider';
 import { UtilizationProvider } from './components/UtilizationProvider';
 import { ScopeControl } from './components/ScopeControl';
 import { HomeRoute } from './pages/HomeRoute';
@@ -113,25 +114,27 @@ export function App() {
     );
 
   return (
-    <MeProvider>
-      <PeckProvider>
-        <ClockedInProvider>
-          <UnseenRepliesProvider>
-            <AttentionProvider>
-              <UtilizationProvider>
-                <BarFoldProvider>
-                  <ScopeProvider>
-                    <PageTitleProvider>
-                      <AppShell />
-                    </PageTitleProvider>
-                  </ScopeProvider>
-                </BarFoldProvider>
-              </UtilizationProvider>
-            </AttentionProvider>
-          </UnseenRepliesProvider>
-        </ClockedInProvider>
-      </PeckProvider>
-    </MeProvider>
+    <FrameGateProvider>
+      <MeProvider>
+        <PeckProvider>
+          <ClockedInProvider>
+            <UnseenRepliesProvider>
+              <AttentionProvider>
+                <UtilizationProvider>
+                  <BarFoldProvider>
+                    <ScopeProvider>
+                      <PageTitleProvider>
+                        <AppShell />
+                      </PageTitleProvider>
+                    </ScopeProvider>
+                  </BarFoldProvider>
+                </UtilizationProvider>
+              </AttentionProvider>
+            </UnseenRepliesProvider>
+          </ClockedInProvider>
+        </PeckProvider>
+      </MeProvider>
+    </FrameGateProvider>
   );
 }
 
