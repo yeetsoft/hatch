@@ -36,7 +36,11 @@ deploy, backup and log pipeline. What it does is in
 
 - **The `hatch` schema is the module's.** `Ef/AppDbContext.cs` and its `public`
   schema belong to the core. A Hatch migration must never appear in
-  `Migrations/` or in `public.__EFMigrationsHistory`.
+  `Migrations/` or in `public.__EFMigrationsHistory`, and a core migration never
+  in `hatch.__EFMigrationsHistory`. The core's history table is pinned into
+  `public` by [`CoreMigrations.Pin`](../Ef/CoreMigrations.cs), the way a
+  module's is pinned into its schema: left to the search path, a database role
+  named for a module (`hatch`) finds that module's table first.
 - **Ask who is calling through
   [`ICallerIdentity`](../Services/Auth/CallerIdentity.cs)** — one constructor
   parameter, resolved once per request — and never by reading the cookie for

@@ -65,7 +65,9 @@ builder.Services.AddSingleton<ISecrets>(new EnvSecrets(builder.Configuration));
 // same pool) for services that only ever touch the DB sequentially.
 builder.Services.AddPooledDbContextFactory<AppDbContext>(o =>
 {
-    o.UseNpgsql(connections.Hatch);
+    // The history table pinned into public, so neither the migrate step nor the
+    // readiness check leaves it to the role's search path (Ef/CoreMigrations.cs).
+    o.UseNpgsql(connections.Hatch, CoreMigrations.Pin);
 
     // Counts commands for the request log line, and changes none of them.
     o.AddInterceptors(StatementCounter.Instance);
@@ -277,7 +279,7 @@ if (migrateMode)
     using var scope = app.Services.CreateScope();
 
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
+    await CoreMigrations.MigrateAsync(db, app.Logger);
 
     // Every registered module context, in whatever order the registry lists them -
     // module schemas are independent by construction, so there is nothing to order.

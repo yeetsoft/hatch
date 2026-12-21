@@ -1,7 +1,6 @@
 using Hatch.Api.Ef;
 using Hatch.Api.Modules;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Hatch.Api.Common;
@@ -18,21 +17,16 @@ namespace Hatch.Api.Common;
 // counted: a contract step waits for the old copies to leave, so holding
 // readiness for one would deadlock the rollout.
 //
-// The core context's history table is named with its schema. Left to the
-// connection's search_path it would sit in "$user" before public, and where
-// the database role shares a module's schema name (a role called hatch, with
-// the hatch schema) the lookup would read that module's history instead and
-// call every core migration pending. The module contexts already name theirs.
-public class MigrationHealthCheck(DatabaseConnections connections, IEnumerable<IModuleContext> moduleContexts) : IHealthCheck
+// Every context is the one the app registered, the same ones the migrate step
+// resolves, so the check reads each history from the table that step writes.
+// The core's is pinned into public by CoreMigrations.Pin, and each module's
+// into its schema; a check that configured its own context could read a table
+// the migrate step does not, and hold a migrated copy out of the Service.
+public class MigrationHealthCheck(AppDbContext core, IEnumerable<IModuleContext> moduleContexts) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
     {
-        await using var appDb = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql(connections.Hatch, npgsql =>
-                npgsql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, "public"))
-            .Options);
-
-        var contexts = new List<DbContext> { appDb };
+        var contexts = new List<DbContext> { core };
         contexts.AddRange(moduleContexts.OfType<DbContext>());
 
         var pending = new List<string>();

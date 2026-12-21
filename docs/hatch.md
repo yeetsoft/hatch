@@ -378,10 +378,16 @@ folder against its own `__EFMigrationsHistory` rows - distinct from the core
 `AppDbContext`'s migrations at [`Migrations/`](../src/Hatch.Api/Migrations/),
 which are the `public` schema's: the home-automation tables, and the migration
 that dropped the retired Gather, Photos, Quill and Storage schemas and their
-two Immich settings (`DropFamilyAppSchemas`). `Program.cs` calls `MigrateAsync`
-on `AppDbContext`, then once per registered module context - `HatchContext`
-is the only one - in a loop, only in migrate mode, ahead of any serving
-replica. The loop stays for when a second module exists; a by-name call would
+two Immich settings (`DropFamilyAppSchemas`), whose own history is
+`public.__EFMigrationsHistory`, pinned there by
+[`CoreMigrations.Pin`](../src/Hatch.Api/Ef/CoreMigrations.cs). `Program.cs`
+migrates `AppDbContext` through `CoreMigrations.MigrateAsync`, then once per
+registered module context - `HatchContext` is the only one - in a loop, only
+in migrate mode, ahead of any serving replica. Before it migrates, the core
+step copies into public any core rows the history table's bare name finds in
+another schema: before the pin, a database role named for a module (`hatch`)
+put them in that module's table, and a database migrated that way still holds
+them there. The loop stays for when a second module exists; a by-name call would
 be a second way to do the same thing.
 
 A module may also register a step with
