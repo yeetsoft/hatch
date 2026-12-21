@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Issue, Runner, Status } from '../types';
 import {
+  getBoardCards,
   addCapability,
   addPitch,
   addPitchVerdict,
@@ -1493,5 +1494,36 @@ describe('pitch calls', () => {
       expect.objectContaining({ method: 'POST', body: '{"call":"no","reason":"not yet"}' }),
     );
     expect(result).toEqual({ id: 4, state: 'turned_down' });
+  });
+});
+
+describe('getBoardCards', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('asks nothing for no keys', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await getBoardCards([])).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends the keys comma-joined', async () => {
+    const fetchMock = vi.fn(async () => new Response('[{"key":"HA-1"}]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await getBoardCards(['HA-1', 'HA-2'])).toEqual([{ key: 'HA-1' }]);
+    expect(fetchMock).toHaveBeenCalledWith('/api/board/cards?keys=HA-1,HA-2', expect.anything());
+  });
+
+  it('reads past the server\'s hundred keys in more than one request', async () => {
+    const fetchMock = vi.fn(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getBoardCards(Array.from({ length: 230 }, (_, i) => `HA-${i + 1}`));
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

@@ -2,18 +2,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { FiledSection } from './IssuePage';
-import type { Board, Issue } from '../types';
+import type { IssueCard, Issue, Status } from '../types';
 
 /* No DOM runner, the same reason IssuePage.capabilities.test.tsx gives. */
 vi.mock('../lib/clientLogger', () => ({ clientLogger: { info() {}, warn() {}, error() {} } }));
 
-/* No row is drawn here, so neither the board nor the rest of the issue is read. */
-const board = {} as Board;
+/* No row is drawn here, so no card is read. */
+const cards = new Map<string, IssueCard>();
+const statuses: Status[] = [];
 const issue = (fields: Partial<Issue>) => ({ filedKeys: [], ...fields }) as Issue;
 const draw = (fields: Partial<Issue>) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <FiledSection issue={issue(fields)} board={board} />
+      <FiledSection issue={issue(fields)} cards={cards} statuses={statuses} />
     </MemoryRouter>,
   );
 

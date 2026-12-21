@@ -115,10 +115,12 @@ public class IssueSaveConfirmTests(ITestOutputHelper output)
             AssertNothingReadBeforeTheAnswer(seen, $"PATCH /api/issues/{key}", after: before);
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ready-drawn-{profileName}")}");
 
-            // The board is read for the page, and once: the second save found the first refresh
-            // still out and left it to run again, instead of sending a second.
-            var boards = Snapshot(seen).Count(s => s == "GET /api/board");
-            Assert.Equal(1, boards);
+            // What is under the issue is read for the page, and once: the second save found the first
+            // refresh still out and left it to run again, instead of sending a second. The whole
+            // board is never read (HA-3806).
+            Assert.DoesNotContain("GET /api/board", Snapshot(seen));
+            var subtrees = Snapshot(seen).Count(s => s == "GET /api/issues");
+            Assert.Equal(1, subtrees);
 
             // ---- Let the held reads go: the page still shows both values ----------------
             gate.SetResult();

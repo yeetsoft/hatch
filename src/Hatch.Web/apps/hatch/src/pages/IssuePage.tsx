@@ -9,7 +9,6 @@ import {
   getAmbitionProgress,
   getAmbitionRow,
   getAssignees,
-  getBoard,
   getComments,
   getDreams,
   getEvents,
@@ -32,6 +31,7 @@ import {
   patchIssue,
   patchIssuePicks,
   patchIssuePlaybook,
+  searchIssues,
   removeDependency,
   setAssignee,
   setPriority,
@@ -50,7 +50,7 @@ import {
 import { AmbitionCrumb, AmbitionHeader } from '../components/AmbitionHeader';
 import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { useNearViewport } from '../lib/useNearViewport';
-import { NeedsBoard } from '../components/NeedsBoard';
+import { NeedsSubtree } from '../components/NeedsSubtree';
 import { useFrameDrawn } from '../lib/useFrameGateContext';
 import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
@@ -109,7 +109,7 @@ import { assigneeHint } from '../lib/assignee';
 import { onePrSaid } from '../lib/onePr';
 import { releaseFailureWords } from '../lib/runners';
 import { childTypes } from '../lib/childTypes';
-import { parentCandidates, parentEmptyMessage, parentHint, parentLookupFilter } from '../lib/parents';
+import { parentEmptyMessage, parentHint, parentLookupFilter } from '../lib/parents';
 import { repoSourcedOverrideHint, shortSha } from '../lib/playbookFiles';
 import { capabilityStateLabel, capabilityStateTone, listsCapabilities, specificationTableNote } from '../lib/capabilities';
 import { submitOmission } from '../lib/runnerOmissions';
@@ -135,8 +135,8 @@ import {
   showsPresses,
 } from '../lib/latestChange';
 import { implementation, isObviated, isSettled, tileFill } from '../lib/columns';
-import { dependencyCandidates, dependencyLookupFilter } from '../lib/dependencies';
-import { filedFromCandidates, filedFromLookupFilter } from '../lib/filedFrom';
+import { dependencyLookupFilter } from '../lib/dependencies';
+import { filedFromLookupFilter } from '../lib/filedFrom';
 import { deleteQuestion } from '../lib/deletion';
 import { firstLine } from '../lib/dreams';
 import { describe, kindBadge } from '../lib/events';
@@ -168,6 +168,9 @@ import { remandOffer } from '../lib/remand';
 import { usePullIn } from '../lib/usePullIn';
 import { usePeck } from '../lib/usePeck';
 import { cardFromIssue } from '../lib/peekCard';
+import { subtreeBoard } from '../lib/subtree';
+import { useBoardCards } from '../lib/useBoardCards';
+import { useOriginAncestors } from '../lib/useOriginAncestors';
 import { useConsoleMoves } from '../lib/useConsole';
 import type { MoveResult } from '../lib/useConsole';
 import { useMoveProject } from '../lib/useMoveProject';
@@ -186,7 +189,6 @@ import type {
   AmbitionRow,
   AssigneeDirectory,
   AssigneeRequest,
-  Board,
   Capability,
   LooseCapability,
   ChangeEntry,
@@ -224,13 +226,15 @@ export function IssuePage() {
   const [issue, setIssue] = useState<Issue | null>(null);
   // The frame's own reads (the attention bar, the battery) start once the issue has drawn.
   useFrameDrawn(issue !== null);
-  const [board, setBoard] = useState<Board | null>(null);
-  /* The board is the slowest read the page makes, so the columns have a read
-     of their own and the page draws from them: `statuses` is that list, or the
-     board's own where the list could not be read. */
-  const [statusList, setStatusList] = useState<Status[] | null>(null);
-  const [boardError, setBoardError] = useState<string | null>(null);
-  const statuses = statusList ?? board?.statuses ?? null;
+  /* The cards under this issue at any depth, read apart from the issue - never
+     the whole board, which the page does not ask for. Null until it answers.
+     What closing, remanding and the human work beneath it are worked out
+     from. */
+  const [subtree, setSubtree] = useState<IssueCard[] | null>(null);
+  const [subtreeError, setSubtreeError] = useState<string | null>(null);
+  /* The columns have a read of their own. */
+  const [statuses, setStatuses] = useState<Status[] | null>(null);
+  const [statusesError, setStatusesError] = useState<string | null>(null);
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const { projects, byKey: projectsByKey } = useProjects();
   const move = useMoveProject((moved) => void navigate(`/issues/${moved.key}`));
@@ -339,6 +343,8 @@ export function IssuePage() {
   const [seenKey, setSeenKey] = useState(key);
   if (seenKey !== key) {
     setSeenKey(key);
+    setSubtree(null);
+    setSubtreeError(null);
     setEvents(null);
     setEventsError(null);
     setWorkLog(null);
@@ -370,30 +376,31 @@ export function IssuePage() {
   const eventsAskedFor = useRef<string | null>(null);
   const logAskedFor = useRef<string | null>(null);
   const ambitionReadFor = useRef<string | null>(null);
-  /* Whether the board has answered once, and whether a read of it is out. */
-  const boardHeld = useRef(false);
-  const boardInFlight = useRef(false);
+  /* The issue whose subtree has answered once, and whether a read of it is out. */
+  const subtreeHeld = useRef<string | null>(null);
+  const subtreeInFlight = useRef(false);
 
-  /* The board, read apart from the issue: it is the slowest read the page
-     makes, and everything that draws from it says so itself until it lands. A
-     failure is kept only while there is no board to draw from. */
-  const readBoard = useCallback(() => {
-    boardInFlight.current = true;
-    return getBoard()
+  /* What is under this issue, read apart from the issue: everything that draws
+     from it says so itself until it lands. A failure is kept only while there
+     is nothing to draw from. */
+  const readSubtree = useCallback(() => {
+    subtreeInFlight.current = true;
+    return searchIssues({ ancestorKey: key })
       .then(
         (loaded) => {
-          boardHeld.current = true;
-          setBoard(loaded);
-          setBoardError(null);
+          if (liveKey.current !== key) return;
+          subtreeHeld.current = key;
+          setSubtree(loaded);
+          setSubtreeError(null);
         },
         (err: unknown) => {
-          if (!boardHeld.current) setBoardError(message(err));
+          if (liveKey.current === key && subtreeHeld.current !== key) setSubtreeError(message(err));
         },
       )
       .finally(() => {
-        boardInFlight.current = false;
+        subtreeInFlight.current = false;
       });
-  }, []);
+  }, [key]);
 
   /* The trail, read once somebody opens History - or the stall panel needs it
      to say who held the issue. After that every refresh reads it again. */
@@ -537,9 +544,13 @@ export function IssuePage() {
     const others = Promise.allSettled([
       getStatuses().then(
         (loaded) => {
-          if (live()) setStatusList(loaded);
+          if (!live()) return;
+          setStatuses(loaded);
+          setStatusesError(null);
         },
-        () => {},
+        (err: unknown) => {
+          if (live()) setStatusesError(message(err));
+        },
       ),
       getAssignees().then(
         (loaded) => {
@@ -589,18 +600,19 @@ export function IssuePage() {
           if (live()) setAnswered([]);
         },
       ),
-      readBoard(),
+      readSubtree(),
       eventsAskedFor.current === key ? readEvents() : null,
       logAskedFor.current === key ? readWorkLog() : null,
     ]);
 
     await Promise.allSettled([drawn, others]);
     await Promise.allSettled(after);
-  }, [key, readAmbition, readBoard, readEvents, readWorkLog]);
+  }, [key, readAmbition, readSubtree, readEvents, readWorkLog]);
 
   /* A window focus: the two reads another person's work most often changes -
-     the issue and its thread - and nothing else. The board is read again only
-     where it never answered, which is the way out of a failed read. */
+     the issue and its thread - and nothing else. What is under the issue is
+     read again only where it never answered, which is the way out of a failed
+     read. */
   const readAgain = useCallback(async () => {
     const live = () => liveKey.current === key;
     await Promise.allSettled([
@@ -620,16 +632,16 @@ export function IssuePage() {
         },
         () => {},
       ),
-      boardHeld.current || boardInFlight.current ? null : readBoard(),
+      subtreeHeld.current === key || subtreeInFlight.current ? null : readSubtree(),
     ]);
-  }, [key, readBoard]);
+  }, [key, readSubtree]);
   /* One refresh in flight, and whether another save asked for one meanwhile. */
   const refreshing = useRef(false);
   const queued = useRef(false);
   const refreshAmbition = useRef(false);
 
   /* What a write may have changed around the issue: the trail, the comments,
-     the board, the rollup, the next work, the work log and the answered
+     what is under the issue, the rollup, the next work, the work log and the answered
      questions. The issue itself is already drawn by `drawSaved`, so nothing
      waits on this and a failure is dropped - the old value stays, as the claim
      poll drops a failed read. The reads `load` makes for an issue's type
@@ -651,13 +663,13 @@ export function IssuePage() {
           queued.current = false;
           const withAmbition = refreshAmbition.current;
           refreshAmbition.current = false;
-          const [loadedComments, loadedEvents, loadedDreams, loadedRemanded, loadedBoard, loadedRollup, loadedNext, loadedLog, loadedAnswered, loadedRow, loadedForecast] =
+          const [loadedComments, loadedEvents, loadedDreams, loadedRemanded, loadedSubtree, loadedRollup, loadedNext, loadedLog, loadedAnswered, loadedRow, loadedForecast] =
             await Promise.allSettled([
               getComments(key),
               eventsAskedFor.current === key ? getEvents(key) : Promise.reject(new Error('not read')),
               getIssueDreams(key),
               getDreams(new URLSearchParams({ remandedFromKey: key, limit: '50' })),
-              getBoard(),
+              searchIssues({ ancestorKey: key }),
               getIssuePlan(key),
               getNextWorkUnder(key),
               logAskedFor.current === key ? getWorkLog(key) : Promise.reject(new Error('not read')),
@@ -670,10 +682,10 @@ export function IssuePage() {
           if (loadedEvents.status === 'fulfilled') setEvents(loadedEvents.value);
           if (loadedDreams.status === 'fulfilled') setDreams(loadedDreams.value);
           if (loadedRemanded.status === 'fulfilled') setRemandedDreams(loadedRemanded.value.dreams);
-          if (loadedBoard.status === 'fulfilled') {
-            boardHeld.current = true;
-            setBoard(loadedBoard.value);
-            setBoardError(null);
+          if (loadedSubtree.status === 'fulfilled') {
+            subtreeHeld.current = key;
+            setSubtree(loadedSubtree.value);
+            setSubtreeError(null);
           }
           if (loadedRollup.status === 'fulfilled') {
             setRollup(loadedRollup.value);
@@ -1260,10 +1272,10 @@ export function IssuePage() {
     statusId: number,
     onOffer?: (offer: CloseOffer | null) => void,
   ): Promise<MoveResult> => {
-    if (!issue || !board) return 'moved';
+    if (!issue || !statuses || subtree === null) return 'moved';
     // Computed before the patch, so it is the subtree the operator was looking
     // at when they pressed; asked after it, so a refused move asks nothing.
-    const offer = closeOffer(board, key, issue.statusId, statusId);
+    const offer = closeOffer(subtreeBoard(cardFromIssue(issue, 0), subtree, statuses), key, issue.statusId, statusId);
     try {
       drawSaved(await patchIssue(key, { statusId }));
       (onOffer ?? closing.ask)(offer);
@@ -1284,11 +1296,11 @@ export function IssuePage() {
   };
 
   const moveStatus = async (statusId: number, onOffer?: (offer: CloseOffer | null) => void): Promise<MoveResult> => {
-    if (!issue || !board) return 'moved';
+    if (!issue || !statuses || subtree === null) return 'moved';
     // `moveBlocked` has already disabled a column that would be refused, so a
     // press that reaches here is one the server will take; a contribution going
     // where its merge happens is asked about first, and Leave it sends nothing.
-    const target = board.statuses.find((s) => s.id === statusId);
+    const target = statuses.find((s) => s.id === statusId);
     const sentence = target ? confirmMove(target, issue) : null;
     if (sentence) {
       contributionMove.ask(key, sentence, async () => {
@@ -1299,8 +1311,6 @@ export function IssuePage() {
     return sendStatus(statusId, onOffer);
   };
 
-  // The page's own issue, as the console's one card: it has no board read of
-  // its own to find it on, and an issue closed long ago is not on the board's.
   /* The tab reads the issue's key and title; the key from the address stands
      in while it loads or when it is not found. Cleared on the way out, so
      AppShell puts the scope's title back. */
@@ -1328,6 +1338,22 @@ export function IssuePage() {
 
   const consoleCard = useMemo(() => (issue ? cardFromIssue(issue, 0) : null), [issue]);
 
+  /* The cards for the keys the page already holds, read by key rather than out
+     of the board: what this waits on, what waits on it, what it was filed from
+     and what it filed, and the epics serving each capability. `capabilities`
+     lands after the issue, so the set grows and is read again. */
+  const { byKey: relatives } = useBoardCards([
+    ...(issue?.dependsOnKeys ?? []),
+    ...(issue?.dependentKeys ?? []),
+    ...(issue?.filedKeys ?? []),
+    ...(issue?.filedFromKey ? [issue.filedFromKey] : []),
+    ...(capabilities ?? []).flatMap((capability) => capability.servedBy),
+  ]);
+
+  /* Every ancestor, climbed a card at a time, since how many there are is not
+     known until the top is reached. */
+  const { cards: ancestors } = useOriginAncestors(issue?.parentKey ?? null);
+
   useConsoleMoves({
     pageKey: key,
     peekedKey: null,
@@ -1341,18 +1367,15 @@ export function IssuePage() {
   if (error && !issue) return <p className="text-danger">{error}</p>;
   if (!issue || !statuses) {
     /* Neither list of columns could be read, and the issue is here: say so rather than wait for ever. */
-    if (issue && boardError) return <p className="text-danger">{boardError}</p>;
+    if (issue && statusesError) return <p className="text-danger">{statusesError}</p>;
     return <p className="text-muted">Loading…</p>;
   }
 
   const project = projectsByKey.get(issue.projectKey) ?? null;
 
-  // The legal parents off the board: any project, a type this issue may hang
-  // under, and never itself - see lib/parents.ts. The server decides too -
-  // this only keeps the picker from offering something it will refuse. A
-  // legal parent closed before the board read it is not among these, and
-  // reaches the picker only through its own lookup, below.
-  const parents = board ? parentCandidates(board.issues, issue.projectKey, issue.type, issue.key) : [];
+  // What the dependency picker may not offer: itself, what is above it and what
+  // is under it - the cards the page holds of its own line, not the board's.
+  const ownLine: IssueCard[] = [cardFromIssue(issue, 0), ...ancestors, ...(subtree ?? [])];
 
   // What may be filed under this issue, read off the same table the server
   // refuses by - see lib/childTypes.ts. Empty on a task, which is what decides
@@ -1445,9 +1468,9 @@ export function IssuePage() {
           with no open human work beneath it. Deliberately not an
           IssueSection: folding it would let a reader hide what the ticket is
           waiting on. */}
-      <NeedsBoard board={board} error={boardError} id="human-work" title="Human work" quiet when={boardError === null}>
-        {(loaded) => <HumanWorkAtop cards={loaded.issues} statuses={statuses} issueKey={key} scopeKeys={scope.keys} />}
-      </NeedsBoard>
+      <NeedsSubtree cards={subtree} error={subtreeError} id="human-work" title="Human work" quiet when={subtreeError === null}>
+        {(below) => <HumanWorkAtop cards={below} statuses={statuses} issueKey={key} scopeKeys={scope.keys} />}
+      </NeedsSubtree>
 
       {/* Not an IssueSection either, the same reason as Waiting and ClaimPanel
           above it: the column this ticket is in right now is not content to
@@ -1466,9 +1489,11 @@ export function IssuePage() {
         titleLevelBusy={titleLevelBusy}
         onMove={(statusId) => void moveStatus(statusId)}
         onRemand={(statusId) => {
-          if (board) remanding.ask(remandOffer(board, key, statusId));
+          if (subtree !== null) remanding.ask(remandOffer(subtreeBoard(cardFromIssue(issue, 0), subtree, statuses), key, statusId));
         }}
-        blocked={(status) => (board ? moveBlocked(status, project, issue) : 'The board is still loading.')}
+        blocked={(status) =>
+          subtree !== null ? moveBlocked(status, project, issue) : 'What is under this issue is still loading.'
+        }
         onPriority={(priority) => void savePriority(priority)}
         onPreApproval={(level) => void savePreApproval(level)}
         onLocalModel={(level) => void saveLocalModel(level)}
@@ -1535,7 +1560,7 @@ export function IssuePage() {
               <IssuePicker
                 label="Parent"
                 value={issue.parentKey}
-                candidates={parents}
+                candidates={[]}
                 emptyMessage={parentEmptyMessage(issue.projectKey, issue.type)}
                 homeProject={issue.projectKey}
                 lookup={{ projectIds: [], accept: parentLookupFilter(issue.type, issue.key) }}
@@ -1555,7 +1580,7 @@ export function IssuePage() {
             <IssuePicker
               label="Filed from"
               value={issue.filedFromKey ?? null}
-              candidates={board ? filedFromCandidates(board.issues, issue.key) : []}
+              candidates={[]}
               emptyMessage="Type a key, a number or title words to find an issue."
               lookup={{ projectIds: [], accept: filedFromLookupFilter(issue.key) }}
               onChange={(filedFromKey) => save({ filedFromKey })}
@@ -1740,21 +1765,20 @@ export function IssuePage() {
           It sits above the dependency chain and the description: an issue's
           children are the work, so "what is this made of" is read before
           "what is it waiting on". */}
-      <NeedsBoard board={board} error={boardError} id="capabilities" title="Capabilities" className="hatch-ambition-section" when={issue.type === 'ambition'}>
-        {(loaded) => (
-          <Capabilities
-            issue={issue}
-            board={loaded}
-            capabilities={capabilities}
-            error={capabilitiesError}
-            canEdit={homeCardApplies(me)}
-            running={issue.statusId === implementation(statuses)?.id}
-            specification={issue.specification}
-            shapingColumn={ambitionRow?.shapingStatusName ?? null}
-            onChanged={load}
-          />
-        )}
-      </NeedsBoard>
+      {issue.type === 'ambition' && (
+        <Capabilities
+          issue={issue}
+          cards={relatives}
+          statuses={statuses}
+          capabilities={capabilities}
+          error={capabilitiesError}
+          canEdit={homeCardApplies(me)}
+          running={issue.statusId === implementation(statuses)?.id}
+          specification={issue.specification}
+          shapingColumn={ambitionRow?.shapingStatusName ?? null}
+          onChanged={load}
+        />
+      )}
 
       <Budget
         issue={issue}
@@ -1766,17 +1790,7 @@ export function IssuePage() {
         onSave={saveBudget}
       />
 
-      <NeedsBoard
-        board={board}
-        error={boardError}
-        id="latest-change"
-        title="Latest change"
-        className="hatch-ambition-section"
-        quiet
-        when={issue.type === 'ambition' && (changesError !== null || latestChange(changes) !== null)}
-      >
-        {(loaded) => <LatestChange issue={issue} board={loaded} changes={changes} error={changesError} onDecided={load} />}
-      </NeedsBoard>
+      <LatestChange issue={issue} statuses={statuses} changes={changes} error={changesError} onDecided={load} />
 
       <EpicsInFlight
         issue={issue}
@@ -1788,20 +1802,20 @@ export function IssuePage() {
 
       <Passes issue={issue} passes={passes} error={passesError} />
 
-      <NeedsBoard
-        board={board}
-        error={boardError}
+      <NeedsSubtree
+        cards={subtree}
+        error={subtreeError}
         id="progress"
         domId="progress"
         title={issue.type === 'ambition' ? 'Epics' : 'Progress'}
         when={filings.length > 0 || issue.childKeys.length > 0}
       >
-        {(loaded) => (
+        {(below) => (
           <Progress
             rollup={rollup}
             error={rollupError}
             statuses={statuses}
-            cards={loaded.issues}
+            cards={below}
             next={next}
             hasChildren={issue.childKeys.length > 0}
             projectId={issue.projectId}
@@ -1811,7 +1825,7 @@ export function IssuePage() {
             onFiled={() => void load()}
           />
         )}
-      </NeedsBoard>
+      </NeedsSubtree>
 
       <Serves
         issue={issue}
@@ -1823,32 +1837,20 @@ export function IssuePage() {
         onSave={saveServes}
       />
 
-      <NeedsBoard board={board} error={boardError} id="origin" title="Origin" quiet when={issue.parentKey !== null}>
-        {(loaded) => <OriginSection issue={issue} board={loaded} />}
-      </NeedsBoard>
+      <OriginSection issue={issue} ancestors={ancestors} />
 
-      <NeedsBoard
-        board={board}
-        error={boardError}
-        id="filed-from"
-        title="Filed from"
-        when={!!issue.filedFromKey || (issue.pitchId ?? null) !== null || (issue.filedKeys ?? []).length > 0}
-      >
-        {(loaded) => <FiledSection issue={issue} board={loaded} />}
-      </NeedsBoard>
+      <FiledSection issue={issue} cards={relatives} statuses={statuses} />
 
       <TodosSection todos={issue.todos ?? []} />
 
-      <NeedsBoard board={board} error={boardError} id="depends-on" title="Depends on">
-        {(loaded) => (
-          <Dependencies
-            issue={issue}
-            board={loaded}
-            onAdd={(dependsOnKey) => saveDependency(() => addDependency(key, { dependsOnKey }))}
-            onRemove={(dependsOnKey) => saveDependency(() => removeDependency(key, dependsOnKey))}
-          />
-        )}
-      </NeedsBoard>
+      <Dependencies
+        issue={issue}
+        cards={relatives}
+        statuses={statuses}
+        ownLine={ownLine}
+        onAdd={(dependsOnKey) => saveDependency(() => addDependency(key, { dependsOnKey }))}
+        onRemove={(dependsOnKey) => saveDependency(() => removeDependency(key, dependsOnKey))}
+      />
 
       <DreamsDrawnOn dreams={dreams} issueKey={issue.key} />
 
@@ -1956,7 +1958,15 @@ export function IssueActions({
  * Omitted entirely when there is neither a source nor anything filed, the
  * same way `Progress` is omitted when there is nothing to show.
  */
-export function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
+export function FiledSection({
+  issue,
+  cards,
+  statuses,
+}: {
+  issue: Issue;
+  cards: Map<string, IssueCard>;
+  statuses: Status[];
+}) {
   const filedKeys = issue.filedKeys ?? [];
 
   const pitchId = issue.pitchId ?? null;
@@ -1967,7 +1977,7 @@ export function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
       <IssueSection id="filed-from" title="Filed from">
         {issue.filedFromKey ? (
           <ul className="hatch-progress-list">
-            <DependencyRow issueKey={issue.filedFromKey} board={board} />
+            <DependencyRow issueKey={issue.filedFromKey} cards={cards} statuses={statuses} />
           </ul>
         ) : (
           pitchId === null && <p className="text-muted">&mdash;</p>
@@ -1985,7 +1995,7 @@ export function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
         ) : (
           <ul className="hatch-progress-list">
             {filedKeys.map((key) => (
-              <DependencyRow key={key} issueKey={key} board={board} />
+              <DependencyRow key={key} issueKey={key} cards={cards} statuses={statuses} />
             ))}
           </ul>
         )}
@@ -2043,19 +2053,24 @@ export function TodosSection({ todos }: { todos: LinkedTodo[] }) {
  */
 function Dependencies({
   issue,
-  board,
+  cards,
+  statuses,
+  ownLine,
   onAdd,
   onRemove,
 }: {
   issue: Issue;
-  board: Board;
+  cards: Map<string, IssueCard>;
+  statuses: Status[];
+  /** The cards of this issue's own line - itself, what is above it and what is
+      under it - which say what it may not be made to wait on. */
+  ownLine: IssueCard[];
   onAdd: (dependsOnKey: string) => Promise<unknown>;
   onRemove: (dependsOnKey: string) => Promise<unknown>;
 }) {
-  const candidates = dependencyCandidates(board.issues, issue.key, issue.dependsOnKeys);
   // Unscoped: an edge may cross a project where a parent may not, so the
   // lookup is asked about every project rather than the issue's own.
-  const accept = dependencyLookupFilter(board.issues, issue.key, issue.dependsOnKeys);
+  const accept = dependencyLookupFilter(ownLine, issue.key, issue.dependsOnKeys);
 
   return (
     <>
@@ -2069,7 +2084,7 @@ function Dependencies({
         ) : (
           <ul className="hatch-progress-list">
             {issue.dependsOnKeys.map((key) => (
-              <DependencyRow key={key} issueKey={key} board={board} onRemove={onRemove} />
+              <DependencyRow key={key} issueKey={key} cards={cards} statuses={statuses} onRemove={onRemove} />
             ))}
           </ul>
         )}
@@ -2086,7 +2101,7 @@ function Dependencies({
               value={null}
               allowNone={false}
               placeholder="Add a dependency…"
-              candidates={candidates}
+              candidates={[]}
               emptyMessage="Type a key, a number or title words to find an issue."
               lookup={{ projectIds: [], accept }}
               onChange={onAdd}
@@ -2106,7 +2121,7 @@ function Dependencies({
         ) : (
           <ul className="hatch-progress-list">
             {issue.dependentKeys.map((key) => (
-              <DependencyRow key={key} issueKey={key} board={board} />
+              <DependencyRow key={key} issueKey={key} cards={cards} statuses={statuses} />
             ))}
           </ul>
         )}
@@ -2329,13 +2344,13 @@ export function Serves({
 
 /**
  * The mirrored ancestors of this issue, root first, each with where it came
- * from - read off the parents' own records on the board, so a person reading a
- * task sees the epic it came from. Omitted entirely when no ancestor has a
- * record, as FiledSection is when there is nothing to show; an ancestor the
- * board no longer carries is not listed, since there is no card to read.
+ * from - read off the parents' own records, so a person reading a task sees
+ * the epic it came from. Omitted entirely when no ancestor has a record, as
+ * FiledSection is when there is nothing to show; an ancestor that could not be
+ * read is not listed, since there is no card to read.
  */
-function OriginSection({ issue, board }: { issue: Issue; board: Board }) {
-  const chain = originChain(issue.parentKey, board.issues);
+function OriginSection({ issue, ancestors }: { issue: Issue; ancestors: IssueCard[] }) {
+  const chain = originChain(issue.parentKey, ancestors);
   if (chain.length === 0) return null;
 
   return (
@@ -2357,26 +2372,28 @@ function OriginSection({ issue, board }: { issue: Issue; board: Board }) {
 }
 
 /**
- * One edge, drawn from the board rather than fetched: the key, what it is, its
- * title and the column it is in.
+ * One edge, drawn from the card the page has read for it: the key, what it is,
+ * its title and the column it is in.
  *
- * An issue the board does not carry is drawn as its key alone rather than
+ * An issue without a card - not read yet, or out of reach - is drawn as its key alone rather than
  * dropped. A key with nothing behind it is a thing somebody has to be able to
  * see in order to take it off; a silently missing row is not.
  */
 function DependencyRow({
   issueKey,
-  board,
+  cards,
+  statuses,
   onRemove,
 }: {
   issueKey: string;
-  board: Board;
+  cards: Map<string, IssueCard>;
+  statuses: Status[];
   /** Absent on the Blocks list, which is read-only from this page. */
   onRemove?: (dependsOnKey: string) => Promise<unknown>;
 }) {
   const [removing, setRemoving] = useState(false);
-  const card: IssueCard | undefined = board.issues.find((i) => i.key === issueKey);
-  const status = board.statuses.find((s) => s.id === card?.statusId);
+  const card: IssueCard | undefined = cards.get(issueKey);
+  const status = statuses.find((s) => s.id === card?.statusId);
 
   return (
     <li className="hatch-progress-row">
@@ -2414,7 +2431,8 @@ function DependencyRow({
  */
 export function Capabilities({
   issue,
-  board,
+  cards,
+  statuses,
   capabilities,
   error,
   canEdit = false,
@@ -2424,7 +2442,9 @@ export function Capabilities({
   onChanged = async () => {},
 }: {
   issue: Issue;
-  board: Board;
+  /** The cards of the epics serving a capability, by key. */
+  cards: Map<string, IssueCard>;
+  statuses: Status[];
   capabilities: Capability[] | null;
   error: string | null;
   canEdit?: boolean;
@@ -2491,7 +2511,8 @@ export function Capabilities({
               <CapabilityRow
                 key={capability.id}
                 capability={capability}
-                board={board}
+                cards={cards}
+                statuses={statuses}
                 now={now}
                 issueKey={issue.key}
                 index={index}
@@ -2842,13 +2863,13 @@ function PassVerdictLine({ verdict, now }: { verdict: AmbitionPassVerdict; now: 
  */
 export function LatestChange({
   issue,
-  board,
+  statuses,
   changes,
   error,
   onDecided,
 }: {
   issue: Issue;
-  board: Board;
+  statuses: Status[];
   changes: AmbitionChange[] | null;
   error: string | null;
   onDecided: () => Promise<void>;
@@ -2856,6 +2877,25 @@ export function LatestChange({
   const [shelving, setShelving] = useState<ChangeOutcome | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [refusals, setRefusals] = useState<Record<number, string>>({});
+  /* What is under the epic being shelved - its own, not this page's - read when
+     the dialog opens. `failed` is a read that did not come back. */
+  const [under, setUnder] = useState<{ epicKey: string; cards: IssueCard[] | null; failed: boolean } | null>(null);
+  const shelvingKey = shelving?.epicKey ?? null;
+  useEffect(() => {
+    if (shelvingKey === null) return;
+    let live = true;
+    searchIssues({ ancestorKey: shelvingKey }).then(
+      (cards) => {
+        if (live) setUnder({ epicKey: shelvingKey, cards, failed: false });
+      },
+      () => {
+        if (live) setUnder({ epicKey: shelvingKey, cards: null, failed: true });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [shelvingKey]);
 
   if (issue.type !== 'ambition') return null;
 
@@ -2899,7 +2939,8 @@ export function LatestChange({
     }
   };
 
-  const deferredColumn = board.statuses.find((s) => s.isDeferred);
+  const deferredColumn = statuses.find((s) => s.isDeferred);
+  const counted = under !== null && under.epicKey === shelvingKey ? under : null;
 
   return (
     <IssueSection id="latest-change" title="Latest change" className="hatch-ambition-section">
@@ -2925,7 +2966,7 @@ export function LatestChange({
                 <ChangeOutcomeLine
                   key={outcome.id}
                   outcome={outcome}
-                  statuses={board.statuses}
+                  statuses={statuses}
                   now={now}
                   busy={busyId === outcome.id}
                   refusal={refusals[outcome.id] ?? null}
@@ -2946,16 +2987,25 @@ export function LatestChange({
         {shelving && (
           <div className="hatch-change-shelve">
             <p>
-              {shelveSentence(
-                shelving.epicKey,
-                closeSubtree(board.issues, shelving.epicKey, board.statuses).length,
-                deferredColumn?.name ?? 'the shelf',
-              )}
+              {counted?.cards
+                ? shelveSentence(
+                    shelving.epicKey,
+                    closeSubtree(counted.cards, shelving.epicKey, statuses).length,
+                    deferredColumn?.name ?? 'the shelf',
+                  )
+                : counted?.failed
+                  ? `Shelve ${shelving.epicKey}? What is under it could not be counted.`
+                  : `Shelve ${shelving.epicKey}? Counting what is under it…`}
             </p>
 
             <div className="hatch-form-actions">
               <Button onClick={() => setShelving(null)}>Leave it</Button>
-              <Button variant="primary" loading={busyId === shelving.id} onClick={() => void confirmShelve()}>
+              <Button
+                variant="primary"
+                loading={busyId === shelving.id}
+                disabled={counted === null}
+                onClick={() => void confirmShelve()}
+              >
                 Shelve it
               </Button>
             </div>
@@ -3057,7 +3107,8 @@ function ChangeOutcomeLine({
  */
 function CapabilityRow({
   capability,
-  board,
+  cards,
+  statuses,
   now,
   issueKey,
   index,
@@ -3069,7 +3120,8 @@ function CapabilityRow({
   onRemove,
 }: {
   capability: Capability;
-  board: Board;
+  cards: Map<string, IssueCard>;
+  statuses: Status[];
   now: Date;
   issueKey: string;
   index: number;
@@ -3129,7 +3181,7 @@ function CapabilityRow({
         {capability.servedBy.length === 0 ? (
           <span className="text-muted">&mdash;</span>
         ) : (
-          capability.servedBy.map((key) => <ServedByLink key={key} issueKey={key} board={board} />)
+          capability.servedBy.map((key) => <ServedByLink key={key} issueKey={key} cards={cards} statuses={statuses} />)
         )}
       </div>
 
@@ -3157,12 +3209,20 @@ function CapabilityRow({
   );
 }
 
-/** One epic serving a capability, drawn from the board rather than fetched -
-    the key and its status pill where the board carries it, the bare key
-    otherwise, the same fallback DependencyRow uses. */
-function ServedByLink({ issueKey, board }: { issueKey: string; board: Board }) {
-  const card = board.issues.find((i) => i.key === issueKey);
-  const status = board.statuses.find((s) => s.id === card?.statusId);
+/** One epic serving a capability, drawn from the card the page has read for it -
+    the key and its status pill where there is one, the bare key otherwise,
+    the same fallback DependencyRow uses. */
+function ServedByLink({
+  issueKey,
+  cards,
+  statuses,
+}: {
+  issueKey: string;
+  cards: Map<string, IssueCard>;
+  statuses: Status[];
+}) {
+  const card = cards.get(issueKey);
+  const status = statuses.find((s) => s.id === card?.statusId);
 
   if (!card) return <span className="hatch-plan-key">{issueKey}</span>;
 
@@ -3226,7 +3286,7 @@ export function Progress({
   rollup: IssueRollup | null;
   error: string | null;
   statuses: Status[];
-  /** The board's cards, which say where open human work sits beneath this issue
+  /** The cards under this issue, which say where open human work sits beneath it
       at any depth - the rollup only carries the direct children. */
   cards: IssueCard[];
   next: NextAnswer | null;
