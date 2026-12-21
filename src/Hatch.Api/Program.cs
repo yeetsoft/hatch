@@ -69,8 +69,9 @@ builder.Services.AddPooledDbContextFactory<AppDbContext>(o =>
     // readiness check leaves it to the role's search path (Ef/CoreMigrations.cs).
     o.UseNpgsql(connections.Hatch, CoreMigrations.Pin);
 
-    // Counts commands for the request log line, and changes none of them.
-    o.AddInterceptors(StatementCounter.Instance);
+    // Counts and times commands and connection opens for the request table and
+    // its log line, and changes none of them.
+    o.AddInterceptors(StatementCounter.Instance, ConnectionTimer.Instance);
 
     // Moves the board version when a person is written, which decides whose priority is honoured.
     o.AddInterceptors(BoardVersion.Instance.Interceptors);
