@@ -25,6 +25,7 @@ import {
   getIssuePlan,
   getNextWorkUnder,
   getRunners,
+  getStatuses,
   getWorkLog,
   liftRunnerOmission,
   omitRunner,
@@ -48,6 +49,8 @@ import {
 } from '../api/client';
 import { AmbitionCrumb, AmbitionHeader } from '../components/AmbitionHeader';
 import { useHoldsUnsavedText } from '../lib/unsavedText';
+import { useNearViewport } from '../lib/useNearViewport';
+import { NeedsBoard } from '../components/NeedsBoard';
 import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
 import { QuestionOptions, Waiting } from '../components/OpenQuestions';
@@ -219,6 +222,12 @@ export function IssuePage() {
 
   const [issue, setIssue] = useState<Issue | null>(null);
   const [board, setBoard] = useState<Board | null>(null);
+  /* The board is the slowest read the page makes, so the columns have a read
+     of their own and the page draws from them: `statuses` is that list, or the
+     board's own where the list could not be read. */
+  const [statusList, setStatusList] = useState<Status[] | null>(null);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const statuses = statusList ?? board?.statuses ?? null;
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const { projects, byKey: projectsByKey } = useProjects();
   const move = useMoveProject((moved) => void navigate(`/issues/${moved.key}`));
@@ -228,7 +237,9 @@ export function IssuePage() {
      and never reads a QuestionDto otherwise. A failure draws no press rather
      than an error. */
   const [answered, setAnswered] = useState<Question[]>([]);
-  const [events, setEvents] = useState<IssueEvent[]>([]);
+  /* Null until History is first opened, or the issue is held - see readEvents. */
+  const [events, setEvents] = useState<IssueEvent[] | null>(null);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [dreams, setDreams] = useState<Dream[]>([]);
   const [remandedDreams, setRemandedDreams] = useState<Dream[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -318,186 +329,297 @@ export function IssuePage() {
      link to it (/issues/KEY#assignee) opens the card in that mode. */
   const [editingPrimary, setEditingPrimary] = useState(hash === '#assignee');
 
-  const load = useCallback(async () => {
-    /* The fifth read, sent with the other four and awaited apart from them.
-       The four are what the page is made of and share one failure; the rollup
-       is one card on it, so its failure is caught here and handed to that card
-       instead of blanking an issue somebody came here to read. Handlers are
-       attached at the call, so a rejection is never loose. */
-    const rolling = getIssuePlan(key).then(
-      (loaded) => ({ loaded, failure: null as string | null }),
-      (err: unknown) => ({ loaded: null, failure: message(err) }),
-    );
+  /* Another issue: what only the last one's reads filled is unread again, so
+     nothing of it shows on this one while its own reads are out. Done while
+     rendering, the way `IssueSection` re-seeds on a name change, so there is
+     no frame that draws the old issue's trail under the new one. */
+  const [seenKey, setSeenKey] = useState(key);
+  if (seenKey !== key) {
+    setSeenKey(key);
+    setEvents(null);
+    setEventsError(null);
+    setWorkLog(null);
+    setWorkLogError(null);
+    setCapabilities(null);
+    setCapabilitiesError(null);
+    setAmbitionRow(null);
+    setAmbitionRowError(null);
+    setAmbitionProgress(null);
+    setAmbitionProgressError(null);
+    setBudget(null);
+    setBudgetError(null);
+    setPasses(null);
+    setPassesError(null);
+    setChanges(null);
+    setChangesError(null);
+  }
 
-    /* And the sixth, on the same terms: what an agent would pick up under this
-       issue. Sent unconditionally rather than after the issue arrives and says
-       whether it has children - an issue with none has an empty subtree, which
-       the server answers with the 204 that means "nothing to do", and waiting
-       for the first read to decide would put this line on the page a moment
-       after somebody started reading it. */
-    const asking = getNextWorkUnder(key).then(
-      (work) => ({ work, error: null as string | null }),
-      (err: unknown) => ({ work: null, error: message(err) }),
-    );
-
-    /* And the seventh, on the same terms as the rollup: what every session run
-       against this issue and everything beneath it has cost. Its own failure,
-       handed to its own section - a meter that could not be read must not blank
-       an issue somebody came here to read. */
-    const metering = getWorkLog(key).then(
-      (loaded) => ({ loaded, failure: null as string | null }),
-      (err: unknown) => ({ loaded: null, failure: message(err) }),
-    );
-
-    /* And the eighth: everybody this issue could belong to, and who is signed
-       in. Its own failure and no error line of its own - a directory that could
-       not be read leaves the field disabled with the assignee still drawn on
-       it, which is the honest state of "I know whose this is and cannot offer
-       to change it". */
-    const whom = getAssignees().then(
-      (loaded) => loaded,
-      () => null,
-    );
-
-    /* And the ninth: an ambition's capabilities, on the same tolerant terms as
-       the rollup. Sent for every issue type - a non-ambition's 400 is caught
-       here and left for `Capabilities` to never draw, since that section gates
-       on `issue.type` before it looks at the error at all. */
-    const capping = getIssueCapabilities(key).then(
-      (loaded) => ({ loaded, failure: null as string | null }),
-      (err: unknown) => ({ loaded: null, failure: message(err) }),
-    );
-
-    /* And the row the Ambitions page would show for this same key, on the
-       same tolerant terms - a non-ambition's empty answer, and a failed
-       read's own line handed to AmbitionHeader rather than this page's
-       error, which somebody came here to read past. */
-    const rowing = getAmbitionRow(key).then(
-      (loaded) => ({ loaded, failure: null as string | null }),
-      (err: unknown) => ({ loaded: null, failure: message(err) }),
-    );
-
-    /* And its likely finish, on the same tolerant terms: a failure becomes the
-       Progress section's own line. */
-    const forecasting = getAmbitionProgress(key).then(
-      (loaded) => ({ loaded, failure: null as string | null }),
-      (err: unknown) => ({ loaded: null, failure: message(err) }),
-    );
-
-    /* And the budget, on the same tolerant terms as the capabilities - sent for
-       every type, and a non-ambition's 400 is caught here and left for `Budget`
-       to never draw, since that card gates on `issue.type` first. */
-    const budgeting = getIssueBudget(key).then(
-      (loaded) => ({ loaded, failure: null as string | null }),
-      (err: unknown) => ({ loaded: null, failure: message(err) }),
-    );
-
-    /* And the tenth: what this issue serves. On the same terms as `whom` - a
-       200 for every type, so a failure is dropped rather than given its own
-       line; `Serves` draws nothing until this arrives either way. */
-    const serving = getIssueServes(key).then(
-      (loaded) => loaded,
-      () => null,
-    );
-
-    /* And the eleventh: an ambition's passes, on the same tolerant terms as
-       the capabilities read - a non-ambition's 400 is caught here and left
-       for `Passes` to never draw. */
-    const passing = getIssuePasses(key).then(
-      (loaded) => ({ loaded, failure: null as string | null }),
-      (err: unknown) => ({ loaded: null, failure: message(err) }),
-    );
-
-    /* And the twelfth: this issue's own answered questions, for the promote
-       press under each answer comment. Tolerant like `whom` - a failure
-       draws no press rather than an error on a page somebody came to read. */
-    const answering = getIssueQuestions(key, false).then(
-      (loaded) => loaded,
-      () => [] as Question[],
-    );
-
-    /* And the thirteenth: an ambition's changes, on the same tolerant terms
-       as the passes read - a non-ambition's 400 is caught here and left for
-       `LatestChange` to never draw. */
-    const changing = getIssueChanges(key).then(
-      (loaded) => ({ loaded, failure: null as string | null }),
-      (err: unknown) => ({ loaded: null, failure: message(err) }),
-    );
-
-    let loadedIssue: Issue | null = null;
-    try {
-      const [loaded, loadedBoard, loadedComments, loadedEvents, loadedDreams, loadedRemanded] = await Promise.all([
-        getIssue(key),
-        getBoard(),
-        getComments(key),
-        getEvents(key),
-        getIssueDreams(key),
-        getDreams(new URLSearchParams({ remandedFromKey: key, limit: '50' })),
-      ]);
-      loadedIssue = loaded;
-      setIssue(loaded);
-      setBoard(loadedBoard);
-      setComments(loadedComments);
-      setEvents(loadedEvents);
-      setDreams(loadedDreams);
-      setRemandedDreams(loadedRemanded.dreams);
-      setError(null);
-    } catch (err) {
-      setError(message(err));
-    }
-
-    setDirectory(await whom);
-
-    const settled = await rolling;
-    setRollup(settled.loaded);
-    setRollupError(settled.failure);
-
-    setNext(await asking);
-
-    const metered = await metering;
-    setWorkLog(metered.loaded);
-    setWorkLogError(metered.failure);
-
-    const capped = await capping;
-    setCapabilities(capped.loaded);
-    setCapabilitiesError(capped.failure);
-
-    const rowed = await rowing;
-    setAmbitionRow(rowed.loaded);
-    setAmbitionRowError(rowed.failure);
-
-    const forecast = await forecasting;
-    setAmbitionProgress(forecast.loaded);
-    setAmbitionProgressError(forecast.failure);
-
-    const budgeted = await budgeting;
-    setBudget(budgeted.loaded);
-    setBudgetError(budgeted.failure);
-
-    setServes(await serving);
-
-    /* Which capabilities the epic could serve: those of the ambition above it, if any, and its project's loose ones.
-       Read only for an epic, and a failure of either read is dropped - the other still draws, and with neither
-       the section stays the read-only list. */
-    setServable(await servableAbove(loadedIssue));
-
-    const passed = await passing;
-    setPasses(passed.loaded);
-    setPassesError(passed.failure);
-
-    setAnswered(await answering);
-
-    const changed = await changing;
-    setChanges(changed.loaded);
-    setChangesError(changed.failure);
-  }, [key]);
-
-  /* The key the page is on now, so a refresh that outlives a navigation draws
+  /* The key the page is on now, so a read that outlives a navigation draws
      nothing onto the next issue. */
   const liveKey = useRef(key);
   useEffect(() => {
     liveKey.current = key;
   }, [key]);
+
+  /* What has been asked for so far, so a re-read goes only where the page has
+     already drawn something. Each holds the key it was asked for, so the next
+     issue starts unasked without anything having to clear it. */
+  const eventsAskedFor = useRef<string | null>(null);
+  const logAskedFor = useRef<string | null>(null);
+  const ambitionReadFor = useRef<string | null>(null);
+  /* Whether the board has answered once, and whether a read of it is out. */
+  const boardHeld = useRef(false);
+  const boardInFlight = useRef(false);
+
+  /* The board, read apart from the issue: it is the slowest read the page
+     makes, and everything that draws from it says so itself until it lands. A
+     failure is kept only while there is no board to draw from. */
+  const readBoard = useCallback(() => {
+    boardInFlight.current = true;
+    return getBoard()
+      .then(
+        (loaded) => {
+          boardHeld.current = true;
+          setBoard(loaded);
+          setBoardError(null);
+        },
+        (err: unknown) => {
+          if (!boardHeld.current) setBoardError(message(err));
+        },
+      )
+      .finally(() => {
+        boardInFlight.current = false;
+      });
+  }, []);
+
+  /* The trail, read once somebody opens History - or the stall panel needs it
+     to say who held the issue. After that every refresh reads it again. */
+  const readEvents = useCallback(() => {
+    eventsAskedFor.current = key;
+    return getEvents(key).then(
+      (loaded) => {
+        if (liveKey.current !== key) return;
+        setEvents(loaded);
+        setEventsError(null);
+      },
+      (err: unknown) => {
+        if (liveKey.current === key) setEventsError(message(err));
+      },
+    );
+  }, [key]);
+
+  /* The meter, read once its place on the page is near enough to be seen. */
+  const readWorkLog = useCallback(() => {
+    logAskedFor.current = key;
+    return getWorkLog(key).then(
+      (loaded) => {
+        if (liveKey.current !== key) return;
+        setWorkLog(loaded);
+        setWorkLogError(null);
+      },
+      (err: unknown) => {
+        if (liveKey.current !== key) return;
+        setWorkLog(null);
+        setWorkLogError(message(err));
+      },
+    );
+  }, [key]);
+
+  /* The six reads only an ambition draws. Each is tolerant: a failure becomes
+     that section's own line, never the page's error, which somebody came here
+     to read past. Sent for an ambition and for nothing else - a story's page
+     has no section for any of them. */
+  const readAmbition = useCallback((ambitionKey: string) => {
+    ambitionReadFor.current = ambitionKey;
+    const tolerant = <T,>(read: Promise<T>, take: (value: T | null, failure: string | null) => void) =>
+      read.then(
+        (loaded) => {
+          if (liveKey.current === ambitionKey) take(loaded, null);
+        },
+        (err: unknown) => {
+          if (liveKey.current === ambitionKey) take(null, message(err));
+        },
+      );
+    return Promise.allSettled([
+      tolerant(getIssueCapabilities(ambitionKey), (loaded, failure) => {
+        setCapabilities(loaded);
+        setCapabilitiesError(failure);
+      }),
+      tolerant(getAmbitionRow(ambitionKey), (loaded, failure) => {
+        setAmbitionRow(loaded);
+        setAmbitionRowError(failure);
+      }),
+      tolerant(getAmbitionProgress(ambitionKey), (loaded, failure) => {
+        setAmbitionProgress(loaded);
+        setAmbitionProgressError(failure);
+      }),
+      tolerant(getIssueBudget(ambitionKey), (loaded, failure) => {
+        setBudget(loaded);
+        setBudgetError(failure);
+      }),
+      tolerant(getIssuePasses(ambitionKey), (loaded, failure) => {
+        setPasses(loaded);
+        setPassesError(failure);
+      }),
+      tolerant(getIssueChanges(ambitionKey), (loaded, failure) => {
+        setChanges(loaded);
+        setChangesError(failure);
+      }),
+    ]);
+  }, []);
+
+  /* Every read the page is made of, all sent at once, each drawing the moment
+     it lands: the issue and its comments do not wait on the board, and
+     nothing waits on the slowest. Resolves once every one has settled, so a
+     caller that awaits it still means "the page is current".
+
+     The issue, the comments and the two dream lists share the page's error;
+     the rest are one card each, so a failure is handed to that card, or
+     dropped where a card with no line of its own would only have gone blank.
+     What only some pages draw is read only for them: an ambition's own six
+     once the issue says it is one, the trail and the meter once asked for. */
+  const load = useCallback(async () => {
+    const live = () => liveKey.current === key;
+    const failed: string[] = [];
+    const after: Promise<unknown>[] = [];
+
+    const issued = getIssue(key).then(
+      (loaded) => {
+        if (!live()) return;
+        setIssue(loaded);
+        /* Gated on what was read, never on the page's state: `issue` still
+           holds the last key's issue until this one lands. */
+        if (loaded.type === 'ambition') after.push(readAmbition(key));
+        /* Which capabilities the epic could serve: those of the ambition above it, if any, and its project's
+           loose ones. Read only for an epic, and a failure of either read is dropped - the other still draws,
+           and with neither the section stays the read-only list. */
+        after.push(
+          servableAbove(loaded).then((servable) => {
+            if (live()) setServable(servable);
+          }),
+        );
+      },
+      (err: unknown) => {
+        if (!live()) return;
+        failed.push(message(err));
+        setError(message(err));
+      },
+    );
+
+    const core = <T,>(read: Promise<T>, take: (loaded: T) => void) =>
+      read.then(
+        (loaded) => {
+          if (live()) take(loaded);
+        },
+        (err: unknown) => {
+          if (live()) failed.push(message(err));
+        },
+      );
+    const drawn = Promise.allSettled([
+      issued,
+      core(getComments(key), setComments),
+      core(getIssueDreams(key), setDreams),
+      core(getDreams(new URLSearchParams({ remandedFromKey: key, limit: '50' })), (loaded) =>
+        setRemandedDreams(loaded.dreams),
+      ),
+    ]).then(() => {
+      if (live()) setError(failed[0] ?? null);
+    });
+
+    /* The tolerant reads. A directory that could not be read leaves the
+       assignee field disabled with the assignee still drawn on it, which is
+       the honest state of "I know whose this is and cannot offer to change
+       it"; serves draws nothing until it arrives either way; and a failed
+       answered-questions read draws no press rather than an error. */
+    const others = Promise.allSettled([
+      getStatuses().then(
+        (loaded) => {
+          if (live()) setStatusList(loaded);
+        },
+        () => {},
+      ),
+      getAssignees().then(
+        (loaded) => {
+          if (live()) setDirectory(loaded);
+        },
+        () => {
+          if (live()) setDirectory(null);
+        },
+      ),
+      getIssuePlan(key).then(
+        (loaded) => {
+          if (!live()) return;
+          setRollup(loaded);
+          setRollupError(null);
+        },
+        (err: unknown) => {
+          if (!live()) return;
+          setRollup(null);
+          setRollupError(message(err));
+        },
+      ),
+      /* What an agent would pick up under this issue. Sent unconditionally
+         rather than after the issue arrives and says whether it has children:
+         an issue with none has an empty subtree, which the server answers with
+         the 204 that means "nothing to do". */
+      getNextWorkUnder(key).then(
+        (work) => {
+          if (live()) setNext({ work, error: null });
+        },
+        (err: unknown) => {
+          if (live()) setNext({ work: null, error: message(err) });
+        },
+      ),
+      getIssueServes(key).then(
+        (loaded) => {
+          if (live()) setServes(loaded);
+        },
+        () => {
+          if (live()) setServes(null);
+        },
+      ),
+      getIssueQuestions(key, false).then(
+        (loaded) => {
+          if (live()) setAnswered(loaded);
+        },
+        () => {
+          if (live()) setAnswered([]);
+        },
+      ),
+      readBoard(),
+      eventsAskedFor.current === key ? readEvents() : null,
+      logAskedFor.current === key ? readWorkLog() : null,
+    ]);
+
+    await Promise.allSettled([drawn, others]);
+    await Promise.allSettled(after);
+  }, [key, readAmbition, readBoard, readEvents, readWorkLog]);
+
+  /* A window focus: the two reads another person's work most often changes -
+     the issue and its thread - and nothing else. The board is read again only
+     where it never answered, which is the way out of a failed read. */
+  const readAgain = useCallback(async () => {
+    const live = () => liveKey.current === key;
+    await Promise.allSettled([
+      getIssue(key).then(
+        (loaded) => {
+          if (!live()) return;
+          setIssue(loaded);
+          setError(null);
+        },
+        (err: unknown) => {
+          if (live()) setError(message(err));
+        },
+      ),
+      getComments(key).then(
+        (loaded) => {
+          if (live()) setComments(loaded);
+        },
+        () => {},
+      ),
+      boardHeld.current || boardInFlight.current ? null : readBoard(),
+    ]);
+  }, [key, readBoard]);
   /* One refresh in flight, and whether another save asked for one meanwhile. */
   const refreshing = useRef(false);
   const queued = useRef(false);
@@ -529,13 +651,13 @@ export function IssuePage() {
           const [loadedComments, loadedEvents, loadedDreams, loadedRemanded, loadedBoard, loadedRollup, loadedNext, loadedLog, loadedAnswered, loadedRow, loadedForecast] =
             await Promise.allSettled([
               getComments(key),
-              getEvents(key),
+              eventsAskedFor.current === key ? getEvents(key) : Promise.reject(new Error('not read')),
               getIssueDreams(key),
               getDreams(new URLSearchParams({ remandedFromKey: key, limit: '50' })),
               getBoard(),
               getIssuePlan(key),
               getNextWorkUnder(key),
-              getWorkLog(key),
+              logAskedFor.current === key ? getWorkLog(key) : Promise.reject(new Error('not read')),
               getIssueQuestions(key, false),
               withAmbition ? getAmbitionRow(key) : Promise.reject(new Error('not read')),
               withAmbition ? getAmbitionProgress(key) : Promise.reject(new Error('not read')),
@@ -545,7 +667,11 @@ export function IssuePage() {
           if (loadedEvents.status === 'fulfilled') setEvents(loadedEvents.value);
           if (loadedDreams.status === 'fulfilled') setDreams(loadedDreams.value);
           if (loadedRemanded.status === 'fulfilled') setRemandedDreams(loadedRemanded.value.dreams);
-          if (loadedBoard.status === 'fulfilled') setBoard(loadedBoard.value);
+          if (loadedBoard.status === 'fulfilled') {
+            boardHeld.current = true;
+            setBoard(loadedBoard.value);
+            setBoardError(null);
+          }
           if (loadedRollup.status === 'fulfilled') {
             setRollup(loadedRollup.value);
             setRollupError(null);
@@ -582,17 +708,38 @@ export function IssuePage() {
     (saved: Issue) => {
       setIssue(saved);
       setError(null);
+      /* An issue retyped into an ambition has not had the reads one draws from. */
+      if (saved.type === 'ambition' && ambitionReadFor.current !== key) void readAmbition(key);
       refreshAround(saved.type === 'ambition');
     },
-    [refreshAround],
+    [key, readAmbition, refreshAround],
   );
 
   useEffect(() => {
     void load();
-    const onFocus = () => void load();
+  }, [load]);
+
+  useEffect(() => {
+    const onFocus = () => void readAgain();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [load]);
+  }, [readAgain]);
+
+  /* A held issue names who held it, which only the trail knows, so the trail
+     is read for it without anybody opening History. */
+  const heldHere = issue?.key === key && issue.held;
+  useEffect(() => {
+    if (heldHere) void readEvents();
+  }, [heldHere, readEvents]);
+
+  /* The work log is read when its place on the page comes near the screen.
+     `logEl` is the marker drawn there: state rather than a ref, because the
+     marker is not on the page until the issue and the columns have been read. */
+  const [logEl, setLogEl] = useState<Element | null>(null);
+  const nearLog = useNearViewport(logEl, key);
+  useEffect(() => {
+    if (nearLog) void readWorkLog();
+  }, [nearLog, readWorkLog]);
 
   /* The one read OmittedRunners' picker and "not a runner" badge draw from.
      They are the same list because a browser person reads every runner
@@ -1162,7 +1309,7 @@ export function IssuePage() {
 
   /* A link that names a control (/issues/KEY#priority) lands on it, once the
      page has drawn: the assistant sends a person here for what only they may press. */
-  const drawn = issue !== null && board !== null;
+  const drawn = issue !== null && statuses !== null;
   const landedAt = useRef('');
   useEffect(() => {
     if (!drawn || hash.length < 2) return;
@@ -1182,14 +1329,18 @@ export function IssuePage() {
     pageKey: key,
     peekedKey: null,
     card: consoleCard,
-    statuses: board?.statuses,
+    statuses: statuses ?? undefined,
     projectsByKey,
     send: (_key, statusId, onOffer) => moveStatus(statusId, onOffer),
     reload: load,
   });
 
   if (error && !issue) return <p className="text-danger">{error}</p>;
-  if (!issue || !board) return <p className="text-muted">Loading…</p>;
+  if (!issue || !statuses) {
+    /* Neither list of columns could be read, and the issue is here: say so rather than wait for ever. */
+    if (issue && boardError) return <p className="text-danger">{boardError}</p>;
+    return <p className="text-muted">Loading…</p>;
+  }
 
   const project = projectsByKey.get(issue.projectKey) ?? null;
 
@@ -1198,7 +1349,7 @@ export function IssuePage() {
   // this only keeps the picker from offering something it will refuse. A
   // legal parent closed before the board read it is not among these, and
   // reaches the picker only through its own lookup, below.
-  const parents = parentCandidates(board.issues, issue.projectKey, issue.type, issue.key);
+  const parents = board ? parentCandidates(board.issues, issue.projectKey, issue.type, issue.key) : [];
 
   // What may be filed under this issue, read off the same table the server
   // refuses by - see lib/childTypes.ts. Empty on a task, which is what decides
@@ -1209,12 +1360,12 @@ export function IssuePage() {
   // the due chip stops warning. The board follows the same rule for the half of
   // it that it can draw, and for the same reason: a date is only late if
   // somebody is still waiting on the thing.
-  const stopped = isSettled(board.statuses.find((s) => s.id === issue.statusId));
+  const stopped = isSettled(statuses.find((s) => s.id === issue.statusId));
 
   // Whether an open question on this issue is a record rather than a request:
   // true once the ticket has shipped, in a terminal column, or been deferred.
   // The card tells the two apart by `status.isDeferred`.
-  const questionStatus = board.statuses.find((s) => s.id === issue.statusId);
+  const questionStatus = statuses.find((s) => s.id === issue.statusId);
   const obviated = isObviated(questionStatus);
 
   async function remove() {
@@ -1270,7 +1421,7 @@ export function IssuePage() {
           nothing on the overwhelming majority of pages. */}
       <StallPanel
         issue={issue}
-        heldBy={heldBy(events)}
+        heldBy={heldBy(events ?? [])}
         directory={directory}
         busy={stallBusy}
         onResume={() => void saveHold(false)}
@@ -1291,14 +1442,16 @@ export function IssuePage() {
           with no open human work beneath it. Deliberately not an
           IssueSection: folding it would let a reader hide what the ticket is
           waiting on. */}
-      <HumanWorkAtop cards={board.issues} statuses={board.statuses} issueKey={key} scopeKeys={scope.keys} />
+      <NeedsBoard board={board} error={boardError} id="human-work" title="Human work" quiet when={boardError === null}>
+        {(loaded) => <HumanWorkAtop cards={loaded.issues} statuses={statuses} issueKey={key} scopeKeys={scope.keys} />}
+      </NeedsBoard>
 
       {/* Not an IssueSection either, the same reason as Waiting and ClaimPanel
           above it: the column this ticket is in right now is not content to
           be folded away. */}
       <IssueStatusBar
         issue={issue}
-        statuses={board.statuses}
+        statuses={statuses}
         directory={directory}
         canApprove={project?.canApprove ?? false}
         priorityBusy={priorityBusy}
@@ -1309,8 +1462,10 @@ export function IssuePage() {
         trunkFixBusy={trunkFixBusy}
         titleLevelBusy={titleLevelBusy}
         onMove={(statusId) => void moveStatus(statusId)}
-        onRemand={(statusId) => remanding.ask(remandOffer(board, key, statusId))}
-        blocked={(status) => moveBlocked(status, project, issue)}
+        onRemand={(statusId) => {
+          if (board) remanding.ask(remandOffer(board, key, statusId));
+        }}
+        blocked={(status) => (board ? moveBlocked(status, project, issue) : 'The board is still loading.')}
         onPriority={(priority) => void savePriority(priority)}
         onPreApproval={(level) => void savePreApproval(level)}
         onLocalModel={(level) => void saveLocalModel(level)}
@@ -1397,7 +1552,7 @@ export function IssuePage() {
             <IssuePicker
               label="Filed from"
               value={issue.filedFromKey ?? null}
-              candidates={filedFromCandidates(board.issues, issue.key)}
+              candidates={board ? filedFromCandidates(board.issues, issue.key) : []}
               emptyMessage="Type a key, a number or title words to find an issue."
               lookup={{ projectIds: [], accept: filedFromLookupFilter(issue.key) }}
               onChange={(filedFromKey) => save({ filedFromKey })}
@@ -1559,7 +1714,7 @@ export function IssuePage() {
 
       <AmbitionProgressSection
         issue={issue}
-        statuses={board.statuses}
+        statuses={statuses}
         progress={ambitionProgress}
         error={ambitionProgressError}
       />
@@ -1582,17 +1737,21 @@ export function IssuePage() {
           It sits above the dependency chain and the description: an issue's
           children are the work, so "what is this made of" is read before
           "what is it waiting on". */}
-      <Capabilities
-        issue={issue}
-        board={board}
-        capabilities={capabilities}
-        error={capabilitiesError}
-        canEdit={homeCardApplies(me)}
-        running={issue.statusId === implementation(board.statuses)?.id}
-        specification={issue.specification}
-        shapingColumn={ambitionRow?.shapingStatusName ?? null}
-        onChanged={load}
-      />
+      <NeedsBoard board={board} error={boardError} id="capabilities" title="Capabilities" className="hatch-ambition-section" when={issue.type === 'ambition'}>
+        {(loaded) => (
+          <Capabilities
+            issue={issue}
+            board={loaded}
+            capabilities={capabilities}
+            error={capabilitiesError}
+            canEdit={homeCardApplies(me)}
+            running={issue.statusId === implementation(statuses)?.id}
+            specification={issue.specification}
+            shapingColumn={ambitionRow?.shapingStatusName ?? null}
+            onChanged={load}
+          />
+        )}
+      </NeedsBoard>
 
       <Budget
         issue={issue}
@@ -1604,33 +1763,52 @@ export function IssuePage() {
         onSave={saveBudget}
       />
 
-      <LatestChange issue={issue} board={board} changes={changes} error={changesError} onDecided={load} />
+      <NeedsBoard
+        board={board}
+        error={boardError}
+        id="latest-change"
+        title="Latest change"
+        className="hatch-ambition-section"
+        quiet
+        when={issue.type === 'ambition' && (changesError !== null || latestChange(changes) !== null)}
+      >
+        {(loaded) => <LatestChange issue={issue} board={loaded} changes={changes} error={changesError} onDecided={load} />}
+      </NeedsBoard>
 
       <EpicsInFlight
         issue={issue}
         rollup={rollup}
         error={rollupError}
         capabilities={capabilities}
-        statuses={board.statuses}
+        statuses={statuses}
       />
 
       <Passes issue={issue} passes={passes} error={passesError} />
 
-      {(filings.length > 0 || issue.childKeys.length > 0) && (
-        <Progress
-          rollup={rollup}
-          error={rollupError}
-          statuses={board.statuses}
-          cards={board.issues}
-          next={next}
-          hasChildren={issue.childKeys.length > 0}
-          projectId={issue.projectId}
-          project={project}
-          parentKey={issue.key}
-          parentType={issue.type}
-          onFiled={() => void load()}
-        />
-      )}
+      <NeedsBoard
+        board={board}
+        error={boardError}
+        id="progress"
+        domId="progress"
+        title={issue.type === 'ambition' ? 'Epics' : 'Progress'}
+        when={filings.length > 0 || issue.childKeys.length > 0}
+      >
+        {(loaded) => (
+          <Progress
+            rollup={rollup}
+            error={rollupError}
+            statuses={statuses}
+            cards={loaded.issues}
+            next={next}
+            hasChildren={issue.childKeys.length > 0}
+            projectId={issue.projectId}
+            project={project}
+            parentKey={issue.key}
+            parentType={issue.type}
+            onFiled={() => void load()}
+          />
+        )}
+      </NeedsBoard>
 
       <Serves
         issue={issue}
@@ -1642,25 +1820,39 @@ export function IssuePage() {
         onSave={saveServes}
       />
 
-      <OriginSection issue={issue} board={board} />
+      <NeedsBoard board={board} error={boardError} id="origin" title="Origin" quiet when={issue.parentKey !== null}>
+        {(loaded) => <OriginSection issue={issue} board={loaded} />}
+      </NeedsBoard>
 
-      <FiledSection issue={issue} board={board} />
+      <NeedsBoard
+        board={board}
+        error={boardError}
+        id="filed-from"
+        title="Filed from"
+        when={!!issue.filedFromKey || (issue.pitchId ?? null) !== null || (issue.filedKeys ?? []).length > 0}
+      >
+        {(loaded) => <FiledSection issue={issue} board={loaded} />}
+      </NeedsBoard>
 
       <TodosSection todos={issue.todos ?? []} />
 
-      <Dependencies
-        issue={issue}
-        board={board}
-        onAdd={(dependsOnKey) => saveDependency(() => addDependency(key, { dependsOnKey }))}
-        onRemove={(dependsOnKey) => saveDependency(() => removeDependency(key, dependsOnKey))}
-      />
+      <NeedsBoard board={board} error={boardError} id="depends-on" title="Depends on">
+        {(loaded) => (
+          <Dependencies
+            issue={issue}
+            board={loaded}
+            onAdd={(dependsOnKey) => saveDependency(() => addDependency(key, { dependsOnKey }))}
+            onRemove={(dependsOnKey) => saveDependency(() => removeDependency(key, dependsOnKey))}
+          />
+        )}
+      </NeedsBoard>
 
       <DreamsDrawnOn dreams={dreams} issueKey={issue.key} />
 
       <DreamsRemandedTo
         dreams={remandedDreams}
         issue={issue}
-        deferred={board.statuses.find((s) => s.id === issue.statusId)?.isDeferred ?? false}
+        deferred={statuses.find((s) => s.id === issue.statusId)?.isDeferred ?? false}
       />
 
       {issue.type !== 'ambition' && <Texts issue={issue} onSave={(which, next) => save(textPatch(which, next))} />}
@@ -1679,9 +1871,14 @@ export function IssuePage() {
       {/* Between the thread and the trail, and visibly part of neither: a
           comment is somebody talking, an event is something happening, and this
           is the meter. */}
-      <WorkLog log={workLog} error={workLogError} statuses={board.statuses} />
+      {/* Drawn where the work log goes and takes no room of its own: a reading
+          of where that place is, for `useNearViewport`, so the meter is read as
+          it nears the screen and never for a page nobody scrolls. The negative
+          margin takes back the gap a page of children puts beside any child. */}
+      <div ref={setLogEl} aria-hidden="true" style={{ height: 0, marginBottom: 'calc(-1 * var(--sp-5))' }} />
+      <WorkLog log={workLog} error={workLogError} statuses={statuses} />
 
-      <EventTrail events={events} />
+      <EventTrail events={events} error={eventsError} onOpened={readEvents} />
 
       <CloseSubtreeDialog
         offer={closing.offer}
@@ -3642,11 +3839,28 @@ export function EventActor({ event }: { event: IssueEvent }) {
   return <span>{event.for ? `${event.actor}, for ${event.for}` : event.actor}</span>;
 }
 
-function EventTrail({ events }: { events: IssueEvent[] }) {
+/** The trail, read once somebody opens it: `events` is null until it lands, and `onOpened` is what asks for it. */
+function EventTrail({
+  events,
+  error = null,
+  onOpened,
+}: {
+  events: IssueEvent[] | null;
+  error?: string | null;
+  onOpened?: () => void;
+}) {
   return (
-    <IssueSection id="history" title={<NewestFirstTitle>History</NewestFirstTitle>} count={events.length} defaultOpen={false}>
+    <IssueSection
+      id="history"
+      title={<NewestFirstTitle>History</NewestFirstTitle>}
+      count={events?.length}
+      defaultOpen={false}
+      onOpened={onOpened}
+    >
+      {error && <p className="text-danger">{error}</p>}
+      {!events && !error && <p className="text-muted">Loading…</p>}
       <ul className="hatch-events">
-        {events.map((event) => (
+        {(events ?? []).map((event) => (
           <li key={event.id} className="hatch-event">
             <span className="text-muted">{new Date(event.at).toLocaleString()}</span>
             <Badge>{kindBadge(event.kind)}</Badge>

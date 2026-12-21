@@ -60,6 +60,9 @@ public class IssueSaveConfirmTests(ITestOutputHelper output)
         {
             var (baseUrl, key) = await OpenAsync(harness, deadline, profile);
             await harness.WaitForVisibleAsync(deadline, Pill);
+            // The pill draws from the issue's own read, before the rest of the page has been read (HA-3795): wait for
+            // those reads to settle, or one still on its way would be counted among the save's.
+            await deadline.BoundAsync("waiting for the page's own reads to settle", () => harness.Page!.WaitForLoadStateAsync(LoadState.NetworkIdle));
 
             // Everything the page asks for from here on, in the order it was asked, with the writes'
             // own answers marked in the same list: what stands before a mark was sent before that write answered.
