@@ -60,6 +60,8 @@ export function targetStatusId(overId: string | null | undefined, cards: IssueCa
  *
  * @param all Every card on the board, in board order (grouped by column, ranked within it).
  * @param visible The cards the filter is currently drawing - the ones a drop is aimed at.
+ * @param limited The columns with cards not loaded. A drop on one of these, rather than on a
+ *   card, goes to its true bottom: the server reads no neighbours as the bottom of the whole column.
  * @returns The placement, or null when the drop changed nothing.
  */
 export function place(
@@ -67,6 +69,7 @@ export function place(
   visible: IssueCard[],
   activeId: string,
   overId: string | null | undefined,
+  limited: ReadonlySet<number> = new Set(),
 ): Placement | null {
   const card = all.find((i) => i.key === activeId);
   if (!card) return null;
@@ -86,6 +89,14 @@ export function place(
   // of it - every index below is an index into this list.
   const column = visible.filter((i) => i.statusId === statusId && i.key !== activeId);
   const from = visible.filter((i) => i.statusId === statusId).findIndex((i) => i.key === activeId);
+
+  if (!overCard && limited.has(statusId)) {
+    // Dropped on the bottom of a column that has cards past the loaded ones: the
+    // loaded bottom is not the bottom. No neighbours says so to the server, and
+    // the card is painted last of the loaded ones until the next read puts it right.
+    // Not a same-slot no-op even when it is already last of the loaded cards.
+    return { key: activeId, statusId, afterKey: null, beforeKey: null, issues: reorder(all, card, statusId, null, null) };
+  }
 
   let at: number;
   if (overCard) {

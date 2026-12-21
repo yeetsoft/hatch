@@ -22,11 +22,15 @@ ticket across them.
 In order, left to right:
 
 - **Draft** — an idea being written; nothing reads it. A person moves it on.
+  The board loads its first 30 cards; the header counts all of them, and
+  **Show all N** loads the rest.
 - **Breakdown** — turn the draft into a specification, with acceptance
-  criteria on the issue and children under it. A session moves it on.
+  criteria on the issue and children under it. A session moves it on. Loaded
+  like Draft: the first 30, the header counting all, **Show all N** for the rest.
 - **Backlog** — specified work awaiting selection by a person. It is the gate
   between "somebody wrote a paragraph" and "a pull request is open". A person
-  moves it on, except where the board carries it (see the hops below).
+  moves it on, except where the board carries it (see the hops below). Loaded
+  like Draft: the first 30, the header counting all, **Show all N** for the rest.
 - **To Do** — analyse the work until implementing it is mechanical. A session
   moves it on.
 - **In Progress** — write the code, get it green, push it, and put it up for
@@ -40,10 +44,14 @@ In order, left to right:
   whose **A passing check approves the merge** setting is on, and a declared
   no-code ticket under the same rule. The board loads the 30 latest cards of a
   Done column and the header says how many the column holds in all. Where there
-  are more, **Show all N** under the cards loads the rest; it stays pressed
-  for the visit, through reloads and the board's own refresh, until you leave
-  the page. A dependency arrow to a Done card that is not loaded is not drawn
-  until you press it.
+  are more, **Show all N** under the cards loads the rest of that column
+  alone, never the whole board; each column is pressed on its own. It stays
+  pressed for the visit, through reloads and the board's own refresh, until you
+  leave the page. A dependency arrow to a Done card that is not loaded is not
+  drawn until you press it, and the same holds for a Draft, Breakdown or
+  Backlog card past the first 30. A card dropped on the empty foot of a column
+  with cards not loaded goes to the true bottom of the column, below the ones
+  not loaded, and the next read draws it out of the list.
 
 A card's place within a column is its rank, floated first by its own
 priority tier (see [Rank and ordering](issues#rank-and-ordering) and
@@ -362,8 +370,9 @@ width, since the fold is work one click away. A drag does not widen the narrow
 columns; each is still a full-height drop target. The phone's stacked layout
 is unchanged.
 
-A filter or a search only sees the cards the board has loaded. Over a Done
-column that shows only its latest 30, a column with more behind it says *The
+A filter or a search only sees the cards the board has loaded. Over a limited
+column (Done, Draft, Breakdown or Backlog) that shows only 30 cards, a column
+with more behind it says *The
 filter may match some of the N cards not loaded.* and offers **Show all** under
 it, the same press as above. While a filter is on, the header counts the cards
 that match among the loaded ones.
@@ -829,7 +838,8 @@ There are nine, and a column carries whichever of them it needs.
   and unticking it reopens that todo, whoever may see the list. Nothing is
   announced or filed for the todo: a list's work is not news.
 - **Deferred** — parked work. A Deferred column is not drawn on the board and
-  has no drop target of its own; the issue page's status bar and the peek's
+  has no drop target of its own, and the board's read sends none of its cards,
+  since none is drawn; the issue page's status bar and the peek's
   status picker are the way in, and the one drag that reaches it is the dream
   cloud. Both lists also draw a second press, **to a dream**, beside each
   Deferred column, which opens the same dialog as the cloud with that column
