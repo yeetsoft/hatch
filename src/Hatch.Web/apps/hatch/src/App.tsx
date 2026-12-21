@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { TopBar } from '@hatch/ui';
 import './App.css';
@@ -7,6 +7,7 @@ import { AttentionProvider } from './components/AttentionProvider';
 import { BarFoldProvider } from './components/BarFoldProvider';
 import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { GearBarRows } from './components/GearBarRows';
 import { GearRows } from './components/GearRows';
 import { NavAttention } from './components/NavAttention';
@@ -19,45 +20,49 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { FrameGateProvider } from './components/FrameGateProvider';
 import { UtilizationProvider } from './components/UtilizationProvider';
 import { ScopeControl } from './components/ScopeControl';
-import { DesignIndexPage, DesignPage } from './design/DesignPage';
 import { HomeRoute } from './pages/HomeRoute';
-import { AmbitionsPage } from './pages/AmbitionsPage';
-import { AssistantPage } from './pages/AssistantPage';
-import { AmbitionsPrintPage } from './pages/AmbitionsPrintPage';
-import { FlowPrintPage } from './pages/FlowPrintPage';
-import { ReadinessPage } from './pages/ReadinessPage';
-import { BallotPage } from './pages/BallotPage';
 import { BoardPage } from './pages/BoardPage';
-import { PlanPage } from './pages/PlanPage';
-import { DreamsPage } from './pages/DreamsPage';
-import { PitchesPage } from './pages/PitchesPage';
-import { ReportsPage } from './pages/ReportsPage';
 import { bulkRedirectPath } from './lib/search';
-import { SearchPage } from './pages/SearchPage';
-import { TimelinePage } from './pages/TimelinePage';
-import { CumulativeFlowPage } from './pages/CumulativeFlowPage';
-import { ActivityReportPage } from './pages/ActivityReportPage';
-import { ChangelogReportPage } from './pages/ChangelogReportPage';
-import { ConsumptionReportPage } from './pages/ConsumptionReportPage';
-import { DecisionsOwedReportPage } from './pages/DecisionsOwedReportPage';
-import { ReworkReportPage } from './pages/ReworkReportPage';
-import { WipReportPage } from './pages/WipReportPage';
-import { TimeSplitReportPage } from './pages/TimeSplitReportPage';
-import { LeaderboardPage } from './pages/LeaderboardPage';
 import { IssueRoute } from './pages/IssueRoute';
-import { ProjectsPage } from './pages/ProjectsPage';
-import { StatusesPage } from './pages/StatusesPage';
-import { PlaybooksPage } from './pages/PlaybooksPage';
-import { RunnersLayout, RunnersIndex } from './components/RunnersLayout';
-import { RunnerDetail } from './components/RunnerDetail';
-import { HistoryPage } from './pages/HistoryPage';
-import { ImportPage } from './pages/ImportPage';
-import { DocsPage } from './pages/DocsPage';
-import { RunnerPage } from './pages/RunnerPage';
-import { GoosePage } from './pages/GoosePage';
-import { UsersPage } from './pages/UsersPage';
-import { ChatPage } from './pages/ChatPage';
-import { SettingsPage } from './pages/SettingsPage';
+import {
+  DesignIndexPage,
+  DesignPage,
+  AmbitionsPage,
+  AssistantPage,
+  AmbitionsPrintPage,
+  FlowPrintPage,
+  ReadinessPage,
+  BallotPage,
+  PlanPage,
+  DreamsPage,
+  PitchesPage,
+  ReportsPage,
+  SearchPage,
+  TimelinePage,
+  CumulativeFlowPage,
+  ActivityReportPage,
+  ChangelogReportPage,
+  ConsumptionReportPage,
+  DecisionsOwedReportPage,
+  ReworkReportPage,
+  WipReportPage,
+  TimeSplitReportPage,
+  LeaderboardPage,
+  ProjectsPage,
+  StatusesPage,
+  PlaybooksPage,
+  RunnersLayout,
+  RunnersIndex,
+  RunnerDetail,
+  HistoryPage,
+  ImportPage,
+  DocsPage,
+  RunnerPage,
+  GoosePage,
+  UsersPage,
+  ChatPage,
+  SettingsPage,
+} from './lazyPages';
 import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
 import { PeckProvider, usePeck } from './lib/usePeck';
@@ -82,6 +87,12 @@ function BulkRedirect() {
   return <Navigate to={bulkRedirectPath(search)} replace />;
 }
 
+const PAGE_DID_NOT_LOAD = (
+  <p className="hatch-crash-note" role="alert">
+    This page did not load. Reload to try again.
+  </p>
+);
+
 export function App() {
   const { pathname } = useLocation();
 
@@ -89,8 +100,18 @@ export function App() {
      alone: above every provider the shell is made of, so none of what they read
      is asked for, and with no chrome. Neither is a <Route> below, since neither
      is ever drawn inside the shell. */
-  if (matchPath('/ambitions/print', pathname)) return <AmbitionsPrintPage />;
-  if (matchPath('/flow/print', pathname)) return <FlowPrintPage />;
+  if (matchPath('/ambitions/print', pathname))
+    return (
+      <Suspense fallback={null}>
+        <AmbitionsPrintPage />
+      </Suspense>
+    );
+  if (matchPath('/flow/print', pathname))
+    return (
+      <Suspense fallback={null}>
+        <FlowPrintPage />
+      </Suspense>
+    );
 
   return (
     <FrameGateProvider>
@@ -231,55 +252,69 @@ function AppShell() {
             <NewerHatchNotice />
             <div className="hatch-content-row">
               <main className="hatch-content">
-                <Routes>
-                  <Route path="/" element={<HomeRoute />} />
-                  <Route path="/board" element={<BoardPage />} />
-                  <Route path="/ballot" element={<BallotPage />} />
-                  <Route path="/plan" element={<PlanPage />} />
-                  <Route path="/ambitions" element={<AmbitionsPage />} />
-                  <Route path="/readiness" element={<ReadinessPage />} />
-                  <Route path="/dreams" element={<DreamsPage />} />
-                  <Route path="/pitches" element={<PitchesPage />} />
-                  <Route path="/reports" element={<ReportsPage />} />
-                  <Route path="/reports/timeline" element={<TimelinePage />} />
-                  <Route path="/reports/cumulative-flow" element={<CumulativeFlowPage />} />
-                  <Route path="/reports/changelog" element={<ChangelogReportPage />} />
-                  <Route path="/reports/consumption" element={<ConsumptionReportPage />} />
-                  <Route path="/reports/activity" element={<ActivityReportPage />} />
-                  <Route path="/reports/rework" element={<ReworkReportPage />} />
-                  <Route path="/reports/decisions" element={<DecisionsOwedReportPage />} />
-                  <Route path="/reports/wip" element={<WipReportPage />} />
-                  <Route path="/reports/time-split" element={<TimeSplitReportPage />} />
-                  <Route path="/search" element={<SearchPage />} />
-                  <Route path="/leaderboard" element={<LeaderboardPage />} />
-                  <Route path="/bulk" element={<BulkRedirect />} />
-                  <Route path="/projects" element={<ProjectsPage />} />
-                  <Route path="/statuses" element={<StatusesPage />} />
-                  <Route path="/playbooks" element={<PlaybooksPage />} />
-                  <Route path="/design" element={<DesignIndexPage />} />
-                  <Route path="/design/:slug" element={<DesignPage />} />
-                  <Route path="/runners" element={<RunnersLayout />}>
-                    <Route index element={<RunnersIndex />} />
-                    <Route path=":name" element={<RunnerDetail />} />
-                  </Route>
-                  <Route path="/goose" element={<GoosePage />} />
-                  <Route path="/changelog" element={<Navigate to="/reports/changelog" replace />} />
-                  <Route path="/history" element={<HistoryPage />} />
-                  <Route path="/issues/:key" element={<IssueRoute />} />
-                  <Route path="/import" element={<ImportPage />} />
-                  <Route path="/runner" element={<RunnerPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="/users" element={<UsersPage />} />
-                  <Route path="/chat" element={<ChatPage />} />
-                  <Route path="/assistant" element={<AssistantPage />} />
-                  <Route path="/assistant/:id" element={<AssistantPage />} />
-                  <Route path="/docs" element={<DocsPage />} />
-                  <Route path="/docs/*" element={<DocsPage />} />
-                  {/* An unknown deep link lands on the root's own page rather than on
-                      nothing - that is the app, and there is no page worth writing
-                      that says "that URL was wrong". */}
-                  <Route path="*" element={<HomeRoute />} />
-                </Routes>
+                {/* A page's code is fetched when its route is first opened. The shell
+                    stays drawn while it loads, and a chunk that will not load (a
+                    deploy replaced it - lib/deployReload.ts has already reloaded
+                    once) shows a line inside the page, never "Hatch crashed". */}
+                <ErrorBoundary resetKey={location.pathname} fallback={PAGE_DID_NOT_LOAD}>
+                  <Suspense
+                    fallback={
+                      <p className="text-muted" role="status">
+                        Loading…
+                      </p>
+                    }
+                  >
+                    <Routes>
+                      <Route path="/" element={<HomeRoute />} />
+                      <Route path="/board" element={<BoardPage />} />
+                      <Route path="/ballot" element={<BallotPage />} />
+                      <Route path="/plan" element={<PlanPage />} />
+                      <Route path="/ambitions" element={<AmbitionsPage />} />
+                      <Route path="/readiness" element={<ReadinessPage />} />
+                      <Route path="/dreams" element={<DreamsPage />} />
+                      <Route path="/pitches" element={<PitchesPage />} />
+                      <Route path="/reports" element={<ReportsPage />} />
+                      <Route path="/reports/timeline" element={<TimelinePage />} />
+                      <Route path="/reports/cumulative-flow" element={<CumulativeFlowPage />} />
+                      <Route path="/reports/changelog" element={<ChangelogReportPage />} />
+                      <Route path="/reports/consumption" element={<ConsumptionReportPage />} />
+                      <Route path="/reports/activity" element={<ActivityReportPage />} />
+                      <Route path="/reports/rework" element={<ReworkReportPage />} />
+                      <Route path="/reports/decisions" element={<DecisionsOwedReportPage />} />
+                      <Route path="/reports/wip" element={<WipReportPage />} />
+                      <Route path="/reports/time-split" element={<TimeSplitReportPage />} />
+                      <Route path="/search" element={<SearchPage />} />
+                      <Route path="/leaderboard" element={<LeaderboardPage />} />
+                      <Route path="/bulk" element={<BulkRedirect />} />
+                      <Route path="/projects" element={<ProjectsPage />} />
+                      <Route path="/statuses" element={<StatusesPage />} />
+                      <Route path="/playbooks" element={<PlaybooksPage />} />
+                      <Route path="/design" element={<DesignIndexPage />} />
+                      <Route path="/design/:slug" element={<DesignPage />} />
+                      <Route path="/runners" element={<RunnersLayout />}>
+                        <Route index element={<RunnersIndex />} />
+                        <Route path=":name" element={<RunnerDetail />} />
+                      </Route>
+                      <Route path="/goose" element={<GoosePage />} />
+                      <Route path="/changelog" element={<Navigate to="/reports/changelog" replace />} />
+                      <Route path="/history" element={<HistoryPage />} />
+                      <Route path="/issues/:key" element={<IssueRoute />} />
+                      <Route path="/import" element={<ImportPage />} />
+                      <Route path="/runner" element={<RunnerPage />} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="/users" element={<UsersPage />} />
+                      <Route path="/chat" element={<ChatPage />} />
+                      <Route path="/assistant" element={<AssistantPage />} />
+                      <Route path="/assistant/:id" element={<AssistantPage />} />
+                      <Route path="/docs" element={<DocsPage />} />
+                      <Route path="/docs/*" element={<DocsPage />} />
+                      {/* An unknown deep link lands on the root's own page rather than on
+                          nothing - that is the app, and there is no page worth writing
+                          that says "that URL was wrong". */}
+                      <Route path="*" element={<HomeRoute />} />
+                    </Routes>
+                  </Suspense>
+                </ErrorBoundary>
               </main>
               <AssistantPanel />
             </div>

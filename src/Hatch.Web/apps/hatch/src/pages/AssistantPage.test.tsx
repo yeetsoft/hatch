@@ -12,7 +12,8 @@ import { pickNotice } from '../lib/assistantState';
 import type { TakeoverView } from '../lib/assistantTakeover';
 import { marksOf, turnsOf } from '../lib/conversationLines';
 import type { Conversation, ConversationEvent, ConversationRunner, Utilization } from '../types';
-import { AssistantPage, NoRunner } from './AssistantPage';
+import { NoRunner } from '../components/NoRunner';
+import { AssistantPage } from './AssistantPage';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here. The sanitiser needs a DOM for the same reason.
