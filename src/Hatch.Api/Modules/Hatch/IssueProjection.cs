@@ -32,7 +32,7 @@ public static class IssueProjection
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
         CancellationToken ct) =>
-        (await ToDtosAsync(db, actors, [issue], claims, now, ct))[issue.Id]
+        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true))[issue.Id]
         with
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
@@ -76,7 +76,7 @@ public static class IssueProjection
     /// </param>
     public static async Task<Dictionary<long, IssueDto>> ToDtosAsync(
         HatchContext db, IActorDirectory actors, IReadOnlyList<EfHatchIssue> issues, IssueClaims claims,
-        DateTimeOffset now, CancellationToken ct)
+        DateTimeOffset now, CancellationToken ct, bool family = false)
     {
         if (issues.Count == 0) return [];
 
@@ -85,7 +85,7 @@ public static class IssueProjection
         var projectIds = issues.Select(i => i.ProjectId).Distinct().ToList();
         var projects = await db.Projects.AsNoTracking()
             .Where(p => projectIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge), ct);
+            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge, p.RunnerTags), ct);
 
         // What the merges column is, so the judgement below is only asked of a
         // row actually sitting there - the same column AttentionController
@@ -121,7 +121,9 @@ public static class IssueProjection
             .ToListAsync(ct);
         var parentKeys = parentRows.ToDictionary(r => r.Id, r => IssueKey.Format(r.ProjectKey, r.Number));
 
-        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+        var priorities = family
+            ? await PriorityTree.ForFamilyAsync(db, actors, statuses, issues[0].Id, projects[issues[0].ProjectId].RunnerTags, ct)
+            : await PriorityTree.ForReaderAsync(db, actors, ct);
 
         var childRows = await db.Issues.AsNoTracking()
             .Where(i => i.ParentId != null && ids.Contains(i.ParentId!.Value))

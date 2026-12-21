@@ -113,10 +113,15 @@ public class DispatchReadCostTests
         // project, read once by the election's walk, whatever the board or the fleet.
         // One statement more since HA-3529: the pitch the one issue it answers with
         // was filed from. The queue, whose cards never carry it, pays nothing.
-        [(Next, 100, 1)] = 74,
-        [(Next, 100, 4)] = 74,
-        [(Next, 1000, 1)] = 74,
-        [(Next, 1000, 4)] = 74,
+        // Two statements fewer since HA-3797: the one issue it answers with reads its
+        // own family - itself, its ancestors and its direct children - rather than
+        // every issue on the board, the same change that makes GET /api/issues/{key}
+        // cheaper. The queue, which projects a whole batch rather than one issue,
+        // keeps the whole-board tree and pays nothing more.
+        [(Next, 100, 1)] = 72,
+        [(Next, 100, 4)] = 72,
+        [(Next, 1000, 1)] = 72,
+        [(Next, 1000, 4)] = 72,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,

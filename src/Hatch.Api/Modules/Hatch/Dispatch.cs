@@ -6023,6 +6023,122 @@ public sealed class PriorityTree
             authority: await SetterAuthority.ReadAsync(db, actors, statuses.ToList(), ct));
     }
 
+    /// <summary>
+    /// The tree one issue's own answer needs: itself, every ancestor above it,
+    /// and its direct children - named only so <see cref="Disclose"/> can tell
+    /// a hidden child from none. One statement a level of the ancestor chain,
+    /// as <see cref="AncestorChains.ForAsync"/> reads, rather than every issue
+    /// on the board - what <see cref="IssueProjection.ToDtoAsync"/> reads
+    /// instead of <see cref="ForReaderAsync"/> for the single-issue case.
+    /// </summary>
+    /// <param name="ownProjectRunnerTags">
+    /// The issue's own project's runner tags column, already read by the
+    /// caller rather than read again here - <see cref="EffectiveRunnerTags"/>
+    /// only ever reads the issue's own project's tags, never an ancestor's.
+    /// </param>
+    public static async Task<PriorityTree> ForFamilyAsync(
+        HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, long issueId,
+        string ownProjectRunnerTags, CancellationToken ct)
+    {
+        ScanTally.Current?.RecordTreeBuild();
+        ScanMetrics.TreeBuilt(ScanFrame.Current?.Caller.Name ?? ScanTally.Current?.Route ?? "unrouted");
+
+        var terminal = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToHashSet();
+        var loaded = new Dictionary<long, FamilyRow>();
+        var wanted = new List<long> { issueId };
+
+        while (wanted.Count > 0)
+        {
+            var level = wanted;
+
+            // The same columns ForAsync's own read carries, for an ancestor
+            // chain rather than the whole board.
+            var read = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => level.Contains(i.Id))
+                .Select(i => new
+                {
+                    i.Id, i.ParentId, i.Priority, i.PreApproval, ProjectKey = i.Project!.Key, i.Number,
+                    i.Type, i.OnePullRequest, ProjectOnePr = i.Project!.OnePullRequest,
+                    i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""),
+                    i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy,
+                    i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.Dangerous, i.RunnerTags, i.StartedBy, i.StartedAt,
+                })
+                .ToListAsync(ct);
+
+            foreach (var r in read)
+                loaded[r.Id] = new FamilyRow(
+                    r.Id, r.ParentId, r.Priority, r.PreApproval, IssueKey.Format(r.ProjectKey, r.Number),
+                    r.Type, r.OnePullRequest, r.ProjectOnePr, r.StatusId, r.HasPr, terminal.Contains(r.StatusId),
+                    r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy,
+                    r.LocalModel, r.HumanWork, r.HumanWorkLocal, r.Dangerous, r.RunnerTags, r.StartedBy, r.StartedAt);
+
+            wanted = read
+                .Where(r => r.ParentId is { } parent && !loaded.ContainsKey(parent))
+                .Select(r => r.ParentId!.Value)
+                .Distinct()
+                .ToList();
+        }
+
+        var childRows = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+            .Where(i => i.ParentId == issueId)
+            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
+            .ToListAsync(ct);
+
+        // Who may set a level across a project line is only asked when the
+        // ancestor chain crosses one, so a family that stays in one project
+        // reads no more - the same test AncestorChains.ForAsync makes.
+        var authority = loaded.Values.Select(r => r.ProjectId).Distinct().Count() > 1
+            ? await SetterAuthority.ReadAsync(db, actors, statuses, ct)
+            : SetterAuthority.Nobody;
+
+        var omissionRows = await db.RunnerOmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(o => loaded.Keys.Contains(o.IssueId))
+            .Select(o => new { o.IssueId, o.RunnerName, o.Reason, o.By, o.At })
+            .ToListAsync(ct);
+
+        var candidates = loaded.Keys.Concat(childRows.Select(c => c.Id)).ToHashSet();
+        var visible = db.ScopeUnbounded
+            ? null
+            : (await db.Issues.AsNoTracking().Where(i => candidates.Contains(i.Id)).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
+
+        var rows = loaded.ToDictionary(
+            r => r.Key, r => ((long?)r.Value.ParentId, r.Value.Display, r.Value.Priority, r.Value.PreApproval));
+        foreach (var c in childRows)
+            rows.TryAdd(c.Id, (issueId, IssueKey.Format(c.ProjectKey, c.Number), null, null));
+
+        var ownTags = (IReadOnlyList<string>)RunnerTagColumn.Read(ownProjectRunnerTags);
+        var noTags = (IReadOnlyList<string>)Array.Empty<string>();
+
+        return new PriorityTree(
+            rows,
+            loaded.ToDictionary(r => r.Key, r => (r.Value.Type, r.Value.OnePr, r.Value.ProjectOnePr, r.Value.StatusId, r.Value.HasPr, r.Value.Terminal)),
+            loaded.ToDictionary(r => r.Key, r => ((IReadOnlyList<string>)RunnerTagColumn.Read(r.Value.RunnerTags), r.Key == issueId ? ownTags : noTags)),
+            loaded.ToDictionary(r => r.Key, r => r.Value.Dangerous),
+            omissionRows
+                .GroupBy(o => o.IssueId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (IReadOnlyList<(string Runner, string? Reason, string By, DateTimeOffset At)>)
+                        g.Select(o => (o.RunnerName, o.Reason, o.By, o.At)).ToList()),
+            localModels: loaded.ToDictionary(r => r.Key, r => r.Value.LocalModel),
+            humanWork: loaded.ToDictionary(r => r.Key, r => r.Value.HumanWork),
+            humanWorkLocal: loaded.Where(r => r.Value.HumanWorkLocal == true).Select(r => r.Key).ToHashSet(),
+            projects: loaded.ToDictionary(r => r.Key, r => r.Value.ProjectId),
+            setters: loaded.ToDictionary(r => r.Key, r => (r.Value.PreApprovalSetBy, r.Value.PrioritySetBy)),
+            authority: authority,
+            visible: visible,
+            startedBy: loaded.ToDictionary(r => r.Key, r => r.Value.StartedBy),
+            statuses: statuses,
+            startedAt: loaded.ToDictionary(r => r.Key, r => r.Value.StartedAt));
+    }
+
+    private sealed record FamilyRow(
+        long Id, long? ParentId, int? Priority, int? PreApproval, string Display,
+        string Type, bool? OnePr, bool ProjectOnePr, int StatusId, bool HasPr, bool Terminal,
+        int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy,
+        int LocalModel, bool? HumanWork, bool? HumanWorkLocal, string? Dangerous, string RunnerTags,
+        Guid? StartedBy, DateTimeOffset? StartedAt);
+
     private static async Task<PriorityTree> ForAsync(HatchContext db, IActorDirectory actors, CancellationToken ct, bool ignoreFilters, HashSet<long>? visible, bool boardsOnly)
     {
         // The one funnel every build passes through, scan or not, so it is
