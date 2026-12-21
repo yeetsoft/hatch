@@ -19,6 +19,8 @@ public class DiagnosticsController(RequestTable table, ProcessPressure pressure)
     /// Every route this process has served since it started, the largest total
     /// time first. With more than one process the answer is for the one that
     /// gave it, which <c>startedAt</c> and <c>machine</c> name.
+    /// Each row says how much of its time went to the database (<c>dbMs</c>) and
+    /// to waiting for a pooled connection (<c>connectionWaitMs</c>).
     /// </summary>
     /// <param name="top">The most rows to answer; one or more. Omit for all of them.</param>
     [HttpGet("requests")]
@@ -36,6 +38,8 @@ public class DiagnosticsController(RequestTable table, ProcessPressure pressure)
                 route = r.Route,
                 count = r.Count,
                 totalMs = r.TotalMs,
+                dbMs = r.DbMs,
+                connectionWaitMs = r.ConnectionWaitMs,
                 maxMs = r.MaxMs,
                 p50Ms = r.P50Ms,
                 p95Ms = r.P95Ms,

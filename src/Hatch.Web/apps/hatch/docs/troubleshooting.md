@@ -903,7 +903,8 @@ For example, one row of the answer:
 ```
 { "startedAt": "2026-12-11T04:10:00+00:00", "machine": "api-1",
   "rows": [ { "method": "GET", "route": "api/work/queue", "count": 412,
-              "totalMs": 61800.4, "maxMs": 910, "p50Ms": 100, "p95Ms": 250,
+              "totalMs": 61800.4, "dbMs": 52310.7, "connectionWaitMs": 410.2,
+              "maxMs": 910, "p50Ms": 100, "p95Ms": 250,
               "statements": 7416, "bytes": 3190440, "errors5xx": 0,
               "scans": 824, "loads": 412 } ] }
 ```
@@ -919,6 +920,17 @@ CPU, memory, threads or database connections.
   is an ordinary dispatch read, and a number that grows with the board or the
   fleet is a query run in a loop. `errors5xx` over `count` says whether the
   slow route is also failing.
+- **Read `dbMs` and `connectionWaitMs` against `totalMs`.** `dbMs` over
+  `totalMs` is the share of the route's time spent in the database: the
+  commands, from sent until their rows were read. `connectionWaitMs` is the
+  time spent getting a connection - a wait for a free one in the pool, or the
+  opening of a new one - so a number that grows with load says the pool is too
+  small or held too long ([Sizing the API](deployment-overview#sizing-the-api)).
+  Time outside both is the API's own work, or a wait on something else, such as
+  a call to another service. Each is summed over every command and every open,
+  so a route that sends statements at the same moment can show more than
+  `totalMs`. Both are `0` for a route that touches no database, and work
+  outside a request, such as a background job, is not counted.
 - **The percentiles are buckets.** `p50Ms` and `p95Ms` are the upper edge of a
   fixed bucket (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000 and 10000
   milliseconds), never above `maxMs`. They place a route within a bucket, not
@@ -940,8 +952,8 @@ CPU, memory, threads or database connections.
   ```
 
   For example: *Slow request api/work/queue: 1243 ms, 31 statements, 18204
-  bytes*. It names the route pattern and never the path, and the bytes are those
-  sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+  bytes, 1090 ms in the database, 12 ms waiting for a connection*. It names the
+  route pattern and never the path, and the bytes are those sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
 
 ## A psql shell
 

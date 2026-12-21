@@ -59,6 +59,8 @@ public sealed class ScanTally
     private readonly SortedDictionary<string, int> loadsByCaller = new(StringComparer.Ordinal);
     private readonly long began = Stopwatch.GetTimestamp();
     private long statements;
+    private long dbTicks;
+    private long connectionWaitTicks;
     private int scans;
     private int loads;
     private int treeBuilds;
@@ -74,6 +76,17 @@ public sealed class ScanTally
 
     /// <summary>Every command sent in the request, whether a scan sent it or not.</summary>
     public long Statements => Interlocked.Read(ref statements);
+
+    /// <summary>
+    /// Ticks (<see cref="Stopwatch.Frequency"/> a second) every command spent in
+    /// the database: from sent until its reader was disposed, so rows read after
+    /// the first byte count. A sum over every command, so statements that ran at
+    /// once can add up to more than the request took.
+    /// </summary>
+    public long DbTicks => Interlocked.Read(ref dbTicks);
+
+    /// <summary>Ticks every connection open took: a wait for a free pooled connection, or the opening of a new one.</summary>
+    public long ConnectionWaitTicks => Interlocked.Read(ref connectionWaitTicks);
 
     public int Scans { get { lock (gate) return scans; } }
 
@@ -101,6 +114,10 @@ public sealed class ScanTally
     }
 
     internal void CountStatement() => Interlocked.Increment(ref statements);
+
+    internal void AddDb(long ticks) => Interlocked.Add(ref dbTicks, ticks);
+
+    internal void AddConnectionWait(long ticks) => Interlocked.Add(ref connectionWaitTicks, ticks);
 
     internal void RecordScan(ScanCaller caller, bool outermost, long elapsedTicks)
     {
@@ -261,6 +278,71 @@ public sealed class StatementCounter : DbCommandInterceptor
         ScanFrame.Current?.CountStatement();
     }
 
+    // EF reports a TimeSpan; the tally keeps Stopwatch ticks, as the request
+    // table does, so convert once.
+    private static void AddDb(TimeSpan duration) =>
+        ScanTally.Current?.AddDb(ToStopwatchTicks(duration));
+
+    internal static long ToStopwatchTicks(TimeSpan duration) =>
+        (long)(duration.Ticks * ((double)Stopwatch.Frequency / TimeSpan.TicksPerSecond));
+
+    public override DbDataReader ReaderExecuted(
+        DbCommand command, CommandExecutedEventData eventData, DbDataReader result)
+    {
+        AddDb(eventData.Duration);
+        return result;
+    }
+
+    public override ValueTask<DbDataReader> ReaderExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+    {
+        AddDb(eventData.Duration);
+        return ValueTask.FromResult(result);
+    }
+
+    public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result)
+    {
+        AddDb(eventData.Duration);
+        return result;
+    }
+
+    public override ValueTask<int> NonQueryExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+    {
+        AddDb(eventData.Duration);
+        return ValueTask.FromResult(result);
+    }
+
+    public override object? ScalarExecuted(DbCommand command, CommandExecutedEventData eventData, object? result)
+    {
+        AddDb(eventData.Duration);
+        return result;
+    }
+
+    public override ValueTask<object?> ScalarExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, object? result, CancellationToken cancellationToken = default)
+    {
+        AddDb(eventData.Duration);
+        return ValueTask.FromResult(result);
+    }
+
+    public override void CommandFailed(DbCommand command, CommandErrorEventData eventData) =>
+        AddDb(eventData.Duration);
+
+    public override Task CommandFailedAsync(
+        DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        AddDb(eventData.Duration);
+        return Task.CompletedTask;
+    }
+
+    public override InterceptionResult DataReaderDisposing(
+        DbCommand command, DataReaderDisposingEventData eventData, InterceptionResult result)
+    {
+        AddDb(eventData.Duration);
+        return result;
+    }
+
     public override InterceptionResult<DbDataReader> ReaderExecuting(
         DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
     {
@@ -301,6 +383,41 @@ public sealed class StatementCounter : DbCommandInterceptor
     {
         Count();
         return ValueTask.FromResult(result);
+    }
+}
+
+/// <summary>
+/// Adds up how long each connection open takes while a <see cref="ScanTally"/>
+/// is begun. An open that waits for a free pooled connection spends that wait
+/// inside the open, so it is counted here; so is the opening of a new physical
+/// connection. It only times: nothing it is handed is changed. With no tally
+/// current it does nothing.
+/// </summary>
+public sealed class ConnectionTimer : DbConnectionInterceptor
+{
+    public static ConnectionTimer Instance { get; } = new();
+
+    private static void Add(TimeSpan duration) =>
+        ScanTally.Current?.AddConnectionWait(StatementCounter.ToStopwatchTicks(duration));
+
+    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData) =>
+        Add(eventData.Duration);
+
+    public override Task ConnectionOpenedAsync(
+        DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        Add(eventData.Duration);
+        return Task.CompletedTask;
+    }
+
+    public override void ConnectionFailed(DbConnection connection, ConnectionErrorEventData eventData) =>
+        Add(eventData.Duration);
+
+    public override Task ConnectionFailedAsync(
+        DbConnection connection, ConnectionErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        Add(eventData.Duration);
+        return Task.CompletedTask;
     }
 }
 
