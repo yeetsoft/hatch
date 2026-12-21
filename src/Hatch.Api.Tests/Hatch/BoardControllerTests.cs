@@ -597,6 +597,168 @@ public class BoardControllerTests
         Assert.Equal(new[] { Key(expedited), Key(first), Key(second), Key(fix) }, after.Select(i => i.Key));
     }
 
+    // ---- A limited read: terminalCards (HA-3803) ----
+
+    [Fact]
+    public async Task Limited_KeepsTheNewestInTheDoneColumn_AndCountsTheWhole()
+    {
+        var h = await NewAsync();
+        var keys = new List<string>();
+        for (var n = 1; n <= 5; n++) keys.Add(await h.BugAsync(h.Done, closedAt: Now.AddHours(-n)));
+        var open = await h.BugAsync(h.InProgress, closedAt: null);
+
+        var board = Value(await h.Board.GetBoard(default, 2));
+
+        Assert.Equal([keys[0], keys[1]], board.Issues.Where(i => i.StatusId == h.Done).Select(i => i.Key).Order());
+        Assert.Contains(board.Issues, i => i.Key == open);
+        var count = Assert.Single(board.TerminalCounts!);
+        Assert.Equal(new TerminalCountDto(h.Done, h.ProjectKey, 5), count);
+        Assert.Empty(board.TrimmedStories!);
+    }
+
+    [Fact]
+    public async Task NoLimit_CarriesNeitherCountsNorTally_AndWritesNeitherName()
+    {
+        var h = await NewAsync();
+        await h.BugAsync(h.Done, closedAt: Now.AddHours(-1));
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        Assert.Null(board.TerminalCounts);
+        Assert.Null(board.TrimmedStories);
+        var json = System.Text.Json.JsonSerializer.Serialize(board, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("terminalCounts", json);
+        Assert.DoesNotContain("trimmedStories", json);
+    }
+
+    [Fact]
+    public async Task Limited_AboveEveryColumn_HoldsWhatNoParameterHolds()
+    {
+        var h = await NewAsync();
+        var epic = await h.IssueAsync("epic", h.InProgress, closedAt: null);
+        await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-1), parentId: epic.Id);
+        await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-60), parentId: epic.Id);
+        await h.BugAsync(h.Done, closedAt: Now.AddHours(-2));
+        await h.BugAsync(h.Done, closedAt: null);
+        await h.BugAsync(h.Done, closedAt: Now.AddHours(-100));
+        await h.BugAsync(h.InProgress, closedAt: null);
+
+        var whole = Value(await h.Board.GetBoard(default));
+        var limited = Value(await h.Board.GetBoard(default, 1000));
+
+        Assert.Equal(whole.Issues.Select(i => i.Key), limited.Issues.Select(i => i.Key));
+        Assert.Equal(whole.Issues.Select(i => i.StatusId), limited.Issues.Select(i => i.StatusId));
+        Assert.Equal(whole.PastHorizon!.Select(i => i.Key), limited.PastHorizon!.Select(i => i.Key));
+        Assert.NotEmpty(limited.PastHorizon!);
+        Assert.Empty(limited.TrimmedStories!);
+    }
+
+    [Fact]
+    public async Task Limited_TheTallyCountsStoriesLeftOutOfBothLists()
+    {
+        var h = await NewAsync();
+        var epic = await h.IssueAsync("epic", h.InProgress, closedAt: null);
+        var epicKey = IssueKey.Format(h.ProjectKey, epic.Number);
+        var inside = await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-1), parentId: epic.Id);
+        await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-2), parentId: epic.Id);
+        var newestPast = await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-49), parentId: epic.Id);
+        await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-50), parentId: epic.Id);
+        await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-60), parentId: epic.Id);
+
+        var board = Value(await h.Board.GetBoard(default, 1));
+
+        Assert.Equal(IssueKey.Format(h.ProjectKey, inside.Number), Assert.Single(board.Issues, i => i.Type == "story").Key);
+        Assert.Equal(IssueKey.Format(h.ProjectKey, newestPast.Number), Assert.Single(board.PastHorizon!).Key);
+        // Five stories; one is in issues and one in pastHorizon.
+        Assert.Equal(3, board.TrimmedStories![epicKey]);
+        Assert.Single(board.TrimmedStories);
+        // The count is of the column inside the horizon, which is what "Show all" draws: four of the five are
+        // past it, so the epic's own column holds the two inside it.
+        Assert.Equal(2, Assert.Single(board.TerminalCounts!).Count);
+    }
+
+    [Fact]
+    public async Task Limited_TwoCardsClosedTogether_KeepTheHigherId_AndAnUndatedCardIsOldest()
+    {
+        var h = await NewAsync();
+        await h.BugAsync(h.Done, closedAt: null);
+        var older = await h.BugAsync(h.Done, closedAt: Now.AddHours(-3));
+        var first = await h.BugAsync(h.Done, closedAt: Now.AddHours(-1));
+        var second = await h.BugAsync(h.Done, closedAt: Now.AddHours(-1));
+
+        var two = Value(await h.Board.GetBoard(default, 2));
+        Assert.Equal([first, second], two.Issues.Select(i => i.Key).Order());
+
+        var one = Value(await h.Board.GetBoard(default, 1));
+        Assert.Equal(second, Assert.Single(one.Issues).Key);
+
+        var three = Value(await h.Board.GetBoard(default, 3));
+        Assert.Contains(three.Issues, i => i.Key == older);
+        Assert.Equal(3, three.Issues.Count);
+        Assert.Equal(4, Assert.Single(three.TerminalCounts!).Count);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Limited_BelowOne_IsABadRequest(int limit)
+    {
+        var h = await NewAsync();
+
+        var result = await h.Board.GetBoard(default, limit);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains("terminalCards is 1 or more", (string)bad.Value!);
+    }
+
+    [Fact]
+    public async Task Limited_EachTerminalColumnHasItsOwnLimit_AndItsOwnCount()
+    {
+        var h = await NewAsync();
+        var shipped = new EfHatchStatus { Name = "shipped", SortOrder = 25, IsTerminal = true };
+        h.Db.Add(shipped);
+        await h.Db.SaveChangesAsync();
+        for (var n = 1; n <= 3; n++) await h.BugAsync(h.Done, closedAt: Now.AddHours(-n));
+        for (var n = 1; n <= 4; n++) await h.BugAsync(shipped.Id, closedAt: Now.AddHours(-n));
+
+        var board = Value(await h.Board.GetBoard(default, 2));
+
+        Assert.Equal(2, board.Issues.Count(i => i.StatusId == h.Done));
+        Assert.Equal(2, board.Issues.Count(i => i.StatusId == shipped.Id));
+        Assert.Equal(3, board.TerminalCounts!.Single(c => c.StatusId == h.Done).Count);
+        Assert.Equal(4, board.TerminalCounts!.Single(c => c.StatusId == shipped.Id).Count);
+    }
+
+    [Fact]
+    public async Task Limited_WithTheHorizonOff_StillLimits_AndCountsTheWholeColumn()
+    {
+        var h = await NewAsync(horizonHours: 0);
+        for (var n = 1; n <= 4; n++) await h.BugAsync(h.Done, closedAt: Now.AddHours(-100 * n));
+
+        var board = Value(await h.Board.GetBoard(default, 2));
+
+        Assert.Equal(2, board.Issues.Count);
+        Assert.Empty(board.PastHorizon!);
+        Assert.Equal(4, Assert.Single(board.TerminalCounts!).Count);
+    }
+
+    [Fact]
+    public async Task Limited_ForAReaderScopedToOneProject_CountsThatProjectOnly()
+    {
+        var h = await NewAsync();
+        var hidden = await h.AddProjectAsync("HID");
+        await h.BugAsync(h.Done, closedAt: Now.AddHours(-1));
+        await h.IssueAsync("bug", h.Done, Now.AddHours(-1), projectId: hidden);
+        await h.IssueAsync("bug", h.Done, Now.AddHours(-2), projectId: hidden);
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var board = new BoardController(scoped, new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now), TestClaims.DoneHorizon(48));
+        var read = Value(await board.GetBoard(default, 5));
+
+        var count = Assert.Single(read.TerminalCounts!);
+        Assert.Equal(new TerminalCountDto(h.Done, "AER", 1), count);
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 10, 18, 12, 0, 0, TimeSpan.Zero);
