@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAttention } from '../lib/useAttention';
+import { useFrameOpen } from '../lib/useFrameGateContext';
 import { AttentionContext } from '../lib/useAttentionContext';
 
 /**
@@ -10,7 +11,7 @@ import { AttentionContext } from '../lib/useAttentionContext';
  * itself is unchanged - it only ever runs inside this one component now.
  */
 export function AttentionProvider({ children }: { children: ReactNode }) {
-  const { attention, reload } = useAttention();
+  const { attention, reload } = useAttention(useFrameOpen());
 
   return <AttentionContext.Provider value={{ attention, reload }}>{children}</AttentionContext.Provider>;
 }

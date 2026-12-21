@@ -90,6 +90,7 @@ import { useRemand } from '../lib/useRemand';
 import { dreamHref, remandOffer, remandedSentence, showCloud } from '../lib/remand';
 import type { RemandOffer } from '../lib/remand';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
+import { useFrameDrawn } from '../lib/useFrameGateContext';
 import { useLoaded } from '../lib/useLoaded';
 import { useRunners } from '../lib/useRunners';
 import { readStripShown, writeStripShown } from '../lib/boardStrip';
@@ -202,6 +203,8 @@ function BoardContent() {
     everyMs: POLL_MS,
     paused: dragging !== null || moving > 0,
   });
+  // The frame's own reads (the attention bar, the battery) start once the board has drawn.
+  useFrameDrawn(board !== null);
   const { projects, byKey: projectsByKey, loaded } = useProjects();
   const showProjectMark = hasMultipleProjects(projects);
   const scope = useScope();

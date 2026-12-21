@@ -696,6 +696,7 @@ off: ` and the reason; a reading that has not said where from shows neither.
 The page itself re-reads every thirty seconds while the tab is on screen.
 A tab nobody is looking at asks nothing, and asks once when it is brought
 forward, so it follows a runner within about a minute.
+The first reading waits for the page you opened to draw from its own read, or for three seconds, whichever comes first; the bar below waits the same way.
 Where the top bar is short of room the battery is a square of its colour with
 the glyph and no percentage; pressing it still opens the same windows, and its name and tooltip
 are unchanged.
