@@ -152,13 +152,12 @@ public class DispatchReadCostTests
 
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting
-        // on a runner - plus what the route reads besides. It still grows with
-        // the board: see GrowsWithBoardSize. One statement more since HA-2950: the
+        // on a runner - plus what the route reads besides. One statement more since HA-2950: the
         // Projects read that finds a train an unelected runner is driving. It
         // is one read whatever the board or the fleet; a project it lists adds
         // the elected-driver and ticket-key reads, which this board has none of.
         // Eleven statements fewer on the large board since HA-3265: a question on a
-        // deferred ticket is no longer waiting, so the ambition walk skips its issue.
+        // deferred ticket is no longer waiting, so the ambition walk skipped its issue.
         // One statement more since HA-3300: the read of which closed tickets hold a
         // look-back, so one a person closed can drop out. It is one read whatever the
         // board; the read of who closed them follows only where it finds any, which
@@ -173,10 +172,15 @@ public class DispatchReadCostTests
         // One statement more since HA-3761: the open issues that are human work, read once for
         // the whole request, whatever the board or the fleet; the walk that names each one is
         // made over this request's own load, so it asks nothing further.
-        [(Attention, 100, 1)] = 73,
-        [(Attention, 100, 4)] = 73,
-        [(Attention, 1000, 1)] = 177,
-        [(Attention, 1000, 4)] = 177,
+        // Thirteen statements fewer on the small board and 117 on the large since HA-3812: a
+        // waiting question finds its ambition by walking the request's own tree, not by one
+        // statement a level (12 and 116 of them), and the human-work read and the stalled read
+        // are one read of the few ids they are made of (one statement). The two boards now cost
+        // the same: see FlatInBoardSize.
+        [(Attention, 100, 1)] = 60,
+        [(Attention, 100, 4)] = 60,
+        [(Attention, 1000, 1)] = 60,
+        [(Attention, 1000, 4)] = 60,
     };
 
     // ---- The shape ----
@@ -184,17 +188,16 @@ public class DispatchReadCostTests
     // read moves its name from one list to another: one line, not sixteen numbers.
 
     /// <summary>Reads whose count is the same on a board of 100 and a board of 1,000, at each fleet.</summary>
-    private static readonly string[] FlatInBoardSize = [Next, Queue, Takers];
+    private static readonly string[] FlatInBoardSize = [Next, Queue, Takers, Attention];
 
     /// <summary>
-    /// Reads whose count is greater on the larger board, at each fleet.
-    /// <para><c>/api/attention</c>: <c>Questions.ProjectAsync</c> asks which ambition each waiting
-    /// question hangs under, and <c>IssueServesController.AmbitionAboveAsync</c> does it by
-    /// walking up the parents of the question's issue, one statement a level. A board of 100 sends 12
-    /// of those statements and a board of 1,000 sends 116, because a question in twenty is open on
-    /// both. It is the only statement that differs between the two boards.</para>
+    /// Reads whose count is greater on the larger board, at each fleet. Empty since HA-3812:
+    /// <c>/api/attention</c> was the only one, because <c>Questions.ProjectAsync</c> found the
+    /// ambition each waiting question hangs under by walking up the parents of its issue, one
+    /// statement a level (12 on a board of 100, 116 on a board of 1,000). It now walks the
+    /// request's own tree, so the two boards cost the same.
     /// </summary>
-    private static readonly string[] GrowsWithBoardSize = [Attention];
+    private static readonly string[] GrowsWithBoardSize = [];
 
     /// <summary>Reads whose count is greater at four runners than at one, on each board. HA-2797 left this empty: see <see cref="FlatInFleet"/>.</summary>
     private static readonly string[] GrowsWithFleet = [];
