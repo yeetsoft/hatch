@@ -6036,9 +6036,17 @@ public sealed class PriorityTree
     /// caller rather than read again here - <see cref="EffectiveRunnerTags"/>
     /// only ever reads the issue's own project's tags, never an ancestor's.
     /// </param>
+    /// <param name="childrenInFull">
+    /// Read each direct child with the same columns as the issue and its
+    /// ancestors, and its own children as names only - so every level a child
+    /// card shows, and whether one of its children is beyond the reader's scope,
+    /// is answered as the whole tree would answer it. What the rollup card of
+    /// <see cref="PlanController.GetIssuePlan"/> draws a row per child from.
+    /// Off, the children are names only, as the single-issue read wants.
+    /// </param>
     public static async Task<PriorityTree> ForFamilyAsync(
         HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, long issueId,
-        string ownProjectRunnerTags, CancellationToken ct)
+        string ownProjectRunnerTags, CancellationToken ct, bool childrenInFull = false)
     {
         ScanTally.Current?.RecordTreeBuild();
         ScanMetrics.TreeBuilt(ScanFrame.Current?.Caller.Name ?? ScanTally.Current?.Route ?? "unrouted");
@@ -6051,26 +6059,9 @@ public sealed class PriorityTree
         {
             var level = wanted;
 
-            // The same columns ForAsync's own read carries, for an ancestor
-            // chain rather than the whole board.
-            var read = await db.Issues.IgnoreQueryFilters().AsNoTracking()
-                .Where(i => level.Contains(i.Id))
-                .Select(i => new
-                {
-                    i.Id, i.ParentId, i.Priority, i.PreApproval, ProjectKey = i.Project!.Key, i.Number,
-                    i.Type, i.OnePullRequest, ProjectOnePr = i.Project!.OnePullRequest,
-                    i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""),
-                    i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy,
-                    i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.Dangerous, i.RunnerTags, i.StartedBy, i.StartedAt,
-                })
-                .ToListAsync(ct);
+            var read = await ReadFamilyRowsAsync(db.Issues.IgnoreQueryFilters().Where(i => level.Contains(i.Id)), terminal, ct);
 
-            foreach (var r in read)
-                loaded[r.Id] = new FamilyRow(
-                    r.Id, r.ParentId, r.Priority, r.PreApproval, IssueKey.Format(r.ProjectKey, r.Number),
-                    r.Type, r.OnePullRequest, r.ProjectOnePr, r.StatusId, r.HasPr, terminal.Contains(r.StatusId),
-                    r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy,
-                    r.LocalModel, r.HumanWork, r.HumanWorkLocal, r.Dangerous, r.RunnerTags, r.StartedBy, r.StartedAt);
+            foreach (var r in read) loaded[r.Id] = r;
 
             wanted = read
                 .Where(r => r.ParentId is { } parent && !loaded.ContainsKey(parent))
@@ -6079,10 +6070,27 @@ public sealed class PriorityTree
                 .ToList();
         }
 
-        var childRows = await db.Issues.IgnoreQueryFilters().AsNoTracking()
-            .Where(i => i.ParentId == issueId)
-            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
-            .ToListAsync(ct);
+        // Issues named only, so Disclose can tell a hidden one from none: the
+        // children, or - for a caller that draws a card per child, who reads
+        // them in full beside the ancestors - their own children.
+        var named = new List<(long Id, long ParentId, string Key)>();
+        var namedOf = new List<long> { issueId };
+
+        if (childrenInFull)
+        {
+            var kids = await ReadFamilyRowsAsync(db.Issues.IgnoreQueryFilters().Where(i => i.ParentId == issueId), terminal, ct);
+            foreach (var k in kids) loaded[k.Id] = k;
+            namedOf = kids.Select(k => k.Id).ToList();
+        }
+
+        if (namedOf.Count > 0)
+        {
+            var stubs = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.ParentId != null && namedOf.Contains(i.ParentId.Value))
+                .Select(i => new { i.Id, ParentId = i.ParentId!.Value, ProjectKey = i.Project!.Key, i.Number })
+                .ToListAsync(ct);
+            named.AddRange(stubs.Select(c => (c.Id, c.ParentId, IssueKey.Format(c.ProjectKey, c.Number))));
+        }
 
         // Who may set a level across a project line is only asked when the
         // ancestor chain crosses one, so a family that stays in one project
@@ -6096,15 +6104,15 @@ public sealed class PriorityTree
             .Select(o => new { o.IssueId, o.RunnerName, o.Reason, o.By, o.At })
             .ToListAsync(ct);
 
-        var candidates = loaded.Keys.Concat(childRows.Select(c => c.Id)).ToHashSet();
+        var candidates = loaded.Keys.Concat(named.Select(c => c.Id)).ToHashSet();
         var visible = db.ScopeUnbounded
             ? null
             : (await db.Issues.AsNoTracking().Where(i => candidates.Contains(i.Id)).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
 
         var rows = loaded.ToDictionary(
             r => r.Key, r => ((long?)r.Value.ParentId, r.Value.Display, r.Value.Priority, r.Value.PreApproval));
-        foreach (var c in childRows)
-            rows.TryAdd(c.Id, (issueId, IssueKey.Format(c.ProjectKey, c.Number), null, null));
+        foreach (var c in named)
+            rows.TryAdd(c.Id, (c.ParentId, c.Key, null, null));
 
         var ownTags = (IReadOnlyList<string>)RunnerTagColumn.Read(ownProjectRunnerTags);
         var noTags = (IReadOnlyList<string>)Array.Empty<string>();
@@ -6131,6 +6139,31 @@ public sealed class PriorityTree
             statuses: statuses,
             startedAt: loaded.ToDictionary(r => r.Key, r => r.Value.StartedAt));
     }
+
+    /// <summary>
+    /// <see cref="ForFamilyAsync"/>'s rows for the issues <paramref name="which"/> names: the
+    /// same columns <see cref="ForAsync"/>'s own read carries, for an ancestor chain
+    /// rather than the whole board. Handed a query already past the filters, so each
+    /// opt-out stays at the call that makes it.
+    /// </summary>
+    private static async Task<List<FamilyRow>> ReadFamilyRowsAsync(
+        IQueryable<EfHatchIssue> which, HashSet<int> terminal, CancellationToken ct) =>
+        (await which.AsNoTracking()
+            .Select(i => new
+            {
+                i.Id, i.ParentId, i.Priority, i.PreApproval, ProjectKey = i.Project!.Key, i.Number,
+                i.Type, i.OnePullRequest, ProjectOnePr = i.Project!.OnePullRequest,
+                i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""),
+                i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy,
+                i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.Dangerous, i.RunnerTags, i.StartedBy, i.StartedAt,
+            })
+            .ToListAsync(ct))
+        .Select(r => new FamilyRow(
+            r.Id, r.ParentId, r.Priority, r.PreApproval, IssueKey.Format(r.ProjectKey, r.Number),
+            r.Type, r.OnePullRequest, r.ProjectOnePr, r.StatusId, r.HasPr, terminal.Contains(r.StatusId),
+            r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy,
+            r.LocalModel, r.HumanWork, r.HumanWorkLocal, r.Dangerous, r.RunnerTags, r.StartedBy, r.StartedAt))
+        .ToList();
 
     private sealed record FamilyRow(
         long Id, long? ParentId, int? Priority, int? PreApproval, string Display,

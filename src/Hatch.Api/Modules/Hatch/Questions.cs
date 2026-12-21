@@ -55,11 +55,27 @@ public static class Questions
     /// Reads every project's questions, boards only, as <see cref="WaitingLevelsAsync"/> does -
     /// for a count that is the house's and not the reader's.
     /// </param>
-    public static async Task<IQueryable<EfHatchComment>> WaitingAsync(HatchContext db, CancellationToken ct, bool ignoreFilters = false)
+    /// <param name="issueIds">
+    /// Only these issues' questions, or every issue's when null. Narrowed before the
+    /// terminal look-back read below, so a read of one subtree does not read the house's.
+    /// </param>
+    public static async Task<IQueryable<EfHatchComment>> WaitingAsync(
+        HatchContext db, CancellationToken ct, bool ignoreFilters = false, IReadOnlyCollection<long>? issueIds = null)
     {
-        var waiting = Open(db, ignoreFilters).Where(c => !c.Issue!.Status!.IsDeferred)
+        // Narrowed inside each half of the union, not over it: a filter on the
+        // union reads every question in the house to throw most of them away.
+        var only = issueIds?.ToList();
+        var open = Open(db, ignoreFilters);
+        var programAnswered = ProgramAnswered(db, ignoreFilters);
+        if (only is not null)
+        {
+            open = open.Where(c => only.Contains(c.IssueId));
+            programAnswered = programAnswered.Where(c => only.Contains(c.IssueId));
+        }
+
+        var waiting = open.Where(c => !c.Issue!.Status!.IsDeferred)
             .Where(c => !c.Issue!.Status!.IsTerminal || c.Level == QuestionLevels.MergeName)
-            .Union(ProgramAnswered(db, ignoreFilters).Where(c => !c.Issue!.Status!.IsDeferred));
+            .Union(programAnswered.Where(c => !c.Issue!.Status!.IsDeferred));
 
         // Only a terminal issue can be person-closed, and few of them hold a look back.
         var terminal = await waiting
@@ -167,9 +183,10 @@ public static class Questions
     public static string FirstLine(string body) =>
         body.Split('\n').Select(l => l.TrimEnd('\r').Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
 
-    /// <summary>How many questions each issue is waiting on. Issues waiting on none are absent rather than zero.</summary>
-    public static async Task<Dictionary<long, int>> WaitingCountsAsync(HatchContext db, CancellationToken ct) =>
-        await (await WaitingAsync(db, ct))
+    /// <summary>How many questions each issue is waiting on. Issues waiting on none are absent rather than zero. <paramref name="issueIds"/> narrows it to those issues, as <see cref="WaitingAsync"/> does.</summary>
+    public static async Task<Dictionary<long, int>> WaitingCountsAsync(
+        HatchContext db, CancellationToken ct, IReadOnlyCollection<long>? issueIds = null) =>
+        await (await WaitingAsync(db, ct, issueIds: issueIds))
             .GroupBy(c => c.IssueId)
             .Select(g => new { IssueId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.IssueId, x => x.Count, ct);

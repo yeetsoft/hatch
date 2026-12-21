@@ -233,12 +233,14 @@ public class QueryFilterAuditTests
             + "(HA-3746). A parent in a project the caller cannot see still pauses a stay they can, and only the "
             + "flow report's dwell figures leave; no row and no key does."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
-        ["Dispatch.ForFamilyAsync"] = (3, ListRule.Reads,
+        ["Dispatch.ForFamilyAsync"] = (4, ListRule.Reads,
             "One issue's own family for a single-issue read (HA-3797): itself, every ancestor above it, its direct "
             + "children, and the runner omissions of the ancestor chain, past the filters the way ForReaderAsync "
             + "already is - a level set on an ancestor in a project the caller cannot see still applies, and "
             + "Disclose can still blank a parent or a child beyond the caller's own scope. What leaves of a hidden "
             + "row is a level, a flag and a key, the same as ForReaderAsync, never its title or column. "
+            + "A rollup read (HA-3798) asks for the children in full, and then names their own children the way "
+            + "it otherwise names the children, so the same flags and keys leave. "
             + "List: no list's row is ever read this way, since a todo never sets ParentId and so can never stand "
             + "as this issue's ancestor or its child."),
         ["BoardHealthTrail.Events"] = (1, ListRule.LeftOut,

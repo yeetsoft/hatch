@@ -40,15 +40,32 @@ public class PlanController(
 
         var issue = await db.Issues.AsNoTracking()
             .WithKey(projectKey, number)
-            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
+            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, ProjectRunnerTags = i.Project!.RunnerTags })
             .FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
-        var tree = await Rollup.LoadAsync(db, ct);
-        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+        // One issue's own answer reads one issue's own part of the tracker:
+        // the subtree for what it adds up to, and the issue, its ancestors and
+        // its children for the levels each child's card shows. The whole fold
+        // is what GetPlan reads, because it answers every epic.
+        var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
+        var tree = await Rollup.LoadSubtreeAsync(db, issue.Id, statuses, ct);
+        var priorities = await PriorityTree.ForFamilyAsync(
+            db, actors, statuses, issue.Id, issue.ProjectRunnerTags, ct, childrenInFull: true);
 
+        return await ShapeAsync(issue.Id, IssueKey.Format(issue.ProjectKey, issue.Number), tree, priorities, ct);
+    }
+
+    /// <summary>
+    /// One issue's answer, off whichever trees the caller loaded. The route
+    /// loads only the issue's own part of the tracker; the whole trees give
+    /// the same answer, which is what the tests hold it to.
+    /// </summary>
+    internal async Task<IssueRollupDto> ShapeAsync(
+        long issueId, string parentKey, Rollup.Tree tree, PriorityTree priorities, CancellationToken ct)
+    {
         var children = await db.Issues.AsNoTracking()
-            .Where(i => i.ParentId == issue.Id)
+            .Where(i => i.ParentId == issueId)
             .OrderBy(i => i.Rank)
             .ThenBy(i => i.Id)
             .Select(i => new
@@ -86,7 +103,6 @@ public class PlanController(
             .ToListAsync(ct);
 
         var now = time.GetUtcNow();
-        var parentKey = IssueKey.Format(issue.ProjectKey, issue.Number);
 
         var rows = new List<ChildRollupDto>(children.Count);
         foreach (var c in children)
@@ -149,7 +165,7 @@ public class PlanController(
                 tree.Of(c.Id)));
         }
 
-        return new IssueRollupDto(parentKey, tree.Of(issue.Id), rows);
+        return new IssueRollupDto(parentKey, tree.Of(issueId), rows);
     }
 
     /// <summary>
