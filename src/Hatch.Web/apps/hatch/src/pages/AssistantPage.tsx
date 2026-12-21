@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Button, EmptyState, Modal } from '@hatch/ui';
+import { Button, Modal } from '@hatch/ui';
 import { deleteConversation, renameConversation } from '../api/client';
 import { AssistantComposer } from '../components/AssistantComposer';
 import { AssistantList } from '../components/AssistantList';
 import { AssistantNotice } from '../components/AssistantNotice';
 import { AssistantRunnerCard, WALL_OFF_NOTE, type CardRunner } from '../components/AssistantRunnerCard';
+import { NoRunner } from '../components/NoRunner';
 import { OfferCard, TakeoverBand, WaitingLine } from '../components/AssistantTakeover';
 import { AssistantThread, RunnerChip, RunnerPicker } from '../components/AssistantThread';
 import { ASK_ABOUT } from '../lib/assistantPanel';
@@ -27,24 +28,6 @@ import { usePhone } from '../lib/viewport';
 
 /** How near the foot of the log counts as being at it, in px. */
 const FOOT_SLACK = 48;
-
-export function NoRunner() {
-  return (
-    <EmptyState
-      message="You have no runner yet"
-      action={
-        <>
-          <p className="text-muted">
-            A conversation runs on a runner you own, on your own account, so the tokens it spends are yours.
-          </p>
-          <Button as={Link} to="/runner" variant="primary">
-            Get the runner
-          </Button>
-        </>
-      }
-    />
-  );
-}
 
 /** The question Delete waits on. Only its confirm button deletes. */
 export function DeleteConversationDialog({
