@@ -34,24 +34,33 @@ const byRankThenKey = (a: IssueCard, b: IssueCard): number => a.rank - b.rank ||
  * @param pastHorizon Cards dropped past the horizon: counted on their epic, never removed from a column.
  * @param statuses Every status, deferred ones included - the drawn columns are derived here.
  * @param projectsByKey Projects by key; one missing from the map carries nothing.
+ * @param trimmed `Board.trimmedStories`: an epic's key to the stories a limited read left out. Done stories,
+ *   by the nature of the limit, so they are counted on the epic and never drawn.
  * @returns `carried`, the keys in `cards` to take out of their columns, and
  *   `storiesByEpic`, each epic's stories (both sides, rank then key) - an epic
- *   with none has no entry.
+ *   with none has no entry; and `trimmedByEpic`, the left-out count of each epic that is drawn on this board
+ *   in a project that carries its stories - an epic that is not drawn, or whose project does not carry, or that
+ *   lost none, has no entry.
  */
 export function carried(
   cards: IssueCard[],
   pastHorizon: IssueCard[],
   statuses: Status[],
   projectsByKey: Map<string, Project>,
-): { carried: Set<string>; storiesByEpic: Map<string, IssueCard[]> } {
+  trimmed: Record<string, number> = {},
+): { carried: Set<string>; storiesByEpic: Map<string, IssueCard[]>; trimmedByEpic: Map<string, number> } {
   const drawn = new Set(boardColumns(statuses).map((s) => s.id));
   const byKey = new Map(cards.map((c) => [c.key, c]));
+
+  const drawnEpic = (key: string): IssueCard | undefined => {
+    const epic = byKey.get(key);
+    return epic !== undefined && epic.type === 'epic' && drawn.has(epic.statusId) ? epic : undefined;
+  };
 
   const carries = (card: IssueCard): boolean => {
     if (!projectsByKey.get(card.projectKey)?.storiesOnEpics) return false;
     if (card.type !== 'story' || card.parentKey === null) return false;
-    const epic = byKey.get(card.parentKey);
-    return epic !== undefined && epic.type === 'epic' && drawn.has(epic.statusId);
+    return drawnEpic(card.parentKey) !== undefined;
   };
 
   const carriedKeys = new Set<string>();
@@ -72,18 +81,33 @@ export function carried(
   }
 
   for (const [epic, list] of storiesByEpic) storiesByEpic.set(epic, [...list].sort(byRankThenKey));
-  return { carried: carriedKeys, storiesByEpic };
+
+  const trimmedByEpic = new Map<string, number>();
+  for (const [key, count] of Object.entries(trimmed)) {
+    const epic = drawnEpic(key);
+    if (epic === undefined || count <= 0) continue;
+    if (!projectsByKey.get(epic.projectKey)?.storiesOnEpics) continue;
+    trimmedByEpic.set(key, count);
+  }
+  return { carried: carriedKeys, storiesByEpic, trimmedByEpic };
 }
 
 /**
  * How many of an epic's stories there are and how many have shipped. Done is
  * the terminal column only: a story in a protected column, or a deferred one,
  * is not done, and a status id nobody knows counts as not done.
+ *
+ * `extra` is the stories a limited read left out. They are in a terminal
+ * column, so they are done, and they join both numbers.
  */
-export function storyCount(stories: IssueCard[], statuses: Status[]): { total: number; done: number } {
+export function storyCount(
+  stories: IssueCard[],
+  statuses: Status[],
+  extra = 0,
+): { total: number; done: number } {
   return {
-    total: stories.length,
-    done: stories.filter((s) => statuses.find((st) => st.id === s.statusId)?.isTerminal === true).length,
+    total: stories.length + extra,
+    done: stories.filter((s) => statuses.find((st) => st.id === s.statusId)?.isTerminal === true).length + extra,
   };
 }
 

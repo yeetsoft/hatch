@@ -38,7 +38,12 @@ In order, left to right:
 - **Done** — shipped, and terminal. Only a person moves work into it, or the
   close hop below, which carries a pre-approved parent, or a parent in a project
   whose **A passing check approves the merge** setting is on, and a declared
-  no-code ticket under the same rule.
+  no-code ticket under the same rule. The board loads the 30 latest cards of a
+  Done column and the header says how many the column holds in all. Where there
+  are more, **Show all N** under the cards loads the rest; it stays pressed
+  for the visit, through reloads and the board's own refresh, until you leave
+  the page. A dependency arrow to a Done card that is not loaded is not drawn
+  until you press it.
 
 A card's place within a column is its rank, floated first by its own
 priority tier (see [Rank and ordering](issues#rank-and-ordering) and
@@ -356,6 +361,12 @@ A column whose only cards are folded behind **+ N waiting** keeps its full
 width, since the fold is work one click away. A drag does not widen the narrow
 columns; each is still a full-height drop target. The phone's stacked layout
 is unchanged.
+
+A filter or a search only sees the cards the board has loaded. Over a Done
+column that shows only its latest 30, a column with more behind it says *The
+filter may match some of the N cards not loaded.* and offers **Show all** under
+it, the same press as above. While a filter is on, the header counts the cards
+that match among the loaded ones.
 
 On a touch screen, press and hold a card until it lifts, then drag it to a column. A quick tap opens the issue and a swipe scrolls the board. Hold a lifted card near the top or bottom edge to scroll.
 
@@ -931,7 +942,11 @@ story, in rank order, each coloured and titled from the column the story
 stands in, and a count reading "N of M done". Only a story in the terminal
 column counts as done: one in a protected column, such as a Merges PR column,
 or in a deferred one does not, and a story past the done horizon is still
-counted.
+counted. An epic's count still includes the stories a Done column's limit left
+out: they are done, so they join both numbers, though they get no dot or line
+until **Show all** loads them. The header count of a Done column after **Show
+all** is of the cards in that column, so it can read a little under the count
+before it, because loaded stories fold onto their epic.
 
 A story that is waiting on a person, with an unanswered question or held for
 a person, draws a dark "!" in place of its dot. The count then reads

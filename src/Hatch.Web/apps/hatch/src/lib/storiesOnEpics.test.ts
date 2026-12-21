@@ -240,6 +240,33 @@ describe('carried', () => {
   });
 });
 
+describe('carried, with stories left out', () => {
+  it('reports the left-out count of a drawn epic that carries', () => {
+    const result = carried([card('E', 'epic', null)], [], STATUSES, ON, { E: 4 });
+
+    expect([...result.trimmedByEpic]).toEqual([['E', 4]]);
+  });
+
+  it('reports nothing for a project with the flag off', () => {
+    const result = carried([card('E', 'epic', null)], [], STATUSES, new Map([['AER', project(false)]]), { E: 4 });
+
+    expect(result.trimmedByEpic.size).toBe(0);
+  });
+
+  it('reports nothing for an epic that is not drawn', () => {
+    const result = carried([card('E', 'epic', null, { statusId: 99 })], [], STATUSES, ON, { E: 4, GONE: 2 });
+
+    expect(result.trimmedByEpic.size).toBe(0);
+  });
+
+  it('reports nothing for an epic with none left out, or for no map', () => {
+    const cards = [card('E', 'epic', null), card('F', 'epic', null)];
+
+    expect([...carried(cards, [], STATUSES, ON, { F: 1 }).trimmedByEpic.keys()]).toEqual(['F']);
+    expect(carried(cards, [], STATUSES, ON).trimmedByEpic.size).toBe(0);
+  });
+});
+
 describe('storyCount', () => {
   it('counts only a story in a terminal column as done', () => {
     const stories = [
@@ -257,6 +284,12 @@ describe('storyCount', () => {
 
   it('counts a story in an unknown column as not done', () => {
     expect(storyCount([card('A', 'story', 'E', { statusId: 99 })], STATUSES)).toEqual({ total: 1, done: 0 });
+  });
+
+  it('counts the stories left out as done, on both sides', () => {
+    const stories = [card('A', 'story', 'E', { statusId: TODO.id })];
+
+    expect(storyCount(stories, STATUSES, 3)).toEqual({ total: 4, done: 3 });
   });
 
   it('is zero and zero for no stories', () => {

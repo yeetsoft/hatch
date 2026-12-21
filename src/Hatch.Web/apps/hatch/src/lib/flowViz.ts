@@ -1,4 +1,4 @@
-import { getBoard, getQueue } from '../api/client';
+import { getBoard, getBoardTrimmed, getQueue } from '../api/client';
 import { message } from './errors';
 import type { Board, QueueEntry } from '../types';
 
@@ -43,7 +43,14 @@ export async function readFlowBoard(
     one of them - see `lib/useLoaded.ts`'s own doc comment on `load`. */
 export const getFlowBoard = () => readFlowBoard(getBoard, () => getQueue(null, true, false));
 
+/** `getFlowBoard` over the board with each Done column limited to its newest
+    cards. */
+export const getFlowBoardTrimmed = () => readFlowBoard(getBoardTrimmed, () => getQueue(null, true, false));
+
 /** The board read to use: with the queue beside it while the flow view or the
-    Blocked switch needs the queue, the plain board otherwise. Both are
-    module-level, so the reference stays stable for `useLoaded`. */
-export const boardLoader = (queueing: boolean) => (queueing ? getFlowBoard : getBoard);
+    Blocked switch needs the queue, the plain board otherwise; and with each
+    Done column limited to its newest cards unless `all` says a person asked
+    for every card. All four are module-level, so the reference stays stable
+    for `useLoaded`. */
+export const boardLoader = (queueing: boolean, all: boolean) =>
+  all ? (queueing ? getFlowBoard : getBoard) : queueing ? getFlowBoardTrimmed : getBoardTrimmed;

@@ -1035,6 +1035,46 @@ expect(html).toContain(`title="${stripLabel(3, 1, 1)}"`);
     });
   });
 
+  describe('with stories left out of a limited read', () => {
+    it('counts them as done, on the strip and in its label', () => {
+      const html = renderSortable(
+        <BoardCard card={epic} stories={stories} statuses={statuses} trimmed={5} />,
+        [epic.key],
+      );
+
+      expect(html).toContain('6 of 8 done');
+      expect(html).toContain(`aria-label="${stripLabel(8, 6)}"`);
+      expect(html.split('hatch-card-story-dot').length - 1).toBe(stories.length);
+      expect(html.split('class="hatch-card-story-line"').length - 1).toBe(stories.length);
+    });
+
+    it('still draws the strip, with no dot and no line, when every story was left out', () => {
+      const html = renderSortable(
+        <BoardCard card={epic} stories={[]} statuses={statuses} trimmed={4} />,
+        [epic.key],
+      );
+
+      expect(html).toContain('hatch-card-stories');
+      expect(html).toContain('4 of 4 done');
+      expect(html).not.toContain('hatch-card-story-dot');
+      expect(html).not.toContain('class="hatch-card-story-line"');
+    });
+
+    it('draws the count on the drag preview too', () => {
+      const html = renderToStaticMarkup(
+        <CardPreview card={epic} stories={[]} statuses={statuses} trimmed={2} />,
+      );
+
+      expect(html).toContain('2 of 2 done');
+    });
+
+    it('draws a plain card when nothing was left out', () => {
+      const html = renderSortable(<BoardCard card={epic} stories={[]} statuses={statuses} trimmed={0} />, [epic.key]);
+
+      expect(html).not.toContain('hatch-card-stories');
+    });
+  });
+
   it('marks nothing when no story is waiting on anyone', () => {
     const html = renderSortable(<BoardCard card={epic} stories={stories} statuses={statuses} />, [epic.key]);
 
