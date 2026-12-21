@@ -259,6 +259,14 @@ const seg = (key: string) => encodeURIComponent(key);
 
 export const getBoard = () => fetchJson<Board>('/api/board');
 
+/** How many cards each Done column is asked for on the board page until a
+    person presses "Show all". */
+export const BOARD_TERMINAL_CARDS = 30;
+
+/** The board with each terminal column limited to its newest cards. The
+    answer carries `terminalCounts` and `trimmedStories`. */
+export const getBoardTrimmed = () => fetchJson<Board>(`/api/board?terminalCards=${BOARD_TERMINAL_CARDS}`);
+
 // ---- Projects ----
 
 export const getProjects = () => fetchJson<Project[]>('/api/projects');
