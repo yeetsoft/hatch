@@ -16,10 +16,10 @@ import { useConversationList } from '../lib/useConversationList';
 import { useMarkConversationSeen } from '../lib/useMarkConversationSeen';
 import { useProjects } from '../lib/useProjects';
 import { useWidePanel } from '../lib/viewport';
-import { NoRunner } from '../pages/AssistantPage';
 import { AssistantComposer } from './AssistantComposer';
 import { CloseGlyph, ExpandGlyph, PlusGlyph } from './AssistantGlyphs';
 import { AssistantNotice } from './AssistantNotice';
+import { NoRunner } from './NoRunner';
 import { RunnerChip, RunnerPicker, TurnView, type ThreadContext } from './AssistantThread';
 
 /** Whether a dialog is already open - restated from

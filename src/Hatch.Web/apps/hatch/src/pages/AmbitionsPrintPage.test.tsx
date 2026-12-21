@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { marked } from 'marked';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { prerender } from 'react-dom/static';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '@hatch/ui';
 import { App } from '../App';
@@ -287,18 +288,21 @@ describe('a report with nothing for page 2', () => {
 });
 
 describe('the address', () => {
-  const at = (address: string) =>
-    renderToStaticMarkup(
+  /* The page is a lazy chunk (lazyPages.ts): `prerender` waits for it. */
+  const at = async (address: string) => {
+    const { prelude } = await prerender(
       <ThemeProvider>
         <MemoryRouter initialEntries={[address]}>
           <App />
         </MemoryRouter>
       </ThemeProvider>,
     );
+    return await new Response(prelude).text();
+  };
 
-  it('draws the injected report alone, with none of the app around it', () => {
+  it('draws the injected report alone, with none of the app around it', async () => {
     vi.stubGlobal('window', { __hatchReport: printed(), matchMedia: () => ({ matches: false }) });
-    const html = at('/ambitions/print');
+    const html = await at('/ambitions/print');
 
     expect(html).toContain('hatch-paper');
     /* The printer's footer carries these words once on each sheet; the body does not. */
