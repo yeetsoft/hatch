@@ -320,6 +320,7 @@ public sealed class IssueCommands(Cli cli)
         if (issue.FiledFromKey is { Length: > 0 } filedFrom) cli.Say.Line($"filed from: {filedFrom}");
         if (issue.FiledKeys.Count > 0) cli.Say.Line($"filed:    {string.Join(", ", issue.FiledKeys)}");
         if (issue.DependsOnKeys.Count > 0) cli.Say.Line($"depends:  {string.Join(", ", issue.DependsOnKeys)}");
+        if (issue.DependsOnBeyondScope) cli.Say.Line("depends:  some are in a project outside your scope");
         if (issue.DependentKeys.Count > 0) cli.Say.Line($"blocks:   {string.Join(", ", issue.DependentKeys)}");
         // Todos is empty on every read but the single issue read, and for a reader outside every list, so a key never prints this.
         if (issue.Todos.Count > 0)

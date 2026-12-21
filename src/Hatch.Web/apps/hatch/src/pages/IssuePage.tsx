@@ -2051,7 +2051,7 @@ export function TodosSection({ todos }: { todos: LinkedTodo[] }) {
  * a blocker sitting in review still blocks, which is why each row wears the
  * column it is in: that pill is the answer to "why is this still waiting".
  */
-function Dependencies({
+export function Dependencies({
   issue,
   cards,
   statuses,
@@ -2079,13 +2079,19 @@ function Dependencies({
           Done before this is implemented. Everything to the left of that still moves.
         </p>
 
-        {issue.dependsOnKeys.length === 0 ? (
+        {issue.dependsOnKeys.length === 0 && !issue.dependsOnBeyondScope ? (
           <p className="text-muted">&mdash;</p>
         ) : (
           <ul className="hatch-progress-list">
             {issue.dependsOnKeys.map((key) => (
               <DependencyRow key={key} issueKey={key} cards={cards} statuses={statuses} onRemove={onRemove} />
             ))}
+            {/* An edge the server withheld: no key, no link, no Remove, since taking an edge off needs its key. */}
+            {issue.dependsOnBeyondScope && (
+              <li className="hatch-progress-row hatch-depends-beyond text-muted">
+                Waits on an issue in a project outside your scope
+              </li>
+            )}
           </ul>
         )}
 
@@ -2375,9 +2381,12 @@ function OriginSection({ issue, ancestors }: { issue: Issue; ancestors: IssueCar
  * One edge, drawn from the card the page has read for it: the key, what it is,
  * its title and the column it is in.
  *
- * An issue without a card - not read yet, or out of reach - is drawn as its key alone rather than
+ * A key without a card - not read yet - is drawn as its key alone rather than
  * dropped. A key with nothing behind it is a thing somebody has to be able to
- * see in order to take it off; a silently missing row is not.
+ * see in order to take it off; a silently missing row is not. An edge to a
+ * project outside the reader's scope never gets here: the server withholds
+ * its key and says only that one exists, which the Depends on list draws as
+ * its own line.
  */
 function DependencyRow({
   issueKey,

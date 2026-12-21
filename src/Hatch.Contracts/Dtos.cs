@@ -1253,6 +1253,7 @@ public record IssueClaimDto(
 /// </param>
 /// <param name="ParentBeyondScope">This issue has a parent in a project the reader's scope does not hold. The parent's key is null and nothing else of it is told.</param>
 /// <param name="ChildBeyondScope">Some child of this issue is in a project the reader's scope does not hold. No key and no count of it is told.</param>
+/// <param name="DependsOnBeyondScope">This issue waits on an issue in a project the reader's scope does not hold. No key and no count of it is told.</param>
 /// <param name="FromBeyondScope">
 /// The values whose from-key was blanked because the ancestor it names is in a
 /// project the reader's scope does not hold: any of <c>priority</c>,
@@ -1449,6 +1450,7 @@ public record IssueDto(
     DateTimeOffset? StartedAt = null,
     bool ParentBeyondScope = false,
     bool ChildBeyondScope = false,
+    bool DependsOnBeyondScope = false,
     IReadOnlyList<string> FromBeyondScope = null!,
     string? PullPassedOver = null,
     string? PreApprovalPassedOverLevel = null,

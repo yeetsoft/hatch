@@ -1470,7 +1470,9 @@ value already applies with no ancestor named.
 `IssueDto` and `IssueCardDto` also say what a reader is told of a link with a hidden side,
 where the project at the other end is outside the reader's scope. `parentBeyondScope` is true when the
 parent is there and `parentKey` is null; `childBeyondScope` is true when some child is there and
-`childKeys` holds none of it, with no count. `fromBeyondScope` lists the values whose from-key was blanked
+`childKeys` holds none of it, with no count. `IssueDto` alone adds `dependsOnBeyondScope`, true when
+this issue waits on an issue there and `dependsOnKeys` holds none of it, again with no key and no count;
+a reader cannot remove that edge, since removing needs its key. `fromBeyondScope` lists the values whose from-key was blanked
 because the ancestor it names is outside the scope - any of `priority`, `preApproval`, `localModel`,
 `onePr`, `dangerous`, `preApprovalPassedOver`, `priorityPassedOver` and `pullPassedOver` - and the value
 itself still applies. A `runnerTagsFrom` source or an `omittedRunners` entry from such an ancestor has a

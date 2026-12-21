@@ -1045,6 +1045,8 @@ export interface Issue {
   parentBeyondScope?: boolean;
   /** See IssueCard.childBeyondScope and IssueDto.ChildBeyondScope. */
   childBeyondScope?: boolean;
+  /** See IssueDto.DependsOnBeyondScope. */
+  dependsOnBeyondScope?: boolean;
   /** See IssueCard.fromBeyondScope and IssueDto.FromBeyondScope. */
   fromBeyondScope?: string[];
   /** The local-model level in effect - see IssueCard.localModel and
