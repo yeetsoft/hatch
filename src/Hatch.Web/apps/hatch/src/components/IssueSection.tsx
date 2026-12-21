@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Card } from '@hatch/ui';
 import { readSectionStates, sectionOpens, writeSectionState } from '../lib/issueSections';
 
@@ -25,6 +25,7 @@ export function IssueSection({
   className,
   highlight = false,
   domId,
+  onOpened,
   children,
 }: {
   /** The section's storage key - kebab-case, matching the row in the table
@@ -44,6 +45,11 @@ export function IssueSection({
   /** An `id` on the `<details>`, for a page or a test that must find the
       section in the document. Most sections need none. */
   domId?: string;
+  /** Called whenever the section is open - on mount where its stored choice is
+      open, and again on each opening. For a section whose data is read only
+      once somebody opens it; the caller keeps the function steady between
+      renders, since a new one is called again. */
+  onOpened?: () => void;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(() => sectionOpens(readSectionStates(), id, defaultOpen));
@@ -59,6 +65,10 @@ export function IssueSection({
     setSeenId(id);
     setOpen(sectionOpens(readSectionStates(), id, defaultOpen));
   }
+
+  useEffect(() => {
+    if (open) onOpened?.();
+  }, [open, onOpened]);
 
   const classes = ['hatch-issue-section', className, highlight ? 'hatch-issue-section--highlight' : '']
     .filter(Boolean)
