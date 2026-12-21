@@ -8,12 +8,12 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-3795, rendered: the issue page draws from the issue's own read, and sends only the reads it draws.
+/// HA-3795 and HA-3806, rendered: the issue page draws from the issue's own read, and sends only the reads it draws.
 ///
-/// <para>The board is the slowest read the page makes. With it held at the browser, the title, the
-/// column and the Details card must still draw, for an ambition, an epic and a story. With it
-/// answering 500 the page stays drawn and each section that needs the board says so in its own
-/// line, and a window focus is the way out.</para>
+/// <para>The page never reads the board. What is under the issue is its slowest read. With it held
+/// at the browser, the title, the column and the Details card must still draw, for an ambition, an
+/// epic and a story. With it answering 500 the page stays drawn and each section that needs it
+/// says so in its own line, and a window focus is the way out.</para>
 ///
 /// <para>The page sends no more than it draws: a story sends none of an ambition's six reads and an
 /// ambition sends all six; no trail is read until History is opened; and a window focus sends the
@@ -32,7 +32,12 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
 
     private const string DetailsHeading = ".hatch-section-head h2:text-is(\"Details\")";
 
-    private const string BoardLine = "Could not read the board";
+    private const string BoardLine = "Could not read what is under this issue";
+
+    private const string LoadingLine = "Loading what is under this issue";
+
+    /// <summary>What is under the issue: the one read the page makes of its own subtree.</summary>
+    private static string SubtreeRead(string key) => $"GET /api/issues?ancestorKey={key}";
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task TheIssueDraws_WhileTheBoardIsHeld_AtTheDesktopProfile() => HeldBoardAsync("IssueOwnReadHeldDesktop", "desktop", null);
@@ -81,15 +86,16 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
                     "reading the title while the board is held",
                     "() => document.querySelector('.hatch-issue-page h1')?.textContent ?? ''");
                 Assert.False(string.IsNullOrWhiteSpace(title), $"the {type} drew no title while the board was held");
-                Assert.True(Snapshot(seen).Contains("GET /api/board"), $"the board was never asked for ({type})");
+                Assert.True(Snapshot(seen).Contains(SubtreeRead(key)), $"what is under the {type} was never asked for");
+                Assert.DoesNotContain("GET /api/board", Snapshot(seen));
                 output.WriteLine($"{profileName} {type}: drawn with the board held; saved {await harness.ScreenshotAsync(deadline, $"board-held-{type}-{profileName}")}");
             }
 
             gate.SetResult();
             await harness.WaitForFunctionAsync(
                 deadline,
-                "waiting for the board's sections once it lands",
-                "() => !document.body.textContent.includes('Loading the board')");
+                "waiting for the subtree's sections once it lands",
+                $"() => !document.body.textContent.includes('{LoadingLine}')");
             harness.AssertNoPageErrors();
         }
         catch (Exception e) when (e is not Xunit.SkipException)
@@ -138,14 +144,15 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
 
             // The way out of a failed read: the board answers again, and a focus asks for it once.
             mode.Value = BoardMode.Pass;
-            var before = Snapshot(seen).Count(s => s == "GET /api/board");
+            var before = Snapshot(seen).Count(s => s == SubtreeRead(trio.Pages[^1].Key));
             await harness.Page!.EvaluateAsync("() => window.dispatchEvent(new Event('focus'))");
             await harness.WaitForFunctionAsync(
                 deadline,
                 "waiting for the board's sections once a focus read it again",
                 "(line) => ![...document.querySelectorAll('.hatch-issue-page p')].some((p) => (p.textContent ?? '').includes(line))",
                 BoardLine);
-            Assert.Equal(before + 1, Snapshot(seen).Count(s => s == "GET /api/board"));
+            Assert.Equal(before + 1, Snapshot(seen).Count(s => s == SubtreeRead(trio.Pages[^1].Key)));
+            Assert.DoesNotContain("GET /api/board", Snapshot(seen));
 
             harness.AssertNoPageErrors();
         }
@@ -181,7 +188,7 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
                 await harness.WaitForFunctionAsync(
                     deadline,
                     "waiting for the page to settle",
-                    "() => !document.body.textContent.includes('Loading the board')");
+                    $"() => !document.body.textContent.includes('{LoadingLine}')");
                 await Task.Delay(1500);
 
                 var sent = Snapshot(seen).Skip(mark).ToArray();
@@ -231,6 +238,9 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
 
                 output.WriteLine($"{profileName} {type}: saved {await harness.ScreenshotAsync(deadline, $"drawn-{type}-{profileName}")}");
             }
+
+            // Opening and focusing the page never read the whole board.
+            Assert.DoesNotContain("GET /api/board", Snapshot(seen));
 
             harness.AssertNoPageErrors();
         }
@@ -291,7 +301,7 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
                 var uri = new Uri(request.Url);
                 lock (seen) seen.Add($"{request.Method} {uri.PathAndQuery}");
 
-                if (request.Method == "GET" && uri.AbsolutePath == "/api/board")
+                if (request.Method == "GET" && uri.AbsolutePath == "/api/issues" && uri.Query.Contains("ancestorKey=", StringComparison.Ordinal))
                 {
                     var now = box?.Value ?? mode;
                     if (now == BoardMode.Hold && gate is not null) await gate.Task;

@@ -20,6 +20,11 @@ export const routes: Route[] = [
     };
     return json(board);
   }),
+  // The card for each key asked for that the sample holds, as the real read leaves out the rest.
+  get('/api/board/cards', ({ state, query }) => {
+    const wanted = new Set((query.get('keys') ?? '').split(',').map((key) => key.trim()).filter(Boolean));
+    return json(cardsOf(state, state.issues.filter((issue) => wanted.has(issue.key))));
+  }),
   get('/api/statuses', ({ state }) => json(state.statuses)),
   get('/api/wip', () => json(wipSection)),
   get('/api/lists', ({ state }) => json(state.lists)),

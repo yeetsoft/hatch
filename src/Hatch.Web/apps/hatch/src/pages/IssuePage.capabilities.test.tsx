@@ -5,7 +5,6 @@ import { Capabilities, EpicsInFlight, Serves, type ServableCapabilities } from '
 import { CapabilityEditForm } from '../components/CapabilityEditor';
 import { DatedAt } from '../components/DatedAt';
 import type {
-  Board,
   Capability,
   ChildRollup,
   Issue,
@@ -24,10 +23,10 @@ vi.mock('../lib/clientLogger', () => ({ clientLogger: { info() {}, warn() {}, er
 
 const statuses = [{ id: 1, name: 'In Review', color: '#3366cc' }] as Status[];
 
-const board = (issues: Partial<IssueCard>[] = []): Board => ({
-  statuses,
-  issues: issues.map((i) => ({ key: i.key, type: 'epic', title: `title ${i.key}`, statusId: 1, ...i }) as IssueCard),
-});
+const cards = (found: Partial<IssueCard>[] = []): Map<string, IssueCard> =>
+  new Map(
+    found.map((i) => [i.key as string, { key: i.key, type: 'epic', title: `title ${i.key}`, statusId: 1, ...i } as IssueCard]),
+  );
 
 const ambition = { key: 'AER-1', type: 'ambition' } as Issue;
 const epic = { key: 'AER-2', type: 'epic' } as Issue;
@@ -48,10 +47,10 @@ const capability = (over: Partial<Capability>): Capability => ({
   ...over,
 });
 
-const renderCapabilities = (caps: Capability[] | null, b: Board = board(), error: string | null = null): string =>
+const renderCapabilities = (caps: Capability[] | null, c: Map<string, IssueCard> = cards(), error: string | null = null): string =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <Capabilities issue={ambition} board={b} capabilities={caps} error={error} />
+      <Capabilities issue={ambition} cards={c} statuses={statuses} capabilities={caps} error={error} />
     </MemoryRouter>,
   );
 
@@ -70,7 +69,7 @@ describe('Capabilities', () => {
   it('returns null off an ambition', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <Capabilities issue={epic} board={board()} capabilities={[capability({})]} error={null} />
+        <Capabilities issue={epic} cards={cards()} statuses={statuses} capabilities={[capability({})]} error={null} />
       </MemoryRouter>,
     );
     expect(html).toBe('');
@@ -164,10 +163,10 @@ describe('Capabilities', () => {
     expect(html).not.toContain('stand-in');
   });
 
-  it('links an epic serving it with its status pill, and bare-keys one off the board', () => {
+  it('links an epic serving it with its status pill, and bare-keys one with no card', () => {
     const html = renderCapabilities(
       [capability({ servedBy: ['AER-2', 'AER-3'] })],
-      board([{ key: 'AER-2', statusId: 1 }]),
+      cards([{ key: 'AER-2', statusId: 1 }]),
     );
     expect(html).toContain('href="/issues/AER-2"');
     expect(html).toContain('In Review');
@@ -184,7 +183,8 @@ const renderEditable = (
     <MemoryRouter>
       <Capabilities
         issue={ambition}
-        board={board()}
+        cards={cards()}
+        statuses={statuses}
         capabilities={caps}
         error={null}
         canEdit={opts.canEdit}

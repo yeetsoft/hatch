@@ -259,6 +259,25 @@ const seg = (key: string) => encodeURIComponent(key);
 
 export const getBoard = () => fetchJson<Board>('/api/board');
 
+/** The most keys `GET /api/board/cards` answers at once. */
+const CARDS_AT_A_TIME = 100;
+
+/**
+ * The card for each key that exists and the caller's scope reaches, in no
+ * particular order; a key the server leaves out is simply absent. No keys is
+ * answered here with no request, as `getGoTo`'s empty query is. More than the
+ * server takes at once go in several reads.
+ */
+export const getBoardCards = async (keys: string[], signal?: AbortSignal): Promise<IssueCard[]> => {
+  if (keys.length === 0) return [];
+  const reads: Promise<IssueCard[]>[] = [];
+  for (let at = 0; at < keys.length; at += CARDS_AT_A_TIME) {
+    const chunk = keys.slice(at, at + CARDS_AT_A_TIME);
+    reads.push(fetchJson<IssueCard[]>(`/api/board/cards?keys=${chunk.join(',')}`, { signal }));
+  }
+  return (await Promise.all(reads)).flat();
+};
+
 // ---- Projects ----
 
 export const getProjects = () => fetchJson<Project[]>('/api/projects');

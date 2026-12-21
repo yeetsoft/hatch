@@ -203,7 +203,9 @@ the New issue dialog - lists candidates from every project you can see, the
 issue's own project first. Both Parent pickers also ask the server for what is
 typed, after a short pause, and list any issue of a legal type by key, number
 or title words, closed ones included, below the board's own - the dialog asks
-once a project is chosen. Moving an issue to another project carries only the
+once a project is chosen. On the issue page the picker holds no candidates of
+its own and lists only what the server finds once something is typed: the page
+does not read the whole board. Moving an issue to another project carries only the
 children that are in its own project, and the parent stays: the moved issue
 keeps its own parent, and a child in another project, or one left behind with
 `moveDescendants: false`, stays where it is and keeps its link to the moved
@@ -398,9 +400,10 @@ holds reaches everything below it — a task under a blocked story is blocked
 too.
 
 Add a dependency's picker asks the server for what is typed, after a short
-pause, and lists what it finds below the board's own candidates - any issue
-by key, number or title words, closed ones included. The page's own rows
-never wait on a request; a lookup only ever adds to them.
+pause, and lists what it finds - any issue by key, number or title words,
+closed ones included, without the issue itself, what is above or under it, and
+what it already waits on. Nothing is listed until something is typed. Each row
+above it is read by its key, so the page does not read the whole board.
 
 ## One pull request
 
