@@ -120,7 +120,7 @@ public class StuckTriggerResetTests
                 {
                     store.UseProperties = true;
                     store.UseClustering();
-                    store.UsePostgres(quartz);
+                    store.UseOwnPostgres(quartz);
                     store.UseSystemTextJsonSerializer();
                 });
             // The default 30 s is how long a reset trigger could wait to fire.
@@ -133,10 +133,24 @@ public class StuckTriggerResetTests
                     () => new JobsInit(scheduler, services.GetServices<IAppJob>()).WireUpJobs());
                 await test(scheduler, quartz, services, logs, deadline);
             }
-            finally
+            catch
             {
-                await deadline.BoundAsync("shutting the scheduler down", () => scheduler.Shutdown());
+                // A budget of its own, and its failure dropped: a spent Deadline throws without
+                // stopping anything, and what it throws would replace the case's own failure.
+                try
+                {
+                    await new Deadline(TimeSpan.FromSeconds(5), () => "")
+                        .BoundAsync("shutting the scheduler down", () => scheduler.Shutdown());
+                }
+                catch (Exception)
+                {
+                    // Left to finish on its own.
+                }
+
+                throw;
             }
+
+            await deadline.BoundAsync("shutting the scheduler down", () => scheduler.Shutdown());
         }
         finally
         {
