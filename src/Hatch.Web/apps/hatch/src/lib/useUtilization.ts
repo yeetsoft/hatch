@@ -43,8 +43,11 @@ export interface UtilizationState {
  * the last reading in place - and the endpoint's own degraded answer (`stale`)
  * is a reading, not an error. The bar is not where a fetch failure gets
  * announced.
+ *
+ * `enabled` holds the first read and the poll back until the page has drawn from its own read
+ * (useFrameGateContext.ts). `refresh` ignores it.
  */
-export function useUtilization(): UtilizationState {
+export function useUtilization(enabled = true): UtilizationState {
   const [reading, setReading] = useState<Utilization | null>(null);
 
   const load = useCallback(async () => {
@@ -56,8 +59,9 @@ export function useUtilization(): UtilizationState {
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     return pollWhileVisible({ load: () => void load(), everyMs: POLL_MS });
-  }, [load]);
+  }, [load, enabled]);
 
   return { reading, refresh: load };
 }

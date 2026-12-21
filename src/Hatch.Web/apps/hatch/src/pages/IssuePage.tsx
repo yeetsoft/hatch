@@ -48,6 +48,7 @@ import {
 } from '../api/client';
 import { AmbitionCrumb, AmbitionHeader } from '../components/AmbitionHeader';
 import { useHoldsUnsavedText } from '../lib/unsavedText';
+import { useFrameDrawn } from '../lib/useFrameGateContext';
 import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
 import { QuestionOptions, Waiting } from '../components/OpenQuestions';
@@ -218,6 +219,8 @@ export function IssuePage() {
   const { setTitle: setPageTitle } = usePageTitle();
 
   const [issue, setIssue] = useState<Issue | null>(null);
+  // The frame's own reads (the attention bar, the battery) start once the issue has drawn.
+  useFrameDrawn(issue !== null);
   const [board, setBoard] = useState<Board | null>(null);
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const { projects, byKey: projectsByKey } = useProjects();
