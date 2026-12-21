@@ -114,13 +114,14 @@ public class ReportReadCostTests
             new(2, 0, 306, 306, "Issues=203;Projects=2;Statuses=6;WorkLogEntries=300")),
         // The health poll's own trail reads (HA-2783): the window off the event indexes, and for each
         // issue and kind one probe of (IssueId, Kind, At) for the newest earlier event. The same rows
-        // at both sizes, and the large board reads no more of any table than the small one.
+        // at both sizes, and the large board reads no more of any table than the small one. The claims
+        // read sends its probes for every kind as one statement (HA-3813), not one a kind.
         ["BoardHealthTrail.MovesAsync"] = (
             new(3, 1, 907, 704, "IssueEvents=704;Issues=609;Projects=4"),
             new(3, 1, 907, 704, "IssueEvents=704;Issues=609;Projects=4")),
         ["BoardHealthTrail.ReadAsync (claims)"] = (
-            new(3, 2, 556, 150, "IssueEvents=150;Issues=609;Projects=2"),
-            new(3, 2, 556, 150, "IssueEvents=150;Issues=609;Projects=2")),
+            new(2, 1, 556, 150, "IssueEvents=150;Issues=609;Projects=2"),
+            new(2, 1, 556, 150, "IssueEvents=150;Issues=609;Projects=2")),
         // The trail's reads of levels and pull request records, each of the thirty days' changes and one probe
         // per issue: the same rows at both sizes. Postgres reads Issues the same number of times at both now
         // that the pre-approval column is nullable and the seed leaves it unset, where it scanned it a time
@@ -131,9 +132,11 @@ public class ReportReadCostTests
         ["BoardHealthTrail.RecordsAsync"] = (
             new(3, 1, 453, 250, "IssueEvents=250;Issues=609;Projects=4"),
             new(3, 1, 453, 250, "IssueEvents=250;Issues=609;Projects=4")),
+        // One statement whatever the number of runners (HA-3813): the window and a lateral probe of the newest
+        // row before it for each name. It was one for the window and one more for each runner.
         ["BoardHealthTrail.RunnerStatesAsync"] = (
-            new(4, 0, 21, 21, "RunnerStates=96"),
-            new(4, 0, 21, 21, "RunnerStates=21")),
+            new(1, 0, 21, 21, "RunnerStates=96"),
+            new(1, 0, 21, 21, "RunnerStates=21")),
         // The status changes the range needs and no more (HA-2784): the window, the newest move before
         // it per issue, and for an issue that has not moved by its end the first one after. Two loads
         // of Issues: the report's rows, and BoardHealthTrail's probe, one row per issue each.
@@ -263,12 +266,16 @@ public class ReportReadCostTests
         // Two statements more again (HA-3747), 64 to 66 and 68 to 70: the projects of those issues with their
         // level changes, one for the bars' ages and one for the column normals' stays. The rows are the same,
         // but for the project read's own: four more of Projects.
+        // Nine fewer (HA-3813), 66 to 57 and 70 to 61: the runner states and the idle reasons are one statement
+        // each and no longer one for each runner (three here, so four to one each), and the claims read's probes
+        // are one statement and not one a kind. The rows are the same. The loop's cost grew with the fleet; this
+        // seed's three runners understate it by about two statements a runner.
         ["GET /api/board/health"] = (
-            new(66, 14, 5141, 2652, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
-            new(66, 14, 5141, 2652, "Comments=2790;IssueEvents=2647;Issues=7090;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
+            new(57, 11, 5141, 2652, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
+            new(57, 11, 5141, 2652, "Comments=2790;IssueEvents=2647;Issues=7090;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(70, 15, 5104, 2601, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
-            new(70, 15, 5104, 2601, "Comments=2790;IssueEvents=2691;Issues=7323;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
+            new(61, 12, 5104, 2601, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
+            new(61, 12, 5104, 2601, "Comments=2790;IssueEvents=2691;Issues=7323;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
