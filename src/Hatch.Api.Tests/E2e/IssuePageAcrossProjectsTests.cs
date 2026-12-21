@@ -13,9 +13,8 @@ namespace Hatch.Api.Tests.E2e;
 /// HA-3796's third criterion, rendered: an epic with children in two projects, one outside the reader's scope.
 ///
 /// <para>The reader's scope reaches project SEE and not project HID. On the epic's page the Depends on list
-/// draws the hidden key bare and the reachable one with its title; the remand and close dialogs list the
-/// reachable child and not the hidden one (a hidden dependency is not drawn at all today; see the note at the
-/// dependency rows). On the story under it the Origin section lists the reachable
+/// draws the reachable one with its title and the hidden one as a single line that names nothing (no key, no
+/// link, no Remove); the remand and close dialogs list the reachable child and not the hidden one. On the story under it the Origin section lists the reachable
 /// ancestor and stops at the hidden one. No hidden title appears on either page.</para>
 ///
 /// <para>Seeded through the signed-in page while the reader is still unscoped, then the scope row is written
@@ -151,25 +150,31 @@ public class IssuePageAcrossProjectsTests(ITestOutputHelper output)
             await AssertNoHiddenTitleAsync(harness, deadline, $"the story's page at the {profileName} profile", ambition);
             output.WriteLine($"story page: {await harness.ScreenshotAsync(deadline, $"across-projects-story-{profileName}")}");
 
-            // The epic: the hidden dependency is a bare key, the reachable one has its title.
+            // The epic: the hidden dependency is one line naming nothing, the reachable one has its title.
             await harness.GoToAsync(deadline, $"/issues/{epic}");
             await harness.WaitForVisibleAsync(deadline, DependsOn);
             var rows = page.Locator(DependsOn + " li.hatch-progress-row");
             await Task.Delay(1500); // the cards the rows draw from are read after the section opens
             var section = await deadline.BoundAsync("reading the Depends on section", () => page.Locator(DependsOn).First.InnerTextAsync());
             output.WriteLine($"depends on: {section}");
-            // The reachable edge draws whole. The hidden one is not asked for here: the server leaves an edge into a
-            // project the reader cannot see out of dependsOnKeys, so the page never gets the key to draw bare, which
-            // HA-3796 expected (DependencyRow's own note says an out-of-reach key is drawn alone). What this pins is
-            // what holds either way: no hidden title is drawn, and the reachable row has its title, type and column.
+            // The reachable edge draws whole. The hidden one is withheld by the server (dependsOnBeyondScope), so the
+            // page draws one muted line for it, after the visible rows, with no key, no link and no Remove button.
             var seenRow = rows.Filter(new() { Has = page.Locator($".hatch-plan-key:text-is(\"{waitedOn}\")") });
             Assert.Equal(1, await seenRow.CountAsync());
             Assert.Equal("Reachable dependency", (await seenRow.Locator(".hatch-progress-title").InnerTextAsync()).Trim());
             Assert.Equal(1, await seenRow.Locator(".hatch-type-badge").CountAsync());
             Assert.Equal(1, await seenRow.Locator(".hatch-status-pill").CountAsync());
             Assert.Equal(0, await rows.Filter(new() { HasText = "Hidden" }).CountAsync());
-            await AssertNoHiddenTitleAsync(harness, deadline, $"the epic's page at the {profileName} profile", ambition);
-            output.WriteLine($"epic page: {await harness.ScreenshotAsync(deadline, $"across-projects-epic-{profileName}")}");
+            var beyond = page.Locator(DependsOn + " .hatch-depends-beyond");
+            Assert.Equal(1, await beyond.CountAsync());
+            Assert.Equal("Waits on an issue in a project outside your scope", (await beyond.InnerTextAsync()).Trim());
+            Assert.Equal(0, await beyond.Locator("a, button").CountAsync());
+            Assert.Equal(0, await page.Locator(DependsOn + " .hatch-depends-beyond ~ li").CountAsync());
+            // The count stays the number of keys the reader can see: the reachable one.
+            Assert.Contains("Depends on (1)", section);
+            Assert.DoesNotContain(hiddenWaitedOn, section);
+            await AssertNoHiddenTitleAsync(harness, deadline, $"the epic's page at the {profileName} profile", ambition, hiddenWaitedOn);
+            output.WriteLine($"epic page: {await harness.FullPageScreenshotAsync(deadline, $"across-projects-epic-{profileName}")}");
 
             // Remand: the dialog lists the reachable child alone.
             var picker = page.GetByRole(AriaRole.Button, new() { NameRegex = new("^Status: .* Move " + epic) });
@@ -220,10 +225,12 @@ public class IssuePageAcrossProjectsTests(ITestOutputHelper output)
     }
 
     /// <summary>No hidden title is anywhere in the page's text, and the hidden ambition's key is not drawn either.</summary>
-    private static async Task AssertNoHiddenTitleAsync(E2eHarness harness, Deadline deadline, string when, string ambition)
+    private static async Task AssertNoHiddenTitleAsync(E2eHarness harness, Deadline deadline, string when, string ambition, string hiddenWaitedOn = "")
     {
         var text = await harness.EvaluateAsync<string>(deadline, $"reading {when}", "() => document.body.textContent ?? ''");
         foreach (var title in HiddenTitles) Assert.False(text.Contains(title, StringComparison.Ordinal), $"{when} drew \"{title}\"");
+        if (when.StartsWith("the epic", StringComparison.Ordinal))
+            Assert.False(text.Contains(hiddenWaitedOn, StringComparison.Ordinal), $"{when} drew the hidden dependency {hiddenWaitedOn}");
         if (when.StartsWith("the story", StringComparison.Ordinal))
             Assert.False(text.Contains(ambition, StringComparison.Ordinal), $"{when} drew the hidden ancestor {ambition}");
     }

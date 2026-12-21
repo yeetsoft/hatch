@@ -6736,6 +6736,46 @@ public sealed class PriorityTree
     }
 
     /// <summary>
+    /// The ambition this issue stands on or hangs beneath, as
+    /// <see cref="IssueServesController.AmbitionAboveAsync"/> reads it from the database: an
+    /// ambition answers with itself, and the walk ends in null at a row this reader's scope
+    /// hides. False where the walk reaches a row this tree does not hold (a list's issue, which
+    /// a board-only tree leaves out), so the caller can read that one the old way; the id is
+    /// then not an answer.
+    /// </summary>
+    internal bool TryAmbitionAtOrAbove(long issueId, out long? ambitionId)
+    {
+        var seen = new HashSet<long>();
+        long? at = issueId;
+
+        while (at is { } id && seen.Add(id))
+        {
+            if (_visible is not null && !_visible.Contains(id)) { ambitionId = null; return true; }
+
+            if (!_onePr.TryGetValue(id, out var row) || !_rows.TryGetValue(id, out var found))
+            {
+                ambitionId = null;
+                return false;
+            }
+
+            if (row.Type == "ambition") { ambitionId = id; return true; }
+            at = found.ParentId;
+        }
+
+        ambitionId = null;
+        return true;
+    }
+
+    /// <summary>The display key of an issue this tree holds, or null for one it does not.</summary>
+    internal string? KeyOf(long id) => _rows.TryGetValue(id, out var row) ? row.Key : null;
+
+    /// <summary>Whether this issue is neither in a terminal column nor a deferred one. False for an id the tree has none for.</summary>
+    internal bool IsOpen(long id) =>
+        _onePr.TryGetValue(id, out var row)
+        && !row.Terminal
+        && !_statuses.Any(s => s.Id == row.StatusId && s.IsDeferred);
+
+    /// <summary>
     /// The strictest open question on this issue or any ancestor: its level, the
     /// number of questions at that level, and the key it was found on, which is
     /// null for the issue's own. A tie in level keeps the nearer issue. Like

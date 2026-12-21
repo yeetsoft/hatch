@@ -118,10 +118,12 @@ public class DispatchReadCostTests
         // every issue on the board, the same change that makes GET /api/issues/{key}
         // cheaper. The queue, which projects a whole batch rather than one issue,
         // keeps the whole-board tree and pays nothing more.
-        [(Next, 100, 1)] = 72,
-        [(Next, 100, 4)] = 72,
-        [(Next, 1000, 1)] = 72,
-        [(Next, 1000, 4)] = 72,
+        // One statement more since HA-3816: the dependencies whose far end the reader's scope does not
+        // return, read once for the batch, for the one beyond-scope line. Every read that projects rises by it.
+        [(Next, 100, 1)] = 73,
+        [(Next, 100, 4)] = 73,
+        [(Next, 1000, 1)] = 73,
+        [(Next, 1000, 4)] = 73,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
@@ -137,28 +139,27 @@ public class DispatchReadCostTests
         // every load (measured: LegacyRunners x1, RunnerSessions x1; the key list and the configs
         // were already read). Constant, whatever the board or the fleet - and a peer read takes the
         // join from the load, so the other reads, which already made it, pay nothing more.
-        [(Queue, 100, 1)] = 43,
-        [(Queue, 100, 4)] = 43,
-        [(Queue, 1000, 1)] = 43,
-        [(Queue, 1000, 4)] = 43,
+        [(Queue, 100, 1)] = 44,
+        [(Queue, 100, 4)] = 44,
+        [(Queue, 1000, 1)] = 44,
+        [(Queue, 1000, 4)] = 44,
 
-        // queue?takers=true: the queue (43), and every live runner's own fold
+        // queue?takers=true: the queue (44), and every live runner's own fold
         // from the one load - no further statement, whatever the fleet. Unchanged by HA-3456: it
         // made the runner join itself before, and now takes it from the load.
-        [(Takers, 100, 1)] = 43,
-        [(Takers, 100, 4)] = 43,
-        [(Takers, 1000, 1)] = 43,
-        [(Takers, 1000, 4)] = 43,
+        [(Takers, 100, 1)] = 44,
+        [(Takers, 100, 4)] = 44,
+        [(Takers, 1000, 1)] = 44,
+        [(Takers, 1000, 4)] = 44,
 
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting
-        // on a runner - plus what the route reads besides. It still grows with
-        // the board: see GrowsWithBoardSize. One statement more since HA-2950: the
+        // on a runner - plus what the route reads besides. One statement more since HA-2950: the
         // Projects read that finds a train an unelected runner is driving. It
         // is one read whatever the board or the fleet; a project it lists adds
         // the elected-driver and ticket-key reads, which this board has none of.
         // Eleven statements fewer on the large board since HA-3265: a question on a
-        // deferred ticket is no longer waiting, so the ambition walk skips its issue.
+        // deferred ticket is no longer waiting, so the ambition walk skipped its issue.
         // One statement more since HA-3300: the read of which closed tickets hold a
         // look-back, so one a person closed can drop out. It is one read whatever the
         // board; the read of who closed them follows only where it finds any, which
@@ -173,10 +174,15 @@ public class DispatchReadCostTests
         // One statement more since HA-3761: the open issues that are human work, read once for
         // the whole request, whatever the board or the fleet; the walk that names each one is
         // made over this request's own load, so it asks nothing further.
-        [(Attention, 100, 1)] = 73,
-        [(Attention, 100, 4)] = 73,
-        [(Attention, 1000, 1)] = 177,
-        [(Attention, 1000, 4)] = 177,
+        // Thirteen statements fewer on the small board and 117 on the large since HA-3812: a
+        // waiting question finds its ambition by walking the request's own tree, not by one
+        // statement a level (12 and 116 of them), and the human-work read and the stalled read
+        // are one read of the few ids they are made of (one statement). The two boards now cost
+        // the same: see FlatInBoardSize.
+        [(Attention, 100, 1)] = 60,
+        [(Attention, 100, 4)] = 60,
+        [(Attention, 1000, 1)] = 60,
+        [(Attention, 1000, 4)] = 60,
     };
 
     // ---- The shape ----
@@ -184,17 +190,16 @@ public class DispatchReadCostTests
     // read moves its name from one list to another: one line, not sixteen numbers.
 
     /// <summary>Reads whose count is the same on a board of 100 and a board of 1,000, at each fleet.</summary>
-    private static readonly string[] FlatInBoardSize = [Next, Queue, Takers];
+    private static readonly string[] FlatInBoardSize = [Next, Queue, Takers, Attention];
 
     /// <summary>
-    /// Reads whose count is greater on the larger board, at each fleet.
-    /// <para><c>/api/attention</c>: <c>Questions.ProjectAsync</c> asks which ambition each waiting
-    /// question hangs under, and <c>IssueServesController.AmbitionAboveAsync</c> does it by
-    /// walking up the parents of the question's issue, one statement a level. A board of 100 sends 12
-    /// of those statements and a board of 1,000 sends 116, because a question in twenty is open on
-    /// both. It is the only statement that differs between the two boards.</para>
+    /// Reads whose count is greater on the larger board, at each fleet. Empty since HA-3812:
+    /// <c>/api/attention</c> was the only one, because <c>Questions.ProjectAsync</c> found the
+    /// ambition each waiting question hangs under by walking up the parents of its issue, one
+    /// statement a level (12 on a board of 100, 116 on a board of 1,000). It now walks the
+    /// request's own tree, so the two boards cost the same.
     /// </summary>
-    private static readonly string[] GrowsWithBoardSize = [Attention];
+    private static readonly string[] GrowsWithBoardSize = [];
 
     /// <summary>Reads whose count is greater at four runners than at one, on each board. HA-2797 left this empty: see <see cref="FlatInFleet"/>.</summary>
     private static readonly string[] GrowsWithFleet = [];
