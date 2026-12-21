@@ -165,6 +165,14 @@ public static class IssueProjection
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g
                 .Select(r => IssueKey.Format(r.ProjectKey, r.Number)).ToList());
 
+        // An edge whose far end the reader's scope does not return is never drawn as a key: the page is told only that
+        // one exists. Dependencies has no filter of its own, so the far end is tested against the filtered Issues.
+        var dependsOnBeyond = (await db.Dependencies.AsNoTracking()
+            .Where(d => ids.Contains(d.IssueId) && !db.Issues.Any(i => i.Id == d.DependsOnId))
+            .Select(d => d.IssueId)
+            .Distinct()
+            .ToListAsync(ct)).ToHashSet();
+
         // A todo never blocks on a board page: what a list's todo waits on a ticket for is the list's, and is read as its own field.
         var dependentRows = await db.Dependencies.AsNoTracking()
             .Where(d => ids.Contains(d.DependsOnId) && d.Issue!.Type != EfHatchIssue.Todo)
@@ -373,6 +381,7 @@ public static class IssueProjection
                 StartedAt: issue.StartedAt,
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
+                DependsOnBeyondScope: dependsOnBeyond.Contains(issue.Id),
                 FromBeyondScope: disclosed.FromBeyondScope,
                 PullPassedOver: disclosed.Key(DisclosedValues.PullPassedOver, pullPassedOver),
                 PreApprovalPassedOverLevel: passedOver.PreApproval is { } pa ? PreApprovalLevels.Name(pa.Level) : null,

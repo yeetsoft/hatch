@@ -280,7 +280,13 @@ public static class Questions
     /// Oldest first, everywhere, because that is answering order - the question
     /// that has been waiting longest is the one holding something up longest.
     /// </remarks>
-    public static async Task<List<QuestionDto>> ProjectAsync(HatchContext db, IQueryable<EfHatchComment> questions, CancellationToken ct)
+    /// <param name="reader">
+    /// A tree already read for this request, for the reader whose scope this is. Where it holds an
+    /// issue the ambition is found in memory, with no statement a level; where it does not
+    /// (a list's issue) that one is read from the database as it always was. Null reads every
+    /// one from the database.
+    /// </param>
+    public static async Task<List<QuestionDto>> ProjectAsync(HatchContext db, IQueryable<EfHatchComment> questions, CancellationToken ct, PriorityTree? reader = null)
     {
         var rows = await questions
             .OrderBy(c => c.CreatedAt)
@@ -310,11 +316,13 @@ public static class Questions
         // questions.
         var ambitionIds = new Dictionary<long, long?>();
         foreach (var issueId in rows.Select(r => r.IssueId).Distinct())
-            ambitionIds[issueId] = await IssueServesController.AmbitionAboveAsync(db, issueId, ct);
+            ambitionIds[issueId] = reader is not null && reader.TryAmbitionAtOrAbove(issueId, out var inMemory)
+                ? inMemory
+                : await IssueServesController.AmbitionAboveAsync(db, issueId, ct);
 
         var ambitionKeys = new Dictionary<long, string?>();
         foreach (var ambitionId in ambitionIds.Values.Where(id => id is not null).Select(id => id!.Value).Distinct())
-            ambitionKeys[ambitionId] = await IssueProjection.KeyOfAsync(db, ambitionId, ct);
+            ambitionKeys[ambitionId] = reader?.KeyOf(ambitionId) ?? await IssueProjection.KeyOfAsync(db, ambitionId, ct);
 
         var ids = rows.Select(r => r.Id).ToList();
         var answers = await db.Comments.AsNoTracking()

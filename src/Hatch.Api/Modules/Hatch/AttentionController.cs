@@ -36,10 +36,6 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
     [HttpGet]
     public async Task<ActionResult<AttentionDto>> GetAttention(CancellationToken ct)
     {
-        // Every open question still waiting on somebody - not one on an issue
-        // that has already shipped or been deferred, which nobody is going to answer.
-        var questions = await Questions.ProjectAsync(db, await Questions.WaitingAsync(db, ct), ct);
-
         var exhausted = await ExhaustedRunnersAsync(ct);
 
         // What is wrong with the runners this reader is sent - whatever the board's shape.
@@ -56,6 +52,14 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // pre-approved review row - not the full DependencyGate, which this
         // endpoint has no dependency-gating need for.
         var tree = load.Tree;
+
+        // This reader's own view of that tree, read once: the questions below find their
+        // ambition in it, and the project line and the human-work list are disclosed through it.
+        var reader = tree.WithVisible(await PriorityTree.VisibleIdsAsync(db, ct));
+
+        // Every open question still waiting on somebody - not one on an issue
+        // that has already shipped or been deferred, which nobody is going to answer.
+        var questions = await Questions.ProjectAsync(db, await Questions.WaitingAsync(db, ct), ct, reader);
 
         // A repository's trunk is nobody's issue, so this does not wait on
         // there being a review column at all - a person's row here even on a
@@ -96,7 +100,6 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // The issues held only because a level or pull from another project is
         // not honoured, read for this reader: an ancestor they cannot see is
         // never named. Whatever the board's shape, as the list above is.
-        var reader = tree.WithVisible(await PriorityTree.VisibleIdsAsync(db, ct));
         var heldAtProjectLine = (await dispatch.HeldAtProjectLineAsync(ScanCaller.Attention, ct, load))
             .Select(h =>
             {
@@ -126,14 +129,24 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // The projects whose clear implementation steps one live runner, or none, can take.
         var runnerCapacity = await dispatch.RunnerCapacityAsync(ScanCaller.Attention, 0, runners.Cutoff(time.GetUtcNow()), ct, load);
 
-        // Every issue a person held or the board marked stalled, in board order,
-        // whatever the board's shape - the fold is the queue's own, so this list
-        // and the queue's rows cannot disagree about who it waits on.
-        var stalledCandidates = await db.Issues.AsNoTracking()
-            .Where(i => !i.Status!.IsTerminal && !i.Status!.IsDeferred && (i.StalledAt != null || i.Held))
+        // Every issue a person held or the board marked stalled, and every open issue that is
+        // human work, both in board order and whatever the board's shape, from one read. The
+        // human-work ids come off the tree - open, and human by the same walk that names each -
+        // so only those few rows are read, along with the stalled ones; the stalled fold is the
+        // queue's own, so this list and the queue's rows cannot disagree about who it waits on.
+        // The query filter keeps both to what this reader sees; the walk uses the whole tree,
+        // since an issue under an ancestor they cannot see is still human work - only the
+        // ancestor's name is withheld. A local issue is its own value, not this one.
+        var humanWorkIds = tree.OrderedIds
+            .Where(id => tree.IsOpen(id) && tree.HumanWorkNames(id).Effective == HumanWorkValues.Human)
+            .ToHashSet();
+        var candidates = await db.Issues.AsNoTracking()
+            .Where(i => humanWorkIds.Contains(i.Id)
+                || (!i.Status!.IsTerminal && !i.Status!.IsDeferred && (i.StalledAt != null || i.Held)))
             .OrderBy(i => i.Status!.SortOrder).ThenBy(i => i.Rank).ThenBy(i => i.Id)
             .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Type, i.Title, i.StalledAt, i.StalledWhy, i.Held })
             .ToListAsync(ct);
+        var stalledCandidates = candidates.Where(i => i.StalledAt != null || i.Held).ToList();
         var marked = stalledCandidates.Where(i => i.StalledAt is not null).Select(i => i.Id).ToList();
         var letGoCounts = marked.Count > 0 ? await LetGo.CountsAsync(db, marked, ct) : [];
         var stalledNow = time.GetUtcNow();
@@ -145,20 +158,10 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
             return new StalledIssueDto(IssueKey.Format(c.ProjectKey, c.Number), c.Title, c.Type, c.StalledAt, c.StalledWhy, c.Held, letGo, blocking?.Sentence, kind);
         }).ToList();
 
-        // Every open issue that is human work, in board order, whatever the board's shape. The
-        // query filter keeps the candidates to what this reader sees; the walk uses the whole
-        // tree, since an issue under an ancestor they cannot see is still human work - only the
-        // ancestor's name is withheld. A local issue is its own value, not this one.
-        var humanWorkCandidates = await db.Issues.AsNoTracking()
-            .Where(i => !i.Status!.IsTerminal && !i.Status!.IsDeferred)
-            .OrderBy(i => i.Status!.SortOrder).ThenBy(i => i.Rank).ThenBy(i => i.Id)
-            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Type, i.Title })
-            .ToListAsync(ct);
         var humanWork = new List<HumanWorkRowDto>();
-        foreach (var c in humanWorkCandidates)
+        foreach (var c in candidates.Where(c => humanWorkIds.Contains(c.Id)))
         {
-            var (effective, _, fromKey) = tree.HumanWorkNames(c.Id);
-            if (effective != HumanWorkValues.Human) continue;
+            var (_, _, fromKey) = tree.HumanWorkNames(c.Id);
             humanWork.Add(new HumanWorkRowDto(
                 IssueKey.Format(c.ProjectKey, c.Number), c.Title, c.Type,
                 reader.Disclose(c.Id).Key(DisclosedValues.HumanWork, fromKey)));

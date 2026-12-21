@@ -20,7 +20,7 @@ public class IssueReadCostTests
     private static readonly DateTimeOffset Now = new(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>What the read costs at the seed's own issue count, pinned so a read that grows with the board fails here.</summary>
-    private const int PinnedStatements = 21;
+    private const int PinnedStatements = 22;
 
     private const string PinnedRead = "Issues=5;Projects=12;Statuses=6";
 
