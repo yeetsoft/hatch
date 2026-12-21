@@ -1,5 +1,7 @@
 using System.Net;
+using Hatch.Api.Ef;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Quartz;
 
@@ -76,6 +78,34 @@ public class MigrationHealthCheckTests
         await RunAsync(async (client, _, deadline) =>
         {
             var ready = await deadline.BoundAsync("serving /health/ready", () => client.GetAsync("/health/ready"));
+            Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        }, searchPath: "hatch,public");
+    }
+
+    /// <summary>
+    /// A database an unpinned second migrate wrote by the bare name, with its
+    /// newest core rows in the <c>hatch</c> module's history table and not in
+    /// public's (<see cref="CoreMigrations"/>). The copy waits outside the
+    /// Service until the migrate step has copied them across, then is ready
+    /// without a restart. Before the check and the migrate step read one
+    /// table, it waited for a step that had nothing left to do.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task ACoreHistoryInTheModuleSchema_IsReadyOnceTheMigrateStepHasRun()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        await RunAsync(async (client, hatch, deadline) =>
+        {
+            await using var db = CoreMigrationsTests.ModuleFirst(hatch);
+            await CoreMigrationsTests.LeaveNewestInTheModuleHistoryAsync(hatch, CoreMigrationsTests.Newest(db, 3));
+
+            var ready = await deadline.BoundAsync("serving /health/ready", () => client.GetAsync("/health/ready"));
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+
+            await deadline.BoundAsync("running the core migrate step", () => CoreMigrations.MigrateAsync(db, NullLogger.Instance));
+
+            ready = await deadline.BoundAsync("serving /health/ready again", () => client.GetAsync("/health/ready"));
             Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
         }, searchPath: "hatch,public");
     }
