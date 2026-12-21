@@ -4076,10 +4076,17 @@ answered began counting and `machine` is the name of the machine it runs on,
 read at the time of the call: with more than one process each keeps its own
 table, so the answer is for the one that gave it, and these two say which. Each
 row is a method and a route pattern - never a path, so an issue key does not
-appear - with `count`, `totalMs`, `maxMs`, `p50Ms` and `p95Ms` (the upper edge
-of the bucket holding that request, never above `maxMs`), `statements` sent,
-`bytes` of body sent, `errors5xx`, and the dispatch `scans` and `loads` the
-request tally counts. A request that matched no route counts under `unrouted`
+appear - with `count`, `totalMs`, `dbMs`, `connectionWaitMs`, `maxMs`, `p50Ms`
+and `p95Ms` (the upper edge of the bucket holding that request, never above
+`maxMs`), `statements` sent, `bytes` of body sent, `errors5xx`, and the
+dispatch `scans` and `loads` the request tally counts. `dbMs` is the time the
+commands took in the database, from sent until their results were read, and
+`connectionWaitMs` is the time spent opening connections: a wait for a free
+pooled connection, or the opening of a new one. Each is summed over every
+command and every open of every request on the row, so statements that ran at
+once can add up to more than `totalMs`. Both are `0` for a route that touches
+no database, and neither counts work outside a request, such as a background
+job. A request that matched no route counts under `unrouted`
 and a static file under `static file`. `top` limits the rows and is 1 or more;
 anything lower is a `400`. It reads memory only, and the table starts empty
 when the process does. An Admin may read it in a browser and a key may read
