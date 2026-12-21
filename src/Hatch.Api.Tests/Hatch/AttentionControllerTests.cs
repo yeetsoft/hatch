@@ -3861,6 +3861,44 @@ public class AttentionControllerTests : IDisposable
         Assert.DoesNotContain("OTH", System.Text.Json.JsonSerializer.Serialize(seen));
     }
 
+    // ---- Questions: the ambition each one hangs under ----
+
+    [Fact]
+    public async Task Questions_NameTheAmbitionTheyHangUnder_AtAnyDepth_AndItselfWhenAskedOnIt()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition", "an ambition", h.Todo, rank: 1024);
+        var epic = await h.FileAsync("epic", "under it", h.Todo, rank: 2048, parentId: ambition.Id);
+        var task = await h.FileAsync("task", "two levels down", h.Todo, rank: 3072, parentId: epic.Id);
+        var loose = await h.FileAsync("story", "under none", h.Todo, rank: 4096);
+        await h.AskAsync(task, "on the task", at: Now.AddHours(1));
+        await h.AskAsync(loose, "on the loose one", at: Now.AddHours(2));
+        await h.AskAsync(ambition, "on the ambition", at: Now.AddHours(3));
+
+        var questions = Value(await h.Attention.GetAttention(default)).Questions;
+
+        Assert.Equal(Key(ambition), Assert.Single(questions, q => q.IssueKey == Key(task)).AmbitionKey);
+        Assert.Null(Assert.Single(questions, q => q.IssueKey == Key(loose)).AmbitionKey);
+        Assert.Equal(Key(ambition), Assert.Single(questions, q => q.IssueKey == Key(ambition)).AmbitionKey);
+    }
+
+    [Fact]
+    public async Task Questions_ForAReaderWhoCannotSeeAParentOnTheWay_NameNoAmbition()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var ambition = await h.FileAsync("ambition", "an ambition", h.Todo, rank: 1024);
+        var epic = await h.FileAsync("epic", "another project's epic", h.Todo, rank: 2048, parentId: ambition.Id, projectId: other);
+        var task = await h.FileAsync("task", "asked on", h.Todo, rank: 3072, parentId: epic.Id);
+        await h.AskAsync(task, "which way?");
+
+        var whole = Assert.Single(Value(await h.Attention.GetAttention(default)).Questions);
+        var seen = Assert.Single(Value(await h.AttentionFor(h.ProjectId).GetAttention(default)).Questions);
+
+        Assert.Equal(Key(ambition), whole.AmbitionKey);
+        Assert.Null(seen.AmbitionKey);
+    }
+
     [Fact]
     public async Task HumanWork_IsAnEmptyList_OnABoardWithNone_AndOnABoardWithNoReviewColumn()
     {

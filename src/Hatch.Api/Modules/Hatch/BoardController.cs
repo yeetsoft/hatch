@@ -17,7 +17,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// The board is still one request when it is limited: <c>terminalCards</c> trims each terminal
 /// column, and the past-horizon list per terminal column, to its newest cards, and the answer then
 /// says how many each column holds in all and how many stories each epic lost. A read that asks
-/// for no limit is answered exactly as it always was.
+/// for no limit is answered exactly as it always was. <c>columnCards</c> does the same for the
+/// queued columns (not terminal, not deferred, not WIP): each is cut to its first cards in the order
+/// the board draws it, a read that asks for it sends no card from a deferred column, and the answer
+/// says how many each cut column holds in all (<c>columnCounts</c>). A story on an epic, in a project
+/// that draws stories on epics, is never left out. <c>fullColumns</c> names status ids no limit touches.
 ///
 /// This is also where the WIP meter is read: <see cref="Wip.LoadAsync"/> runs
 /// against the same status list and the same instant the cards are drawn
@@ -68,7 +72,8 @@ public class BoardController(
         string? NoCode,
         ClaimSnapshot Claim,
         string CreatedBy,
-        DateTimeOffset CreatedAt);
+        DateTimeOffset CreatedAt,
+        bool StoryOnEpic);
 
     /// <summary>
     /// The projection itself, as an expression tree so it translates to SQL -
@@ -110,7 +115,8 @@ public class BoardController(
             i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
             i.ClaimQuietLimitSeconds, i.ClaimMaxRunSeconds),
         i.CreatedBy,
-        i.CreatedAt);
+        i.CreatedAt,
+        i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic");
 
     /// <summary>
     /// The WIP section as the board draws it, with what each project that has a
@@ -145,9 +151,20 @@ public class BoardController(
     }
 
     [HttpGet]
-    public async Task<ActionResult<BoardDto>> GetBoard(CancellationToken ct, [FromQuery] int? terminalCards = null)
+    public async Task<ActionResult<BoardDto>> GetBoard(
+        CancellationToken ct, [FromQuery] int? terminalCards = null,
+        [FromQuery] int? columnCards = null, [FromQuery] string? fullColumns = null)
     {
         if (terminalCards is < 1) return BadRequest($"terminalCards is 1 or more - not {terminalCards}");
+        if (columnCards is < 1) return BadRequest($"columnCards is 1 or more - not {columnCards}");
+
+        var fullIds = new HashSet<int>();
+        foreach (var piece in (fullColumns ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!int.TryParse(piece, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var fullId))
+                return BadRequest($"fullColumns is a comma list of status ids - not '{piece}'");
+            fullIds.Add(fullId);
+        }
 
         var statuses = await db.Statuses.AsNoTracking()
             .OrderBy(s => s.SortOrder)
@@ -164,6 +181,11 @@ public class BoardController(
         var now = time.GetUtcNow();
 
         var terminalStatusIds = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToHashSet();
+        // A limited column is one nothing else already speaks for: not terminal (terminalCards),
+        // not deferred (never drawn) and not WIP (always whole). Named by what the status says.
+        var deferredIds = statuses.Where(s => s.IsDeferred && !s.IsTerminal).Select(s => s.Id).ToHashSet();
+        var limitedIds = statuses.Where(s => !s.IsTerminal && !s.IsDeferred && !s.IsWip && !fullIds.Contains(s.Id))
+            .Select(s => s.Id).ToHashSet();
         var cutoff = horizon.Cutoff(now);
 
         // Ordered by (StatusId, effective priority desc, Rank, Id) so the client can
@@ -196,10 +218,21 @@ public class BoardController(
             .ThenByDescending(i => i.ClosedAt)
             .ThenByDescending(i => i.Id);
 
+        // A read that asks for columnCards draws no deferred column, unless it names the column in
+        // fullColumns - or the card is a story its epic draws as a dot. Added only then, so the
+        // other reads send the same statement they always did.
+        var queued = issuesQuery;
+        if (columnCards is not null && deferredIds.Count > 0)
+        {
+            var dropped = deferredIds.Where(id => !fullIds.Contains(id)).ToList();
+            queued = queued.Where(i => !dropped.Contains(i.StatusId)
+                || (i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic"));
+        }
+
         List<CardRow> issues;
         if (terminalCards is not { } limit)
         {
-            issues = await issuesQuery
+            issues = await queued
                 .OrderBy(i => i.StatusId)
                 .ThenBy(i => i.Rank)
                 .ThenBy(i => i.Id)
@@ -208,15 +241,15 @@ public class BoardController(
         }
         else
         {
-            issues = await issuesQuery
+            issues = await queued
                 .Where(i => !terminalStatusIds.Contains(i.StatusId))
                 .Select(Row)
                 .ToListAsync(ct);
             foreach (var terminalId in terminalStatusIds.Order())
             {
                 var id = terminalId;
-                issues.AddRange(await Newest(issuesQuery.Where(i => i.StatusId == id))
-                    .Take(limit)
+                var newest = Newest(issuesQuery.Where(i => i.StatusId == id));
+                issues.AddRange(await (fullIds.Contains(id) ? newest : newest.Take(limit))
                     .Select(Row)
                     .ToListAsync(ct));
             }
@@ -255,8 +288,8 @@ public class BoardController(
                 foreach (var terminalId in terminalStatusIds.Order())
                 {
                     var id = terminalId;
-                    pastRows.AddRange(await Newest(pastQuery.Where(i => i.StatusId == id))
-                        .Take(pastLimit)
+                    var newest = Newest(pastQuery.Where(i => i.StatusId == id));
+                    pastRows.AddRange(await (fullIds.Contains(id) ? newest : newest.Take(pastLimit))
                         .Select(Row)
                         .ToListAsync(ct));
                 }
@@ -330,6 +363,32 @@ public class BoardController(
 
         issues = Sort(issues);
         var past = Sort(pastRows);
+
+        // Only for a read that asks for columnCards: how many cards each limited column holds per
+        // project, counted from the rows already read - before the cut, so the whole is told - and
+        // then each limited column cut to its first cards in the order it is drawn. A story its epic
+        // draws as a dot is counted but never cut, and does not use up the limit.
+        List<TerminalCountDto>? columnCounts = null;
+        if (columnCards is { } columnLimit)
+        {
+            columnCounts = issues
+                .Where(r => limitedIds.Contains(r.StatusId))
+                .GroupBy(r => (r.StatusId, r.ProjectKey))
+                .Select(g => new TerminalCountDto(g.Key.StatusId, g.Key.ProjectKey, g.Count()))
+                .OrderBy(c => c.StatusId)
+                .ThenBy(c => c.ProjectKey, StringComparer.Ordinal)
+                .ToList();
+
+            var kept = new Dictionary<int, int>();
+            issues = issues.Where(r =>
+            {
+                if (!limitedIds.Contains(r.StatusId) || r.StoryOnEpic) return true;
+                var n = kept.GetValueOrDefault(r.StatusId);
+                if (n >= columnLimit) return false;
+                kept[r.StatusId] = n + 1;
+                return true;
+            }).ToList();
+        }
 
         // Two more queries for the whole board, however many cards it holds:
         // the directory is memoized per request, so this is not a lookup a card.
@@ -476,7 +535,7 @@ public class BoardController(
         return new BoardDto(
             statusDtos, cards, wipDto, horizon.Hours > 0 ? horizon.Hours : (int?)null, pastCards,
             Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now,
-            TerminalCounts: terminalCounts, TrimmedStories: trimmedStories);
+            TerminalCounts: terminalCounts, TrimmedStories: trimmedStories, ColumnCounts: columnCounts);
     }
 
     /// <summary>

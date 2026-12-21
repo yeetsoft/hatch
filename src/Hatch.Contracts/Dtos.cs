@@ -3954,12 +3954,18 @@ public record RunnerCapacityDto(string ProjectKey, int Steps, IReadOnlyList<stri
 /// <see cref="Issues"/> and <see cref="PastHorizon"/> by that limit. An epic with none left out has no entry.
 /// Null, and not written, where no limit was asked.
 /// </param>
+/// <param name="ColumnCounts">
+/// Present only where the read asked for <c>columnCards</c>, and then one entry for every limited column (not
+/// terminal, not deferred, not WIP, not named in <c>fullColumns</c>) of every project that has a card there: how
+/// many cards it holds in all, counted before the cut. Null, and not written, where it was not asked.
+/// </param>
 public record BoardDto(
     IReadOnlyList<StatusDto> Statuses, IReadOnlyList<IssueCardDto> Issues, WipDto? Wip = null,
     int? DoneHorizonHours = null, IReadOnlyList<IssueCardDto>? PastHorizon = null,
     IReadOnlyList<ColumnNormalDto>? Normals = null, DateTimeOffset? At = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? TerminalCounts = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? TrimmedStories = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? TrimmedStories = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? ColumnCounts = null);
 
 /// <summary>
 /// How long a card normally stands in one column: the ninetieth percentile of
