@@ -759,6 +759,156 @@ public class BoardControllerTests
         Assert.Equal(new TerminalCountDto(h.Done, "AER", 1), count);
     }
 
+    // ---- A limited read: columnCards and fullColumns (HA-3814) ----
+
+    private static string Json(BoardDto board) =>
+        System.Text.Json.JsonSerializer.Serialize(board, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+    [Fact]
+    public async Task ColumnCards_KeepsTheFirstInTierThenRankOrder_AndCountsTheWhole()
+    {
+        var h = await NewAsync();
+        var a = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        var b = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        var c = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        var urgent = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        a.Rank = 1000;
+        b.Rank = 2000;
+        c.Rank = 3000;
+        urgent.Rank = 9000;
+        urgent.Priority = PriorityLevels.Expedited;
+        await h.Db.SaveChangesAsync();
+
+        var board = Value(await h.Board.GetBoard(default, columnCards: 2));
+
+        Assert.Equal(
+            new[] { urgent, a }.Select(i => IssueKey.Format(h.ProjectKey, i.Number)),
+            board.Issues.Where(i => i.StatusId == h.InProgress).Select(i => i.Key));
+        Assert.Equal(new TerminalCountDto(h.InProgress, h.ProjectKey, 4), Assert.Single(board.ColumnCounts!));
+        Assert.Null(board.TerminalCounts);
+    }
+
+    [Fact]
+    public async Task ColumnCards_LeavesAWipColumnAndATerminalColumnWhole()
+    {
+        var h = await NewAsync();
+        var wip = new EfHatchStatus { Name = "doing", SortOrder = 15, IsWip = true };
+        h.Db.Add(wip);
+        await h.Db.SaveChangesAsync();
+        for (var n = 1; n <= 3; n++) await h.BugAsync(wip.Id, closedAt: null);
+        for (var n = 1; n <= 3; n++) await h.BugAsync(h.Done, closedAt: Now.AddHours(-n));
+        for (var n = 1; n <= 3; n++) await h.BugAsync(h.InProgress, closedAt: null);
+
+        var board = Value(await h.Board.GetBoard(default, columnCards: 1));
+
+        Assert.Equal(3, board.Issues.Count(i => i.StatusId == wip.Id));
+        Assert.Equal(3, board.Issues.Count(i => i.StatusId == h.Done));
+        Assert.Equal(1, board.Issues.Count(i => i.StatusId == h.InProgress));
+        Assert.Equal(h.InProgress, Assert.Single(board.ColumnCounts!).StatusId);
+    }
+
+    [Fact]
+    public async Task ColumnCards_SendsNoDeferredCard_AndNoParameterSendsIt()
+    {
+        var h = await NewAsync();
+        var later = await h.BugAsync(h.Deferred, closedAt: null);
+        await h.BugAsync(h.InProgress, closedAt: null);
+
+        Assert.Contains(Value(await h.Board.GetBoard(default)).Issues, i => i.Key == later);
+        Assert.Contains(Value(await h.Board.GetBoard(default, terminalCards: 5)).Issues, i => i.Key == later);
+        Assert.DoesNotContain(Value(await h.Board.GetBoard(default, columnCards: 5)).Issues, i => i.Key == later);
+        Assert.DoesNotContain(Value(await h.Board.GetBoard(default, 5, 5)).Issues, i => i.Key == later);
+    }
+
+    [Fact]
+    public async Task ColumnCards_NeverLeavesOutAStoryOnAnEpic_AndItDoesNotUseUpTheLimit()
+    {
+        var h = await NewAsync();
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.StoriesOnEpics = true;
+        await h.Db.SaveChangesAsync();
+        var epic = await h.IssueAsync("epic", h.InProgress, closedAt: null);
+        var stories = new List<string>();
+        for (var n = 0; n < 3; n++)
+            stories.Add(IssueKey.Format(h.ProjectKey, (await h.IssueAsync("story", h.InProgress, null, parentId: epic.Id)).Number));
+        var deferredStory = IssueKey.Format(h.ProjectKey, (await h.IssueAsync("story", h.Deferred, null, parentId: epic.Id)).Number);
+        var bugs = new List<string>();
+        for (var n = 0; n < 3; n++) bugs.Add(await h.BugAsync(h.InProgress, closedAt: null));
+
+        var board = Value(await h.Board.GetBoard(default, columnCards: 1));
+        var keys = board.Issues.Select(i => i.Key).ToList();
+
+        Assert.All(stories, k => Assert.Contains(k, keys));
+        Assert.Contains(deferredStory, keys);
+        // One card that is not a dot: the epic comes first, in rank order, and uses the one place.
+        Assert.Equal(1, board.Issues.Count(i => i.StatusId == h.InProgress && i.Type != "story"));
+        Assert.Equal(7, Assert.Single(board.ColumnCounts!).Count);
+    }
+
+    [Fact]
+    public async Task ColumnCards_AStoryWithStoriesOnEpicsOff_IsCutLikeAnyCard()
+    {
+        var h = await NewAsync();
+        var epic = await h.IssueAsync("epic", h.InProgress, closedAt: null);
+        for (var n = 0; n < 3; n++) await h.IssueAsync("story", h.InProgress, null, parentId: epic.Id);
+
+        var board = Value(await h.Board.GetBoard(default, columnCards: 2));
+
+        Assert.Equal(2, board.Issues.Count(i => i.StatusId == h.InProgress));
+        Assert.Equal(4, Assert.Single(board.ColumnCounts!).Count);
+    }
+
+    [Fact]
+    public async Task FullColumns_ExemptsALimitedAndATerminalColumn_AndLetsADeferredOneThrough()
+    {
+        var h = await NewAsync();
+        for (var n = 1; n <= 3; n++) await h.BugAsync(h.InProgress, closedAt: null);
+        for (var n = 1; n <= 3; n++) await h.BugAsync(h.Done, closedAt: Now.AddHours(-n));
+        for (var n = 1; n <= 2; n++) await h.BugAsync(h.Deferred, closedAt: null);
+        var epic = await h.IssueAsync("epic", h.InProgress, closedAt: null);
+        await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-100), parentId: epic.Id);
+        await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-101), parentId: epic.Id);
+
+        var ids = $" {h.InProgress}, {h.Done},{h.Deferred},,9999 ";
+        var board = Value(await h.Board.GetBoard(default, terminalCards: 1, columnCards: 1, fullColumns: ids));
+
+        Assert.Equal(4, board.Issues.Count(i => i.StatusId == h.InProgress));
+        Assert.Equal(3, board.Issues.Count(i => i.StatusId == h.Done));
+        Assert.Equal(2, board.Issues.Count(i => i.StatusId == h.Deferred));
+        Assert.Equal(2, board.PastHorizon!.Count);
+        Assert.Empty(board.ColumnCounts!);
+
+        var cut = Value(await h.Board.GetBoard(default, terminalCards: 1, columnCards: 1));
+        Assert.Equal(1, cut.Issues.Count(i => i.StatusId == h.InProgress));
+        Assert.Equal(1, cut.Issues.Count(i => i.StatusId == h.Done));
+        Assert.Equal(0, cut.Issues.Count(i => i.StatusId == h.Deferred));
+    }
+
+    [Fact]
+    public async Task NoColumnParameter_CarriesNoColumnCounts_AndWritesNoName()
+    {
+        var h = await NewAsync();
+        await h.BugAsync(h.InProgress, closedAt: null);
+
+        var board = Value(await h.Board.GetBoard(default, terminalCards: 5));
+
+        Assert.Null(board.ColumnCounts);
+        Assert.DoesNotContain("columnCounts", Json(board));
+        Assert.Null(Value(await h.Board.GetBoard(default)).ColumnCounts);
+    }
+
+    [Fact]
+    public async Task ColumnCards_BelowOne_AndAFullColumnsThatIsNotANumber_AreBadRequests()
+    {
+        var h = await NewAsync();
+
+        var below = Assert.IsType<BadRequestObjectResult>((await h.Board.GetBoard(default, columnCards: 0)).Result);
+        Assert.Equal("columnCards is 1 or more - not 0", below.Value);
+
+        var text = Assert.IsType<BadRequestObjectResult>((await h.Board.GetBoard(default, fullColumns: "1,a")).Result);
+        Assert.Equal("fullColumns is a comma list of status ids - not 'a'", text.Value);
+    }
+
     // ---- GetCards ----
 
     [Fact]
