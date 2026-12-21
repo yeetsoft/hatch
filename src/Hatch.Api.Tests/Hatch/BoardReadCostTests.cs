@@ -1,0 +1,329 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using Xunit.Abstractions;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// What a read of the board costs the database, at a thousand issues and 300,000 events (HA-3799).
+///
+/// <para>The board is the screen people wait on, and what it reads should follow the board, not
+/// the history. Three reads used to follow the history: the newest move of every card, taken by
+/// grouping every status change in the house; the priority tree, which reads every issue; and the
+/// full family gate, built whenever one card stood past its column's normal, for the one answer
+/// the board takes from it (is this card a leaf). The first and the last now follow the board.
+/// The tree is still read whole: every card's level, claim and disclosure is read off it.</para>
+///
+/// <para>The seed is <see cref="ReadCostSeed"/> at a thousand issues, and then: enough closed
+/// stories under open epics that the past-horizon list holds <see cref="PastCards"/>, and
+/// <see cref="ClosedTasks"/> closed tasks that are on no board, each with
+/// <see cref="OldMoves"/> status changes from before the report window. The normals are the warm
+/// ones, as a request almost always meets them: the answer is kept five minutes. A cold read is
+/// the same board's statements plus the normals' own.</para>
+///
+/// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is emptied on every seed, so it must
+/// never name a database anybody uses.</para>
+/// </summary>
+public class BoardReadCostTests(ITestOutputHelper output)
+{
+    private static readonly DateTimeOffset Now = new(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The cards the board holds past its done horizon, as the install the ticket was written from did.</summary>
+    internal const int PastCards = 87;
+
+    /// <summary>Closed tasks that stand on no board.</summary>
+    internal const int ClosedTasks = 1960;
+
+    /// <summary>Status changes each of those closed tasks has, all before the window: 294,000 in all.</summary>
+    internal const int OldMoves = 150;
+
+    internal const int SeedIssues = 1000;
+
+    /// <summary>
+    /// The board's answer on the seed, as SHA-256 of its JSON. Both histories share it: events on
+    /// cards that are not on the board change nothing the board says. A deliberate change to what
+    /// the board answers re-records it, from the figure the failure prints.
+    /// </summary>
+    private const string Digest = "2246612558DDFDADDF0DDEB43CFB300CD364377A10028DA3E320BF6812EE993C";
+
+    [SkippableFact]
+    public async Task TheBoardRead_CostsWhatTheBoardHolds_AndNotWhatTheHistoryHolds()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres. Run `make test-api-db`, " +
+            "or point the variable at a scratch database that may be dropped.");
+
+        var runs = new List<Run>();
+        foreach (var moves in new[] { 0, OldMoves })
+            runs.Add(await MeasureOnAsync(moves));
+
+        foreach (var r in runs)
+            output.WriteLine(
+                $"{r.OldMoves} old moves: {r.Cost.Statements} statements, {r.Cost.Rows} rows returned, " +
+                $"{r.Events} events, median {r.MedianMs:F0} ms, digest {r.Digest}{Environment.NewLine}  read: {r.Cost.Read}");
+
+        var failures = new List<string>();
+        var (none, heavy) = (runs[0], runs[1]);
+
+        // 1. The seed made what it says it made, or the counts are of a different board.
+        foreach (var r in runs)
+        {
+            if (r.Aged == 0) failures.Add($"{r.OldMoves} old moves: no card was aged, so the gate was never asked for");
+            if (r.Past != PastCards) failures.Add($"{r.OldMoves} old moves: {r.Past} cards past the horizon, not {PastCards}");
+        }
+
+        if (heavy.Events < 300_000 - 10_000)
+            failures.Add($"the heavy seed holds {heavy.Events} events, not about 300,000");
+
+        // 2. Events on issues off the board change nothing the board reads from IssueEvents, nor
+        //    how many statements it sends.
+        if (heavy.Cost.Statements != none.Cost.Statements)
+            failures.Add($"{heavy.Cost.Statements} statements with {OldMoves} old moves a closed task, {none.Cost.Statements} with none");
+        if (heavy.Cost.RowsRead.GetValueOrDefault("IssueEvents") != none.Cost.RowsRead.GetValueOrDefault("IssueEvents"))
+            failures.Add(
+                $"IssueEvents rows read: {heavy.Cost.RowsRead.GetValueOrDefault("IssueEvents")} with {OldMoves} old moves a closed task, " +
+                $"{none.Cost.RowsRead.GetValueOrDefault("IssueEvents")} with none");
+
+        // 3. The entered-column read is told from the others by its text, and takes the cards on the
+        //    board and no more.
+        foreach (var r in runs)
+        {
+            var moved = r.Sent.Where(IsEnteredColumnRead).ToList();
+            if (moved.Count != 1)
+            {
+                failures.Add($"{r.OldMoves} old moves: {moved.Count} statements read the status changes for the entered-column time, not one");
+                continue;
+            }
+
+            if (moved[0].MaxArrayParameter != r.Cards)
+                failures.Add($"{r.OldMoves} old moves: the entered-column read was sent {moved[0].MaxArrayParameter} ids, the board holds {r.Cards} cards");
+            if (moved[0].Rows > r.Cards)
+                failures.Add($"{r.OldMoves} old moves: the entered-column read returned {moved[0].Rows} rows for {r.Cards} cards");
+        }
+
+        if (none.Sent.FirstOrDefault(IsEnteredColumnRead)?.Rows != heavy.Sent.FirstOrDefault(IsEnteredColumnRead)?.Rows)
+            failures.Add("the entered-column read returned a different number of rows with the old moves than without");
+
+        // 4. The board's answer is what it was. The newest move of every card is also read the long
+        //    way, here, so a narrowed read cannot have drifted from the grouped one.
+        foreach (var r in runs)
+        {
+            if (Digest.Length > 0 && r.Digest != Digest)
+                failures.Add(
+                    $"{r.OldMoves} old moves: the board's answer on the seed is now {r.Digest}, it was {Digest}. A deliberate change " +
+                    "to what the board answers re-records the figure here (HA-3800 will).");
+            if (r.EnteredDrift.Count > 0)
+                failures.Add($"{r.OldMoves} old moves: EnteredColumnAt differs from the newest status change on {r.EnteredDrift.Count} cards, first {r.EnteredDrift[0]}");
+        }
+
+        // 5. Nothing the full family gate reads: no changelog tasks, and none of the work log.
+        foreach (var r in runs)
+        {
+            foreach (var st in r.Sent.Where(x => x.Table is "ChangelogTasks" or "WorkLogEntries"))
+                failures.Add($"{r.OldMoves} old moves: a statement began on {st.Table}: {Trim(st.Sql)}");
+
+            // The whole issue row is read once, for the reader's priority tree, which the family
+            // gate and the meter share. The full gate used to read a second.
+            var trees = r.Sent.Count(x => x.Table == "Issues" && x.Sql.Contains("\"RunnerTags\"", StringComparison.Ordinal));
+            if (trees != Trees) failures.Add($"{r.OldMoves} old moves: {trees} statements loaded the whole issue row, not {Trees}");
+        }
+
+        // 6. The statements and the rows Postgres read, as literals. The entered-column read is an
+        //    index-only scan on (IssueId, Kind, At) and fetches no table row, so IssueEvents is absent
+        //    from both. A change that reads more, or less, says so here.
+        foreach (var r in runs)
+        {
+            var (statements, read) = Pinned[r.OldMoves];
+            if (r.Cost.Statements != statements)
+                failures.Add($"{r.OldMoves} old moves: the board sent {r.Cost.Statements} statements, not {statements}");
+            if (r.Cost.Read != read)
+                failures.Add($"{r.OldMoves} old moves: Postgres read {r.Cost.Read}, not {read}");
+        }
+
+        if (failures.Count > 0)
+            Assert.Fail(string.Join(Environment.NewLine, failures));
+    }
+
+    /// <summary>
+    /// What the board sends and Postgres reads on the seed, by old moves a closed task. The two
+    /// differ in <c>Issues</c> only because the planner joins the tree's rows another way once
+    /// <c>IssueEvents</c> is large; neither reads a row of it. Before HA-3799: 28 statements and
+    /// <c>Comments=1760;IssueEvents=7893;Issues=18500;Projects=829;Statuses=65</c> with none, the same
+    /// but <c>IssueEvents=301893</c> with 150.
+    /// </summary>
+    private static readonly Dictionary<int, (int Statements, string Read)> Pinned = new()
+    {
+        [0] = (19, "Comments=1540;Issues=13453;Projects=827;Statuses=47"),
+        [OldMoves] = (19, "Comments=1540;Issues=15476;Projects=827;Statuses=47"),
+    };
+
+    /// <summary>The statements that load the whole issue row: the reader's priority tree, read once.</summary>
+    private const int Trees = 1;
+
+    private static string Trim(string sql) => sql.ReplaceLineEndings(" ")[..Math.Min(sql.Length, 160)];
+
+    /// <summary>The status changes read for when each card entered its column: the only statement that names the kind and no other.</summary>
+    internal static bool IsEnteredColumnRead(ReadCounter.Statement s) =>
+        s.Table == "IssueEvents"
+        && s.Sql.Contains($"'{EfHatchIssueEvent.StatusChanged}'", StringComparison.Ordinal)
+        && !s.Sql.Contains($"'{EfHatchIssueEvent.PriorityChanged}'", StringComparison.Ordinal)
+        && s.Sql.Contains("MAX(", StringComparison.OrdinalIgnoreCase);
+
+    internal sealed record Run(
+        int OldMoves, ReadCounter.Cost Cost, IReadOnlyList<ReadCounter.Statement> Sent, int Cards, int Aged, int Past,
+        long Events, double MedianMs, string Digest, IReadOnlyList<string> EnteredDrift, string ConnectionString);
+
+    internal static async Task<Run> MeasureOnAsync(int oldMoves)
+    {
+        var (connectionString, _) = await ReadCostSeed.SeedAsync(
+            ReadCostSeed.Small, Now, SeedIssues, (db, board, issues) => ExtendAsync(db, board, issues, oldMoves));
+
+        var normals = new ColumnNormals();
+
+        // One to warm the normals and the plans, then seven timed. The API is idle, so the wall time
+        // is the database's.
+        await using (var warm = Open(connectionString))
+            Assert.NotNull((await Build(warm, normals).GetBoard(default)).Value);
+
+        var times = new List<double>();
+        for (var n = 0; n < 7; n++)
+        {
+            await using var db = Open(connectionString);
+            var controller = Build(db, normals);
+            var clock = Stopwatch.StartNew();
+            var timed = await controller.GetBoard(default);
+            times.Add(clock.Elapsed.TotalMilliseconds);
+            Assert.NotNull(timed.Value);
+        }
+
+        BoardDto? answer = null;
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            answer = (await Build(db, normals).GetBoard(default)).Value
+                ?? throw new InvalidOperationException("the read was refused - a refusal costs nothing and would be written down as a cheap read");
+        });
+
+        var json = JsonSerializer.Serialize(answer);
+        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+
+        await using var after = Open(connectionString);
+        var events = await after.IssueEvents.LongCountAsync();
+
+        // The newest status change of every card, taken the long way.
+        var newest = new Dictionary<string, DateTimeOffset>();
+        await using (var command = after.Database.GetDbConnection().CreateCommand())
+        {
+            await after.Database.OpenConnectionAsync();
+            command.CommandText =
+                $"SELECT p.\"Key\" || '-' || i.\"Number\", max(e.\"At\") FROM {HatchContext.Schema}.\"IssueEvents\" e " +
+                $"JOIN {HatchContext.Schema}.\"Issues\" i ON i.\"Id\" = e.\"IssueId\" " +
+                $"JOIN {HatchContext.Schema}.\"Projects\" p ON p.\"Id\" = i.\"ProjectId\" " +
+                $"WHERE e.\"Kind\" = '{EfHatchIssueEvent.StatusChanged}' GROUP BY 1";
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) newest[reader.GetString(0)] = reader.GetFieldValue<DateTimeOffset>(1);
+        }
+
+        var cards = answer!.Issues.Concat(answer.PastHorizon).ToList();
+        var drift = cards
+            .Where(c => c.EnteredColumnAt != (newest.TryGetValue(c.Key, out var at) ? at : DateTimeOffset.MinValue)
+                && newest.ContainsKey(c.Key))
+            .Select(c => c.Key)
+            .ToList();
+
+        times.Sort();
+        return new Run(
+            oldMoves, measured.Cost, measured.Statements, cards.Count, answer.Issues.Count(i => i.Aged),
+            answer.PastHorizon.Count, events, times[times.Count / 2], digest, drift, connectionString);
+    }
+
+    internal static HatchContext Open(string connectionString) =>
+        new(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+
+    /// <summary>The controller as production builds it, with a dispatcher, over one context.</summary>
+    internal static BoardController Build(HatchContext db, ColumnNormals normals)
+    {
+        var time = new FakeTimeProvider(Now);
+        var actors = new StubActorDirectory();
+        var auth = new AuthOptions();
+        var authOptions = Microsoft.Extensions.Options.Options.Create(auth);
+        var runners = new Runners(
+            Microsoft.Extensions.Options.Options.Create(new HatchOptions()), authOptions, new StubHatchRevision());
+
+        // The keys are checked against an in-memory database, which the counter does not see.
+        var coreDb = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var keys = new AuthService(coreDb, authOptions, time, NullLogger<AuthService>.Instance);
+
+        return new BoardController(
+            db, actors, TestClaims.With(), time, TestClaims.DoneHorizon(48), normals,
+            new Dispatch(db, actors, TestClaims.With(), time, keys, new RunnerSessions(runners)));
+    }
+
+    /// <summary>
+    /// Closed stories under open epics until the past-horizon list holds <see cref="PastCards"/>, and
+    /// <see cref="ClosedTasks"/> closed tasks with <paramref name="oldMoves"/> status changes each,
+    /// written by the database from a series.
+    /// </summary>
+    private static async Task ExtendAsync(HatchContext db, ReadCostSeed.Board board, IReadOnlyList<EfHatchIssue> issues, int oldMoves)
+    {
+        var cutoff = Now.AddHours(-48);
+        // An epic in a deferred column keeps its stories off the past-horizon list, as does one closed since the cutoff.
+        var open = issues.Where(i => i.Type == "epic" && i.StatusId != board.Later && (i.StatusId != board.Done || i.ClosedAt >= cutoff)).ToList();
+        var epicIds = open.Select(e => e.Id).ToHashSet();
+        var have = issues.Count(i => i.Type == "story" && i.StatusId == board.Done && i.ClosedAt < cutoff && i.ParentId is { } p && epicIds.Contains(p));
+
+        Assert.True(have <= PastCards, $"the seed already holds {have} past-horizon stories");
+
+        var numbers = issues.GroupBy(i => i.ProjectId).ToDictionary(g => g.Key, g => g.Max(i => i.Number));
+        var made = new List<EfHatchIssue>();
+
+        EfHatchIssue Closed(string type, EfHatchIssue parent, int n, DateTimeOffset closedAt)
+        {
+            numbers[parent.ProjectId]++;
+            return new EfHatchIssue
+            {
+                ProjectId = parent.ProjectId, Number = numbers[parent.ProjectId], Type = type, Title = $"closed {type} {n}",
+                StatusId = board.Done, ParentId = parent.Id, Rank = 1_000_000 + n, ClosedAt = closedAt,
+                CreatedBy = ReadCostSeed.Actor, CreatedAt = Now.AddDays(-110), UpdatedAt = Now,
+            };
+        }
+
+        for (var n = 0; n < PastCards - have; n++)
+            made.Add(Closed("story", open[n % open.Count], n, Now.AddDays(-70 - n % 20)));
+
+        db.Issues.AddRange(made);
+        await db.SaveChangesAsync();
+
+        var stories = issues.Where(i => i.Type == "story").ToList();
+        var tasks = new List<EfHatchIssue>();
+        for (var n = 0; n < ClosedTasks; n++)
+            tasks.Add(Closed("task", stories[n % stories.Count], n, Now.AddDays(-80 - n % 10)));
+
+        db.Issues.AddRange(tasks);
+        await db.SaveChangesAsync();
+
+        if (oldMoves == 0) return;
+
+        // Each closed task goes back and forth between doing and review, ending in done, all of it
+        // before the thirty days the reports read.
+#pragma warning disable EF1003 // integer ids and a constant kind, no input
+        await db.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO {HatchContext.Schema}.\"IssueEvents\" (\"IssueId\", \"Actor\", \"Kind\", \"At\", \"Payload\") " +
+            $"SELECT i.\"Id\", 'bo', '{EfHatchIssueEvent.StatusChanged}', " +
+            "timestamptz '2025-10-01 00:00:00+00' + g * interval '30 minutes', " +
+            $"jsonb_build_object('from', 'doing', 'to', 'review', 'fromId', {board.Doing}, 'toId', {board.Review}) " +
+            $"FROM {HatchContext.Schema}.\"Issues\" i CROSS JOIN generate_series(1, {oldMoves}) g " +
+            "WHERE i.\"Title\" LIKE 'closed task %'");
+#pragma warning restore EF1003
+    }
+}
