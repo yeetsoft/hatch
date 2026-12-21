@@ -759,6 +759,67 @@ public class BoardControllerTests
         Assert.Equal(new TerminalCountDto(h.Done, "AER", 1), count);
     }
 
+    // ---- GetCards ----
+
+    [Fact]
+    public async Task TwoRealKeysAndAnUnparseableOne_AnswerTwoCards()
+    {
+        var h = await NewAsync();
+        var first = await h.BugAsync(h.InProgress, closedAt: null);
+        var second = await h.BugAsync(h.Done, closedAt: Now.AddHours(-1));
+
+        var result = await h.Board.GetCards($"{first},nonsense,{second}", default);
+
+        Assert.Equal([first, second], Value(result).Select(c => c.Key).OrderBy(k => k));
+    }
+
+    [Fact]
+    public async Task AKeyForAnIssueThatDoesNotExist_IsLeftOut()
+    {
+        var h = await NewAsync();
+        var real = await h.BugAsync(h.InProgress, closedAt: null);
+        var missing = IssueKey.Format(h.ProjectKey, 99999);
+
+        var result = await h.Board.GetCards($"{real},{missing}", default);
+
+        Assert.Equal([real], Value(result).Select(c => c.Key));
+    }
+
+    [Fact]
+    public async Task KeysSpanningTwoProjects_BothAnswer()
+    {
+        var h = await NewAsync();
+        var otherId = await h.AddProjectAsync("OTH");
+        var here = await h.BugAsync(h.InProgress, closedAt: null);
+        var there = IssueKey.Format("OTH", (await h.IssueAsync("bug", h.InProgress, closedAt: null, projectId: otherId)).Number);
+
+        var result = await h.Board.GetCards($"{here},{there}", default);
+
+        Assert.Equal([here, there], Value(result).Select(c => c.Key).OrderBy(k => k));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task NoKeys_AnswerAnEmptyList(string? keys)
+    {
+        var h = await NewAsync();
+
+        Assert.Empty(Value(await h.Board.GetCards(keys, default)));
+    }
+
+    [Fact]
+    public async Task OneHundredAndOneKeys_AreRefused()
+    {
+        var h = await NewAsync();
+        var keys = string.Join(',', Enumerable.Range(1, 101).Select(n => IssueKey.Format(h.ProjectKey, n)));
+
+        var result = await h.Board.GetCards(keys, default);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains("100", bad.Value!.ToString());
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 10, 18, 12, 0, 0, TimeSpan.Zero);
