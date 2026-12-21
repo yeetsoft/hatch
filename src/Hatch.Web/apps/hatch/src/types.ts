@@ -1926,6 +1926,24 @@ export interface Board {
   /** The server's own clock at the read. A card's time in its column is worked
       out against this, so a skewed browser clock cannot disagree with `aged`. */
   at?: string;
+  /** How many cards each terminal column holds inside the horizon, one entry
+      for every terminal column of every project that has a card there. Sent
+      only for a limited read (`?terminalCards=`), so a client handed the
+      newest cards alone can still say how many the column holds in all.
+      Undefined on a whole-board read. */
+  terminalCounts?: TerminalCount[];
+  /** An epic's key to the number of its stories the limit left out of `issues`
+      and `pastHorizon`; an epic with none left out has no entry. Sent only
+      for a limited read. */
+  trimmedStories?: Record<string, number>;
+}
+
+/** One terminal column's card count for one project, as `Board.terminalCounts`
+    carries it. */
+export interface TerminalCount {
+  statusId: number;
+  projectKey: string;
+  count: number;
 }
 
 export interface ColumnNormal {

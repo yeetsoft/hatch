@@ -5119,6 +5119,15 @@ button.hatch-chip {
   color: var(--ink);
 }
 
+/* The press under a Done column that was read as its newest cards only. A
+   finger needs the same height every other control has on the phone, and the
+   fold alone sets none. */
+@media (max-width: 40rem) {
+  .hatch-column-showall {
+    min-height: 44px;
+  }
+}
+
 /* The date and its optional time, side by side. The date takes the room it
    needs and the time takes what it needs, which is much less. */
 .hatch-moment-inputs {

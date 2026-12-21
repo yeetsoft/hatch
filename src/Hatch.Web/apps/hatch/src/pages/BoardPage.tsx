@@ -63,6 +63,7 @@ import { awaitingHuman, humanWorkBeneath } from '../lib/awaitsHuman';
 import { OPEN_QUEUE, OPEN_TRAINS, OPEN_TRAINS_AT, cardsInScope, withoutOpenQueue, withoutOpenTrains } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
+import { fullCount } from '../lib/terminalCounts';
 import type { FlowBoard } from '../lib/flowViz';
 import { whereOnBoard } from '../lib/goTo';
 import { planGoToWork, statusLine } from '../lib/goToWork';
@@ -140,6 +141,11 @@ function BoardContent() {
   // layout's own PhoneColumn never gets a rows map, so a band would have
   // nowhere to land.
   const [flowViz, setFlowViz] = useState(false);
+  /* The page asks for each Done column's newest cards only. "Show all" sets
+     this, and nothing resets it: it holds through reloads and polls until the
+     page is left. The loader changes, so the read goes at once, and useLoaded
+     keeps the old cards on screen until the answer lands. */
+  const [showAll, setShowAll] = useState(false);
   /* Whether the health strip is drawn. Above the early returns with the other
      state; the strip reads only while it is mounted, so hidden means no read. */
   const [stripShown, setStripShown] = useState(readStripShown);
@@ -199,7 +205,7 @@ function BoardContent() {
     error,
     setError,
     reload,
-  } = useLoaded<FlowBoard>(boardLoader(queueing), {
+  } = useLoaded<FlowBoard>(boardLoader(queueing, showAll), {
     everyMs: POLL_MS,
     paused: dragging !== null || moving > 0,
   });
@@ -381,10 +387,32 @@ function BoardContent() {
   /* Decided on the whole board, never on `vis`: a story is carried because of
      where its epic stands, not because a filter happens to show it, so the
      type filter hiding an epic hides the stories it carries too. */
-  const { carried: carriedKeys, storiesByEpic } = useMemo(
-    () => carried(cards, cardsInScope(board?.pastHorizon ?? [], scope.keys), board?.statuses ?? [], projectsByKey),
+  const {
+    carried: carriedKeys,
+    storiesByEpic,
+    trimmedByEpic,
+  } = useMemo(
+    () =>
+      carried(
+        cards,
+        cardsInScope(board?.pastHorizon ?? [], scope.keys),
+        board?.statuses ?? [],
+        projectsByKey,
+        board?.trimmedStories ?? {},
+      ),
     [board, cards, projectsByKey, scope.keys],
   );
+  /* How many of a terminal column's cards a limited read left out, and how many
+     it holds in all. Worked out against the cards *loaded* into the column
+     (`cards`: scoped, before the carry and the filter), never the ones drawn:
+     the carry and the filter both take drawn cards away, and a press offered
+     over a column with nothing left out would load nothing. */
+  const leftOut = (status: Status): { unloaded: number; total: number } => {
+    const total = status.isTerminal ? fullCount(board?.terminalCounts, status.id, scope.keys) : null;
+    if (total === null) return { unloaded: 0, total: 0 };
+    const loaded = cards.filter((i) => i.statusId === status.id).length;
+    return { unloaded: Math.max(0, total - loaded), total };
+  };
   /* Which epics have folded their stories away, kept per browser. */
   const [collapsedEpics, setCollapsedEpics] = useState(readCollapsedEpics);
   const toggleEpic = useCallback((key: string) => {
@@ -990,6 +1018,9 @@ function BoardContent() {
                 collapsedEpics={collapsedEpics}
                 onToggleEpic={toggleEpic}
                 awaiting={awaiting}
+                trimmedByEpic={trimmedByEpic}
+                {...leftOut(status)}
+                onShowAll={() => setShowAll(true)}
               />
             ))}
           </div>
@@ -1002,6 +1033,7 @@ function BoardContent() {
                 project={showProjectMark ? (projectsByKey.get(dragging.projectKey) ?? null) : null}
                 statuses={board.statuses}
                 stories={storiesByEpic.get(dragging.key)}
+                trimmed={trimmedByEpic.get(dragging.key) ?? 0}
                 awaitsHuman={awaiting.has(dragging.key)}
               />
             )}
@@ -1049,6 +1081,9 @@ function BoardContent() {
                   collapsedEpics={collapsedEpics}
                   onToggleEpic={toggleEpic}
                   awaiting={awaiting}
+                  trimmedByEpic={trimmedByEpic}
+                  {...leftOut(status)}
+                  onShowAll={() => setShowAll(true)}
                 />
               ))}
             </div>
@@ -1069,6 +1104,7 @@ function BoardContent() {
                 project={showProjectMark ? (projectsByKey.get(dragging.projectKey) ?? null) : null}
                 statuses={board.statuses}
                 stories={storiesByEpic.get(dragging.key)}
+                trimmed={trimmedByEpic.get(dragging.key) ?? 0}
                 awaitsHuman={awaiting.has(dragging.key)}
               />
             )}
@@ -1157,6 +1193,39 @@ function contributionSentence(board: Board, placed: Placement): string | null {
 const terminalOf = (statuses: Status[], statusId: number) =>
   statuses.find((s) => s.id === statusId)?.isTerminal ?? false;
 
+const NO_TRIMMED = new Map<string, number>();
+
+/**
+ * What a column says when a limited read left cards out of it: that a filter
+ * may match some of them, if one is on, and the press that loads them. A
+ * filter only sees the cards that are loaded, so without the sentence a short
+ * result over a Done column would read as the whole answer.
+ */
+function ShowAll({
+  unloaded,
+  total,
+  filtering,
+  onShowAll,
+}: {
+  unloaded: number;
+  total: number;
+  filtering: boolean;
+  onShowAll?: () => void;
+}) {
+  if (unloaded <= 0 || !onShowAll) return null;
+
+  return (
+    <>
+      {filtering && (
+        <p className="hatch-column-hidden">The filter may match some of the {unloaded} cards not loaded.</p>
+      )}
+      <button type="button" className="hatch-column-fold hatch-column-showall" onClick={onShowAll}>
+        Show all {total}
+      </button>
+    </>
+  );
+}
+
 /**
  * One column, and the fold that keeps it honest.
  *
@@ -1193,6 +1262,10 @@ export function Column({
   collapsedEpics,
   onToggleEpic,
   awaiting,
+  trimmedByEpic = NO_TRIMMED,
+  unloaded = 0,
+  total = 0,
+  onShowAll,
 }: {
   status: Status;
   /** The column shows no card and is drawn at half width. */
@@ -1243,6 +1316,14 @@ export function Column({
   onToggleEpic: (key: string) => void;
   /** The keys of the cards with open human work beneath them - they wear the border. */
   awaiting: Set<string>;
+  /** Each epic's stories the limited read left out, by epic key; none has no entry. */
+  trimmedByEpic?: Map<string, number>;
+  /** How many of this column's cards the limited read left out - 0 where none, or where the read was not limited. */
+  unloaded?: number;
+  /** What the column holds in all, which "Show all" names. Meaningful only where `unloaded` is above 0. */
+  total?: number;
+  /** Press "Show all": read every card the column holds. */
+  onShowAll?: () => void;
 }) {
   const [showWaiting, setShowWaiting] = useState(false);
 
@@ -1282,7 +1363,12 @@ export function Column({
       ref={setNodeRef}
     >
       <header className="hatch-column-head">
-        <ColumnHead status={status} count={workable.length} asking={asking} doneHorizonHours={doneHorizonHours} />
+        <ColumnHead
+          status={status}
+          count={filtering ? workable.length : workable.length + unloaded}
+          asking={asking}
+          doneHorizonHours={doneHorizonHours}
+        />
       </header>
 
       <div className="hatch-column-cards">
@@ -1307,6 +1393,7 @@ export function Column({
                 spot={spots.get(card.key)}
                 statuses={statuses}
                 stories={stories.get(card.key)}
+                trimmed={trimmedByEpic.get(card.key) ?? 0}
                 collapsed={collapsedEpics.has(card.key)}
                 onToggle={onToggleEpic}
                 awaitsHuman={awaiting.has(card.key)}
@@ -1325,6 +1412,7 @@ export function Column({
             identical otherwise - and a card that is not where it was left is
             the fastest way to distrust a board. */}
         {filtering && hidden > 0 && <p className="hatch-column-hidden">{hidden} hidden by the filter</p>}
+        <ShowAll unloaded={unloaded} total={total} filtering={filtering} onShowAll={onShowAll} />
       </div>
 
       {/* The drop target, drawn in the column's own colour so the answer to
@@ -1366,6 +1454,10 @@ export function PhoneColumn({
   collapsedEpics,
   onToggleEpic,
   awaiting,
+  trimmedByEpic = NO_TRIMMED,
+  unloaded = 0,
+  total = 0,
+  onShowAll,
 }: {
   status: Status;
   cards: LineageCard[];
@@ -1400,6 +1492,14 @@ export function PhoneColumn({
   onToggleEpic: (key: string) => void;
   /** The keys of the cards with open human work beneath them - they wear the border. */
   awaiting: Set<string>;
+  /** Each epic's stories the limited read left out, by epic key; none has no entry. */
+  trimmedByEpic?: Map<string, number>;
+  /** How many of this column's cards the limited read left out - 0 where none, or where the read was not limited. */
+  unloaded?: number;
+  /** What the column holds in all, which "Show all" names. Meaningful only where `unloaded` is above 0. */
+  total?: number;
+  /** Press "Show all": read every card the column holds. */
+  onShowAll?: () => void;
 }) {
   const [showWaiting, setShowWaiting] = useState(false);
   const [open, setOpen] = useState(() => !startsCollapsed(status));
@@ -1429,7 +1529,12 @@ export function PhoneColumn({
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="hatch-column-head">
-        <ColumnHead status={status} count={workable.length} asking={asking} doneHorizonHours={doneHorizonHours} />
+        <ColumnHead
+          status={status}
+          count={filtering ? workable.length : workable.length + unloaded}
+          asking={asking}
+          doneHorizonHours={doneHorizonHours}
+        />
         {wip && <span className={`hatch-column-wip-note hatch-wip-${wip.tint}`}>{wip.text}</span>}
       </summary>
 
@@ -1449,6 +1554,7 @@ export function PhoneColumn({
                 project={project}
                 statuses={statuses}
                 stories={stories.get(card.key)}
+                trimmed={trimmedByEpic.get(card.key) ?? 0}
                 collapsed={collapsedEpics.has(card.key)}
                 onToggle={onToggleEpic}
                 awaitsHuman={awaiting.has(card.key)}
@@ -1464,6 +1570,7 @@ export function PhoneColumn({
         )}
 
         {filtering && hidden > 0 && <p className="hatch-column-hidden">{hidden} hidden by the filter</p>}
+        <ShowAll unloaded={unloaded} total={total} filtering={filtering} onShowAll={onShowAll} />
       </div>
     </details>
   );

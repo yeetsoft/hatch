@@ -95,14 +95,19 @@ const render = (node: ReactElement) =>
     </MemoryRouter>,
   );
 
-const column = (cards: LineageCard[], over: { normals?: ColumnNormal[]; at?: string } = {}) =>
+type Over = { normals?: ColumnNormal[]; at?: string; filtering?: boolean; unloaded?: number; total?: number };
+
+const column = (cards: LineageCard[], over: Over = {}) =>
   render(
     <Column
       status={status}
       narrow={false}
       cards={cards}
       hidden={0}
-      filtering={false}
+      filtering={over.filtering ?? false}
+      unloaded={over.unloaded}
+      total={over.total}
+      onShowAll={() => {}}
       dropping={false}
       lit={false}
       blocked={null}
@@ -124,13 +129,16 @@ const column = (cards: LineageCard[], over: { normals?: ColumnNormal[]; at?: str
     />,
   );
 
-const phone = (cards: LineageCard[], over: { normals?: ColumnNormal[]; at?: string } = {}) =>
+const phone = (cards: LineageCard[], over: Over = {}) =>
   render(
     <PhoneColumn
       status={status}
       cards={cards}
       hidden={0}
-      filtering={false}
+      filtering={over.filtering ?? false}
+      unloaded={over.unloaded}
+      total={over.total}
+      onShowAll={() => {}}
       found={null}
       dropping={false}
       blocked={null}
@@ -177,5 +185,33 @@ describe.each([
   it('shows nothing where the column has no normal', () => {
     expect(draw([aged], { normals: [] })).not.toContain('hatch-card-age');
     expect(draw([aged], { normals: [{ statusId: IN_PROGRESS, seconds: null }] })).not.toContain('hatch-card-age');
+  });
+});
+
+describe.each([
+  ['Column', column],
+  ['PhoneColumn', phone],
+])('%s, over a Done column the read left cards out of', (_name, draw) => {
+  it('counts the cards left out in the header, and offers the press', () => {
+    const html = draw([fresh], { unloaded: 199, total: 200 });
+
+    expect(html).toContain('>200<');
+    expect(html).toContain('Show all 200');
+    expect(html).not.toContain('may match');
+  });
+
+  it('says a filter may match the cards not loaded, and counts only the drawn ones', () => {
+    const html = draw([fresh], { unloaded: 199, total: 200, filtering: true });
+
+    expect(html).toContain('The filter may match some of the 199 cards not loaded.');
+    expect(html).toContain('Show all 200');
+    expect(html).not.toContain('>200<');
+  });
+
+  it('offers nothing where nothing was left out', () => {
+    const html = draw([fresh], { unloaded: 0, total: 1, filtering: true });
+
+    expect(html).not.toContain('Show all');
+    expect(html).not.toContain('may match');
   });
 });
