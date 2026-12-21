@@ -118,10 +118,12 @@ public class DispatchReadCostTests
         // every issue on the board, the same change that makes GET /api/issues/{key}
         // cheaper. The queue, which projects a whole batch rather than one issue,
         // keeps the whole-board tree and pays nothing more.
-        [(Next, 100, 1)] = 72,
-        [(Next, 100, 4)] = 72,
-        [(Next, 1000, 1)] = 72,
-        [(Next, 1000, 4)] = 72,
+        // One statement more since HA-3816: the dependencies whose far end the reader's scope does not
+        // return, read once for the batch, for the one beyond-scope line. Every read that projects rises by it.
+        [(Next, 100, 1)] = 73,
+        [(Next, 100, 4)] = 73,
+        [(Next, 1000, 1)] = 73,
+        [(Next, 1000, 4)] = 73,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
@@ -137,18 +139,18 @@ public class DispatchReadCostTests
         // every load (measured: LegacyRunners x1, RunnerSessions x1; the key list and the configs
         // were already read). Constant, whatever the board or the fleet - and a peer read takes the
         // join from the load, so the other reads, which already made it, pay nothing more.
-        [(Queue, 100, 1)] = 43,
-        [(Queue, 100, 4)] = 43,
-        [(Queue, 1000, 1)] = 43,
-        [(Queue, 1000, 4)] = 43,
+        [(Queue, 100, 1)] = 44,
+        [(Queue, 100, 4)] = 44,
+        [(Queue, 1000, 1)] = 44,
+        [(Queue, 1000, 4)] = 44,
 
-        // queue?takers=true: the queue (43), and every live runner's own fold
+        // queue?takers=true: the queue (44), and every live runner's own fold
         // from the one load - no further statement, whatever the fleet. Unchanged by HA-3456: it
         // made the runner join itself before, and now takes it from the load.
-        [(Takers, 100, 1)] = 43,
-        [(Takers, 100, 4)] = 43,
-        [(Takers, 1000, 1)] = 43,
-        [(Takers, 1000, 4)] = 43,
+        [(Takers, 100, 1)] = 44,
+        [(Takers, 100, 4)] = 44,
+        [(Takers, 1000, 1)] = 44,
+        [(Takers, 1000, 4)] = 44,
 
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting
