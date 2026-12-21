@@ -3942,10 +3942,22 @@ public record RunnerCapacityDto(string ProjectKey, int Steps, IReadOnlyList<stri
 /// deferred - in board order. Null where the read worked none out.
 /// </param>
 /// <param name="At">The server's instant the board was read at, so a client ages a card against the same clock the server did.</param>
+/// <param name="TerminalCounts">
+/// Present only where the read asked for a limit (<c>terminalCards</c>), and then one entry for every terminal
+/// column of every project that has a card there: how many cards the column holds inside the horizon, which is
+/// what showing all of it draws. Null, and not written, where no limit was asked.
+/// </param>
+/// <param name="TrimmedStories">
+/// Present only where the read asked for a limit: an epic's key to the number of its stories left out of
+/// <see cref="Issues"/> and <see cref="PastHorizon"/> by that limit. An epic with none left out has no entry.
+/// Null, and not written, where no limit was asked.
+/// </param>
 public record BoardDto(
     IReadOnlyList<StatusDto> Statuses, IReadOnlyList<IssueCardDto> Issues, WipDto? Wip = null,
     int? DoneHorizonHours = null, IReadOnlyList<IssueCardDto>? PastHorizon = null,
-    IReadOnlyList<ColumnNormalDto>? Normals = null, DateTimeOffset? At = null);
+    IReadOnlyList<ColumnNormalDto>? Normals = null, DateTimeOffset? At = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? TerminalCounts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? TrimmedStories = null);
 
 /// <summary>
 /// How long a card normally stands in one column: the ninetieth percentile of
@@ -3954,6 +3966,15 @@ public record BoardDto(
 /// <param name="StatusId">The column.</param>
 /// <param name="Seconds">The normal, in seconds, or null where the column has fewer than ten stays to go on.</param>
 public record ColumnNormalDto(int StatusId, long? Seconds);
+
+/// <summary>
+/// How many cards one terminal column holds for one project, inside the done horizon. Sent with a limited board
+/// read, so a client that was handed only the newest cards can still say how many the column holds in all.
+/// </summary>
+/// <param name="StatusId">The terminal column.</param>
+/// <param name="ProjectKey">The project the cards belong to.</param>
+/// <param name="Count">The cards the column holds for that project, inside the horizon.</param>
+public record TerminalCountDto(int StatusId, string ProjectKey, int Count);
 
 /// <summary>
 /// How full the WIP section is right now, the shape <c>GET /board</c> carries

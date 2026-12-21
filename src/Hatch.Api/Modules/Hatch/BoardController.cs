@@ -14,6 +14,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// screen the operator lives on (docs/hatch.md, "Goals") and it is refetched
 /// after every action - two round trips per drag would be felt, and a board
 /// assembled from separate reads can show a card in two columns at once.
+/// The board is still one request when it is limited: <c>terminalCards</c> trims each terminal
+/// column, and the past-horizon list per terminal column, to its newest cards, and the answer then
+/// says how many each column holds in all and how many stories each epic lost. A read that asks
+/// for no limit is answered exactly as it always was.
 ///
 /// This is also where the WIP meter is read: <see cref="Wip.LoadAsync"/> runs
 /// against the same status list and the same instant the cards are drawn
@@ -141,8 +145,10 @@ public class BoardController(
     }
 
     [HttpGet]
-    public async Task<ActionResult<BoardDto>> GetBoard(CancellationToken ct)
+    public async Task<ActionResult<BoardDto>> GetBoard(CancellationToken ct, [FromQuery] int? terminalCards = null)
     {
+        if (terminalCards is < 1) return BadRequest($"terminalCards is 1 or more - not {terminalCards}");
+
         var statuses = await db.Statuses.AsNoTracking()
             .OrderBy(s => s.SortOrder)
             .ThenBy(s => s.Id)
@@ -183,20 +189,46 @@ public class BoardController(
             issuesQuery = issuesQuery.Where(i =>
                 !terminalStatusIds.Contains(i.StatusId) || i.ClosedAt == null || i.ClosedAt >= notBefore);
 
-        var issues = await issuesQuery
-            .OrderBy(i => i.StatusId)
-            .ThenBy(i => i.Rank)
-            .ThenBy(i => i.Id)
-            .Select(Row)
-            .ToListAsync(ct);
+        // Newest closed first, and a card with no closing time counts as the oldest: Postgres
+        // sorts NULL first on a descending sort, so the boolean comes first.
+        static IQueryable<EfHatchIssue> Newest(IQueryable<EfHatchIssue> q) => q
+            .OrderByDescending(i => i.ClosedAt != null)
+            .ThenByDescending(i => i.ClosedAt)
+            .ThenByDescending(i => i.Id);
+
+        List<CardRow> issues;
+        if (terminalCards is not { } limit)
+        {
+            issues = await issuesQuery
+                .OrderBy(i => i.StatusId)
+                .ThenBy(i => i.Rank)
+                .ThenBy(i => i.Id)
+                .Select(Row)
+                .ToListAsync(ct);
+        }
+        else
+        {
+            issues = await issuesQuery
+                .Where(i => !terminalStatusIds.Contains(i.StatusId))
+                .Select(Row)
+                .ToListAsync(ct);
+            foreach (var terminalId in terminalStatusIds.Order())
+            {
+                var id = terminalId;
+                issues.AddRange(await Newest(issuesQuery.Where(i => i.StatusId == id))
+                    .Take(limit)
+                    .Select(Row)
+                    .ToListAsync(ct));
+            }
+        }
 
         // The exact complement of the horizon filter above: a story closed
         // before the cutoff, in a terminal column, whose parent epic is still
         // on the board and not itself dropped by the horizon or sitting in a
         // deferred column. One query for the whole board, run only where the
         // horizon is on - with it off there is nothing for it to find.
-        var pastRows = cutoff is { } pastNotBefore
-            ? await db.Issues.AsNoTracking()
+        IQueryable<EfHatchIssue>? pastQuery = cutoff is { } pastNotBefore
+            ? db.Issues.AsNoTracking()
                 .Where(i => i.Type == "story"
                     && terminalStatusIds.Contains(i.StatusId)
                     && i.ClosedAt != null && i.ClosedAt < pastNotBefore
@@ -204,12 +236,82 @@ public class BoardController(
                     && !i.Parent.Status!.IsDeferred
                     && (!terminalStatusIds.Contains(i.Parent.StatusId)
                         || i.Parent.ClosedAt == null || i.Parent.ClosedAt >= pastNotBefore))
-                .OrderBy(i => i.StatusId)
-                .ThenBy(i => i.Rank)
-                .ThenBy(i => i.Id)
-                .Select(Row)
-                .ToListAsync(ct)
-            : [];
+            : null;
+
+        List<CardRow> pastRows = [];
+        if (pastQuery is not null)
+        {
+            if (terminalCards is not { } pastLimit)
+            {
+                pastRows = await pastQuery
+                    .OrderBy(i => i.StatusId)
+                    .ThenBy(i => i.Rank)
+                    .ThenBy(i => i.Id)
+                    .Select(Row)
+                    .ToListAsync(ct);
+            }
+            else
+            {
+                foreach (var terminalId in terminalStatusIds.Order())
+                {
+                    var id = terminalId;
+                    pastRows.AddRange(await Newest(pastQuery.Where(i => i.StatusId == id))
+                        .Take(pastLimit)
+                        .Select(Row)
+                        .ToListAsync(ct));
+                }
+            }
+        }
+
+        // Only for a limited read: how many cards each terminal column holds in all, and how many
+        // stories each epic lost. Both are grouped in SQL, so the cards that were cut never come back.
+        List<TerminalCountDto>? terminalCounts = null;
+        Dictionary<string, int>? trimmedStories = null;
+        if (terminalCards is not null)
+        {
+            var counted = await issuesQuery
+                .Where(i => terminalStatusIds.Contains(i.StatusId))
+                .GroupBy(i => new { i.StatusId, ProjectKey = i.Project!.Key })
+                .Select(g => new { g.Key.StatusId, g.Key.ProjectKey, Count = g.Count() })
+                .ToListAsync(ct);
+            terminalCounts = counted
+                .OrderBy(c => c.StatusId)
+                .ThenBy(c => c.ProjectKey, StringComparer.Ordinal)
+                .Select(c => new TerminalCountDto(c.StatusId, c.ProjectKey, c.Count))
+                .ToList();
+
+            var keptIds = issues.Concat(pastRows)
+                .Where(r => terminalStatusIds.Contains(r.StatusId))
+                .Select(r => r.Id)
+                .ToList();
+
+            var storiesInTerminal = issuesQuery
+                .Where(i => i.Type == "story" && terminalStatusIds.Contains(i.StatusId)
+                    && i.ParentId != null && i.Parent!.Type == "epic" && !keptIds.Contains(i.Id));
+            var lost = (await storiesInTerminal
+                .GroupBy(i => i.ParentId!.Value)
+                .Select(g => new { ParentId = g.Key, Count = g.Count() })
+                .ToListAsync(ct)).ToDictionary(g => g.ParentId, g => g.Count);
+            if (pastQuery is not null)
+                foreach (var g in await pastQuery
+                    .Where(i => !keptIds.Contains(i.Id))
+                    .GroupBy(i => i.ParentId!.Value)
+                    .Select(g => new { ParentId = g.Key, Count = g.Count() })
+                    .ToListAsync(ct))
+                    lost[g.ParentId] = lost.GetValueOrDefault(g.ParentId) + g.Count;
+
+            trimmedStories = [];
+            if (lost.Count > 0)
+            {
+                var parentIds = lost.Keys.ToList();
+                var parents = await db.Issues.AsNoTracking()
+                    .Where(i => parentIds.Contains(i.Id))
+                    .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
+                    .ToListAsync(ct);
+                foreach (var p in parents)
+                    trimmedStories[IssueKey.Format(p.ProjectKey, p.Number)] = lost[p.Id];
+            }
+        }
 
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
 
@@ -373,6 +475,7 @@ public class BoardController(
 
         return new BoardDto(
             statusDtos, cards, wipDto, horizon.Hours > 0 ? horizon.Hours : (int?)null, pastCards,
-            Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now);
+            Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now,
+            TerminalCounts: terminalCounts, TrimmedStories: trimmedStories);
     }
 }

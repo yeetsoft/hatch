@@ -51,6 +51,7 @@ import { AmbitionCrumb, AmbitionHeader } from '../components/AmbitionHeader';
 import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { useNearViewport } from '../lib/useNearViewport';
 import { NeedsBoard } from '../components/NeedsBoard';
+import { useFrameDrawn } from '../lib/useFrameGateContext';
 import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
 import { QuestionOptions, Waiting } from '../components/OpenQuestions';
@@ -221,6 +222,8 @@ export function IssuePage() {
   const { setTitle: setPageTitle } = usePageTitle();
 
   const [issue, setIssue] = useState<Issue | null>(null);
+  // The frame's own reads (the attention bar, the battery) start once the issue has drawn.
+  useFrameDrawn(issue !== null);
   const [board, setBoard] = useState<Board | null>(null);
   /* The board is the slowest read the page makes, so the columns have a read
      of their own and the page draws from them: `statuses` is that list, or the

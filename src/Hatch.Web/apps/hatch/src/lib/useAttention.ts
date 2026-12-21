@@ -38,8 +38,11 @@ export const POLL_MS = 60 * 1000;
  * a minute for the poll to catch up: filing a trunk build's bug (HA-95) has to
  * show the row's new key - and confirm the filing - the moment the press
  * succeeds, for everybody who has the panel open right now.
+ *
+ * `enabled` holds the first read and the poll back until the page has drawn from its own read
+ * (useFrameGateContext.ts). `reload` ignores it.
  */
-export function useAttention(): { attention: Attention | null; reload: () => Promise<void> } {
+export function useAttention(enabled = true): { attention: Attention | null; reload: () => Promise<void> } {
   const [attention, setAttention] = useState<Attention | null>(null);
 
   const load = useCallback(async () => {
@@ -51,8 +54,9 @@ export function useAttention(): { attention: Attention | null; reload: () => Pro
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     return pollWhileVisible({ load: () => void load(), everyMs: POLL_MS });
-  }, [load]);
+  }, [load, enabled]);
 
   return { attention, reload: load };
 }

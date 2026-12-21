@@ -150,9 +150,68 @@ public class BoardReadCostTests(ITestOutputHelper output)
                 failures.Add($"{r.OldMoves} old moves: Postgres read {r.Cost.Read}, not {read}");
         }
 
+        // 7. A limited read (HA-3803) on the same seed. The pinned statements above are for the
+        //    unlimited read and do not move; this one only has to be smaller, hold what it should, and
+        //    say how many cards each terminal column holds in all.
+        await using (var db = Open(heavy.ConnectionString))
+        {
+            var normals = new ColumnNormals();
+            var whole = (await Build(db, normals).GetBoard(default)).Value!;
+            var limited = (await Build(db, normals).GetBoard(default, LimitedCards)).Value!;
+            var (wholeSize, limitedSize) = (JsonSerializer.Serialize(whole).Length, JsonSerializer.Serialize(limited).Length);
+            output.WriteLine(
+                $"whole: {wholeSize} bytes, {whole.Issues.Count} cards and {whole.PastHorizon!.Count} past the horizon; " +
+                $"terminalCards={LimitedCards}: {limitedSize} bytes, {limited.Issues.Count} cards and {limited.PastHorizon!.Count} past the horizon");
+
+            if (limitedSize >= wholeSize)
+                failures.Add($"the limited answer is {limitedSize} bytes, the whole one {wholeSize}");
+
+            var terminal = whole.Statuses.Where(st => st.IsTerminal).Select(st => st.Id).ToHashSet();
+            foreach (var id in terminal)
+            {
+                var held = limited.Issues.Count(i => i.StatusId == id);
+                var past = limited.PastHorizon!.Count(i => i.StatusId == id);
+                if (held > LimitedCards) failures.Add($"column {id} holds {held} cards in the limited answer, over {LimitedCards}");
+                if (past > LimitedCards) failures.Add($"column {id} holds {past} past the horizon in the limited answer, over {LimitedCards}");
+                var expected = Math.Min(LimitedCards, whole.Issues.Count(i => i.StatusId == id));
+                if (held != expected) failures.Add($"column {id} holds {held} cards in the limited answer, not {expected}");
+            }
+
+            foreach (var group in whole.Issues.Where(i => terminal.Contains(i.StatusId)).GroupBy(i => (i.StatusId, i.ProjectKey)))
+            {
+                var counted = limited.TerminalCounts!.SingleOrDefault(c => c.StatusId == group.Key.StatusId && c.ProjectKey == group.Key.ProjectKey)?.Count;
+                if (counted != group.Count())
+                    failures.Add($"terminalCounts says {counted} for column {group.Key.StatusId} of {group.Key.ProjectKey}, the whole answer holds {group.Count()}");
+            }
+
+            if (limited.TerminalCounts!.Sum(c => c.Count) != whole.Issues.Count(i => terminal.Contains(i.StatusId)))
+                failures.Add("terminalCounts names a column or a project the whole answer does not");
+
+            // Every card the limited answer holds is a card the whole one holds, and nothing was added.
+            var wholeKeys = whole.Issues.Concat(whole.PastHorizon).Select(i => i.Key).ToHashSet();
+            foreach (var card in limited.Issues.Concat(limited.PastHorizon))
+                if (!wholeKeys.Contains(card.Key)) failures.Add($"the limited answer holds {card.Key}, the whole one does not");
+
+            // Each story left out of either list is counted under its epic, and no other.
+            var leftOut = whole.Issues.Concat(whole.PastHorizon)
+                .Where(i => i.Type == "story" && i.ParentKey is not null && terminal.Contains(i.StatusId))
+                .Select(i => (i.Key, i.ParentKey!))
+                .Where(x => !limited.Issues.Concat(limited.PastHorizon).Any(c => c.Key == x.Key))
+                .GroupBy(x => x.Item2)
+                .ToDictionary(g => g.Key, g => g.Count());
+            foreach (var (epic, count) in leftOut)
+                if (limited.TrimmedStories!.GetValueOrDefault(epic) != count)
+                    failures.Add($"trimmedStories says {limited.TrimmedStories!.GetValueOrDefault(epic)} for {epic}, {count} stories were left out");
+            foreach (var (epic, count) in limited.TrimmedStories!)
+                if (!leftOut.ContainsKey(epic)) failures.Add($"trimmedStories says {count} for {epic}, and no story of it was left out");
+        }
+
         if (failures.Count > 0)
             Assert.Fail(string.Join(Environment.NewLine, failures));
     }
+
+    /// <summary>The limit the second read asks for.</summary>
+    private const int LimitedCards = 30;
 
     /// <summary>
     /// What the board sends and Postgres reads on the seed, by old moves a closed task. The two

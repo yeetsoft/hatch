@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useFrameOpen } from '../lib/useFrameGateContext';
 import { useUtilization } from '../lib/useUtilization';
 import { HasBatteryContext, UtilizationContext } from '../lib/useUtilizationContext';
 import { hasBattery } from '../lib/utilization';
@@ -14,7 +15,7 @@ const TICK_MS = 30 * 1000;
  * usage row to share. Sits beside <AttentionProvider> (App.tsx).
  */
 export function UtilizationProvider({ children }: { children: ReactNode }) {
-  const { reading, refresh } = useUtilization();
+  const { reading, refresh } = useUtilization(useFrameOpen());
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {

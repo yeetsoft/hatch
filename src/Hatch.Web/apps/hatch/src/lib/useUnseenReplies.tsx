@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getUnseenCount } from '../api/client';
 import { ASSISTANT_SEEN } from './assistantSeen';
+import { useFrameOpen } from './useFrameGateContext';
 import { pollWhileVisible } from './refresh';
 
 /** How often the count is re-read while the tab is on screen. */
@@ -24,8 +25,11 @@ export function UnseenRepliesProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [count, setCount] = useState(0);
   const [holding, setHolding] = useState<string[]>([]);
+  // Held back until the page has drawn (useFrameGateContext.ts), so the page's own read goes first.
+  const open = useFrameOpen();
 
   useEffect(() => {
+    if (!open) return;
     // An answer that arrives after a newer ask, or after this effect ended, is dropped.
     let latest = 0;
     const load = () => {
@@ -48,7 +52,7 @@ export function UnseenRepliesProvider({ children }: { children: ReactNode }) {
       stop();
       window.removeEventListener(ASSISTANT_SEEN, load);
     };
-  }, [pathname]);
+  }, [pathname, open]);
 
   return (
     <UnseenRepliesContext.Provider value={count}>
