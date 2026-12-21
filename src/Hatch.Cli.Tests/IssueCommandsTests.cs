@@ -613,6 +613,21 @@ public sealed class IssueCommandsTests
     }
 
     [Fact]
+    public async Task Show_says_in_a_sentence_that_something_it_waits_on_is_outside_the_scope()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { DependsOnKeys = ["AER-13"], DependsOnBeyondScope = true });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.Contains("depends:  AER-13", h.Said);
+        Assert.Contains("depends:  some are in a project outside your scope", h.Said);
+        Assert.DoesNotContain("parent:", h.Said);
+    }
+
+    [Fact]
     public async Task Show_says_nothing_of_scope_where_no_link_has_a_hidden_side()
     {
         using var h = new CliHarness();
