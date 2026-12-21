@@ -388,6 +388,7 @@ public class ScopeRouteMatrixTests
         ("AmbitionsController.GetReportPdf", Rows(false, t => Get("/api/ambitions/report.pdf"), t => Get($"/api/ambitions/report.pdf?projectId={t.ProjectId}"))),
         ("BallotController.GetBallot", Rows(false, t => Get("/api/ballot"), t => Get($"/api/ballot?projectId={t.ProjectId}"))),
         ("BoardController.GetBoard", Rows(true, t => Get("/api/board"))),
+        ("BoardController.GetCards", Rows(false, t => Get($"/api/board/cards?keys={t.Key}"))),
         ("ChangelogController.GetChangelog", Rows(false, t => Get("/api/changelog"), t => Get($"/api/changelog?projectId={t.ProjectId}"))),
         // A number, a key prefix, a whole key, and a whole key narrowed away from its own
         // project: every way the lookup can name an issue of the hidden project.

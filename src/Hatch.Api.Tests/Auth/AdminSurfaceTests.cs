@@ -79,6 +79,7 @@ public class AdminSurfaceTests
         // the operator is doing and every card title on it - not a fact about
         // the house that a hallway tablet has any business rendering.
         "BoardController.GetBoard",
+        "BoardController.GetCards",
         "BoardHealthController.GetBoardHealth",
         "ProjectsController.GetProjects",
         "ProjectsController.GetFeeds",
@@ -1337,6 +1338,7 @@ public class AdminSurfaceTests
         "AmbitionsController.GetReport",
         "AmbitionsController.GetReportPdf",
         "BoardController.GetBoard",
+        "BoardController.GetCards",
         "BoardHealthController.GetBoardHealth",
         "BroughtCurrentController.PutBroughtCurrent",
         "BuildCheckController.PutBuildCheck",
