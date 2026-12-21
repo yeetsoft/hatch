@@ -20,7 +20,9 @@ public sealed record RequestRow(
     long Bytes,
     long Errors5xx,
     long Scans,
-    long Loads);
+    long Loads,
+    double DbMs,
+    double ConnectionWaitMs);
 
 /// <summary>
 /// Where the time goes, by route (HA-3215): for each method and route pattern,
@@ -85,11 +87,18 @@ public sealed class RequestTable
     public static int SlowBound(HatchOptions options) =>
         options.SlowRequestMs >= 0 ? options.SlowRequestMs : new HatchOptions().SlowRequestMs;
 
-    /// <summary>Adds one finished request.</summary>
-    public void Record(string method, string route, long elapsedTicks, int status, long statements, long bytes, long scans, long loads)
+    /// <summary>
+    /// Adds one finished request. <paramref name="dbTicks"/> and
+    /// <paramref name="connectionWaitTicks"/> are the request's
+    /// <see cref="ScanTally.DbTicks"/> and <see cref="ScanTally.ConnectionWaitTicks"/>,
+    /// 0 for a request that touched no database.
+    /// </summary>
+    public void Record(
+        string method, string route, long elapsedTicks, int status, long statements, long bytes, long scans, long loads,
+        long dbTicks = 0, long connectionWaitTicks = 0)
     {
         var row = RowFor(Method(method), route);
-        row.Add(elapsedTicks, status, statements, bytes, scans, loads);
+        row.Add(elapsedTicks, status, statements, bytes, scans, loads, dbTicks, connectionWaitTicks);
     }
 
     /// <summary>Every row, the largest total time first, at most <paramref name="top"/> of them.</summary>
@@ -134,10 +143,16 @@ public sealed class RequestTable
         private long errors;
         private long scans;
         private long loads;
+        private long dbTicks;
+        private long connectionWaitTicks;
 
-        public void Add(long elapsedTicks, int status, long statementCount, long byteCount, long scanCount, long loadCount)
+        public void Add(
+            long elapsedTicks, int status, long statementCount, long byteCount, long scanCount, long loadCount,
+            long dbTickCount, long connectionWaitTickCount)
         {
             Interlocked.Increment(ref count);
+            Interlocked.Add(ref dbTicks, dbTickCount);
+            Interlocked.Add(ref connectionWaitTicks, connectionWaitTickCount);
             Interlocked.Add(ref ticks, elapsedTicks);
             Interlocked.Add(ref statements, statementCount);
             Interlocked.Add(ref bytes, byteCount);
@@ -173,7 +188,9 @@ public sealed class RequestTable
                 Interlocked.Read(ref bytes),
                 Interlocked.Read(ref errors),
                 Interlocked.Read(ref scans),
-                Interlocked.Read(ref loads));
+                Interlocked.Read(ref loads),
+                Round(Ms(Interlocked.Read(ref dbTicks))),
+                Round(Ms(Interlocked.Read(ref connectionWaitTicks))));
         }
     }
 
@@ -251,14 +268,21 @@ public sealed class RequestTableMiddleware(
             var statements = tally?.Statements ?? 0;
             var bytes = counter?.Bytes ?? 0;
 
+            var dbTicks = tally?.DbTicks ?? 0;
+            var connectionWaitTicks = tally?.ConnectionWaitTicks ?? 0;
+
             table.Record(
                 context.Request.Method, route, elapsed, failed ? 500 : context.Response.StatusCode,
-                statements, bytes, tally?.Scans ?? 0, tally?.Loads ?? 0);
+                statements, bytes, tally?.Scans ?? 0, tally?.Loads ?? 0, dbTicks, connectionWaitTicks);
 
             var bound = RequestTable.SlowBound(options.Value);
             var ms = Stopwatch.GetElapsedTime(0, elapsed).TotalMilliseconds;
             if (bound > 0 && ms > bound)
-                logger.LogInformation("Slow request {Route}: {Ms} ms, {Statements} statements, {Bytes} bytes", route, (long)ms, statements, bytes);
+                logger.LogInformation(
+                    "Slow request {Route}: {Ms} ms, {Statements} statements, {Bytes} bytes, {DbMs} ms in the database, {ConnectionWaitMs} ms waiting for a connection",
+                    route, (long)ms, statements, bytes,
+                    (long)Stopwatch.GetElapsedTime(0, dbTicks).TotalMilliseconds,
+                    (long)Stopwatch.GetElapsedTime(0, connectionWaitTicks).TotalMilliseconds);
         }
     }
 

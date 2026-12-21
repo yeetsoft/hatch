@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
@@ -18,9 +19,9 @@ public class RequestTableTests
 {
     private const string IssuePattern = "api/issues/{key}";
 
-    private static RequestTable NewTable() => new(TimeProvider.System);
+    internal static RequestTable NewTable() => new(TimeProvider.System);
 
-    private static DefaultHttpContext Request(string path, string pattern = IssuePattern, string method = "GET")
+    internal static DefaultHttpContext Request(string path, string pattern = IssuePattern, string method = "GET")
     {
         var context = new DefaultHttpContext();
         context.Request.Method = method;
@@ -31,7 +32,7 @@ public class RequestTableTests
     }
 
     /// <summary>The tally middleware outside, as in the pipeline, so the delegate has a tally to count against.</summary>
-    private static Task Run(
+    internal static Task Run(
         RequestTable table, CapturedLogs logs, DefaultHttpContext context, RequestDelegate inner, int slowMs = 1000)
     {
         var middleware = new RequestTableMiddleware(
@@ -199,6 +200,78 @@ public class RequestTableTests
         await Run(table, quiet, Request("/api/issues/HA-1"), _ => Task.CompletedTask, slowMs: 20);
 
         Assert.Empty(SlowLines(quiet));
+    }
+
+    [Fact]
+    public async Task ARequestThatTimedTheDatabaseAndAConnection_GivesItsRowBoth()
+    {
+        var table = NewTable();
+        var ticks = Stopwatch.Frequency / 4; // a quarter of a second
+
+        await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), _ =>
+        {
+            ScanTally.Current!.AddDb(ticks);
+            ScanTally.Current!.AddDb(ticks);
+            ScanTally.Current!.AddConnectionWait(ticks);
+            return Task.CompletedTask;
+        });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(500, row.DbMs);
+        Assert.Equal(250, row.ConnectionWaitMs);
+    }
+
+    [Fact]
+    public async Task ARequestThatTouchedNoDatabase_ReadsZeroForBoth()
+    {
+        var table = NewTable();
+
+        await Run(table, new CapturedLogs(), Request("/index.html", pattern: "{*path}"), _ => Task.CompletedTask);
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(0, row.DbMs);
+        Assert.Equal(0, row.ConnectionWaitMs);
+    }
+
+    [Fact]
+    public async Task TwoRequests_AddTheirDatabaseAndConnectionTimeOnOneRow()
+    {
+        var table = NewTable();
+
+        for (var i = 0; i < 2; i++)
+            await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), _ =>
+            {
+                ScanTally.Current!.AddDb(Stopwatch.Frequency / 10);
+                ScanTally.Current!.AddConnectionWait(Stopwatch.Frequency / 100);
+                return Task.CompletedTask;
+            });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(200, row.DbMs);
+        Assert.Equal(20, row.ConnectionWaitMs);
+    }
+
+    [Fact]
+    public async Task ASlowRequestLine_NamesTheDatabaseTimeAndTheConnectionWait()
+    {
+        var logs = new CapturedLogs();
+
+        await Run(NewTable(), logs, Request("/api/issues/HA-1"), async _ =>
+        {
+            ScanTally.Current!.AddDb(Stopwatch.Frequency / 5);
+            ScanTally.Current!.AddConnectionWait(Stopwatch.Frequency / 20);
+            await Task.Delay(60);
+        }, slowMs: 20);
+
+        var line = Assert.Single(SlowLines(logs));
+        Assert.Contains(", 200 ms in the database, 50 ms waiting for a connection", line);
+    }
+
+    [Fact]
+    public void AnEventDuration_BecomesStopwatchTicks_WhateverTheClockRate()
+    {
+        Assert.Equal(Stopwatch.Frequency / 5, StatementCounter.ToStopwatchTicks(TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(0, StatementCounter.ToStopwatchTicks(TimeSpan.Zero));
     }
 
     [Fact]

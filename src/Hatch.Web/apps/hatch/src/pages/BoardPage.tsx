@@ -560,15 +560,20 @@ function BoardContent() {
 
       try {
         await moveIssue(placed.key, request);
-        await reload();
-        // After the reload, so the board the chicklet sits over already shows the move.
+        // Confirmed as soon as the server accepts it: the repaint above already
+        // shows the move, so the chicklet needs no board read behind it. The
+        // reload is not waited on; its answer replaces the board when it lands.
         if (move) moved(move);
         (onOffer ?? ask)(offer);
+        void reload();
         return 'moved';
       } catch (err) {
+        // The card goes back at once, from the board as it stood before the
+        // drag; the reload that follows is the honest correction.
+        setBoard(board);
         const refusal = wipRefusal(err);
         if (refusal && !override) {
-          await reload();
+          void reload();
           wip.ask(placed.key, refusal, async () => {
             await commitRef.current(placed, fromStatusId, true);
           });
@@ -618,7 +623,7 @@ function BoardContent() {
         } catch (err) {
           // Nothing is asked here: a move the server refused closed nothing.
           setError(message(err));
-          await reload();
+          void reload();
         } finally {
           setLanding(null);
         }
