@@ -424,6 +424,44 @@ public sealed class ForgeTests
     }
 
     [Fact]
+    public async Task Commenting_runs_gh_pr_comment_from_a_body_file_and_removes_the_file()
+    {
+        string? file = null;
+        byte[]? bytes = null;
+        var runs = new Runs
+        {
+            Answer = args =>
+            {
+                file = args[^1];
+                bytes = File.ReadAllBytes(file);
+                return new GhForge.Ran(0, "", "");
+            },
+        };
+        const string body = "[HA-1](https://hatch.example/issues/HA-1) é";
+
+        var answer = await runs.Forge().CommentAsync("https://forge.example/o/r/pull/3", body, default);
+
+        Assert.True(answer.Commented);
+        Assert.Null(answer.Why);
+        var args = Assert.Single(runs.Calls).Args;
+        Assert.Equal(["pr", "comment", "https://forge.example/o/r/pull/3", "--body-file", file], args);
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(body), bytes);
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
+    public async Task A_comment_that_gh_refuses_says_the_first_line_and_still_removes_the_file()
+    {
+        var runs = new Runs { Answer = _ => new GhForge.Ran(1, "", "\nGraphQL: Resource not accessible\nmore\n") };
+
+        var answer = await runs.Forge().CommentAsync("https://forge.example/o/r/pull/3", "body", default);
+
+        Assert.False(answer.Commented);
+        Assert.Equal("GraphQL: Resource not accessible", answer.Why);
+        Assert.False(File.Exists(Assert.Single(runs.Calls).Args[^1]));
+    }
+
+    [Fact]
     public async Task A_body_that_gh_refuses_says_the_first_line_and_still_removes_the_file()
     {
         var runs = new Runs { Answer = _ => new GhForge.Ran(1, "", "\nGraphQL: must have admin rights\nmore\n") };
@@ -524,11 +562,14 @@ public sealed class ForgeTests
 
         var read = await runs.Forge(canonical: canonical).ReadBodyAsync("https://forge.example/o/r/pull/3", default);
         var edit = await runs.Forge(canonical: canonical).EditBodyAsync("https://forge.example/o/r/pull/3", "body", default);
+        var comment = await runs.Forge(canonical: canonical).CommentAsync("https://forge.example/o/r/pull/3", "body", default);
 
         Assert.Null(read.Body);
         Assert.NotNull(read.Why);
         Assert.False(edit.Edited);
         Assert.NotNull(edit.Why);
+        Assert.False(comment.Commented);
+        Assert.NotNull(comment.Why);
         Assert.Empty(runs.Calls);
     }
 
