@@ -200,14 +200,7 @@ public static class DriverWalk
         // the people a merge belongs to. No owner, no scope row and a wall that
         // is down are unbounded.
         new(Merge, "May merge", "May its owner see this project and merge in it?",
-            a =>
-            {
-                var owner = a.Row.ForPersonId;
-                if (owner is { } seer && a.Scopes.TryGetValue(seer, out var scope) && !scope.Sees(a.Project.Id)) return Sees;
-
-                var owned = a.People.TryGetValue(a.Project.Id, out var qualifying);
-                return !owned || (owner is { } person && qualifying!.Contains(person)) ? null : Owns;
-            }),
+            a => MergeCause(a.Project.Id, a.Row.ForPersonId, a.People, a.Scopes)),
 
         // A person's word, kept until a person takes it back. It sits before the
         // pass-over because it must hold when nobody else can drive, where the
@@ -217,6 +210,28 @@ public static class DriverWalk
         new(SetAside, "Not set aside", "Has a person set it aside from this project?",
             a => a.Aside.Contains(a.Row.Name) ? SetAside : null),
     ];
+
+    /// <summary>
+    /// Why <paramref name="owner"/> may not merge in the project, or null when
+    /// they may: <see cref="Sees"/> when their scope leaves the project out,
+    /// <see cref="Owns"/> when the project has an owner and they are neither
+    /// an owner nor an approver. The election's person rule, shared with the
+    /// contribution write, which asks it of a key's owner.
+    /// </summary>
+    /// <param name="projectId">The project asked about.</param>
+    /// <param name="owner">The person the key or runner works for, or null for none.</param>
+    /// <param name="people">Per project with an owner, who a merge belongs to. Empty with the wall down.</param>
+    /// <param name="scopes">What each person may see. A person missing from it is unbounded.</param>
+    internal static string? MergeCause(
+        int projectId, Guid? owner,
+        IReadOnlyDictionary<int, HashSet<Guid>> people,
+        IReadOnlyDictionary<Guid, VisibleProjects> scopes)
+    {
+        if (owner is { } seer && scopes.TryGetValue(seer, out var scope) && !scope.Sees(projectId)) return Sees;
+
+        var owned = people.TryGetValue(projectId, out var qualifying);
+        return !owned || (owner is { } person && qualifying!.Contains(person)) ? null : Owns;
+    }
 
     /// <summary>
     /// Every test's id, in order, the last being the one that needs the other

@@ -4746,6 +4746,7 @@ public record WaitingPullRequestDto(
 /// <param name="OriginKey">The issue's key on that Hatch.</param>
 /// <param name="EnvelopeVersion">The version of the envelope the pull request carried, where one was read.</param>
 /// <param name="EnvelopeNote">Why an envelope could not be read, where it could not.</param>
+/// <param name="PreApprovedFor">The name of the project member the issue was pre-approved for when the record was written, because their pull request came in under their forge login with their switch on. Null where nobody was.</param>
 public record ContributionDto(
     string? PullRequestUrl,
     string? HeadBranch,
@@ -4757,7 +4758,8 @@ public record ContributionDto(
     string? OriginProjectKey = null,
     string? OriginKey = null,
     int? EnvelopeVersion = null,
-    string? EnvelopeNote = null);
+    string? EnvelopeNote = null,
+    string? PreApprovedFor = null);
 
 /// <summary>
 /// A runner's record that an issue came from outside - see

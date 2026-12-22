@@ -413,7 +413,7 @@ public class BoardController(
         var wipDto = await WipWithDecisionsAsync(wip, priorities, visibleCards, ct);
 
         var contributions = await IssueContributions.ForIssuesAsync(
-            db, issues.Concat(past).Select(i => i.Id).ToList(), ct);
+            db, actors, issues.Concat(past).Select(i => i.Id).ToList(), ct);
 
         // When each card last changed column: its newest status change. A rank
         // move writes no such event, so it changes nothing. One grouped read for

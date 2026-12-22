@@ -2278,6 +2278,21 @@ public sealed class IssueCommandsTests
     }
 
     [Fact]
+    public async Task Show_says_who_a_contribution_was_pre_approved_for()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue(contribution: new ContributionDto(
+            "https://forge.example/o/r/pull/7", null, "octocat", "MEMBER",
+            DateTimeOffset.Parse("2026-11-11T12:34:56+00:00"), "runner-1", PreApprovedFor: "Octavia")));
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
+
+        Assert.Contains("contribution: by octocat (MEMBER), filed 2026-11-11 12:34 UTC by runner-1, pre-approved for Octavia", h.Said);
+    }
+
+    [Fact]
     public async Task Show_says_nothing_of_a_contribution_where_there_is_no_record()
     {
         using var h = new CliHarness();

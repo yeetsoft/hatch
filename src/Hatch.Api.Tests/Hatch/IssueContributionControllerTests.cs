@@ -6,6 +6,7 @@ using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -268,11 +269,299 @@ public class IssueContributionControllerTests
         Assert.DoesNotContain(bare.Key, await h.SearchAsync(pullRequestUrl: PullRequest));
     }
 
+    // ---- Pre-approving for an opted-in member ----
+
+    private const string MemberLogin = "Octo-Cat";
+
+    /// <summary>The number in an issue key, for the one project these cases file in.</summary>
+    private static int IssueNumber(string key) => int.Parse(key[(key.IndexOf('-') + 1)..]);
+
+    [Fact]
+    public async Task AnOptedInMembersPullRequest_PreApprovesTheIssue_ForThem_AndSaysSo()
+    {
+        var h = await NewAsync();
+        var member = await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        Assert.Equal(PreApprovalLevels.PreApprovedName, written.PreApproval);
+        Assert.Equal(PreApprovalLevels.PreApprovedName, written.PreApprovalOwn);
+        Assert.Equal("Octavia", written.Contribution!.PreApprovedFor);
+
+        var stored = await h.StoredAsync(written.Key);
+        Assert.Equal(PreApprovalLevels.PreApproved, stored.PreApproval);
+        Assert.Equal(member, stored.PreApprovalSetBy);
+        Assert.Equal(member, (await h.Db.Contributions.AsNoTracking().SingleAsync()).PreApprovedFor);
+
+        var changed = Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.PreApprovalChanged));
+        Assert.Equal("runner-1", changed.Actor);
+        var change = changed.Payload!.Value;
+        Assert.Equal("inherit", change.GetProperty("from").GetString());
+        Assert.Equal("preapproved", change.GetProperty("to").GetString());
+        Assert.Equal("Octavia", change.GetProperty("member").GetString());
+        Assert.Equal("contribution", change.GetProperty("via").GetString());
+
+        var filed = Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.ContributionFiled));
+        Assert.Equal("Octavia", filed.Payload!.Value.GetProperty("preApprovedFor").GetString());
+
+        var read = await h.ReadAsync(issue.Key);
+        Assert.Equal("Octavia", read.Contribution!.PreApprovedFor);
+    }
+
+    [Theory]
+    [InlineData("octo-cat")]
+    [InlineData("OCTO-CAT")]
+    public async Task ALoginThatDiffersOnlyInCase_IsTheSameMember(string login)
+    {
+        var h = await NewAsync();
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: login));
+
+        Assert.Equal(PreApprovalLevels.PreApprovedName, written.PreApproval);
+    }
+
+    [Fact]
+    public async Task AMemberWhoseSwitchIsOff_IsNotPreApproved()
+    {
+        var h = await NewAsync();
+        await h.AddMemberAsync(MemberLogin, optedIn: false, name: "Octavia");
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        await h.AssertNothingPreApprovedAsync(written);
+    }
+
+    [Fact]
+    public async Task ALoginNoMemberHolds_IsNotPreApproved()
+    {
+        var h = await NewAsync();
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: "somebody-else"));
+
+        await h.AssertNothingPreApprovedAsync(written);
+    }
+
+    [Fact]
+    public async Task AnOptedInMemberOfAnotherProject_IsNotPreApproved()
+    {
+        var h = await NewAsync();
+        var other = new EfHatchProject { Key = "OTH", Name = "Other", CreatedAt = Now };
+        h.Db.Add(other);
+        await h.Db.SaveChangesAsync();
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia", projectId: other.Id);
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        await h.AssertNothingPreApprovedAsync(written);
+    }
+
+    [Theory]
+    [InlineData(PreApprovalLevels.None)]
+    [InlineData(PreApprovalLevels.Express)]
+    public async Task AnIssueWithItsOwnLevel_IsLeftAlone(int level)
+    {
+        var h = await NewAsync();
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var issue = await h.FileAsync();
+        (await h.Db.Issues.SingleAsync(i => i.Number == IssueNumber(issue.Key))).PreApproval = level;
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        Assert.Null(written.Contribution!.PreApprovedFor);
+        var stored = await h.StoredAsync(issue.Key);
+        Assert.Equal(level, stored.PreApproval);
+        Assert.Null(stored.PreApprovalSetBy);
+        Assert.Empty(await h.EventsAsync(issue.Key, EfHatchIssueEvent.PreApprovalChanged));
+        Assert.Empty(await h.CommentsAsync(issue.Key));
+    }
+
+    [Fact]
+    public async Task AMirroredAncestor_WithNoPullRequest_IsNotPreApproved()
+    {
+        var h = await NewAsync();
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(
+            issue.Key, Record(url: null, branch: null, login: MemberLogin, instance: Instance, project: "OTH", originKey: "OTH-4"));
+
+        await h.AssertNothingPreApprovedAsync(written);
+    }
+
+    [Fact]
+    public async Task AResentRecord_WritesNothingNew()
+    {
+        var h = await NewAsync();
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var issue = await h.FileAsync();
+        await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        var again = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        Assert.Equal("Octavia", again.Contribution!.PreApprovedFor);
+        Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.PreApprovalChanged));
+        Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.ContributionFiled));
+    }
+
+    [Fact]
+    public async Task AResend_AfterTheLevelWasTakenBack_DoesNotPreApproveAgain()
+    {
+        var h = await NewAsync();
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var issue = await h.FileAsync();
+        await h.PutAsync(issue.Key, Record(login: MemberLogin));
+        (await h.Db.Issues.SingleAsync(i => i.Number == IssueNumber(issue.Key))).PreApproval = null;
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+
+        await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        var stored = await h.StoredAsync(issue.Key);
+        Assert.Null(stored.PreApproval);
+    }
+
+    [Fact]
+    public async Task WithTheWallUp_AKeyWhoseOwnerHoldsNoRole_IsNotPreApproved_AndTheTicketSaysWhy()
+    {
+        var h = await NewAsync(wall: true);
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        await h.AddMemberAsync("the-owner", optedIn: false, name: "Olive", role: ProjectMemberRole.Owner);
+        h.KeyOwner = Guid.NewGuid();
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        Assert.Equal(PreApprovalLevels.NoneName, written.PreApproval);
+        Assert.Null(written.Contribution!.PreApprovedFor);
+        var stored = await h.StoredAsync(issue.Key);
+        Assert.Null(stored.PreApproval);
+        Assert.Null(stored.PreApprovalSetBy);
+        Assert.Empty(await h.EventsAsync(issue.Key, EfHatchIssueEvent.PreApprovalChanged));
+
+        var comment = Assert.Single(await h.CommentsAsync(issue.Key));
+        Assert.Equal("runner-1", comment.Author);
+        Assert.Contains("Not pre-approved", comment.Body);
+        Assert.Contains(MemberLogin, comment.Body);
+    }
+
+    [Fact]
+    public async Task WithTheWallUp_AKeyWithNoOwner_IsNotPreApproved_OnAProjectThatHasOne()
+    {
+        var h = await NewAsync(wall: true);
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        await h.AddMemberAsync("the-owner", optedIn: false, name: "Olive", role: ProjectMemberRole.Owner);
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        Assert.Null(written.Contribution!.PreApprovedFor);
+        Assert.Single(await h.CommentsAsync(issue.Key));
+    }
+
+    [Theory]
+    [InlineData(ProjectMemberRole.Owner)]
+    [InlineData(ProjectMemberRole.Approver)]
+    public async Task WithTheWallUp_AKeyWhoseOwnerOwnsOrApproves_IsPreApproved(string role)
+    {
+        var h = await NewAsync(wall: true);
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var boss = await h.AddMemberAsync("the-owner", optedIn: false, name: "Olive", role: ProjectMemberRole.Owner);
+        h.KeyOwner = role == ProjectMemberRole.Owner ? boss : await h.AddMemberAsync("the-approver", optedIn: false, name: "Abe", role: role);
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        Assert.Equal(PreApprovalLevels.PreApprovedName, written.PreApproval);
+        Assert.Empty(await h.CommentsAsync(issue.Key));
+    }
+
+    [Fact]
+    public async Task WithTheWallUp_AProjectWithNoOwner_AsksNoRole()
+    {
+        var h = await NewAsync(wall: true);
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        Assert.Equal(PreApprovalLevels.PreApprovedName, written.PreApproval);
+    }
+
+    [Fact]
+    public async Task WithTheWallDown_NoRoleIsAsked()
+    {
+        var h = await NewAsync(wall: false);
+        await h.AddMemberAsync(MemberLogin, optedIn: true, name: "Octavia");
+        await h.AddMemberAsync("the-owner", optedIn: false, name: "Olive", role: ProjectMemberRole.Owner);
+        var issue = await h.FileAsync();
+
+        var written = await h.PutAsync(issue.Key, Record(login: MemberLogin));
+
+        Assert.Equal(PreApprovalLevels.PreApprovedName, written.PreApproval);
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
+        public required StubActorDirectory Actors { get; init; }
+        public required StubCallerIdentity Caller { get; init; }
+
+        /// <summary>The person the key belongs to, or null for a key that belongs to nobody.</summary>
+        public Guid? KeyOwner { set => Caller.Key!.OwnerPersonId = value; }
+
+        /// <summary>
+        /// Adds a person to the directory and to the project, with the forge login and switch given,
+        /// and answers with their person id.
+        /// </summary>
+        public async Task<Guid> AddMemberAsync(
+            string login, bool optedIn, string name, string role = ProjectMemberRole.Member, int? projectId = null)
+        {
+            var person = Actors.AddPerson(name);
+            Db.ProjectMembers.Add(new EfHatchProjectMember
+            {
+                ProjectId = projectId ?? ProjectId, PersonId = person.Id, Role = role,
+                ForgeLogin = login, PreApprovesPullRequests = optedIn, CreatedAt = Now,
+            });
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+            return person.Id;
+        }
+
+        public async Task<EfHatchIssue> StoredAsync(string key) =>
+            await Db.Issues.AsNoTracking().SingleAsync(i => i.Number == IssueNumber(key));
+
+        public async Task<IReadOnlyList<EfHatchComment>> CommentsAsync(string key)
+        {
+            var id = (await StoredAsync(key)).Id;
+            return await Db.Comments.AsNoTracking().Where(c => c.IssueId == id).ToListAsync();
+        }
+
+        /// <summary>The record is there, and the issue, its record and its events say nobody was pre-approved.</summary>
+        public async Task AssertNothingPreApprovedAsync(IssueDto written)
+        {
+            Assert.NotNull(written.Contribution);
+            Assert.Null(written.Contribution!.PreApprovedFor);
+            var stored = await StoredAsync(written.Key);
+            Assert.Null(stored.PreApproval);
+            Assert.Null(stored.PreApprovalSetBy);
+            Assert.Null((await Db.Contributions.AsNoTracking().SingleAsync()).PreApprovedFor);
+            Assert.Empty(await EventsAsync(written.Key, EfHatchIssueEvent.PreApprovalChanged));
+            Assert.Empty(await CommentsAsync(written.Key));
+            var filed = Assert.Single(await EventsAsync(written.Key, EfHatchIssueEvent.ContributionFiled));
+            Assert.Equal(JsonValueKind.Null, filed.Payload!.Value.GetProperty("preApprovedFor").ValueKind);
+        }
+
         public required IssueContributionController Controller { get; init; }
         public required IssuesController Issues { get; init; }
         public required IssueThreadController Thread { get; init; }
@@ -320,7 +609,7 @@ public class IssueContributionControllerTests
         }
     }
 
-    private static async Task<Harness> NewAsync(bool asKey = true)
+    private static async Task<Harness> NewAsync(bool asKey = true, bool wall = false)
     {
         var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -341,7 +630,12 @@ public class IssueContributionControllerTests
         return new Harness
         {
             Db = db,
-            Controller = new IssueContributionController(db, actors, TestClaims.With(), caller, time),
+            Actors = actors,
+            Caller = caller,
+            Controller = new IssueContributionController(
+                db, actors, TestClaims.With(), caller,
+                new Runners(Options.Create(new HatchOptions()), Options.Create(new AuthOptions { Enabled = wall }), new StubHatchRevision()),
+                time),
             Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
             Thread = new IssueThreadController(db, caller, time),
             Board = new BoardController(db, actors, TestClaims.With(), time, TestClaims.DoneHorizon()),

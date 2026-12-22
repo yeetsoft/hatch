@@ -376,10 +376,11 @@ public sealed class OutsideFiler
     /// Where one pull request has got to. <paramref name="Moved"/> is the move into review, and
     /// <paramref name="Linked"/> is the link back to the ticket having been settled, whichever way - they are
     /// independent, so neither waits on the other. <paramref name="Pending"/> is a ticket comment written but
-    /// not yet posted.
+    /// not yet posted. <paramref name="PreApprovedFor"/> is the name the board pre-approved the ticket for, where it did.
     /// </summary>
     private sealed record Filing(
-        string Key, Stage Stage, string Association, bool Moved = false, int LinkTries = 0, bool Linked = false, string? Pending = null);
+        string Key, Stage Stage, string Association, bool Moved = false, int LinkTries = 0, bool Linked = false, string? Pending = null,
+        string? PreApprovedFor = null);
 
     private readonly HashSet<string> _settled = [];
     private readonly Dictionary<string, Filing> _filing = new(StringComparer.OrdinalIgnoreCase);
@@ -658,7 +659,11 @@ public sealed class OutsideFiler
                 return;
             }
 
-            _filing[url] = filing = filing with { Stage = Stage.Recorded };
+            // Only where the board says so: the issue it answers reads preapproved and its record names who for.
+            var preApprovedFor = put.Issue?.PreApproval == PreApprovalLevels.PreApprovedName
+                ? put.Issue.Contribution?.PreApprovedFor
+                : null;
+            _filing[url] = filing = filing with { Stage = Stage.Recorded, PreApprovedFor = preApprovedFor };
         }
 
         // Before the move, and never in its way: whatever the link did, the move below runs.
@@ -703,7 +708,8 @@ public sealed class OutsideFiler
         filing = _filing[url] with { Moved = true };
         if (filing.Linked && filing.Pending is null) _filing.Remove(url);
         else _filing[url] = filing;
-        runtime.Say.Line($"hatch: {key} filed from pull request #{pr.Number} ({url}) -> {review.Name}");
+        var approved = filing.PreApprovedFor is { Length: > 0 } member ? $", pre-approved for {member}" : "";
+        runtime.Say.Line($"hatch: {key} filed from pull request #{pr.Number} ({url}) -> {review.Name}{approved}");
     }
 
     /// <summary>
