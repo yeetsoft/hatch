@@ -72,12 +72,15 @@ import { runnerTagsSentence } from '../lib/runnerTags';
 import {
   hasOwner,
   openProjectMembersDraft,
+  preApprovalObjection,
   projectMembersDiff,
   removeObjection,
   reroled,
   roleObjection,
+  withForgeLogin,
   withMember,
   withoutMember,
+  withPreApproval,
   type ProjectMembersDraft,
 } from '../lib/projectMembers';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -322,7 +325,12 @@ export function ProjectEditDialog({
       reloadScreenings();
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
-      for (const put of membersDiff.puts) await putProjectMember(project!.id, put.personId, put.role);
+      for (const put of membersDiff.puts) {
+        await putProjectMember(project!.id, put.personId, put.role, {
+          forgeLogin: put.forgeLogin,
+          preApprovesPullRequests: put.preApprovesPullRequests,
+        });
+      }
       for (const personId of membersDiff.deletes) await deleteProjectMember(project!.id, personId);
       if (logoPending === 'removed') await deleteProjectLogo(project!.id);
       else if (logoPending !== null) await putProjectLogo(project!.id, logoPending.blob);
@@ -1051,32 +1059,82 @@ export function ProjectEditDialog({
           const otherRole = member.role === 'owner' ? 'approver' : 'owner';
           const roleObj = roleObjection(members, member.personId, otherRole);
           const removeObj = removeObjection(members, member.personId);
+          const preApproveObj = preApprovalObjection(member);
+          const saved = project.members.find((m) => m.personId === member.personId);
+          const savedAccount = (saved?.forgeLogin ?? '').trim();
           return (
-            <div className="hatch-inline-form" key={member.personId}>
-              <span>{member.name}</span>
+            <div key={member.personId}>
+              <div className="hatch-inline-form">
+                <span>{member.name}</span>
+                {project.canAdminister ? (
+                  <>
+                    <select
+                      aria-label={`Role of ${member.name}`}
+                      value={member.role}
+                      disabled={roleObj !== null}
+                      title={roleObj ?? undefined}
+                      onChange={(e) => writeMembers(reroled(members, member.personId, e.target.value))}
+                    >
+                      <option value="owner">owner</option>
+                      <option value="approver">approver</option>
+                    </select>
+                    <Button
+                      variant="danger"
+                      disabled={removeObj !== null}
+                      title={removeObj ?? undefined}
+                      onClick={() => writeMembers(withoutMember(members, member.personId))}
+                    >
+                      Remove
+                    </Button>
+                  </>
+                ) : (
+                  <span>{member.role}</span>
+                )}
+              </div>
               {project.canAdminister ? (
-                <>
-                  <select
-                    aria-label={`Role of ${member.name}`}
-                    value={member.role}
-                    disabled={roleObj !== null}
-                    title={roleObj ?? undefined}
-                    onChange={(e) => writeMembers(reroled(members, member.personId, e.target.value))}
-                  >
-                    <option value="owner">owner</option>
-                    <option value="approver">approver</option>
-                  </select>
-                  <Button
-                    variant="danger"
-                    disabled={removeObj !== null}
-                    title={removeObj ?? undefined}
-                    onClick={() => writeMembers(withoutMember(members, member.personId))}
-                  >
-                    Remove
-                  </Button>
-                </>
+                <div className="hatch-member-account">
+                  <label>
+                    The account {member.name} opens pull requests from
+                    <input
+                      type="text"
+                      aria-label={`Forge account of ${member.name}`}
+                      value={member.forgeLogin ?? ''}
+                      maxLength={100}
+                      autoComplete="off"
+                      onChange={(e) => writeMembers(withForgeLogin(members, member.personId, e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={member.preApprovesPullRequests ?? false}
+                      disabled={preApproveObj !== null}
+                      title={preApproveObj ?? undefined}
+                      onChange={(e) => writeMembers(withPreApproval(members, member.personId, e.target.checked))}
+                    />
+                    Pre-approve their outside pull requests
+                  </label>
+                  {(saved?.preApprovesPullRequestsBy || saved?.preApprovesPullRequestsAt) && (
+                    <p className="hatch-section-hint text-muted">
+                      set by {saved.preApprovesPullRequestsBy} on{' '}
+                      {saved.preApprovesPullRequestsAt
+                        ? new Date(saved.preApprovesPullRequestsAt).toLocaleDateString()
+                        : ''}
+                    </p>
+                  )}
+                  {!draft.filesContributions && (
+                    <p className="hatch-section-hint text-muted">
+                      This does nothing until the project files outside pull requests.
+                    </p>
+                  )}
+                </div>
               ) : (
-                <span>{member.role}</span>
+                savedAccount !== '' && (
+                  <p className="hatch-section-hint text-muted">
+                    Opens pull requests as {savedAccount}
+                    {saved?.preApprovesPullRequests ? ', pre-approved' : ''}
+                  </p>
+                )
               )}
             </div>
           );

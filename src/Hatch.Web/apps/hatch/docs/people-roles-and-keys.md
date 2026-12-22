@@ -104,7 +104,16 @@ project rather than globally.
   the same one. With the switch on, a pull request opened outside Hatch under that
   account is filed pre-approved for the member, so [the merge
   train](review-pull-requests-and-the-merge-train#contributions) merges it once it
-  is green and current. The page also records who changed the switch and when.
+  is green and current. Hatch also records who changed the switch and when.
+  In the app, an owner sets both in the project dialog: Manage, Projects, Edit,
+  Members. Each member has a field for the account they open pull requests from
+  and a checkbox to pre-approve their outside pull requests. The checkbox needs
+  the account, and emptying the field switches it off. Under it the dialog says
+  who last changed the switch and when, and, while the dialog's Files
+  contributions box is off, that the switch does nothing until the project files
+  outside pull requests. Save sends one change per member whose role, account
+  or switch changed. Anyone who is not an owner reads the account and the switch
+  as a line of text.
 - **An admin is not an owner.** The check a project runs reads only its own
   membership, never the signed-in person's role, so an `admin` who is not a
   member of a project cannot move its work into a Protected column either,
