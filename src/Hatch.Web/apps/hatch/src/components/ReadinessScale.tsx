@@ -10,12 +10,17 @@ export function ReadinessScale({
   levels,
   stages,
   counts,
+  paper,
 }: {
   levels: ReadinessLevel[];
   stages: ReadinessStage[];
   /** Areas at each level, 0 to 9. */
   counts: number[];
+  /** Drawn for paper: the scale laid open, with no toggle, no count of areas and no level 0 line. */
+  paper?: boolean;
 }) {
+  if (paper) return <PaperScale levels={levels} stages={stages} />;
+
   const zero = levelOf(levels, 0);
   const count = (n: number) => (counts[n] > 0 ? counts[n] : '–');
 
@@ -74,6 +79,49 @@ export function ReadinessScale({
           </p>
         )}
       </details>
+    </section>
+  );
+}
+
+/** The scale on paper, laid open and read down the page: each stage with its range and its line, then the nine levels
+    with their number, name, stage, meaning and proof. Nothing here is a control. It must not carry the on-screen
+    scale's class, which the Readiness page's own printing hides. */
+function PaperScale({ levels, stages }: { levels: ReadinessLevel[]; stages: ReadinessStage[] }) {
+  return (
+    <section className="hatch-readiness-about hatch-readiness-about--paper" aria-labelledby="about-trl-heading">
+      <h2 id="about-trl-heading" className="hatch-readiness-about__heading">
+        About TRL
+      </h2>
+      <p className="hatch-readiness-about__lead">
+        Technology Readiness Level is NASA&rsquo;s nine-step maturity scale, from an idea on paper (1) to proven in
+        operation (9). An area stands at a level when every capability written at or below it holds.
+      </p>
+
+      <h3 className="hatch-readiness-about__subheading">The four stages</h3>
+      <ul className="hatch-readiness-about__stages">
+        {stages.map((s) => (
+          <li key={s.name} className="hatch-readiness-about__stage">
+            <strong>{s.name}</strong> {rangeWords(s)}. {s.summary}
+          </li>
+        ))}
+      </ul>
+
+      <h3 className="hatch-readiness-about__subheading">The nine levels</h3>
+      <ol className="hatch-readiness-about__levels">
+        {levels
+          .filter((l) => l.level > 0)
+          .map((l) => (
+            <li key={l.level} className="hatch-readiness-about__level">
+              <h4 className="hatch-readiness-about__level-name">
+                {l.level} {l.name} <span className="hatch-readiness-about__level-stage">{l.stage}</span>
+              </h4>
+              <p className="hatch-readiness-about__meaning">{l.meaning}</p>
+              <p className="hatch-readiness-about__proof">
+                <strong>What proves it:</strong> {l.proof}
+              </p>
+            </li>
+          ))}
+      </ol>
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { TrlDot } from './TrlDot';
 import { ReadinessDetail } from './ReadinessDetail';
 import { countsOf, dotLabel, dotsByLevel, lookOf, stageOfArea } from '../lib/readiness';
 import { goalCaption, goalState } from '../lib/readinessGoal';
+import { goalMark } from '../lib/readinessPrint';
 import { sentenceOf } from '../lib/readinessSentence';
 import { TOP_LEVEL } from '../lib/trl';
 import { movementLabel, movementOf, noteByline } from '../lib/readinessSince';
@@ -27,6 +28,15 @@ function ReadinessDot({ cap, onPress }: { cap: ReadinessArea['capabilities'][num
     >
       <TrlDot look={lookOf(cap)} />
     </button>
+  );
+}
+
+/** A dot on paper: the same shape, with nothing to press and no tooltip. Its look is in its shape and its words. */
+function PaperDot({ cap }: { cap: ReadinessArea['capabilities'][number] }) {
+  return (
+    <span className="hatch-readiness-dot hatch-readiness-dot--paper">
+      <TrlDot look={lookOf(cap)} />
+    </span>
   );
 }
 
@@ -56,46 +66,60 @@ function SinceCell({ area, now, offsetMinutes }: { area: ReadinessArea; now: Dat
 
 /** One area as a row of the chart: its name and summary, its level and stage, the bar with its dots, what moved, and
     the sentence under it. An area under another is indented with a tree mark; a heading is its name and summary alone.
-    Pressing the name, or Enter on it, opens the area's detail under the row; several rows may be open at once. */
+    Pressing the name, or Enter on it, opens the area's detail under the row; several rows may be open at once.
+
+    On paper (`paper`, for the file written for the client or for the team) the row draws nothing to press: the name is
+    text, the goal's label says in words where the goal stands, and no detail opens. The team's file adds the dots and
+    the sentence with the note under the row; the client's has neither. */
 export function ReadinessRow({
   area,
   parent,
   levels,
-  open,
-  onToggle,
-  onReveal,
+  open = false,
+  onToggle = () => undefined,
+  onReveal = () => undefined,
   scopeKeys,
   now,
   offsetMinutes,
   shape,
+  paper,
 }: {
   area: ReadinessArea;
   parent?: ReadinessArea;
   levels: ReadinessLevel[];
-  open: boolean;
-  onToggle: (areaId: number) => void;
-  onReveal: (areaId: number, capabilityId: number) => void;
+  open?: boolean;
+  onToggle?: (areaId: number) => void;
+  onReveal?: (areaId: number, capabilityId: number) => void;
   scopeKeys: string[];
   now: Date;
   /** The reader's clock, minutes east of UTC. */
   offsetMinutes: number;
   /** Passed where a person may shape the areas; see ReadinessDetail. */
   shape?: { project: ReadinessProject; onChanged: () => Promise<void> | void };
+  /** Drawn for paper, written for the client or for the team. */
+  paper?: 'client' | 'team';
 }) {
   const under = parent !== undefined || area.parentId !== null;
   const classes = ['hatch-readiness-row'];
   if (under) classes.push('hatch-readiness-row--under');
-  if (open) classes.push('hatch-readiness-row--open');
+  if (open && !paper) classes.push('hatch-readiness-row--open');
 
   const detailId = `readiness-detail-${area.id}`;
   /* The button carries the keyboard and screen-reader semantics; the line around it is pressable too, so a click
      anywhere on the row opens it, a dot's own press excepted - it stops the click reaching here. */
   const onLineClick = () => onToggle(area.id);
 
-  const title = (
-    <button type="button" className="hatch-readiness-row__title" aria-expanded={open} aria-controls={detailId}>
+  const titleText = (
+    <>
       {area.name}
       {parent && <span className="hatch-visually-hidden">, under {parent.name}</span>}
+    </>
+  );
+  const title = paper ? (
+    <span className="hatch-readiness-row__title">{titleText}</span>
+  ) : (
+    <button type="button" className="hatch-readiness-row__title" aria-expanded={open} aria-controls={detailId}>
+      {titleText}
     </button>
   );
 
@@ -107,7 +131,7 @@ export function ReadinessRow({
     </div>
   );
 
-  const detail = open && (
+  const detail = open && !paper && (
     <ReadinessDetail
       area={area}
       levels={levels}
@@ -122,7 +146,7 @@ export function ReadinessRow({
   if (area.level === null) {
     return (
       <li className={`${classes.join(' ')} hatch-readiness-row--heading`}>
-        <div className="hatch-readiness-row__line" onClick={onLineClick}>
+        <div className="hatch-readiness-row__line" onClick={paper ? undefined : onLineClick}>
           <div className="hatch-readiness-row__head">{name}</div>
         </div>
         {detail}
@@ -137,7 +161,7 @@ export function ReadinessRow({
 
   return (
     <li className={classes.join(' ')}>
-      <div className="hatch-readiness-row__line" onClick={onLineClick}>
+      <div className="hatch-readiness-row__line" onClick={paper ? undefined : onLineClick}>
         {name}
         <div className="hatch-readiness-row__level">
           <span className="hatch-readiness-row__number">{area.level}</span>
@@ -147,30 +171,33 @@ export function ReadinessRow({
         </div>
         <div className={area.goal ? 'hatch-readiness-row__bar hatch-readiness-row__bar--goal' : 'hatch-readiness-row__bar'}>
           {area.goal && (
-            <div className="hatch-readiness-goalline" aria-hidden="true">
+            <div className="hatch-readiness-goalline" aria-hidden={paper ? undefined : true}>
               <span
                 className={`hatch-readiness-goalline__label hatch-readiness-goalline__label--${goalState(area.goal)}${
                   area.goal.level === TOP_LEVEL ? ' hatch-readiness-goalline__label--end' : ''
                 }`}
-                style={{ gridColumn: area.goal.level }}
+                /* The words on paper are longer than a cell: they run back from the goal's cell over the ones before it. */
+                style={{ gridColumn: paper ? `1 / ${area.goal.level + 1}` : area.goal.level }}
               >
-                {goalCaption(area.goal)}
+                {paper ? goalMark(area.goal) : goalCaption(area.goal)}
               </span>
             </div>
           )}
-          <div className="hatch-readiness-dots">
-            {dotsByLevel(area).map(({ level, caps }) => (
-              <span key={level} className="hatch-readiness-dots__cell" style={{ gridColumn: level }}>
-                {caps.map((cap) => (
-                  <ReadinessDot key={cap.id} cap={cap} onPress={() => onReveal(area.id, cap.id)} />
-                ))}
-              </span>
-            ))}
-          </div>
+          {paper !== 'client' && (
+            <div className="hatch-readiness-dots">
+              {dotsByLevel(area).map(({ level, caps }) => (
+                <span key={level} className="hatch-readiness-dots__cell" style={{ gridColumn: level }}>
+                  {caps.map((cap) =>
+                    paper ? <PaperDot key={cap.id} cap={cap} /> : <ReadinessDot key={cap.id} cap={cap} onPress={() => onReveal(area.id, cap.id)} />,
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
           <TrlBar level={area.level} counts={countsOf(area)} goal={area.goal} />
         </div>
         <SinceCell area={area} now={now} offsetMinutes={offsetMinutes} />
-        {sentence && (
+        {sentence && paper !== 'client' && (
           <p className="hatch-readiness-row__sentence">
             {sentence.map((part, i) =>
               part.name ? (

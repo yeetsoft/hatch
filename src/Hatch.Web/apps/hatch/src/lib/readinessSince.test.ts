@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { holdFirstRead } from './ambitionVisit';
 import { leadLine } from './readiness';
-import { movedCounts, movedPart, movementLabel, movementOf, noteByline, sinceFor, sinceHead, sincePressLabel } from './readinessSince';
+import { movedCounts, movedPart, movementLabel, movementOf, noteByline, sinceDay, sinceFor, sinceHead, sincePressLabel } from './readinessSince';
 import type { ReadinessArea } from '../types';
 
 const NOW = new Date('2026-12-18T12:00:00Z');
@@ -58,6 +58,14 @@ describe('sinceHead', () => {
     expect(sinceHead(SINCE, NOW, 0)).toBe('Since 7 Dec');
     expect(sinceHead('2026-12-07T23:00:00Z', NOW, 120)).toBe('Since 8 Dec');
     expect(sinceHead('2025-12-07T12:00:00Z', NOW, 0)).toBe('Since 7 Dec 2025');
+  });
+});
+
+describe('sinceDay', () => {
+  it("is the day the head says, in the reader's offset", () => {
+    expect(sinceDay(SINCE, NOW, 0)).toBe('7 Dec');
+    expect(sinceDay('2026-12-07T23:00:00Z', NOW, 120)).toBe('8 Dec');
+    expect(sinceHead(SINCE, NOW, 0)).toBe(`Since ${sinceDay(SINCE, NOW, 0)}`);
   });
 });
 

@@ -51,11 +51,17 @@ function dayWords(at: number, now: Date): string {
 }
 
 /** A capability's newest verdict, said the way the detail shows it: its word, who looked, the day, and the sha's
-    first seven characters - or that it has never been checked. */
-export function verdictWords(verdict: CapabilityVerdict | null, now: Date): string {
+    first seven characters - or that it has never been checked. With `offsetMinutes` the day is the reader's, in
+    their offset, and never *today*: that is how a page kept on paper says it. */
+export function verdictWords(verdict: CapabilityVerdict | null, now: Date, offsetMinutes?: number): string {
   if (verdict === null) return 'Not checked yet';
 
-  return `${VERDICT_WORD[verdict.verdict]}, ${verdict.author}, ${dayWords(Date.parse(verdict.at), now)}, ${verdict.sha.slice(0, 7)}`;
+  const day =
+    offsetMinutes === undefined
+      ? dayWords(Date.parse(verdict.at), now)
+      : shortDayWords(dayOf(Date.parse(verdict.at), offsetMinutes), dayOf(now.getTime(), offsetMinutes));
+
+  return `${VERDICT_WORD[verdict.verdict]}, ${verdict.author}, ${day}, ${verdict.sha.slice(0, 7)}`;
 }
 
 /** The capability `event` is about, by `capabilityId`, from `capsById` - or `A capability` where the capability

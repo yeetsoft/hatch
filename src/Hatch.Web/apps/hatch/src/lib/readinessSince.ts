@@ -39,9 +39,12 @@ export function noteByline(
   return `${area.noteBy}, ${dayOfInstant(area.noteAt, now, offsetMinutes)}:`;
 }
 
+/** The day the read's `since` falls on, as the head says it: `7 Dec`. */
+export const sinceDay = (since: string, now: Date, offsetMinutes: number): string => dayOfInstant(since, now, offsetMinutes);
+
 /** The column head, and the control's own words: `Since 7 Dec`. */
 export const sinceHead = (since: string, now: Date, offsetMinutes: number): string =>
-  `Since ${dayOfInstant(since, now, offsetMinutes)}`;
+  `Since ${sinceDay(since, now, offsetMinutes)}`;
 
 /** The press's own words: the head's date once a choice is made, or the visit label with none. */
 export const sincePressLabel = (choice: SinceChoice, headLabel: string): string =>

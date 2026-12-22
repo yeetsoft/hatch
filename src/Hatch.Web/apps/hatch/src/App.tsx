@@ -32,6 +32,7 @@ import {
   AmbitionsPrintPage,
   FlowPrintPage,
   ReadinessPage,
+  ReadinessPrintPage,
   BallotPage,
   PlanPage,
   DreamsPage,
@@ -96,14 +97,20 @@ const PAGE_DID_NOT_LOAD = (
 export function App() {
   const { pathname } = useLocation();
 
-  /* The progress report on paper and the flow charts' print view are drawn
-     alone: above every provider the shell is made of, so none of what they read
-     is asked for, and with no chrome. Neither is a <Route> below, since neither
-     is ever drawn inside the shell. */
+  /* The progress report on paper, the readiness file and the flow charts' print
+     view are drawn alone: above every provider the shell is made of, so none of
+     what they read is asked for, and with no chrome. None is a <Route> below,
+     since none is ever drawn inside the shell. */
   if (matchPath('/ambitions/print', pathname))
     return (
       <Suspense fallback={null}>
         <AmbitionsPrintPage />
+      </Suspense>
+    );
+  if (matchPath('/readiness/print', pathname))
+    return (
+      <Suspense fallback={null}>
+        <ReadinessPrintPage />
       </Suspense>
     );
   if (matchPath('/flow/print', pathname))
