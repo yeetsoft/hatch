@@ -96,6 +96,14 @@ public sealed class ChatLinks(IOptions<HatchOptions> options)
     }
 
     /// <summary>
+    /// The Readiness page, scoped to one project and reading from <paramref name="since"/>, as the page reads
+    /// its own address: <c>scope</c> is the project's key, escaped, and <c>since</c> an instant in UTC. Null
+    /// where there is no address.
+    /// </summary>
+    public string? Readiness(string key, DateTimeOffset since) =>
+        Origin is { } origin ? $"{origin}/readiness?scope={Uri.EscapeDataString(key)}&since={Instant(since)}" : null;
+
+    /// <summary>
     /// The cumulative flow page, scoped to these projects as the page reads its own address: one
     /// <c>project</c> for each key, keys escaped. Null where there is no address.
     /// </summary>

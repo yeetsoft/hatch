@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { clearAreaGoal, setAreaGoal, slotAreaGoal } from '../api/client';
 import {
   gapSentence,
@@ -18,7 +19,7 @@ import {
   slotFilesSentence,
   slotPlan,
 } from './readinessGoal';
-import type { ReadinessGap, ReadinessGoal, ReadinessLevel } from '../types';
+import type { ReadinessArea, ReadinessGap, ReadinessGoal, ReadinessLevel } from '../types';
 
 vi.mock('../api/client', () => ({ setAreaGoal: vi.fn(), clearAreaGoal: vi.fn(), slotAreaGoal: vi.fn() }));
 
@@ -185,4 +186,51 @@ describe('putting a gap on the board', () => {
     expect(NOTHING_TO_SLOT).toBe('Everything in the gap has work behind it, so there is nothing more to put on the board.');
     expect(boardSentence({ key: 'AER-160' })).toBe('On the board as AER-160');
   });
+});
+
+// The words the chat message says too: ReadinessMessageTests reads the same file.
+describe('the goal words shared with the chat message', () => {
+  interface WordsCase {
+    name: string;
+    areas: ReadinessArea[];
+    sentences: Record<string, string | null>;
+    stateWords: Record<string, string | null>;
+    gapSentences: Record<string, string>;
+    nothingWritten: Record<string, string>;
+    moved: string[];
+  }
+
+  const words = JSON.parse(readFileSync(new URL('./readinessWords.fixture.json', import.meta.url), 'utf8')) as {
+    now: string;
+    offsetMinutes: number;
+    since: string;
+    cases: (WordsCase & { since?: string })[];
+  };
+
+  for (const c of words.cases) {
+    describe(c.name, () => {
+      const goals = c.areas.filter((a) => a.goal);
+
+      it('says the gap where it holds nothing, and what is unwritten', () => {
+        for (const a of goals) {
+          const g = a.goal!;
+          if (g.gap.length > 0 || g.met) continue;
+
+          if (g.nothingWritten) expect(nothingWrittenSentence(g)).toBe(c.nothingWritten[a.id]);
+          else expect(gapSentence(a.level!, g)).toBe(c.gapSentences[a.id]);
+        }
+      });
+
+      it('says the gap where it holds capabilities', () => {
+        for (const a of goals.filter((x) => x.goal!.gap.length > 0)) expect(gapSentence(a.level!, a.goal!)).toBe(c.gapSentences[a.id]);
+      });
+
+      it('names every sentence the fixture holds, and no other', () => {
+        const said = goals.filter((a) => a.goal!.gap.length > 0 || (!a.goal!.met && !a.goal!.nothingWritten)).map((a) => String(a.id));
+
+        expect(Object.keys(c.gapSentences).sort()).toEqual(said.sort());
+        expect(Object.keys(c.nothingWritten).sort()).toEqual(goals.filter((a) => a.goal!.nothingWritten).map((a) => String(a.id)).sort());
+      });
+    });
+  }
 });
