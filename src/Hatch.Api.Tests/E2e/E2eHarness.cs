@@ -334,6 +334,10 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public Task ClickAsync(Deadline deadline, string selector) =>
         deadline.BoundAsync($"clicking {selector}", () => page!.Locator(selector).First.ClickAsync());
 
+    /// <summary>Replaces what the first input matching <paramref name="selector"/> holds with <paramref name="text"/>, firing the events a person typing it would.</summary>
+    public Task FillAsync(Deadline deadline, string selector, string text) =>
+        deadline.BoundAsync($"filling {selector}", () => page!.Locator(selector).First.FillAsync(text));
+
     /// <summary>Picks the option whose value is <paramref name="value"/> in the first <c>select</c> matching <paramref name="selector"/>, firing the events a person's pick would.</summary>
     public Task SelectOptionAsync(Deadline deadline, string selector, string value) =>
         deadline.BoundAsync($"choosing {value} in {selector}", () => page!.Locator(selector).First.SelectOptionAsync(value));
