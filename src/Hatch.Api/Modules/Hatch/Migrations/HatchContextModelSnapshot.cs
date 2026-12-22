@@ -3815,8 +3815,22 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ForgeLogin")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<Guid>("PersonId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("PreApprovesPullRequests")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("PreApprovesPullRequestsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreApprovesPullRequestsBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
 
                     b.Property<int>("ProjectId")
                         .HasColumnType("integer");

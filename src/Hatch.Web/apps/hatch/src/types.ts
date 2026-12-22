@@ -225,6 +225,14 @@ export interface ProjectMember {
   agent?: string | null;
   /** The id of that key, on your own row alone; every other row says null. It is the id a hand-off names. */
   agentId?: string | null;
+  /** On a project: the forge account the member opens pull requests from, as typed, or null. A list's members never carry one. */
+  forgeLogin?: string | null;
+  /** On a project: whether the member's outside pull requests are approved in advance. Needs a forge account. */
+  preApprovesPullRequests?: boolean;
+  /** Who last changed that switch, or null until the first change. */
+  preApprovesPullRequestsBy?: string | null;
+  /** When that switch last changed, or null until the first change. */
+  preApprovesPullRequestsAt?: string | null;
 }
 
 /** One entry in the ordered list a PUT replaces the whole set with - the first is the primary. */

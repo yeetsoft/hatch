@@ -74,7 +74,7 @@ public class ProjectsController(
             var rows = rowsByProject.GetValueOrDefault(p.Id, []);
             var members = (IReadOnlyList<ProjectMemberDto>)rows
                 .Where(row => personById.ContainsKey(row.PersonId))
-                .Select(row => new ProjectMemberDto(row.PersonId, personById[row.PersonId].Name, row.Role))
+                .Select(row => MemberOf(row, personById[row.PersonId].Name))
                 .ToList();
             var canAdminister = me is { Kind: ActorKind.Person } && rows.Any(row => row.PersonId == me.Id && row.Role == ProjectMemberRole.Owner);
             var canApprove = canAdminister || (me is { Kind: ActorKind.Person } && rows.Any(row => row.PersonId == me.Id && row.Role == ProjectMemberRole.Approver));
@@ -505,9 +505,12 @@ public class ProjectsController(
     }
 
     /// <summary>
-    /// Sets one person's role, adding them if they hold none yet. Only an
+    /// Sets one person's role, adding them if they hold none yet, and optionally the forge account
+    /// they open pull requests from and whether those are approved in advance. Only an
     /// owner may call this, and it refuses to leave a project with no owner at
     /// all - the one state <see cref="ClaimProject"/> exists to recover from.
+    /// A field left out is left alone; an empty forge account clears it. Another member's account,
+    /// compared ignoring case, is a 409; the switch on with no account is a 400.
     /// </summary>
     [HttpPut("{id:int}/members/{personId:guid}")]
     [RequireRole(PersonRole.User)]
@@ -529,28 +532,62 @@ public class ProjectsController(
         if (!ProjectMemberRole.IsBoardRole(role))
             return BadRequest($"a role is \"owner\" or \"approver\" - not \"{request.Role}\"");
 
-        var members = await LiveMembersAsync(id, ct);
         var existing = await db.ProjectMembers.FirstOrDefaultAsync(m => m.ProjectId == id && m.PersonId == personId, ct);
+
+        // A field left out keeps the row's; an empty account clears it. Stored trimmed, as typed.
+        var login = request.ForgeLogin is null ? existing?.ForgeLogin : request.ForgeLogin.Trim();
+        if (login is { Length: 0 }) login = null;
+        if (login is { Length: > ContributionRequest.MaxAuthorLoginLength })
+            return BadRequest($"a forge account is at most {ContributionRequest.MaxAuthorLoginLength} characters");
+
+        var on = request.PreApprovesPullRequests ?? existing?.PreApprovesPullRequests ?? false;
+        if (on && login is null)
+            return BadRequest("a member's pull requests are known by their forge account, so pre-approval needs one");
+
+        if (login is not null)
+        {
+            var lowered = login.ToLower();
+            var holderId = await db.ProjectMembers.AsNoTracking()
+                .Where(m => m.ProjectId == id && m.PersonId != personId && m.ForgeLogin != null && m.ForgeLogin.ToLower() == lowered)
+                .Select(m => (Guid?)m.PersonId)
+                .FirstOrDefaultAsync(ct);
+            if (holderId is { } holder)
+            {
+                var holderName = (await actors.ResolveAsync(ActorKind.Person, holder, ct))?.Name ?? "another member";
+                return Conflict($"{holderName} already holds the forge account \"{login}\" on {project.Key}");
+            }
+        }
+
+        var members = await LiveMembersAsync(id, ct);
 
         if (existing is { Role: ProjectMemberRole.Owner } && role != ProjectMemberRole.Owner &&
             members.Count(m => m.Role == ProjectMemberRole.Owner) == 1)
             return Conflict($"{project.Key} would be left with no owner");
 
+        var switchChanged = on != (existing?.PreApprovesPullRequests ?? false);
+        if (existing is not null && existing.Role == role && existing.ForgeLogin == login && !switchChanged)
+            return await LiveMembersAsync(id, ct);
+
+        var actor = await caller.ActorNameAsync(ct);
+        var now = time.GetUtcNow();
         if (existing is null)
         {
-            db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = id, PersonId = personId, Role = role!, CreatedAt = time.GetUtcNow() });
+            existing = new EfHatchProjectMember { ProjectId = id, PersonId = personId, Role = role!, CreatedAt = now };
+            db.ProjectMembers.Add(existing);
         }
-        else if (existing.Role != role)
+
+        existing.Role = role!;
+        existing.ForgeLogin = login;
+        if (switchChanged)
         {
-            existing.Role = role!;
-        }
-        else
-        {
-            return await LiveMembersAsync(id, ct);
+            existing.PreApprovesPullRequests = on;
+            existing.PreApprovesPullRequestsBy = actor;
+            existing.PreApprovesPullRequestsAt = now;
         }
 
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("Project {ProjectKey} member {PersonId} set to {Role} by {Actor}", project.Key, personId, role, await caller.ActorNameAsync(ct));
+        logger.LogInformation("Project {ProjectKey} member {PersonId} set to {Role}, forge account {ForgeLogin}, pre-approves pull requests {PreApprovesPullRequests} by {Actor}",
+            project.Key, personId, role, login, on, actor);
 
         return await LiveMembersAsync(id, ct);
     }
@@ -1596,6 +1633,11 @@ public class ProjectsController(
     private Task<bool> KeyTakenAsync(string key, int? exceptId, CancellationToken ct) =>
         db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Key == key && p.Id != exceptId, ct);
 
+    /// <summary>A member row as every client reads it back, forge account and switch included.</summary>
+    private static ProjectMemberDto MemberOf(EfHatchProjectMember row, string name) =>
+        new(row.PersonId, name, row.Role, ForgeLogin: row.ForgeLogin, PreApprovesPullRequests: row.PreApprovesPullRequests,
+            PreApprovesPullRequestsBy: row.PreApprovesPullRequestsBy, PreApprovesPullRequestsAt: row.PreApprovesPullRequestsAt);
+
     private async Task<List<ProjectMemberDto>> LiveMembersAsync(int projectId, CancellationToken ct)
     {
         var rows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == projectId).ToListAsync(ct);
@@ -1604,7 +1646,7 @@ public class ProjectsController(
         foreach (var row in rows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
+            members.Add(MemberOf(row, person.Name));
         }
 
         return members;
@@ -1625,7 +1667,7 @@ public class ProjectsController(
         foreach (var row in rows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
+            members.Add(MemberOf(row, person.Name));
         }
 
         var me = await actors.MeAsync(ct);
