@@ -1,0 +1,909 @@
+{
+  "note": "The words the readiness page says, read by readinessWords tests on both ends: the page tests (readiness, readinessGoal, readinessSentence and readinessPrint) and ReadinessMessageTests, which composes the chat post from the same areas. Change a word here and both must still agree.",
+  "now": "2026-12-22T10:42:00Z",
+  "offsetMinutes": 600,
+  "since": "2026-12-07T00:00:00Z",
+  "cases": [
+    {
+      "name": "a project of eleven areas, a heading with a child, every phrase",
+      "areas": [
+        {
+          "id": 1,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Alerts",
+          "summary": null,
+          "level": null,
+          "levelName": null,
+          "levelStage": null,
+          "stops": null,
+          "capabilities": [],
+          "levelThen": null,
+          "movedAt": null,
+          "goal": null,
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 2,
+          "projectId": 1,
+          "parentId": 1,
+          "name": "Email alerts",
+          "summary": null,
+          "level": 4,
+          "levelName": "Level 4",
+          "levelStage": "Prototype",
+          "stops": {
+            "level": 5,
+            "levelName": "Level 5",
+            "blockers": [
+              {
+                "capabilityId": 21,
+                "shortName": "Rate limits",
+                "state": "does_not_hold"
+              },
+              {
+                "capabilityId": 22,
+                "shortName": "Digest mail",
+                "state": "does_not_hold"
+              }
+            ]
+          },
+          "capabilities": [
+            {
+              "id": 21,
+              "shortName": "Rate limits",
+              "name": "Rate limits",
+              "statement": "Rate limits works.",
+              "howToTell": "Try Rate limits.",
+              "level": 5,
+              "state": "does_not_hold",
+              "stage": "not_started",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": "2026-09-05T23:30:00Z",
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            },
+            {
+              "id": 22,
+              "shortName": "Digest mail",
+              "name": "Digest mail",
+              "statement": "Digest mail works.",
+              "howToTell": "Try Digest mail.",
+              "level": 5,
+              "state": "does_not_hold",
+              "stage": "not_started",
+              "waitsOnPerson": true,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 3,
+          "movedAt": "2026-12-09T22:00:00Z",
+          "goal": null,
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 3,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Partner API",
+          "summary": null,
+          "level": 7,
+          "levelName": "Level 7",
+          "levelStage": "Live",
+          "stops": {
+            "level": 8,
+            "levelName": "Level 8",
+            "blockers": [
+              {
+                "capabilityId": 31,
+                "shortName": "Webhooks",
+                "state": "does_not_hold"
+              },
+              {
+                "capabilityId": 32,
+                "shortName": "Retries",
+                "state": "does_not_hold"
+              },
+              {
+                "capabilityId": 33,
+                "shortName": "Signing",
+                "state": "does_not_hold"
+              },
+              {
+                "capabilityId": 34,
+                "shortName": "Quotas",
+                "state": "not_checked"
+              }
+            ]
+          },
+          "capabilities": [
+            {
+              "id": 30,
+              "shortName": "Auth",
+              "name": "Auth",
+              "statement": "Auth works.",
+              "howToTell": "Try Auth.",
+              "level": 7,
+              "state": "holds",
+              "stage": "delivered",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            },
+            {
+              "id": 31,
+              "shortName": "Webhooks",
+              "name": "Webhooks",
+              "statement": "Webhooks works.",
+              "howToTell": "Try Webhooks.",
+              "level": 8,
+              "state": "does_not_hold",
+              "stage": "planned",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": "AER-160",
+              "ambitionTitle": "Partner hooks",
+              "servedBy": [
+                {
+                  "key": "AER-171",
+                  "title": "Hook one"
+                }
+              ]
+            },
+            {
+              "id": 32,
+              "shortName": "Retries",
+              "name": "Retries",
+              "statement": "Retries works.",
+              "howToTell": "Try Retries.",
+              "level": 8,
+              "state": "does_not_hold",
+              "stage": "building",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": "AER-160",
+              "ambitionTitle": "Partner hooks",
+              "servedBy": [
+                {
+                  "key": "AER-172",
+                  "title": "Hook two"
+                },
+                {
+                  "key": "AER-171",
+                  "title": "Hook one"
+                }
+              ]
+            },
+            {
+              "id": 33,
+              "shortName": "Signing",
+              "name": "Signing",
+              "statement": "Signing works.",
+              "howToTell": "Try Signing.",
+              "level": 8,
+              "state": "does_not_hold",
+              "stage": "not_started",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            },
+            {
+              "id": 34,
+              "shortName": "Quotas",
+              "name": "Quotas",
+              "statement": "Quotas works.",
+              "howToTell": "Try Quotas.",
+              "level": 8,
+              "state": "not_checked",
+              "stage": "not_started",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": "AER-161",
+              "ambitionTitle": "Partner quotas",
+              "servedBy": [
+                {
+                  "key": "AER-199",
+                  "title": "Not begun"
+                }
+              ]
+            }
+          ],
+          "levelThen": 5,
+          "movedAt": "2026-12-20T09:00:00Z",
+          "goal": {
+            "level": 8,
+            "levelName": "Level 8",
+            "by": "2027-01-15",
+            "met": false,
+            "pastDate": false,
+            "nothingWritten": false,
+            "gap": [
+              {
+                "capabilityId": 31,
+                "shortName": "Webhooks",
+                "level": 8,
+                "state": "does_not_hold",
+                "stage": "planned",
+                "covered": true
+              },
+              {
+                "capabilityId": 32,
+                "shortName": "Retries",
+                "level": 8,
+                "state": "does_not_hold",
+                "stage": "building",
+                "covered": true
+              },
+              {
+                "capabilityId": 33,
+                "shortName": "Signing",
+                "level": 8,
+                "state": "does_not_hold",
+                "stage": "not_started",
+                "covered": false
+              },
+              {
+                "capabilityId": 34,
+                "shortName": "Quotas",
+                "level": 8,
+                "state": "not_checked",
+                "stage": "not_started",
+                "covered": true
+              }
+            ],
+            "board": {
+              "key": "AER-160",
+              "title": "Partner hooks",
+              "stage": "building"
+            }
+          },
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 4,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Billing",
+          "summary": null,
+          "level": 6,
+          "levelName": "Level 6",
+          "levelStage": "Beta",
+          "stops": {
+            "level": 7,
+            "levelName": "Level 7",
+            "blockers": [
+              {
+                "capabilityId": 41,
+                "shortName": "Invoices",
+                "state": "cannot_tell"
+              },
+              {
+                "capabilityId": 42,
+                "shortName": "Refunds",
+                "state": "not_checked"
+              }
+            ]
+          },
+          "capabilities": [
+            {
+              "id": 41,
+              "shortName": "Invoices",
+              "name": "Invoices",
+              "statement": "Invoices works.",
+              "howToTell": "Try Invoices.",
+              "level": 7,
+              "state": "cannot_tell",
+              "stage": "not_started",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            },
+            {
+              "id": 42,
+              "shortName": "Refunds",
+              "name": "Refunds",
+              "statement": "Refunds works.",
+              "howToTell": "Try Refunds.",
+              "level": 7,
+              "state": "not_checked",
+              "stage": "not_started",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 8,
+          "movedAt": "2026-12-18T12:00:00Z",
+          "goal": {
+            "level": 7,
+            "levelName": "Level 7",
+            "by": "2026-09-05",
+            "met": false,
+            "pastDate": true,
+            "nothingWritten": false,
+            "gap": [
+              {
+                "capabilityId": 41,
+                "shortName": "Invoices",
+                "level": 7,
+                "state": "cannot_tell",
+                "stage": "not_started",
+                "covered": false
+              },
+              {
+                "capabilityId": 42,
+                "shortName": "Refunds",
+                "level": 7,
+                "state": "not_checked",
+                "stage": "not_started",
+                "covered": false
+              }
+            ],
+            "board": null
+          },
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 5,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Stations",
+          "summary": null,
+          "level": 9,
+          "levelName": "Level 9",
+          "levelStage": "Live",
+          "stops": null,
+          "capabilities": [
+            {
+              "id": 50,
+              "shortName": "Sensors",
+              "name": "Sensors",
+              "statement": "Sensors works.",
+              "howToTell": "Try Sensors.",
+              "level": 9,
+              "state": "holds",
+              "stage": "delivered",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 9,
+          "movedAt": null,
+          "goal": {
+            "level": 9,
+            "levelName": "Level 9",
+            "by": "2026-12-01",
+            "met": true,
+            "pastDate": false,
+            "nothingWritten": false,
+            "gap": [],
+            "board": null
+          },
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 6,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Forecast model",
+          "summary": null,
+          "level": 3,
+          "levelName": "Level 3",
+          "levelStage": "Concept",
+          "stops": null,
+          "capabilities": [
+            {
+              "id": 60,
+              "shortName": "Seasonality",
+              "name": "Seasonality",
+              "statement": "Seasonality works.",
+              "howToTell": "Try Seasonality.",
+              "level": 3,
+              "state": "holds",
+              "stage": "delivered",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 3,
+          "movedAt": null,
+          "goal": {
+            "level": 5,
+            "levelName": "Level 5",
+            "by": null,
+            "met": false,
+            "pastDate": false,
+            "nothingWritten": true,
+            "gap": [],
+            "board": null
+          },
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 7,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Archive",
+          "summary": null,
+          "level": 0,
+          "levelName": "Level 0",
+          "levelStage": "Concept",
+          "stops": null,
+          "capabilities": [],
+          "levelThen": 0,
+          "movedAt": null,
+          "goal": {
+            "level": 9,
+            "levelName": "Level 9",
+            "by": "2027-02-03",
+            "met": false,
+            "pastDate": false,
+            "nothingWritten": true,
+            "gap": [],
+            "board": null
+          },
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 8,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Reports",
+          "summary": null,
+          "level": 5,
+          "levelName": "Level 5",
+          "levelStage": "Prototype",
+          "stops": {
+            "level": 6,
+            "levelName": "Level 6",
+            "blockers": [
+              {
+                "capabilityId": 81,
+                "shortName": "Exports",
+                "state": "does_not_hold"
+              }
+            ]
+          },
+          "capabilities": [
+            {
+              "id": 81,
+              "shortName": "Exports",
+              "name": "Exports",
+              "statement": "Exports works.",
+              "howToTell": "Try Exports.",
+              "level": 6,
+              "state": "does_not_hold",
+              "stage": "not_started",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 5,
+          "movedAt": null,
+          "goal": {
+            "level": 6,
+            "levelName": "Level 6",
+            "by": null,
+            "met": false,
+            "pastDate": false,
+            "nothingWritten": false,
+            "gap": [],
+            "board": null
+          },
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 9,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Search",
+          "summary": null,
+          "level": 6,
+          "levelName": "Level 6",
+          "levelStage": "Beta",
+          "stops": {
+            "level": 7,
+            "levelName": "Level 7",
+            "blockers": [
+              {
+                "capabilityId": 91,
+                "shortName": "Indexing",
+                "state": "does_not_hold"
+              },
+              {
+                "capabilityId": 92,
+                "shortName": "Ranking",
+                "state": "does_not_hold"
+              }
+            ]
+          },
+          "capabilities": [
+            {
+              "id": 91,
+              "shortName": "Indexing",
+              "name": "Indexing",
+              "statement": "Indexing works.",
+              "howToTell": "Try Indexing.",
+              "level": 7,
+              "state": "does_not_hold",
+              "stage": "in_review",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            },
+            {
+              "id": 92,
+              "shortName": "Ranking",
+              "name": "Ranking",
+              "statement": "Ranking works.",
+              "howToTell": "Try Ranking.",
+              "level": 7,
+              "state": "does_not_hold",
+              "stage": "not_started",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 6,
+          "movedAt": null,
+          "goal": null,
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 10,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Mobile",
+          "summary": null,
+          "level": 2,
+          "levelName": "Level 2",
+          "levelStage": "Concept",
+          "stops": {
+            "level": 3,
+            "levelName": "Level 3",
+            "blockers": [
+              {
+                "capabilityId": 101,
+                "shortName": "Offline mode",
+                "state": "does_not_hold"
+              },
+              {
+                "capabilityId": 102,
+                "shortName": "Push alerts",
+                "state": "does_not_hold"
+              }
+            ]
+          },
+          "capabilities": [
+            {
+              "id": 101,
+              "shortName": "Offline mode",
+              "name": "Offline mode",
+              "statement": "Offline mode works.",
+              "howToTell": "Try Offline mode.",
+              "level": 3,
+              "state": "does_not_hold",
+              "stage": "building",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            },
+            {
+              "id": 102,
+              "shortName": "Push alerts",
+              "name": "Push alerts",
+              "statement": "Push alerts works.",
+              "howToTell": "Try Push alerts.",
+              "level": 3,
+              "state": "does_not_hold",
+              "stage": "not_started",
+              "waitsOnPerson": true,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 1,
+          "movedAt": "2026-12-21T08:00:00Z",
+          "goal": null,
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 11,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Docs",
+          "summary": null,
+          "level": 8,
+          "levelName": "Level 8",
+          "levelStage": "Live",
+          "stops": {
+            "level": 9,
+            "levelName": "Level 9",
+            "blockers": [
+              {
+                "capabilityId": 111,
+                "shortName": "Runbooks",
+                "state": "does_not_hold"
+              }
+            ]
+          },
+          "capabilities": [
+            {
+              "id": 111,
+              "shortName": "Runbooks",
+              "name": "Runbooks",
+              "statement": "Runbooks works.",
+              "howToTell": "Try Runbooks.",
+              "level": 9,
+              "state": "does_not_hold",
+              "stage": "not_started",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 8,
+          "movedAt": null,
+          "goal": null,
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        }
+      ],
+      "lead": [
+        "10 areas on the 1 to 9 TRL scale",
+        "median TRL 5.5",
+        "6 goals, 1 past its date",
+        "3 moved up and 1 fell since 7 Dec"
+      ],
+      "sentences": {
+        "1": null,
+        "2": "To TRL 5: Rate limits stopped holding on 5 Sept; Digest mail waits on a person.",
+        "3": "To TRL 8: Webhooks is planned, and 3 more. On the board as AER-160.",
+        "4": "To TRL 7: Invoices could not be told; Refunds has not been checked.",
+        "5": "Nothing is left to prove.",
+        "6": "Nothing is written above TRL 3.",
+        "7": "Nothing is written yet.",
+        "8": "To TRL 6: Exports does not hold yet.",
+        "9": "To TRL 7: Indexing is in review; Ranking does not hold yet.",
+        "10": "To TRL 3: Offline mode is being built; Push alerts waits on a person.",
+        "11": "To TRL 9: Runbooks does not hold yet."
+      },
+      "goalDays": {
+        "3": "15 Jan",
+        "4": "5 Sept",
+        "5": "1 Dec",
+        "7": "3 Feb"
+      },
+      "stateWords": {
+        "3": null,
+        "4": "past its date",
+        "5": "met",
+        "6": null,
+        "7": null,
+        "8": null
+      },
+      "gapSentences": {
+        "3": "The gap: 4 capabilities between TRL 7 and 8 that do not hold yet.",
+        "4": "The gap: 2 capabilities between TRL 6 and 7 that do not hold yet.",
+        "8": "No capability between TRL 5 and 6 is waiting to hold."
+      },
+      "nothingWritten": {
+        "6": "Nothing is written at TRL 5 or above. A goal cannot be met until something is.",
+        "7": "Nothing is written at TRL 9. A goal cannot be met until something is."
+      },
+      "moved": [
+        "Alerts › Email alerts rose from 3 to 4 on 10 Dec",
+        "Partner API rose from 5 to 7 on 20 Dec",
+        "Billing fell from 8 to 6 on 18 Dec",
+        "Mobile rose from 1 to 2 on 21 Dec"
+      ]
+    },
+    {
+      "name": "one area, one goal past its date, a move in September",
+      "since": "2026-08-30T00:00:00Z",
+      "areas": [
+        {
+          "id": 1,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Ingest",
+          "summary": null,
+          "level": 3,
+          "levelName": "Level 3",
+          "levelStage": "Concept",
+          "stops": null,
+          "capabilities": [
+            {
+              "id": 1,
+              "shortName": "Parsing",
+              "name": "Parsing",
+              "statement": "Parsing works.",
+              "howToTell": "Try Parsing.",
+              "level": 3,
+              "state": "holds",
+              "stage": "delivered",
+              "waitsOnPerson": false,
+              "newestVerdict": null,
+              "stoppedHoldingAt": null,
+              "ambitionKey": null,
+              "ambitionTitle": null,
+              "servedBy": []
+            }
+          ],
+          "levelThen": 2,
+          "movedAt": "2026-09-05T12:00:00Z",
+          "goal": {
+            "level": 5,
+            "levelName": "Level 5",
+            "by": "2026-09-05",
+            "met": false,
+            "pastDate": true,
+            "nothingWritten": false,
+            "gap": [],
+            "board": null
+          },
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        }
+      ],
+      "lead": [
+        "1 area on the 1 to 9 TRL scale",
+        "median TRL 3",
+        "1 goal, 1 past its date",
+        "1 moved up since 30 Aug"
+      ],
+      "sentences": {
+        "1": "Nothing is written above TRL 3."
+      },
+      "goalDays": {
+        "1": "5 Sept"
+      },
+      "stateWords": {
+        "1": "past its date"
+      },
+      "gapSentences": {
+        "1": "No capability between TRL 3 and 5 is waiting to hold."
+      },
+      "nothingWritten": {},
+      "moved": [
+        "Ingest rose from 2 to 3 on 5 Sep"
+      ]
+    },
+    {
+      "name": "a project of headings, where nothing counts and nothing moved",
+      "areas": [
+        {
+          "id": 1,
+          "projectId": 1,
+          "parentId": null,
+          "name": "Platform",
+          "summary": null,
+          "level": null,
+          "levelName": null,
+          "levelStage": null,
+          "stops": null,
+          "capabilities": [],
+          "levelThen": null,
+          "movedAt": null,
+          "goal": null,
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        },
+        {
+          "id": 2,
+          "projectId": 1,
+          "parentId": 1,
+          "name": "Edge",
+          "summary": null,
+          "level": null,
+          "levelName": null,
+          "levelStage": null,
+          "stops": null,
+          "capabilities": [],
+          "levelThen": null,
+          "movedAt": null,
+          "goal": null,
+          "note": null,
+          "noteBy": null,
+          "noteAt": null,
+          "noteStale": false
+        }
+      ],
+      "lead": [],
+      "sentences": {
+        "1": null,
+        "2": null
+      },
+      "goalDays": {},
+      "stateWords": {},
+      "gapSentences": {},
+      "nothingWritten": {},
+      "moved": []
+    }
+  ]
+}

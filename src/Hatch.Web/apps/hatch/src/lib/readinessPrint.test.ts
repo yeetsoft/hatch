@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { areasById, fullName, goalLine, goalMark, goalStateWords, movedLines, workWords } from './readinessPrint';
 import type { ReadinessArea } from '../types';
 
@@ -101,4 +102,38 @@ describe('movedLines', () => {
   it('names the day in the reader\'s offset', () => {
     expect(movedLines([rose], NOW, 15 * 60)).toEqual(['Email Ingest rose from 5 to 6 on 21 Dec']);
   });
+});
+
+// The words the chat message says too: ReadinessMessageTests reads the same file.
+describe('the print words shared with the chat message', () => {
+  interface WordsCase {
+    name: string;
+    areas: ReadinessArea[];
+    sentences: Record<string, string | null>;
+    stateWords: Record<string, string | null>;
+    gapSentences: Record<string, string>;
+    nothingWritten: Record<string, string>;
+    moved: string[];
+  }
+
+  const words = JSON.parse(readFileSync(new URL('./readinessWords.fixture.json', import.meta.url), 'utf8')) as {
+    now: string;
+    offsetMinutes: number;
+    since: string;
+    cases: (WordsCase & { since?: string })[];
+  };
+
+  for (const c of words.cases) {
+    describe(c.name, () => {
+      it('says where each goal stands', () => {
+        const said = Object.fromEntries(c.areas.filter((a) => a.goal).map((a) => [a.id, goalStateWords(a.goal!)]));
+
+        expect(said).toEqual(c.stateWords);
+      });
+
+      it('says what moved', () => {
+        expect(movedLines(c.areas, new Date(words.now), words.offsetMinutes)).toEqual(c.moved);
+      });
+    });
+  }
 });

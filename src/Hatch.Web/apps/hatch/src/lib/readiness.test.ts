@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   areasOf,
   bandCounts,
   countsOf,
   dotLabel,
   dotsByLevel,
+  goalDay,
   stageOfArea,
   counted,
   inScope,
@@ -245,4 +247,44 @@ describe('stageOfArea', () => {
     expect(stageOfArea(area(6))?.id).toBe('beta');
     expect(stageOfArea(area(null))).toBeNull();
   });
+});
+
+
+// The words the chat message says too: ReadinessMessageTests reads the same file.
+describe('the words shared with the chat message', () => {
+interface WordsCase {
+    name: string;
+    since?: string;
+    areas: ReadinessArea[];
+    lead: string[];
+    sentences: Record<string, string | null>;
+    goalDays: Record<string, string>;
+    stateWords: Record<string, string | null>;
+    gapSentences: Record<string, string>;
+    nothingWritten: Record<string, string>;
+    moved: string[];
+  }
+  
+  const words = JSON.parse(readFileSync(new URL('./readinessWords.fixture.json', import.meta.url), 'utf8')) as {
+    now: string;
+    offsetMinutes: number;
+    since: string;
+    cases: WordsCase[];
+  };
+
+  for (const c of words.cases) {
+    describe(c.name, () => {
+      it('says the lead line', () => {
+        const parts = leadParts(c.areas, words.now, new Date(words.now), words.offsetMinutes, c.since ?? words.since).slice(0, -1);
+
+        expect(parts.map((part) => part.map((p) => p.text).join(''))).toEqual(c.lead);
+      });
+
+      it('says each goal day', () => {
+        const days = Object.fromEntries(c.areas.filter((a) => a.goal?.by).map((a) => [a.id, goalDay(a.goal!.by!)]));
+
+        expect(days).toEqual(c.goalDays);
+      });
+    });
+  }
 });

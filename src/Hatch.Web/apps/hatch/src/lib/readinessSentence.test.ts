@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { sentenceOf, sentenceText } from './readinessSentence';
 import type { ReadinessArea, ReadinessBlocker, ReadinessCapability } from '../types';
 
@@ -135,4 +136,32 @@ describe('the sentence where the goal is on the board', () => {
   it('says nothing more where it is not on the board', () => {
     expect(sentenceText({ ...stoppedBy(cap(1)), goal: goal(null) })).toBe('To TRL 6: Capability 1 has not been checked.');
   });
+});
+
+// The words the chat message says too: ReadinessMessageTests reads the same file.
+describe('the sentences shared with the chat message', () => {
+  interface WordsCase {
+    name: string;
+    areas: ReadinessArea[];
+    sentences: Record<string, string | null>;
+    stateWords: Record<string, string | null>;
+    gapSentences: Record<string, string>;
+    nothingWritten: Record<string, string>;
+    moved: string[];
+  }
+
+  const words = JSON.parse(readFileSync(new URL('./readinessWords.fixture.json', import.meta.url), 'utf8')) as {
+    now: string;
+    offsetMinutes: number;
+    since: string;
+    cases: (WordsCase & { since?: string })[];
+  };
+
+  for (const c of words.cases) {
+    it(`says each area's sentence: ${c.name}`, () => {
+      const said = Object.fromEntries(c.areas.map((a) => [a.id, sentenceText(a)]));
+
+      expect(said).toEqual(c.sentences);
+    });
+  }
 });
