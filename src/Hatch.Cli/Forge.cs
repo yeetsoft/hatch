@@ -83,6 +83,11 @@ public sealed record PullRequestBodyAnswer(string? Body, string? Why);
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Edited"/> is true.</param>
 public sealed record BodyEditAnswer(bool Edited, string? Why);
 
+/// <summary>What a forge answered about commenting on a pull request: whether it took, or why it did not.</summary>
+/// <param name="Commented">True where the comment was posted.</param>
+/// <param name="Why">One line, for a sentence. Null where <paramref name="Commented"/> is true.</param>
+public sealed record CommentAnswer(bool Commented, string? Why);
+
 /// <summary>What a forge answered about opening a pull request: where it is, or why it could not be opened.</summary>
 /// <param name="Url">The pull request's address - the new one, or the one that already stood on the branch. Null where none was opened.</param>
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Url"/> is set.</param>
@@ -199,6 +204,9 @@ public interface IForge
 
     /// <summary>Replaces the body of the pull request at <paramref name="url"/> with <paramref name="body"/>.</summary>
     Task<BodyEditAnswer> EditBodyAsync(string url, string body, CancellationToken ct);
+
+    /// <summary>Posts <paramref name="body"/> as a comment on the pull request at <paramref name="url"/>.</summary>
+    Task<CommentAnswer> CommentAsync(string url, string body, CancellationToken ct);
 
     /// <summary>
     /// Opens a pull request from <paramref name="head"/> into <paramref name="trunk"/>. A branch that
@@ -486,6 +494,30 @@ public sealed partial class GhForge(
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return new BodyEditAnswer(false, e.Message);
+        }
+        finally
+        {
+            try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary><c>gh pr comment --body-file</c> from a temporary file, for the reason <see cref="EditBodyAsync"/> has.</summary>
+    public async Task<CommentAnswer> CommentAsync(string url, string body, CancellationToken ct)
+    {
+        // A local path has no host, and nothing to ask a forge about.
+        if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
+            return new CommentAnswer(false, "its repository is a local path, so there is no forge to comment on a pull request on");
+
+        var file = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(file, body, new UTF8Encoding(false), ct);
+            var ran = await _run(path, Env(), ["pr", "comment", url, "--body-file", file], ct);
+            return ran.Code == 0 ? new CommentAnswer(true, null) : new CommentAnswer(false, Why(ran));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new CommentAnswer(false, e.Message);
         }
         finally
         {

@@ -849,6 +849,15 @@ public sealed class FakeForge
     /// <summary>When set, what every body edit answers instead of storing the body.</summary>
     public BodyEditAnswer? EditAnswer { get; set; }
 
+    /// <summary>Every comment on a pull request asked for, in order.</summary>
+    public List<(string Path, string Url, string Body)> Comments { get; } = [];
+
+    /// <summary>When set, what every pull request comment answers instead of storing it.</summary>
+    public CommentAnswer? CommentAnswer { get; set; }
+
+    /// <summary>When set, what the next pull request comments answer, one each, before <see cref="CommentAnswer"/> is looked at.</summary>
+    public Queue<CommentAnswer> CommentAnswers { get; } = new();
+
     /// <summary>Every pull request asked to be opened, in order.</summary>
     public List<(string Path, string Head, string Trunk, string Title, string Body)> Opened { get; } = [];
 
@@ -952,6 +961,15 @@ public sealed class FakeForge
 
             owner.Bodies[url] = body;
             return Task.FromResult(new BodyEditAnswer(true, null));
+        }
+
+        public Task<CommentAnswer> CommentAsync(string url, string body, CancellationToken ct)
+        {
+            owner.Comments.Add((path, url, body));
+            if (owner.CommentAnswers.TryDequeue(out var next)) return Task.FromResult(next);
+            if (owner.CommentAnswer is { } answer) return Task.FromResult(answer);
+
+            return Task.FromResult(new CommentAnswer(true, null));
         }
 
         public Task<PullRequestOpenAnswer> OpenPullRequestAsync(

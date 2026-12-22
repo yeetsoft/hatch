@@ -2947,6 +2947,23 @@ the project decides whether the filer creates one at all for an outside pull
 request on that project's repositories, and `hatch queue` says so in one line
 rather than listing what it passed over; off by default.
 
+**The link back.** The filer also tells the person who opened the pull request
+which ticket it became. Between the record and the move to review it reads the
+pull request's body and, unless its first line already is the link, writes
+`[KEY](<origin>/issues/KEY)`, a blank line, then the body as it stood (`\n`,
+never CRLF). `<origin>` is the board's own origin, as the envelope takes it. Where
+the body cannot be read or edited, or the new one would pass
+`PullRequestEnvelopeWriter.GitHubBodyLimit` (65536 characters), the same line is
+a comment on the pull request. The ticket gets one comment saying which: linked
+from the description, linked by a comment on the pull request (with the forge's
+reason), or not linked (with the reason). The title is never touched, and
+neither a mirrored ancestor nor the pull request a conflict refused is linked.
+Where the forge refuses both ways, the filer tries on three ticks and then says
+"not linked". The move to review never waits on any of it: it runs whatever the
+link did, and a link still owed after the move is finished on a later tick. The
+filer keeps that pending state in memory, so a restart forgets it: a link given
+up on, or still owed, is not retried after one.
+
 ### Dependency
 
 `EfHatchIssueDependency` — `IssueId` (the one that waits), `DependsOnId` (the
