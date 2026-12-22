@@ -476,12 +476,15 @@ body,
   margin: var(--sp-2) 0 0;
 }
 
-/* A sheet, not a screen: the chart keeps the desk's columns at any window width, and tightens them so the nine cells are
-   wide enough for their heads. App.css reflows the chart for a phone (its max-width 720px block) and the report's
+/* A sheet, not a screen: the chart keeps the desk's columns at any window width. The nine cells are too narrow to hold a
+   level's name across (a word broke mid-letter), so the name is set along the cell, and a stage band's words are the
+   label's size. App.css reflows the chart for a phone (its max-width 720px block) and the report's
    masthead and figures under 40rem; each is said again as the desk has it. */
 .hatch-paper .hatch-readiness-chart {
-  --readiness-columns: minmax(0, 1fr) 4rem minmax(0, 3.4fr) 4.5rem;
+  --readiness-columns: minmax(0, 1.5fr) 5rem minmax(0, 3.4fr) 4.25rem;
   border-radius: 0;
+  /* Where the chart runs on to a second sheet, each part is closed by its own border, not left open at the foot. */
+  box-decoration-break: clone;
 }
 
 .hatch-paper .hatch-readiness-top,
@@ -531,6 +534,31 @@ body,
 
 .hatch-paper .hatch-readiness-heads {
   display: grid;
+}
+
+.hatch-paper .hatch-readiness-heads__name {
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  margin-top: 2px;
+}
+
+.hatch-paper .hatch-trl-band {
+  gap: 0 var(--sp-1);
+  padding: var(--sp-1);
+}
+
+.hatch-paper .hatch-trl-band__count {
+  font-size: var(--t-subhead);
+}
+
+.hatch-paper .hatch-trl-band__word {
+  font-size: var(--t-label);
+}
+
+/* The stage's word runs the width of the level column or a little under, so its letters are not spread. */
+.hatch-paper .hatch-readiness-row__stage {
+  letter-spacing: 0.02em;
 }
 
 .hatch-paper .hatch-readiness-row__line {
