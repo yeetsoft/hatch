@@ -62,6 +62,28 @@ public class ChatReadinessSchedulesControllerTests
     }
 
     [Fact]
+    public async Task AttachPdf_IsKept_OnThePut_AndTheGet_AndNotAskingIsFalse()
+    {
+        var h = NewHarness();
+        await SeedAsync(h);
+        var room = await AddRoomAsync(h.Db, h.WorkspaceId);
+
+        // Left out, as a caller from before the field sends it.
+        Assert.False(Value(await h.Readiness.PutReadinessSchedule(room, Weekly(), default)).Schedule!.AttachPdf);
+
+        var asked = Value(await h.Readiness.PutReadinessSchedule(room, Weekly() with { AttachPdf = true }, default));
+        Assert.True(asked.Schedule!.AttachPdf);
+        Assert.True(Single(await h.Readiness.GetReadinessSchedules(null, default)).Schedule!.AttachPdf);
+        Assert.True((await h.Db.ChatRoomReadinessSchedules.AsNoTracking().SingleAsync()).AttachPdf);
+
+        // A save replaces the whole schedule, so leaving it out turns it off again.
+        Assert.False(Value(await h.Readiness.PutReadinessSchedule(room, Weekly(), default)).Schedule!.AttachPdf);
+        Assert.False(Single(await h.Readiness.GetReadinessSchedules(null, default)).Schedule!.AttachPdf);
+
+        Assert.False(Value(await h.Readiness.PutReadinessSchedule(room, Weekly() with { AttachPdf = false }, default)).Schedule!.AttachPdf);
+    }
+
+    [Fact]
     public async Task ASecondSave_ReplacesTheFirst_AreasIncluded_AndOneRowStays()
     {
         var h = NewHarness();

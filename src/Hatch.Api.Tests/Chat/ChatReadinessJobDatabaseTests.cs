@@ -1,5 +1,6 @@
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Printing;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -109,7 +110,8 @@ public class ChatReadinessJobDatabaseTests
 
         return new ChatReadinessJob(
             db, new ReadinessPoster(Opts(connection), Links(), actors, time), new ReportPoster(db, Opts(connection), Links(), actors, time),
-            new ChatOutbox(db, time), time, log);
+            new ChatOutbox(db, time),
+            new ReadinessPdf(db, new StubReportPrinter(), Opts(connection), actors, time), time, log);
     }
 
     /// <summary>A bound workspace, a room that carries its project, an area to post, and a schedule due at <see cref="Slot"/>.</summary>

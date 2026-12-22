@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Printing;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
@@ -37,6 +38,7 @@ public class ChatReadinessPostTests
         public required int Aer { get; init; }
         public required int Ops { get; init; }
         public int SaveCount { get; set; }
+        public StubReportPrinter Printer { get; } = new();
 
         public ChatReadinessPostController Controller(HatchContext? db = null, string? origin = Origin)
         {
@@ -47,6 +49,7 @@ public class ChatReadinessPostTests
             return new ChatReadinessPostController(
                 db, new MeScopeTests.StubCaller(null, null, null), Time, new ChatOutbox(db, Time),
                 new ReportPoster(db, Options, links, actors, Time), new ReadinessPoster(Options, links, actors, Time),
+                new ReadinessPdf(db, Printer, Options, actors, Time),
                 NullLogger<ChatReadinessPostController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -93,6 +96,9 @@ public class ChatReadinessPostTests
             });
             await Db.SaveChangesAsync();
         }
+
+        public Task<List<EfHatchChatMessageFile>> FilesAsync() =>
+            Db.ChatMessageFiles.AsNoTracking().OrderBy(f => f.MessageId).ToListAsync();
 
         public Task<List<EfHatchChatMessage>> MessagesAsync() =>
             Db.ChatMessages.IgnoreQueryFilters().AsNoTracking().OrderBy(m => m.Id).ToListAsync();
@@ -362,6 +368,76 @@ public class ChatReadinessPostTests
         await Assert.ThrowsAsync<ArgumentException>(() => outbox.QueueAsync(ChatMessageKind.Readiness, "readiness:1", w.Aer, content, default));
         await Assert.ThrowsAsync<ArgumentException>(() => outbox.QueueForProjectsAsync(ChatMessageKind.Readiness, "readiness:2", [w.Aer], content, default));
         await Assert.ThrowsAsync<ArgumentException>(() => outbox.QueueToRoomAsync(ChatMessageKind.Readiness, "readiness:3", room, content, default));
+        Assert.Empty(await w.MessagesAsync());
+    }
+
+    // ---- The PDF ----
+
+    private static ChatReadinessPostRequest WithPdf(IReadOnlyList<long>? leaveOut = null) =>
+        Body(written: "team", leaveOut: leaveOut) with { AttachPdf = true };
+
+    [Fact]
+    public async Task AskedForThePdf_EachMessageGoesWithItsProjectsFile()
+    {
+        var (w, ingest, _) = await WithAreasAsync();
+        var kept = await w.AreaAsync(w.Aer, "Search");
+        var room = await w.RoomAsync();
+
+        await PostedAsync(w.Controller(), room, WithPdf([ingest]));
+
+        var messages = await w.MessagesAsync();
+        var files = await w.FilesAsync();
+        Assert.Equal(messages.Select(m => m.Id), files.Select(f => f.MessageId));
+        Assert.Equal(["AER readiness 2026-12-16.pdf", "OPS readiness 2026-12-16.pdf"], files.Select(f => f.FileName));
+        Assert.Equal([StubReportPrinter.Pdf(1), StubReportPrinter.Pdf(2)], files.Select(f => f.Bytes));
+
+        var printed = w.Printer.HandedJobs.Select(j => Assert.IsType<PrintedReadiness>(j.Job.Data)).ToList();
+        Assert.All(printed, p => Assert.Equal(("team", 60), (p.Written, p.OffsetMinutes)));
+        Assert.Equal([kept], printed[0].Read.Projects.Single().Areas.Select(a => a.Id));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public async Task NotAskedForThePdf_QueuesNoFile(bool? attachPdf)
+    {
+        var (w, _, _) = await WithAreasAsync();
+
+        await PostedAsync(w.Controller(), await w.RoomAsync(), Body() with { AttachPdf = attachPdf });
+
+        Assert.Equal(2, (await w.MessagesAsync()).Count);
+        Assert.Empty(await w.FilesAsync());
+        Assert.Empty(w.Printer.HandedJobs);
+    }
+
+    [Fact]
+    public async Task APdfThatCannotBeMade_DoesNotHoldTheMessageBack()
+    {
+        var (w, _, _) = await WithAreasAsync();
+        w.Printer.Sentence = "no browser is installed";
+
+        await PostedAsync(w.Controller(), await w.RoomAsync(), WithPdf());
+
+        Assert.Equal(2, (await w.MessagesAsync()).Count);
+        Assert.All(await w.FilesAsync(), f => Assert.Equal((null, "the PDF could not be made: no browser is installed"), (f.Bytes, f.LastRefusal)));
+    }
+
+    [Fact]
+    public async Task ARoomRemovedWhileItsPdfWasPrinting_IsNotFound_AndNothingIsQueued()
+    {
+        var (w, _, _) = await WithAreasAsync();
+        var room = await w.RoomAsync();
+        w.Printer.While = async () =>
+        {
+            w.Printer.While = null;
+            await using var admin = new HatchContext(w.Options);
+            admin.ChatRooms.Remove(await admin.ChatRooms.SingleAsync(r => r.Id == room));
+            await admin.SaveChangesAsync();
+        };
+
+        var result = await w.Controller().PostReadiness(room, WithPdf(), default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
         Assert.Empty(await w.MessagesAsync());
     }
 

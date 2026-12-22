@@ -567,6 +567,33 @@ public class ChatSendJobTests
     }
 
     [Fact]
+    public async Task ARefusedReadinessFile_LeavesTheMessageSent_AndTheRetryUploadsTheSameBytes()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReadinessAsync("readiness:now:a:1", room, "AER readiness", ChatFile.Of("AER readiness 2026-11-23.pdf", Pdf));
+        h.Provider.UploadScript = _ => ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "the upload was refused");
+
+        await h.TickAsync();
+
+        Assert.Equal(1, (await h.OnlyRowAsync()).SentRevision);
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal((1, "the upload was refused"), (file.Attempts, file.LastRefusal));
+
+        h.Provider.UploadScript = null;
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.TickAsync();
+
+        Assert.Equal(2, h.Provider.Uploads.Count);
+        Assert.All(h.Provider.Uploads, u =>
+        {
+            Assert.Equal("AER readiness 2026-11-23.pdf", u.FileName);
+            Assert.Equal(Pdf, u.Bytes);
+        });
+        Assert.Empty(await h.FilesAsync());
+        Assert.Single(h.Provider.Sends);
+    }
+
+    [Fact]
     public async Task AThrottledReadinessPost_WaitsAsLongAsSlackSays()
     {
         var (h, room) = await WithOneQuietRoomAsync();
@@ -1402,9 +1429,9 @@ public class ChatSendJobTests
             await Db.SaveChangesAsync();
         }
 
-        public async Task QueueReadinessAsync(string subject, int room, string title)
+        public async Task QueueReadinessAsync(string subject, int room, string title, ChatFile? file = null)
         {
-            await Outbox.QueueToRoomAsync(ChatMessageKind.Readiness, subject, room, ChatOutboxTests.Content(title), default, projectId: Project);
+            await Outbox.QueueToRoomAsync(ChatMessageKind.Readiness, subject, room, ChatOutboxTests.Content(title), default, file, Project);
             await Db.SaveChangesAsync();
         }
 

@@ -175,7 +175,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `reactions:write` | Put ✅ on an answered question, or ✅ and the type's emoji on a filed ticket, and take it off |
 | `reactions:read` | Hear a reaction added to a message, to [file a ticket](#with-an-emoji) when it is the workspace's filing emoji or its own emoji for a type |
 | `emoji:read` | **Not used yet:** list the workspace's emoji |
-| `files:write` | Upload a progress report's [PDF](#the-pdf) |
+| `files:write` | Upload a progress report's or a readiness post's [PDF](#the-pdf) |
 | `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
 | `links:read` | Hear a [link to a ticket](#cards-for-pasted-ticket-links) pasted into a message |
 | `links:write` | Draw a [card](#cards-for-pasted-ticket-links) under such a link |
@@ -1067,6 +1067,23 @@ then goals, and says how many it left.
 same date. It is a button or a link, as on a [progress
 report](#a-progress-report). The message goes to this one room, whatever its
 switches say. A post made by hand changes nothing about the room's schedule.
+
+A schedule, and a post made at once, can send each project's readiness as a PDF
+too. Ask for it with `attachPdf` on either [route](api-reference#chat).
+
+- **It is the file Download PDF gives** on the Readiness page, for that
+  message's project, for the same reader and with the same areas left out. It
+  counts what moved from the same instant as the message.
+- **It is made once, when the message is queued.** A retry sends the same file.
+  Once Hatch has made five scheduled readiness PDFs in a minute, the next
+  schedule that asks for them waits: its messages and files post a minute or more
+  later. One room's files are all made together.
+- **The messages go first.** Each file follows as its own Slack message in the
+  same channel, after the post's messages, one file every few seconds.
+- **It never holds a message back.** Where a PDF cannot be made, its message
+  goes without it, and the Chat screen says why. A refused upload is tried again
+  and dropped as [the PDF](#the-pdf) of a progress report is, and needs the same
+  `files:write` scope.
 
 ### Readiness from a room's card
 
