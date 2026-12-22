@@ -374,8 +374,17 @@ export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWri
 /** Sets how much a project matters to the loop. */
 export const putProjectPriority = (id: number, request: ProjectPriorityWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/priority`, { method: 'PUT', ...asJson(request) });
-export const putProjectMember =(id: number, personId: string, role: string) =>
-  fetchJson<ProjectMember[]>(`/api/projects/${id}/members/${seg(personId)}`, { method: 'PUT', ...asJson({ role }) });
+/** Sets a member's role and, given, their forge account (`""` clears it) and pre-approval switch. A field left out is left alone. */
+export const putProjectMember = (
+  id: number,
+  personId: string,
+  role: string,
+  extra?: { forgeLogin?: string; preApprovesPullRequests?: boolean },
+) =>
+  fetchJson<ProjectMember[]>(`/api/projects/${id}/members/${seg(personId)}`, {
+    method: 'PUT',
+    ...asJson({ role, ...extra }),
+  });
 export const deleteProjectMember = (id: number, personId: string) =>
   fetchJson<ProjectMember[]>(`/api/projects/${id}/members/${seg(personId)}`, { method: 'DELETE' });
 export const claimProject = (id: number) =>

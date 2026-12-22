@@ -890,4 +890,36 @@ describe('ProjectEditDialog', () => {
     expect(none).toContain('No decisions limit.');
     expect(none).not.toMatch(/Decisions limit <input/);
   });
+
+  it('reads a member\'s account and switch as text to a person who is not an owner', () => {
+    const html = render(
+      project({
+        members: [
+          { personId: 'a', name: 'Ada', role: 'owner', forgeLogin: 'ada-dev', preApprovesPullRequests: true },
+          { personId: 'b', name: 'Bea', role: 'approver', forgeLogin: 'bea-dev', preApprovesPullRequests: false },
+        ],
+      }),
+    );
+
+    expect(html).toContain('Opens pull requests as ada-dev, pre-approved');
+    expect(html).toContain('Opens pull requests as bea-dev<');
+    expect(html).not.toContain('Forge account of');
+    expect(html).not.toContain('Pre-approve their outside pull requests');
+  });
+
+  it('shows nothing extra for a member with no account to a person who is not an owner', () => {
+    const html = render(project({ members: [{ personId: 'a', name: 'Ada', role: 'owner' }] }));
+
+    expect(html).not.toContain('Opens pull requests as');
+  });
+
+  it('gives an owner an account field and a switch for each member', () => {
+    const html = render(
+      project({ canAdminister: true, members: [{ personId: 'a', name: 'Ada', role: 'owner', forgeLogin: 'ada-dev' }] }),
+    );
+
+    expect(html).toContain('aria-label="Forge account of Ada"');
+    expect(html).toContain('Pre-approve their outside pull requests');
+    expect(html).toContain('This does nothing until the project files outside pull requests.');
+  });
 });
