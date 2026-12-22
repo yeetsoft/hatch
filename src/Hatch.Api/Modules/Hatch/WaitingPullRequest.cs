@@ -25,7 +25,8 @@ public static class WaitingPullRequest
             : new WaitingPullRequestDto(
                 issue.WaitingPrTitle!, issue.WaitingPrBody ?? "", issue.WaitingPrBranch ?? "", issue.WaitingPrSha ?? "",
                 issue.WaitingPrRemote, issue.WaitingPrRunner ?? "", issue.WaitingPrWhy ?? "",
-                issue.WaitingPrAt ?? issue.UpdatedAt);
+                issue.WaitingPrAt ?? issue.UpdatedAt,
+                issue.WaitingPrRemote is { } remote ? RemoteIdentity.Canonical(remote).Canonical : null);
 
     /// <summary>What an event payload says of one side: its title, branch and sha, or null for none.</summary>
     public static object? Side(EfHatchIssue issue) =>

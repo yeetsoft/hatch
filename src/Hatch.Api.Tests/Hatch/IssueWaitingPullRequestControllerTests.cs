@@ -40,6 +40,7 @@ public class IssueWaitingPullRequestControllerTests
         Assert.Equal("ha-1-thing", waiting.Branch);
         Assert.Equal(Sha, waiting.Sha);
         Assert.Equal(Remote, waiting.Remote);
+        Assert.Equal("forge.example/owner/repo", waiting.Canonical);
         Assert.Equal("a person", waiting.Runner);
         Assert.Equal("the forge refused the push", waiting.Why);
         Assert.Equal(Now, waiting.At);
@@ -84,7 +85,22 @@ public class IssueWaitingPullRequestControllerTests
         Assert.Equal("b", waiting.Branch);
         Assert.Equal(Sha, waiting.Sha);
         Assert.Null(waiting.Remote);
+        Assert.Null(waiting.Canonical);
         Assert.Equal("w", waiting.Why);
+    }
+
+    [Fact]
+    public async Task ARemoteThatDoesNotFold_IsStoredAsWritten_WithNoCanonical()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var written = Value(await h.Controller.PutWaitingPullRequest(
+            issue.Key, Request() with { Remote = "nowhere" }, default));
+
+        var waiting = written.WaitingPullRequest!;
+        Assert.Equal("nowhere", waiting.Remote);
+        Assert.Null(waiting.Canonical);
     }
 
     [Fact]

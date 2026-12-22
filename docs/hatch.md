@@ -11132,8 +11132,13 @@ the opener's only where the runner drives its project, it is in review (no
 `MergeWork`, no `LandingWork`), its project lands by pull request, no pull
 request is recorded, `ReviewCheckDto.WaitingPullRequest` is set and exactly one
 checkout of this runner's is the repository the text names (`Checkouts.ToPoll`
-narrowed to the entry whose remote equals the stored one, ignoring case; with
-none stored, the one entry). The trunk is the repository's base branch, else
+narrowed to the entry that is the same repository as the stored remote, by the
+board's own identity - `WaitingPullRequestDto.Canonical`, folded as
+`RemoteIdentity` folds every remote - and not by how either side spells it, so
+`https://host/o/r.git` and `git@host:o/r` are one; the raw spelling, ignoring
+case, is the fallback where there is no identity; with none stored, the one
+entry). A row no checkout matches is said once per run on the terminal, with the
+stored remote, and left to a runner that has one. The trunk is the repository's base branch, else
 `HATCH_BASE_BRANCH`, else what origin calls its trunk. In order:
 
 1. An open pull request from the stored branch (the repair's own match: open,
