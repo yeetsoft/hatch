@@ -9882,6 +9882,43 @@ button.hatch-readiness-since-item[aria-current='true'] {
   margin: 0;
 }
 
+/* Download PDF: the Areas group is a fieldset reset to a plain stack, a tick box and its name on each line, an area
+   under another set in. */
+.hatch-readiness-download__areas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.hatch-readiness-download__areas > legend {
+  padding: 0;
+  margin-bottom: var(--sp-2);
+  color: var(--muted);
+}
+
+.hatch-readiness-download__area {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-readiness-download__area > input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+.hatch-readiness-download__area--under {
+  margin-left: var(--sp-5);
+}
+
 @keyframes hatch-readiness-detail-open {
   from {
     opacity: 0;
@@ -10358,7 +10395,9 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-btn.hatch-readiness-cap-press,
   .hatch-readiness-cap-form .hatch-btn,
   .hatch-readiness-cap-remove .hatch-btn,
-  .hatch-readiness-add {
+  .hatch-readiness-add,
+  .hatch-readiness-download,
+  .hatch-readiness-download__area {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -10370,12 +10409,14 @@ button.hatch-readiness-since-item[aria-current='true'] {
 
   .hatch-readiness-cap-form input,
   .hatch-readiness-cap-form textarea,
-  .hatch-readiness-cap-form select {
+  .hatch-readiness-cap-form select,
+  .hatch-area-dialog select {
     min-height: 44px;
   }
 
   /* WebKit ignores a height on a natively drawn select, so the native face goes and the arrow is drawn here. */
-  .hatch-readiness-cap-form select {
+  .hatch-readiness-cap-form select,
+  .hatch-area-dialog select {
     appearance: none;
     padding-right: 2rem;
     background-image:
@@ -10455,6 +10496,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-scale__toggle,
   .hatch-readiness-dot::after,
   .hatch-readiness-add,
+  .hatch-readiness-download,
   .hatch-readiness-since,
   .hatch-readiness-since-note,
   .hatch-readiness-detail,

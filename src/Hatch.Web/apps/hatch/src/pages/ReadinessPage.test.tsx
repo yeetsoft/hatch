@@ -486,6 +486,49 @@ describe('the page for a person who may shape the areas', () => {
   });
 });
 
+describe('Download PDF in the heading', () => {
+  const press = 'hatch-readiness-download';
+
+  it('follows Since and Add an area, in the header', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessBody
+          read={read(projectA)}
+          marks={marks}
+          now={NOW}
+          offsetMinutes={0}
+          scopeKeys={[]}
+          canShape
+          onChanged={noop}
+          since={{ choice: { kind: 'visit' } as SinceChoice, basis: 'visit', onChoose: noop }}
+        />
+      </MemoryRouter>,
+    );
+
+    const since = html.indexOf('hatch-readiness-since"');
+    const add = html.indexOf('hatch-readiness-add');
+    const download = html.indexOf(press);
+
+    expect(since).toBeGreaterThan(-1);
+    expect(add).toBeGreaterThan(since);
+    expect(download).toBeGreaterThan(add);
+    expect(html).toMatch(/<header[^>]*>[\s\S]*Download PDF[\s\S]*<\/header>/);
+  });
+
+  it('shows for a browser that may not shape the areas, since a key may read the file', () => {
+    const html = page(read(projectA));
+
+    expect(html).toContain(press);
+    expect(html).toContain('Download PDF');
+    expect(html).not.toContain('Add an area');
+  });
+
+  it('is absent where no project is in scope', () => {
+    expect(page(read())).not.toContain('Download PDF');
+    expect(shaped(read())).not.toContain('Download PDF');
+  });
+});
+
 describe('the page for a browser that may not', () => {
   it('draws no press and no route, whether it passes canShape false or nothing at all', () => {
     const empty: ReadinessProject = { id: 3, key: 'EMP', name: 'Empty', areas: [] };
