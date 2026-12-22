@@ -847,9 +847,9 @@ public class ChatListenServiceTests
     }
 
     /// <summary>One sweep of the two channels: the join, the pause, the join.</summary>
-    private static async Task SweptAsync(Harness h, int joins)
+    private static async Task SweptAsync(Harness h, int joins, bool tick = false)
     {
-        var pause = await h.NextWaitAsync();
+        var pause = tick ? await h.TickForNextWaitAsync() : await h.NextWaitAsync();
         Assert.Equal(ChatListen.JoinPause, pause.Span);
         Assert.Equal(joins - 1, h.Provider.Joins.Count);
 
@@ -873,8 +873,7 @@ public class ChatListenServiceTests
         Assert.Equal(2, h.Provider.Joins.Count);
 
         h.Time.Advance(TimeSpan.FromMinutes(1));
-        await h.Service.TickAsync(default);
-        await SweptAsync(h, joins: 4);
+        await SweptAsync(h, joins: 4, tick: true);
     }
 
     [Fact]
@@ -893,8 +892,7 @@ public class ChatListenServiceTests
         await h.UpdateAsync(acme, row => row.JoinPublicChannels = false);
         await h.Service.TickAsync(default);
         await h.UpdateAsync(acme, row => row.JoinPublicChannels = true);
-        await h.Service.TickAsync(default);
-        await SweptAsync(h, joins: 4);
+        await SweptAsync(h, joins: 4, tick: true);
     }
 
     [Fact]
@@ -1099,6 +1097,28 @@ public class ChatListenServiceTests
         /// <summary>The next wait a connection makes, seen before it is released.</summary>
         public async Task<Wait> NextWaitAsync() =>
             await waits.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        /// <summary>Ticks until a connection makes its next wait: a tick while the last sweep's task is unfinished starts nothing.</summary>
+        public async Task<Wait> TickForNextWaitAsync()
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (true)
+            {
+                await Service.TickAsync(default);
+                using var slice = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+                try
+                {
+                    return await waits.Reader.ReadAsync(slice.Token);
+                }
+                catch (OperationCanceledException) when (DateTime.UtcNow < deadline)
+                {
+                }
+                catch (OperationCanceledException)
+                {
+                    throw new TimeoutException("No sweep started.\n" + Log.Text());
+                }
+            }
+        }
 
         public Task UntilAsync(Func<bool> condition) => UntilAsync(() => Task.FromResult(condition()));
 
