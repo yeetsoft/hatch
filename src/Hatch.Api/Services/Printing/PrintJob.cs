@@ -22,4 +22,8 @@ public record PrintJob(
     /// <summary>The flow charts' page: up to three charts of one window each, drawn from what is on the window.</summary>
     public static PrintJob ForFlow(PrintedFlow flow) =>
         new(PrintApp.Board, "/flow/print", flow, "__hatchFlow");
+
+    /// <summary>The readiness file's page. No images: the logo is a data URL on <see cref="PrintedProject"/>.</summary>
+    public static PrintJob ForReadiness(PrintedReadiness readiness) =>
+        new(PrintApp.Board, "/readiness/print", readiness, "__hatchReadiness");
 }

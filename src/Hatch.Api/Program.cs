@@ -148,6 +148,7 @@ builder.Services.AddSingleton<ISiteSettingsService, SiteSettingsService>();
 builder.Services.AddSingleton<Hatch.Api.Services.Printing.IReportPrinter, Hatch.Api.Services.Printing.ReportPrinter>();
 builder.Services.AddScoped<Hatch.Api.Services.Printing.ReportPdf>();
 builder.Services.AddScoped<Hatch.Api.Services.Printing.ListReportPdf>();
+builder.Services.AddScoped<Hatch.Api.Services.Printing.ReadinessPdf>();
 
 // Signing in with Google. One named client covers every host Google answers on
 // - accounts.google.com and oauth2.googleapis.com - so it carries no

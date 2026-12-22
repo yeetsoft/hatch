@@ -2,6 +2,7 @@ using System.Globalization;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Printing;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -31,29 +32,75 @@ public class ReadinessController(HatchContext db, IActorDirectory actors, ICalle
     {
         if (projectId is { } id && !await db.Projects.BoardsOnly().AnyAsync(p => p.Id == id, ct)) return NotFound();
 
-        DateTimeOffset from;
-        string basis;
+        var (from, basis, refusal) = await SinceAndBasisAsync(since, ct);
+        if (refusal is not null) return BadRequest(refusal);
 
+        return await ReadinessReads.ReadAsync(db, actors, time, projectId, from, basis!, ct);
+    }
+
+    /// <summary>
+    /// The readiness file for one project, as a Letter-size PDF: see <see cref="ReadinessPdf"/> for the
+    /// narrowing, the Client/Team split and the pipeline. Every refusal of an argument is a plain-text
+    /// <c>400</c>, as the page needs a sentence to show; a printer that cannot print is a plain-text
+    /// <c>503</c>, logged once.
+    /// </summary>
+    /// <param name="projectId">The project the file is of. Required: left out, <c>400</c>; one the caller cannot see, <c>404</c>.</param>
+    /// <param name="since">As <see cref="Get"/> takes it.</param>
+    /// <param name="offsetMinutes">Minutes east of UTC, between -1440 and 1440. It decides every day in the file and in its name.</param>
+    /// <param name="written"><c>client</c> or <c>team</c>, in any case; <c>client</c> where left out.</param>
+    /// <param name="leaveOut">An area's id, repeated for each left out of the file, with every area under it.</param>
+    [HttpGet("api/readiness.pdf")]
+    [Produces("application/pdf")]
+    public async Task<IActionResult> GetReadinessPdf(
+        [FromServices] ReadinessPdf pdfs, [FromServices] ILogger<ReadinessController> logger,
+        int? projectId, [FromQuery] string? since, [FromQuery] int offsetMinutes = 0, [FromQuery] string? written = null,
+        [FromQuery] List<long>? leaveOut = null, CancellationToken ct = default)
+    {
+        if (!ReportPdf.TryReader(written, out _))
+            return Refused(StatusCodes.Status400BadRequest, ReportPdf.ReaderRefusal(written));
+        if (projectId is null) return Refused(StatusCodes.Status400BadRequest, "projectId is required");
+        if (AmbitionReads.OffsetRefusal(offsetMinutes) is { } offsetRefusal) return Refused(StatusCodes.Status400BadRequest, offsetRefusal);
+        if (!await db.Projects.BoardsOnly().AnyAsync(p => p.Id == projectId, ct)) return NotFound();
+
+        var (from, basis, refusal) = await SinceAndBasisAsync(since, ct);
+        if (refusal is not null) return Refused(StatusCodes.Status400BadRequest, refusal);
+
+        var printed = await pdfs.RenderAsync(projectId.Value, from, basis!, offsetMinutes, written, (leaveOut ?? []).Distinct().ToList(), ct);
+        if (!printed.Made)
+        {
+            if (printed.Status == StatusCodes.Status503ServiceUnavailable)
+                logger.LogWarning("The readiness file did not print: {Sentence}", printed.Sentence);
+            return Refused(printed.Status, printed.Sentence!);
+        }
+
+        return File(printed.Pdf!, "application/pdf", printed.FileName!);
+    }
+
+    /// <summary>A refusal, as plain text. Not an object result: the route produces <c>application/pdf</c>, and a string
+    /// cannot be formatted as that, so the framework would answer 406 with no body and the page would have no sentence.</summary>
+    private static ContentResult Refused(int status, string sentence) =>
+        new() { StatusCode = status, ContentType = "text/plain; charset=utf-8", Content = sentence };
+
+    /// <summary>
+    /// <c>since</c> resolved as <see cref="Get"/> describes: given outright, else the caller's stored
+    /// visit, else the last seven days. The third item is the refusal where <paramref name="since"/> does
+    /// not parse; the first two are meaningless where it is not null.
+    /// </summary>
+    private async Task<(DateTimeOffset From, string? Basis, string? Refusal)> SinceAndBasisAsync(string? since, CancellationToken ct)
+    {
         if (!string.IsNullOrWhiteSpace(since))
         {
             // Not IssueMoment: that cuts to the second, and a visit is stored to the tick.
             if (!DateTimeOffset.TryParse(since, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out from))
-                return BadRequest("since is not a time: send an ISO 8601 instant such as 2026-11-20T09:00:00Z");
-            basis = AmbitionChangeBasis.Given;
-        }
-        else if (await StoredVisitAsync(ct) is { } visited)
-        {
-            from = visited;
-            basis = AmbitionChangeBasis.Visit;
-        }
-        else
-        {
-            from = time.GetUtcNow().AddDays(-AmbitionChangeBasis.WeekDays);
-            basis = AmbitionChangeBasis.Week;
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var from))
+                return (default, null, "since is not a time: send an ISO 8601 instant such as 2026-11-20T09:00:00Z");
+
+            return (from, AmbitionChangeBasis.Given, null);
         }
 
-        return await ReadinessReads.ReadAsync(db, actors, time, projectId, from, basis, ct);
+        if (await StoredVisitAsync(ct) is { } visited) return (visited, AmbitionChangeBasis.Visit, null);
+
+        return (time.GetUtcNow().AddDays(-AmbitionChangeBasis.WeekDays), AmbitionChangeBasis.Week, null);
     }
 
     /// <summary>The caller's last visit to this page, or null for a key, a caller nobody signed in as, and a first visit.</summary>
