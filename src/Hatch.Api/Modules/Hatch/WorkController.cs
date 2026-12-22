@@ -680,9 +680,10 @@ public class WorkController(
         // outside; the rest are read off the pull request, below.
         var contributionRows = await db.Contributions.AsNoTracking()
             .Where(c => (c.HeadBranch != null || c.PullRequestUrl != null) && checkIds.Contains(c.IssueId))
-            .Select(c => new { c.IssueId, c.HeadBranch, c.PullRequestUrl })
+            .Select(c => new { c.IssueId, c.HeadBranch, c.PullRequestUrl, PreApproved = c.PreApprovedFor != null })
             .ToListAsync(ct);
         var contributionsByIssue = contributionRows.ToDictionary(c => c.IssueId);
+        var preApprovedContributions = contributionRows.Where(c => c.PreApproved).Select(c => c.IssueId).ToHashSet();
         var contributionPullRequests = contributionRows.ToDictionary(c => c.IssueId, c => c.PullRequestUrl);
 
         // The pull request is the pointer to an issue's change: its contribution's
@@ -767,7 +768,8 @@ public class WorkController(
             var bringCurrent = reviewHeld.Contains(i)
                 && ReviewWork.Judge(
                     i, merged, built, recordedBranches.GetValueOrDefault(i.Id), trunks: reviewOutages,
-                    mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, RecordedBranches.OwnPullRequest(i.PullRequestUrl, contributionPullRequests.GetValueOrDefault(i.Id))))
+                    mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, RecordedBranches.OwnPullRequest(i.PullRequestUrl, contributionPullRequests.GetValueOrDefault(i.Id)),
+                        preApprovedContributions.Contains(i.Id)))
                     is { BringCurrent: true };
             var mergeWork = merges is not null && i.StatusId == merges.Id
                 ? MergeWork.Judge(

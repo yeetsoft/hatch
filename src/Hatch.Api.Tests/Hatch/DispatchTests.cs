@@ -771,6 +771,48 @@ public class DispatchTests
     }
 
     [Fact]
+    public async Task ScanAsync_APreApprovedContributionsConflictAndFailedBuild_AreDispatchedWhileTheSettingIsOff()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Review, h.Review);
+        var conflicted = await h.FileAsync("story", "conflicts", h.Review);
+        await h.AddContributionAsync(conflicted, "https://example.com/o/r/pull/9", preApproved: true);
+        await h.AddMergeCheckAsync(conflicted, MergeVerdicts.Conflicted);
+        var failing = await h.FileAsync("story", "fails", h.Review);
+        await h.AddContributionAsync(failing, "https://example.com/o/r/pull/10", preApproved: true);
+        await h.AddMergeCheckAsync(failing, MergeVerdicts.Clean);
+        await h.AddBuildCheckAsync(failing, BuildVerdicts.Failed);
+        var plain = await h.FileAsync("story", "plain", h.Review);
+        await h.AddContributionAsync(plain, "https://example.com/o/r/pull/11");
+        await h.AddMergeCheckAsync(plain, MergeVerdicts.Conflicted);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Null(RowFor(scan, conflicted).Blocked);
+        Assert.Equal(WorkKinds.Conflicts, RowFor(scan, conflicted).Kind);
+        Assert.Null(RowFor(scan, failing).Blocked);
+        Assert.Equal(WorkKinds.Build, RowFor(scan, failing).Kind);
+        Assert.Equal(ReviewWork.ContributionHeld, RowFor(scan, plain).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APreApprovedContributionWhoseIssueRecordsAReplacement_IsWorkedAsAReplacementIs()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Review, h.Review);
+        var issue = await h.FileAsync("story", "replaced", h.Review);
+        issue.PullRequestUrl = "https://example.com/o/r/pull/12";
+        await h.Db.SaveChangesAsync();
+        await h.AddContributionAsync(issue, "https://example.com/o/r/pull/9", preApproved: true);
+        await h.AddMergeCheckAsync(issue, MergeVerdicts.Conflicted);
+
+        var row = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), issue);
+
+        Assert.Null(row.Blocked);
+        Assert.Equal(WorkKinds.Conflicts, row.Kind);
+    }
+
+    [Fact]
     public async Task ScanAsync_AContributionRecordWithNoPullRequest_IsDispatchedWhateverTheSetting()
     {
         var h = await NewAsync();
@@ -6007,12 +6049,13 @@ public class DispatchTests
             return row;
         }
 
-        public async Task AddContributionAsync(EfHatchIssue issue, string? pullRequestUrl)
+        public async Task AddContributionAsync(EfHatchIssue issue, string? pullRequestUrl, bool preApproved = false)
         {
             Db.Contributions.Add(new EfHatchContribution
             {
                 IssueId = issue.Id, PullRequestUrl = pullRequestUrl, HeadBranch = "feature/thing",
                 AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+                PreApprovedFor = preApproved ? Guid.NewGuid() : null,
             });
 
             await Db.SaveChangesAsync();

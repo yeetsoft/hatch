@@ -805,7 +805,9 @@ internal static class TrainsRead
                         key, !string.IsNullOrWhiteSpace(issue.PullRequestUrl) || WaitingPullRequest.Has(issue),
                         scan.Family.Children(issue.Id).Count > 0, advance),
                     outages,
-                    mayBringCurrent: ReviewWork.MayWorkBranch(issue.Project.RunnersWorkContributions, issue.Contribution?.PullRequestUrl));
+                    mayBringCurrent: ReviewWork.MayWorkBranch(issue.Project.RunnersWorkContributions,
+                        RecordedBranches.OwnPullRequest(issue.PullRequestUrl, issue.Contribution?.PullRequestUrl),
+                        issue.Contribution?.PreApprovedFor is not null));
                 facts = new ReviewFacts(
                     null, WaitingPullRequest.Has(issue) && string.IsNullOrWhiteSpace(issue.PullRequestUrl),
                     row.HopKind, judged, row.BlockedKind, waitsOnKeys);

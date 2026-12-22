@@ -139,7 +139,7 @@ public static class ReviewWork
     /// <summary>
     /// The sentence for a review row held back because its branch is a
     /// contribution's and the project has not said runners work those - see
-    /// <see cref="HeldContribution"/>.
+    /// <see cref="HeldContribution"/>. A pre-approved contribution is the exception.
     /// </summary>
     public const string ContributionHeld = "a contribution's branch is not worked by a runner unless the project says so";
 
@@ -147,18 +147,21 @@ public static class ReviewWork
     /// Whether a review row is held back as a contribution: the project does not
     /// have runners work contributions, the issue's contribution carries a pull
     /// request, and the judge would otherwise have dispatched it as conflict or
-    /// build work. A row the judge folds is not held here - it stays where it is.
+    /// build work, and the contribution was not pre-approved. A row the judge folds
+    /// is not held here - it stays where it is.
     /// </summary>
-    public static bool HeldContribution(bool runnersWork, string? contributionPullRequestUrl, Judgement judged) =>
-        MayWorkBranch(runnersWork, contributionPullRequestUrl) is false && judged.Fold is null;
+    public static bool HeldContribution(bool runnersWork, string? contributionPullRequestUrl, Judgement judged, bool preApproved) =>
+        MayWorkBranch(runnersWork, contributionPullRequestUrl, preApproved) is false && judged.Fold is null;
 
     /// <summary>
     /// Whether a runner may work the branch: false only for a contribution's branch the
-    /// project has not said runners work, which is also the one a failed-as-the-trunk
-    /// row is not marked for bringing current.
+    /// project has not said runners work and that was not pre-approved, which is also
+    /// the one a failed-as-the-trunk row is not marked for bringing current. A
+    /// pre-approved contribution is worked whatever the project says about the rest.
     /// </summary>
-    public static bool MayWorkBranch(bool runnersWork, string? contributionPullRequestUrl) =>
-        runnersWork || contributionPullRequestUrl is null;
+    /// <param name="preApproved">The contribution's record carries a pre-approval; read off the record, not the issue's current level.</param>
+    public static bool MayWorkBranch(bool runnersWork, string? contributionPullRequestUrl, bool preApproved) =>
+        runnersWork || preApproved || contributionPullRequestUrl is null;
 
     /// <summary>
     /// Why a row has no unmerged branch on origin. Where a runner found its

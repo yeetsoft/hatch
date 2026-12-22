@@ -463,7 +463,7 @@ it - who changed it last and when, a name and an instant, null until the
 first change, and
 `RunnersWorkContributions` (`bool`, default `false` - whether a runner works
 a contribution's branch when it conflicts or its build fails, for as long as the
-ticket records the contribution's own pull request), with
+ticket records the contribution's own pull request; a record whose `PreApprovedFor` is set is worked whatever this says), with
 `RunnersWorkContributionsBy` and `RunnersWorkContributionsAt` beside it - who
 changed it last and when, a name and an instant, null until the first change,
 and
@@ -616,7 +616,7 @@ dispatch as conflict or build work, is folded for a person
 (`ReviewWork.HeldContribution`) and listed in
 [what is waiting on you](#what-is-waiting-on-you)'s `contributionsHeld`
 instead of `conflicts` and `failingBuilds`; a row the judge folds anyway, or a
-record with no pull request, is untouched.
+record with no pull request, is untouched. A record whose `PreApprovedFor` is set is the exception: it is not held, whatever the setting, and is dispatched as conflict or build work (and marked for bringing current when it failed as the trunk did) - read off the record, so it counts only while the ticket records the contribution's own pull request.
 
 `FilesContributions` is written through its own route, `PUT
 /projects/{id}/files-contributions` (`ProjectsController.PutFilesContributions`),
@@ -10657,7 +10657,7 @@ the comment it writes naming the ancestor the pre-approval came from; the
 closes the ticket; and the close hop closes the epic once every child is done.
 Nothing in between is a person's move. A child that is red or conflicted is
 not carried, is held for a person while its project has not set *runners work
-contributions* (`ReviewWork.HeldContribution`), and leaves the epic open
+contributions* (`ReviewWork.HeldContribution`; a pre-approved contribution is the exception and is worked), and leaves the epic open
 behind it while the others merge — `WorkControllerTests`'
 *PreApprovingAMirroredEpic* cases pin both. For what a person reads, see
 [Contributions](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#contributions).

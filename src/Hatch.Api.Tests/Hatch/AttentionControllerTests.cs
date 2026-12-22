@@ -752,6 +752,34 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Attention_ListsAPreApprovedConflictedContributionUnderConflicts_NotContributionsHeld()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "from outside", h.Review, pullRequestUrl: "https://forge.example/pulls/1");
+        await h.ContributionAsync(issue, "https://forge.example/pulls/1", preApproved: true);
+        await h.CheckAsync(issue, MergeVerdicts.Conflicted, ["a.cs"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.ContributionsHeld!);
+        Assert.Equal(Key(issue), Assert.Single(attention.Conflicts).Key);
+    }
+
+    [Fact]
+    public async Task Attention_ListsAPreApprovedContributionWithAFailedBuildUnderFailingBuilds_NotContributionsHeld()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "from outside", h.Review, pullRequestUrl: "https://forge.example/pulls/1");
+        await h.ContributionAsync(issue, "https://forge.example/pulls/1", preApproved: true);
+        await h.BuildAsync(issue, BuildVerdicts.Failed, ["api"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.ContributionsHeld!);
+        Assert.Equal(Key(issue), Assert.Single(attention.FailingBuilds).Key);
+    }
+
+    [Fact]
     public async Task Attention_LeavesAConflictedRecordWithNoPullRequestOutOfContributionsHeld()
     {
         var h = await NewAsync();
@@ -4334,13 +4362,14 @@ public class AttentionControllerTests : IDisposable
         }
 
         public async Task ContributionAsync(
-            EfHatchIssue issue, string? pullRequestUrl, string? originInstance = null, string? originKey = null)
+            EfHatchIssue issue, string? pullRequestUrl, string? originInstance = null, string? originKey = null, bool preApproved = false)
         {
             Db.Contributions.Add(new EfHatchContribution
             {
                 IssueId = issue.Id, PullRequestUrl = pullRequestUrl, HeadBranch = "feature/thing",
                 AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
                 OriginInstance = originInstance, OriginKey = originKey,
+                PreApprovedFor = preApproved ? Guid.NewGuid() : null,
             });
 
             await Db.SaveChangesAsync();

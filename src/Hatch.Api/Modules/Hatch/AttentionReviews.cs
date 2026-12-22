@@ -36,6 +36,7 @@ internal static class AttentionReviews
         public bool NoCodeCloses { get; init; }
         public bool RunnersWorkContributions { get; init; }
         public string? ContributionPullRequestUrl { get; init; }
+        public bool ContributionPreApproved { get; init; }
         public string? ContributionOriginInstance { get; init; }
         public string? ContributionOriginKey { get; init; }
         public string? PullRequestMergeState { get; init; }
@@ -90,6 +91,7 @@ internal static class AttentionReviews
                 NoCodeCloses = i.Project.NoCodeCloses,
                 RunnersWorkContributions = i.Project.RunnersWorkContributions,
                 ContributionPullRequestUrl = i.Contribution != null ? i.Contribution.PullRequestUrl : null,
+                ContributionPreApproved = i.Contribution != null && i.Contribution.PreApprovedFor != null,
                 ContributionOriginInstance = i.Contribution != null ? i.Contribution.OriginInstance : null,
                 ContributionOriginKey = i.Contribution != null ? i.Contribution.OriginKey : null,
                 PullRequestMergeState = i.PullRequestMergeState,
@@ -192,7 +194,7 @@ internal static class AttentionReviews
                 buildsByIssue.TryGetValue(i.Id, out var heldBuilds) ? heldBuilds : []);
 
             var own = RecordedBranches.OwnPullRequest(i.PullRequestUrl, i.ContributionPullRequestUrl);
-            if (!ReviewWork.HeldContribution(i.RunnersWorkContributions, own, judged)) continue;
+            if (!ReviewWork.HeldContribution(i.RunnersWorkContributions, own, judged, i.ContributionPreApproved)) continue;
 
             heldIds.Add(i.Id);
             contributionsHeld.Add(new ContributionHeldDto(
