@@ -941,6 +941,251 @@ public class ProjectsControllerTests
         Assert.Equal(countBefore, result.Count);
     }
 
+    // ---- Members: forge account and pre-approval switch ----
+
+    private static ProjectMemberWriteRequest Owner(string? login = null, bool? on = null) =>
+        new(ProjectMemberRole.Owner, login, on);
+
+    private static async Task<EfHatchProjectMember> RowAsync(Harness h, int projectId, Guid personId) =>
+        await h.Db.ProjectMembers.AsNoTracking().SingleAsync(m => m.ProjectId == projectId && m.PersonId == personId);
+
+    [Fact]
+    public async Task AnOwnerSettingAForgeAccount_StoresItTrimmedAsTypedAndClearingItWithEmptyRemovesIt()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var set = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("  Nathan-Dev "), default));
+        Assert.Equal("Nathan-Dev", Assert.Single(set).ForgeLogin);
+        Assert.Equal("Nathan-Dev", (await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+
+        var cleared = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(""), default));
+        Assert.Null(Assert.Single(cleared).ForgeLogin);
+        Assert.Null((await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task TurningTheSwitchOnAndOff_StampsWhoAndWhen()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+
+        var added = Value(await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", null), default));
+        var fresh = added.Single(m => m.PersonId == alice.Id);
+        Assert.False(fresh.PreApprovesPullRequests);
+        Assert.Null(fresh.PreApprovesPullRequestsBy);
+        Assert.Null(fresh.PreApprovesPullRequestsAt);
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var on = Value(await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, null, true), default)).Single(m => m.PersonId == alice.Id);
+        Assert.True(on.PreApprovesPullRequests);
+        Assert.Equal("alice-dev", on.ForgeLogin);
+        Assert.Equal(h.Nathan.Name, on.PreApprovesPullRequestsBy);
+        Assert.Equal(Now.AddHours(1), on.PreApprovesPullRequestsAt);
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var off = Value(await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, null, false), default)).Single(m => m.PersonId == alice.Id);
+        Assert.False(off.PreApprovesPullRequests);
+        Assert.Equal(Now.AddHours(2), off.PreApprovesPullRequestsAt);
+        Assert.Equal("alice-dev", (await RowAsync(h, created.Id, alice.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task AMemberAddedWithTheSwitchOn_IsStampedAtCreation()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+
+        await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", true), default);
+
+        var row = await RowAsync(h, created.Id, alice.Id);
+        Assert.True(row.PreApprovesPullRequests);
+        Assert.Equal(h.Nathan.Name, row.PreApprovesPullRequestsBy);
+        Assert.Equal(Now, row.PreApprovesPullRequestsAt);
+    }
+
+    [Fact]
+    public async Task TheSwitchOnWithNoForgeAccount_Is400AndWritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(null, true), default);
+
+        Assert.Contains("forge account", Assert.IsType<BadRequestObjectResult>(result.Result).Value!.ToString());
+        Assert.False((await RowAsync(h, created.Id, h.Nathan.Id)).PreApprovesPullRequests);
+    }
+
+    [Fact]
+    public async Task ClearingTheAccountWhileTheSwitchStaysOn_Is400AndChangesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev", true), default);
+
+        var result = await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(""), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        var row = await RowAsync(h, created.Id, h.Nathan.Id);
+        Assert.Equal("nathan-dev", row.ForgeLogin);
+        Assert.True(row.PreApprovesPullRequests);
+    }
+
+    [Fact]
+    public async Task ClearingTheAccountAndSwitchingOffInOneCall_Succeeds()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev", true), default);
+
+        var result = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("", false), default));
+
+        var member = Assert.Single(result);
+        Assert.Null(member.ForgeLogin);
+        Assert.False(member.PreApprovesPullRequests);
+    }
+
+    [Fact]
+    public async Task AForgeAccountOverTheLimit_Is400AndAtTheLimitIsAccepted()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var over = await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(new string('x', ContributionRequest.MaxAuthorLoginLength + 1)), default);
+        Assert.IsType<BadRequestObjectResult>(over.Result);
+        Assert.Null((await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+
+        var at = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(new string('x', ContributionRequest.MaxAuthorLoginLength)), default));
+        Assert.Equal(ContributionRequest.MaxAuthorLoginLength, Assert.Single(at).ForgeLogin!.Length);
+    }
+
+    [Theory]
+    [InlineData("alice-dev")]
+    [InlineData("Alice-DEV")]
+    public async Task AForgeAccountAnotherMemberHolds_Is409NamingThemEvenWhenOnlyTheCaseDiffers(string typed)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", null), default);
+
+        var result = await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(typed), default);
+
+        var message = Assert.IsType<ConflictObjectResult>(result.Result).Value!.ToString();
+        Assert.Contains("Alice", message);
+        Assert.Null((await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task AMemberChangingTheCaseOfTheirOwnAccount_Is200()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev"), default);
+
+        var result = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("Nathan-Dev"), default));
+
+        Assert.Equal("Nathan-Dev", Assert.Single(result).ForgeLogin);
+        Assert.Equal("Nathan-Dev", (await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task TheSameForgeAccountOnTwoProjects_IsAccepted()
+    {
+        var h = await NewAsync();
+        var one = Created(await h.Projects.CreateProject(new ProjectCreateRequest("ONE", "One"), default));
+        var two = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TWO", "Two"), default));
+        var alice = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(one.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "shared", null), default);
+
+        var result = await h.Projects.PutMember(two.Id, h.Nathan.Id, Owner("shared"), default);
+
+        Assert.Equal("shared", Assert.Single(Value(result)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task AKey_IsRefusedTheForgeFieldsBeforeAnythingElse()
+    {
+        var h = await NewAsync(program: true);
+
+        var put = await h.Projects.PutMember(h.ProjectId, Guid.NewGuid(), Owner("someone", true), default);
+
+        Assert.Equal(403, ((ObjectResult)put.Result!).StatusCode);
+        Assert.Empty(await h.Db.ProjectMembers.Where(m => m.ForgeLogin != null).ToListAsync());
+    }
+
+    [Fact]
+    public async Task ANonOwnerPerson_IsRefusedTheForgeFields()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Principal = alice;
+        h.Actors.Me = alice;
+
+        var put = await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", true), default);
+
+        Assert.Equal(403, ((ObjectResult)put.Result!).StatusCode);
+        Assert.Null((await RowAsync(h, created.Id, alice.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task ReSendingTheAccountAndSwitchAMemberAlreadyHolds_WritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev", true), default);
+        var before = await RowAsync(h, created.Id, h.Nathan.Id);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(" nathan-dev ", true), default));
+
+        var after = await RowAsync(h, created.Id, h.Nathan.Id);
+        Assert.Equal(before.PreApprovesPullRequestsAt, after.PreApprovesPullRequestsAt);
+        Assert.Equal(before.ForgeLogin, after.ForgeLogin);
+        Assert.Equal(Now, after.PreApprovesPullRequestsAt);
+    }
+
+    [Fact]
+    public async Task AnOldClientSendingOnlyARole_ChangesNeitherTheAccountNorTheSwitch()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", true), default);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        Value(await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default));
+
+        var row = await RowAsync(h, created.Id, alice.Id);
+        Assert.Equal(ProjectMemberRole.Owner, row.Role);
+        Assert.Equal("alice-dev", row.ForgeLogin);
+        Assert.True(row.PreApprovesPullRequests);
+        Assert.Equal(Now, row.PreApprovesPullRequestsAt);
+    }
+
+    [Fact]
+    public async Task GetMembersAndGetProjects_CarryTheAccountAndTheSwitch()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev", true), default);
+
+        var members = Assert.Single(Value(await h.Projects.GetMembers(created.Id, default)));
+        var onBoard = Assert.Single(Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).Members);
+
+        foreach (var member in new[] { members, onBoard })
+        {
+            Assert.Equal("nathan-dev", member.ForgeLogin);
+            Assert.True(member.PreApprovesPullRequests);
+            Assert.Equal(h.Nathan.Name, member.PreApprovesPullRequestsBy);
+            Assert.Equal(Now, member.PreApprovesPullRequestsAt);
+        }
+    }
+
     // ---- Landing ----
 
     [Fact]

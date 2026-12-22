@@ -876,6 +876,18 @@ constraint into `public.People` is the compile-time coupling
 `member` and refuses `approver`.
 Unique on `(ProjectId, PersonId)`.
 
+Four more columns say how a member's outside pull requests are known, and
+nothing reads them yet. `ForgeLogin` is the forge account the member opens
+pull requests from, or null, at most `ContributionRequest.MaxAuthorLoginLength`
+characters, stored trimmed and as typed. `PreApprovesPullRequests` is the
+switch, default false. `PreApprovesPullRequestsBy` and `...At` say who last
+changed the switch and when, as `RunnersWorkContributionsBy`/`At` do on the
+project. A migration adds them, with a unique index on `(ProjectId,
+lower(ForgeLogin))` where `ForgeLogin` is set, built concurrently; EF cannot
+model it, so the model snapshot omits it. All four ride on `ProjectMemberDto`,
+on `GET .../members` and `ProjectDto.Members`. A list's members never carry
+them.
+
 One row is one person's role on one project — who may own it, or approve
 on it — the one question `IProjectAccess` answers about the caller
 alone, never about an arbitrary person. `ProjectDto.Members` is the same
@@ -896,6 +908,19 @@ and the same no-owner-left `409`. Both are checked twice, the
 `ProjectsController.NotAPerson` idiom a [repository](#repository) or a
 [logo](#logo) write already uses — a key is refused
 outright before the owner check ever runs.
+
+The PUT also takes two optional fields, `forgeLogin` and
+`preApprovesPullRequests`. A field left out is left alone, and `""` clears
+the account. A member's pull requests are known by their forge account, so
+the switch on with no account is a `400`, and so is clearing the account
+while the switch stays on (clearing it and switching off in one call is
+fine), and so is an account over the length limit. An account another member
+of the same project holds, compared ignoring case, is a `409` naming that
+member; it is checked by query, and the unique index is the backstop, so a
+race between two writes answers `500`. A member may change the case of their
+own account. A change to the switch stamps `By` and `At`, creating a member
+with it on included; re-sending what the row holds writes nothing. A list's
+member route refuses either field with a `400`.
 
 **`POST /projects/{id}/claim` is the way out of a project left with no
 owner** — every guard above exists to keep from reaching that state any

@@ -96,6 +96,13 @@ project rather than globally.
   with no owner at all may be claimed by any user with **Claim**. Only an
   owner adds, removes or changes the role of a member, and the last owner
   cannot be dropped or demoted — the write is refused with a `409`.
+- **A forge account and a pre-approval switch.** An owner can record which forge
+  account a member opens pull requests from, and turn on pre-approval for that
+  member's outside pull requests, with `PUT /api/projects/{id}/members/{personId}`.
+  The switch is the member's permission given in advance, so it needs the account:
+  a member's pull requests are known by it, and no two members of a project hold
+  the same one. Nothing reads the switch yet; this only records it, and who
+  changed it and when.
 - **An admin is not an owner.** The check a project runs reads only its own
   membership, never the signed-in person's role, so an `admin` who is not a
   member of a project cannot move its work into a Protected column either,

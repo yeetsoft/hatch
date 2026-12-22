@@ -762,6 +762,32 @@ public class EfHatchProjectMember
     [MaxLength(20)]
     public required string Role { get; set; }
 
+    /// <summary>
+    /// The forge account this member's pull requests come from, as typed and trimmed, or null.
+    /// A member's outside pull requests are known by this account. No two members of one project
+    /// hold the same account, compared ignoring case: <see cref="ProjectsController.PutMember"/>
+    /// checks it, and a unique index on the project and the lower-cased account backs it.
+    /// </summary>
+    [MaxLength(ContributionRequest.MaxAuthorLoginLength)]
+    public string? ForgeLogin { get; set; }
+
+    /// <summary>
+    /// Whether this member's outside pull requests are approved in advance. Needs a
+    /// <see cref="ForgeLogin"/>. Nothing reads it yet.
+    /// </summary>
+    public bool PreApprovesPullRequests { get; set; }
+
+    /// <summary>
+    /// Who last changed <see cref="PreApprovesPullRequests"/>, as a name rather than a foreign
+    /// key - the same shape as <see cref="EfHatchProject.RunnersWorkContributionsBy"/>. Null until
+    /// the first change.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? PreApprovesPullRequestsBy { get; set; }
+
+    /// <summary>When <see cref="PreApprovesPullRequests"/> was last changed. Null until the first change.</summary>
+    public DateTimeOffset? PreApprovesPullRequestsAt { get; set; }
+
     public required DateTimeOffset CreatedAt { get; set; }
 }
 

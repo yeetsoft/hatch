@@ -159,7 +159,14 @@ public record ProjectRepositoryWriteRequest(string Remote, string? BaseBranch, b
 /// <summary>One person's role on a project, as every client reads it back.</summary>
 /// <param name="Agent">On a list: the name of the key this member has let in as their agent and that still reaches the list, or null. A board's members never carry one.</param>
 /// <param name="AgentId">The id of that key, on the caller's own row alone: every other row says null, so no key id of somebody else's goes on the wire. It is the id a hand-off names.</param>
-public record ProjectMemberDto(Guid PersonId, string Name, string Role, string? Agent = null, Guid? AgentId = null);
+/// <param name="ForgeLogin">On a project: the forge account this member opens pull requests from, as typed, or null. A list's members never carry one.</param>
+/// <param name="PreApprovesPullRequests">On a project: whether this member's outside pull requests are approved in advance. Needs a forge account. False on a list.</param>
+/// <param name="PreApprovesPullRequestsBy">Who last changed the switch, or null until the first change.</param>
+/// <param name="PreApprovesPullRequestsAt">When the switch last changed, or null until the first change.</param>
+public record ProjectMemberDto(
+    Guid PersonId, string Name, string Role, string? Agent = null, Guid? AgentId = null,
+    string? ForgeLogin = null, bool PreApprovesPullRequests = false,
+    string? PreApprovesPullRequestsBy = null, DateTimeOffset? PreApprovesPullRequestsAt = null);
 
 /// <summary>
 /// A list, as its members read it back: a project of kind <see cref="ProjectKinds.List"/>.
@@ -191,8 +198,13 @@ public record ListCreateRequest(string? Key, string? Name);
 /// <summary>A rename, a rekey, or both. A field left out is left alone.</summary>
 public record ListPatchRequest(string? Name = null, string? Key = null);
 
-/// <summary>A role to set a member to - <c>"owner"</c> or <c>"approver"</c>, nothing else.</summary>
-public record ProjectMemberWriteRequest(string Role);
+/// <summary>
+/// A role to set a member to - <c>"owner"</c> or <c>"approver"</c>, nothing else - and, optionally, the
+/// forge account the member opens pull requests from and whether those are approved in advance.
+/// </summary>
+/// <param name="ForgeLogin">Left out (null) leaves the account alone; <c>""</c> clears it.</param>
+/// <param name="PreApprovesPullRequests">Left out (null) leaves the switch alone. On needs a forge account.</param>
+public record ProjectMemberWriteRequest(string Role, string? ForgeLogin = null, bool? PreApprovesPullRequests = null);
 
 /// <summary>The key a member lets into a list as their agent: one of their own, by id.</summary>
 public record ListAgentWriteRequest(Guid? ApiKeyId);

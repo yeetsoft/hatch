@@ -69,7 +69,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | POST | `/projects/{id}/known-failures` | key | Records a failure by `name`, `summary`, optional `where` and `evidence`; an active record of the same name is re-confirmed instead |
 | POST | `/projects/{id}/known-failures/{failureId}/retire` | key | Retires a failure, with an optional `note`; the record stays readable |
 | GET | `/projects/{id}/members` | key | Who owns/approves |
-| PUT | `/projects/{id}/members/{personId}` | **person** | Sets one member's role, adding them if new |
+| PUT | `/projects/{id}/members/{personId}` | **person** | Sets one member's role, adding them if new. Also takes `forgeLogin` (the forge account their pull requests come from; `""` clears it) and `preApprovesPullRequests`; a field left out is left alone. `400` for the switch on with no account, for clearing the account while it stays on, and for an account over 100 characters. `409` naming the member who already holds that account, ignoring case. A change to the switch stamps `preApprovesPullRequestsBy` and `preApprovesPullRequestsAt`. Answers with the members, each carrying the four |
 | DELETE | `/projects/{id}/members/{personId}` | **person** | Removes a member |
 | POST | `/projects/{id}/claim` | **person** | Takes ownership of a project with none |
 | PUT | `/projects/{id}/landing` | **person** | Sets `landing`, `checksRequired`, `updateBeforeMerge`, `onePullRequest` default, and the six `autoHealBug*` fields |
@@ -128,7 +128,7 @@ body is a list of
 `ProjectRepositoryWriteRequest(Remote, BaseBranch?, Changelog)` - the whole ordered set, not a delta, so leaving out `changelog` writes false. Each
 entry reads back with `changelog`, true where the repository takes a changelog
 file. A members PUT body is
-`ProjectMemberWriteRequest(Role)`, `"owner"` or `"approver"`. The landing PUT
+`ProjectMemberWriteRequest(Role, ForgeLogin?, PreApprovesPullRequests?)`, `"owner"` or `"approver"`, and optionally the member's forge account and whether their pull requests are approved in advance. The landing PUT
 body is `ProjectLandingWriteRequest`: `Landing?`, `ChecksRequired?`,
 `OnePullRequest?`, `AutoHealBugEnabled?`, `AutoHealBugPriority?`,
 `AutoHealBugPreApproval?`, `AutoHealBugStatusId?`, `AutoHealBugModel?`,
@@ -209,7 +209,8 @@ replacing it.
 
 **Refusals worth naming.** DELETE a project 409s if it still holds issues,
 and separately 409s if a playbook still names it. A members PUT 403s if the
-caller is not a live owner, 400s on an unknown role or person, and 409s if
+caller is not a live owner, 400s on an unknown role or person, 409s if
+another member holds the forge account it sets, and 409s if
 the edit would leave the project with no owner at all - the one state only
 `/claim` escapes. POST `/claim` 409s if the project already has an owner. The
 landing PUT 403s if the caller is not an owner; `landing` is `"pull-request"`
@@ -290,7 +291,7 @@ See [Lists and todos](lists-and-todos).
 | GET | `/lists/{key}/report.pdf` | key | The client's version of that report as a Letter-size PDF, as an attachment named for the list and the last day of the period; takes `from`, `to` and `offsetMinutes` as the GET above, and `includeHours` (`false` where left out) and `period` (`week`, `month` or `range`, `range` where left out or where the days do not fit it); a `400` with a sentence for an argument it refuses, and a `503` with a sentence where it cannot print; both bodies are plain text. `404` as for the GET above |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
-| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent, agentId }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`, and `agentId` is the id of that key - the id `POST /todos/{key}/handoff` names - on the caller's own row alone: `null` on every other row, and where there is no agent. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
+| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent, agentId }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`, and `agentId` is the id of that key - the id `POST /todos/{key}/handoff` names - on the caller's own row alone: `null` on every other row, and where there is no agent. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `400` for `forgeLogin` or `preApprovesPullRequests`, which a project's members have and a list's do not. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
 | DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. The person's agent row goes with them, and the open todos their agent held are unassigned with their own, each with an `assignee_changed` event. `404` and `403` as for the PUT |
 | PUT | `/lists/{key}/agent` | key | `{ apiKeyId }` lets one of the caller's own keys into the list as their [agent](lists-and-todos#letting-a-key-in); a second key replaces the first, and the open todos the first held go back to the caller, each with an `assignee_changed` event. Any member may, an owner or not, and only a person, for themselves; answers with the list's members as the members PUT does. `400` with a sentence for a missing or unknown `apiKeyId`, and for a key that is revoked, somebody else's or has no owner. `404` before anything else for a list the caller cannot see, and for every key, a key that was let in included |
 | DELETE | `/lists/{key}/agent` | key | Takes the caller's agent out of the list and gives the open todos it held back to the caller; answers with the list's members. Changes nothing when there is no agent. `404` as for the PUT |

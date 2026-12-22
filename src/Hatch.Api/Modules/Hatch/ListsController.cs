@@ -442,6 +442,10 @@ public class ListsController(
         if (!ProjectMemberRole.IsListRole(role))
             return BadRequest($"a list role is \"owner\" or \"member\" - not \"{request.Role}\"");
 
+        // Refused rather than ignored, so no client thinks it saved one: a list has no pull requests.
+        if (request.ForgeLogin is not null || request.PreApprovesPullRequests is not null)
+            return BadRequest("a list's members have no forge account or pre-approval switch");
+
         var existing = await db.ProjectMembers.FirstOrDefaultAsync(m => m.ProjectId == list.Id && m.PersonId == personId, ct);
 
         if (existing is { Role: ProjectMemberRole.Owner } && role != ProjectMemberRole.Owner &&
