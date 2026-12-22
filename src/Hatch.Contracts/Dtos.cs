@@ -4728,8 +4728,10 @@ public record WaitingPullRequestRequest(
 /// <param name="Runner">The name that wrote it, a person's or an API key's.</param>
 /// <param name="Why">Why it could not be opened where it was written.</param>
 /// <param name="At">When it was last written or replaced.</param>
+/// <param name="Canonical">The board's identity for <paramref name="Remote"/>, folded as every remote is; null where none is stored or it does not fold.</param>
 public record WaitingPullRequestDto(
-    string Title, string Body, string Branch, string Sha, string? Remote, string Runner, string Why, DateTimeOffset At);
+    string Title, string Body, string Branch, string Sha, string? Remote, string Runner, string Why, DateTimeOffset At,
+    string? Canonical = null);
 
 /// <summary>
 /// The record that an issue came from outside, as stored - see

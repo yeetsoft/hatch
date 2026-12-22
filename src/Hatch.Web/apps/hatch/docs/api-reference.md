@@ -1337,8 +1337,8 @@ such key; `409` once a pull request url is recorded, since there is then none
 waiting. The body and the remote may be empty. The runner is the caller's name,
 not a field. A second write replaces the first, and one that changes nothing
 writes no event and does not move `updatedAt`. `IssueDto.waitingPullRequest`
-carries it (`title`, `body`, `branch`, `sha`, `remote`, `runner`, `why`, `at`), null
-where none waits; the board card does not. Each write, removal, and clearing
+carries it (`title`, `body`, `branch`, `sha`, `remote`, `runner`, `why`, `at`, `canonical`), null
+where none waits; `canonical` is the board's identity for `remote`, null where none is stored or it does not fold; the board card does not. Each write, removal, and clearing
 adds a `waiting_pull_request_changed` event, `{ from, to }` with each side
 `{ title, branch, sha }` or null. Recording a pull request url by `PATCH` or the
 contribution route clears it in the same save, the event carrying the url as
