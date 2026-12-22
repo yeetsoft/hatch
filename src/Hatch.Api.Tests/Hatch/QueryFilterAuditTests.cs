@@ -396,6 +396,18 @@ public class QueryFilterAuditTests
             + "so a row can say whether its room carries more than the caller may see. What leaves is one bool, "
             + "never a hidden project's id or key: the keys a row names come from the scoped read alone."
             + " List: a list the caller cannot see is a project the room carries beyond the caller's scope, so the read keeps it - a list's id counts toward the room carrying more than the caller sees, and nothing about the list itself leaves."),
+        ["ReadinessPostReader.LastComposedAsync"] = (1, ListRule.Reads,
+            "A readiness post is a slot, one message for each project a room carries, and it counts as the room's last only "
+            + "where every message of it was sent. A message names its project and the message table is filtered, so a caller "
+            + "who cannot see one project would read that project's message as missing, the slot as unsent, and a wrong "
+            + "instant. The read goes past the filters so a slot reads the same whoever asks. What leaves is one instant for "
+            + "the room, never a message, a subject or a project."
+            + " List: a project that is a list holds a message in a slot as a board's does, and is kept so the slot is whole; only the instant leaves, so nothing about the list does."),
+        ["ChatReadinessSchedulesController.DeleteReadinessSchedule"] = (1, ListRule.Reads,
+            "The areas a room's readiness schedule leaves out, read past the area filter so that removing the schedule "
+            + "removes the whole list and not only the part the caller can see: the list belongs to the schedule, and a "
+            + "schedule saved again starts with none left out. Nothing is returned; the rows are deleted."
+            + " List: a left-out area of a project that is a list is removed with the rest, and nothing about it is read out."),
         ["ReportPoster.CarriedAsync"] = (2, ListRule.Reads,
             "The project ids a room carries, read past the caller's scope - its workspace's bound projects, or its "
             + "own chosen ones - so a room that carries none (a conflict) can be told from one that carries only what "

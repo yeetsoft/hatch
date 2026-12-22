@@ -380,6 +380,35 @@ public record ChatReportNextPostDto(DateTimeOffset NextPostAt, ChatReportCoversD
 public record ChatReportPostRequest(string? Written, int? Every, string? TimeZone, bool? AttachPdf = null);
 
 /// <summary>
+/// A room's readiness schedule. <c>Weekday</c> is the English name in lower case, <c>At</c> is <c>HH:mm</c> on the
+/// clock in <c>TimeZone</c>, and <c>Written</c> is <c>client</c> or <c>team</c>. <c>LeaveOut</c> is the ids of the
+/// areas a post leaves out, ascending, of the projects the caller may see. <c>NextPostAt</c> and <c>Since</c> are
+/// instants: when the next post goes, and where it reads what moved from.
+/// </summary>
+public record ChatReadinessScheduleDto(
+    int Every, string Weekday, string At, string TimeZone, string Written, IReadOnlyList<long> LeaveOut, string SetBy,
+    DateTimeOffset SetAt, DateTimeOffset NextPostAt, DateTimeOffset Since);
+
+/// <summary>
+/// One room that carries a project the caller may see, with its readiness schedule or null. Carries no channel
+/// id and no token. <c>Projects</c> are the keys of the projects it carries that the caller may see, and
+/// <c>CarriesOthers</c> is whether it carries more.
+/// </summary>
+public record ChatReadinessScheduleRowDto(
+    int RoomId, string ChannelName, int WorkspaceId, string WorkspaceName, IReadOnlyList<string> Projects, bool CarriesOthers,
+    ChatReadinessScheduleDto? Schedule);
+
+/// <summary>
+/// A readiness schedule to set or to replace a room's with. A field left out is refused, but for <c>LeaveOut</c>,
+/// where null is none.
+/// </summary>
+public record ChatReadinessScheduleRequest(
+    int? Every, string? Weekday, string? At, string? TimeZone, string? Written, IReadOnlyList<long>? LeaveOut = null);
+
+/// <summary>When a readiness schedule that is not saved would next post, and where that post reads what moved from.</summary>
+public record ChatReadinessNextPostDto(DateTimeOffset NextPostAt, DateTimeOffset Since);
+
+/// <summary>
 /// What to post to a room now as its flow report: how many hours the last count is of, and the mean is per
 /// (1, 2, 3, 4, 6, 8, 12 or 24; 4 where left out), and the time zone whose clock the title's times read in,
 /// which is required. The message goes with one picture of the flow charts for the last 4 hours and the

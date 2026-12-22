@@ -7726,6 +7726,98 @@ public class EfHatchChatRoomReportPost
 }
 
 /// <summary>
+/// When a room's readiness posts. At most one per room, enforced by the schema; removing the room removes it,
+/// in the database. Names no project, so it carries no query filter, as the progress report schedule carries none.
+/// </summary>
+/// <remarks>
+/// The zone is stored by name, because an offset is wrong the day the clocks change. The areas a post leaves
+/// out are <see cref="EfHatchChatRoomReadinessArea"/> rows. Nothing here holds a channel id or a token.
+/// </remarks>
+[Table("ChatRoomReadinessSchedules")]
+public class EfHatchChatRoomReadinessSchedule
+{
+    /// <summary>Both the primary key and the foreign key - one schedule per room, enforced by the schema.</summary>
+    [Key]
+    public int RoomId { get; set; }
+
+    public EfHatchChatRoom? Room { get; set; }
+
+    /// <summary>Weeks between posts: 1, 2 or 4 (a check constraint).</summary>
+    public int Every { get; set; }
+
+    public DayOfWeek Weekday { get; set; }
+
+    /// <summary>The time of day on the clock in <see cref="TimeZone"/>, to the minute.</summary>
+    public TimeOnly At { get; set; }
+
+    /// <summary>The zone's name, as the host knows it: <c>Europe/Berlin</c>.</summary>
+    [MaxLength(EfHatchChatRoomReportSchedule.MaxTimeZoneLength)]
+    public required string TimeZone { get; set; }
+
+    /// <summary>Who the post is written for: <c>client</c> or <c>team</c>.</summary>
+    [MaxLength(EfHatchChatRoomReportSchedule.MaxWrittenForLength)]
+    public required string WrittenFor { get; set; }
+
+    /// <summary>The name of the person who last saved it, kept as text so it still reads after the person is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string SetBy { get; set; }
+
+    public DateTimeOffset SetAt { get; set; }
+
+    /// <summary>The instant the next post goes, in UTC. Worked out afresh each time the schedule is saved.</summary>
+    public DateTimeOffset NextPostAt { get; set; }
+}
+
+/// <summary>
+/// An area a room's readiness schedule leaves out: one row per room and area. Removing the room or the area
+/// removes the row, in the database, and an area added later is in the next post. Carries the area's query
+/// filter, so a caller reads, and replaces, only the areas of projects they may see.
+/// </summary>
+[Table("ChatRoomReadinessAreas")]
+public class EfHatchChatRoomReadinessArea
+{
+    public int RoomId { get; set; }
+    public EfHatchChatRoom? Room { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+}
+
+/// <summary>
+/// One project's readiness message in a scheduled post, remembered: the room it went to, the project, the
+/// message's subject, the instant it read what moved from, and the instant it was composed. A post is a
+/// slot, the rows of a room that share one <see cref="ComposedAt"/>. Removing the room removes the row, in
+/// the database. Holds ids and instants only, so it carries no query filter: a slot is a fact about the room.
+/// </summary>
+/// <remarks>
+/// The room's last post is the latest slot whose every message was sent. A slot with a message dropped, or
+/// still waiting, is not the last: the next one reads from the one before it.
+/// </remarks>
+[Table("ChatRoomReadinessPosts")]
+[Index(nameof(RoomId), nameof(ComposedAt))]
+public class EfHatchChatRoomReadinessPost
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+
+    public int RoomId { get; set; }
+    public EfHatchChatRoom? Room { get; set; }
+
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The subject of the <c>readiness</c> message the post queued, unique to the room, the project and the slot.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    /// <summary>The instant the post read what moved from, in UTC.</summary>
+    public DateTimeOffset ReadSince { get; set; }
+
+    /// <summary>The instant the post was composed, in UTC. Where the next one picks up.</summary>
+    public DateTimeOffset ComposedAt { get; set; }
+}
+
+/// <summary>
 /// One project a room is scoped to, when <see cref="EfHatchChatRoom.AllProjects"/>
 /// is false. The pair <c>(WorkspaceId, ProjectId)</c> is a foreign key into
 /// <see cref="EfHatchChatWorkspaceProject"/>'s own pair, cascading: unbinding a

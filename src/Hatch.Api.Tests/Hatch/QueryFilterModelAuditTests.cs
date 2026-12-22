@@ -37,6 +37,11 @@ public class QueryFilterModelAuditTests
             "A message's file, which reaches a project only through the message. Only a report has one, and a "
             + "report's message names no project, so every caller already reads it. The sender, a job, reads the "
             + "bytes; the one route that reads the table, an admin's, returns counts.",
+        ["EfHatchChatRoomReadinessPost"] =
+            "One project's message in a room's scheduled readiness post. A post is a slot, which is a fact about the "
+            + "room and is only whole with every project's row, so a filter would make a slot look shorter, or unsent, "
+            + "to a caller who cannot see one project. It holds ids and instants only, no content; the reader answers "
+            + "one instant per room.",
     };
 
     private static IModel Model()
