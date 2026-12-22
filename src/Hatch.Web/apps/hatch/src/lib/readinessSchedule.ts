@@ -24,8 +24,7 @@ import type { ChatReadinessNextPost, ChatReadinessScheduleRow, ReadinessProject 
  * `GET /api/chat/rooms/{id}/readiness-schedule/next`; this file only words it.
  */
 
-/** The fields of one room's readiness schedule: the report's own, and the ids of the areas a post leaves out, ascending.
-    `attachPdf` is never set: a readiness post has no PDF of its own. */
+/** The fields of one room's readiness schedule: the report's own, and the ids of the areas a post leaves out, ascending. */
 export interface ReadinessFields extends RowFields {
   leaveOut: number[];
 }
@@ -65,7 +64,7 @@ export function readinessFieldsFromRow(
   return {
     ticked: true,
     ...whenFromSchedule(schedule, zone),
-    attachPdf: false,
+    attachPdf: schedule.attachPdf,
     leaveOut: leaveOutFrom(schedule.leaveOut, projects),
   };
 }
@@ -130,8 +129,9 @@ const leftOut = (count: number): string => (count === 1 ? '1 area left out' : `$
 
 /**
  * A room's schedule as one line on its card: "Readiness: every 2 weeks on Friday at 09:00, written for the client, 2 areas
- * left out. Next post Friday 29 January." With none left out that clause is absent. Day and time are on the reader's
- * clock; where the schedule was set in another zone, the line says which. The count is the number saved.
+ * left out, with the PDF. Next post Friday 29 January." With none left out, or no PDF, that clause is absent. Day and
+ * time are on the reader's clock; where the schedule was set in another zone, the line says which. The count is the
+ * number saved.
  */
 export function readinessLine(row: ChatReadinessScheduleRow, zone: string, now: Date): string {
   const schedule = row.schedule;
@@ -143,8 +143,9 @@ export function readinessLine(row: ChatReadinessScheduleRow, zone: string, now: 
   const next = `${post.weekday} ${dayWords(post, partsIn(now, zone).year)}`;
   const elsewhere = schedule.timeZone !== zone ? ` Set in ${schedule.timeZone} time.` : '';
   const left = schedule.leaveOut.length > 0 ? `, ${leftOut(schedule.leaveOut.length)}` : '';
+  const pdf = schedule.attachPdf ? ', with the PDF' : '';
 
-  return `Readiness: ${every} on ${weekdayLabel(fields.weekday)} at ${fields.at}, written for the ${fields.written}${left}.${elsewhere} Next post ${next}.`;
+  return `Readiness: ${every} on ${weekdayLabel(fields.weekday)} at ${fields.at}, written for the ${fields.written}${left}${pdf}.${elsewhere} Next post ${next}.`;
 }
 
 /** Where the "Next post" read stands. */
@@ -182,6 +183,7 @@ export const saveReadiness = (roomId: number, fields: ReadinessFields, zone: str
     timeZone: zone,
     written: fields.written,
     leaveOut: fields.leaveOut,
+    attachPdf: fields.attachPdf,
   });
 
 /** Removes the room's readiness schedule, and nothing else of the room's. */
@@ -192,7 +194,13 @@ export const removeReadiness = (roomId: number) => deleteReadinessSchedule(roomI
 export async function postReadiness(roomId: number, fields: ReadinessFields, zone: string): Promise<string> {
   try {
     return postedSentence(
-      await postReadinessNow(roomId, { written: fields.written, every: fields.every, timeZone: zone, leaveOut: fields.leaveOut }),
+      await postReadinessNow(roomId, {
+        written: fields.written,
+        every: fields.every,
+        timeZone: zone,
+        leaveOut: fields.leaveOut,
+        attachPdf: fields.attachPdf,
+      }),
     );
   } catch (err) {
     return message(err);

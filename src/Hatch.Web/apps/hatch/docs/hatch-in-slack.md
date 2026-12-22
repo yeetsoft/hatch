@@ -1069,7 +1069,10 @@ report](#a-progress-report). The message goes to this one room, whatever its
 switches say. A post made by hand changes nothing about the room's schedule.
 
 A schedule, and a post made at once, can send each project's readiness as a PDF
-too. Ask for it with `attachPdf` on either [route](api-reference#chat).
+too. Ask for it with **Attach the PDF** [on a room's
+card](#readiness-from-a-rooms-card) or [in the Readiness page's
+dialog](readiness#post-readiness-to-slack), or with `attachPdf` on either
+[route](api-reference#chat).
 
 - **It is the file Download PDF gives** on the Readiness page, for that
   message's project, for the same reader and with the same areas left out. It
@@ -1094,16 +1097,18 @@ The Readiness page sets the same schedules for several rooms at once, with
 The Chat screen shows each room's readiness schedule on its card, under the
 progress report's line and above the flow report's, apart from the switches. The
 line reads **Readiness: every 2 weeks on Friday at 09:00, written for the client,
-2 areas left out. Next post Friday 29 January.** With no area left out, that
-clause is not there. A room with none reads **No readiness post is scheduled.**
-A room that carries no project reads **A readiness post needs a project, and this
+2 areas left out, with the PDF. Next post Friday 29 January.** With no area left
+out, or no PDF asked for, that clause is not there. A room with none reads **No
+readiness post is scheduled.** A room that carries no project reads **A readiness post needs a project, and this
 room carries none.**, and **Schedule readiness** is off. Where the schedules
 could not be read, this line says **Could not read the readiness schedule.** and
 the other two lines are drawn as they are.
 
 **Schedule readiness**, or **Edit** where there is one, opens **Every**, **On**,
-**At** and **Written for**, as the progress report's do, and the areas of each
-project the room carries. A project with no area says so, and does not stop a
+**At** and **Written for**, then the tick **Attach the PDF, for people in the room
+who cannot sign in to Hatch**, as the progress report's do, and the areas of each
+project the room carries. The tick is off until someone ticks it: see [the
+PDF](#the-pdf). A project with no area says so, and does not stop a
 save. Unticking an area unticks those under it. One under it can be unticked
 alone, and ticking one under an unticked area ticks that area too. The areas
 ticked are what a post covers. The server's **Next post** line is under them,
@@ -1122,8 +1127,9 @@ line says so: **Set in Europe/Berlin time.** Saving sends your zone, and a
 schedule you did not change is not written, so it keeps the zone it was set in.
 
 **Post one now** queues a readiness post at once and leaves the schedule alone. It
-uses the open fields, else the saved schedule's, else Client, every 2 weeks and
-every area. The card says **Queued**, or the reason where nothing was queued.
+uses the open fields, else the saved schedule's, else Client, every 2 weeks,
+every area and no PDF. Where the tick is on, each project's PDF goes with it. The
+card says **Queued**, or the reason where nothing was queued.
 
 ## When something is wrong
 

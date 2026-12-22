@@ -53,6 +53,7 @@ const row = (over: Partial<NonNullable<ChatReadinessScheduleRow['schedule']>> | 
           timeZone: ZONE,
           written: 'client',
           leaveOut: [],
+          attachPdf: false,
           setBy: 'Someone',
           setAt: '2027-01-01T00:00:00Z',
           nextPostAt: '2027-01-29T08:00:00Z',
@@ -68,6 +69,16 @@ describe('the readiness line on a card', () => {
     expect(readinessLine(row({ leaveOut: [11, 20] }), ZONE, NOW)).toBe(
       'Readiness: every 2 weeks on Friday at 09:00, written for the client, 2 areas left out. Next post Friday 29 January.',
     );
+  });
+
+  it('ends with the PDF where one is attached, after the areas left out', () => {
+    expect(readinessLine(row({ leaveOut: [11, 20], attachPdf: true }), ZONE, NOW)).toBe(
+      'Readiness: every 2 weeks on Friday at 09:00, written for the client, 2 areas left out, with the PDF. Next post Friday 29 January.',
+    );
+    expect(readinessLine(row({ attachPdf: true }), ZONE, NOW)).toBe(
+      'Readiness: every 2 weeks on Friday at 09:00, written for the client, with the PDF. Next post Friday 29 January.',
+    );
+    expect(readinessLine(row(), ZONE, NOW)).not.toContain('PDF');
   });
 
   it('says 1 area left out in the singular', () => {
@@ -137,6 +148,12 @@ describe('the fields as the editor opens them', () => {
     expect(leaveOutFrom([30, 11, 999], [spo])).toEqual([11]);
   });
 
+  it('opens with the PDF ticked where the schedule attaches it, and unticked where it does not', () => {
+    expect(readinessFieldsFromRow(row({ attachPdf: true }), ZONE, [spo]).attachPdf).toBe(true);
+    expect(readinessFieldsFromRow(row(), ZONE, [spo]).attachPdf).toBe(false);
+    expect(readinessFieldsFromRow(row(null), ZONE, [spo]).attachPdf).toBe(false);
+  });
+
   it('shows the stored fields in the reader\'s own zone as they are', () => {
     expect(readinessFieldsFromRow(row({ every: 4, written: 'team', at: '17:30' }), ZONE, [spo])).toMatchObject({
       ticked: true,
@@ -195,6 +212,10 @@ describe('whether the fields changed', () => {
     expect(readinessChanged(opened(), { ...opened(), leaveOut: [11, 20] })).toBe(true);
   });
 
+  it('is changed by the tick for the PDF alone', () => {
+    expect(readinessChanged(opened(), { ...opened(), attachPdf: true })).toBe(true);
+  });
+
   it('is changed by saving a room that had none', () => {
     const none = readinessFieldsFromRow(row(null), ZONE, [spo]);
 
@@ -217,7 +238,19 @@ describe('the three calls', () => {
       timeZone: ZONE,
       written: 'team',
       leaveOut: [11, 20],
+      attachPdf: false,
     });
+  });
+
+  it('saves and posts the tick for the PDF', async () => {
+    client.putReadinessSchedule.mockResolvedValue(row());
+    client.postReadinessNow.mockResolvedValue({ queued: true });
+
+    await saveReadiness(5, { ...fields, attachPdf: true }, ZONE);
+    await postReadiness(5, { ...fields, attachPdf: true }, ZONE);
+
+    expect(client.putReadinessSchedule).toHaveBeenCalledWith(5, expect.objectContaining({ attachPdf: true }));
+    expect(client.postReadinessNow).toHaveBeenCalledWith(5, expect.objectContaining({ attachPdf: true }));
   });
 
   it('lets a refused save through, with the server\'s sentence', async () => {
@@ -239,7 +272,13 @@ describe('the three calls', () => {
     client.postReadinessNow.mockResolvedValue({ queued: true });
 
     expect(await postReadiness(5, fields, ZONE)).toBe('Queued');
-    expect(client.postReadinessNow).toHaveBeenCalledWith(5, { written: 'team', every: 4, timeZone: ZONE, leaveOut: [11, 20] });
+    expect(client.postReadinessNow).toHaveBeenCalledWith(5, {
+      written: 'team',
+      every: 4,
+      timeZone: ZONE,
+      leaveOut: [11, 20],
+      attachPdf: false,
+    });
     expect(client.putReadinessSchedule).not.toHaveBeenCalled();
   });
 

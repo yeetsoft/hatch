@@ -5507,6 +5507,7 @@ export interface ChatReadinessSchedule {
   written: 'client' | 'team';
   /** The ids of the areas a post leaves out, ascending. */
   leaveOut: number[];
+  attachPdf: boolean;
   setBy: string;
   setAt: string;
   nextPostAt: string;
@@ -5540,6 +5541,7 @@ export interface ChatReadinessScheduleBody {
   timeZone: string;
   written: 'client' | 'team';
   leaveOut: number[];
+  attachPdf: boolean;
 }
 
 /** The app manifest to create the chat app from. Mirrors ChatManifestDto. */

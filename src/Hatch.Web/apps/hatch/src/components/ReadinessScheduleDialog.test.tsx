@@ -55,6 +55,7 @@ const row = (roomId: number, channelName: string, scheduled: boolean, leaveOut: 
         timeZone: ZONE,
         written: 'client',
         leaveOut,
+        attachPdf: false,
         setBy: 'Someone',
         setAt: '2027-01-01T00:00:00Z',
         nextPostAt: '2027-01-29T08:00:00Z',
@@ -110,6 +111,19 @@ describe('the rooms in the dialog', () => {
     expect(group).toContain('Area 10');
     // 10 is ticked; 11 and 20 are left out.
     expect(group.match(/checked=""/g)).toHaveLength(1);
+  });
+
+  it('draws the tick for the PDF under Written for, named for its room, ticked as saved', () => {
+    const fields = opened(rooms);
+    const tickFor = (html: string) => html.match(/<input[^>]*aria-label="Attach the PDF, #general"[^>]*>/)?.[0];
+
+    expect(tickFor(draw(fields))).not.toContain('checked=""');
+
+    const html = draw({ ...fields, 5: { ...fields[5], attachPdf: true } });
+    expect(tickFor(html)).toContain('checked=""');
+    expect(html.indexOf('Written for, #general')).toBeLessThan(html.indexOf('Attach the PDF, #general'));
+    expect(html.indexOf('Attach the PDF, #general')).toBeLessThan(html.indexOf('Areas, #general'));
+    expect(html).not.toContain('Attach the PDF, #spotlite-updates');
   });
 
   it('says a ticked room with every area unticked needs one, and nothing is sendable', () => {
@@ -178,6 +192,16 @@ describe('Save', () => {
     );
   });
 
+  it('saves the tick for the PDF where only it changed', async () => {
+    const initial = opened(rooms);
+    client.putReadinessSchedule.mockResolvedValue({});
+
+    await saveRooms(rooms, initial, { ...initial, 5: { ...initial[5], attachPdf: true } }, ZONE);
+
+    expect(client.putReadinessSchedule).toHaveBeenCalledTimes(1);
+    expect(client.putReadinessSchedule).toHaveBeenCalledWith(5, expect.objectContaining({ attachPdf: true }));
+  });
+
   it('writes nothing for a room that did not change', async () => {
     const initial = opened(rooms);
 
@@ -211,11 +235,27 @@ describe('Post one now', () => {
     const notes = await postRooms(rooms, fields, ZONE);
 
     expect(client.postReadinessNow).toHaveBeenCalledTimes(2);
-    expect(client.postReadinessNow).toHaveBeenCalledWith(5, { written: 'client', every: 2, timeZone: ZONE, leaveOut: [11, 20] });
+    expect(client.postReadinessNow).toHaveBeenCalledWith(5, {
+      written: 'client',
+      every: 2,
+      timeZone: ZONE,
+      leaveOut: [11, 20],
+      attachPdf: false,
+    });
     expect(client.putReadinessSchedule).not.toHaveBeenCalled();
     expect(client.deleteReadinessSchedule).not.toHaveBeenCalled();
     expect(notes[5]).toEqual({ text: 'Queued', refused: false });
     expect(notes[6]).toEqual({ text: 'Slack is not connected.', refused: true });
+  });
+
+  it('sends the tick for the PDF', async () => {
+    const fields = opened(rooms);
+    fields[5] = { ...fields[5], attachPdf: true };
+    client.postReadinessNow.mockResolvedValue({ queued: true });
+
+    await postRooms(rooms, fields, ZONE);
+
+    expect(client.postReadinessNow).toHaveBeenCalledWith(5, expect.objectContaining({ attachPdf: true }));
   });
 
   it('posts to no unticked room', async () => {

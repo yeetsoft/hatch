@@ -2,12 +2,12 @@ import { nothingTicked, leaveOutAfterTick, nextReadinessLine, tickedIn, TICK_ONE
 import { useReadinessNextPost } from '../lib/useReadinessNextPost';
 import type { ReadinessProject } from '../types';
 import { ReadinessAreaTicks } from './ReadinessAreaTicks';
-import { ScheduleWhenRow } from './ReportScheduleFields';
+import { ScheduleAttachRow, ScheduleWhenRow } from './ReportScheduleFields';
 
 /**
- * One room's readiness schedule: Every, On, At and Written for, the areas of each project the room carries, and under
- * them the "Next post" line. Every control is named for its room, so a screen reader says which room's it is on.
- * The areas are ticked by the rules the Download PDF dialog follows. The Readiness page's dialog draws it too.
+ * One room's readiness schedule: Every, On, At and Written for, the tick for the PDF, the areas of each project the room
+ * carries, and under them the "Next post" line. Every control is named for its room, so a screen reader says which
+ * room's it is on. The areas are ticked by the rules the Download PDF dialog follows. The Readiness page's dialog draws it too.
  *
  * The line is the server's own reckoning (`useReadinessNextPost`); this draws no date arithmetic.
  */
@@ -36,6 +36,8 @@ export function ReadinessScheduleFields({
   return (
     <div className="hatch-report-schedule-fields hatch-readiness-schedule-fields">
       <ScheduleWhenRow room={room} value={value} onChange={(change) => onChange({ ...value, ...change })} />
+
+      <ScheduleAttachRow room={room} value={value} onChange={(change) => onChange({ ...value, ...change })} />
 
       <div role="group" aria-label={`Areas, ${room}`} className="hatch-readiness-schedule-fields__areas">
         {projects.map((project) => (

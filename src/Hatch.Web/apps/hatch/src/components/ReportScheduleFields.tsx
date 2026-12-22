@@ -90,6 +90,39 @@ export function ScheduleWhenRow({
 }
 
 /**
+ * The tick for the PDF and what it needs, named for its room. The progress report's fields and the readiness schedule's
+ * both draw it, under Written for. `onChange` is given the field that changed.
+ */
+export function ScheduleAttachRow({
+  room,
+  value,
+  onChange: set,
+}: {
+  /** The room's name as a person reads it: "#spotlite-updates". */
+  room: string;
+  value: Pick<RowFields, 'attachPdf'>;
+  onChange: (change: Pick<RowFields, 'attachPdf'>) => void;
+}) {
+  return (
+    <div className="hatch-report-schedule-attach">
+      <label className="hatch-report-schedule-attach__tick">
+        <input
+          type="checkbox"
+          aria-label={`Attach the PDF, ${room}`}
+          checked={value.attachPdf}
+          onChange={(event) => set({ attachPdf: event.target.checked })}
+        />
+        <span>Attach the PDF, for people in the room who cannot sign in to Hatch</span>
+      </label>
+      <p className="hatch-report-schedule-attach__note text-muted">
+        Needs the <code>files:write</code> permission on the Slack app.{' '}
+        <Link to="/docs/hatch-in-slack#the-pdf">About the PDF</Link>
+      </p>
+    </div>
+  );
+}
+
+/**
  * One room's schedule: Every, On, At and Written for, the tick for the PDF, and under them the "Next post" line. Every
  * control is named for its room, so a screen reader says which room's time it is on. It is the
  * component the report's dialog draws for each ticked room, and the one a room's own card opens.
@@ -120,21 +153,7 @@ export function ReportScheduleFields({
     <div className="hatch-report-schedule-fields">
       <ScheduleWhenRow room={room} value={value} onChange={set} />
 
-      <div className="hatch-report-schedule-attach">
-        <label className="hatch-report-schedule-attach__tick">
-          <input
-            type="checkbox"
-            aria-label={`Attach the PDF, ${room}`}
-            checked={value.attachPdf}
-            onChange={(event) => set({ attachPdf: event.target.checked })}
-          />
-          <span>Attach the PDF, for people in the room who cannot sign in to Hatch</span>
-        </label>
-        <p className="hatch-report-schedule-attach__note text-muted">
-          Needs the <code>files:write</code> permission on the Slack app.{' '}
-          <Link to="/docs/hatch-in-slack#the-pdf">About the PDF</Link>
-        </p>
-      </div>
+      <ScheduleAttachRow room={room} value={value} onChange={set} />
 
       {/* Announced when it changes: the read lands after the field that asked for it. */}
       <p className="hatch-report-schedule-fields__next text-muted" role="status" aria-live="polite">

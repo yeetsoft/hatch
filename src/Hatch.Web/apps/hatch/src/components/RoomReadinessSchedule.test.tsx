@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { RoomReadinessSchedule, type ReadinessScheduleState } from './RoomReadinessSchedule';
 import { ReadinessScheduleFields } from './ReadinessScheduleFields';
 import { DEFAULT_READINESS_FIELDS } from '../lib/readinessSchedule';
@@ -29,6 +30,7 @@ const scheduled = row({
   timeZone: 'Europe/Berlin',
   written: 'client',
   leaveOut: [11, 20],
+  attachPdf: false,
   setBy: 'Someone',
   setAt: '2027-01-01T00:00:00Z',
   nextPostAt: '2027-01-29T08:00:00Z',
@@ -63,6 +65,15 @@ describe("a room's readiness schedule", () => {
     expect(html).toContain('>Edit<');
     expect(html).toContain('>Post one now<');
     expect(html).not.toContain('Schedule readiness');
+  });
+
+  it('says the post comes with the PDF where the schedule attaches one', () => {
+    const withPdf = { ...scheduled, schedule: { ...scheduled.schedule!, attachPdf: true } };
+
+    expect(draw({ kind: 'read', row: withPdf })).toContain(
+      'written for the client, 2 areas left out, with the PDF. Next post Friday 29 January.',
+    );
+    expect(draw({ kind: 'read', row: scheduled })).not.toContain('with the PDF');
   });
 
   it('says none is scheduled, and offers Schedule readiness', () => {
@@ -108,17 +119,19 @@ describe("a room's readiness fields", () => {
   const spo: ReadinessProject = { id: 1, key: 'SPO', name: 'Spotlite', areas: [area(10, 'Intake'), area(11, 'Alerts', 10)] };
   const bare: ReadinessProject = { id: 2, key: 'AER', name: 'Aerial', areas: [] };
 
-  const fields = (projects: ReadinessProject[], leaveOut: number[] = []) =>
+  const fields = (projects: ReadinessProject[], leaveOut: number[] = [], attachPdf = false) =>
     renderToStaticMarkup(
-      <ReadinessScheduleFields
-        roomId={5}
-        room="#general"
-        value={{ ...DEFAULT_READINESS_FIELDS, ticked: true, leaveOut }}
-        projects={projects}
-        onChange={() => {}}
-        zone="Europe/Berlin"
-        now={NOW}
-      />,
+      <MemoryRouter>
+        <ReadinessScheduleFields
+          roomId={5}
+          room="#general"
+          value={{ ...DEFAULT_READINESS_FIELDS, ticked: true, leaveOut, attachPdf }}
+          projects={projects}
+          onChange={() => {}}
+          zone="Europe/Berlin"
+          now={NOW}
+        />
+      </MemoryRouter>,
     );
 
   it('draws Every, On, At and Written for, named for the room', () => {
@@ -127,6 +140,17 @@ describe("a room's readiness fields", () => {
     for (const name of ['Every, #general', 'On, #general', 'At, #general', 'Written for, #general']) {
       expect(html).toContain(`aria-label="${name}"`);
     }
+  });
+
+  it('draws the tick for the PDF under Written for, named for the room, as the fields have it', () => {
+    const tickOf = (html: string) => html.match(/<input[^>]*aria-label="Attach the PDF, #general"[^>]*>/)?.[0];
+    const html = fields([spo]);
+
+    expect(html).toContain('Attach the PDF, for people in the room who cannot sign in to Hatch');
+    expect(html.indexOf('Written for, #general')).toBeLessThan(html.indexOf('Attach the PDF, #general'));
+    expect(html.indexOf('Attach the PDF, #general')).toBeLessThan(html.indexOf('Areas, #general'));
+    expect(tickOf(html)).not.toContain('checked=""');
+    expect(tickOf(fields([spo], [], true))).toContain('checked=""');
   });
 
   it('draws one Areas fieldset for each project the room carries, in a group named for the room', () => {

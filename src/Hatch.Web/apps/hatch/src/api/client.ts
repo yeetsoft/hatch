@@ -1899,7 +1899,7 @@ export const getReadinessNextPost = (
 /** Queues the room's readiness post at once, leaving out the areas named. The schedule is left alone. */
 export const postReadinessNow = (
   roomId: number,
-  body: { written: 'client' | 'team'; every: number; timeZone: string; leaveOut: number[] },
+  body: { written: 'client' | 'team'; every: number; timeZone: string; leaveOut: number[]; attachPdf: boolean },
 ) => fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/readiness`, { method: 'POST', ...asJson(body) });
 
 /**

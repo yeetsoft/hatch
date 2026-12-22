@@ -1235,8 +1235,8 @@ public class ChatPageTests(ITestOutputHelper output)
             await harness.GoToAsync(deadline, "/chat");
             await harness.WaitForVisibleAsync(deadline, ReadinessWords(Scheduled));
 
-            await ReadinessPassAsync(harness, deadline, baseUrl, "light", profileName, phone, every: "4", at: "10:30", everyWords: "every 4 weeks");
-            await ReadinessPassAsync(harness, deadline, baseUrl, "dark", profileName, phone, every: "1", at: "07:15", everyWords: "every week");
+            await ReadinessPassAsync(harness, deadline, baseUrl, "light", profileName, phone, every: "4", at: "10:30", everyWords: "every 4 weeks", untickPdf: false);
+            await ReadinessPassAsync(harness, deadline, baseUrl, "dark", profileName, phone, every: "1", at: "07:15", everyWords: "every week", untickPdf: true);
 
             // A failed read says so on the readiness line alone: the other two lines are drawn as they were.
             await deadline.BoundAsync("failing the readiness read", () => harness.Page!.RouteAsync("**/api/chat/readiness-schedules", route => route.AbortAsync()));
@@ -1267,7 +1267,7 @@ public class ChatPageTests(ITestOutputHelper output)
     }
 
     private async Task ReadinessPassAsync(
-        E2eHarness harness, Deadline deadline, string baseUrl, string theme, string profileName, bool phone, string every, string at, string everyWords)
+        E2eHarness harness, Deadline deadline, string baseUrl, string theme, string profileName, bool phone, string every, string at, string everyWords, bool untickPdf)
     {
         const string Alerts = "Alerts";
         const string AlertsEmail = "Alerts email";
@@ -1351,6 +1351,10 @@ public class ChatPageTests(ITestOutputHelper output)
         // Change the fields, and the preview follows.
         await harness.SelectOptionAsync(deadline, everyBox, every);
         await deadline.BoundAsync("typing the time", () => harness.Page!.FillAsync(atBox, at));
+        var pdfBox = $"[aria-label=\"Attach the PDF, #{Scheduled}\"]";
+        Assert.False(await CheckedAsync(harness, deadline, pdfBox), "the PDF is ticked on a room with no schedule");
+        await harness.ClickAsync(deadline, pdfBox);
+        Assert.True(await CheckedAsync(harness, deadline, pdfBox));
         await WaitForReadinessNextAsync(harness, deadline, Scheduled);
         Assert.Matches(ReadinessPreview, (await TextAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} .hatch-report-schedule-fields__next")).Trim());
 
@@ -1377,7 +1381,7 @@ public class ChatPageTests(ITestOutputHelper output)
         var line = (await TextAsync(harness, deadline, ReadinessWords(Scheduled))).Trim();
         output.WriteLine($"{profileName} {theme}: {line}");
         Assert.Matches(
-            $@"^Readiness: {everyWords} on Friday at {at}, written for the client, 1 area left out\. Next post (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{{1,2}} [A-Z][a-z]+( \d{{4}})?\.$",
+            $@"^Readiness: {everyWords} on Friday at {at}, written for the client, 1 area left out, with the PDF\. Next post (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{{1,2}} [A-Z][a-z]+( \d{{4}})?\.$",
             line);
         Assert.DoesNotContain("Set in", line);
 
@@ -1385,14 +1389,18 @@ public class ChatPageTests(ITestOutputHelper output)
         Assert.Equal(int.Parse(every), saved.GetProperty("every").GetInt32());
         Assert.Equal(at, saved.GetProperty("at").GetString());
         Assert.Equal(1, saved.GetProperty("leaveOut").GetArrayLength());
+        Assert.True(saved.GetProperty("attachPdf").GetBoolean(), "the tick for the PDF was not saved");
 
         // The other two lines and the switches are as they were.
         Assert.Equal(progress, await TextAsync(harness, deadline, Words(Scheduled)));
         Assert.Equal(flow, await TextAsync(harness, deadline, FlowWords(Scheduled)));
         Assert.Equal(changelog, await CheckedAsync(harness, deadline, switchBox));
 
-        // Post one now: queued at once, and the schedule is left alone.
-        await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Post one now\")");
+        // Post one now: queued at once, with the saved schedule's PDF, and the schedule is left alone.
+        var sent = await deadline.BoundAsync("posting one now", () => harness.Page!.RunAndWaitForRequestAsync(
+            () => harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Post one now\")"),
+            r => r.Method == "POST" && r.Url.EndsWith("/readiness", StringComparison.Ordinal)));
+        Assert.True(JsonDocument.Parse(sent.PostData!).RootElement.GetProperty("attachPdf").GetBoolean(), "Post one now did not ask for the PDF");
         var answer = $"{ReadinessGroup(Scheduled)} .hatch-chat-room__schedule-actions [role=status]";
         await harness.WaitForVisibleAsync(deadline, answer);
         Assert.Equal("Queued", (await TextAsync(harness, deadline, answer)).Trim());
@@ -1405,12 +1413,29 @@ public class ChatPageTests(ITestOutputHelper output)
         Assert.Equal(every, await harness.EvaluateOnAsync<string>(deadline, "reading every", everyBox, "(e) => e.value"));
         Assert.Equal(at, await harness.EvaluateOnAsync<string>(deadline, "reading at", atBox, "(e) => e.value"));
         Assert.Equal("101", await AreaTicksAsync(harness, deadline, Scheduled, areas));
+        Assert.True(await CheckedAsync(harness, deadline, pdfBox), "the saved tick for the PDF is off on reopen");
         var editing = await MeasureCardAsync(harness, deadline, Scheduled, "Readiness");
         output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"chat-readiness-{profileName}-{theme}-editing")}");
         AssertCardFits(editing, phone, $"{profileName} {theme} editing", fields: true);
         Assert.Equal(
             [$"Save, the readiness schedule for #{Scheduled}", $"Remove schedule, the readiness schedule for #{Scheduled}", $"Cancel, the readiness schedule for #{Scheduled}", $"Post one now, the readiness post for #{Scheduled}"],
             editing.GetProperty("labels").EnumerateArray().Select(l => l.GetString()!).ToList());
+
+        if (untickPdf)
+        {
+            // Unticked and saved, the line drops the PDF and the schedule with it.
+            await harness.ClickAsync(deadline, pdfBox);
+            await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Save\")");
+            await harness.WaitForHiddenAsync(deadline, everyBox);
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the line to drop the PDF",
+                "(sel) => !(document.querySelector(sel)?.textContent ?? 'PDF').includes('PDF')", ReadinessWords(Scheduled));
+            Assert.Contains("written for the client, 1 area left out. Next post", await TextAsync(harness, deadline, ReadinessWords(Scheduled)));
+            Assert.False((await ReadinessSchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("schedule").GetProperty("attachPdf").GetBoolean());
+            await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Edit\")");
+            await harness.WaitForVisibleAsync(deadline, everyBox);
+            Assert.False(await CheckedAsync(harness, deadline, pdfBox), "the unticked PDF is ticked on reopen");
+        }
 
         await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Remove schedule\")");
         await harness.WaitForFunctionAsync(
