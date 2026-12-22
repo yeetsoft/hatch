@@ -10,6 +10,7 @@ import { lookOf } from '../lib/readiness';
 import { verdictWords } from '../lib/readinessDetail';
 import {
   BOARD_AS,
+  boardSentence,
   NOTHING_TO_SLOT,
   SLOT_WAITS,
   gapSentence,
@@ -25,6 +26,7 @@ import {
   writeSetGoal,
   writeSlotGoal,
 } from '../lib/readinessGoal';
+import { goalLine, goalStateWords, workWords } from '../lib/readinessPrint';
 import { IN_FLIGHT } from '../lib/readinessSentence';
 import { scopedPath } from '../lib/scope';
 import { LOOK_WORDS } from '../lib/trl';
@@ -86,9 +88,40 @@ export function GoalForm({
 }
 
 /** One capability in the gap: its numbered dot, name, look, and what is behind it - the epics serving it with how far
-    along they are, else the ambition it belongs to, else the last verdict. */
-function GapItem({ gap, cap, scopeKeys, now }: { gap: ReadinessGap; cap: ReadinessCapability | undefined; scopeKeys: string[]; now: Date }) {
+    along they are, else the ambition it belongs to, else the last verdict. On paper it is the look in words and the work
+    behind it; the team's file adds the keys as text, the client's never reads one. */
+function GapItem({
+  gap,
+  cap,
+  scopeKeys,
+  now,
+  paper,
+}: {
+  gap: ReadinessGap;
+  cap: ReadinessCapability | undefined;
+  scopeKeys: string[];
+  now: Date;
+  paper?: 'client' | 'team';
+}) {
   const look = cap ? lookOf(cap) : 'not-started';
+
+  if (paper) {
+    /* The epics serving it, else the ambition it belongs to. */
+    const keys = paper === 'team' && cap ? (cap.servedBy.length > 0 ? cap.servedBy.map((epic) => epic.key).join(', ') : cap.ambitionKey) : null;
+
+    return (
+      <li className="hatch-readiness-goal__gap-item">
+        <CapabilityDot state={look} number={gap.level} aria-hidden="true" />
+        <div>
+          <span className="hatch-readiness-goal__gap-name">{gap.shortName}</span>
+          <span className="hatch-readiness-goal__gap-look">
+            {LOOK_WORDS[look]} · {workWords(cap?.stage ?? gap.stage)}
+            {keys !== null && <> · {keys}</>}
+          </span>
+        </div>
+      </li>
+    );
+  }
 
   const behind = (() => {
     if (!cap) return null;
@@ -221,6 +254,77 @@ export function SlotDialog({
  * Clear does not ask - the area's history keeps the goal it cleared.
  */
 export function ReadinessGoal({
+  paper,
+  ...props
+}: {
+  area: ReadinessArea;
+  levels: readonly ReadinessLevel[];
+  scopeKeys: string[];
+  now: Date;
+  /** Left off, the part draws no press. Reads the page again once a write has gone through. */
+  onChanged?: Changed;
+  /** The area's project key, for the dialog's words about the board. */
+  projectKey?: string;
+  /** Drawn for paper, written for the client or for the team: the goal in words, with no pill, link or press. */
+  paper?: 'client' | 'team';
+  /** On paper, what heads the block: the area's name, with the area above it first. */
+  title?: string;
+}) {
+  if (paper) return <PaperGoal area={props.area} scopeKeys={props.scopeKeys} now={props.now} paper={paper} title={props.title} />;
+
+  return <LiveGoal {...props} />;
+}
+
+/** An area's goal as the file for the client or the team has it: a block of words. The goal's line - its level, its
+    name and its day - then where it stands; under an unmet goal, each capability in the gap; and where nothing is
+    written at the goal's level or above, the page's own sentence. The team's block ends where the goal is on the
+    board. An area with no goal has no block. */
+function PaperGoal({
+  area,
+  scopeKeys,
+  now,
+  paper,
+  title,
+}: {
+  area: ReadinessArea;
+  scopeKeys: string[];
+  now: Date;
+  paper: 'client' | 'team';
+  title?: string;
+}) {
+  const goal = area.goal ?? null;
+  if (goal === null) return null;
+
+  const met = goalState(goal) === 'met';
+  const words = goalStateWords(goal);
+  const capsById = new Map(area.capabilities.map((cap) => [cap.id, cap]));
+
+  return (
+    <div className="hatch-readiness-goal hatch-readiness-goal--paper">
+      <h3 className="hatch-readiness-goal__area">{title ?? area.name}</h3>
+      <p className="hatch-readiness-goal__head">
+        <strong className="hatch-readiness-goal__level">{goalLine(goal)}</strong>
+        {words !== null && (
+          <>
+            {' · '}
+            <span className={met ? 'hatch-readiness-goal__met' : 'hatch-readiness-goal__past'}>{words}</span>
+          </>
+        )}
+      </p>
+      {!met && goal.gap.length > 0 && (
+        <ul className="hatch-readiness-goal__gap-list">
+          {goal.gap.map((gap) => (
+            <GapItem key={gap.capabilityId} gap={gap} cap={capsById.get(gap.capabilityId)} scopeKeys={scopeKeys} now={now} paper={paper} />
+          ))}
+        </ul>
+      )}
+      {!met && goal.nothingWritten && <p className="hatch-readiness-goal__nothing">{nothingWrittenSentence(goal)}</p>}
+      {!met && paper === 'team' && goal.board && <p className="hatch-readiness-goal__board">{boardSentence(goal.board)}</p>}
+    </div>
+  );
+}
+
+function LiveGoal({
   area,
   levels,
   scopeKeys,
@@ -232,9 +336,7 @@ export function ReadinessGoal({
   levels: readonly ReadinessLevel[];
   scopeKeys: string[];
   now: Date;
-  /** Left off, the part draws no press. Reads the page again once a write has gone through. */
   onChanged?: Changed;
-  /** The area's project key, for the dialog's words about the board. */
   projectKey?: string;
 }) {
   const [slotting, setSlotting] = useState(false);

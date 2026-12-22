@@ -118,6 +118,12 @@ describe('verdictWords', () => {
   it('names the day for a verdict on an earlier day', () => {
     expect(verdictWords(verdict({ at: '2026-12-12T10:00:00Z' }), now)).toBe('Holds, maya, 12 Dec, 3f2a91c');
   });
+
+  it("names the reader's day, never today, where an offset is given", () => {
+    expect(verdictWords(verdict(), now, 0)).toBe('Holds, maya, 18 Dec, 3f2a91c');
+    expect(verdictWords(verdict({ at: '2026-12-18T23:00:00Z' }), now, 120)).toBe('Holds, maya, 19 Dec, 3f2a91c');
+    expect(verdictWords(null, now, 0)).toBe('Not checked yet');
+  });
 });
 
 describe('areaEventWords', () => {

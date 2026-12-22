@@ -65,14 +65,20 @@ function DetailCapability({
   levels,
   scopeKeys,
   now,
+  offsetMinutes,
   shape,
+  paper,
 }: {
   cap: ReadinessCapability;
   area: ReadinessArea;
   levels: ReadinessLevel[];
   scopeKeys: string[];
   now: Date;
+  /** The reader's clock, for the day of the newest verdict on paper. */
+  offsetMinutes?: number;
   shape?: Shape;
+  /** Drawn for paper: no press, no link and no id to scroll to, with the keys as plain text. */
+  paper?: boolean;
 }) {
   const look = lookOf(cap);
   const [open, setOpen] = useState<'edit' | 'move' | null>(null);
@@ -86,7 +92,7 @@ function DetailCapability({
   const close = () => setOpen(null);
 
   return (
-    <li className="hatch-readiness-detail__cap" id={`capability-${cap.id}`}>
+    <li className="hatch-readiness-detail__cap" id={paper ? undefined : `capability-${cap.id}`}>
       <div className="hatch-readiness-detail__cap-head">
         <CapabilityDot state={look} number={cap.level} aria-hidden="true" />
         <span className="hatch-readiness-detail__cap-name">{cap.shortName}</span>
@@ -98,8 +104,16 @@ function DetailCapability({
         <>
           <p className="hatch-readiness-detail__cap-statement">{cap.statement}</p>
           <p className="hatch-readiness-detail__cap-how">{cap.howToTell}</p>
-          <p className="hatch-readiness-detail__cap-verdict">{verdictWords(cap.newestVerdict, now)}</p>
-          {(cap.ambitionKey !== null || cap.servedBy.length > 0) && (
+          <p className="hatch-readiness-detail__cap-verdict">{verdictWords(cap.newestVerdict, now, paper ? offsetMinutes : undefined)}</p>
+          {paper && (cap.ambitionKey !== null || cap.servedBy.length > 0) && (
+            <p className="hatch-readiness-detail__cap-links">
+              {[
+                ...(cap.ambitionKey !== null ? [`Ambition ${cap.ambitionKey}`] : []),
+                ...(cap.servedBy.length > 0 ? [`${cap.servedBy.length === 1 ? 'Epic' : 'Epics'} ${cap.servedBy.map((epic) => epic.key).join(', ')}`] : []),
+              ].join(' · ')}
+            </p>
+          )}
+          {!paper && (cap.ambitionKey !== null || cap.servedBy.length > 0) && (
             <p className="hatch-readiness-detail__cap-links">
               {cap.ambitionKey !== null && (
                 <Link to={scopedPath(`/issues/${cap.ambitionKey}`, scopeKeys)}>{cap.ambitionTitle ?? cap.ambitionKey}</Link>
@@ -146,6 +160,73 @@ interface Shape {
   onChanged: () => Promise<void> | void;
 }
 
+/** An area's capabilities, grouped by level, highest first, under each level's number and name. On screen it is the
+    detail's right column, with its heading, the line saying what is missing and the presses a person who may shape the
+    areas gets. On paper (`paper`) it is the groups alone: the page above heads it, and nothing in it is a control, a
+    link or a shape; the keys are text and each verdict's day is the reader's. */
+export function ReadinessCapabilities({
+  area,
+  levels,
+  scopeKeys = [],
+  now,
+  offsetMinutes,
+  shape,
+  paper = false,
+}: {
+  area: ReadinessArea;
+  levels: ReadinessLevel[];
+  scopeKeys?: string[];
+  now: Date;
+  /** The reader's clock, minutes east of UTC. */
+  offsetMinutes?: number;
+  shape?: Shape;
+  paper?: boolean;
+}) {
+  const groups = byLevelDescending(area, levels);
+  const missing = paper ? null : missingAbove(area);
+
+  const body =
+    area.capabilities.length === 0 ? (
+      <p className="text-muted">{shape && !paper ? 'Nothing is written yet. Add a capability at the level it proves.' : 'Nothing is written on it.'}</p>
+    ) : (
+      <>
+        {missing !== null && <p className="hatch-readiness-detail__missing">{missing}</p>}
+        {groups.map((group) => (
+          <div key={group.level} className="hatch-readiness-detail__level">
+            <h4 className="hatch-readiness-detail__level-heading">
+              {group.level} {group.name}
+            </h4>
+            <ul className="hatch-readiness-detail__caps">
+              {group.caps.map((cap) => (
+                <DetailCapability
+                  key={cap.id}
+                  cap={cap}
+                  area={area}
+                  levels={levels}
+                  scopeKeys={scopeKeys}
+                  now={now}
+                  offsetMinutes={offsetMinutes}
+                  shape={paper ? undefined : shape}
+                  paper={paper}
+                />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </>
+    );
+
+  if (paper) return <div className="hatch-readiness-capabilities hatch-readiness-capabilities--paper">{body}</div>;
+
+  return (
+    <div className="hatch-readiness-detail__capabilities">
+      <h3 className="hatch-readiness-detail__heading">Capabilities</h3>
+      {body}
+      {shape && <CapabilityFoot area={area} levels={levels} onChanged={shape.onChanged} />}
+    </div>
+  );
+}
+
 /** What an open area shows under its row: what last happened to it, and every capability behind its level, grouped
     by level, highest first. A heading, which has no capability of its own, says so instead of the capabilities;
     its history reads the same as any other area's. */
@@ -169,9 +250,6 @@ export function ReadinessDetail({
   /** Left off, the detail draws no press: neither a capability's, nor the two that add one, nor This area. */
   shape?: Shape;
 }) {
-  const groups = byLevelDescending(area, levels);
-  const missing = missingAbove(area);
-
   return (
     <div className="hatch-readiness-detail" id={id}>
       <div className="hatch-readiness-detail__left">
@@ -183,39 +261,7 @@ export function ReadinessDetail({
           <History area={area} now={now} offsetMinutes={offsetMinutes} />
         </div>
       </div>
-      <div className="hatch-readiness-detail__capabilities">
-        <h3 className="hatch-readiness-detail__heading">Capabilities</h3>
-        {area.capabilities.length === 0 ? (
-          <p className="text-muted">
-            {shape ? 'Nothing is written yet. Add a capability at the level it proves.' : 'Nothing is written on it.'}
-          </p>
-        ) : (
-          <>
-            {missing !== null && <p className="hatch-readiness-detail__missing">{missing}</p>}
-            {groups.map((group) => (
-              <div key={group.level} className="hatch-readiness-detail__level">
-                <h4 className="hatch-readiness-detail__level-heading">
-                  {group.level} {group.name}
-                </h4>
-                <ul className="hatch-readiness-detail__caps">
-                  {group.caps.map((cap) => (
-                    <DetailCapability
-                      key={cap.id}
-                      cap={cap}
-                      area={area}
-                      levels={levels}
-                      scopeKeys={scopeKeys}
-                      now={now}
-                      shape={shape}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </>
-        )}
-        {shape && <CapabilityFoot area={area} levels={levels} onChanged={shape.onChanged} />}
-      </div>
+      <ReadinessCapabilities area={area} levels={levels} scopeKeys={scopeKeys} now={now} offsetMinutes={offsetMinutes} shape={shape} />
       {shape && <AreaFoot area={area} project={shape.project} onChanged={shape.onChanged} />}
     </div>
   );
