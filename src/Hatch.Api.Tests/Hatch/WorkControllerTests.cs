@@ -14848,6 +14848,31 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task Trunk_AnEndedOutage_ForAPreApprovedContributionRunnersDoNotWork_IsMarked()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "a pre-approved contribution", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/9");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = "https://example.com/o/r/pull/9", HeadBranch = "feature/thing",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+            PreApprovedFor = Guid.NewGuid(),
+        });
+        await h.Db.SaveChangesAsync();
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await EndedOutageAsync(h);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.NotEqual(ReviewWork.ContributionHeld, entry.Blocked);
+        Assert.StartsWith(BringCurrentSentence, entry.Blocked);
+        Assert.True(Value(await h.Work.GetReview(null, true, default)).Single(r => r.Key == Key(issue)).BringCurrent);
+    }
+
+    [Fact]
     public async Task Trunk_AnEndedOutage_ForAReplacementPullRequest_IsMarked()
     {
         var h = await NewAsync();
