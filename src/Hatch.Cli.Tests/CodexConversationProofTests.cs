@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -187,20 +186,14 @@ public sealed class CodexConversationProofTests(ITestOutputHelper log)
     /// </summary>
     private sealed class StandInModel : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private readonly HttpListener _listener;
         private readonly List<string> _outputs = [];
         private int _asked;
 
         public StandInModel()
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-
-            Url = $"http://127.0.0.1:{port}";
-            _listener.Prefixes.Add(Url + "/");
-            _listener.Start();
+            (_listener, var url) = LoopbackListener.Start();
+            Url = url;
             _ = Task.Run(ServeAsync);
         }
 

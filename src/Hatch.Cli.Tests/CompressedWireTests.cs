@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 
 namespace Hatch.Cli.Tests;
@@ -63,7 +62,7 @@ public sealed class CompressedWireTests
     /// <summary>An API on a free port that answers every request in the encoding it was told to, and remembers what the client asked for.</summary>
     private sealed class Listener : IAsyncDisposable
     {
-        private readonly HttpListener _listener = new();
+        private readonly HttpListener _listener;
         private readonly Task _loop;
 
         public string Base { get; }
@@ -72,14 +71,8 @@ public sealed class CompressedWireTests
 
         private Listener(string encoding, string body)
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-
-            Base = $"http://127.0.0.1:{port}";
-            _listener.Prefixes.Add(Base + "/");
-            _listener.Start();
+            (_listener, var url) = LoopbackListener.Start();
+            Base = url;
             _loop = Task.Run(async () =>
             {
                 try

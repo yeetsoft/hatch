@@ -77,7 +77,7 @@ public sealed class RolloutProbeTests
     {
         if (OperatingSystem.IsWindows()) return;
 
-        var run = await Run($"http://127.0.0.1:{FreePort()}", runFor: TimeSpan.FromSeconds(10));
+        var run = await Run($"http://127.0.0.1:{ClosedPort()}", runFor: TimeSpan.FromSeconds(10));
 
         Assert.Equal(2, run.Exit);
     }
@@ -192,7 +192,8 @@ public sealed class RolloutProbeTests
         kill.WaitForExit();
     }
 
-    private static int FreePort()
+    /// <summary>A port nothing listens on, for a refused connection only. It is not held, so never bind it.</summary>
+    private static int ClosedPort()
     {
         var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();
@@ -216,7 +217,7 @@ public sealed class RolloutProbeTests
     /// <summary>A board on a free loopback port that answers each path as the case scripts it, and remembers what was asked.</summary>
     private sealed class Board : IAsyncDisposable
     {
-        private readonly HttpListener _listener = new();
+        private readonly HttpListener _listener;
         private readonly Task _loop;
         private readonly List<string> _asked = [];
 
@@ -225,9 +226,8 @@ public sealed class RolloutProbeTests
 
         private Board(Func<string, Answer> answer)
         {
-            Base = $"http://127.0.0.1:{FreePort()}";
-            _listener.Prefixes.Add(Base + "/");
-            _listener.Start();
+            (_listener, var url) = LoopbackListener.Start();
+            Base = url;
             _loop = Task.Run(async () =>
             {
                 try
