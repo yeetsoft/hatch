@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, EmptyState, PageHeader } from '@hatch/ui';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getReadiness, putReadinessVisit } from '../api/client';
 import { AddAreaButton } from '../components/AreaDialogs';
 import { ReadinessChart } from '../components/ReadinessChart';
@@ -14,7 +15,8 @@ import { holdFirstRead, shouldRecord, shownBasis } from '../lib/ambitionVisit';
 import type { HeldVisit } from '../lib/ambitionVisit';
 import { areasOf, inScope, leadParts, levelCounts } from '../lib/readiness';
 import { mayShape } from '../lib/readinessShaping';
-import { sinceFor, sinceHead, sincePressLabel } from '../lib/readinessSince';
+import { sinceFor, sinceHead, sinceInAddress, sincePressLabel, withoutSince } from '../lib/readinessSince';
+import { scopeSearch } from '../lib/scope';
 import type { SinceChoice } from '../lib/readinessSince';
 import { LOOKS, LOOK_WORDS } from '../lib/trl';
 import { useLoaded } from '../lib/useLoaded';
@@ -50,7 +52,15 @@ function ReadinessContent() {
   const scope = useScope();
   const { me } = useMe();
   const scopeKey = scope.isScoped ? scope.keys.join(',') : '';
-  const [choice, setChoice] = useState<SinceChoice>({ kind: 'visit' });
+  const [params] = useSearchParams();
+  const { pathname, hash } = useLocation();
+  const navigate = useNavigate();
+  const [picked, setPicked] = useState<SinceChoice>({ kind: 'visit' });
+  /* A valid `since` in the address wins over what was picked, and nothing is copied into state, so a link followed
+     while the page is open takes effect too. Keyed on the address's own text: `params` is a new object every render. */
+  const search = params.toString();
+  const fromAddress = useMemo(() => sinceInAddress(new URLSearchParams(search)), [search]);
+  const choice = fromAddress ?? picked;
   /* What the first drawn read ran from, and whether this mount has recorded its
      visit: see lib/ambitionVisit. */
   const heldRef = useRef<HeldVisit | null>(null);
@@ -88,6 +98,14 @@ function ReadinessContent() {
     putReadinessVisit().catch(() => {});
   }, [current, data]);
 
+  /* Picking a choice takes `since` out of the address, so a copied address opens the page as it is seen. The entry is
+     replaced, so Back is not a trap. `scopeSearch` writes the scope's commas as they were, which `setSearchParams`
+     would not. */
+  const onChoose = (next: SinceChoice) => {
+    setPicked(next);
+    if (fromAddress !== null) navigate({ pathname, search: scopeSearch(withoutSince(params)), hash }, { replace: true });
+  };
+
   if (error && !data) return <ReadinessFailed error={error} onRetry={reload} />;
   if (!data || !current) return <p className="text-muted">Loading…</p>;
 
@@ -100,7 +118,7 @@ function ReadinessContent() {
       scopeKeys={scope.isScoped ? scope.keys : []}
       canShape={mayShape(me)}
       onChanged={reload}
-      since={{ choice, basis: data.basis, onChoose: setChoice }}
+      since={{ choice, basis: data.basis, onChoose }}
     />
   );
 }

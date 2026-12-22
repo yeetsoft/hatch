@@ -439,6 +439,11 @@ describe('what moved since', () => {
     expect(chosen).toMatch(/<button[^>]*class="hatch-btn hatch-btn--secondary hatch-readiness-since"[^>]*>Since 7 Dec /);
   });
 
+  it('names the press with the day of an instant a link gave', () => {
+    const chosen = withSince('visit', read(project), { kind: 'instant', at: '2026-12-07T12:00:00Z' });
+    expect(chosen).toMatch(/<button[^>]*class="hatch-btn hatch-btn--secondary hatch-readiness-since"[^>]*>Since 7 Dec /);
+  });
+
   it('says beside the press that a first visit covers the last week, and only then', () => {
     expect(withSince('week')).toContain(FIRST_VISIT_NOTE);
     expect(html).not.toContain(FIRST_VISIT_NOTE);
