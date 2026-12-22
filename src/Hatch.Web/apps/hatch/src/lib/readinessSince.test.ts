@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { holdFirstRead } from './ambitionVisit';
 import { leadLine } from './readiness';
-import { movedCounts, movedPart, movementLabel, movementOf, noteByline, sinceFor, sinceHead, sincePressLabel } from './readinessSince';
+import { movedCounts, movedPart, movementLabel, movementOf, noteByline, sinceDay, sinceFor, sinceHead, sinceInAddress, sincePressLabel, withoutSince } from './readinessSince';
 import type { ReadinessArea } from '../types';
 
 const NOW = new Date('2026-12-18T12:00:00Z');
@@ -51,6 +51,60 @@ describe('sinceFor', () => {
     expect(sinceFor({ kind: 'date', day: '2026-12-07' }, null, NOW, 0)).toBe('2026-12-07T00:00:00.000Z');
     expect(sinceFor({ kind: 'date', day: '2026-12-07' }, null, NOW, -300)).toBe('2026-12-07T05:00:00.000Z');
   });
+
+  it("sends an instant a link gave as the person wrote it", () => {
+    const held = holdFirstRead(null, { since: '2026-12-01T00:00:00Z', basis: 'visit' });
+
+    expect(sinceFor({ kind: 'instant', at: SINCE }, held, NOW, 0)).toBe(SINCE);
+    expect(sinceFor({ kind: 'instant', at: '2026-12-07T12:00:00+01:00' }, null, NOW, 0)).toBe('2026-12-07T12:00:00+01:00');
+  });
+});
+
+describe('sinceInAddress', () => {
+  const read = (search: string) => sinceInAddress(new URLSearchParams(search));
+
+  it('reads an instant with a Z', () => {
+    expect(read(`since=${encodeURIComponent(SINCE)}`)).toEqual({ kind: 'instant', at: SINCE });
+    expect(read('since=2026-12-07T12:00Z')).toEqual({ kind: 'instant', at: '2026-12-07T12:00Z' });
+    expect(read('since=2026-12-07T12:00:00.250Z')).toEqual({ kind: 'instant', at: '2026-12-07T12:00:00.250Z' });
+  });
+
+  it('reads an instant with an offset, where the plus is written %2B', () => {
+    expect(read('since=2026-12-07T12:00:00%2B01:00')).toEqual({ kind: 'instant', at: '2026-12-07T12:00:00+01:00' });
+    expect(read('since=2026-12-07T12:00:00-05:00')).toEqual({ kind: 'instant', at: '2026-12-07T12:00:00-05:00' });
+  });
+
+  it('ignores an offset whose plus was read as a space', () => {
+    expect(read('since=2026-12-07T12:00:00+01:00')).toBeNull();
+  });
+
+  it('ignores a bare date, and a time with no zone', () => {
+    expect(read('since=2026-12-07')).toBeNull();
+    expect(read('since=2026-12-07T12:00:00')).toBeNull();
+  });
+
+  it('ignores a value that is not an instant, an empty one and none', () => {
+    expect(read('since=')).toBeNull();
+    expect(read('since=nonsense')).toBeNull();
+    expect(read('since=2026-13-45T25:61:00Z')).toBeNull();
+    expect(read('scope=HA')).toBeNull();
+    expect(read('')).toBeNull();
+  });
+
+  it('reads the instant beside a scope', () => {
+    expect(read(`scope=HA&since=${SINCE}`)).toEqual({ kind: 'instant', at: SINCE });
+  });
+});
+
+describe('withoutSince', () => {
+  it('takes since out and keeps the rest, leaving its input alone', () => {
+    const params = new URLSearchParams(`scope=HA,AER&since=${SINCE}`);
+    const next = withoutSince(params);
+
+    expect(next.has('since')).toBe(false);
+    expect(next.get('scope')).toBe('HA,AER');
+    expect(params.get('since')).toBe(SINCE);
+  });
 });
 
 describe('sinceHead', () => {
@@ -58,6 +112,14 @@ describe('sinceHead', () => {
     expect(sinceHead(SINCE, NOW, 0)).toBe('Since 7 Dec');
     expect(sinceHead('2026-12-07T23:00:00Z', NOW, 120)).toBe('Since 8 Dec');
     expect(sinceHead('2025-12-07T12:00:00Z', NOW, 0)).toBe('Since 7 Dec 2025');
+  });
+});
+
+describe('sinceDay', () => {
+  it("is the day the head says, in the reader's offset", () => {
+    expect(sinceDay(SINCE, NOW, 0)).toBe('7 Dec');
+    expect(sinceDay('2026-12-07T23:00:00Z', NOW, 120)).toBe('8 Dec');
+    expect(sinceHead(SINCE, NOW, 0)).toBe(`Since ${sinceDay(SINCE, NOW, 0)}`);
   });
 });
 

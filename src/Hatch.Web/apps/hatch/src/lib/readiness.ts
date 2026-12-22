@@ -102,11 +102,12 @@ export interface LeadPart {
 const clock = (at: number, offsetMinutes: number): string =>
   new Date(at + offsetMinutes * 60_000).toISOString().slice(11, 16);
 
-/** `today at 10:42` on the reader's day, else `12 Dec at 10:42`. */
-export function readWords(readAt: string, now: Date, offsetMinutes: number): string {
+/** `today at 10:42` on the reader's day, else `12 Dec at 10:42`. On paper, which is kept and read on another day,
+    it is always the day: *read 22 Dec at 10:42*. */
+export function readWords(readAt: string, now: Date, offsetMinutes: number, onPaper = false): string {
   const at = Date.parse(readAt);
   const when = clock(at, offsetMinutes);
-  if (dayOf(at, offsetMinutes) === dayOf(now.getTime(), offsetMinutes)) return `read today at ${when}`;
+  if (!onPaper && dayOf(at, offsetMinutes) === dayOf(now.getTime(), offsetMinutes)) return `read today at ${when}`;
 
   const day = new Date(at + offsetMinutes * 60_000).toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -124,6 +125,7 @@ export function leadParts(
   now: Date,
   offsetMinutes: number,
   since?: string,
+  onPaper = false,
 ): LeadPart[][] {
   const n = counted(areas).length;
   const median = medianOf(areas);
@@ -139,7 +141,7 @@ export function leadParts(
   }
   const moved = since === undefined ? null : movedPart(areas, since, now, offsetMinutes);
   if (moved !== null) parts.push(moved);
-  parts.push([{ text: readWords(readAt, now, offsetMinutes) }]);
+  parts.push([{ text: readWords(readAt, now, offsetMinutes, onPaper) }]);
 
   return parts;
 }

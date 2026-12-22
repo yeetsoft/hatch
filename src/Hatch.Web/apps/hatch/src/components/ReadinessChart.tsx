@@ -10,6 +10,9 @@ import { reveal, toggle } from '../lib/readinessDetail';
 import { projectLogoUrl } from '../lib/projectLogo';
 import type { Project, ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
 
+/** What is open on paper: nothing. */
+const EMPTY: ReadonlySet<number> = new Set();
+
 /** What a person who may shape the areas is given to do it with. */
 interface Shaping {
   onChanged: () => Promise<void> | void;
@@ -36,7 +39,7 @@ function Bands({ areas }: { areas: ReadinessArea[] }) {
 
 /** The column heads: each level's number and name, then the day what moved is read from. The name's meaning is a
     `title`, which a mouse shows on hover and a touch screen does not show at all. */
-function Heads({ levels, since }: { levels: ReadinessLevel[]; since: string }) {
+function Heads({ levels, since, paper }: { levels: ReadinessLevel[]; since: string; paper?: boolean }) {
   return (
     <div className="hatch-readiness-heads" aria-hidden="true">
       <span className="hatch-readiness-heads__label">Area</span>
@@ -45,7 +48,7 @@ function Heads({ levels, since }: { levels: ReadinessLevel[]; since: string }) {
         {levels
           .filter((l) => l.level > 0)
           .map((l) => (
-            <span key={l.level} className="hatch-readiness-heads__level" title={l.meaning}>
+            <span key={l.level} className="hatch-readiness-heads__level" title={paper ? undefined : l.meaning}>
               <span className="hatch-readiness-heads__number">{l.level}</span>
               <span className="hatch-readiness-heads__name">{l.name}</span>
             </span>
@@ -69,6 +72,7 @@ function ProjectRows({
   now,
   offsetMinutes,
   shaping,
+  paper,
 }: {
   project: ReadinessProject;
   mark: Project | undefined;
@@ -81,6 +85,7 @@ function ProjectRows({
   now: Date;
   offsetMinutes: number;
   shaping?: Shaping;
+  paper?: 'client' | 'team';
 }) {
   const byId = new Map(project.areas.map((a) => [a.id, a]));
   const n = counted(project.areas).length;
@@ -105,7 +110,7 @@ function ProjectRows({
       {project.areas.length === 0 ? (
         <p className="hatch-readiness-project__empty">
           {project.name} has no areas yet.
-          {shaping && (
+          {shaping && !paper && (
             <>
               {' '}
               <AddAreaButton projects={[project]} projectId={project.id} onChanged={shaping.onChanged} />
@@ -127,6 +132,7 @@ function ProjectRows({
               now={now}
               offsetMinutes={offsetMinutes}
               shape={shaping && { project, onChanged: shaping.onChanged }}
+              paper={paper}
             />
           ))}
         </ul>
@@ -148,6 +154,7 @@ export function ReadinessChart({
   offsetMinutes,
   canShape = false,
   onChanged,
+  paper,
 }: {
   projects: ReadinessProject[];
   levels: ReadinessLevel[];
@@ -165,6 +172,8 @@ export function ReadinessChart({
   /** Reads the page again once a write has gone through. The chart stays mounted across it, so what is open stays
       open: nothing a write changes may key it. */
   onChanged?: () => Promise<void> | void;
+  /** Drawn for paper, written for the client or for the team: nothing to press, no tooltip and no open detail. */
+  paper?: 'client' | 'team';
 }) {
   const shaping: Shaping | undefined = canShape && onChanged ? { onChanged } : undefined;
   const [open, setOpen] = useState<Set<number>>(new Set());
@@ -189,7 +198,7 @@ export function ReadinessChart({
   return (
     <div className="hatch-readiness-chart hatch-readiness-chart--since">
       <Bands areas={areasOf(projects)} />
-      <Heads levels={levels} since={sinceHead(since, now, offsetMinutes)} />
+      <Heads levels={levels} since={sinceHead(since, now, offsetMinutes)} paper={paper !== undefined} />
       {projects.map((project) => (
         <ProjectRows
           key={project.id}
@@ -197,13 +206,14 @@ export function ReadinessChart({
           mark={marks.find((m) => m.id === project.id)}
           headed={projects.length > 1}
           levels={levels}
-          open={open}
+          open={paper ? EMPTY : open}
           onToggle={onToggle}
           onReveal={onReveal}
           scopeKeys={scopeKeys}
           now={now}
           offsetMinutes={offsetMinutes}
           shaping={shaping}
+          paper={paper}
         />
       ))}
     </div>

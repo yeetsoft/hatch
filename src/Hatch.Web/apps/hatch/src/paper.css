@@ -254,7 +254,8 @@ body,
 /* The text width of Letter inside its margins. No card around it: no shadow, no
    rounded corner and no band. It must not clip, or it could not run on to a
    second page. */
-.hatch-paper.hatch-ambition-report-sheet {
+.hatch-paper.hatch-ambition-report-sheet,
+.hatch-paper.hatch-readiness-sheet {
   box-sizing: border-box;
   width: 7in;
   margin: 0 auto;
@@ -265,7 +266,8 @@ body,
   box-shadow: none;
 }
 
-.hatch-paper.hatch-ambition-report-sheet::before {
+.hatch-paper.hatch-ambition-report-sheet::before,
+.hatch-paper.hatch-readiness-sheet::before {
   content: none;
 }
 
@@ -275,7 +277,8 @@ body,
 
 /* On a screen the margins are drawn, so the page reads as the paper will. */
 @media screen {
-  .hatch-paper.hatch-ambition-report-sheet {
+  .hatch-paper.hatch-ambition-report-sheet,
+  .hatch-paper.hatch-readiness-sheet {
     margin: 0.75in auto;
   }
 
@@ -420,14 +423,8 @@ body,
   border: 4px double var(--capability-waiting);
 }
 
-/* The small dot's too, at a width that fits 9px. */
-.hatch-paper .hatch-trl-dot--waiting {
-  border: 3px double var(--capability-waiting);
-}
-
 /* Stopped holding is dotted: its red ring would be in flight's in grayscale. */
-.hatch-paper .hatch-capability-dot--stopped,
-.hatch-paper .hatch-trl-dot--stopped {
+.hatch-paper .hatch-capability-dot--stopped {
   border-style: dotted;
 }
 
@@ -461,4 +458,389 @@ body,
 .hatch-paper .hatch-ambition-swatch.hatch-ambition-not-started {
   border: 2px dashed var(--muted);
   background: var(--card);
+}
+
+/* ---- The readiness file: /readiness/print ----
+
+   The Readiness page's own classes (App.css, "The Readiness page") under .hatch-paper, drawn from the Client and Team
+   files. The page's own printing (App.css, its @media print) is for the screen's page: it hides the open detail and the
+   scale, and says where its rows break. None of that reaches this page, which draws neither, so the breaks are said
+   again here. */
+
+.hatch-paper .hatch-readiness-lead {
+  margin: var(--sp-2) 0 0;
+}
+
+.hatch-paper .hatch-readiness-chart,
+.hatch-paper .hatch-readiness-legend {
+  margin: var(--sp-2) 0 0;
+}
+
+/* A sheet, not a screen: the chart keeps the desk's columns at any window width, and tightens them so the nine cells are
+   wide enough for their heads. App.css reflows the chart for a phone (its max-width 720px block) and the report's
+   masthead and figures under 40rem; each is said again as the desk has it. */
+.hatch-paper .hatch-readiness-chart {
+  --readiness-columns: minmax(0, 1fr) 4rem minmax(0, 3.4fr) 4.5rem;
+  border-radius: 0;
+}
+
+.hatch-paper .hatch-readiness-top,
+.hatch-paper .hatch-readiness-heads,
+.hatch-paper .hatch-readiness-row__line {
+  grid-template-columns: var(--readiness-columns);
+  padding-inline: var(--sp-2);
+}
+
+.hatch-paper .hatch-readiness-top {
+  row-gap: 0;
+  padding-bottom: 0;
+}
+
+.hatch-paper .hatch-readiness-top__label {
+  grid-column: 1 / 3;
+}
+
+.hatch-paper .hatch-readiness-bands,
+.hatch-paper .hatch-readiness-heads__levels,
+.hatch-paper .hatch-readiness-dots {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  column-gap: 3px;
+  row-gap: 0;
+}
+
+.hatch-paper .hatch-readiness-bands {
+  grid-column: 3;
+}
+
+.hatch-paper .hatch-readiness-bands__band--concept {
+  grid-column: 1 / span 3;
+}
+
+.hatch-paper .hatch-readiness-bands__band--prototype {
+  grid-column: 4 / span 2;
+}
+
+.hatch-paper .hatch-readiness-bands__band--beta {
+  grid-column: 6;
+}
+
+.hatch-paper .hatch-readiness-bands__band--live {
+  grid-column: 7 / span 3;
+}
+
+.hatch-paper .hatch-readiness-heads {
+  display: grid;
+}
+
+.hatch-paper .hatch-readiness-row__line {
+  row-gap: 0;
+  min-height: 0;
+  cursor: auto;
+}
+
+.hatch-paper .hatch-readiness-row__name {
+  grid-column: auto;
+  grid-row: auto;
+}
+
+.hatch-paper .hatch-readiness-row__level {
+  grid-column: auto;
+  grid-row: auto;
+  align-items: center;
+}
+
+.hatch-paper .hatch-readiness-row__head {
+  grid-column: 1 / 4;
+}
+
+.hatch-paper .hatch-readiness-row__bar {
+  grid-column: auto;
+  padding-top: var(--sp-4);
+}
+
+.hatch-paper .hatch-readiness-row__bar--goal {
+  padding-top: calc(var(--sp-4) + 16px);
+}
+
+.hatch-paper .hatch-readiness-row__since {
+  grid-column: 4;
+  grid-row: 1;
+  display: block;
+  min-height: 0;
+}
+
+.hatch-paper .hatch-readiness-row__since--none {
+  display: block;
+}
+
+.hatch-paper .hatch-readiness-row__sentence {
+  grid-column: 1 / 4;
+  margin: var(--sp-2) 0 0;
+  padding-right: var(--sp-3);
+}
+
+.hatch-paper .hatch-readiness-row__title {
+  display: block;
+  min-height: 0;
+  cursor: auto;
+}
+
+.hatch-paper .hatch-readiness-row .hatch-trl-bar__cell {
+  height: 10px;
+}
+
+.hatch-paper .hatch-readiness-goalline {
+  display: grid;
+}
+
+/* The words over a bar run back from the goal's cell over those before it, and are read, so they are the ink's. */
+.hatch-paper .hatch-readiness-goalline__label {
+  justify-self: end;
+}
+
+.hatch-paper .hatch-trl-bar__cell--goal::after {
+  top: -6px;
+  height: 22px;
+}
+
+.hatch-paper .hatch-readiness-dot--paper {
+  cursor: auto;
+}
+
+/* A dot is told from the next by its shape, so a gray page reads as a coloured one: holds is a filled disc, in flight a
+   half-filled disc, waiting a filled diamond, stopped a ring crossed through and not started a dashed ring. The legend
+   draws the same classes. */
+.hatch-paper .hatch-trl-dot {
+  width: 11px;
+  height: 11px;
+  border-width: 2px;
+  background: transparent;
+}
+
+.hatch-paper .hatch-trl-dot--holds {
+  border-color: var(--capability-holds);
+  background: var(--capability-holds);
+}
+
+.hatch-paper .hatch-trl-dot--in-flight {
+  border-color: var(--capability-in-flight);
+  background: transparent;
+  box-shadow: inset 3.5px 0 0 0 var(--capability-in-flight);
+}
+
+.hatch-paper .hatch-trl-dot--waiting {
+  width: 9px;
+  height: 9px;
+  margin: 1px;
+  border-color: var(--capability-waiting);
+  border-radius: 0;
+  background: var(--capability-waiting);
+  transform: rotate(45deg);
+}
+
+.hatch-paper .hatch-trl-dot--stopped {
+  position: relative;
+  border-color: var(--danger);
+  background: transparent;
+}
+
+.hatch-paper .hatch-trl-dot--stopped::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 1px);
+  left: -3px;
+  right: -3px;
+  height: 2px;
+  background: var(--danger);
+  transform: rotate(-45deg);
+}
+
+.hatch-paper .hatch-trl-dot--not-started {
+  border-width: 1.5px;
+  border-style: dashed;
+  border-color: var(--muted);
+  background: transparent;
+}
+
+/* The report's masthead beside the file's: what it is of on the left, the day on the right, whatever the window. */
+.hatch-paper .hatch-ambition-report-masthead {
+  flex-direction: row;
+  align-items: flex-end;
+}
+
+.hatch-paper .hatch-ambition-report-about {
+  flex: 1 1 20rem;
+}
+
+.hatch-paper .hatch-ambition-report-when {
+  align-items: flex-end;
+}
+
+/* The parts under the chart. */
+.hatch-readiness-sheet__part {
+  margin-top: var(--sp-4);
+}
+
+.hatch-readiness-sheet__heading {
+  margin: 0 0 var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t-section);
+}
+
+.hatch-readiness-sheet__none,
+.hatch-readiness-sheet__moved {
+  margin: 0;
+}
+
+.hatch-readiness-sheet__moved {
+  padding-left: var(--sp-4);
+}
+
+.hatch-readiness-sheet__area {
+  margin-top: var(--sp-3);
+}
+
+.hatch-readiness-sheet__area-name,
+.hatch-readiness-goal__area {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--t-subhead);
+}
+
+.hatch-paper .hatch-readiness-goal--paper {
+  margin-top: var(--sp-3);
+}
+
+.hatch-paper .hatch-readiness-goal__head {
+  display: block;
+  margin: 0;
+}
+
+.hatch-paper .hatch-readiness-goal__met {
+  padding: 0;
+  background: none;
+  font-size: var(--t-body);
+}
+
+.hatch-paper .hatch-readiness-goal__gap-list {
+  margin: var(--sp-1) 0 0;
+}
+
+.hatch-paper .hatch-readiness-goal__gap-item {
+  align-items: center;
+}
+
+.hatch-paper .hatch-readiness-goal__nothing,
+.hatch-paper .hatch-readiness-goal__board {
+  margin: var(--sp-1) 0 0;
+}
+
+.hatch-paper .hatch-readiness-detail__level + .hatch-readiness-detail__level {
+  margin-top: var(--sp-2);
+}
+
+.hatch-paper .hatch-readiness-detail__level-heading {
+  font-size: var(--t-body);
+}
+
+.hatch-paper .hatch-readiness-detail__caps {
+  gap: var(--sp-2);
+}
+
+.hatch-paper .hatch-readiness-detail__cap-statement,
+.hatch-paper .hatch-readiness-detail__cap-how {
+  font-size: var(--t-body);
+}
+
+.hatch-paper .hatch-readiness-detail__cap-statement {
+  color: var(--ink);
+}
+
+/* About TRL, laid open: a name on the left, what it means and what proves it on the right, so nine levels and four
+   stages stand on the one sheet. */
+.hatch-paper .hatch-readiness-about {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  break-inside: auto;
+}
+
+.hatch-readiness-about__heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--t-heading);
+}
+
+.hatch-paper .hatch-readiness-about__lead {
+  font-size: var(--t-body);
+  color: var(--ink);
+}
+
+.hatch-readiness-about__subheading {
+  margin: var(--sp-3) 0 var(--sp-1);
+  font-size: var(--t-subhead);
+}
+
+.hatch-readiness-about__stages,
+.hatch-readiness-about__levels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-readiness-about__level {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  column-gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+  border-top: 1px solid var(--line);
+}
+
+.hatch-readiness-about__level-name {
+  grid-row: 1 / span 2;
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-readiness-about__level-stage {
+  display: block;
+  font-size: var(--t-label);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.hatch-readiness-about__meaning,
+.hatch-readiness-about__proof {
+  grid-column: 2;
+  margin: 0;
+  font-size: var(--t-label);
+}
+
+.hatch-readiness-about__proof {
+  color: var(--muted);
+}
+
+/* Rows, goal blocks and capabilities are never cut across two sheets, and a heading stays with what it heads. A
+   top-level area with areas under it never stands alone at the foot of one. */
+.hatch-paper .hatch-readiness-row,
+.hatch-paper .hatch-readiness-project__head,
+.hatch-paper .hatch-readiness-legend,
+.hatch-paper .hatch-readiness-goal--paper,
+.hatch-paper .hatch-readiness-detail__cap,
+.hatch-paper .hatch-readiness-about__level {
+  break-inside: avoid;
+}
+
+.hatch-paper .hatch-readiness-top,
+.hatch-paper .hatch-readiness-heads,
+.hatch-paper .hatch-readiness-project__head,
+.hatch-paper .hatch-readiness-row--heading,
+.hatch-paper .hatch-readiness-row:not(.hatch-readiness-row--under):has(+ .hatch-readiness-row--under),
+.hatch-paper .hatch-readiness-sheet__heading,
+.hatch-paper .hatch-readiness-sheet__area-name,
+.hatch-paper .hatch-readiness-goal__area,
+.hatch-paper .hatch-readiness-about__heading,
+.hatch-paper .hatch-readiness-about__subheading {
+  break-after: avoid;
 }

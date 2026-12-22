@@ -68,3 +68,50 @@ describe('the paper', () => {
     expect(rule('.hatch-paper .hatch-capability-dot--waiting')).toContain('double');
   });
 });
+
+describe('the readiness file', () => {
+  it('is a sheet as the report is, seven inches wide and able to run on', () => {
+    expect(rule('.hatch-paper.hatch-readiness-sheet')).toContain('width: 7in;');
+    expect(rule('.hatch-paper.hatch-readiness-sheet')).toContain('overflow: visible;');
+    expect(rule('.hatch-paper.hatch-readiness-sheet::before')).toContain('content: none;');
+  });
+
+  it('breaks only between rows, goal blocks and capabilities, and keeps a heading with what follows', () => {
+    for (const part of [
+      '.hatch-readiness-row',
+      '.hatch-readiness-goal--paper',
+      '.hatch-readiness-detail__cap',
+      '.hatch-readiness-legend',
+    ]) {
+      expect(rule(`.hatch-paper ${part}`), part).toContain('break-inside: avoid;');
+    }
+    for (const part of [
+      '.hatch-readiness-top',
+      '.hatch-readiness-heads',
+      '.hatch-readiness-row--heading',
+      '.hatch-readiness-sheet__heading',
+      '.hatch-readiness-goal__area',
+    ]) {
+      expect(rule(`.hatch-paper ${part}`), part).toContain('break-after: avoid;');
+    }
+    expect(css).toMatch(/\.hatch-readiness-row:not\(\.hatch-readiness-row--under\):has\(\+ \.hatch-readiness-row--under\)/);
+  });
+
+  it('keeps the desk\'s columns whatever the window, which App.css reflows for a phone', () => {
+    expect(rule('.hatch-paper .hatch-readiness-row__line')).toContain('grid-template-columns: var(--readiness-columns);');
+    expect(rule('.hatch-paper .hatch-readiness-bands')).toContain('repeat(9, minmax(0, 1fr))');
+    expect(rule('.hatch-paper .hatch-readiness-heads')).toContain('display: grid;');
+    expect(rule('.hatch-paper .hatch-readiness-dots')).toContain('display: grid;');
+    expect(rule('.hatch-paper .hatch-readiness-goalline')).toContain('display: grid;');
+    expect(rule('.hatch-paper .hatch-readiness-row__since--none')).toContain('display: block;');
+    expect(rule('.hatch-paper .hatch-ambition-report-masthead')).toContain('flex-direction: row;');
+  });
+
+  it('tells the five dots apart by shape', () => {
+    expect(rule('.hatch-paper .hatch-trl-dot--holds')).toContain('background: var(--capability-holds);');
+    expect(rule('.hatch-paper .hatch-trl-dot--in-flight')).toContain('box-shadow: inset 3.5px');
+    expect(rule('.hatch-paper .hatch-trl-dot--waiting')).toContain('rotate(45deg)');
+    expect(rule('.hatch-paper .hatch-trl-dot--stopped::after')).toContain('rotate(-45deg)');
+    expect(rule('.hatch-paper .hatch-trl-dot--not-started')).toContain('border-style: dashed;');
+  });
+});

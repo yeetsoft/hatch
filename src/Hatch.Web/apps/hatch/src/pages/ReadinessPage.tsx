@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, EmptyState, PageHeader } from '@hatch/ui';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getReadiness, putReadinessVisit } from '../api/client';
 import { AddAreaButton } from '../components/AreaDialogs';
 import { ReadinessChart } from '../components/ReadinessChart';
@@ -14,14 +15,15 @@ import { holdFirstRead, shouldRecord, shownBasis } from '../lib/ambitionVisit';
 import type { HeldVisit } from '../lib/ambitionVisit';
 import { areasOf, inScope, leadParts, levelCounts } from '../lib/readiness';
 import { mayShape } from '../lib/readinessShaping';
-import { sinceFor, sinceHead, sincePressLabel } from '../lib/readinessSince';
+import { sinceFor, sinceHead, sinceInAddress, sincePressLabel, withoutSince } from '../lib/readinessSince';
+import { scopeSearch } from '../lib/scope';
 import type { SinceChoice } from '../lib/readinessSince';
 import { LOOKS, LOOK_WORDS } from '../lib/trl';
 import { useLoaded } from '../lib/useLoaded';
 import { useMe } from '../lib/useMe';
 import { usePrintLight } from '../lib/usePrintLight';
 import { useScope } from '../lib/useScope';
-import type { ChangeBasis, Project, ReadinessRead } from '../types';
+import type { ChangeBasis, Project, ReadinessArea, ReadinessRead } from '../types';
 
 /** What the page draws: the read, narrowed to the projects in scope, and the scope it was made for. */
 export interface ReadinessView {
@@ -50,7 +52,15 @@ function ReadinessContent() {
   const scope = useScope();
   const { me } = useMe();
   const scopeKey = scope.isScoped ? scope.keys.join(',') : '';
-  const [choice, setChoice] = useState<SinceChoice>({ kind: 'visit' });
+  const [params] = useSearchParams();
+  const { pathname, hash } = useLocation();
+  const navigate = useNavigate();
+  const [picked, setPicked] = useState<SinceChoice>({ kind: 'visit' });
+  /* A valid `since` in the address wins over what was picked, and nothing is copied into state, so a link followed
+     while the page is open takes effect too. Keyed on the address's own text: `params` is a new object every render. */
+  const search = params.toString();
+  const fromAddress = useMemo(() => sinceInAddress(new URLSearchParams(search)), [search]);
+  const choice = fromAddress ?? picked;
   /* What the first drawn read ran from, and whether this mount has recorded its
      visit: see lib/ambitionVisit. */
   const heldRef = useRef<HeldVisit | null>(null);
@@ -88,6 +98,14 @@ function ReadinessContent() {
     putReadinessVisit().catch(() => {});
   }, [current, data]);
 
+  /* Picking a choice takes `since` out of the address, so a copied address opens the page as it is seen. The entry is
+     replaced, so Back is not a trap. `scopeSearch` writes the scope's commas as they were, which `setSearchParams`
+     would not. */
+  const onChoose = (next: SinceChoice) => {
+    setPicked(next);
+    if (fromAddress !== null) navigate({ pathname, search: scopeSearch(withoutSince(params)), hash }, { replace: true });
+  };
+
   if (error && !data) return <ReadinessFailed error={error} onRetry={reload} />;
   if (!data || !current) return <p className="text-muted">Loading…</p>;
 
@@ -100,7 +118,7 @@ function ReadinessContent() {
       scopeKeys={scope.isScoped ? scope.keys : []}
       canShape={mayShape(me)}
       onChanged={reload}
-      since={{ choice, basis: data.basis, onChoose: setChoice }}
+      since={{ choice, basis: data.basis, onChoose }}
     />
   );
 }
@@ -161,6 +179,46 @@ export function ReadinessLegend() {
   );
 }
 
+/** The lead line under the title: the areas counted, the median, the goals, what moved and when the read was made. On
+    paper (`onPaper`) its last part names the day it was read, never *today*. */
+export function ReadinessLead({
+  areas,
+  readAt,
+  now,
+  offsetMinutes,
+  since,
+  onPaper = false,
+}: {
+  areas: readonly ReadinessArea[];
+  readAt: string;
+  now: Date;
+  /** The reader's clock, minutes east of UTC. */
+  offsetMinutes: number;
+  since?: string;
+  onPaper?: boolean;
+}) {
+  return (
+    <p className="hatch-readiness-lead">
+      {leadParts(areas, readAt, now, offsetMinutes, since, onPaper).map((segment, i) => (
+        <span key={i} className="hatch-readiness-lead__part">
+          {i > 0 && ' · '}
+          {segment.map((p, j) =>
+            p.warn ? (
+              <span key={j} className="hatch-readiness-lead__warn">
+                {p.text}
+              </span>
+            ) : p.strong ? (
+              <strong key={j}>{p.text}</strong>
+            ) : (
+              p.text
+            ),
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 /** The page under its gate and its load, apart from both so a test can draw it from props. */
 export function ReadinessBody({
   read,
@@ -216,24 +274,7 @@ export function ReadinessBody({
         }
       />
 
-      <p className="hatch-readiness-lead">
-        {leadParts(areas, read.readAt, now, offsetMinutes, read.since).map((segment, i) => (
-          <span key={i} className="hatch-readiness-lead__part">
-            {i > 0 && ' · '}
-            {segment.map((p, j) =>
-              p.warn ? (
-                <span key={j} className="hatch-readiness-lead__warn">
-                  {p.text}
-                </span>
-              ) : p.strong ? (
-                <strong key={j}>{p.text}</strong>
-              ) : (
-                p.text
-              ),
-            )}
-          </span>
-        ))}
-      </p>
+      <ReadinessLead areas={areas} readAt={read.readAt} now={now} offsetMinutes={offsetMinutes} since={read.since} />
 
       {read.projects.length === 0 ? (
         <EmptyState message="No project in scope has an area yet." />
