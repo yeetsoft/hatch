@@ -108,6 +108,7 @@ public sealed class BoardVersion
         typeof(EfHatchRunnerFailure), typeof(EfHatchRunnerFailureIssue),
         typeof(EfHatchChatWorkspace), typeof(EfHatchChatWorkspaceProject), typeof(EfHatchChatRoom), typeof(EfHatchChatRoomProject),
         typeof(EfHatchChatRoomReportSchedule), typeof(EfHatchChatRoomFlowSchedule), typeof(EfHatchChatRoomReportPost), typeof(EfHatchChatSubject),
+        typeof(EfHatchChatRoomReadinessSchedule), typeof(EfHatchChatRoomReadinessArea), typeof(EfHatchChatRoomReadinessPost),
         typeof(EfHatchChatFiledThread), typeof(EfHatchChatFilingReply), typeof(EfHatchChatLeftChannel),
         typeof(EfHatchChatConversation), typeof(EfHatchChatConversationAnswer), typeof(EfHatchChatTakeoverMessage),
         typeof(EfHatchChatMessage), typeof(EfHatchChatMessageFile), typeof(EfHatchChatProblem),

@@ -766,7 +766,11 @@ public class AdminSurfaceTests
         "ChatFlowSchedulesController.DeleteFlowSchedule",
         "ChatFlowSchedulesController.GetNextFlowPost",
         "ChatFlowSchedulesController.GetFlowSchedules",
+        "ChatReadinessSchedulesController.PutReadinessSchedule",
+        "ChatReadinessSchedulesController.DeleteReadinessSchedule",
+        "ChatReadinessSchedulesController.GetNextReadinessPost",
         "ChatReportSchedulesController.GetReportSchedules",
+        "ChatReadinessSchedulesController.GetReadinessSchedules",
 
         // A related edge, cut the same way and for a different reason: under
         // the loop's "people only" rule an assignee is a dispatch gate, so a
@@ -1163,6 +1167,9 @@ public class AdminSurfaceTests
         "ChatFlowSchedulesController.DeleteFlowSchedule",
         "ChatFlowSchedulesController.GetNextFlowPost",
         "ChatFlowSchedulesController.GetFlowSchedules",
+        "ChatReadinessSchedulesController.PutReadinessSchedule",
+        "ChatReadinessSchedulesController.DeleteReadinessSchedule",
+        "ChatReadinessSchedulesController.GetNextReadinessPost",
 
         // Choosing a home screen is a person's own, never a key's or a
         // keyless runner's. See MeHomeController.PutHome. So is the clock:
@@ -1547,6 +1554,7 @@ public class AdminSurfaceTests
         "WorkLogController.GetHistory",
         "WorkLogController.GetSessions",
         "ChatReportSchedulesController.GetReportSchedules",
+        "ChatReadinessSchedulesController.GetReadinessSchedules",
     ];
 
     /// <summary>Hatch routes that are the operator's, mirroring <see cref="UserOutsideHatch"/>.</summary>
@@ -1592,6 +1600,9 @@ public class AdminSurfaceTests
         "ChatFlowSchedulesController.DeleteFlowSchedule",
         "ChatFlowSchedulesController.GetNextFlowPost",
         "ChatFlowSchedulesController.GetFlowSchedules",
+        "ChatReadinessSchedulesController.PutReadinessSchedule",
+        "ChatReadinessSchedulesController.DeleteReadinessSchedule",
+        "ChatReadinessSchedulesController.GetNextReadinessPost",
         "ListsController.GetAllLists",
         "ServingBuildsController.Get",
         "ListsController.HandListOver",

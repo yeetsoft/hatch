@@ -36,7 +36,7 @@ public partial class ChatReportSchedulesController(
     HatchContext db, ICallerIdentity caller, TimeProvider time, ChatOutbox outbox, ReportPoster poster, ReportPdf pdfs,
     ILogger<ChatReportSchedulesController> logger) : ControllerBase
 {
-    private static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    internal static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
     [GeneratedRegex(@"^([01]\d|2[0-3]):[0-5]\d$")]
     internal static partial Regex ClockTime();
@@ -222,7 +222,7 @@ public partial class ChatReportSchedulesController(
         return new ChatReportPostedDto(true);
     }
 
-    private const string WrittenRefusal = "written must be client or team";
+    internal const string WrittenRefusal = "written must be client or team";
 
     private static string? EveryRefusal(int? every) => every is (1 or 2 or 4) ? null : "every must be 1, 2 or 4 weeks";
 
@@ -244,14 +244,14 @@ public partial class ChatReportSchedulesController(
     }
 
     /// <summary>What was asked for, once it has been checked.</summary>
-    private sealed record Asked(ReportScheduleSpec Spec, string ZoneName, string WrittenFor);
+    internal sealed record Asked(ReportScheduleSpec Spec, string ZoneName, string WrittenFor);
 
     /// <summary>
     /// Checks the fields in the order the schedule reads, and says what is wrong
     /// with the first that fails, in a sentence. The preview has no
     /// <c>written</c> to check, and says so with <paramref name="withWrittenFor"/>.
     /// </summary>
-    private static (Asked? Asked, string? Refusal) Validate(
+    internal static (Asked? Asked, string? Refusal) Validate(
         int? every, string? weekday, string? at, string? timeZone, string? writtenFor, bool withWrittenFor)
     {
         if (EveryRefusal(every) is { } everyRefusal) return (null, everyRefusal);

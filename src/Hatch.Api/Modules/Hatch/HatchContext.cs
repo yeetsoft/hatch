@@ -287,6 +287,15 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>Each scheduled progress report, and the period it covered - see <see cref="EfHatchChatRoomReportPost"/>.</summary>
     public DbSet<EfHatchChatRoomReportPost> ChatRoomReportPosts => Set<EfHatchChatRoomReportPost>();
 
+    /// <summary>When a room's readiness posts - see <see cref="EfHatchChatRoomReadinessSchedule"/>.</summary>
+    public DbSet<EfHatchChatRoomReadinessSchedule> ChatRoomReadinessSchedules => Set<EfHatchChatRoomReadinessSchedule>();
+
+    /// <summary>The areas a room's readiness schedule leaves out - see <see cref="EfHatchChatRoomReadinessArea"/>.</summary>
+    public DbSet<EfHatchChatRoomReadinessArea> ChatRoomReadinessAreas => Set<EfHatchChatRoomReadinessArea>();
+
+    /// <summary>Each scheduled readiness message, and the instants it read and was composed - see <see cref="EfHatchChatRoomReadinessPost"/>.</summary>
+    public DbSet<EfHatchChatRoomReadinessPost> ChatRoomReadinessPosts => Set<EfHatchChatRoomReadinessPost>();
+
     /// <summary>Things Hatch has announced to chat, heard by any room or none - see <see cref="EfHatchChatSubject"/>.</summary>
     public DbSet<EfHatchChatSubject> ChatSubjects => Set<EfHatchChatSubject>();
 
@@ -1209,6 +1218,48 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // A room's readiness schedule goes with its room, as its report schedule does.
+        modelBuilder.Entity<EfHatchChatRoomReadinessSchedule>(e =>
+        {
+            e.HasOne(r => r.Room)
+                .WithOne()
+                .HasForeignKey<EfHatchChatRoomReadinessSchedule>(r => r.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_ChatRoomReadinessSchedules_Every", "\"Every\" IN (1, 2, 4)"));
+        });
+
+        // A left-out area goes with its room, and with the area: removing an area takes it off every list.
+        modelBuilder.Entity<EfHatchChatRoomReadinessArea>(e =>
+        {
+            e.HasKey(a => new { a.RoomId, a.AreaId });
+
+            e.HasOne(a => a.Room)
+                .WithMany()
+                .HasForeignKey(a => a.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(a => a.Area)
+                .WithMany()
+                .HasForeignKey(a => a.AreaId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A scheduled readiness message goes with its room, and with its project.
+        modelBuilder.Entity<EfHatchChatRoomReadinessPost>(e =>
+        {
+            e.HasOne(p => p.Room)
+                .WithMany()
+                .HasForeignKey(p => p.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(p => p.Project)
+                .WithMany()
+                .HasForeignKey(p => p.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         // A queued message: RoomId cascades off the room, and the pair
         // (WorkspaceId, ProjectId) is a composite foreign key into
         // ChatWorkspaceProjects' own pair, cascading - unbinding a project takes
@@ -1616,6 +1667,7 @@ public class HatchContext : DbContext, IModuleContext
         // (a line is the person's own and must survive its todo leaving their sight, so a filter would hide it; the title is read through the filtered Issues),
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and
+        // ChatRoomReadinessSchedules and ChatRoomReadinessPosts (ids and instants; a slot is a fact about the room) and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
         // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatTakeoverMessages and ServingBuilds and
         // ContractSteps (none names a project), PersonScopes and
@@ -1672,6 +1724,10 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchProjectRunnerAside>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        // A left-out area is read through its area, so a caller reads, and replaces, only the areas of projects they may see.
+        modelBuilder.Entity<EfHatchChatRoomReadinessArea>().HasQueryFilter(e =>
+            (e.Area!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Area!.ProjectId)))
+            || (e.Area!.Project!.Kind == List && Lists.Contains(e.Area!.ProjectId)));
         modelBuilder.Entity<EfHatchChatWorkspaceProject>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));

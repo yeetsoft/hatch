@@ -713,6 +713,17 @@ public class ScopeRouteMatrixTests
         ("ChatFlowSchedulesController.DeleteFlowSchedule", Lookup(t => Delete($"/api/chat/rooms/{t.ScheduleRoomId}/flow-schedule")) with { Destructive = true, AdminOnly = true }),
         ("ChatFlowSchedulesController.GetNextFlowPost", Lookup(t => Get($"/api/chat/rooms/{t.ScheduleRoomId}/flow-schedule/next?timeZone=Europe/Berlin")) with { AdminOnly = true }),
         ("ChatFlowSchedulesController.GetFlowSchedules", Rows(false, t => Get("/api/chat/flow-schedules"), t => Get($"/api/chat/flow-schedules?projectId={t.ProjectId}")) with { AdminOnly = true }),
+
+        // ---- Chat readiness schedules: the same rooms read the same way as the progress schedules. The read is
+        // open to a key; the three room routes are an admin's and a person's. The left-out areas are read through
+        // the area's own filter, so the list holds only areas of projects the caller sees.
+        ("ChatReadinessSchedulesController.GetReadinessSchedules", Rows(false, t => Get("/api/chat/readiness-schedules"), t => Get($"/api/chat/readiness-schedules?projectId={t.ProjectId}"))),
+        ("ChatReadinessSchedulesController.PutReadinessSchedule", Lookup(t => Put($"/api/chat/rooms/{t.ScheduleRoomId}/readiness-schedule", new
+        {
+            every = 1, weekday = "friday", at = "09:00", timeZone = "Europe/Berlin", written = "client", leaveOut = Array.Empty<long>(),
+        })) with { AdminOnly = true }),
+        ("ChatReadinessSchedulesController.DeleteReadinessSchedule", Lookup(t => Delete($"/api/chat/rooms/{t.ScheduleRoomId}/readiness-schedule")) with { Destructive = true, AdminOnly = true }),
+        ("ChatReadinessSchedulesController.GetNextReadinessPost", Lookup(t => Get($"/api/chat/rooms/{t.ScheduleRoomId}/readiness-schedule/next?every=1&weekday=friday&at=09:00&timeZone=Europe/Berlin")) with { AdminOnly = true }),
     ];
 
     // ---- The lists are held to the code ----
