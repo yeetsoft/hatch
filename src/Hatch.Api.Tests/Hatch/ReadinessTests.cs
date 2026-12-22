@@ -613,7 +613,7 @@ public class ReadinessTests
         Assert.False((await h.ReadAsync()).Area(area).NoteStale);
     }
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public required HatchContext Db { get; init; }
         public required DbContextOptions<HatchContext> Options { get; init; }
@@ -640,6 +640,15 @@ public class ReadinessTests
             Db.Add(area);
             await Db.SaveChangesAsync();
             return area.Id;
+        }
+
+        public async Task NoteAsync(long area, string text, string by, DateTimeOffset at)
+        {
+            var row = await Db.Areas.SingleAsync(a => a.Id == area);
+            row.Note = text;
+            row.NoteBy = by;
+            row.NoteAt = at;
+            await Db.SaveChangesAsync();
         }
 
         public async Task GoalAsync(long area, int level, DateOnly? by)
@@ -714,7 +723,7 @@ public class ReadinessTests
         }
     }
 
-    private static async Task<Harness> NewAsync()
+    internal static async Task<Harness> NewAsync()
     {
         var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var db = new HatchContext(options);

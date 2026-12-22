@@ -174,6 +174,8 @@ On a phone the bands are two by two, the column heads and the dots go, each row 
 
 The readiness file is one project's readiness laid out on Letter paper, in the light theme whatever theme the screen was on. It is written for one of two readers: the **Client** file, which says where each area stands and nothing of how the team works, and the **Team** file, which adds the dots, the sentences and the capabilities behind them. The page that draws it is at `/readiness/print`. It has no menu and nothing to press.
 
+`GET /api/readiness.pdf` prints the same file as a Letter-size PDF, as an attachment named for the project and the read's day; a key may read it, as it may the page.
+
 A person may open it to see the layout in a browser. It takes these arguments in its address:
 
 | Argument | What it is |

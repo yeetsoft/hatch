@@ -2453,6 +2453,7 @@ written either. Two yeses at once file one epic.
 | DELETE | `/areas/{id}/note` | **person** - clears the area's note; `204` too where there is none |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
 | GET | `/readiness` | What level each area of the caller's projects stands at, and what stops the next; `?projectId=` narrows it to one project, `404` for one the caller cannot see; `?since=` (an ISO 8601 instant, `400` if it is not one) adds what each area stood at then |
+| GET | `/readiness.pdf` | One project's readiness as a Letter-size PDF, as an attachment named for its project and the read's day; takes `projectId` (required), `since`, `offsetMinutes`, `written` (`client` or `team`) and a repeatable `leaveOut` (an area's id, with every area under it); a `400` with a sentence for an argument it refuses, including an area left out that leaves none to print, and a `503` with a sentence where it cannot print; both bodies are plain text |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
 | GET | `/issues/{key}/changes` | An ambition's changes, newest first, with their outcomes |
 | POST | `/issues/{key}/changes/{eventId}/outcomes` | Records one epic's outcome on one change |

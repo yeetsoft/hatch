@@ -323,6 +323,10 @@ public class AdminSurfaceTests
         // and open to a person - see ReadinessController.
         "ReadinessController.Get",
 
+        // The same readiness as a Letter-size PDF, named for its project and
+        // the read's day: a read, key-accepting and open to a person, like Get.
+        "ReadinessController.GetReadinessPdf",
+
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
         // asks what it did as readily as a person asks what a runner did.
@@ -1499,6 +1503,7 @@ public class AdminSurfaceTests
         "QuestionsController.GetIssueQuestions",
         "QuestionsController.GetQuestions",
         "ReadinessController.Get",
+        "ReadinessController.GetReadinessPdf",
         "ReportsController.GetActivityReport",
         "ReportsController.GetChangelogReport",
         "ReportsController.GetConsumption",
