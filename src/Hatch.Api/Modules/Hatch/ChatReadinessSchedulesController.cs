@@ -240,12 +240,20 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
         var schedules = await db.ChatRoomReadinessSchedules.AsNoTracking().Where(s => ids.Contains(s.RoomId)).ToDictionaryAsync(s => s.RoomId, ct);
         var lasts = await ReadinessPostReader.LastComposedAsync(db, ids, ct);
 
-        var left = (await db.ChatRoomReadinessAreas.AsNoTracking()
-                .Where(a => ids.Contains(a.RoomId))
-                .Select(a => new { a.RoomId, a.AreaId })
-                .ToListAsync(ct))
-            .GroupBy(a => a.RoomId)
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<long>)g.Select(a => a.AreaId).Order().ToList());
+        // Only the areas of a project the room still carries: a room that has dropped a project keeps the rows, but they
+        // leave nothing out now, and sent back on a save they would be refused. Read through the caller's scope, so an
+        // area they cannot see is not here either.
+        var carried = rooms.ToDictionary(x => x.Room.Id, x => x.ProjectIds);
+        var held = await (
+                from r in db.ChatRoomReadinessAreas.AsNoTracking()
+                join area in db.Areas.AsNoTracking() on r.AreaId equals area.Id
+                where ids.Contains(r.RoomId)
+                select new { r.RoomId, r.AreaId, area.ProjectId })
+            .ToListAsync(ct);
+        var left = held
+            .Where(h => carried[h.RoomId].Contains(h.ProjectId))
+            .GroupBy(h => h.RoomId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<long>)g.Select(h => h.AreaId).Order().ToList());
 
         return rooms.Select(x => new Row(
             new ChatReadinessScheduleRowDto(

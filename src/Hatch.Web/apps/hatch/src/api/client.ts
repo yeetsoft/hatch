@@ -104,6 +104,9 @@ import type {
   ChatReportPosted,
   ChatFlowNextPost,
   ChatFlowScheduleBody,
+  ChatReadinessNextPost,
+  ChatReadinessScheduleBody,
+  ChatReadinessScheduleRow,
   ChatFlowScheduleRow,
   ChatReportScheduleBody,
   ChatReportScheduleRow,
@@ -1869,6 +1872,29 @@ export const postFlowNow = (roomId: number, body: { everyHours: number; timeZone
     method: 'POST',
     ...asJson({ ...body, includeWeek: true }),
   });
+
+/** The rooms that carry a project the caller may see, each with its readiness schedule or null. */
+export const getReadinessSchedules = () => fetchJson<ChatReadinessScheduleRow[]>('/api/chat/readiness-schedules');
+export const putReadinessSchedule = (roomId: number, body: ChatReadinessScheduleBody) =>
+  fetchJson<ChatReadinessScheduleRow>(`/api/chat/rooms/${seg(String(roomId))}/readiness-schedule`, {
+    method: 'PUT',
+    ...asJson(body),
+  });
+export const deleteReadinessSchedule = (roomId: number) =>
+  fetchJson<void>(`/api/chat/rooms/${seg(String(roomId))}/readiness-schedule`, { method: 'DELETE' });
+/** When a readiness schedule that is not saved would next post, and where that post reads what moved from. */
+export const getReadinessNextPost = (
+  roomId: number,
+  q: { every: number; weekday: string; at: string; timeZone: string },
+) => {
+  const params = new URLSearchParams({ every: String(q.every), weekday: q.weekday, at: q.at, timeZone: q.timeZone });
+  return fetchJson<ChatReadinessNextPost>(`/api/chat/rooms/${seg(String(roomId))}/readiness-schedule/next?${params}`);
+};
+/** Queues the room's readiness post at once, leaving out the areas named. The schedule is left alone. */
+export const postReadinessNow = (
+  roomId: number,
+  body: { written: 'client' | 'team'; every: number; timeZone: string; leaveOut: number[] },
+) => fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/readiness`, { method: 'POST', ...asJson(body) });
 
 /**
  * The grant this browser holds - how the Users page knows which session row is

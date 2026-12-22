@@ -142,6 +142,28 @@ public class ChatReadinessSchedulesControllerTests
     }
 
     [Fact]
+    public async Task AnAreaOfAProjectTheRoomNoLongerCarries_IsNotInTheRead_SoItCanBeSentBackOnASave()
+    {
+        var h = NewHarness();
+        var (_, a, b) = await SeedAsync(h);
+        var room = await AddRoomAsync(h.Db, h.WorkspaceId, allProjects: false, chosen: [a, b]);
+        var (areaA, areaB) = (await AddAreaAsync(h.Db, a), await AddAreaAsync(h.Db, b));
+        Value(await h.Readiness.PutReadinessSchedule(room, Weekly(leaveOut: [areaA, areaB]), default));
+        Assert.Equal([areaA, areaB], Single(await h.Readiness.GetReadinessSchedules(null, default)).Schedule!.LeaveOut);
+
+        // The room drops the second project: its row stays stored, but it leaves nothing out of a post now.
+        h.Db.ChatRoomProjects.RemoveRange(h.Db.ChatRoomProjects.Where(p => p.RoomId == room && p.ProjectId == b));
+        await h.Db.SaveChangesAsync();
+
+        var read = Single(await h.Readiness.GetReadinessSchedules(null, default)).Schedule!.LeaveOut;
+        Assert.Equal([areaA], read);
+
+        // What the read answers is taken back as it is.
+        var saved = Value(await h.Readiness.PutReadinessSchedule(room, Weekly(leaveOut: [.. read]), default));
+        Assert.Equal([areaA], saved.Schedule!.LeaveOut);
+    }
+
+    [Fact]
     public async Task ASaveByACallerWhoCannotSeeAProject_KeepsItsAreas_AndTheReadDoesNotShowThem()
     {
         var h = NewHarness();

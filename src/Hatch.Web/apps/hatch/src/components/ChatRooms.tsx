@@ -8,6 +8,8 @@ import {
   getChatChannels,
   getChatRooms,
   getFlowSchedules,
+  getReadiness,
+  getReadinessSchedules,
   getReportSchedules,
   postFlowNow,
   putFlowSchedule,
@@ -18,9 +20,21 @@ import {
 import { sortChannels, sortRooms } from '../lib/chatOrder';
 import { message } from '../lib/errors';
 import type { FlowFields } from '../lib/flowSchedule';
+import { postReadiness, removeReadiness, saveReadiness, type ReadinessFields } from '../lib/readinessSchedule';
 import { postedSentence, readerZone, type RowFields } from '../lib/reportSchedule';
-import type { ChatChannel, ChatFlowScheduleRow, ChatReportScheduleRow, ChatRoom, ChatRoomPatch, ChatWorkspace, Project } from '../types';
+import type {
+  ChatChannel,
+  ChatFlowScheduleRow,
+  ChatReadinessScheduleRow,
+  ChatReportScheduleRow,
+  ChatRoom,
+  ChatRoomPatch,
+  ChatWorkspace,
+  Project,
+  ReadinessProject,
+} from '../types';
 import { RoomFlowSchedule, type FlowScheduleState } from './RoomFlowSchedule';
+import { RoomReadinessSchedule, type ReadinessScheduleState } from './RoomReadinessSchedule';
 import { RoomSchedule, type ScheduleState } from './RoomSchedule';
 
 /** What a card needs to draw its report schedule: where the read stands, the reader's zone and the
@@ -44,6 +58,19 @@ export interface RoomFlowScheduleProps {
   onSave: (fields: FlowFields) => Promise<boolean>;
   onRemove: () => Promise<boolean>;
   onPostNow: (everyHours: number) => Promise<string>;
+}
+
+/** What a card needs to draw its readiness schedule: where the read stands, the reader's zone and the clock, the areas of
+    the projects it carries, the two writes, and posting one now. A card given none draws no readiness line. */
+export interface RoomReadinessScheduleProps {
+  state: ReadinessScheduleState;
+  zone: string;
+  now: Date;
+  saving: boolean;
+  areas: () => Promise<ReadinessProject[]>;
+  onSave: (fields: ReadinessFields) => Promise<boolean>;
+  onRemove: () => Promise<boolean>;
+  onPostNow: (fields: ReadinessFields) => Promise<string>;
 }
 
 /** What a room's Send a test message button has to say: still waiting, or the
@@ -85,6 +112,8 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
   const [schedules, setSchedules] = useState<Record<number, ChatReportScheduleRow> | 'failed' | null>(null);
   // The flow schedules, read the same way and for the same reason: a failed read says so on the cards.
   const [flowSchedules, setFlowSchedules] = useState<Record<number, ChatFlowScheduleRow> | 'failed' | null>(null);
+  // The readiness schedules, read the same way and for the same reason: a failed read says so on the cards.
+  const [readinessSchedules, setReadinessSchedules] = useState<Record<number, ChatReadinessScheduleRow> | 'failed' | null>(null);
   const [savingRooms, setSavingRooms] = useState<number[]>([]);
   const [zone] = useState(readerZone);
   const now = new Date();
@@ -97,6 +126,7 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
   const latest = useRef(0);
   const latestSchedules = useRef(0);
   const latestFlow = useRef(0);
+  const latestReadiness = useRef(0);
 
   /** This workspace's schedules, by room. Only the newest read is kept. */
   const readSchedules = useCallback(async () => {
@@ -122,11 +152,24 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
     }
   }, [workspace.id]);
 
+  /** This workspace's readiness schedules, by room. Only the newest read is kept. */
+  const readReadinessSchedules = useCallback(async () => {
+    const mine = ++latestReadiness.current;
+    try {
+      const rows = await getReadinessSchedules();
+      const found = Object.fromEntries(rows.filter((r) => r.workspaceId === workspace.id).map((r) => [r.roomId, r]));
+      if (mine === latestReadiness.current) setReadinessSchedules(found);
+    } catch {
+      if (mine === latestReadiness.current) setReadinessSchedules('failed');
+    }
+  }, [workspace.id]);
+
   const load = useCallback(async () => {
     const mine = ++latest.current;
     // The schedules are further reads: their failure must not hide the rooms.
     void readSchedules();
     void readFlowSchedules();
+    void readReadinessSchedules();
     try {
       const read = await getChatRooms(workspace.id);
       if (mine === latest.current) {
@@ -136,7 +179,7 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
     } catch (err) {
       if (mine === latest.current) setFailure(message(err));
     }
-  }, [workspace.id, readSchedules, readFlowSchedules]);
+  }, [workspace.id, readSchedules, readFlowSchedules, readReadinessSchedules]);
 
   // `bound` is read only to re-run the effect when the set changes.
   useEffect(() => {
@@ -157,6 +200,7 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
       if ('allProjects' in change || 'projectIds' in change) {
         void readSchedules();
         void readFlowSchedules();
+        void readReadinessSchedules();
       }
     } catch (err) {
       setRoomFailures((f) => ({ ...f, [room.id]: message(err) }));
@@ -217,6 +261,19 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
     } catch (err) {
       return message(err);
     }
+  }
+
+  // A readiness schedule is its own row: saving or removing it leaves the other two schedules and the switches as they were.
+  const saveReadinessSchedule = (room: ChatRoom, f: ReadinessFields) =>
+    writeSchedule(room, () => saveReadiness(room.id, f, zone), readReadinessSchedules);
+  const removeReadinessSchedule = (room: ChatRoom) =>
+    writeSchedule(room, () => removeReadiness(room.id), readReadinessSchedules);
+
+  /** The areas of the projects a room carries: the readiness read, narrowed to the keys its row names. */
+  async function areasOf(room: ChatRoom): Promise<ReadinessProject[]> {
+    const keys = readinessSchedules && readinessSchedules !== 'failed' ? (readinessSchedules[room.id]?.projects ?? []) : [];
+    const read = await getReadiness();
+    return read.projects.filter((p) => keys.includes(p.key));
   }
 
   async function test(room: ChatRoom) {
@@ -310,6 +367,21 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
             onRemove: () => removeFlow(room),
             onPostNow: (hours) => postFlow(room, hours),
           }}
+          readiness={{
+            state:
+              readinessSchedules === null
+                ? { kind: 'loading' }
+                : readinessSchedules === 'failed'
+                  ? { kind: 'failed' }
+                  : { kind: 'read', row: readinessSchedules[room.id] ?? null },
+            zone,
+            now,
+            saving: savingRooms.includes(room.id),
+            areas: () => areasOf(room),
+            onSave: (f) => saveReadinessSchedule(room, f),
+            onRemove: () => removeReadinessSchedule(room),
+            onPostNow: (f) => postReadiness(room.id, f, zone),
+          }}
           onPatch={(change) => void patch(room, change)}
           onTest={() => void test(room)}
           onRemove={() => setPending(room)}
@@ -360,6 +432,7 @@ export function RoomCard({
   test,
   schedule,
   flow,
+  readiness,
   onPatch,
   onTest,
   onRemove,
@@ -374,6 +447,8 @@ export function RoomCard({
   schedule?: RoomScheduleProps;
   /** The room's flow report schedule. Left out, the card draws no flow line. */
   flow?: RoomFlowScheduleProps;
+  /** The room's readiness schedule. Left out, the card draws no readiness line. */
+  readiness?: RoomReadinessScheduleProps;
   onPatch: (change: ChatRoomPatch) => void;
   onTest: () => void;
   onRemove: () => void;
@@ -485,6 +560,22 @@ export function RoomCard({
           saving={schedule.saving}
           onSave={schedule.onSave}
           onRemove={schedule.onRemove}
+        />
+      )}
+
+      {readiness && (
+        <RoomReadinessSchedule
+          roomId={room.id}
+          channelName={room.channelName}
+          state={readiness.state}
+          zone={readiness.zone}
+          now={readiness.now}
+          carriesNone={noProject}
+          saving={readiness.saving}
+          areas={readiness.areas}
+          onSave={readiness.onSave}
+          onRemove={readiness.onRemove}
+          onPostNow={readiness.onPostNow}
         />
       )}
 

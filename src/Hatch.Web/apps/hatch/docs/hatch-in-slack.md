@@ -98,6 +98,11 @@ You need:
      today.**, or **No flow report is scheduled.** Beside it is **Edit**, or
      **Schedule the flow report**, and **Post one now**. See
      [From a room's card](#from-a-rooms-card-1).
+   - A line for the readiness post under that, in the same way: **Readiness:
+     every 2 weeks on Friday at 09:00, written for the client, 2 areas left out.
+     Next post Friday 29 January.**, or **No readiness post is scheduled.**
+     Beside it is **Edit**, or **Schedule readiness**, and **Post one now**. See
+     [Readiness from a room's card](#readiness-from-a-rooms-card).
 
    **Remove room** asks first, and names the channel. Nothing in Slack is
    touched, and the channel can be added again.
@@ -1014,8 +1019,8 @@ without. [What the message holds](#what-the-flow-message-holds) says what each l
 
 ### A readiness post
 
-A room hears its readiness when an admin posts it. For now it is posted through
-the API: `POST /chat/rooms/{id}/readiness`, described in the [API
+A room hears its readiness when an admin posts it. It is posted from a room's
+card, or with `POST /chat/rooms/{id}/readiness`, described in the [API
 reference](api-reference). There is one message for each project the room carries
 that has an area with a level, in the order of their keys. It says what the
 Readiness page says for that project: a line of totals, a line for each area with
@@ -1058,6 +1063,42 @@ then goals, and says how many it left.
 same date. It is a button or a link, as on a [progress
 report](#a-progress-report). The message goes to this one room, whatever its
 switches say. It changes nothing about the room's schedule.
+
+### Readiness from a room's card
+
+The Chat screen shows each room's readiness schedule on its card, under the
+progress report's line and above the flow report's, apart from the switches. The
+line reads **Readiness: every 2 weeks on Friday at 09:00, written for the client,
+2 areas left out. Next post Friday 29 January.** With no area left out, that
+clause is not there. A room with none reads **No readiness post is scheduled.**
+A room that carries no project reads **A readiness post needs a project, and this
+room carries none.**, and **Schedule readiness** is off. Where the schedules
+could not be read, this line says **Could not read the readiness schedule.** and
+the other two lines are drawn as they are.
+
+**Schedule readiness**, or **Edit** where there is one, opens **Every**, **On**,
+**At** and **Written for**, as the progress report's do, and the areas of each
+project the room carries. A project with no area says so, and does not stop a
+save. Unticking an area unticks those under it. One under it can be unticked
+alone, and ticking one under an unticked area ticks that area too. The areas
+ticked are what a post covers. The server's **Next post** line is under them,
+read again as you change a field, and says what the post covers: **Next post:
+Friday 29 January at 09:00, covering what moved since 15 January.**
+
+While every area is unticked, **Save** and **Post one now** are off, and the card
+says **Tick at least one area.** **Save** writes the schedule, **Remove schedule**
+removes it, and **Cancel** leaves it as it was. A refused write shows as a
+sentence on the card, and the fields stay open. Saving or removing leaves the
+switches, the projects, and the progress and flow schedules as they were. If the
+areas cannot be read, the fields do not open, and the card says so.
+
+Times are in your own time zone. Where the schedule was set in another zone, the
+line says so: **Set in Europe/Berlin time.** Saving sends your zone, and a
+schedule you did not change is not written, so it keeps the zone it was set in.
+
+**Post one now** queues a readiness post at once and leaves the schedule alone. It
+uses the open fields, else the saved schedule's, else Client, every 2 weeks and
+every area. The card says **Queued**, or the reason where nothing was queued.
 
 ## When something is wrong
 
