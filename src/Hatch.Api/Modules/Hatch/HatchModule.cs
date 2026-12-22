@@ -269,6 +269,7 @@ public static class HatchModule
         // The progress report's own job, once a minute: the sender ticks every few seconds and has a
         // budget to keep. The poster is shared with the route that posts a report now.
         services.AddScoped<ReportPoster>();
+        services.AddScoped<ReadinessPoster>();
         services.AddScoped<FlowPoster>();
         services.AddScoped<FlowChartFile>();
         services.AddScoped<IAppJob, ChatReportJob>();

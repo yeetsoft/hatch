@@ -543,6 +543,72 @@ public class ChatSendJobTests
     }
 
     [Fact]
+    public async Task ARefusedReadinessPost_IsTriedAgainOnTheBackoff_AndDelivered_OnceTheRefusalStops()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        var refusing = true;
+        h.Provider.Script = _ => refusing
+            ? ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "that channel is archived")
+            : ChatSendResult.Sent("ts-ok");
+        await h.QueueReadinessAsync("readiness:now:a:1", room, "AER readiness");
+
+        await h.TickAsync();
+
+        var row = await h.OnlyRowAsync();
+        Assert.Equal(("readiness", 1), (row.Kind, row.Attempts));
+        Assert.Equal(Now + TimeSpan.FromSeconds(10), row.NextAttemptAt);
+
+        refusing = false;
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.TickAsync();
+
+        row = await h.OnlyRowAsync();
+        Assert.Equal((1, 0, "ts-ok"), (row.SentRevision, row.Attempts, row.ExternalId));
+    }
+
+    [Fact]
+    public async Task AThrottledReadinessPost_WaitsAsLongAsSlackSays()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        h.Provider.Script = _ => ChatSendResult.Throttled(TimeSpan.FromSeconds(42), "slow down");
+        await h.QueueReadinessAsync("readiness:now:a:1", room, "AER readiness");
+
+        await h.TickAsync();
+
+        var row = await h.OnlyRowAsync();
+        Assert.Equal(0, row.SentRevision);
+        Assert.Null(row.DroppedAt);
+
+        h.Provider.Script = null;
+        h.Provider.Sends.Clear();
+        h.Time.Advance(TimeSpan.FromSeconds(41));
+        await h.TickAsync();
+        Assert.Empty(h.Provider.Sends);
+
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+        await h.TickAsync();
+        Assert.Single(h.Provider.Sends);
+        Assert.Equal(1, (await h.OnlyRowAsync()).SentRevision);
+    }
+
+    [Fact]
+    public async Task AReadinessPostThatWaitedADay_IsDropped_NotSent()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        h.Provider.Script = _ => ChatSendResult.Failed(ChatSendOutcome.Unreachable, "down");
+        await h.QueueReadinessAsync("readiness:now:a:1", room, "AER readiness");
+        await h.TickAsync();
+
+        h.Provider.Script = null;
+        h.Provider.Sends.Clear();
+        h.Time.Advance(TimeSpan.FromDays(1));
+        await h.TickAsync();
+
+        Assert.Equal(h.Time.GetUtcNow(), (await h.OnlyRowAsync()).DroppedAt);
+        Assert.Empty(h.Provider.Sends);
+    }
+
+    [Fact]
     public async Task ADirectMessage_GoesToTheConversation_AndAnEditUsesTheStoredId()
     {
         var h = await WithOneLinkAsync();
@@ -1333,6 +1399,12 @@ public class ChatSendJobTests
         public async Task QueueReportAsync(string subject, int room, string title, ChatFile? file = null)
         {
             await Outbox.QueueToRoomAsync(ChatMessageKind.Report, subject, room, ChatOutboxTests.Content(title), default, file);
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task QueueReadinessAsync(string subject, int room, string title)
+        {
+            await Outbox.QueueToRoomAsync(ChatMessageKind.Readiness, subject, room, ChatOutboxTests.Content(title), default, projectId: Project);
             await Db.SaveChangesAsync();
         }
 

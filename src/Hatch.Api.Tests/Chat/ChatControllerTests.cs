@@ -844,6 +844,23 @@ public class ChatControllerTests
     }
 
     [Fact]
+    public async Task GetDelivery_CountsAReadinessPost_AsWaiting_UnderItsRoomsWorkspace()
+    {
+        var h = NewHarness(publicUrl: "https://hatch.example.com");
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        var a = await AddProjectAsync(h.Db, "AAA");
+        var room = await AddRoomAsync(h.Db, acme.Id);
+        var content = new ChatMessageContent("AAA readiness", null, [], []);
+        await new ChatOutbox(h.Db, new FakeTimeProvider(Now)).QueueToRoomAsync(
+            ChatMessageKind.Readiness, "readiness:now:a:1", room, content, default, projectId: a);
+        await h.Db.SaveChangesAsync();
+
+        var row = Value(await h.Chat.GetDelivery(default)).Workspaces.Single(w => w.WorkspaceId == acme.Id);
+
+        Assert.Equal((1, 0), (row.Waiting, row.Dropped));
+    }
+
+    [Fact]
     public async Task GetDelivery_CountsAMessagesFile_WaitingWithItsBytes_AndDropped_UnderItsWorkspace()
     {
         var h = NewHarness(publicUrl: "https://hatch.example.com");

@@ -71,16 +71,7 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
         if (asked is null) return BadRequest(refusal);
 
         var leaveOut = (request.LeaveOut ?? []).Distinct().Order().ToList();
-        if (leaveOut.Count > 0)
-        {
-            var carried = room.ProjectIds;
-            var known = await db.Areas.AsNoTracking()
-                .Where(a => leaveOut.Contains(a.Id) && carried.Contains(a.ProjectId))
-                .Select(a => a.Id)
-                .ToListAsync(ct);
-            var unknown = leaveOut.Where(a => !known.Contains(a)).ToList();
-            if (unknown.Count > 0) return BadRequest($"leaveOut names an area that is not in a project this room carries: {unknown[0]}");
-        }
+        if (await LeaveOutRefusalAsync(db, room.ProjectIds, leaveOut, ct) is { } leaveOutRefusal) return BadRequest(leaveOutRefusal);
 
         var now = time.GetUtcNow();
         var nextPostAt = ReportScheduleClock.NextPost(asked.Spec, now);
@@ -167,6 +158,25 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
         var lasts = await ReadinessPostReader.LastComposedAsync(db, [id], ct);
 
         return new ChatReadinessNextPostDto(nextPostAt, SinceOf(asked.Spec, nextPostAt, lasts.TryGetValue(id, out var last) ? last : null));
+    }
+
+    /// <summary>
+    /// The sentence refusing the first of <paramref name="leaveOut"/> that is no area of a project in
+    /// <paramref name="carried"/>, or null where every one is. Read through the caller's scope, so an area
+    /// they cannot see reads as one that is not there.
+    /// </summary>
+    internal static async Task<string?> LeaveOutRefusalAsync(
+        HatchContext db, IReadOnlyList<int> carried, IReadOnlyList<long> leaveOut, CancellationToken ct)
+    {
+        if (leaveOut.Count == 0) return null;
+
+        var known = await db.Areas.AsNoTracking()
+            .Where(a => leaveOut.Contains(a.Id) && carried.Contains(a.ProjectId))
+            .Select(a => a.Id)
+            .ToListAsync(ct);
+        var unknown = leaveOut.Where(a => !known.Contains(a)).ToList();
+
+        return unknown.Count > 0 ? $"leaveOut names an area that is not in a project this room carries: {unknown[0]}" : null;
     }
 
     private static DateTimeOffset SinceOf(ReportScheduleSpec spec, DateTimeOffset nextPostAt, DateTimeOffset? lastComposed) =>

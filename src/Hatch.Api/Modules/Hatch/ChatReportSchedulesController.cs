@@ -224,7 +224,7 @@ public partial class ChatReportSchedulesController(
 
     internal const string WrittenRefusal = "written must be client or team";
 
-    private static string? EveryRefusal(int? every) => every is (1 or 2 or 4) ? null : "every must be 1, 2 or 4 weeks";
+    internal static string? EveryRefusal(int? every) => every is (1 or 2 or 4) ? null : "every must be 1, 2 or 4 weeks";
 
     /// <summary>The zone a name is, with the name as it was sent, or the sentence saying why it is not one.</summary>
     internal static (TimeZoneInfo? Zone, string? Name, string? Refusal) ZoneOf(string? timeZone)
