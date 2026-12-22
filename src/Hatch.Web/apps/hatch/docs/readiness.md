@@ -84,6 +84,7 @@ A person may make it their home screen, in the **Home screen** card on the Setti
 The page has these parts, top to bottom.
 
 - **Since.** A press in the page's heading, such as *Since 7 Dec*, says what day the page compares each area against. It reads *since you last looked* until you choose otherwise: opening the page records a visit, once, as the Ambitions page does, and everything read after that in the same view runs from the visit before. On a first visit it covers the last seven days and says so beside the press. The press offers **Since you last looked**, **The last 7 days**, **The last 30 days** and a date of your own, read from midnight where you are. Choosing one records nothing, and the choice lasts until you leave the page. A link may carry the day: `/readiness?scope=HA&since=2026-01-15T00:00:00Z` opens the page reading from that instant, as if you had picked that date, and the press names its day. The instant needs a time and a `Z` or an offset, and a `+` in an offset is written `%2B`; a value that is not an instant is ignored, and the page reads as it does with no `since`. Opening by a link still records the visit, once. Choosing another under the press takes `since` out of the address.
+- **Download PDF.** A press in the page's heading, after **Since** and **Add an area**, wherever the page holds a project. A key's browser sees it too, since a key may read the file. It opens a dialog, described under *Download PDF* below. It is left off the page's print.
 - **The lead.** One line: *11 areas on the 1 to 9 TRL scale · median TRL 5 · 3 goals, 1 past its date · 2 moved up and 1 fell since 7 Dec · read today at 10:42*. It counts every area that has a level, wherever it sits, and a level 0 counts. A heading never does. A median between two levels shows one decimal. The goals part counts every area with a goal set, one already met too, and the ones past their date go after it in the warning ink. A part that would count nothing is left out: with nothing fallen the line says *2 moved up since 7 Dec*, and with nothing moved it says nothing of it.
 - **The stage bands.** Concept, Prototype, Beta and Live, each with the count of areas standing in it. They sit over the chart's level columns. An area at level 0 stands in Concept.
 - **The column heads.** Each level's number and name, then *Since 7 Dec* over what moved. Hovering a name shows what that level means. A touch screen has no hover and no long press for it, so the same words are in About TRL below.
@@ -93,7 +94,7 @@ The page has these parts, top to bottom.
 - **The legend.** The five looks of a dot, and the hatch: *The gap to a goal*.
 - **About TRL.** A line on the scale and **Show the scale**, which opens the nine levels with their stage, meaning, proof and the count of areas at each. **How TRL works** in the page's heading opens the same thing. Level 0 is a line below the nine.
 
-Printing the page gives one sheet, in the light theme whatever theme the screen was on: the lead, the bands, the chart with what moved, the legend and the About TRL line. The nav bar, the confirmations, How TRL works, the **Since** press and the first-visit line, the **Add an area** press, an open area's detail, a dot's tooltip and the scale itself are left off, so there is nothing to press. A chart too long for one sheet breaks only between rows, never leaving a project's heads or a project's own line alone at the foot of a sheet.
+Printing the page gives one sheet, in the light theme whatever theme the screen was on: the lead, the bands, the chart with what moved, the legend and the About TRL line. The nav bar, the confirmations, How TRL works, the **Since** press and the first-visit line, the **Add an area** and **Download PDF** presses, an open area's detail, a dot's tooltip and the scale itself are left off, so there is nothing to press. A chart too long for one sheet breaks only between rows, never leaving a project's heads or a project's own line alone at the foot of a sheet.
 
 ### Adding and arranging areas
 
@@ -207,3 +208,20 @@ An area under another is named with the one above it first outside the chart: *A
 - **Capabilities**, after What moved: for each area that is not a heading, every capability behind its level, grouped by level, highest first. Each has its short name and look, statement, how-to-tell line, newest verdict (its word, who, the day, the sha's first seven characters, or *Not checked yet*), then its ambition's key and its epics' keys. An area with none says *Nothing is written on it.* Keys are text, never a link.
 
 Every day in the file is the reader's, in their offset. Body text is 12pt or more and captions 9pt. A row, a goal block or a capability is never cut across two sheets, and a heading stays with what follows it. The sheet is not reflowed for a phone: a narrow window shows the same sheet. The page sets `data-ready` on the sheet once everything has drawn, which is what a printer waits for.
+
+## Download PDF
+
+**Download PDF** in the Readiness page's heading makes [the readiness file](#the-readiness-file) for one project and saves it. It opens a dialog with these parts, in this order.
+
+- **Project**, a select, only where the page holds more than one project. Changing it ticks every area of the new project again.
+- **Written for**: **Client** or **Team**, with Client chosen. It decides which of the two files is made.
+- **Areas**: every area of the project in the page's order, a tick box each, all ticked, an area under another indented. Unticking an area unticks the areas under it. An area under another can be unticked alone. Ticking an area under an unticked one ticks that one too. A project with no area says *This project has no area yet.*
+- *What moved: since 7 Dec*, the day of the page's own **Since** press. The file counts what moved from the same instant the page was read from.
+- **Cancel** and **Download**, as the other dialogs set them. **Download** is off while no area is ticked.
+
+Each unticked area is left out of the file with every area under it, as `leaveOut` does in [the readiness file](#the-readiness-file)'s address: `projectId`, `since`, `offsetMinutes`, `written`, and one `leaveOut` for each area unticked. The days are the reader's own.
+
+While the file is made, **Download** reads *Preparing.* and the dialog's controls wait; **Cancel** and Escape do nothing until it is done. The file is saved as `<project> readiness <yyyy-MM-dd>.pdf` and the dialog closes. Where the server refuses, such as a printer that cannot print, its sentence shows in the dialog, which stays open with the choices as they were. **Cancel** and Escape close the dialog and fetch nothing. Nothing is stored: each opening starts with every area ticked and Client chosen.
+
+On a phone the dialog fits the width, nothing scrolls sideways, and every press and every tick box with its label is at least 44px tall.
+

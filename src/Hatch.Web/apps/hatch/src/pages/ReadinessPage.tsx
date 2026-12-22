@@ -4,6 +4,7 @@ import { Button, EmptyState, PageHeader } from '@hatch/ui';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getReadiness, putReadinessVisit } from '../api/client';
 import { AddAreaButton } from '../components/AreaDialogs';
+import { ReadinessDownloadButton } from '../components/ReadinessDownload';
 import { ReadinessChart } from '../components/ReadinessChart';
 import { ReadinessScale } from '../components/ReadinessScale';
 import { ReadinessSince } from '../components/ReadinessSince';
@@ -249,13 +250,14 @@ export function ReadinessBody({
   const shape = canShape && onChanged !== undefined;
   const chooser = since !== undefined && read.projects.length > 0;
   const adder = shape && read.projects.length > 0;
+  const downloader = read.projects.length > 0;
   const headLabel = sinceHead(read.since, now, offsetMinutes);
 
   return (
     <div className="hatch-page hatch-readiness-page">
       <ReadinessHeader
         actions={
-          chooser || adder ? (
+          chooser || adder || downloader ? (
             <>
               {chooser && (
                 <>
@@ -269,6 +271,9 @@ export function ReadinessBody({
                 </>
               )}
               {adder && <AddAreaButton projects={read.projects} onChanged={onChanged} />}
+              {downloader && (
+                <ReadinessDownloadButton projects={read.projects} since={read.since} now={now} offsetMinutes={offsetMinutes} />
+              )}
             </>
           ) : undefined
         }
