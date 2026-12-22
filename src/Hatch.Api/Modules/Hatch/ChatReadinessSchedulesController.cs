@@ -78,6 +78,10 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
         var actor = await caller.ActorNameAsync(ct);
         var setBy = actor.Length > PersonName.MaxChars ? actor[..PersonName.MaxChars] : actor;
 
+        // The areas first, so the schedule's own row, with its new SetAt, is the last thing a save writes: the job
+        // that reads the new SetAt reads the new areas with it, and one that reads the old SetAt can tell.
+        await ReplaceLeftOutAsync(id, leaveOut, ct);
+
         var row = await db.ChatRoomReadinessSchedules.FirstOrDefaultAsync(s => s.RoomId == id, ct);
         if (row is null)
         {
@@ -107,8 +111,6 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
             Fill(row, asked, setBy, now, nextPostAt);
             await db.SaveChangesAsync(ct);
         }
-
-        await ReplaceLeftOutAsync(id, leaveOut, ct);
 
         logger.LogInformation("Chat room {RoomId} readiness schedule set by {Actor}", id, actor);
 
