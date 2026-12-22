@@ -154,7 +154,7 @@ public sealed partial class MergeTrainTests
         await rig.RunAsync();
 
         var order = rig.H.Wire.Calls.Where(c => c.Method != "GET").Select(c => c.Route).ToList();
-        Assert.Equal([$"POST {Issues}", $"PUT {Contribution}", $"POST {Move}"], order);
+        Assert.Equal([$"POST {Issues}", $"PUT {Contribution}", $"POST {FiledComments}", $"POST {Move}"], order);
 
         var issue = Filed(rig);
         Assert.Equal(1, issue.ProjectId);
@@ -501,6 +501,226 @@ public sealed partial class MergeTrainTests
         Assert.Contains($"hatch: AER-50 filed from pull request #50 ({OutsideUrl}) -> In Review", rig.H.Say.Said);
     }
 
+    // ---- The link back to the ticket ----
+
+    private static string LinkLine(Rig rig) => $"[AER-50]({rig.H.Runtime.QuietBoard.Client.Origin}/issues/AER-50)";
+
+    private static string TicketComment(Rig rig, int index = 0) =>
+        rig.H.Wire.To("POST", FiledComments)[index].Read<CommentCreateRequest>().Body;
+
+    [Fact]
+    public async Task The_description_gets_the_ticket_link_on_its_first_line_and_the_ticket_says_so()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Forge.Bodies[OutsideUrl] = "What it does.\n\nWhy.";
+
+        await rig.RunAsync();
+
+        var edit = Assert.Single(rig.H.Forge.BodyEdits);
+        Assert.Equal(OutsideUrl, edit.Url);
+        Assert.Equal(LinkLine(rig) + "\n\nWhat it does.\n\nWhy.", edit.Body);
+        Assert.Empty(rig.H.Forge.Comments);
+        Assert.Equal("Linked from the first line of the pull request's description.", TicketComment(rig));
+        Assert.Single(rig.H.Wire.To("POST", Move));
+    }
+
+    [Fact]
+    public async Task An_empty_description_becomes_the_link_alone()
+    {
+        using var rig = Outside(Outsider());
+
+        await rig.RunAsync();
+
+        Assert.Equal(LinkLine(rig), Assert.Single(rig.H.Forge.BodyEdits).Body);
+    }
+
+    [Fact]
+    public async Task A_description_that_already_opens_with_the_link_is_left_alone_and_the_ticket_says_so_once()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Forge.Bodies[OutsideUrl] = LinkLine(rig) + "\r\n\nrest";
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Empty(rig.H.Forge.BodyEdits);
+        Assert.Empty(rig.H.Forge.Comments);
+        Assert.Empty(rig.H.Wire.To("POST", FiledComments));
+        Assert.Single(rig.H.Wire.To("POST", Move));
+    }
+
+    [Fact]
+    public async Task A_description_that_cannot_be_edited_is_linked_by_a_pull_request_comment_with_the_reason()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Forge.EditAnswer = new BodyEditAnswer(false, "must have admin rights");
+
+        await rig.RunAsync();
+
+        var comment = Assert.Single(rig.H.Forge.Comments);
+        Assert.Equal((OutsideUrl, LinkLine(rig)), (comment.Url, comment.Body));
+        var said = TicketComment(rig);
+        Assert.StartsWith("The description could not be edited (must have admin rights), so the link is in a comment", said);
+        Assert.Single(rig.H.Wire.To("POST", Move));
+    }
+
+    [Fact]
+    public async Task A_description_that_cannot_be_read_is_linked_by_a_pull_request_comment_with_the_reason()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Forge.BodyAnswer = new PullRequestBodyAnswer(null, "gh is not signed in");
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.BodyEdits);
+        Assert.Single(rig.H.Forge.Comments);
+        Assert.StartsWith("The description could not be read (gh is not signed in), so the link is in a comment", TicketComment(rig));
+    }
+
+    [Fact]
+    public async Task A_description_the_link_would_push_past_the_limit_is_left_and_the_link_is_commented()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Forge.Bodies[OutsideUrl] = new string('x', PullRequestEnvelopeWriter.GitHubBodyLimit);
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.BodyEdits);
+        Assert.Equal(LinkLine(rig), Assert.Single(rig.H.Forge.Comments).Body);
+        Assert.Contains("too long", TicketComment(rig), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_description_that_fits_exactly_is_edited()
+    {
+        using var rig = Outside(Outsider());
+        var line = LinkLine(rig);
+        rig.H.Forge.Bodies[OutsideUrl] = new string('x', PullRequestEnvelopeWriter.GitHubBodyLimit - line.Length - 2);
+
+        await rig.RunAsync();
+
+        Assert.Equal(PullRequestEnvelopeWriter.GitHubBodyLimit, Assert.Single(rig.H.Forge.BodyEdits).Body.Length);
+        Assert.Empty(rig.H.Forge.Comments);
+    }
+
+    [Fact]
+    public async Task A_link_the_forge_refuses_both_ways_is_tried_on_three_ticks_and_then_said_not_linked_once()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Forge.EditAnswer = new BodyEditAnswer(false, "no edit");
+        rig.H.Forge.CommentAnswer = new CommentAnswer(false, "no comment");
+
+        await rig.RunAsync();
+        Assert.Empty(rig.H.Wire.To("POST", FiledComments));
+        await rig.Later().RunAsync();
+        Assert.Empty(rig.H.Wire.To("POST", FiledComments));
+        await rig.Later().RunAsync();
+        await rig.Later().RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Equal(3, rig.H.Forge.BodyEdits.Count);
+        Assert.Equal(3, rig.H.Forge.Comments.Count);
+        var said = TicketComment(rig);
+        Assert.StartsWith("Not linked:", said);
+        Assert.Contains("no edit", said, StringComparison.Ordinal);
+        Assert.Contains("no comment", said, StringComparison.Ordinal);
+        Assert.Single(rig.H.Wire.To("POST", FiledComments));
+        Assert.Single(rig.H.Wire.To("POST", Move));
+    }
+
+    [Fact]
+    public async Task A_ticket_comment_that_fails_is_retried_without_commenting_on_the_pull_request_twice()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Forge.EditAnswer = new BodyEditAnswer(false, "no edit");
+        rig.H.Wire.Replace("POST", FiledComments, HttpStatusCode.InternalServerError, "boom");
+
+        await rig.RunAsync();
+        rig.H.Wire.Replace("POST", FiledComments, HttpStatusCode.OK,
+            AsJson(new CommentDto(1, "me", "x", "comment", null, null, DateTimeOffset.UnixEpoch)));
+        await rig.Later().RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Single(rig.H.Forge.Comments);
+        Assert.Equal(2, rig.H.Wire.To("POST", FiledComments).Count);
+        Assert.NotEmpty(rig.H.Say.Complained);
+        Assert.Single(rig.H.Wire.To("POST", Move));
+    }
+
+    [Fact]
+    public async Task A_move_that_fails_still_links_and_the_link_is_not_made_twice()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Wire.Replace("POST", Move, HttpStatusCode.Conflict, "the WIP limit is reached");
+
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.BodyEdits);
+
+        rig.H.Wire.Replace("POST", Move, HttpStatusCode.OK, AsJson(Fixtures.Issue("AER-50", statusId: 4)));
+        await rig.Later().RunAsync();
+
+        Assert.Single(rig.H.Forge.BodyEdits);
+        Assert.Single(rig.H.Wire.To("POST", FiledComments));
+        Assert.Equal(2, rig.H.Wire.To("POST", Move).Count);
+    }
+
+    [Fact]
+    public async Task A_link_that_failed_is_retried_after_the_move_and_the_move_is_not_made_again()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Forge.EditAnswer = new BodyEditAnswer(false, "no edit");
+        rig.H.Forge.CommentAnswer = new CommentAnswer(false, "no comment");
+
+        await rig.RunAsync();
+        Assert.Single(rig.H.Wire.To("POST", Move));
+        Assert.Single(rig.H.Say.Said, l => l.Contains("-> In Review", StringComparison.Ordinal));
+
+        rig.H.Forge.CommentAnswer = null;
+        await rig.Later().RunAsync();
+
+        Assert.Equal(2, rig.H.Forge.Comments.Count); // the one refused, and the one that took
+        Assert.Single(rig.H.Wire.To("POST", Move));
+        Assert.Single(rig.H.Wire.To("POST", FiledComments));
+        Assert.Single(rig.H.Say.Said, l => l.Contains("-> In Review", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_pull_request_the_board_already_holds_is_never_linked()
+    {
+        using var rig = Outside(Outsider());
+        rig.H.Wire.Replace("PUT", Contribution, HttpStatusCode.Conflict, $"{OutsideUrl} is already the contribution of AER-3");
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.BodyReads);
+        Assert.Empty(rig.H.Forge.BodyEdits);
+        Assert.Empty(rig.H.Forge.Comments);
+    }
+
+    [Fact]
+    public async Task Only_the_pull_requests_own_issue_is_linked_and_never_a_mirrored_ancestor()
+    {
+        var chain = new[] { Chained("HA-3", "The task", "task"), Chained("HA-2", "The story", "story") };
+        using var rig = Mirror(Enveloped(chain));
+
+        await rig.RunAsync();
+
+        var edit = Assert.Single(rig.H.Forge.BodyEdits);
+        Assert.Equal($"[AER-51]({rig.H.Runtime.QuietBoard.Client.Origin}/issues/AER-51)", edit.Body);
+        Assert.Empty(rig.H.Wire.To("POST", "/api/issues/AER-50/comments"));
+    }
+
+    [Fact]
+    public async Task The_title_is_never_touched()
+    {
+        using var rig = Outside(Outsider());
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Wire.To("PATCH", "/api/issues/AER-50"));
+        Assert.Empty(rig.H.Forge.Opened);
+    }
+
     [Fact]
     public async Task A_board_with_no_review_column_leaves_the_issue_where_it_was_filed_and_says_so()
     {
@@ -546,7 +766,7 @@ public sealed partial class MergeTrainTests
             [
                 "POST /api/issues", "PUT /api/issues/AER-50/contribution", "POST /api/issues/AER-50/move",
                 "POST /api/issues", "PUT /api/issues/AER-51/contribution", "POST /api/issues/AER-51/move",
-                "POST /api/issues", "PUT /api/issues/AER-52/contribution", "POST /api/issues/AER-52/move",
+                "POST /api/issues", "PUT /api/issues/AER-52/contribution", "POST /api/issues/AER-52/comments", "POST /api/issues/AER-52/move",
             ],
             order);
 

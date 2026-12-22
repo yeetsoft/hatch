@@ -201,6 +201,8 @@ A pull request Hatch itself opened carries more than that: its body hides its ow
 
 Only the driver files, and a runner that does not drive the project reads nothing for it. A project with `filesContributions` off is never asked at all, on or off the train. Two ticks, or two runners across an election, file a pull request once: the board refuses a second record for the same pull request, and a runner that loses that race says so and comments on the ticket it made in error. A failure part-way — the ticket made but not recorded, or recorded but not moved — leaves a ticket you can see, and the next tick finishes it instead of making another.
 
+The filer also tells whoever opened the pull request which ticket it became: the first line of the pull request's description becomes a link to the ticket, or, where the description cannot be edited, a comment on the pull request says the same. See [Contributions](#contributions) for what they see.
+
 Everything else is passed over, and said once per pull request per run with its reason:
 
 - it was opened less than ten minutes ago — it is filed once it is older;
@@ -220,6 +222,8 @@ Adding the column, naming an approver and choosing the forge's own shape are cov
 A contribution is work that came from outside the board: a pull request somebody else opened, or the mirror of an issue on another Hatch. This section is the reading order for how one gets from the forge to Done; each step is told in full where it is linked, and not again here.
 
 **What is filed, and what is passed over.** The project's elected driver files an open pull request that no issue records as a `task` in review, with the pull request, head branch, author and the forge's word for the author's association recorded on it. It passes over a pull request younger than ten minutes, a draft, a fork's, one aimed at another branch than the bound base, one from an author who is not a member, owner or collaborator, and one on a branch named for an issue of any project on the board. `filesContributions` on the project decides whether it is asked about at all, off by default. The full list, and `hatch queue` showing what a checkout would pass over, are in [a pull request nobody on the board knows](#a-pull-request-nobody-on-the-board-knows).
+
+**What the person who opened it sees.** Once the pull request is filed, its description opens with a link to the ticket, `[KEY](…/issues/KEY)`, then a blank line, then the description as it was. Where the description already opens with that link, nothing is written. Where it cannot be read or edited, or the link would take it past the forge's limit of 65536 characters, the same link is a comment on the pull request instead. The title is never changed. The ticket carries one comment saying which happened, with the forge's reason where there was one, or that the pull request could not be linked. Linking never delays the move to review. A runner that restarts forgets a link it still owed.
 
 **What arrives with a Hatch-made pull request.** A pull request another Hatch opened carries its issue's whole chain in its body. The filer reads it and stands the epic and story above the pull request in review as real issues, each marked a contribution with its origin and no pull request of its own, with the pull request's own ticket under the nearest. [The mirrored tree](issues#the-mirrored-tree) says how the chain is read, how a type is folded, and what a body it cannot read does; [Contribution](issues#contribution) says what the record holds.
 
