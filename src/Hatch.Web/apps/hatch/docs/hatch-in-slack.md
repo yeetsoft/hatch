@@ -1075,9 +1075,9 @@ too. Ask for it with `attachPdf` on either [route](api-reference#chat).
   message's project, for the same reader and with the same areas left out. It
   counts what moved from the same instant as the message.
 - **It is made once, when the message is queued.** A retry sends the same file.
-  Once Hatch has made five scheduled readiness PDFs in a minute, a schedule that
-  asks for more posts, messages and files, a minute or more later. One room's
-  files are all made together.
+  Once Hatch has made five scheduled readiness PDFs in a minute, the next
+  schedule that asks for them waits: its messages and files post a minute or more
+  later. One room's files are all made together.
 - **The messages go first.** Each file follows as its own Slack message in the
   same channel, after the post's messages, one file every few seconds.
 - **It never holds a message back.** Where a PDF cannot be made, its message
