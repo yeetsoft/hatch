@@ -529,6 +529,32 @@ describe('Download PDF in the heading', () => {
   });
 });
 
+describe('Post to Slack on a schedule in the heading', () => {
+  const post = { projects: [] as Project[], isScoped: false };
+  const withPost = (r: ReadinessRead) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessBody read={r} marks={marks} now={NOW} offsetMinutes={0} scopeKeys={[]} post={post} />
+      </MemoryRouter>,
+    );
+
+  it('follows Download PDF, in the header', () => {
+    const html = withPost(read(projectA));
+
+    expect(html.indexOf('hatch-readiness-post')).toBeGreaterThan(html.indexOf('hatch-readiness-download'));
+    expect(html).toMatch(/<header[^>]*>[\s\S]*Download PDF[\s\S]*Post to Slack on a schedule[\s\S]*<\/header>/);
+  });
+
+  it('shows even where no project in scope has an area yet', () => {
+    expect(withPost(read())).toContain('Post to Slack on a schedule');
+  });
+
+  it('is absent without post', () => {
+    expect(page(read(projectA))).not.toContain('Post to Slack on a schedule');
+    expect(page(read(projectA))).not.toContain('hatch-readiness-post');
+  });
+});
+
 describe('the page for a browser that may not', () => {
   it('draws no press and no route, whether it passes canShape false or nothing at all', () => {
     const empty: ReadinessProject = { id: 3, key: 'EMP', name: 'Empty', areas: [] };

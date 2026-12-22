@@ -6,6 +6,7 @@ import { getReadiness, putReadinessVisit } from '../api/client';
 import { AddAreaButton } from '../components/AreaDialogs';
 import { ReadinessDownloadButton } from '../components/ReadinessDownload';
 import { ReadinessChart } from '../components/ReadinessChart';
+import { ReadinessScheduleButton } from '../components/ReadinessScheduleDialog';
 import { ReadinessScale } from '../components/ReadinessScale';
 import { ReadinessSince } from '../components/ReadinessSince';
 import { ScopeGate } from '../components/ScopeGate';
@@ -16,6 +17,7 @@ import { holdFirstRead, shouldRecord, shownBasis } from '../lib/ambitionVisit';
 import type { HeldVisit } from '../lib/ambitionVisit';
 import { areasOf, inScope, leadParts, levelCounts } from '../lib/readiness';
 import { mayShape } from '../lib/readinessShaping';
+import { canSetSchedule } from '../lib/reportSchedule';
 import { sinceFor, sinceHead, sinceInAddress, sincePressLabel, withoutSince } from '../lib/readinessSince';
 import { scopeSearch } from '../lib/scope';
 import type { SinceChoice } from '../lib/readinessSince';
@@ -118,6 +120,7 @@ function ReadinessContent() {
       offsetMinutes={-new Date().getTimezoneOffset()}
       scopeKeys={scope.isScoped ? scope.keys : []}
       canShape={mayShape(me)}
+      post={canSetSchedule(me) ? { projects: scope.projects, isScoped: scope.isScoped } : undefined}
       onChanged={reload}
       since={{ choice, basis: data.basis, onChoose }}
     />
@@ -228,6 +231,7 @@ export function ReadinessBody({
   offsetMinutes,
   scopeKeys,
   canShape = false,
+  post,
   onChanged,
   since,
 }: {
@@ -241,6 +245,9 @@ export function ReadinessBody({
   scopeKeys: string[];
   /** Whether a person may add, rename, move and remove areas (`mayShape`): a key's browser and a signed-out one may not. */
   canShape?: boolean;
+  /** What the "Post to Slack on a schedule" press needs, given to a person who may set a schedule: the projects the page is
+      narrowed to, or every project where it is not. Without it there is no press. */
+  post?: { projects: Project[]; isScoped: boolean };
   /** Reads the page again once a write has gone through. */
   onChanged?: () => Promise<void> | void;
   /** The "Since" control: what was chosen, where the read's instant came from, and how to choose again. */
@@ -251,13 +258,15 @@ export function ReadinessBody({
   const chooser = since !== undefined && read.projects.length > 0;
   const adder = shape && read.projects.length > 0;
   const downloader = read.projects.length > 0;
+  /* Shown even where no area exists yet: a room can be scheduled before areas are written. */
+  const poster = post !== undefined;
   const headLabel = sinceHead(read.since, now, offsetMinutes);
 
   return (
     <div className="hatch-page hatch-readiness-page">
       <ReadinessHeader
         actions={
-          chooser || adder || downloader ? (
+          chooser || adder || downloader || poster ? (
             <>
               {chooser && (
                 <>
@@ -274,6 +283,7 @@ export function ReadinessBody({
               {downloader && (
                 <ReadinessDownloadButton projects={read.projects} since={read.since} now={now} offsetMinutes={offsetMinutes} />
               )}
+              {poster && <ReadinessScheduleButton projects={post.projects} isScoped={post.isScoped} now={now} />}
             </>
           ) : undefined
         }

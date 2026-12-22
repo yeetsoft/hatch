@@ -1873,8 +1873,14 @@ export const postFlowNow = (roomId: number, body: { everyHours: number; timeZone
     ...asJson({ ...body, includeWeek: true }),
   });
 
-/** The rooms that carry a project the caller may see, each with its readiness schedule or null. */
-export const getReadinessSchedules = () => fetchJson<ChatReadinessScheduleRow[]>('/api/chat/readiness-schedules');
+/** The rooms that carry a project the caller may see, each with its readiness schedule or null.
+    `projectIds` narrows them to the rooms that carry one of those projects. */
+export const getReadinessSchedules = (projectIds?: number[]) => {
+  const params = new URLSearchParams();
+  for (const id of projectIds ?? []) params.append('projectId', String(id));
+  const query = params.toString();
+  return fetchJson<ChatReadinessScheduleRow[]>(`/api/chat/readiness-schedules${query ? `?${query}` : ''}`);
+};
 export const putReadinessSchedule = (roomId: number, body: ChatReadinessScheduleBody) =>
   fetchJson<ChatReadinessScheduleRow>(`/api/chat/rooms/${seg(String(roomId))}/readiness-schedule`, {
     method: 'PUT',

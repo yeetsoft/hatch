@@ -1,4 +1,5 @@
 import { deleteReadinessSchedule, postReadinessNow, putReadinessSchedule } from '../api/client';
+import { reportTitle } from './ambitionReport';
 import { message } from './errors';
 import { tick, untick } from './readinessAreaTicks';
 import {
@@ -9,6 +10,7 @@ import {
   rowChanged,
   weekdayLabel,
   whenFromSchedule,
+  type ChatScreenSentence,
   type RowFields,
 } from './reportSchedule';
 import type { ChatReadinessNextPost, ChatReadinessScheduleRow, ReadinessProject } from '../types';
@@ -195,4 +197,38 @@ export async function postReadiness(roomId: number, fields: ReadinessFields, zon
   } catch (err) {
     return message(err);
   }
+}
+
+/**
+ * The sentence under the Readiness page's dialog heading: what a post is, in the scope the page holds, and where the rooms
+ * come from. A room is listed for the projects in scope.
+ */
+export function readinessScopeSentence(projects: readonly { name: string }[], isScoped: boolean): ChatScreenSentence {
+  const { title } = reportTitle(projects, isScoped);
+  const whole = !isScoped && projects.length !== 1;
+  const where = whole ? 'every project' : title;
+  const carrying = whole ? 'any project' : projects.length === 1 ? title : `any of ${title}`;
+
+  return {
+    lead: `Where the areas of ${where} stand when each post goes out, and what moved since the last one. Rooms come from the `,
+    tail: `; a room carrying ${carrying} is listed here.`,
+  };
+}
+
+/** What the dialog says when no room carries a project in scope. */
+export const NO_READINESS_ROOMS: ChatScreenSentence = {
+  lead: 'No room carries a project on this page yet. Rooms are set up on the ',
+  tail: ', where each is given the projects it carries.',
+};
+
+/** What a room carries, as one line: "Carries Spotlite and others". Where the reader may see none of the room's projects,
+    it carries "others". `nameOf` turns a project key into its name where it is known. */
+export function readinessCarriesLine(
+  row: Pick<ChatReadinessScheduleRow, 'projects' | 'carriesOthers'>,
+  nameOf: (key: string) => string = (key) => key,
+): string {
+  const names = row.projects.map(nameOf);
+  if (names.length === 0) return 'Carries others';
+
+  return `Carries ${names.join(', ')}${row.carriesOthers ? ' and others' : ''}`;
 }
