@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Hatch.Api.Services.Chat;
 using Hatch.Api.Tests.Chat;
 using Hatch.Api.Tests.Hatch;
@@ -18,7 +19,8 @@ namespace Hatch.Api.Tests.E2e;
 /// with no Slack. In the light theme a person opens the dialog, ticks a room, leaves an area out, saves, and the dialog
 /// closes with focus back on the press. In the dark theme it is opened again and finds the area left out, a second room
 /// is ticked, a refused save is read under its room, <b>Post one now</b> says <i>Queued</i> under each and saves
-/// nothing, and Escape returns focus. Run at the desk profile in Chromium and at <c>iPhone 14 Pro</c> in WebKit, where
+/// nothing, and Escape returns focus. The tick for the PDF (HA-3848) is saved, found ticked on reopen in both themes,
+/// and sent by <b>Post one now</b>. Run at the desk profile in Chromium and at <c>iPhone 14 Pro</c> in WebKit, where
 /// each control is at least 44px tall and nothing scrolls sideways.
 /// </summary>
 public class ReadinessScheduleDialogTests(ITestOutputHelper output)
@@ -92,6 +94,14 @@ public class ReadinessScheduleDialogTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, "/readiness", reducedMotion: true);
             await harness.WaitForVisibleAsync(deadline, Press);
 
+            // The bodies Post one now sends, to see what each room's post asks for.
+            var posted = new List<JsonElement>();
+            harness.Page!.Request += (_, request) =>
+            {
+                if (request.Method == "POST" && Regex.IsMatch(request.Url, @"/api/chat/rooms/\d+/readiness$"))
+                    posted.Add(JsonDocument.Parse(request.PostData!).RootElement.Clone());
+            };
+
             // The press follows Download PDF in the heading.
             var heading = await harness.EvaluateAsync<string[]>(
                 deadline, "reading the heading's presses",
@@ -136,6 +146,11 @@ public class ReadinessScheduleDialogTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, AreaBox(First, AlertsEmail));
             Assert.Equal("101", await AreaTicksAsync(harness, deadline, First));
 
+            // The PDF is off until someone ticks it.
+            Assert.False(await PdfTickedAsync(harness, deadline, First), "the PDF is ticked on a room with no schedule");
+            await harness.ClickAsync(deadline, PdfBox(First));
+            Assert.True(await PdfTickedAsync(harness, deadline, First));
+
             var fields = await MeasureAsync(harness, deadline);
             output.WriteLine($"{profileName} light, ticked: {fields}");
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"readiness-schedule-{profileName}-light")}");
@@ -151,6 +166,7 @@ public class ReadinessScheduleDialogTests(ITestOutputHelper output)
             Assert.Equal("09:00", saved.GetProperty("at").GetString());
             Assert.Equal("client", saved.GetProperty("written").GetString());
             Assert.Equal(1, saved.GetProperty("leaveOut").GetArrayLength());
+            Assert.True(saved.GetProperty("attachPdf").GetBoolean(), "the tick for the PDF was not saved");
             var zone = await harness.EvaluateAsync<string>(deadline, "reading the browser's zone", "() => Intl.DateTimeFormat().resolvedOptions().timeZone");
             Assert.Equal(zone, saved.GetProperty("timeZone").GetString());
             Assert.Equal(JsonValueKind.Null, (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Second).GetProperty("schedule").ValueKind);
@@ -160,6 +176,7 @@ public class ReadinessScheduleDialogTests(ITestOutputHelper output)
             await OpenAsync(harness, deadline);
             await harness.WaitForVisibleAsync(deadline, FieldSelector("Every", First));
             Assert.Equal("101", await AreaTicksAsync(harness, deadline, First));
+            Assert.True(await PdfTickedAsync(harness, deadline, First), "the saved tick for the PDF is off on reopen");
             Assert.Equal(1, (await MeasureAsync(harness, deadline)).GetProperty("ticked").GetInt32());
 
             await TickRoomAsync(harness, deadline, Second);
@@ -208,6 +225,7 @@ public class ReadinessScheduleDialogTests(ITestOutputHelper output)
                 "() => [...document.querySelectorAll('[aria-modal=\"true\"] .hatch-report-schedule__note')].filter((n) => n.textContent.trim() === 'Queued').length === 2");
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"readiness-schedule-{profileName}-posted")}");
             Assert.Equal(0, await CountAsync(harness, deadline, $"{Dialog} .hatch-report-schedule__note.text-danger"));
+            Assert.Equal([false, true], posted.Select(b => b.GetProperty("attachPdf").GetBoolean()).Order());
             Assert.Equal(JsonValueKind.Null, (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Second).GetProperty("schedule").ValueKind);
             Assert.Equal(1, (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == First).GetProperty("schedule").GetProperty("leaveOut").GetArrayLength());
 
@@ -216,6 +234,22 @@ public class ReadinessScheduleDialogTests(ITestOutputHelper output)
             await harness.WaitForHiddenAsync(deadline, Dialog);
             await WaitForFocusOnPressAsync(harness, deadline);
             Assert.Equal(JsonValueKind.Null, (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Second).GetProperty("schedule").ValueKind);
+
+            // In the dark theme too: the tick for the PDF is saved off, then on again, and found so on reopen.
+            foreach (var attach in new[] { false, true })
+            {
+                await OpenAsync(harness, deadline);
+                await harness.WaitForVisibleAsync(deadline, PdfBox(First));
+                await harness.ClickAsync(deadline, PdfBox(First));
+                await harness.ClickAsync(deadline, $"{Dialog} button:text-is(\"Save\")");
+                await harness.WaitForHiddenAsync(deadline, Dialog);
+                Assert.Equal(attach, (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == First).GetProperty("schedule").GetProperty("attachPdf").GetBoolean());
+                await OpenAsync(harness, deadline);
+                await harness.WaitForVisibleAsync(deadline, PdfBox(First));
+                Assert.Equal(attach, await PdfTickedAsync(harness, deadline, First));
+                await harness.PressKeyAsync(deadline, "Escape");
+                await harness.WaitForHiddenAsync(deadline, Dialog);
+            }
 
             // Unticking a room that has a schedule removes it on Save.
             await OpenAsync(harness, deadline);
@@ -252,6 +286,11 @@ public class ReadinessScheduleDialogTests(ITestOutputHelper output)
     }
 
     private static string FieldSelector(string label, string room) => $"[aria-label=\"{label}, #{room}\"]";
+
+    private static string PdfBox(string room) => FieldSelector("Attach the PDF", room);
+
+    private static Task<bool> PdfTickedAsync(E2eHarness harness, Deadline deadline, string room) =>
+        harness.EvaluateOnAsync<bool>(deadline, "reading the tick for the PDF", PdfBox(room), "(e) => e.checked");
 
     private static string AreaBox(string room, string area) => $"[aria-label=\"Areas, #{room}\"] label:text-is(\"{area}\") input";
 

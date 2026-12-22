@@ -238,8 +238,9 @@ A ticked room shows these fields, as a room's card does.
 - **On**: the weekday.
 - **At**: the time of day, in your own time zone.
 - **Written for**: **Client** or **Team**.
+- **Attach the PDF, for people in the room who cannot sign in to Hatch**: sends each project's readiness as a PDF too. It is off until someone ticks it. **Save** keeps it and **Post one now** sends it. The Slack app needs the `files:write` permission: see [the PDF](hatch-in-slack#the-pdf).
 
-A room ticked for the first time starts on every 2 weeks, Friday, 09:00, Client.
+A room ticked for the first time starts on every 2 weeks, Friday, 09:00, Client, with no PDF.
 
 **Areas** follow, a tick box for each area of each project the room carries that you may see, under the project's name. A project's areas are read whole, not only the page's scope, since a room may carry more. With no schedule every area is ticked; a saved schedule's left-out areas are unticked. Unticking an area unticks those under it. One under it can be unticked alone, and ticking one under an unticked area ticks that area too.
 
