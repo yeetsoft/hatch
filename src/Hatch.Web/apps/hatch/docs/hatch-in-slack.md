@@ -1019,10 +1019,14 @@ without. [What the message holds](#what-the-flow-message-holds) says what each l
 
 ### A readiness post
 
-A room hears its readiness when an admin posts it. It is posted from a room's
-card, or with `POST /chat/rooms/{id}/readiness`, described in the [API
-reference](api-reference). There is one message for each project the room carries
-that has an area with a level, in the order of their keys. It says what the
+A room with a readiness schedule hears its readiness on its day, with nobody
+pressing anything. An admin can also post it at once, from a room's card or with
+`POST /chat/rooms/{id}/readiness`, described in the [API reference](api-reference).
+Either way there is one message for each project the room carries that has an
+area with a level, in the order of their keys. A post that came due while Hatch
+was down goes out once, when it is back; the days it missed are not posted one by
+one. On its schedule, a room that carries no project, or none with an area to
+post, gets nothing, and the schedule moves on. Each message says what the
 Readiness page says for that project: a line of totals, a line for each area with
 its level, its goal and how it moved, a line for each goal, and what moved.
 Written for the client it looks like this:
@@ -1062,7 +1066,7 @@ then goals, and says how many it left.
 **Open Readiness** goes to the Readiness page, on the same project and from the
 same date. It is a button or a link, as on a [progress
 report](#a-progress-report). The message goes to this one room, whatever its
-switches say. It changes nothing about the room's schedule.
+switches say. A post made by hand changes nothing about the room's schedule.
 
 ### Readiness from a room's card
 
@@ -1278,6 +1282,24 @@ look for it under **Waiting** and **Dropped** on the delivery line, and read
 **Slack said:** as for any other ([Messages waiting or
 dropped](#messages-waiting-or-dropped)). One still unsent after a day is dropped,
 so post it again.
+
+A post the room's schedule was to make did not come. Look in this order:
+
+1. **When is it next due?** `GET /chat/readiness-schedules` gives the room's
+   `schedule` and its `nextPostAt`. A `nextPostAt` in the past means the job has not
+   run since: Hatch was down, or the job is failing. It posts once, when it runs.
+   One in the future means the day has not come.
+2. **Is a message waiting or dropped?** Look for it under **Waiting** and
+   **Dropped** on the delivery line, and read **Slack said:** as for any other
+   ([Messages waiting or dropped](#messages-waiting-or-dropped)). Usually it names a
+   channel the app is not in.
+3. **A dropped post is not lost.** The next one reads what moved from the last post
+   that was sent, so it covers the days the dropped one would have.
+4. **Does the room carry a project with an area to post?** A room that carries
+   none, or leaves out every area, gets nothing, and its schedule moves on.
+5. **Does the host know the time zone?** A schedule that names a zone the host does
+   not know is skipped, with a warning in the log, and stays due. Set the schedule
+   again with a zone the host knows.
 
 ## Change a token
 

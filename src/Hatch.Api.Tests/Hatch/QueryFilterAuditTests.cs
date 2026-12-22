@@ -408,6 +408,12 @@ public class QueryFilterAuditTests
             + "removes the whole list and not only the part the caller can see: the list belongs to the schedule, and a "
             + "schedule saved again starts with none left out. Nothing is returned; the rows are deleted."
             + " List: a left-out area of a project that is a list is removed with the rest, and nothing about it is read out."),
+        ["ChatReadinessJob.LeftOutAsync"] = (1, ListRule.Reads,
+            "The areas a room's readiness schedule leaves out, read past the area filter because a job has no caller:"
+            + " every one the room leaves out is left out of its scheduled post, whoever may see it. Only ids are read,"
+            + " to leave out of a post and to tell whether an admin changed them while it was composed, and none reaches"
+            + " a response."
+            + " List: a left-out area of a project that is a list is read as an id with the rest, and nothing about it leaves."),
         ["ChatReadinessPostController.PostReadiness"] = (1, ListRule.Reads,
             "The areas a room's readiness schedule leaves out, read past the area filter so that a post now leaves out "
             + "the hidden ones too: a caller who sees less does not publish what the schedule keeps back. Only the areas "

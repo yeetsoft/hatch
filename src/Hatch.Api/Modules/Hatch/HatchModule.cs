@@ -273,6 +273,7 @@ public static class HatchModule
         services.AddScoped<FlowPoster>();
         services.AddScoped<FlowChartFile>();
         services.AddScoped<IAppJob, ChatReportJob>();
+        services.AddScoped<IAppJob, ChatReadinessJob>();
         services.AddScoped<IAppJob, ChatFlowJob>();
 
         // Edits the reply to a ticket filed from chat when the ticket's title, type or key changes.
