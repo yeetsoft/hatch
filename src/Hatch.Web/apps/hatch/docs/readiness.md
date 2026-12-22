@@ -85,6 +85,7 @@ The page has these parts, top to bottom.
 
 - **Since.** A press in the page's heading, such as *Since 7 Dec*, says what day the page compares each area against. It reads *since you last looked* until you choose otherwise: opening the page records a visit, once, as the Ambitions page does, and everything read after that in the same view runs from the visit before. On a first visit it covers the last seven days and says so beside the press. The press offers **Since you last looked**, **The last 7 days**, **The last 30 days** and a date of your own, read from midnight where you are. Choosing one records nothing, and the choice lasts until you leave the page. A link may carry the day: `/readiness?scope=HA&since=2026-01-15T00:00:00Z` opens the page reading from that instant, as if you had picked that date, and the press names its day. The instant needs a time and a `Z` or an offset, and a `+` in an offset is written `%2B`; a value that is not an instant is ignored, and the page reads as it does with no `since`. Opening by a link still records the visit, once. Choosing another under the press takes `since` out of the address.
 - **Download PDF.** A press in the page's heading, after **Since** and **Add an area**, wherever the page holds a project. A key's browser sees it too, since a key may read the file. It opens a dialog, described under *Download PDF* below. It is left off the page's print.
+- **Post to Slack on a schedule…** A press in the page's heading, after **Download PDF**, for an admin and for the local person of a host with no sign-in. Nobody else sees it. It is there even where no project in scope has an area yet. It opens **Post readiness to Slack**, described under *Post readiness to Slack* below. It is left off the page's print.
 - **The lead.** One line: *11 areas on the 1 to 9 TRL scale · median TRL 5 · 3 goals, 1 past its date · 2 moved up and 1 fell since 7 Dec · read today at 10:42*. It counts every area that has a level, wherever it sits, and a level 0 counts. A heading never does. A median between two levels shows one decimal. The goals part counts every area with a goal set, one already met too, and the ones past their date go after it in the warning ink. A part that would count nothing is left out: with nothing fallen the line says *2 moved up since 7 Dec*, and with nothing moved it says nothing of it.
 - **The stage bands.** Concept, Prototype, Beta and Live, each with the count of areas standing in it. They sit over the chart's level columns. An area at level 0 stands in Concept.
 - **The column heads.** Each level's number and name, then *Since 7 Dec* over what moved. Hovering a name shows what that level means. A touch screen has no hover and no long press for it, so the same words are in About TRL below.
@@ -94,7 +95,7 @@ The page has these parts, top to bottom.
 - **The legend.** The five looks of a dot, and the hatch: *The gap to a goal*.
 - **About TRL.** A line on the scale and **Show the scale**, which opens the nine levels with their stage, meaning, proof and the count of areas at each. **How TRL works** in the page's heading opens the same thing. Level 0 is a line below the nine.
 
-Printing the page gives one sheet, in the light theme whatever theme the screen was on: the lead, the bands, the chart with what moved, the legend and the About TRL line. The nav bar, the confirmations, How TRL works, the **Since** press and the first-visit line, the **Add an area** and **Download PDF** presses, an open area's detail, a dot's tooltip and the scale itself are left off, so there is nothing to press. A chart too long for one sheet breaks only between rows, never leaving a project's heads or a project's own line alone at the foot of a sheet.
+Printing the page gives one sheet, in the light theme whatever theme the screen was on: the lead, the bands, the chart with what moved, the legend and the About TRL line. The nav bar, the confirmations, How TRL works, the **Since** press and the first-visit line, the **Add an area**, **Download PDF** and **Post to Slack on a schedule…** presses, an open area's detail, a dot's tooltip and the scale itself are left off, so there is nothing to press. A chart too long for one sheet breaks only between rows, never leaving a project's heads or a project's own line alone at the foot of a sheet.
 
 ### Adding and arranging areas
 
@@ -224,4 +225,30 @@ Each unticked area is left out of the file with every area under it, as `leaveOu
 While the file is made, **Download** reads *Preparing.* and the dialog's controls wait; **Cancel** and Escape do nothing until it is done. The file is saved as `<project> readiness <yyyy-MM-dd>.pdf` and the dialog closes. Where the server refuses, such as a printer that cannot print, its sentence shows in the dialog, which stays open with the choices as they were. **Cancel** and Escape close the dialog and fetch nothing. Nothing is stored: each opening starts with every area ticked and Client chosen.
 
 On a phone the dialog fits the width, nothing scrolls sideways, and every press and every tick box with its label is at least 44px tall.
+
+## Post readiness to Slack
+
+**Post to Slack on a schedule…** in the Readiness page's heading opens **Post readiness to Slack**, where an admin chooses which Slack rooms get the page's readiness on a schedule, or posts it to a room at once, without leaving the page. Only an admin sees the press, and the local person of a host with no sign-in. The server refuses anyone else's write.
+
+The dialog lists every room that carries a project in the page's scope, each with a tick box and a line saying which projects it carries (*Carries Spotlite and others* where it carries some the reader may not see). A room with a readiness schedule is ticked. With no room in scope, the dialog says so and links the Chat screen, where rooms are set up.
+
+A ticked room shows these fields, as a room's card does.
+
+- **Every**: 1 week, 2 weeks or 4 weeks.
+- **On**: the weekday.
+- **At**: the time of day, in your own time zone.
+- **Written for**: **Client** or **Team**.
+
+A room ticked for the first time starts on every 2 weeks, Friday, 09:00, Client.
+
+**Areas** follow, a tick box for each area of each project the room carries that you may see, under the project's name. A project's areas are read whole, not only the page's scope, since a room may carry more. With no schedule every area is ticked; a saved schedule's left-out areas are unticked. Unticking an area unticks those under it. One under it can be unticked alone, and ticking one under an unticked area ticks that area too.
+
+Under the fields, one line says when the next post goes and what it covers, worked out by the server as you change a field: *Next post: Friday 29 January at 09:00, covering what moved since 15 January.*
+
+- **Save** sets each ticked room that changed, removes the schedule of each room unticked, leaves the rest as they were, and closes the dialog. A refused write shows as the server's sentence under its room, and the dialog stays open; a room that was written is not written again by a second press.
+- **Post one now** posts to each ticked room, with the fields as they stand, and saves nothing. Each room says **Queued**, or the server's sentence where nothing was queued.
+- **Save** and **Post one now** are off while a ticked room that has areas has none of them ticked, and the room says **Tick at least one area.** A project with no area does not block them. **Post one now** is off too while no room is ticked.
+- If the rooms or the areas cannot be read, the dialog shows the reason and no rows, so a save never writes a list of areas it could not see.
+
+The dialog works on a phone, in both themes and by keyboard. Escape or **Cancel** closes it and focus returns to the press. Each room's card on the Chat screen shows the schedule too: see [Readiness from a room's card](hatch-in-slack#readiness-from-a-rooms-card).
 

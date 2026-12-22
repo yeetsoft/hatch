@@ -1070,6 +1070,10 @@ switches say. A post made by hand changes nothing about the room's schedule.
 
 ### Readiness from a room's card
 
+The Readiness page sets the same schedules for several rooms at once, with
+**Post to Slack on a schedule…** in its heading: see
+[Post readiness to Slack](readiness#post-readiness-to-slack).
+
 The Chat screen shows each room's readiness schedule on its card, under the
 progress report's line and above the flow report's, apart from the switches. The
 line reads **Readiness: every 2 weeks on Friday at 09:00, written for the client,

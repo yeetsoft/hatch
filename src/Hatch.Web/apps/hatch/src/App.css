@@ -10413,6 +10413,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-cap-remove .hatch-btn,
   .hatch-readiness-add,
   .hatch-readiness-download,
+  .hatch-readiness-post,
   .hatch-readiness-download__area {
     display: inline-flex;
     align-items: center;
@@ -10513,6 +10514,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-dot::after,
   .hatch-readiness-add,
   .hatch-readiness-download,
+  .hatch-readiness-post,
   .hatch-readiness-since,
   .hatch-readiness-since-note,
   .hatch-readiness-detail,
