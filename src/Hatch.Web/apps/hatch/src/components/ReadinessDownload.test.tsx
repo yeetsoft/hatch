@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ReadinessDownloadForm } from './ReadinessDownload';
 import { HttpError } from '../lib/errors';
-import { allTicked, untick } from '../lib/readinessPdf';
+import { allTicked, untick } from '../lib/readinessAreaTicks';
 import { PDF_IDLE, PDF_UNREACHED, pressReportPdf } from '../lib/reportPdf';
 import type { PdfPress } from '../lib/reportPdf';
 import type { ReadinessArea, ReadinessProject } from '../types';

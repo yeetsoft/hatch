@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CARRIES_NONE, ChannelPicker, RemoveRoomDialog, RoomCard, type RoomTest } from './ChatRooms';
-import type { ChatChannel, ChatFlowScheduleRow, ChatReportScheduleRow, ChatRoom, Project } from '../types';
+import type { ReadinessScheduleState } from './RoomReadinessSchedule';
+import type { ChatChannel, ChatFlowScheduleRow, ChatReadinessScheduleRow, ChatReportScheduleRow, ChatRoom, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -274,6 +275,85 @@ describe("a room card's flow schedule", () => {
     const html = drawn(room({ allProjects: false, projectIds: [] }), { flow: flow(null) });
 
     expect(html).toContain('A flow report needs a project, and this room carries none.');
+  });
+});
+
+describe("a room card's readiness schedule", () => {
+  const readinessRow = (schedule: ChatReadinessScheduleRow['schedule'] = null): ChatReadinessScheduleRow => ({
+    roomId: 5,
+    channelName: 'general',
+    workspaceId: 7,
+    workspaceName: 'Acme',
+    projects: ['AER'],
+    carriesOthers: false,
+    schedule,
+  });
+  const at = {
+    zone: 'Europe/Berlin',
+    now: new Date('2027-01-20T12:00:00Z'),
+    saving: false,
+    onSave: async () => true,
+    onRemove: async () => true,
+  };
+  const progress = { ...at, state: { kind: 'read' as const, row: null } };
+  const flow = { ...at, state: { kind: 'read' as const, row: null }, onPostNow: async () => 'Queued' };
+  const readiness = (state: ReadinessScheduleState) => ({
+    ...at,
+    state,
+    areas: async () => [],
+    onPostNow: async () => 'Queued',
+  });
+  const drawn = (r: ChatRoom, state: ReadinessScheduleState | null) =>
+    renderToStaticMarkup(
+      <RoomCard
+        room={r}
+        boundProjects={BOUND}
+        busy={false}
+        schedule={progress}
+        flow={flow}
+        readiness={state ? readiness(state) : undefined}
+        onPatch={noop}
+        onTest={noop}
+        onRemove={noop}
+      />,
+    );
+
+  it('draws no readiness line where the card is given none', () => {
+    const html = drawn(room(), null);
+
+    expect(html).not.toContain('readiness post');
+    expect(html).not.toContain('Readiness');
+  });
+
+  it('draws the three lines in order: progress, readiness, flow', () => {
+    const html = drawn(room(), { kind: 'read', row: readinessRow() });
+
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).toContain('No readiness post is scheduled.');
+    expect(html).toContain('No flow report is scheduled.');
+    expect(html.indexOf('No progress report')).toBeLessThan(html.indexOf('No readiness post'));
+    expect(html.indexOf('No readiness post')).toBeLessThan(html.indexOf('No flow report'));
+    expect(html.indexOf('No flow report')).toBeLessThan(html.indexOf('Send a test message'));
+  });
+
+  it('says a failed readiness read on its own line, with the other two drawn', () => {
+    const html = drawn(room(), { kind: 'failed' });
+
+    expect(html).toContain('Could not read the readiness schedule.');
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).toContain('No flow report is scheduled.');
+    expect(html).not.toContain('Could not read the report schedule.');
+    expect(html).not.toContain('Could not read the flow schedule.');
+  });
+
+  it('adds no switch', () => {
+    expect(drawn(room(), { kind: 'read', row: readinessRow() }).match(/type="checkbox"/g)).toHaveLength(5);
+  });
+
+  it('says a readiness post needs a project where the room carries none', () => {
+    const html = drawn(room({ allProjects: false, projectIds: [] }), { kind: 'read', row: null });
+
+    expect(html).toContain('A readiness post needs a project, and this room carries none.');
   });
 });
 

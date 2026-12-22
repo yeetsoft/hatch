@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Button, Field, Modal, SegmentedControl } from '@hatch/ui';
-import { allTicked, canDownload, leaveOutOf, readinessPdfHref, tick, untick } from '../lib/readinessPdf';
+import { allTicked, canDownload, leaveOutOf, tick, untick } from '../lib/readinessAreaTicks';
+import { readinessPdfHref } from '../lib/readinessPdf';
 import { sinceDay } from '../lib/readinessSince';
 import { PDF_IDLE, pressReportPdf } from '../lib/reportPdf';
 import type { PdfPress } from '../lib/reportPdf';
 import type { Reader } from '../lib/reportSettings';
 import type { ReadinessProject } from '../types';
+import { ReadinessAreaTicks } from './ReadinessAreaTicks';
 
 const READERS: readonly { value: Reader; label: string }[] = [
   { value: 'client', label: 'Client' },
@@ -71,26 +73,7 @@ export function ReadinessDownloadForm({
           }}
         />
       </Field>
-      <fieldset className="hatch-readiness-download__areas" disabled={busy}>
-        <legend>Areas</legend>
-        {project.areas.length === 0 ? (
-          <p className="text-muted">This project has no area yet.</p>
-        ) : (
-          project.areas.map((area) => (
-            <label
-              key={area.id}
-              className={
-                area.parentId === null
-                  ? 'hatch-readiness-download__area'
-                  : 'hatch-readiness-download__area hatch-readiness-download__area--under'
-              }
-            >
-              <input type="checkbox" checked={ticked.has(area.id)} onChange={(e) => onTick(area.id, e.target.checked)} />
-              {area.name}
-            </label>
-          ))
-        )}
-      </fieldset>
+      <ReadinessAreaTicks project={project} ticked={ticked} legend="Areas" disabled={busy} onTick={onTick} />
       <p className="text-muted">What moved: since {day}</p>
       {press.refusal && (
         <p className="text-danger" role="alert">

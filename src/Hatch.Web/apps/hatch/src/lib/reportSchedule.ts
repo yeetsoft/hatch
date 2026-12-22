@@ -100,6 +100,40 @@ export function partsIn(instant: Date, zone: string): ZonedParts {
   };
 }
 
+/** The fields a stored schedule carries that both the progress report's and the readiness schedule's share. */
+export interface StoredWhen {
+  every: number;
+  weekday: string;
+  at: string;
+  timeZone: string;
+  written: 'client' | 'team';
+  nextPostAt: string;
+}
+
+/**
+ * A stored schedule's day and time as the reader's fields. A schedule set in another zone is read off the instant it
+ * next posts, on the reader's clock. In the reader's own zone the stored fields are shown as they are.
+ */
+export function whenFromSchedule(schedule: StoredWhen, zone: string): Pick<RowFields, 'every' | 'weekday' | 'at' | 'written'> {
+  const stored = (WEEKDAYS as readonly string[]).includes(schedule.weekday);
+  if (schedule.timeZone === zone || !stored) {
+    return {
+      every: schedule.every,
+      weekday: stored ? (schedule.weekday as Weekday) : DEFAULT_FIELDS.weekday,
+      at: schedule.at,
+      written: schedule.written,
+    };
+  }
+
+  const when = partsIn(new Date(schedule.nextPostAt), zone);
+  return {
+    every: schedule.every,
+    weekday: when.weekday.toLowerCase() as Weekday,
+    at: `${TWO(when.hour)}:${TWO(when.minute)}`,
+    written: schedule.written,
+  };
+}
+
 /**
  * A room's row as the dialog opens it. A room with a schedule is ticked, and shows it at the reader's
  * own weekday and time: a schedule set in another zone is read off the instant it next posts, on the
@@ -109,27 +143,7 @@ export function rowFromRoom(row: ChatReportScheduleRow, zone: string): RowFields
   const schedule = row.schedule;
   if (!schedule) return { ...DEFAULT_FIELDS };
 
-  const stored = (WEEKDAYS as readonly string[]).includes(schedule.weekday);
-  if (schedule.timeZone === zone || !stored) {
-    return {
-      ticked: true,
-      every: schedule.every,
-      weekday: stored ? (schedule.weekday as Weekday) : DEFAULT_FIELDS.weekday,
-      at: schedule.at,
-      written: schedule.written,
-      attachPdf: schedule.attachPdf,
-    };
-  }
-
-  const when = partsIn(new Date(schedule.nextPostAt), zone);
-  return {
-    ticked: true,
-    every: schedule.every,
-    weekday: when.weekday.toLowerCase() as Weekday,
-    at: `${TWO(when.hour)}:${TWO(when.minute)}`,
-    written: schedule.written,
-    attachPdf: schedule.attachPdf,
-  };
+  return { ticked: true, ...whenFromSchedule(schedule, zone), attachPdf: schedule.attachPdf };
 }
 
 /** Whether `at` is a time the server will take. */
@@ -182,7 +196,7 @@ export function carriesLine(row: ChatReportScheduleRow, nameOf: (key: string) =>
 }
 
 /** A day on the clock of `zone`, with the year where it is not the year of `now`. */
-function dayWords(parts: ZonedParts, nowYear: number): string {
+export function dayWords(parts: ZonedParts, nowYear: number): string {
   const day = `${parts.day} ${parts.month}`;
   return parts.year === nowYear ? day : `${day} ${parts.year}`;
 }

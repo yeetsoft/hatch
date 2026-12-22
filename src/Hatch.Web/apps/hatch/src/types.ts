@@ -5496,6 +5496,52 @@ export interface ChatFlowScheduleBody {
   timeZone: string;
 }
 
+/** A room's readiness schedule: a post every `every` weeks on `weekday` at `at`, leaving out the areas in
+    `leaveOut`. Mirrors ChatReadinessScheduleDto. */
+export interface ChatReadinessSchedule {
+  every: number;
+  weekday: string;
+  /** `HH:mm` on the clock in `timeZone`. */
+  at: string;
+  timeZone: string;
+  written: 'client' | 'team';
+  /** The ids of the areas a post leaves out, ascending. */
+  leaveOut: number[];
+  setBy: string;
+  setAt: string;
+  nextPostAt: string;
+  /** Where the next post reads what moved from. */
+  since: string;
+}
+
+/** A room that carries a project the caller may see, with its readiness schedule or null.
+    Mirrors ChatReadinessScheduleRowDto. */
+export interface ChatReadinessScheduleRow {
+  roomId: number;
+  channelName: string;
+  workspaceId: number;
+  workspaceName: string;
+  projects: string[];
+  carriesOthers: boolean;
+  schedule: ChatReadinessSchedule | null;
+}
+
+/** When a readiness schedule that is not saved would next post. Mirrors ChatReadinessNextPostDto. */
+export interface ChatReadinessNextPost {
+  nextPostAt: string;
+  since: string;
+}
+
+/** The fields of a readiness schedule a person sets. Mirrors ChatReadinessScheduleRequest. */
+export interface ChatReadinessScheduleBody {
+  every: number;
+  weekday: string;
+  at: string;
+  timeZone: string;
+  written: 'client' | 'team';
+  leaveOut: number[];
+}
+
 /** The app manifest to create the chat app from. Mirrors ChatManifestDto. */
 export interface ChatManifest {
   provider: string;

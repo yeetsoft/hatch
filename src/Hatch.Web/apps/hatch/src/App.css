@@ -8047,11 +8047,12 @@ input.hatch-inline-title-input {
   }
 }
 
-/* The flow fields are the progress report's, with one difference: a select has no .hatch-btn to inherit
+/* The flow and readiness fields are the progress report's, with one difference: a select has no .hatch-btn to inherit
    44px from, and WebKit ignores a height on a natively drawn select, so the native face goes and the arrow
    is drawn here. */
 @media (pointer: coarse) {
-  .hatch-flow-schedule-fields .hatch-report-schedule-field select {
+  .hatch-flow-schedule-fields .hatch-report-schedule-field select,
+  .hatch-readiness-schedule-fields .hatch-report-schedule-field select {
     appearance: none;
     min-height: 44px;
     padding-right: 2rem;
@@ -9917,6 +9918,21 @@ button.hatch-readiness-since-item[aria-current='true'] {
 
 .hatch-readiness-download__area--under {
   margin-left: var(--sp-5);
+}
+
+/* A room's readiness fields: one Areas fieldset for each project the room carries, stacked, and each tick box and its name at
+   least 44px tall where the pointer is coarse (the dialog's own rule is under 720px alone). */
+.hatch-readiness-schedule-fields__areas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+@media (pointer: coarse) {
+  .hatch-readiness-schedule-fields .hatch-readiness-download__area {
+    min-height: 44px;
+  }
 }
 
 @keyframes hatch-readiness-detail-open {

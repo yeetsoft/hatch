@@ -93,6 +93,23 @@ public class ChatPageTests(ITestOutputHelper output)
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task RoomCard_ShowsAndEditsTheReadinessSchedule_AtTheDeskProfile()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        return RunReadinessAsync("ChatReadinessDesktop", "desktop", profile: null);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task RoomCard_ShowsAndEditsTheReadinessSchedule_AtThePhoneProfile()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        return RunReadinessAsync("ChatReadinessPhone", "iPhone 14 Pro", DeviceProfile.IPhone14Pro);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task RoomCard_ShowsAndEditsTheFlowSchedule_AtTheDeskProfile()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
@@ -980,6 +997,10 @@ public class ChatPageTests(ITestOutputHelper output)
 
     private static string FlowWords(string room) => $"{FlowGroup(room)} .hatch-chat-room__schedule-words";
 
+    private static string ReadinessGroup(string room) => $"{Card(room)} [aria-label=\"Readiness, #{room}\"]";
+
+    private static string ReadinessWords(string room) => $"{ReadinessGroup(room)} .hatch-chat-room__schedule-words";
+
     /// <summary>The Changelog switch, the first of the four, in plain CSS so the page itself can read it too.</summary>
     private static string ChangelogSwitch(string room) => $"{Card(room)} [aria-label=\"What it posts\"] .hatch-chat-room__option:first-child input";
 
@@ -1161,6 +1182,289 @@ public class ChatPageTests(ITestOutputHelper output)
         Assert.Equal(JsonValueKind.Null, (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Unscheduled).GetProperty("schedule").ValueKind);
         Assert.True(await CheckedAsync(harness, deadline, unscheduledSwitch));
         Assert.Equal(1, await CountAsync(harness, deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Schedule the report\"):not([disabled])"));
+    }
+
+    private const string ReadinessPreview = @"^Next post: (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{1,2} [A-Z][a-z]+( \d{4})? at \d\d:\d\d, covering what moved since \d{1,2} [A-Z][a-z]+( \d{4})?\.$";
+
+    /// <summary>
+    /// HA-3837's acceptance, rendered: each room's readiness schedule on its card, between the progress report's line and
+    /// the flow report's. The same three rooms are seeded, with two areas in the first project (one under the other) and a
+    /// third with a level, so a post queues. In the light theme and then the dark, a person reads that a room has no
+    /// readiness schedule, opens the fields, ticks and unticks areas by the rules, finds Save off while every area is
+    /// unticked, is refused once, saves with one area left out and reads the line, posts one now, edits and finds it
+    /// kept, and removes it, with the other two lines and the switches as they were. A failed read says so on its own
+    /// line. On a phone nothing scrolls sideways and each control, a tick box by its label, is at least 44px tall.
+    /// </summary>
+    private async Task RunReadinessAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            var provider = new FakeChatProvider();
+            provider.Channels[FakeChatProvider.AcmeToken] =
+            [
+                new("C1", Scheduled, false, true),
+                new("C2", Unscheduled, false, true),
+                new("C3", NoProject, false, true),
+            ];
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(
+                deadline,
+                services =>
+                {
+                    services.RemoveAll<IChatProvider>();
+                    services.AddSingleton<IChatProvider>(provider);
+                },
+                secretKey: Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
+            await harness.OpenAsync(deadline, baseUrl, "/chat", reducedMotion: true);
+            await harness.WaitForTopBarAsync(deadline);
+            var zone = await harness.EvaluateAsync<string>(deadline, "reading the browser's zone", "() => Intl.DateTimeFormat().resolvedOptions().timeZone");
+            await deadline.BoundAsync("filing two projects and a workspace with three rooms", () => SeedScheduleAsync(baseUrl, zone));
+            await deadline.BoundAsync("filing three areas, one with a level", () => SeedReadinessAreasAsync(baseUrl));
+
+            await harness.GoToAsync(deadline, "/chat");
+            await harness.WaitForVisibleAsync(deadline, ReadinessWords(Scheduled));
+
+            await ReadinessPassAsync(harness, deadline, baseUrl, "light", profileName, phone, every: "4", at: "10:30", everyWords: "every 4 weeks");
+            await ReadinessPassAsync(harness, deadline, baseUrl, "dark", profileName, phone, every: "1", at: "07:15", everyWords: "every week");
+
+            // A failed read says so on the readiness line alone: the other two lines are drawn as they were.
+            await deadline.BoundAsync("failing the readiness read", () => harness.Page!.RouteAsync("**/api/chat/readiness-schedules", route => route.AbortAsync()));
+            await harness.GoToAsync(deadline, "/chat");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the readiness line to fail",
+                "(sel) => (document.querySelector(sel)?.textContent ?? '').trim() === 'Could not read the readiness schedule.'", ReadinessWords(Scheduled));
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the other two lines to be read",
+                "(rooms) => rooms.every((sel) => !/Reading|Could not read/.test(document.querySelector(sel)?.textContent ?? 'Reading'))",
+                new[] { Words(Scheduled), FlowWords(Scheduled) });
+            Assert.Equal(0, await CountAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Post one now\")"));
+            Assert.Contains("Progress report: every 2 weeks", await TextAsync(harness, deadline, Words(Scheduled)));
+            Assert.Equal("No flow report is scheduled.", (await TextAsync(harness, deadline, FlowWords(Scheduled))).Trim());
+            await deadline.BoundAsync("letting the read through", () => harness.Page!.UnrouteAsync("**/api/chat/readiness-schedules"));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private async Task ReadinessPassAsync(
+        E2eHarness harness, Deadline deadline, string baseUrl, string theme, string profileName, bool phone, string every, string at, string everyWords)
+    {
+        const string Alerts = "Alerts";
+        const string AlertsEmail = "Alerts email";
+        const string Billing = "Billing";
+        string[] areas = [Alerts, AlertsEmail, Billing];
+
+        await SetThemeAsync(harness, deadline, theme);
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the readiness schedules to be read",
+            "(rooms) => rooms.every((sel) => !/Reading|Could not read/.test(document.querySelector(sel)?.textContent ?? 'Reading'))",
+            new[] { ReadinessWords(Scheduled), ReadinessWords(Unscheduled), ReadinessWords(NoProject) });
+
+        // No schedule says so, and offers to set one. A room with no project says why, and the button is off.
+        Assert.Equal("No readiness post is scheduled.", (await TextAsync(harness, deadline, ReadinessWords(Scheduled))).Trim());
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Schedule readiness\"):not([disabled])"));
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Post one now\"):not([disabled])"));
+        Assert.Equal("A readiness post needs a project, and this room carries none.", (await TextAsync(harness, deadline, ReadinessWords(NoProject))).Trim());
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ReadinessGroup(NoProject)} button:text-is(\"Schedule readiness\")[disabled]"));
+        Assert.Equal(0, await CountAsync(harness, deadline, $"{ReadinessGroup(NoProject)} button:text-is(\"Post one now\")"));
+
+        // The line sits between the progress report's and the flow report's.
+        var tops = await harness.EvaluateAsync<double[]>(
+            deadline, "reading where the three lines sit",
+            "(room) => ['Progress report', 'Readiness', 'Flow report'].map((n) => document.querySelector(`[aria-label=\"${n}, #${room}\"]`).getBoundingClientRect().top)", Scheduled);
+        Assert.True(tops[0] < tops[1] && tops[1] < tops[2], $"the three lines are out of order: {string.Join(", ", tops)}");
+
+        // What the other two lines and the switches say now, to be found again at the end.
+        var progress = await TextAsync(harness, deadline, Words(Scheduled));
+        var flow = await TextAsync(harness, deadline, FlowWords(Scheduled));
+        var switchBox = ChangelogSwitch(Scheduled);
+        var changelog = await CheckedAsync(harness, deadline, switchBox);
+
+        // Open the fields: every 2 weeks, Friday at 09:00, every area ticked, and the server's Next post line.
+        await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Schedule readiness\")");
+        var everyBox = $"[aria-label=\"Every, #{Scheduled}\"]";
+        var atBox = $"[aria-label=\"At, #{Scheduled}\"]";
+        await harness.WaitForVisibleAsync(deadline, everyBox);
+        Assert.Equal("2", await harness.EvaluateOnAsync<string>(deadline, "reading every", everyBox, "(e) => e.value"));
+        Assert.Equal("friday", await harness.EvaluateOnAsync<string>(deadline, "reading on", $"[aria-label=\"On, #{Scheduled}\"]", "(e) => e.value"));
+        Assert.Equal("09:00", await harness.EvaluateOnAsync<string>(deadline, "reading at", atBox, "(e) => e.value"));
+        Assert.Equal("111", await AreaTicksAsync(harness, deadline, Scheduled, areas));
+        Assert.Equal(
+            ["Areas in Hive", "Areas in Spotlite"],
+            await harness.EvaluateAsync<string[]>(
+                deadline, "reading the legends", "(room) => [...document.querySelectorAll(`[aria-label=\"Areas, #${room}\"] legend`)].map((l) => l.textContent)", Scheduled));
+        Assert.Contains("This project has no area yet.", await TextAsync(harness, deadline, $"[aria-label=\"Areas, #{Scheduled}\"]"));
+        await WaitForReadinessNextAsync(harness, deadline, Scheduled);
+        Assert.Matches(ReadinessPreview, (await TextAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} .hatch-report-schedule-fields__next")).Trim());
+
+        var open = await MeasureCardAsync(harness, deadline, Scheduled, "Readiness");
+        output.WriteLine($"{profileName} {theme}, readiness fields: {open}");
+        output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"chat-readiness-{profileName}-{theme}-open")}");
+        AssertCardFits(open, phone, $"{profileName} {theme}", fields: true);
+        Assert.Equal(
+            [$"Save, the readiness schedule for #{Scheduled}", $"Cancel, the readiness schedule for #{Scheduled}", $"Post one now, the readiness post for #{Scheduled}"],
+            open.GetProperty("labels").EnumerateArray().Select(l => l.GetString()!).ToList());
+
+        // Unticking an area unticks those under it; one under it unticks alone; ticking one under an unticked area ticks that too.
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, Alerts));
+        Assert.Equal("001", await AreaTicksAsync(harness, deadline, Scheduled, areas));
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, AlertsEmail));
+        Assert.Equal("111", await AreaTicksAsync(harness, deadline, Scheduled, areas));
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, AlertsEmail));
+        Assert.Equal("101", await AreaTicksAsync(harness, deadline, Scheduled, areas));
+
+        // With every area unticked, Save and Post one now are off, and the card says why.
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, Alerts));
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, Billing));
+        Assert.Equal("000", await AreaTicksAsync(harness, deadline, Scheduled, areas));
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Save\")[disabled]"));
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Post one now\")[disabled]"));
+        Assert.Equal("Tick at least one area.", (await TextAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} [role=alert]")).Trim());
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, Billing));
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, Alerts));
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, AlertsEmail));
+        await harness.ClickAsync(deadline, AreaBox(Scheduled, AlertsEmail));
+        Assert.Equal("101", await AreaTicksAsync(harness, deadline, Scheduled, areas));
+        Assert.Equal(0, await CountAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} [role=alert]"));
+        Assert.Equal(0, await CountAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Save\")[disabled]"));
+
+        // Change the fields, and the preview follows.
+        await harness.SelectOptionAsync(deadline, everyBox, every);
+        await deadline.BoundAsync("typing the time", () => harness.Page!.FillAsync(atBox, at));
+        await WaitForReadinessNextAsync(harness, deadline, Scheduled);
+        Assert.Matches(ReadinessPreview, (await TextAsync(harness, deadline, $"{ReadinessGroup(Scheduled)} .hatch-report-schedule-fields__next")).Trim());
+
+        // A refused save is a sentence on the card, and the fields stay open.
+        const string Refusal = "every must be 1, 2 or 4 weeks";
+        await deadline.BoundAsync("refusing the next readiness save", () => harness.Page!.RouteAsync(
+            "**/api/chat/rooms/*/readiness-schedule",
+            route => route.Request.Method == "PUT"
+                ? route.FulfillAsync(new() { Status = 400, ContentType = "application/json", Body = JsonSerializer.Serialize(Refusal) })
+                : route.ContinueAsync()));
+        await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Save\")");
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the refusal",
+            "([room, words]) => (document.querySelector(`section[aria-label=\"Room ${room}\"] .text-danger`)?.textContent ?? '').includes(words)", new[] { Scheduled, Refusal });
+        Assert.True(await harness.Page!.Locator(everyBox).IsVisibleAsync(), "the fields closed on a refused save");
+        await deadline.BoundAsync("letting saves through", () => harness.Page!.UnrouteAsync("**/api/chat/rooms/*/readiness-schedule"));
+        Assert.Equal(JsonValueKind.Null, (await ReadinessSchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("schedule").ValueKind);
+
+        await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Save\")");
+        await harness.WaitForHiddenAsync(deadline, everyBox);
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the readiness line",
+            "([sel, words]) => (document.querySelector(sel)?.textContent ?? '').includes(words)", new object[] { ReadinessWords(Scheduled), everyWords });
+        var line = (await TextAsync(harness, deadline, ReadinessWords(Scheduled))).Trim();
+        output.WriteLine($"{profileName} {theme}: {line}");
+        Assert.Matches(
+            $@"^Readiness: {everyWords} on Friday at {at}, written for the client, 1 area left out\. Next post (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{{1,2}} [A-Z][a-z]+( \d{{4}})?\.$",
+            line);
+        Assert.DoesNotContain("Set in", line);
+
+        var saved = (await ReadinessSchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("schedule");
+        Assert.Equal(int.Parse(every), saved.GetProperty("every").GetInt32());
+        Assert.Equal(at, saved.GetProperty("at").GetString());
+        Assert.Equal(1, saved.GetProperty("leaveOut").GetArrayLength());
+
+        // The other two lines and the switches are as they were.
+        Assert.Equal(progress, await TextAsync(harness, deadline, Words(Scheduled)));
+        Assert.Equal(flow, await TextAsync(harness, deadline, FlowWords(Scheduled)));
+        Assert.Equal(changelog, await CheckedAsync(harness, deadline, switchBox));
+
+        // Post one now: queued at once, and the schedule is left alone.
+        await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Post one now\")");
+        var answer = $"{ReadinessGroup(Scheduled)} .hatch-chat-room__schedule-actions [role=status]";
+        await harness.WaitForVisibleAsync(deadline, answer);
+        Assert.Equal("Queued", (await TextAsync(harness, deadline, answer)).Trim());
+        Assert.Equal(line, (await TextAsync(harness, deadline, ReadinessWords(Scheduled))).Trim());
+        Assert.Equal(at, (await ReadinessSchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("schedule").GetProperty("at").GetString());
+
+        // Edit opens on what was saved, with the area still left out, and Remove schedule takes the line away.
+        await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Edit\")");
+        await harness.WaitForVisibleAsync(deadline, everyBox);
+        Assert.Equal(every, await harness.EvaluateOnAsync<string>(deadline, "reading every", everyBox, "(e) => e.value"));
+        Assert.Equal(at, await harness.EvaluateOnAsync<string>(deadline, "reading at", atBox, "(e) => e.value"));
+        Assert.Equal("101", await AreaTicksAsync(harness, deadline, Scheduled, areas));
+        var editing = await MeasureCardAsync(harness, deadline, Scheduled, "Readiness");
+        output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"chat-readiness-{profileName}-{theme}-editing")}");
+        AssertCardFits(editing, phone, $"{profileName} {theme} editing", fields: true);
+        Assert.Equal(
+            [$"Save, the readiness schedule for #{Scheduled}", $"Remove schedule, the readiness schedule for #{Scheduled}", $"Cancel, the readiness schedule for #{Scheduled}", $"Post one now, the readiness post for #{Scheduled}"],
+            editing.GetProperty("labels").EnumerateArray().Select(l => l.GetString()!).ToList());
+
+        await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Remove schedule\")");
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the readiness line to go",
+            "(sel) => (document.querySelector(sel)?.textContent ?? '').trim() === 'No readiness post is scheduled.'", ReadinessWords(Scheduled));
+        Assert.Equal(JsonValueKind.Null, (await ReadinessSchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("schedule").ValueKind);
+        Assert.Equal(progress, await TextAsync(harness, deadline, Words(Scheduled)));
+        Assert.Equal(flow, await TextAsync(harness, deadline, FlowWords(Scheduled)));
+        Assert.Equal(changelog, await CheckedAsync(harness, deadline, switchBox));
+        output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"chat-readiness-{profileName}-{theme}-closed")}");
+    }
+
+    /// <summary>A tick box in a room's open readiness fields, by the area it is for.</summary>
+    private static string AreaBox(string room, string area) => $"[aria-label=\"Areas, #{room}\"] label:text-is(\"{area}\") input";
+
+    /// <summary>Whether each named area is ticked in a room's open readiness fields, in the order asked: "101" is the first and third.</summary>
+    private static Task<string> AreaTicksAsync(E2eHarness harness, Deadline deadline, string room, string[] areas) =>
+        harness.EvaluateAsync<string>(
+            deadline, "reading the ticks",
+            "([room, names]) => names.map((n) => { const l = [...document.querySelectorAll(`[aria-label=\"Areas, #${room}\"] label`)].find((x) => x.textContent.trim() === n); return !!l && l.querySelector('input').checked ? '1' : '0'; }).join('')",
+            new object[] { room, areas });
+
+    /// <summary>The "Next post" line of a room's open readiness fields, once the server has answered it.</summary>
+    private static Task WaitForReadinessNextAsync(E2eHarness harness, Deadline deadline, string room) =>
+        harness.WaitForFunctionAsync(
+            deadline, $"waiting for {room}'s next readiness post",
+            "(room) => /covering what moved since/.test(document.querySelector(`[aria-label=\"Readiness, #${room}\"] .hatch-report-schedule-fields__next`)?.textContent ?? '')", room);
+
+    /// <summary>
+    /// Three areas in the first project, Alerts with Alerts email under it and Billing, and a capability at level 3 under an
+    /// ambition in Billing, so a readiness post for the project has something to say.
+    /// </summary>
+    private static async Task SeedReadinessAreasAsync(string baseUrl)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        var projects = JsonDocument.Parse(await http.GetStringAsync("/api/projects")).RootElement;
+        var spotlite = projects.EnumerateArray().Single(p => p.GetProperty("key").GetString() == "SPO").GetProperty("id").GetInt32();
+
+        var alerts = await PostJsonAsync(http, $"/api/projects/{spotlite}/areas", new AreaCreateRequest("Alerts"));
+        await PostJsonAsync(http, $"/api/projects/{spotlite}/areas", new AreaCreateRequest("Alerts email", ParentId: alerts.GetProperty("id").GetInt64()));
+        var billing = await PostJsonAsync(http, $"/api/projects/{spotlite}/areas", new AreaCreateRequest("Billing"));
+
+        var ambition = await PostJsonAsync(http, "/api/issues", new IssueCreateRequest(spotlite, "ambition", "Bill partners", null, null, null, null));
+        await PostJsonAsync(
+            http, $"/api/issues/{ambition.GetProperty("key").GetString()}/capabilities",
+            new { statement = "A partner is billed once a month", howToTell = "Count the invoices", areaId = billing.GetProperty("id").GetInt64(), level = 3 });
+    }
+
+    private static async Task<List<JsonElement>> ReadinessSchedulesAsync(string baseUrl)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        var text = await http.GetStringAsync("/api/chat/readiness-schedules");
+
+        return [.. JsonDocument.Parse(text).RootElement.EnumerateArray().Select(e => e.Clone())];
     }
 
     private const string FlowPreview = @"^Next post: \d\d:\d\d (today|tomorrow|on (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{1,2} [A-Z][a-z]+( \d{4})?)(, with the week's chart)?\.$";
@@ -1391,7 +1695,8 @@ public class ChatPageTests(ITestOutputHelper output)
               const group = document.querySelector(`[aria-label="${report}, #${room}"]`);
               const buttons = [...group.querySelectorAll('button')];
               const selects = [...group.querySelectorAll('select')];
-              const fields = [...group.querySelectorAll('select, input')];
+              // A tick box is as tall as the label a finger presses, not as the 20px box inside it.
+              const fields = [...group.querySelectorAll('select, input')].map((f) => (f.type === 'checkbox' ? f.closest('label') ?? f : f));
               return {
                 minField: fields.length ? Math.min(...fields.map((f) => f.getBoundingClientRect().height)) : null,
                 labels: buttons.filter((b) => b.hasAttribute('aria-label')).map((b) => b.getAttribute('aria-label')),
