@@ -1194,6 +1194,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<TimeOnly>("At")
                         .HasColumnType("time without time zone");
 
+                    b.Property<bool>("AttachPdf")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Every")
                         .HasColumnType("integer");
 

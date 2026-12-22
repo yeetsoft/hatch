@@ -7758,6 +7758,9 @@ public class EfHatchChatRoomReadinessSchedule
     [MaxLength(EfHatchChatRoomReportSchedule.MaxWrittenForLength)]
     public required string WrittenFor { get; set; }
 
+    /// <summary>Whether each post sends its project's readiness as a PDF under its message.</summary>
+    public bool AttachPdf { get; set; }
+
     /// <summary>The name of the person who last saved it, kept as text so it still reads after the person is gone.</summary>
     [MaxLength(Common.PersonName.MaxChars)]
     public required string SetBy { get; set; }
@@ -8238,7 +8241,8 @@ public class EfHatchChatMessage
 }
 
 /// <summary>
-/// The file that goes under one queued message: the progress report as a PDF.
+/// The file that goes under one queued message: the progress report as a PDF,
+/// or one project's readiness as one.
 /// Made once, when the message is queued, so a retry sends the same bytes. A row
 /// of its own, so the message table and the reads of it carry no bytes.
 /// </summary>
@@ -8250,8 +8254,8 @@ public class EfHatchChatMessage
 /// bytes and the sentence saying why.</para>
 ///
 /// <para>It goes with its message. It names no project, so it has no query
-/// filter: only a report has one, and a report's message names no project
-/// either.</para>
+/// filter, though a readiness post's message names one: only the sender and the
+/// counts for a workspace read it.</para>
 /// </remarks>
 [Table("ChatMessageFiles")]
 public class EfHatchChatMessageFile

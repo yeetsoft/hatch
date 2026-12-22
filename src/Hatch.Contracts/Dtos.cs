@@ -387,7 +387,7 @@ public record ChatReportPostRequest(string? Written, int? Every, string? TimeZon
 /// </summary>
 public record ChatReadinessScheduleDto(
     int Every, string Weekday, string At, string TimeZone, string Written, IReadOnlyList<long> LeaveOut, string SetBy,
-    DateTimeOffset SetAt, DateTimeOffset NextPostAt, DateTimeOffset Since);
+    DateTimeOffset SetAt, DateTimeOffset NextPostAt, DateTimeOffset Since, bool AttachPdf);
 
 /// <summary>
 /// One room that carries a project the caller may see, with its readiness schedule or null. Carries no channel
@@ -400,17 +400,21 @@ public record ChatReadinessScheduleRowDto(
 
 /// <summary>
 /// A readiness schedule to set or to replace a room's with. A field left out is refused, but for <c>LeaveOut</c>,
-/// where null is none.
+/// where null is none, and <c>AttachPdf</c>, whether each post sends each project's readiness as a file too,
+/// where null is false.
 /// </summary>
 public record ChatReadinessScheduleRequest(
-    int? Every, string? Weekday, string? At, string? TimeZone, string? Written, IReadOnlyList<long>? LeaveOut = null);
+    int? Every, string? Weekday, string? At, string? TimeZone, string? Written, IReadOnlyList<long>? LeaveOut = null,
+    bool? AttachPdf = null);
 
 /// <summary>
 /// A room's readiness to post now. <c>Written</c> is <c>client</c> or <c>team</c>, <c>Every</c> is 1, 2 or 4 weeks
 /// and <c>TimeZone</c> names a zone; all three are required. <c>LeaveOut</c> is the ids of the areas to leave out,
-/// with every area under one, where null is none.
+/// with every area under one, where null is none. <c>AttachPdf</c> is whether each project's readiness goes as a
+/// file too, where null is false.
 /// </summary>
-public record ChatReadinessPostRequest(string? Written, int? Every, string? TimeZone, IReadOnlyList<long>? LeaveOut = null);
+public record ChatReadinessPostRequest(
+    string? Written, int? Every, string? TimeZone, IReadOnlyList<long>? LeaveOut = null, bool? AttachPdf = null);
 
 /// <summary>When a readiness schedule that is not saved would next post, and where that post reads what moved from.</summary>
 public record ChatReadinessNextPostDto(DateTimeOffset NextPostAt, DateTimeOffset Since);

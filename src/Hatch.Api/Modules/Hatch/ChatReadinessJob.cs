@@ -1,5 +1,6 @@
 using Hatch.Api.Jobs;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Printing;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -21,17 +22,31 @@ namespace Hatch.Api.Modules.Hatch;
 /// the sender dropped loses the room no period. That is <see cref="ReadinessPostReader"/>'s sum, the one the
 /// schedule list shows.</para>
 ///
+/// <para>A schedule that asks for the PDF has one made here for each message, of the message's project, once,
+/// and queued with it. A print is slow, so a tick makes only a few: a due schedule that asks for them once that
+/// many are made is left as it was, and is due on the next. One schedule's are all made in one tick, so a room
+/// with more projects than that still posts. A file that cannot be made does not hold its message back.</para>
+///
 /// <para>Never throws, because Quartz re-fires a job that does. One schedule that fails is logged and does not
 /// stop the others. A job's context has no request, so it reads every project; each read is made in a context
 /// bounded to the projects its own room carries.</para>
 /// </summary>
 [DisallowConcurrentExecution]
 public class ChatReadinessJob(
-    HatchContext db, ReadinessPoster poster, ReportPoster rooms, ChatOutbox outbox, TimeProvider time,
+    HatchContext db, ReadinessPoster poster, ReportPoster rooms, ChatOutbox outbox, ReadinessPdf pdfs, TimeProvider time,
     ILogger<ChatReadinessJob> logger) : IAppJob
 {
     /// <summary>The most schedules posted in one tick; what is left is due on the next.</summary>
     public const int MaxPerTick = 100;
+
+    /// <summary>
+    /// Once this many PDFs are made in a tick, a due schedule that asks for them waits for the next. The one
+    /// that reaches it makes all of its own.
+    /// </summary>
+    public const int MaxPdfsPerTick = 5;
+
+    /// <summary>The PDFs this tick has made, or tried to.</summary>
+    private int renders;
 
     public string Name => "ChatReadiness";
 
@@ -66,6 +81,7 @@ public class ChatReadinessJob(
             .Select(s => s.RoomId)
             .ToListAsync(ct);
 
+        renders = 0;
         foreach (var roomId in due)
         {
             ct.ThrowIfCancellationRequested();
@@ -171,14 +187,30 @@ public class ChatReadinessJob(
             return;
         }
 
-        // A compose takes long enough for an admin to have saved or removed the schedule meanwhile. What was
-        // read before it is then neither posted nor saved over theirs.
+        var files = new ChatFile?[messages.Count];
+        if (schedule.AttachPdf)
+        {
+            // Nothing is saved, so the schedule is still due.
+            if (renders >= MaxPdfsPerTick) return;
+            renders += messages.Count;
+
+            for (var i = 0; i < messages.Count; i++)
+            {
+                var projectId = messages[i].ProjectId;
+                var left = await ReadinessChatFile.LeftOutOfAsync(db, projectId, leaveOut, ct);
+
+                files[i] = await ReadinessChatFile.MakeAsync(pdfs, projectId, since, zone, composedAt, schedule.WrittenFor, left, logger, ct);
+            }
+        }
+
+        // A compose, and more so a print, takes long enough for an admin to have saved or removed the schedule
+        // meanwhile. What was read before it is then neither posted nor saved over theirs.
         if (await ChangedAsync(roomId, setAt, leaveOut, ct)) return;
 
         for (var i = 0; i < messages.Count; i++)
         {
             var (projectId, content) = messages[i];
-            await outbox.QueueToRoomAsync(ChatMessageKind.Readiness, subjects[i], roomId, content, ct, projectId: projectId);
+            await outbox.QueueToRoomAsync(ChatMessageKind.Readiness, subjects[i], roomId, content, ct, files[i], projectId);
 
             // Every message of a slot shares one composed instant: that is what makes them a slot.
             db.ChatRoomReadinessPosts.Add(new EfHatchChatRoomReadinessPost

@@ -414,6 +414,11 @@ public class QueryFilterAuditTests
             + " to leave out of a post and to tell whether an admin changed them while it was composed, and none reaches"
             + " a response."
             + " List: a left-out area of a project that is a list is read as an id with the rest, and nothing about it leaves."),
+        ["ReadinessChatFile.LeftOutOfAsync"] = (1, ListRule.Reads,
+            "Which of the areas a room leaves out belong to one of its projects, read past the area filter so that the "
+            + "project's file leaves out what its message does, whoever may see those areas. The ids come from the room's "
+            + "own left-out list, only ids are read, and none reaches the response: they narrow a PDF of that project alone."
+            + " List: a left-out area of a project that is a list is read as an id with the rest, and nothing about it leaves."),
         ["ChatReadinessPostController.PostReadiness"] = (1, ListRule.Reads,
             "The areas a room's readiness schedule leaves out, read past the area filter so that a post now leaves out "
             + "the hidden ones too: a caller who sees less does not publish what the schedule keeps back. Only the areas "

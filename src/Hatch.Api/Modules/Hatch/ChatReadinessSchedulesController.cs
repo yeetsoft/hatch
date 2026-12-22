@@ -70,6 +70,8 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
             request.Every, request.Weekday, request.At, request.TimeZone, request.Written, withWrittenFor: true);
         if (asked is null) return BadRequest(refusal);
 
+        var attachPdf = request.AttachPdf == true;
+
         var leaveOut = (request.LeaveOut ?? []).Distinct().Order().ToList();
         if (await LeaveOutRefusalAsync(db, room.ProjectIds, leaveOut, ct) is { } leaveOutRefusal) return BadRequest(leaveOutRefusal);
 
@@ -86,7 +88,7 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
         if (row is null)
         {
             row = new EfHatchChatRoomReadinessSchedule { RoomId = id, TimeZone = asked.ZoneName, WrittenFor = asked.WrittenFor, SetBy = setBy };
-            Fill(row, asked, setBy, now, nextPostAt);
+            Fill(row, asked, attachPdf, setBy, now, nextPostAt);
             db.ChatRoomReadinessSchedules.Add(row);
 
             try
@@ -102,13 +104,13 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
                 row = await db.ChatRoomReadinessSchedules.FirstOrDefaultAsync(s => s.RoomId == id, ct);
                 if (row is null) throw;
 
-                Fill(row, asked, setBy, now, nextPostAt);
+                Fill(row, asked, attachPdf, setBy, now, nextPostAt);
                 await db.SaveChangesAsync(ct);
             }
         }
         else
         {
-            Fill(row, asked, setBy, now, nextPostAt);
+            Fill(row, asked, attachPdf, setBy, now, nextPostAt);
             await db.SaveChangesAsync(ct);
         }
 
@@ -215,13 +217,16 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
         }
     }
 
-    private static void Fill(EfHatchChatRoomReadinessSchedule row, ChatReportSchedulesController.Asked asked, string setBy, DateTimeOffset now, DateTimeOffset nextPostAt)
+    private static void Fill(
+        EfHatchChatRoomReadinessSchedule row, ChatReportSchedulesController.Asked asked, bool attachPdf, string setBy, DateTimeOffset now,
+        DateTimeOffset nextPostAt)
     {
         row.Every = asked.Spec.Every;
         row.Weekday = asked.Spec.Weekday;
         row.At = asked.Spec.At;
         row.TimeZone = asked.ZoneName;
         row.WrittenFor = asked.WrittenFor;
+        row.AttachPdf = attachPdf;
         row.SetBy = setBy;
         row.SetAt = now;
         row.NextPostAt = nextPostAt.ToUniversalTime();
@@ -284,6 +289,6 @@ public class ChatReadinessSchedulesController(HatchContext db, ICallerIdentity c
 
         return new ChatReadinessScheduleDto(
             s.Every, ChatReportSchedulesController.Weekdays[(int)s.Weekday], s.At.ToString("HH:mm"), s.TimeZone, s.WrittenFor,
-            leaveOut, s.SetBy, s.SetAt, s.NextPostAt, since);
+            leaveOut, s.SetBy, s.SetAt, s.NextPostAt, since, s.AttachPdf);
     }
 }
