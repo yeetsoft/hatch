@@ -23,6 +23,7 @@ public sealed class CiScopeTests
     // A web or docs file a .NET test or build reads: only the Docker jobs skip.
     [InlineData("src/Hatch.Web/apps/hatch/docs/cli-reference.md", true, false)]
     [InlineData("src/Hatch.Web/apps/hatch/src/lib/runnerFailureRows.ts", true, false)]
+    [InlineData("src/Hatch.Web/apps/hatch/src/lib/readinessWords.fixture.json", true, false)]
     [InlineData("src/Hatch.Web/.nvmrc", true, false)]
     [InlineData("docs/hatch.md", true, false)]
     [InlineData("docs/migrations.md", true, false)]
