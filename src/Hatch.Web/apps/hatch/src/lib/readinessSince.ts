@@ -10,8 +10,13 @@ import type { ReadinessArea } from '../types';
 
 const DAY_MS = 86_400_000;
 
-/** What the reader chose to read from: the last visit, a number of days back, or a day of their own. */
-export type SinceChoice = { kind: 'visit' } | { kind: 'days'; days: 7 | 30 } | { kind: 'date'; day: string };
+/** What the reader chose to read from: the last visit, a number of days back, a day of their own, or an instant a link
+    gave (kept as written, since the server is sent the person's own text). */
+export type SinceChoice =
+  | { kind: 'visit' }
+  | { kind: 'days'; days: 7 | 30 }
+  | { kind: 'date'; day: string }
+  | { kind: 'instant'; at: string };
 
 /** What the press reads with no choice made. */
 export const SINCE_VISIT_LABEL = 'Since you last looked';
@@ -20,8 +25,29 @@ export const SINCE_VISIT_LABEL = 'Since you last looked';
     find it. A day is read from the reader's midnight. */
 export function sinceFor(choice: SinceChoice, held: HeldVisit | null, now: Date, offsetMinutes: number): string | undefined {
   if (choice.kind === 'days') return new Date(now.getTime() - choice.days * DAY_MS).toISOString();
+  if (choice.kind === 'instant') return choice.at;
   if (choice.kind === 'date') return new Date(dayStart(choice.day, offsetMinutes)).toISOString();
   return sinceToSend(held);
+}
+
+/** An ISO 8601 instant with a time and a zone: a bare date, or a time with no `Z` or offset, is not one. */
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** The choice an address makes with `since=<instant>`, or null where it carries none or carries something that is not
+    an instant. A `+` in a query reads as a space, so an offset east of UTC must be written `%2B`, or sent as `Z`. */
+export function sinceInAddress(params: URLSearchParams): SinceChoice | null {
+  const at = params.get('since');
+  if (at === null || !INSTANT.test(at) || !Number.isFinite(Date.parse(at))) return null;
+
+  return { kind: 'instant', at };
+}
+
+/** A copy of `params` with `since` taken out. Every other param is kept; the input is never mutated. */
+export function withoutSince(params: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete('since');
+
+  return next;
 }
 
 /** An instant's day as the page says it: `7 Dec`, with the year where it is not today's. */

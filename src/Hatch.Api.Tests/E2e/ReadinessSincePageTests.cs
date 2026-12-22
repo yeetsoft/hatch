@@ -68,6 +68,16 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
         return RunAsync("ReadinessSincePhone", "phone", DeviceProfile.IPhone14Pro);
     }
 
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task WhatMoved_OpensAtAGivenDate_AtTheDesktopProfile() => RunAtADateAsync("ReadinessSinceDateDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task WhatMoved_OpensAtAGivenDate_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunAtADateAsync("ReadinessSinceDatePhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
     private async Task RunAsync(string name, string profileName, DeviceProfile? profile)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
@@ -199,6 +209,90 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
             await harness.DisposeAsync();
         }
     }
+    /// <summary>
+    /// HA-3833's acceptance, rendered: a link that carries <c>since</c> opens the page reading from that instant, an
+    /// address that carries something else reads as with none, and choosing another takes <c>since</c> out of the address.
+    /// </summary>
+    private async Task RunAtADateAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        var phone = profile is not null;
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing the areas and their history", () => SeedAsync(baseUrl, harness.Services));
+
+            // A value that is not an instant is ignored, and says nothing: the page reads as a first visit.
+            await harness.OpenAsync(deadline, baseUrl, "/readiness?since=nonsense");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
+            await WaitForRowsAsync(harness, deadline, "Alerts:rose from 4|Billing:fell from 7|Menus:-|Search:-|Stations:|Sensors:-");
+            await harness.WaitForVisibleAsync(deadline, $"{Note}:text-is(\"This is your first visit, so this covers the last seven days.\")");
+            Assert.Equal("Since you last looked", await TextOfAsync(harness, deadline, Press));
+            var ignored = await harness.EvaluateAsync<JsonElement>(deadline, "reading the requests", RequestsScript);
+            Assert.Null(ignored.GetProperty("sinces")[0].GetString());
+
+            // A link that names an instant ten days back, with its colon and zone written as a link writes them.
+            var instant = DateTimeOffset.UtcNow.AddDays(-10).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+            await harness.GoToAsync(deadline, "/readiness?since=" + Uri.EscapeDataString(instant));
+            await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
+            await WaitForRowsAsync(harness, deadline, "Alerts:rose from 4|Billing:fell from 7|Menus:-|Search:-|Stations:|Sensors:-");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the press to name the day", $"() => document.querySelector('{Press}').textContent.trim() !== 'Since you last looked'");
+            Assert.False(await harness.IsVisibleAsync(deadline, Note));
+
+            var day = await harness.EvaluateAsync<string>(deadline, "saying the day as the page does", """
+                (at) => {
+                  const d = new Date(at);
+                  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                  const word = d.getDate() + ' ' + months[d.getMonth()];
+                  return d.getFullYear() === new Date().getFullYear() ? word : word + ' ' + d.getFullYear();
+                }
+                """, instant);
+            var press = await TextOfAsync(harness, deadline, Press);
+            Assert.StartsWith("Since ", press);
+            Assert.Equal($"Since {day}", press);
+            if (!phone)
+            {
+                Assert.Equal(press, await TextOfAsync(harness, deadline, ".hatch-readiness-heads__since"));
+            }
+
+            // The read was asked with the instant as written, and the visit is still recorded.
+            await harness.WaitForFunctionAsync(deadline, "waiting for the visit", $"() => ({RequestsScript})().visits === 1");
+            var requests = await harness.EvaluateAsync<JsonElement>(deadline, "reading the requests", RequestsScript);
+            Assert.Equal(instant, requests.GetProperty("sinces")[0].GetString());
+            Assert.Contains("since=", await harness.EvaluateAsync<string>(deadline, "reading the address", "() => location.search"));
+
+            await AssertNoSidewaysScrollAsync(harness, deadline);
+            await Look(harness, deadline, $"readiness-since-date-{profileName}");
+
+            // Choosing another takes since out of the address, and the read follows the choice.
+            await harness.ClickAsync(deadline, Press);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-since-date input");
+            await harness.ClickAsync(deadline, ".hatch-readiness-since-item:text-is(\"The last 30 days\")");
+            await WaitForRowsAsync(harness, deadline, "Alerts:rose from 4|Billing:fell from 7|Menus:rose from 2|Search:-|Stations:|Sensors:-");
+            await harness.WaitForFunctionAsync(deadline, "waiting for since to leave the address", "() => !location.search.includes('since')");
+            Assert.DoesNotContain("since", await harness.EvaluateAsync<string>(deadline, "reading the address", "() => location.search"));
+            Assert.NotEqual($"Since {day}", await TextOfAsync(harness, deadline, Press));
+
+            await AssertNoSidewaysScrollAsync(harness, deadline);
+            harness.AssertNoPageErrors();
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
 
     /// <summary>The page as it stands, light and then dark, and light again.</summary>
     private async Task Look(E2eHarness harness, Deadline deadline, string label)
