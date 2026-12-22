@@ -66,7 +66,7 @@ internal static class IssueCardProjection
         var now = time.GetUtcNow();
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
 
-        var contributions = await IssueContributions.ForIssuesAsync(db, rows.Select(r => r.Id).ToList(), ct);
+        var contributions = await IssueContributions.ForIssuesAsync(db, actors, rows.Select(r => r.Id).ToList(), ct);
         var trunkFixes = await TrunkOutages.FixesAsync(db, rows.Select(r => r.Id).ToList(), ct);
         var columns = rows.Any(r => r.Type == EfHatchIssue.Todo)
             ? await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct)

@@ -199,7 +199,7 @@ public static class IssueProjection
             .GroupBy(m => m.IssueId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<EfHatchMergeCheck>)g.ToList());
 
-        var contributions = await IssueContributions.ForIssuesAsync(db, ids, ct);
+        var contributions = await IssueContributions.ForIssuesAsync(db, actors, ids, ct);
         var trunkFixes = await TrunkOutages.FixesAsync(db, ids, ct);
         var trunkOutages = mergeChecksByIssue.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
 

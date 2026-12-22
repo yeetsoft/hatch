@@ -10586,6 +10586,66 @@ public class WorkControllerTests
         Assert.Empty(await h.Db.Comments.Where(c => c.IssueId == issue.Id).ToListAsync());
     }
 
+    /// <summary>
+    /// An issue in review, filed the way the outside filer files one: through the contribution route, by
+    /// the loop's key, for a pull request opened under the forge login of a member whose switch is
+    /// <paramref name="optedIn"/>. Merged-clean and green, so the only thing deciding the hop is whether
+    /// the filing pre-approved it.
+    /// </summary>
+    private static async Task<(EfHatchStatus Approved, EfHatchIssue Issue)> FiledByAMemberAsync(Harness h, bool optedIn)
+    {
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+
+        var person = h.Actors.AddPerson("Octavia");
+        h.Db.ProjectMembers.Add(new EfHatchProjectMember
+        {
+            ProjectId = h.ProjectId, PersonId = person.Id, Role = ProjectMemberRole.Member,
+            ForgeLogin = "octo-cat", PreApprovesPullRequests = optedIn, CreatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var issue = await h.FileAsync("story", "filed from outside", h.Review);
+        var contributions = new IssueContributionController(
+            h.Db, h.Actors, TestClaims.With(), h.Caller,
+            new Runners(Options.Create(new HatchOptions()), Options.Create(new global::Hatch.Api.Services.Auth.AuthOptions()), new StubHatchRevision()),
+            h.Time);
+        Value(await contributions.PutIssueContribution(
+            Key(issue),
+            new ContributionRequest("https://example.com/pr/1", "topic", "Octo-Cat", "FIRST_TIME_CONTRIBUTOR", null, null, null, null, null),
+            default));
+
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+
+        return (approved, issue);
+    }
+
+    [Fact]
+    public async Task Hop_CarriesAnOptedInMembersFiledPullRequest_ToTheMergeColumn()
+    {
+        var h = await NewAsync();
+        var (approved, issue) = await FiledByAMemberAsync(h, optedIn: true);
+
+        var moved = Value(await h.Work.HopWork(Key(issue), null, null, null, default));
+
+        Assert.Equal(approved.Id, moved.StatusId);
+        Assert.Equal(PreApprovalLevels.PreApprovedName, moved.PreApproval);
+        Assert.Equal("Octavia", moved.Contribution!.PreApprovedFor);
+    }
+
+    [Fact]
+    public async Task Hop_LeavesAFiledPullRequest_WhereTheMembersSwitchIsOff()
+    {
+        var h = await NewAsync();
+        var (_, issue) = await FiledByAMemberAsync(h, optedIn: false);
+
+        var result = await h.Work.HopWork(Key(issue), null, null, null, default);
+
+        Assert.Equal(StatusCodes.Status409Conflict, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Equal(h.Review, (await h.Db.Issues.AsNoTracking().FirstAsync(i => i.Id == issue.Id)).StatusId);
+    }
+
     [Fact]
     public async Task Hop_OnAnIssueThatIsNotAHop_Is409AndWritesNothing()
     {

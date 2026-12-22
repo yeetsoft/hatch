@@ -2339,6 +2339,14 @@ instead, on either side of the change: setting it is the approve press
 given in advance, and lowering from it undoes that act, so both need the
 same owner-or-approver permission.
 
+**The one level the server sets for a key's write.** A contribution record
+written through `PUT /issues/{key}/contribution` for a pull request opened under
+an opted-in member's forge account pre-approves its issue for that member, with
+the member as `PreApprovalSetBy`, where the issue's own level is still `inherit`
+and the key's owner passes the driver election's person rule. See
+[Contribution](#contribution). Everywhere else a level is set by a person's own
+press.
+
 **`PUT .../express` stays, as the two-level alias it always was.** `{
 express: true }` sets `express`, `{ express: false }` clears it to `none`,
 through the same two guards above — nothing written against the old flag
@@ -2938,7 +2946,10 @@ view, and this is the one thing it does not draw.
 kept as given), `FiledAt`, `FiledBy` (a credential's name, not an id), and
 where it came from: `OriginInstance`, `OriginProjectKey`, `OriginKey`, with
 `EnvelopeVersion` and `EnvelopeNote` for what reading the pull request's body
-made of it. Every length is capped in `ContributionRequest`.
+made of it, and `PreApprovedFor`, the person the issue was pre-approved for
+when the record was written (null where nobody was; the DTO and the
+`contribution_filed` event carry their name). Every length is capped in
+`ContributionRequest`.
 
 It says that an issue came from outside — a pull request somebody else
 opened, or the mirror of an issue on another Hatch — and it is written by a
@@ -2948,6 +2959,27 @@ the same pull request again changes nothing, a different one is a `409`, and a
 URL another issue holds is a `409` naming it. Where the issue has no pull
 request of its own, the record's becomes it. The first write adds a
 `contribution_filed` event.
+
+**An opted-in member's pull request is filed pre-approved.** A new record with a
+pull request URL, on an issue whose own level is `inherit`, whose `authorLogin`
+equals (ignoring case) the `ForgeLogin` of a project member whose
+`PreApprovesPullRequests` is on, leaves the issue `preapproved` with
+`PreApprovalSetBy` the member's person id, `PreApprovedFor` on the record, and a
+`pre_approval_changed` event (`inherit` to `preapproved`, `via: "contribution"`,
+the member named) — all in the same save as the record. The write is the one
+place the server sets a level for a key's write: it does so on the member's
+authority, which they gave by turning the switch on, and only behind the driver
+election's own person rule (`Runners.MayDriveAsync`, the rule of the May-merge
+test): with the wall up, on a project with an owner, the key's owner (or, for a
+signed-in person, that person) must be able to see the project and be an owner
+or approver of it; with the wall down, or on a project with no owner, nobody is
+asked. Where a member matches and the key fails that check, the record is
+written, nothing is pre-approved and the ticket gets one comment saying why. A
+level somebody already set, a mirrored ancestor (no pull request URL), a switch
+that is off, a login no member holds and a re-sent record all pre-approve
+nothing. Once pre-approved, it is [approved like any other](#the-approval-column)
+once it is in review, green and current. The filer's line says `pre-approved for
+NAME` where the board's answer says so.
 
 **The envelope.** A pull request Hatch opens has its issue's chain written into
 its body by `hatch pr`: a version (`PullRequestEnvelope.CurrentVersion`, read

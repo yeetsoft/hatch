@@ -773,7 +773,8 @@ public class EfHatchProjectMember
 
     /// <summary>
     /// Whether this member's outside pull requests are approved in advance. Needs a
-    /// <see cref="ForgeLogin"/>. Nothing reads it yet.
+    /// <see cref="ForgeLogin"/>. <see cref="IssueContributionController"/> reads it: a pull
+    /// request filed under that account is pre-approved for this member.
     /// </summary>
     public bool PreApprovesPullRequests { get; set; }
 
@@ -3754,6 +3755,14 @@ public class EfHatchContribution
 
     [MaxLength(MaxEnvelopeNoteLength)]
     public string? EnvelopeNote { get; set; }
+
+    /// <summary>
+    /// The person the issue was pre-approved for when this record was written:
+    /// the project member whose forge login opened the pull request and whose
+    /// switch was on. Null where nobody was. Stored as an id, like
+    /// <see cref="EfHatchIssue.PreApprovalSetBy"/>, and read back as a name.
+    /// </summary>
+    public Guid? PreApprovedFor { get; set; }
 }
 
 /// <summary>

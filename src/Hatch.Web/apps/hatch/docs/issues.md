@@ -869,14 +869,25 @@ and the forge's own word for how they relate to the repository (`CONTRIBUTOR`,
 `NONE` and so on, kept as given), where it originated (the other Hatch's
 address, project key and issue key, if there is one), and when and by which
 runner it was filed. A mirrored ancestor has an origin and no pull request, so
-its URL and branch are empty.
+its URL and branch are empty. Where the issue was pre-approved for the project
+member whose pull request it is, the record also names them (`preApprovedFor`).
 
 The record is write-once. Writing it again with the same pull request changes
 nothing, and a different one is refused. One pull request is one issue: a URL
 another issue's record already holds is refused, naming that issue. Where the
 issue has no pull request of its own, the record's becomes it; where it has a
 different one, the write is refused and nothing is written. The first write adds
-a `contribution_filed` event carrying the URL, branch, author and origin.
+a `contribution_filed` event carrying the URL, branch, author and origin, and
+who it was pre-approved for.
+
+A new record with a pull request URL pre-approves its issue when the author's
+login is the forge account of a project member whose pre-approval switch is on,
+the issue has no level of its own, and the key that writes it belongs to a person
+the project's merges would accept (an owner or approver, or anybody where the wall
+is down or the project has no owner). The issue then reads `preapproved`, set by
+that member, with a `pre_approval_changed` event naming them. Where the key
+fails that check, the record is still written and the ticket gets one comment
+saying why. This is the one place the server sets a level for a key's write.
 
 How a contribution is filed, approved at the epic level and merged is told in order on [the review page](review-pull-requests-and-the-merge-train#contributions); `docs/hatch.md` carries the record and the envelope under "Contribution", and the approval path under "The approval column".
 

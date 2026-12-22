@@ -86,7 +86,7 @@ public static class IssueEventPayload
     /// Every field is written, in this order, with JSON null where the record
     /// holds none, so a reader finds the same keys on every row.
     /// </summary>
-    public static Dictionary<string, object?> ContributionFiled(EfHatchContribution c) => new()
+    public static Dictionary<string, object?> ContributionFiled(EfHatchContribution c, string? preApprovedFor = null) => new()
     {
         ["pullRequestUrl"] = c.PullRequestUrl,
         ["headBranch"] = c.HeadBranch,
@@ -95,6 +95,7 @@ public static class IssueEventPayload
         ["originInstance"] = c.OriginInstance,
         ["originProjectKey"] = c.OriginProjectKey,
         ["originKey"] = c.OriginKey,
+        ["preApprovedFor"] = preApprovedFor,
     };
 }
 

@@ -109,6 +109,16 @@ Projects** and decides whether a project's outside pull requests are filed as
 contributions on the board. Only an owner can change it, and it is off by
 default, so outside pull requests are left alone until an owner opts in.
 
+A member can opt their own outside pull requests in. An owner records the
+member's forge account and turns on their pre-approval switch ([people, roles
+and keys](people-roles-and-keys)); from then on a pull request opened under that
+account is filed pre-approved for them, so once it is in review, green and
+current the loop merges it with nobody reading the diff first. It needs the
+filing runner's key to belong to an owner or approver of the project (or the
+project to have no owner, or the wall to be down), and a ticket that has a level
+of its own is left alone. Turn the switch off and the next pull request is filed
+as any other and waits for a person.
+
 **4. `HATCH_GH_TOKEN`.** The same `.env` beside `compose.yaml` as *Putting a
 front door on it*, above it on this page. Compose turns it into `GH_TOKEN`
 for `gh`, and without it the runner's own entrypoint already says so once:

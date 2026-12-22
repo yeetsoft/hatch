@@ -166,6 +166,41 @@ public sealed partial class MergeTrainTests
     }
 
     [Fact]
+    public async Task A_pull_request_the_board_pre_approved_for_a_member_says_so_in_its_line()
+    {
+        using var rig = Outside(Outsider());
+        var approved = Fixtures.Issue("AER-50", statusId: 1) with
+        {
+            PreApproval = PreApprovalLevels.PreApprovedName,
+            PreApprovalOwn = PreApprovalLevels.PreApprovedName,
+            Contribution = new ContributionDto(OutsideUrl, "feature/x", "octocat", "MEMBER", DateTimeOffset.UnixEpoch, "me", PreApprovedFor: "Octavia"),
+        };
+        rig.H.Wire.Replace("PUT", Contribution, HttpStatusCode.OK, AsJson(approved));
+
+        await rig.RunAsync();
+
+        Assert.Contains(
+            $"hatch: AER-50 filed from pull request #50 ({OutsideUrl}) -> In Review, pre-approved for Octavia", rig.H.Say.Said);
+    }
+
+    [Fact]
+    public async Task A_record_that_names_nobody_is_not_said_to_be_pre_approved_even_where_the_issue_reads_so()
+    {
+        using var rig = Outside(Outsider());
+        var inherited = Fixtures.Issue("AER-50", statusId: 1) with
+        {
+            PreApproval = PreApprovalLevels.PreApprovedName,
+            Contribution = new ContributionDto(OutsideUrl, "feature/x", "octocat", "MEMBER", DateTimeOffset.UnixEpoch, "me"),
+        };
+        rig.H.Wire.Replace("PUT", Contribution, HttpStatusCode.OK, AsJson(inherited));
+
+        await rig.RunAsync();
+
+        Assert.Contains($"hatch: AER-50 filed from pull request #50 ({OutsideUrl}) -> In Review", rig.H.Say.Said);
+        Assert.DoesNotContain(rig.H.Say.Said, line => line.Contains("pre-approved", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_description_is_a_header_and_then_the_body_exactly_as_written()
     {
         var body = "# Heading\n\n  indented\r\n- list\n\n```\ncode\n```\n";

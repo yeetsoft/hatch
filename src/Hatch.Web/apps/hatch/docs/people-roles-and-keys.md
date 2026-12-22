@@ -101,8 +101,10 @@ project rather than globally.
   member's outside pull requests, with `PUT /api/projects/{id}/members/{personId}`.
   The switch is the member's permission given in advance, so it needs the account:
   a member's pull requests are known by it, and no two members of a project hold
-  the same one. Nothing reads the switch yet; this only records it, and who
-  changed it and when.
+  the same one. With the switch on, a pull request opened outside Hatch under that
+  account is filed pre-approved for the member, so [the merge
+  train](review-pull-requests-and-the-merge-train#contributions) merges it once it
+  is green and current. Hatch also records who changed the switch and when.
   In the app, an owner sets both in the project dialog: Manage, Projects, Edit,
   Members. Each member has a field for the account they open pull requests from
   and a checkbox to pre-approve their outside pull requests. The checkbox needs

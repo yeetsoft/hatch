@@ -506,6 +506,7 @@ public sealed class IssueCommands(Cli cli)
         clauses.Add($"by {c.AuthorLogin} ({c.AuthorAssociation})");
         if (c.HeadBranch is { Length: > 0 } branch) clauses.Add($"branch {branch}");
         clauses.Add($"filed {c.FiledAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC by {c.FiledBy}");
+        if (c.PreApprovedFor is { Length: > 0 } member) clauses.Add($"pre-approved for {member}");
         return $"contribution: {string.Join(", ", clauses)}";
     }
 

@@ -752,21 +752,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             }
         }
 
-        // Who a merge belongs to, per project, for the projects that have an
-        // owner. Left empty with the wall down, where a role means nothing.
-        Dictionary<int, HashSet<Guid>> people = [];
-        if (auth.Value.Enabled)
-        {
-            var members = await db.ProjectMembers.AsNoTracking()
-                .Where(m => m.Role == ProjectMemberRole.Owner || m.Role == ProjectMemberRole.Approver)
-                .Select(m => new { m.ProjectId, m.PersonId, m.Role })
-                .ToListAsync(ct);
-
-            people = members
-                .GroupBy(m => m.ProjectId)
-                .Where(g => g.Any(m => m.Role == ProjectMemberRole.Owner))
-                .ToDictionary(g => g.Key, g => g.Select(m => m.PersonId).ToHashSet());
-        }
+        var people = await MergePeopleAsync(db, ct);
 
         var projects = await db.Projects.AsNoTracking().Include(p => p.Repositories).ToListAsync(ct);
 
@@ -846,6 +832,41 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             ForPersonId: key.OwnerPersonId,
             Repos: RepositoryDeclaration.From(session.Remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), session.Standing, null),
             FromSession: true);
+    }
+
+    /// <summary>
+    /// Who a merge belongs to, per project, for the projects that have an
+    /// owner: its owners and approvers. Left empty with the wall down, where a
+    /// role means nothing.
+    /// </summary>
+    private async Task<Dictionary<int, HashSet<Guid>>> MergePeopleAsync(HatchContext db, CancellationToken ct)
+    {
+        if (!auth.Value.Enabled) return [];
+
+        var members = await db.ProjectMembers.AsNoTracking()
+            .Where(m => m.Role == ProjectMemberRole.Owner || m.Role == ProjectMemberRole.Approver)
+            .Select(m => new { m.ProjectId, m.PersonId, m.Role })
+            .ToListAsync(ct);
+
+        return members
+            .GroupBy(m => m.ProjectId)
+            .Where(g => g.Any(m => m.Role == ProjectMemberRole.Owner))
+            .ToDictionary(g => g.Key, g => g.Select(m => m.PersonId).ToHashSet());
+    }
+
+    /// <summary>
+    /// Whether <paramref name="person"/> is one the driver election would accept
+    /// for the project: the same rule as its May-merge test, asked of a person
+    /// rather than a runner. With the wall down, or on a project with no owner,
+    /// anyone is; with it up a person must be able to see the project and be an
+    /// owner or an approver of it. No person at all fails on a project that has
+    /// an owner.
+    /// </summary>
+    public async Task<bool> MayDriveAsync(HatchContext db, int projectId, Guid? person, CancellationToken ct)
+    {
+        var people = await MergePeopleAsync(db, ct);
+        var scopes = await OwnerScopesAsync(db, person is null ? [] : [person.Value], ct);
+        return DriverWalk.MergeCause(projectId, person, people, scopes) is null;
     }
 
     /// <summary>
