@@ -704,6 +704,10 @@ public class ScopeRouteMatrixTests
         {
             everyHours = 4, timeZone = "Europe/Berlin",
         })) with { AdminOnly = true }),
+        ("ChatReadinessPostController.PostReadiness", Lookup(t => Post($"/api/chat/rooms/{t.ScheduleRoomId}/readiness", new
+        {
+            written = "client", every = 1, timeZone = "Europe/Berlin",
+        })) with { AdminOnly = true }),
 
         // ---- Chat flow schedules: the same rooms read the same way, but every route is an admin's, a key
         // reading nothing, so the list is held to AdminOnly as ChatController.GetRooms is.

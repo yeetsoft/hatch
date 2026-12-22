@@ -1012,6 +1012,53 @@ Open the cumulative flow
 [app-level token](#turn-answering-on) and a link on the last line in one
 without. [What the message holds](#what-the-flow-message-holds) says what each line is.
 
+### A readiness post
+
+A room hears its readiness when an admin posts it. For now it is posted through
+the API: `POST /chat/rooms/{id}/readiness`, described in the [API
+reference](api-reference). There is one message for each project the room carries
+that has an area with a level, in the order of their keys. It says what the
+Readiness page says for that project: a line of totals, a line for each area with
+its level, its goal and how it moved, a line for each goal, and what moved.
+Written for the client it looks like this:
+
+```
+Demo readiness · 15 January
+2 areas on the 1 to 9 TRL scale · median TRL 5 · 1 goal · 1 moved up since 9 Jan
+▰▰▰▰▰▰▱▱▱ Email intake · TRL 6 · Beta · goal 8 by 1 Mar · ▲ from 5
+▰▰▰▰▱▱▱▱▱ Alerts · TRL 4 · Prototype
+Email intake to TRL 8: 3 capabilities in the gap, 2 with work behind them
+Moved since 9 January
+Email intake rose from 5 to 6 on 12 Jan
+Open Readiness
+```
+
+Written for the team it adds, under each area, what stops its next level, and
+adds to each goal's line the keys of the work behind it:
+
+```
+Demo readiness · 15 January
+2 areas on the 1 to 9 TRL scale · median TRL 5 · 1 goal · 1 moved up since 9 Jan
+▰▰▰▰▰▰▱▱▱ Email intake · TRL 6 · Beta · goal 8 by 1 Mar · ▲ from 5
+    To TRL 7: Retries has not been checked. On the board as DEMO-12.
+▰▰▰▰▱▱▱▱▱ Alerts · TRL 4 · Prototype
+    To TRL 5: Email alerts is being built.
+Email intake to TRL 8: 3 capabilities in the gap, 2 with work behind them (DEMO-12, DEMO-14)
+Moved since 9 January
+Email intake rose from 5 to 6 on 12 Jan
+Open Readiness
+```
+
+The movement is counted from the room's last scheduled readiness post that was
+sent. With none, it is counted over the 1, 2 or 4 weeks the request asks for. A
+message too long for Slack drops the team's sentences first, then area lines,
+then goals, and says how many it left.
+
+**Open Readiness** goes to the Readiness page, on the same project and from the
+same date. It is a button or a link, as on a [progress
+report](#a-progress-report). The message goes to this one room, whatever its
+switches say. It changes nothing about the room's schedule.
+
 ## When something is wrong
 
 Each of these is what you see, then what to do.
@@ -1178,6 +1225,18 @@ dropped](#messages-waiting-or-dropped)). Each post is its own message. For a
 room on a schedule, see [Post a flow report on a
 schedule](#post-a-flow-report-on-a-schedule): the slot's own message is one per
 room and time.
+
+### The readiness post did not arrive
+
+A [readiness post](#a-readiness-post) was asked for and the room did not get it.
+Read the answer first. `{ queued: false }` with a reason means no project in the
+room has an area to post: none has a readiness area, or every one was left out.
+A `409` with `This room carries no project.` means add a project to the room.
+Where it answered `{ queued: true }`, each project's post is an ordinary message:
+look for it under **Waiting** and **Dropped** on the delivery line, and read
+**Slack said:** as for any other ([Messages waiting or
+dropped](#messages-waiting-or-dropped)). One still unsent after a day is dropped,
+so post it again.
 
 ## Change a token
 

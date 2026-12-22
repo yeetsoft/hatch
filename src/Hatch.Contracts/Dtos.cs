@@ -405,6 +405,13 @@ public record ChatReadinessScheduleRowDto(
 public record ChatReadinessScheduleRequest(
     int? Every, string? Weekday, string? At, string? TimeZone, string? Written, IReadOnlyList<long>? LeaveOut = null);
 
+/// <summary>
+/// A room's readiness to post now. <c>Written</c> is <c>client</c> or <c>team</c>, <c>Every</c> is 1, 2 or 4 weeks
+/// and <c>TimeZone</c> names a zone; all three are required. <c>LeaveOut</c> is the ids of the areas to leave out,
+/// with every area under one, where null is none.
+/// </summary>
+public record ChatReadinessPostRequest(string? Written, int? Every, string? TimeZone, IReadOnlyList<long>? LeaveOut = null);
+
 /// <summary>When a readiness schedule that is not saved would next post, and where that post reads what moved from.</summary>
 public record ChatReadinessNextPostDto(DateTimeOffset NextPostAt, DateTimeOffset Since);
 

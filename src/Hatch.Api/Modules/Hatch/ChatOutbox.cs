@@ -21,6 +21,9 @@ public enum ChatMessageKind
 
     /// <summary>The flow report, to one room, whatever the room's switches say. No switch chooses it.</summary>
     Flow,
+
+    /// <summary>One project's readiness, to one room, whatever the room's switches say. No switch chooses it.</summary>
+    Readiness,
 }
 
 /// <summary>
@@ -85,6 +88,8 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             throw new ArgumentException("A blocker goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (kind == ChatMessageKind.Flow)
             throw new ArgumentException("A flow report goes to one room: use QueueToRoomAsync.", nameof(kind));
+        if (kind == ChatMessageKind.Readiness)
+            throw new ArgumentException("A readiness post goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (projectId is null && kind != ChatMessageKind.Problem)
             throw new ArgumentException("Only a problem may belong to no project.", nameof(projectId));
 
@@ -120,6 +125,8 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             throw new ArgumentException("A blocker goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (kind == ChatMessageKind.Flow)
             throw new ArgumentException("A flow report goes to one room: use QueueToRoomAsync.", nameof(kind));
+        if (kind == ChatMessageKind.Readiness)
+            throw new ArgumentException("A readiness post goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (projectIds.Count == 0)
             throw new ArgumentException("Name at least one project; a message about none is QueueAsync with a null project.", nameof(projectIds));
 
@@ -188,11 +195,12 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     /// workspace and no project; nothing is saved here.
     /// </summary>
     /// <param name="kind">
-    /// <see cref="ChatMessageKind.Report"/> or <see cref="ChatMessageKind.Flow"/>, filed under no project, or <see cref="ChatMessageKind.Blocker"/>,
-    /// filed under <paramref name="projectId"/>: unbinding that project from the room's workspace then removes a post still waiting.
+    /// <see cref="ChatMessageKind.Report"/> or <see cref="ChatMessageKind.Flow"/>, filed under no project, or <see cref="ChatMessageKind.Blocker"/>
+    /// or <see cref="ChatMessageKind.Readiness"/>, filed under <paramref name="projectId"/>: unbinding that project from the room's
+    /// workspace then removes a post still waiting.
     /// </param>
     /// <param name="subject">Unique to the post, so no later post edits this one.</param>
-    /// <param name="projectId">Required for a blocker, and not allowed for a report.</param>
+    /// <param name="projectId">Required for a blocker and a readiness post, and not allowed for a report.</param>
     /// <param name="file">
     /// A file to send under the message, or the sentence saying why there is none. It is added with the
     /// message, in the same unit of work, and only by a first call: a change attaches nothing.
@@ -205,10 +213,12 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
         ChatMessageKind kind, string subject, int roomId, ChatMessageContent content, CancellationToken ct,
         ChatFile? file = null, int? projectId = null)
     {
-        if (kind is not (ChatMessageKind.Report or ChatMessageKind.Flow or ChatMessageKind.Blocker))
-            throw new ArgumentException("Only a report, a flow report or a blocker goes to one chosen room.", nameof(kind));
+        if (kind is not (ChatMessageKind.Report or ChatMessageKind.Flow or ChatMessageKind.Blocker or ChatMessageKind.Readiness))
+            throw new ArgumentException("Only a report, a flow report, a blocker or a readiness post goes to one chosen room.", nameof(kind));
         if (kind == ChatMessageKind.Blocker && projectId is null)
             throw new ArgumentException("A blocker belongs to a project.", nameof(projectId));
+        if (kind == ChatMessageKind.Readiness && projectId is null)
+            throw new ArgumentException("A readiness post belongs to a project.", nameof(projectId));
         if (kind is ChatMessageKind.Report or ChatMessageKind.Flow && projectId is not null)
             throw new ArgumentException("A report belongs to no project.", nameof(projectId));
 

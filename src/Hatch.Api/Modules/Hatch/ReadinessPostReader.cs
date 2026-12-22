@@ -16,22 +16,20 @@ namespace Hatch.Api.Modules.Hatch;
 /// </remarks>
 internal static class ReadinessPostReader
 {
-    /// <summary>The kind a readiness message is queued under.</summary>
-    internal const string Kind = "readiness";
-
     /// <summary>Each room's last counted slot, as the instant it was composed. A room with none is left out.</summary>
     public static async Task<Dictionary<int, DateTimeOffset>> LastComposedAsync(
         HatchContext db, IReadOnlyCollection<int> roomIds, CancellationToken ct)
     {
         if (roomIds.Count == 0) return [];
 
+        var readiness = ChatOutbox.KindName(ChatMessageKind.Readiness);
         var rows = await db.ChatRoomReadinessPosts.AsNoTracking().IgnoreQueryFilters()
             .Where(p => roomIds.Contains(p.RoomId))
             .Select(p => new
             {
                 p.RoomId,
                 p.ComposedAt,
-                Sent = db.ChatMessages.Any(m => m.Kind == Kind && m.Subject == p.Subject && m.SentRevision > 0 && m.SentRevision == m.Revision),
+                Sent = db.ChatMessages.Any(m => m.Kind == readiness && m.Subject == p.Subject && m.SentRevision > 0 && m.SentRevision == m.Revision),
             })
             .ToListAsync(ct);
 
