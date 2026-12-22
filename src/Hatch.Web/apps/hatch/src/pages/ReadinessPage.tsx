@@ -23,7 +23,7 @@ import { useLoaded } from '../lib/useLoaded';
 import { useMe } from '../lib/useMe';
 import { usePrintLight } from '../lib/usePrintLight';
 import { useScope } from '../lib/useScope';
-import type { ChangeBasis, Project, ReadinessRead } from '../types';
+import type { ChangeBasis, Project, ReadinessArea, ReadinessRead } from '../types';
 
 /** What the page draws: the read, narrowed to the projects in scope, and the scope it was made for. */
 export interface ReadinessView {
@@ -179,6 +179,46 @@ export function ReadinessLegend() {
   );
 }
 
+/** The lead line under the title: the areas counted, the median, the goals, what moved and when the read was made. On
+    paper (`onPaper`) its last part names the day it was read, never *today*. */
+export function ReadinessLead({
+  areas,
+  readAt,
+  now,
+  offsetMinutes,
+  since,
+  onPaper = false,
+}: {
+  areas: readonly ReadinessArea[];
+  readAt: string;
+  now: Date;
+  /** The reader's clock, minutes east of UTC. */
+  offsetMinutes: number;
+  since?: string;
+  onPaper?: boolean;
+}) {
+  return (
+    <p className="hatch-readiness-lead">
+      {leadParts(areas, readAt, now, offsetMinutes, since, onPaper).map((segment, i) => (
+        <span key={i} className="hatch-readiness-lead__part">
+          {i > 0 && ' · '}
+          {segment.map((p, j) =>
+            p.warn ? (
+              <span key={j} className="hatch-readiness-lead__warn">
+                {p.text}
+              </span>
+            ) : p.strong ? (
+              <strong key={j}>{p.text}</strong>
+            ) : (
+              p.text
+            ),
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 /** The page under its gate and its load, apart from both so a test can draw it from props. */
 export function ReadinessBody({
   read,
@@ -234,24 +274,7 @@ export function ReadinessBody({
         }
       />
 
-      <p className="hatch-readiness-lead">
-        {leadParts(areas, read.readAt, now, offsetMinutes, read.since).map((segment, i) => (
-          <span key={i} className="hatch-readiness-lead__part">
-            {i > 0 && ' · '}
-            {segment.map((p, j) =>
-              p.warn ? (
-                <span key={j} className="hatch-readiness-lead__warn">
-                  {p.text}
-                </span>
-              ) : p.strong ? (
-                <strong key={j}>{p.text}</strong>
-              ) : (
-                p.text
-              ),
-            )}
-          </span>
-        ))}
-      </p>
+      <ReadinessLead areas={areas} readAt={read.readAt} now={now} offsetMinutes={offsetMinutes} since={read.since} />
 
       {read.projects.length === 0 ? (
         <EmptyState message="No project in scope has an area yet." />

@@ -16,6 +16,9 @@ export const AmbitionsPrintPage = lazy(() =>
   })),
 );
 export const FlowPrintPage = lazy(() => import('./pages/FlowPrintPage').then((m) => ({ default: m.FlowPrintPage })));
+export const ReadinessPrintPage = lazy(() =>
+  import('./pages/ReadinessPrintPage').then((m) => ({ default: m.ReadinessPrintPage })),
+);
 export const ReadinessPage = lazy(() => import('./pages/ReadinessPage').then((m) => ({ default: m.ReadinessPage })));
 export const BallotPage = lazy(() => import('./pages/BallotPage').then((m) => ({ default: m.BallotPage })));
 export const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })));

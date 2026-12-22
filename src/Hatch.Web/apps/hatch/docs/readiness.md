@@ -169,3 +169,39 @@ The sentence under a row opens with the level it is about, *To TRL 6:*, and give
 Three other sentences stand where no capability is named: *Nothing is written above TRL 7.*, *Nothing is written yet.* on an area with no capability, and *Nothing is left to prove.* at level 9.
 
 On a phone the bands are two by two, the column heads and the dots go, each row stacks its name, level, a thin bar, a line for what moved where something did, and its sentence, and the scale lists one block to a level. Nothing scrolls sideways. In the dark theme the stage colours invert, so a higher level is brighter on a dark ground.
+
+## The readiness file
+
+The readiness file is one project's readiness laid out on Letter paper, in the light theme whatever theme the screen was on. It is written for one of two readers: the **Client** file, which says where each area stands and nothing of how the team works, and the **Team** file, which adds the dots, the sentences and the capabilities behind them. The page that draws it is at `/readiness/print`. It has no menu and nothing to press.
+
+A person may open it to see the layout in a browser. It takes these arguments in its address:
+
+| Argument | What it is |
+| --- | --- |
+| `projectId` | The project the file is of. Required. Without it, or with a project the reader cannot see, the page says so in one sentence. |
+| `since` | The instant what moved is read from, as `GET /api/readiness` takes it. Left out, the server chooses, as for the Readiness page. |
+| `written` | `client` or `team`. Left out, `client`. |
+| `leaveOut` | An area's id, repeated for each. The area is left out of the file, and every area under it. |
+
+The page reads `GET /api/readiness` as the signed-in person and leaves the areas out in the browser. Where a program hands the page a read before it loads, the page draws that read as it is and asks the network for nothing.
+
+**The Client file** holds these parts, in this order.
+
+1. The masthead: the project's logo and name, the word *Readiness*, and the day it was read, in the reader's offset.
+2. The lead line, as the Readiness page writes it, over the areas drawn. Its last part names the day, *read 22 Dec at 10:42*, and is never *today*, since the sheet is kept.
+3. The stage bands, counting the areas drawn.
+4. The chart: the column heads, then a row for each area in the page's order, with its name, summary, level, stage, the bar, the goal's mark and what moved. A goal's label says in words where it stands, *Goal · 15 Jan · past its date* or *Goal · met*, so the row reads without its colour. A heading shows its name and summary alone.
+5. **Goals**: a block for each area with a goal, *TRL 8 Complete and qualified by 15 Jan 2027*, then *met* or *past its date*. Under an unmet goal, each capability in the gap, with its look in words and the work behind it: *not started*, *planned*, *being built* or *in review*. Where nothing is written at the goal's level or above, the page's own sentence follows. With no goal set anywhere, there is no section.
+6. **What moved since 7 Dec**: a line for each area whose level changed, *Email Ingest rose from 5 to 6 on 20 Dec*, else *No area moved since 7 Dec*.
+7. **About TRL**, on a sheet of its own, last: the four stages, then the nine levels with their meaning and what proves each.
+
+An area under another is named with the one above it first outside the chart: *Alerts › Email alerts*. The file draws no dot, sentence, note, issue key, person's name or sha, and the page does not leave that to the server. The page number and the footer are the printer's.
+
+**The Team file** is the Client file, with these added.
+
+- The capability dots on each bar and the legend under the chart. Each look has its own shape, so a gray page reads as a coloured one: a filled disc holds, a half-filled disc is in flight, a filled diamond waits on a person, a ring crossed through stopped holding, and a dashed ring is not started.
+- Under each row, the sentence and then the note with who wrote it and when, muted where the note is stale.
+- In Goals, beside each capability in the gap, the keys of the epics serving it, else its ambition's key. Where an ambition drives the gap, the block ends *On the board as AER-160*.
+- **Capabilities**, after What moved: for each area that is not a heading, every capability behind its level, grouped by level, highest first. Each has its short name and look, statement, how-to-tell line, newest verdict (its word, who, the day, the sha's first seven characters, or *Not checked yet*), then its ambition's key and its epics' keys. An area with none says *Nothing is written on it.* Keys are text, never a link.
+
+Every day in the file is the reader's, in their offset. Body text is 12pt or more and captions 9pt. A row, a goal block or a capability is never cut across two sheets, and a heading stays with what follows it. The sheet is not reflowed for a phone: a narrow window shows the same sheet. The page sets `data-ready` on the sheet once everything has drawn, which is what a printer waits for.

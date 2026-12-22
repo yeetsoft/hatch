@@ -189,6 +189,15 @@ describe('the lead line', () => {
     expect(leadLine([area(null)], read, now, 0)).toBe('read today at 10:42');
   });
 
+  it('names the day, never today, on paper', () => {
+    expect(readWords(read, now, 0)).toBe('read today at 10:42');
+    expect(readWords(read, now, 0, true)).toBe('read 18 Dec at 10:42');
+    expect(leadLine([area(5)], read, now, 0, undefined, true)).toBe(
+      '1 area on the 1 to 9 TRL scale · median TRL 5 · read 18 Dec at 10:42',
+    );
+    expect(leadLine([area(5)], read, now, 0, undefined, false)).toContain('read today at 10:42');
+  });
+
   it('reads the time on the reader\'s clock, and names the day when it is not today', () => {
     expect(readWords(read, now, 60)).toBe('read today at 11:42');
     expect(readWords('2026-12-12T10:42:00Z', now, 0)).toBe('read 12 Dec at 10:42');
