@@ -4095,8 +4095,13 @@ table, so the answer is for the one that gave it, and these two say which. Each
 row is a method and a route pattern - never a path, so an issue key does not
 appear - with `count`, `totalMs`, `dbMs`, `connectionWaitMs`, `maxMs`, `p50Ms`
 and `p95Ms` (the upper edge of the bucket holding that request, never above
-`maxMs`), `statements` sent, `bytes` of body sent, `errors5xx`, and the
-dispatch `scans` and `loads` the request tally counts. `dbMs` is the time the
+`maxMs`), `statements` sent, `rows` read from the database, `bytes` of body
+sent, `errors4xx` (answered 400 to 499), `errors5xx` (500 and up, or a request
+that threw), and the dispatch `scans` and `loads` the request tally counts. A
+client that went away counts as neither error. `rows` is added as each row is
+read, so a request that stopped part-way shows what it read; like `statements`
+it counts commands sent through Hatch's own Entity Framework contexts, and a
+raw Npgsql command is not counted, nor are the rows a save reads back. `dbMs` is the time the
 commands took in the database, from sent until their results were read, and
 `connectionWaitMs` is the time spent opening connections: a wait for a free
 pooled connection, or the opening of a new one. Each is summed over every

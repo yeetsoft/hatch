@@ -2641,7 +2641,7 @@ public sealed partial class MergeTrainTests
         using var rig = new Rig().Board(Fixtures.Review("AER-1", pullRequestUrl: PrUrl));
 
         var train = MergeTrain.Start(rig.Runtime, Harness.Beat, TimeSpan.FromSeconds(Interval));
-        await Harness.Eventually(() => rig.H.Forge.PullRequestReads.Count >= 2, "the clock to tick at least twice");
+        await StepUntilAsync(rig, () => rig.H.Forge.PullRequestReads.Count >= 2, "the clock to tick at least twice");
 
         await train.DisposeAsync();
         var countAtDispose = rig.H.Forge.PullRequestReads.Count;
