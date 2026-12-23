@@ -41,6 +41,11 @@
     <InternalsVisibleTo Include="Hatch.Api.Tests" />
   </ItemGroup>
 
+  <!-- The columns the migrate step adds to Quartz's tables (Ef/QuartzColumns.cs), and the script an operator runs by hand where it cannot. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Ef/quartz-columns.sql" LogicalName="quartz-columns.sql" />
+  </ItemGroup>
+
   <!--
     The git identity of this build (docs/plans/version.md). The sha rides in on
     SourceRevisionId, which the SDK already appends to
