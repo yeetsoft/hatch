@@ -426,6 +426,13 @@ public class HatchContext : DbContext, IModuleContext
         issue.HasIndex(i => i.Priority)
             .HasFilter($"\"Priority\" = {(global::Hatch.Contracts.PriorityLevels.Emergency)}");
 
+        // Runners.HeldAsync reads the claims in force - a handful of rows among every issue - on every runner
+        // read, so the index holds only claimed rows. A claim heartbeat writes neither column, so it costs a
+        // beat nothing. The query filters ClaimRunner for not-null as well: that is what lets the planner use it.
+        issue.HasIndex(i => i.ClaimRunner)
+            .HasFilter("\"ClaimToken\" IS NOT NULL")
+            .IsCreatedConcurrently();
+
         // Mirrors EfHatchProject.RunnerTags' own default below, for the same
         // reason: EnsureCreated must leave the same empty-array default a
         // migrated row carries.

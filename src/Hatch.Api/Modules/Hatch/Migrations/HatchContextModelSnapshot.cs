@@ -2516,6 +2516,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClaimRunner")
+                        .HasFilter("\"ClaimToken\" IS NOT NULL")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
+
                     b.HasIndex("FiledFromId");
 
                     b.HasIndex("Number");

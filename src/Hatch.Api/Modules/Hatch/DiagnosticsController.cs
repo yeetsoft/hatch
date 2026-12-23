@@ -20,7 +20,9 @@ public class DiagnosticsController(RequestTable table, ProcessPressure pressure)
     /// time first. With more than one process the answer is for the one that
     /// gave it, which <c>startedAt</c> and <c>machine</c> name.
     /// Each row says how much of its time went to the database (<c>dbMs</c>) and
-    /// to waiting for a pooled connection (<c>connectionWaitMs</c>).
+    /// to waiting for a pooled connection (<c>connectionWaitMs</c>), how many
+    /// database rows its requests read (<c>rows</c>), and how many were answered
+    /// 400 to 499 (<c>errors4xx</c>) as against 500 and up (<c>errors5xx</c>).
     /// </summary>
     /// <param name="top">The most rows to answer; one or more. Omit for all of them.</param>
     [HttpGet("requests")]
@@ -48,6 +50,8 @@ public class DiagnosticsController(RequestTable table, ProcessPressure pressure)
                 errors5xx = r.Errors5xx,
                 scans = r.Scans,
                 loads = r.Loads,
+                rows = r.Rows,
+                errors4xx = r.Errors4xx,
             }),
         });
     }
