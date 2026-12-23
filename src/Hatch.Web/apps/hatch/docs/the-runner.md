@@ -132,7 +132,10 @@ held. `hatch runners --json` carries the same as `revision`, `sequence`,
 
 **How often a loop looks at the merge trains.** Every loop's heartbeat also
 carries its `--merge-interval`, the seconds it waits between looks, so the board
-knows the real number rather than guessing one. A runner older than the field
+knows the real number rather than guessing one. A loop the board has told it
+drives no project waits at least 30 seconds between looks, whatever it was
+started with, since there is no train for it to drive; a project named for it
+ends that wait at once. A runner older than the field
 sends none, and the board keeps what it last heard.
 
 That page carries a command reference beneath the download, so a person who

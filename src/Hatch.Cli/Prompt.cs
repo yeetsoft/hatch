@@ -959,7 +959,7 @@ public static class Prompt
                 "Words with no mark did not change. A line such as `... 4 unchanged lines left out ...` stands for lines that did not change.",
             },
             "The change, from the text the Specification was written from to the text as it now reads:",
-            $"`hatch api GET /api/issues/{key}/events` holds every version of the description.",
+            $"`hatch api GET '/api/issues/{key}/events?kind=redescribed&text=full'` holds every version of the description, newest first, a hundred to a page. Pass the last `id` as `before` to read the next page.",
             new[]
             {
                 $"Bring the Specification in line with the description as it now reads. `hatch show {key}` prints the description whole.",
@@ -988,7 +988,7 @@ public static class Prompt
                 "Words with no mark did not change. A line such as `... 4 unchanged lines left out ...` stands for lines that did not change.",
             },
             "The edit, from the Specification as a session last wrote it to the Specification as it now reads:",
-            $"`hatch api GET /api/issues/{key}/events` holds every version of the Specification.",
+            $"`hatch api GET '/api/issues/{key}/events?kind=respecified&text=full'` holds every version of the Specification, newest first, a hundred to a page. Pass the last `id` as `before` to read the next page.",
             new[]
             {
                 "Keep their change. A rewrite of the Specification carries it through, and does not put back what they took out.",

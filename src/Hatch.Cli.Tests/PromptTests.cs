@@ -2727,7 +2727,7 @@ public sealed class PromptTests
 
         Assert.Contains("## The description has changed", prompt, StringComparison.Ordinal);
         Assert.Contains("lines of the change left out: this section is at its size cap.", prompt, StringComparison.Ordinal);
-        Assert.Contains("`hatch api GET /api/issues/AER-12/events` holds every version of the description.", prompt, StringComparison.Ordinal);
+        Assert.Contains("`hatch api GET '/api/issues/AER-12/events?kind=redescribed&text=full'` holds every version of the description, newest first, a hundred to a page. Pass the last `id` as `before` to read the next page.", prompt, StringComparison.Ordinal);
         Assert.Contains("[-old-] {+new+} line 0 ", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("new line 2999", prompt, StringComparison.Ordinal);
         Assert.Contains("Bring the Specification in line", prompt, StringComparison.Ordinal);
@@ -2744,7 +2744,7 @@ public sealed class PromptTests
         var prompt = Changed(string.Join(' ', Enumerable.Range(0, 20_000).Select(i => $"old{i}")), string.Join(' ', Enumerable.Range(0, 20_000).Select(i => $"new{i}")));
 
         Assert.Contains("1 line of the change left out: this section is at its size cap.", prompt, StringComparison.Ordinal);
-        Assert.Contains("`hatch api GET /api/issues/AER-12/events`", prompt, StringComparison.Ordinal);
+        Assert.Contains("`hatch api GET '/api/issues/AER-12/events?kind=redescribed&text=full'`", prompt, StringComparison.Ordinal);
     }
 
     // ---- A person edited the Specification ----
@@ -2859,7 +2859,7 @@ public sealed class PromptTests
 
         Assert.Contains(SpecHeading, prompt, StringComparison.Ordinal);
         Assert.Contains("lines of the change left out: this section is at its size cap.", prompt, StringComparison.Ordinal);
-        Assert.Contains("`hatch api GET /api/issues/AER-12/events` holds every version of the Specification.", prompt, StringComparison.Ordinal);
+        Assert.Contains("`hatch api GET '/api/issues/AER-12/events?kind=respecified&text=full'` holds every version of the Specification, newest first, a hundred to a page. Pass the last `id` as `before` to read the next page.", prompt, StringComparison.Ordinal);
         Assert.Contains("[-old-] {+new+} line 0 ", prompt, StringComparison.Ordinal);
         Assert.Contains("Keep their change.", prompt, StringComparison.Ordinal);
 

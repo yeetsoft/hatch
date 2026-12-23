@@ -2888,6 +2888,27 @@ public class RunnersControllerTests
     }
 
     [Fact]
+    public async Task ABeatThatPassesADriverOver_StillTellsItsRestarts()
+    {
+        var h = await NewAsync(runnerGoneAfterSeconds: 3600);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.SeedMergingHeadAsync();
+
+        await h.BeatAsync("here:/one", HoldsTheCheckout);
+        await h.BeatAsync("here:/two", HoldsTheCheckout);
+        await PressRestartAsync(h);
+
+        h.Time.Advance(TimeSpan.FromMinutes(10));
+        var passedOver = await h.BeatAsync("here:/two", HoldsTheCheckout);
+
+        // The write that passed here:/one over is what this beat's drivers came from, and its restarts come from
+        // that same later walk.
+        Assert.Equal(["AER"], passedOver.Drives);
+        Assert.Equal("here:/one", (await h.Db.Projects.AsNoTracking().SingleAsync()).TrainStalledDriver);
+        Assert.Equal("AER:1", Told(passedOver.Restarts));
+    }
+
+    [Fact]
     public async Task ThePassOver_WritesOneDriverStalledEventNamingBoth()
     {
         var h = await NewAsync(runnerGoneAfterSeconds: 3600);
