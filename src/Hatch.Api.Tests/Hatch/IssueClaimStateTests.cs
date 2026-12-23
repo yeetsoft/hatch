@@ -384,6 +384,30 @@ public class IssueClaimStateTests : IssueClaimTestBase
         Assert.Null((await h.SessionAsync(session)).EndedAt);
     }
 
+    /// <summary>
+    /// A runner that vanished leaves its session open until a read of the list sweeps it. The claim beat
+    /// must still reach that row: it is bounded by nothing on <c>LastSeenAt</c>, so a stale-but-open session
+    /// is set live again, and <c>ReviveAsync</c> (which only finds ended rows) is not needed.
+    /// </summary>
+    [SkippableFact]
+    public async Task AStaleButOpenSession_IsSetLiveAgainByAClaimBeat()
+    {
+        await using var h = await NewAsync();
+        var (session, issue, token) = await WorkingAsync(h);
+
+        h.Time.Advance(TimeSpan.FromSeconds(Harness.RunnerGoneAfterSeconds * 3));
+        var before = await h.SessionAsync(session);
+        Assert.Null(before.EndedAt);
+        Assert.False(new RunnerSessions(h.RunnersRule).IsLive(before, h.Time.GetUtcNow()));
+
+        Assert.IsType<NoContentResult>((await BeatAsync(h, issue, token, null, null)).Result);
+
+        var after = await h.SessionAsync(session);
+        Assert.Null(after.EndedAt);
+        Assert.Equal(h.Time.GetUtcNow(), after.LastSeenAt);
+        Assert.True(new RunnerSessions(h.RunnersRule).IsLive(after, h.Time.GetUtcNow()));
+    }
+
     [SkippableFact]
     public async Task ASessionTheRunnerEndedItself_IsNotRevivedByALaterHeartbeat()
     {

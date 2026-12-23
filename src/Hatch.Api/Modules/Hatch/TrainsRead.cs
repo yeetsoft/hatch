@@ -486,7 +486,7 @@ internal static class TrainsRead
             t => roster.TryGetValue(t.Project.Id, out var r) ? r : []);
         var words = await LastWordsAsync(db, walk.Trains, drivers, ct);
         var intervals = await runners.MergeIntervalsOfAsync(
-            db, keys, [.. drivers.Values.Where(v => v.Count > 0).Select(v => v[0].Name).Distinct()], ct);
+            db, keys, [.. drivers.Values.Where(v => v.Count > 0).Select(v => v[0].Name).Distinct()], now, ct);
 
         var entries = new List<(string Lamp, TrainDto Train)>();
 

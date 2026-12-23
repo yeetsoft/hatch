@@ -5480,6 +5480,13 @@ closed, not the day the close arrived; none of them had to change to get that.
 `GET /issues/{key}/events` answers `arrivedAt` on a row only where it differs
 from `at`; left out where the two are the same moment.
 
+`GET /issues/{key}/events` answers one page, newest first by `at` and then `id`,
+as a bare array. `limit` is 100 where left out and 1 to 500; `before`, one of
+this issue's event ids, answers what sorts after that event; `kind`, repeatable,
+keeps only those kinds. A page shorter than `limit` is the last. The `from` and
+`to` of a `redescribed` or `respecified` row are cut to 280 characters, and the
+payload says `cut: true`, unless the call asks `text=full`.
+
 Kinds: `created`, `retitled`, `redescribed`, `retyped`, `status_changed` (payload `{ from, to, fromId, toId }` - the column
 ids written beside the names, because columns are renamed (the `TheFlow`
 migration renamed five) and a name alone cannot place a stretch of history
@@ -6299,7 +6306,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
-| `/issues/{key}/events` | GET | Newest first |
+| `/issues/{key}/events` | GET | Newest first, a page at a time: `limit` (default 100, 1 to 500), `before` (an event of this issue), `kind` (repeatable). The texts of an edit are cut to 280 characters, with `cut: true`, unless `text=full` |
 | `/issues/{key}/capabilities` | GET, POST | An ambition's [capabilities](#capability). GET reads them in position order, open to a key anywhere; POST `{ statement, howToTell, position? }` adds one, at the end when no `position` is given, else at it with the rest shifted down - `201`. `400` on an issue that is not an ambition, a blank line, or a `position` outside `1..n+1` |
 | `/issues/{key}/capabilities/{id}` | PATCH, DELETE | PATCH `{ statement?, howToTell? }` - a field left out keeps its value, one sent blank is a `400`; `404` on an unknown id. DELETE closes the gap, `204` |
 | `/issues/{key}/capabilities/order` | PUT | `{ ids }` - every capability's id once, in the wanted order; `400` when the list misses, repeats or names an id that is not this ambition's. Answers the reordered list. A write (POST, PATCH, PUT or DELETE) from a key is `403` once the ambition is at or past the implementation column, or deferred; a person is never refused |
@@ -10937,7 +10944,12 @@ finishes an increment. A verdict that concluded is read once per sha; a
 again every tick. The same half also reads the build on every review-column
 row's pull request head, for the project's driver only; that pace is the
 [review rows' own](#checking-the-branches-in-review), at `--interval` rather
-than every tick.
+than every tick. The pull-request read follows the same rule by driver: a
+runner that does not drive a project reads that project's pull requests once
+per `--interval`, per project, and the driver reads them every tick. A merge
+made by hand is reported by the driver within a tick and by any other runner
+holding a checkout within `--interval`; a train restart for the project makes
+the next tick read it again.
 
 **A merge with no checks rides the same train.** A merge judged under the
 last item of the judge's list — a project that requires no checks, or a forge

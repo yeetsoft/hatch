@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS qrtz_triggers
     calendar_name TEXT NULL,
     misfire_instr SMALLINT NULL,
     job_data BYTEA NULL,
+    misfire_orig_fire_time BIGINT NULL,
+    execution_group TEXT NULL,
+    preferred_node TEXT NULL,
+    preferred_node_auto BOOL NOT NULL DEFAULT FALSE,
     PRIMARY KEY (sched_name, trigger_name, trigger_group),
     FOREIGN KEY (sched_name, job_name, job_group)
       REFERENCES qrtz_job_details (sched_name, job_name, job_group)
@@ -154,6 +158,7 @@ CREATE TABLE IF NOT EXISTS qrtz_fired_triggers
     job_group TEXT NULL,
     is_nonconcurrent BOOL NOT NULL,
     requests_recovery BOOL NULL,
+    execution_group TEXT NULL,
     PRIMARY KEY (sched_name, entry_id)
 );
 

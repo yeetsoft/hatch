@@ -61,6 +61,14 @@ public class IssuesController(
     /// </summary>
     private const int MaxBulkKeys = 500;
 
+    /// <summary>
+    /// How many cards a listing answers when it names no <c>limit</c>, and the most
+    /// it will answer when it does. A client that means every match reads pages
+    /// until one is shorter than the limit it asked for.
+    /// </summary>
+    private const int DefaultSearchLimit = 500;
+    private const int MaxSearchLimit = 2000;
+
     // ---- Reading ----
 
     [HttpGet("{key}")]
@@ -78,10 +86,12 @@ public class IssuesController(
     /// under this epic" is the set it means.
     ///
     /// Every parameter is optional and they combine with AND. No parameters at
-    /// all is the whole board, which is the honest answer to an empty filter -
-    /// there is no page size here, because a household's tracker holds hundreds
-    /// of rows and a paged answer would be a second thing for every caller to
-    /// get right.
+    /// all is the first page of the board, in project key then number order. The
+    /// board grows without bound, and one request should not read and hold all of
+    /// it. A filter that means one epic's tree still fits in one page. The answer
+    /// stays a bare array, which older clients parse, and a page shorter than the
+    /// limit is the last one: a client that means every match asks again with the
+    /// next <paramref name="offset"/> until it gets a short page.
     /// </summary>
     /// <param name="parentKey">
     /// The direct parent. The empty string means "no parent at all", which is
@@ -115,6 +125,8 @@ public class IssuesController(
     /// has no origin.
     /// </param>
     /// <param name="originKey">Exact match against the key a contribution record names on its origin instance. Usually given with <paramref name="originInstance"/>, since a key means nothing without it.</param>
+    /// <param name="limit">How many cards one page holds, from 1 to 2000. Five hundred when not given.</param>
+    /// <param name="offset">How many cards to skip, in the order above. Not negative; past the end answers an empty array.</param>
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> SearchIssues(
         [FromQuery] List<int>? projectId,
@@ -127,8 +139,16 @@ public class IssuesController(
         CancellationToken ct,
         [FromQuery] string? pullRequestUrl = null,
         [FromQuery] string? originInstance = null,
-        [FromQuery] string? originKey = null)
+        [FromQuery] string? originKey = null,
+        [FromQuery] int limit = DefaultSearchLimit,
+        [FromQuery] int offset = 0)
     {
+        if (limit is < 1 or > MaxSearchLimit)
+            return BadRequest($"a limit is between 1 and {MaxSearchLimit} - not {limit}");
+
+        if (offset < 0)
+            return BadRequest($"an offset is not negative - not {offset}");
+
         if (type is not null && !EfHatchIssue.IsBoardType(type))
             return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
@@ -215,7 +235,8 @@ public class IssuesController(
             query = query.Where(i => i.Title.ToLower().Contains(needle) || (named != null && i.Id == named));
         }
 
-        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number), ct);
+        // Project key plus number is unique, so the order is total and pages do not overlap.
+        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number).Skip(offset).Take(limit), ct);
     }
 
     /// <summary>
