@@ -649,6 +649,11 @@ every process with a program's name, as `taskkill /IM`, `pkill` and `killall`
 do, since that ends the operator's own windows and programs too. A check is
 told the same, since a check runs commands too.
 
+It also tells a session that starts a browser by hand, not through a test
+driver or `hatch render`, to pass `--use-mock-keychain` so macOS does not ask
+for the login keychain password, and to close the browser when the check ends,
+even when the check fails.
+
 ### This ticket is express
 
 Only on an express ticket ([issues](issues) has the levels). The loop carries

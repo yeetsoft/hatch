@@ -226,6 +226,9 @@ public sealed class PromptTests
         Assert.Contains(EndByIdSentence, text, StringComparison.Ordinal);
         Assert.Contains("taskkill /IM", text, StringComparison.Ordinal);
         Assert.True(text.IndexOf(EndByIdSentence, StringComparison.Ordinal) > fault, "the end-by-id sentence sits inside the machine-fault section");
+
+        Assert.Contains("--use-mock-keychain", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf("--use-mock-keychain", StringComparison.Ordinal) > fault, "the browser sentence sits inside the machine-fault section");
     }
 
     [Fact]
@@ -2277,7 +2280,7 @@ public sealed class PromptTests
         Assert.DoesNotContain("hatch ask", text, StringComparison.OrdinalIgnoreCase);
     }
 
-    // ---- HA-377: the prompt's fixed part has a character budget (4,000, raised to 4,500 for the dangerous call, HA-1605, and to 5,000 for the depends call, AR-51, and to 5,500 for the playbook-proposals call, HA-1644, and to 6,200 for how a ticket should read, HA-2327, and to 6,600 for opening the pull request with hatch pr, HA-2716, and to 7,000 for the machine-fault paragraph, HA-2754, and to 7,200 for what a session is told about the description, HA-2938) ----
+    // ---- HA-377: the prompt's fixed part has a character budget (4,000, raised to 4,500 for the dangerous call, HA-1605, and to 5,000 for the depends call, AR-51, and to 5,500 for the playbook-proposals call, HA-1644, and to 6,200 for how a ticket should read, HA-2327, and to 6,600 for opening the pull request with hatch pr, HA-2716, and to 7,000 for the machine-fault paragraph, HA-2754, and to 7,200 for what a session is told about the description, HA-2938, and to 8,400 for the browser sentence, HA-3913) ----
 
     [Fact]
     public void The_reaching_hatch_block_says_a_session_writes_a_specification()
@@ -2422,8 +2425,8 @@ public sealed class PromptTests
         var fixedPart = string.Join('\n', Prompt.Tail(
             "AER-12", "In Review", "https://hatch.example.test/issues/AER-12", null, preApproval: PreApprovalLevels.NoneName));
 
-        Assert.True(fixedPart.Length < 8100,
-            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 8,100.");
+        Assert.True(fixedPart.Length < 8400,
+            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 8,400.");
     }
 
     [Fact]
