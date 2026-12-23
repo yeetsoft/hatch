@@ -93,7 +93,9 @@ contradicts something the Specification records as decided.
 
 The change is capped at 40 KB. Past the cap the section prints the lines that
 fit, says how many it left out, and says that `hatch api GET
-/api/issues/KEY/events` holds every version of the description.
+'/api/issues/KEY/events?kind=redescribed&text=full'` holds every version of the
+description, newest first, a hundred to a page, and to pass the last `id` as
+`before` to read the next page.
 
 ### A person edited the Specification
 
@@ -122,7 +124,9 @@ the Specification as it now reads. The section ends with three instructions:
 The change is capped at 40 KB, counted on its own: a changed description at its
 cap does not shorten it, nor the reverse. Past the cap the section prints the
 lines that fit, says how many it left out, and says that `hatch api GET
-/api/issues/KEY/events` holds every version of the Specification. The line above
+'/api/issues/KEY/events?kind=respecified&text=full'` holds every version of the
+Specification, newest first, a hundred to a page, and to pass the last `id` as
+`before` to read the next page. The line above
 the brief, "The ticket's Specification, last edited by a person:", stays as it
 is.
 
@@ -648,6 +652,11 @@ started: `taskkill /F /PID` on Windows, `kill` elsewhere. It is never to end
 every process with a program's name, as `taskkill /IM`, `pkill` and `killall`
 do, since that ends the operator's own windows and programs too. A check is
 told the same, since a check runs commands too.
+
+It also tells a session that starts a browser by hand, not through a test
+driver or `hatch render`, to pass `--use-mock-keychain` so macOS does not ask
+for the login keychain password, and to close the browser when the check ends,
+even when the check fails.
 
 ### This ticket is express
 

@@ -1146,6 +1146,10 @@ that declaration instead. With two it writes.
   the checkout's origin and the forge's first line as the reason, and the
   command prints `AER-12: the pull request is written and waits for a runner
   that can open it (<why>)` and exits `0`: the session carries on either way.
+  Where the host's rate limit is used up, no `gh` runs and the reason names when it
+  comes back (`GitHub's rate limit for this account is used up until 20:30 UTC`);
+  a refusal for the limit holds the host for every `hatch` command and loop on
+  this machine.
   A pull request already open on the branch is recorded, not duplicated, and
   leaves none waiting. A `409` from the board, a url recorded meanwhile, is the
   ordinary error exit.
@@ -1953,7 +1957,9 @@ is simply never on the board this key reads.
   on a ticket in review, which happens during a session.
 - `--merge-interval <seconds>` is the merge train's own clock, separate from
   `--interval`: approved pull requests merge on it without waiting for an idle
-  pass. The default is 5. Its read of the review column is answered from one
+  pass. The default is 5, and at least 30 while the board has told the loop it
+  drives no project, so a loop with no train to drive looks about three times a
+  minute rather than twelve; a project named for it ends that wait at once. Its read of the review column is answered from one
   shared answer where several loops ask the same thing within
   `Hatch:ReviewShareSeconds` (5 by default) and nothing it reads has changed, so
   the clock is the same and a move or a passing build is still seen at the next tick.
