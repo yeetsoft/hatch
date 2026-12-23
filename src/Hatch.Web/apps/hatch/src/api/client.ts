@@ -609,19 +609,43 @@ export const getIssue = (key: string) => fetchJson<Issue>(`/api/issues/${seg(key
 export const getIssueQuestions = (key: string, open = true) =>
   fetchJson<Question[]>(`/api/issues/${seg(key)}/questions${open ? '' : '?open=false'}`);
 
-/** The issues a filter finds, as cards. An absent field is left off the query
+/** How many cards one page of the issue list asks for. A page shorter than
+    this is the last one. */
+const ISSUE_PAGE_SIZE = 500;
+
+/** Every issue a filter finds, as cards. An absent field is left off the query
     string entirely - an empty `parentKey` means "no parent" to the server, so
     sending one for a field nobody filled in would silently ask a different
-    question. */
-export const searchIssues = (filter: IssueSearch) => {
+    question. The server answers a page at a time, so this reads pages until one
+    is short; a caller of this means every match. A Hatch older than the paging
+    ignores `limit` and `offset` and answers everything each time, so a page that
+    adds no card not seen already ends the read too. Cards are kept once by key,
+    which also covers a row filed mid-read shifting an offset. */
+export const searchIssues = async (filter: IssueSearch) => {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filter)) {
     if (value === null || value === undefined) continue;
     if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
     else params.set(name, String(value));
   }
-  const query = params.toString();
-  return fetchJson<IssueCard[]>(`/api/issues${query ? `?${query}` : ''}`);
+
+  const seen = new Set<string>();
+  const cards: IssueCard[] = [];
+  for (let offset = 0; ; offset += ISSUE_PAGE_SIZE) {
+    params.set('limit', String(ISSUE_PAGE_SIZE));
+    params.set('offset', String(offset));
+    const page = await fetchJson<IssueCard[]>(`/api/issues?${params.toString()}`);
+
+    let added = 0;
+    for (const card of page) {
+      if (seen.has(card.key)) continue;
+      seen.add(card.key);
+      cards.push(card);
+      added++;
+    }
+
+    if (page.length < ISSUE_PAGE_SIZE || added === 0) return cards;
+  }
 };
 
 /**
