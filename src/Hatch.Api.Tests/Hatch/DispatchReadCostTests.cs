@@ -452,7 +452,7 @@ public class DispatchReadCostTests
         SkipWithoutPostgres();
 
         var (connectionString, board) = await ReadCostSeed.SeedAsync(
-            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await SeedDispatchAsync(db, columns, issues));
+            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await DispatchBoard.SeedAsync(db, columns, issues, Now));
         var keyIds = await SetFleetAsync(connectionString, 1);
 
         await using var seed = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
