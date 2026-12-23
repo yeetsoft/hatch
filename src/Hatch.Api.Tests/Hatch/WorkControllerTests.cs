@@ -155,6 +155,22 @@ public class WorkControllerTests
         Assert.False(work.AllowsUnsignedCommits);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Work_SaysWhetherTheProjectLetsAKeyPickModels(bool keysPickModels)
+    {
+        var h = await NewAsync();
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.KeysPickModels = keysPickModels;
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("story", "a story", h.InProgress);
+
+        var work = Value(await h.Work.GetWork(Key(issue), null, default));
+
+        Assert.Equal(keysPickModels, work.KeysPickModels);
+    }
+
     // ---- Picking ----
 
     [Fact]
