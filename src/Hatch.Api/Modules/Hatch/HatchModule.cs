@@ -84,6 +84,9 @@ public static class HatchModule
         // Scoped, for the context it reads. The Assistant page and a chat handler both call it, each with its own person.
         services.AddScoped<ConversationService>();
         services.AddSingleton<RequestTable>();
+
+        // Wakes a runner's waiting conversation-turns polls at once on this copy; another copy is seen at the next look.
+        services.AddSingleton<RunnerWake>();
         services.AddSingleton<ControlGroupReader>();
         services.AddSingleton<ProcessPressure>();
 

@@ -41,7 +41,7 @@ public sealed record ConversationRunnerView(
 /// </remarks>
 public class ConversationService(
     HatchContext db, IOptions<AuthOptions> auth, IAuthService keys,
-    RunnerSessions sessions, TimeProvider time, Runners runners, IssueClaims claims)
+    RunnerSessions sessions, TimeProvider time, Runners runners, IssueClaims claims, RunnerWake? wake = null)
 {
     /// <summary>
     /// The runners this person can talk to: their own, with a live key, each one <c>idle</c> where a
@@ -140,7 +140,8 @@ public class ConversationService(
 
         var now = time.GetUtcNow();
 
-        if (await KeyOfAsync(c, ct) is { } key)
+        var runnerKey = await KeyOfAsync(c, ct);
+        if (runnerKey is { } key)
         {
             if (!key.IsLive(now)) return new(ConversationRefusalKind.Conflict, $"{key.Name}'s key is revoked");
             if (await db.RunnerConfigs.AnyAsync(rc => rc.ApiKeyId == key.Id && rc.ConversationsOff, ct))
@@ -191,6 +192,9 @@ public class ConversationService(
             db.Entry(said).State = EntityState.Detached;
             return new(ConversationRefusalKind.Conflict, "a turn is running");
         }
+
+        // The turn is committed: wake a runner waiting for one on this copy.
+        if (runnerKey is not null) wake?.Raise(runnerKey.Id, RunnerWaitKind.Turns);
 
         await db.Conversations.Where(x => x.Id == id)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, now), ct);

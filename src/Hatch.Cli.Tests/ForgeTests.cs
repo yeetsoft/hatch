@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Time.Testing;
+
 namespace Hatch.Cli.Tests;
 
 /// <summary>
@@ -1401,5 +1404,384 @@ public sealed class ForgeTests
         var runs = new Runs { Answer = _ => new GhForge.Ran(0, "\n", "") };
 
         Assert.Null(await runs.Forge().FileUrlAsync("playbooks/x.md", "main", default));
+    }
+
+    // ---- GitHub's rate limit ----
+
+    private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-12-23T20:00:00Z");
+
+    private const string Refused = "gh: API rate limit exceeded for user ID 1. If you reach out to GitHub Support for help, please include the request ID. (HTTP 403)";
+
+    private static string Resources(params (string Name, long Remaining, DateTimeOffset Reset)[] resources) =>
+        "{\"resources\":{" + string.Join(",", resources.Select(r =>
+            $"\"{r.Name}\":{{\"limit\":5000,\"used\":0,\"remaining\":{r.Remaining},\"reset\":{r.Reset.ToUnixTimeSeconds()}}}")) + "}}";
+
+    /// <summary>A forge over a fake <c>gh</c>, a fake clock and a folder of its own, removed after.</summary>
+    private sealed class Limited : IDisposable
+    {
+        public string Folder { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "forge-limit-" + Guid.NewGuid().ToString("N"));
+        public FakeTimeProvider Clock { get; } = new(Start);
+        public List<string[]> Calls { get; } = [];
+        public List<string> Said { get; } = [];
+        public Func<string[], GhForge.Ran> Answer { get; set; } = _ => new GhForge.Ran(0, "{}", "");
+
+        /// <summary>What <c>gh api rate_limit</c> prints. Refused by default, which is a read that failed.</summary>
+        public Func<GhForge.Ran> RateLimit { get; set; } = () => new GhForge.Ran(1, "", "gh: nope");
+
+        public string File => System.IO.Path.Combine(Folder, "forge-limits.json");
+
+        public GhForge Forge(string? canonical = "forge.example/owner/repo", string path = "/checkout") =>
+            new(path, canonical, (_, _, args, _) =>
+            {
+                Calls.Add([.. args]);
+                return Task.FromResult(args.Contains("rate_limit") ? RateLimit() : Answer([.. args]));
+            }, limits: new ForgeLimit(Folder), clock: Clock, say: Said.Add);
+
+        public int Asked(string word) => Calls.Count(c => c.Contains(word));
+
+        public void Dispose()
+        {
+            try { Directory.Delete(Folder, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task A_rate_limited_answer_is_followed_by_no_gh_call_before_the_reset_and_one_after_it()
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(1, "", Refused);
+        l.RateLimit = () => new GhForge.Ran(0, Resources(("core", 0, Start.AddMinutes(30)), ("search", 30, Start.AddMinutes(1))), "");
+        var forge = l.Forge();
+
+        var first = await forge.ReadPullRequestAsync("https://forge.example/owner/repo/pull/1", default);
+
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:30 UTC", first.Why);
+        Assert.Equal(2, l.Calls.Count);
+        Assert.Equal(["api", "rate_limit", "--hostname", "forge.example"], l.Calls[1]);
+
+        l.Clock.Advance(TimeSpan.FromMinutes(29));
+        var pull = await forge.ReadPullRequestAsync("https://forge.example/owner/repo/pull/1", default);
+        var read = await forge.ReadAsync("abc", default);
+        var signIn = await forge.CheckSignInAsync(GhForge.Limit, default);
+        var merge = await forge.MergeAsync("https://forge.example/owner/repo/pull/1", "abc", default);
+
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:30 UTC", pull.Why);
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:30 UTC", read.Why);
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:30 UTC", merge.Why);
+        Assert.Null(signIn.State);
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:30 UTC", signIn.Why);
+        Assert.Equal(2, l.Calls.Count);
+
+        l.Answer = _ => new GhForge.Ran(0, "{\"state\":\"OPEN\"}", "");
+        l.Clock.Advance(TimeSpan.FromMinutes(2));
+        var after = await forge.ReadPullRequestAsync("https://forge.example/owner/repo/pull/1", default);
+
+        Assert.Equal(3, l.Calls.Count);
+        Assert.Null(after.Why);
+    }
+
+    [Fact]
+    public async Task The_hold_is_until_the_latest_reset_among_the_resources_at_zero()
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(1, "", Refused);
+        l.RateLimit = () => new GhForge.Ran(0, Resources(
+            ("core", 0, Start.AddMinutes(10)), ("graphql", 0, Start.AddMinutes(45)), ("search", 12, Start.AddMinutes(55))), "");
+
+        var answer = await l.Forge().ReadPullRequestAsync("u", default);
+
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:45 UTC", answer.Why);
+        Assert.Equal(Start.AddMinutes(45), new ForgeLimit(l.Folder).Until("forge.example", Start));
+    }
+
+    [Fact]
+    public async Task With_no_resource_at_zero_as_for_a_secondary_limit_the_hold_is_one_minute()
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(1, "", "You have exceeded a secondary rate limit.");
+        l.RateLimit = () => new GhForge.Ran(0, Resources(("core", 4000, Start.AddMinutes(30))), "");
+        var forge = l.Forge();
+
+        await forge.ReadPullRequestAsync("u", default);
+        l.Clock.Advance(TimeSpan.FromSeconds(59));
+        await forge.ReadPullRequestAsync("u", default);
+        Assert.Equal(2, l.Calls.Count);
+
+        l.Answer = _ => new GhForge.Ran(0, "{}", "");
+        l.Clock.Advance(TimeSpan.FromSeconds(2));
+        await forge.ReadPullRequestAsync("u", default);
+        Assert.Equal(3, l.Calls.Count);
+        Assert.Equal("pr", l.Calls[2][0]);
+    }
+
+    [Fact]
+    public async Task Where_rate_limit_cannot_be_read_the_hold_is_five_minutes()
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(1, "", Refused);
+        var forge = l.Forge();
+
+        var first = await forge.ReadPullRequestAsync("u", default);
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:05 UTC", first.Why);
+
+        l.Clock.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(59));
+        await forge.ReadPullRequestAsync("u", default);
+        Assert.Equal(2, l.Calls.Count);
+
+        l.Answer = _ => new GhForge.Ran(0, "{}", "");
+        l.Clock.Advance(TimeSpan.FromSeconds(2));
+        await forge.ReadPullRequestAsync("u", default);
+        Assert.Equal(3, l.Calls.Count);
+        Assert.Equal("pr", l.Calls[2][0]);
+    }
+
+    [Fact]
+    public async Task A_second_forge_over_the_same_file_honours_the_hold()
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(1, "", Refused);
+        l.RateLimit = () => new GhForge.Ran(0, Resources(("graphql", 0, Start.AddMinutes(20))), "");
+        await l.Forge().ReadPullRequestAsync("u", default);
+        l.Calls.Clear();
+
+        var other = await l.Forge(path: "/another/checkout").ReadPullRequestAsync("u", default);
+        var signIn = await l.Forge().CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:20 UTC", other.Why);
+        Assert.Equal("GitHub's rate limit for this account is used up until 20:20 UTC", signIn.Why);
+        Assert.Empty(l.Calls);
+        Assert.True(File.Exists(l.File));
+    }
+
+    [Fact]
+    public async Task A_hold_is_for_its_host_alone()
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(1, "", Refused);
+        await l.Forge().ReadPullRequestAsync("u", default);
+        l.Calls.Clear();
+        l.Answer = _ => new GhForge.Ran(0, "{}", "");
+
+        var elsewhere = await l.Forge("other.example/owner/repo").ReadPullRequestAsync("u", default);
+
+        Assert.Single(l.Calls);
+        Assert.NotEqual("GitHub's rate limit for this account is used up until 20:05 UTC", elsewhere.Why);
+    }
+
+    [Theory]
+    [InlineData("gh: API rate limit exceeded for user ID 1", "")]
+    [InlineData("API rate limit already exceeded for user ID 1", "")]
+    [InlineData("You have exceeded a secondary rate limit", "")]
+    [InlineData("gh: Too many requests (HTTP 429)", "")]
+    [InlineData("", "{\"message\":\"API Rate Limit Exceeded\"}")]
+    [InlineData("gh: SECONDARY RATE LIMIT", "")]
+    public async Task Each_of_the_rate_limit_words_is_known_in_either_stream_whatever_the_case(string err, string output)
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(1, output, err);
+
+        await l.Forge().ReadPullRequestAsync("u", default);
+
+        Assert.Equal(1, l.Asked("rate_limit"));
+        Assert.NotNull(new ForgeLimit(l.Folder).Until("forge.example", Start));
+    }
+
+    [Fact]
+    public async Task A_call_that_worked_is_no_refusal_however_its_output_reads()
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(0, "the build logged: API rate limit exceeded, HTTP 429", "");
+
+        var log = await l.Forge().LogAsync(new FailingCheck("ci", null, 5), default);
+
+        Assert.NotNull(log);
+        Assert.Equal(0, l.Asked("rate_limit"));
+        Assert.False(File.Exists(l.File));
+    }
+
+    [Fact]
+    public async Task A_new_hold_is_said_once_with_the_host_and_the_time()
+    {
+        using var l = new Limited();
+        l.Answer = _ => new GhForge.Ran(1, "", Refused);
+        l.RateLimit = () => new GhForge.Ran(0, Resources(("core", 0, Start.AddMinutes(75))), "");
+        var forge = l.Forge();
+
+        await forge.ReadPullRequestAsync("u", default);
+        await forge.ReadPullRequestAsync("u", default);
+        await forge.CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Equal(
+            ["hatch: forge.example - GitHub's rate limit for this account is used up; no call goes there until 21:15 UTC"],
+            l.Said);
+    }
+
+    [Fact]
+    public async Task A_hold_another_loop_already_set_is_not_said_again()
+    {
+        using var l = new Limited();
+        new ForgeLimit(l.Folder).Hold("forge.example", Start.AddMinutes(30), Start);
+        l.Answer = _ => new GhForge.Ran(1, "", Refused);
+
+        var forge = l.Forge();
+        await forge.ReadPullRequestAsync("u", default);
+
+        Assert.Empty(l.Said);
+        Assert.Empty(l.Calls);
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_read_is_no_hold()
+    {
+        using var l = new Limited();
+        Directory.CreateDirectory(l.Folder);
+        await File.WriteAllTextAsync(l.File, "{ not json");
+
+        var answer = await l.Forge().ReadPullRequestAsync("u", default);
+
+        Assert.Single(l.Calls);
+        Assert.Null(answer.Why);
+    }
+
+    [Fact]
+    public void An_entry_past_its_time_is_ignored_and_dropped_on_the_next_write()
+    {
+        using var l = new Limited();
+        var store = new ForgeLimit(l.Folder);
+        Assert.True(store.Hold("old.example", Start.AddMinutes(5), Start));
+        Assert.True(store.Hold("forge.example", Start.AddMinutes(60), Start));
+
+        Assert.Null(store.Until("old.example", Start.AddMinutes(5)));
+        Assert.True(store.Hold("new.example", Start.AddMinutes(90), Start.AddMinutes(10)));
+
+        var text = File.ReadAllText(l.File);
+        Assert.DoesNotContain("old.example", text);
+        Assert.Contains("forge.example", text);
+        Assert.Contains("new.example", text);
+    }
+
+    [Fact]
+    public void A_hold_is_news_only_where_none_stood_or_this_one_is_later_and_hosts_compare_without_case()
+    {
+        using var l = new Limited();
+        var store = new ForgeLimit(l.Folder);
+
+        Assert.True(store.Hold("Forge.Example", Start.AddMinutes(30), Start));
+        Assert.False(store.Hold("forge.example", Start.AddMinutes(30), Start));
+        Assert.False(store.Hold("forge.example", Start.AddMinutes(10), Start));
+        Assert.True(store.Hold("forge.example", Start.AddMinutes(40), Start));
+        Assert.Equal(Start.AddMinutes(40), store.Until("FORGE.EXAMPLE", Start));
+    }
+
+    [Fact]
+    public void A_store_whose_folder_cannot_be_written_holds_nothing_and_throws_nothing()
+    {
+        using var l = new Limited();
+        Directory.CreateDirectory(l.Folder);
+
+        // A file where the folder should be.
+        var blocked = System.IO.Path.Combine(l.Folder, "in-the-way");
+        File.WriteAllText(blocked, "");
+        var store = new ForgeLimit(System.IO.Path.Combine(blocked, "inside"));
+
+        Assert.True(store.Hold("forge.example", Start.AddMinutes(5), Start));
+        Assert.Null(store.Until("forge.example", Start));
+    }
+
+    [Fact]
+    public async Task A_forge_built_with_no_store_over_a_fake_gh_makes_the_calls_it_always_did()
+    {
+        var runs = new Runs();
+
+        await runs.Forge().ReadAsync("abc", default);
+        await runs.Forge().ReadAsync("abc", default);
+
+        Assert.Equal(6, runs.Calls.Count);
+        Assert.DoesNotContain(runs.Calls, c => c.Args.Contains("rate_limit"));
+    }
+
+    [Fact]
+    public async Task A_forge_built_with_no_store_still_waits_out_a_limit_but_keeps_it_to_itself()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var calls = 0;
+        var forge = new GhForge("/checkout", "forge.example/owner/repo", (_, _, args, _) =>
+        {
+            calls++;
+            return Task.FromResult(args.Contains("rate_limit")
+                ? new GhForge.Ran(1, "", "")
+                : new GhForge.Ran(1, "", Refused));
+        }, clock: clock);
+
+        await forge.ReadPullRequestAsync("u", default);
+        await forge.ReadPullRequestAsync("u", default);
+        Assert.Equal(2, calls);
+
+        // Another forge does not see it, and no file in the user's folder was asked.
+        calls = 0;
+        await new GhForge("/checkout", "forge.example/owner/repo", (_, _, _, _) => { calls++; return Task.FromResult(new GhForge.Ran(0, "{}", "")); }, clock: clock)
+            .ReadPullRequestAsync("u", default);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Where_the_board_gave_no_canonical_the_host_is_the_checkouts_origin()
+    {
+        using var l = new Limited();
+        var repo = System.IO.Path.Combine(l.Folder, "repo");
+        Directory.CreateDirectory(repo);
+        GitIn(repo, "init", "-q");
+        GitIn(repo, "remote", "add", "origin", "git@origin-host.example:owner/repo.git");
+        l.Answer = _ => new GhForge.Ran(1, "", Refused);
+        var forge = l.Forge(canonical: null, path: repo);
+
+        await forge.ReadPullRequestAsync("u", default);
+        l.Calls.Clear();
+        var again = await forge.ReadPullRequestAsync("u", default);
+
+        Assert.Empty(l.Calls);
+        Assert.StartsWith("GitHub's rate limit for this account is used up until", again.Why);
+        Assert.NotNull(new ForgeLimit(l.Folder).Until("origin-host.example", Start));
+    }
+
+    [Theory]
+    [InlineData("git@github.example:owner/repo.git", "github.example")]
+    [InlineData("github.example:owner/repo.git", "github.example")]
+    [InlineData("https://github.example/owner/repo.git", "github.example")]
+    [InlineData("https://user:token@github.example:8443/owner/repo", "github.example")]
+    [InlineData("ssh://git@github.example:22/owner/repo.git", "github.example")]
+    [InlineData("https://[::1]:8443/owner/repo", "[::1]")]
+    [InlineData("/srv/git/repo.git", null)]
+    [InlineData("./repo", null)]
+    [InlineData("C:\\work\\repo", null)]
+    [InlineData("file:///srv/git/repo.git", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void The_host_of_a_remote_is_read_from_either_way_of_writing_it(string? remote, string? host)
+    {
+        Assert.Equal(host, GhForge.HostOf(remote));
+    }
+
+    [Fact]
+    public async Task A_local_path_is_held_nowhere()
+    {
+        var runs = new Runs { Answer = _ => new GhForge.Ran(1, "", Refused) };
+        var forge = runs.Forge(canonical: "/srv/git/repo.git");
+
+        await forge.LogAsync(new FailingCheck("ci", null, 5), default);
+        await forge.LogAsync(new FailingCheck("ci", null, 5), default);
+
+        Assert.Equal(2, runs.Calls.Count);
+        Assert.DoesNotContain(runs.Calls, c => c.Args.Contains("rate_limit"));
+    }
+
+    private static void GitIn(string dir, params string[] args)
+    {
+        var start = new ProcessStartInfo { FileName = "git", WorkingDirectory = dir, UseShellExecute = false };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+
+        using var process = Process.Start(start)!;
+        process.WaitForExit();
     }
 }

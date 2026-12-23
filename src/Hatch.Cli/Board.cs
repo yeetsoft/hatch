@@ -730,9 +730,43 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         return await Client.GetAsync<List<QuestionDto>>(path, ct) ?? [];
     }
 
-    public async Task<IReadOnlyList<IssueCardDto>> UnderAsync(string ancestorKey, CancellationToken ct) =>
-        await Client.GetAsync<List<IssueCardDto>>(
-            $"/api/issues?ancestorKey={Uri.EscapeDataString(ancestorKey)}", ct) ?? [];
+    /// <summary>
+    /// How many cards one page of the issue list asks for - the most a listing answers by default.
+    /// A page shorter than this is the last one.
+    /// </summary>
+    internal const int IssuePageSize = 500;
+
+    /// <summary>
+    /// Every card a filter matches: <paramref name="path"/> (a <c>/api/issues?...</c> read with its filter
+    /// already on it) asked a page at a time until a page is short. A Hatch older than the paging ignores
+    /// <c>limit</c> and <c>offset</c> and answers everything every time, so a page that adds no card not seen
+    /// already ends the read too - or it would never end. Cards are kept once by key, which also covers a row
+    /// filed mid-read shifting an offset.
+    /// </summary>
+    private async Task<IReadOnlyList<IssueCardDto>> AllIssuesAsync(string path, CancellationToken ct)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var cards = new List<IssueCardDto>();
+
+        for (var offset = 0; ; offset += IssuePageSize)
+        {
+            var page = await Client.GetAsync<List<IssueCardDto>>(
+                $"{path}&limit={IssuePageSize}&offset={offset}", ct) ?? [];
+
+            var added = 0;
+            foreach (var card in page)
+            {
+                if (!seen.Add(card.Key)) continue;
+                cards.Add(card);
+                added++;
+            }
+
+            if (page.Count < IssuePageSize || added == 0) return cards;
+        }
+    }
+
+    public Task<IReadOnlyList<IssueCardDto>> UnderAsync(string ancestorKey, CancellationToken ct) =>
+        AllIssuesAsync($"/api/issues?ancestorKey={Uri.EscapeDataString(ancestorKey)}", ct);
 
     /// <summary>
     /// Releases a claim a dead loop left, by the token it recorded, as
@@ -749,16 +783,15 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     }
 
     /// <summary>The issues that record <paramref name="url"/> as their pull request, or as their contribution's - at most one, but a list, as the route is.</summary>
-    public async Task<IReadOnlyList<IssueCardDto>> PullRequestRecordedAsync(string url, CancellationToken ct) =>
-        await Client.GetAsync<List<IssueCardDto>>(
-            $"/api/issues?pullRequestUrl={Uri.EscapeDataString(url)}", ct) ?? [];
+    public Task<IReadOnlyList<IssueCardDto>> PullRequestRecordedAsync(string url, CancellationToken ct) =>
+        AllIssuesAsync($"/api/issues?pullRequestUrl={Uri.EscapeDataString(url)}", ct);
 
     /// <summary>The issue in <paramref name="projectId"/> whose contribution already names <paramref name="key"/> on <paramref name="instance"/> as its origin - at most one, but a list, as the route is.</summary>
-    public async Task<IReadOnlyList<IssueCardDto>> OriginRecordedAsync(
+    public Task<IReadOnlyList<IssueCardDto>> OriginRecordedAsync(
         int projectId, string instance, string key, CancellationToken ct) =>
-        await Client.GetAsync<List<IssueCardDto>>(
+        AllIssuesAsync(
             $"/api/issues?projectId={projectId}&originInstance={Uri.EscapeDataString(instance)}"
-            + $"&originKey={Uri.EscapeDataString(key)}", ct) ?? [];
+            + $"&originKey={Uri.EscapeDataString(key)}", ct);
 
     /// <summary>
     /// Records that an issue came from outside - see <see cref="ContributionRequest"/>. A <c>409</c> is not a
