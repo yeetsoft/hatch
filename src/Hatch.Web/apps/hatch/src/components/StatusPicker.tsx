@@ -33,20 +33,29 @@ export function StatusPicker({
   status,
   statuses,
   busy = false,
+  disabled = false,
+  label: ariaLabel,
   size = 'sm',
   onMove,
   onRemand,
   blocked,
 }: {
   issueKey: string;
-  /** The column the card is sitting in. */
-  status: Status;
+  /** The column the card is sitting in. Null where the pill moves several
+      cards at once and none of them is "here": it reads **Move ticked**. */
+  status: Status | null;
   /** Every column, deferred ones included - `board.statuses`. */
   statuses: Status[];
   /** A move for this card is already out: the pill cannot be pressed again
       until the server has answered it. A page that reloads on completion has
       no such flag to pass. */
   busy?: boolean;
+  /** The pill cannot be pressed, for a reason that is not a move out: nothing
+      is ticked to move. */
+  disabled?: boolean;
+  /** The pill's accessible name, where the default - which names the column
+      and the issue - does not fit. */
+  label?: string;
   size?: StatusPillSize;
   onMove: (statusId: number) => void;
   /** Remand the issue to a dream in this deferred column. Forwarded to
@@ -82,7 +91,7 @@ export function StatusPicker({
     // detail is 0 for a keyboard-initiated click (Enter, Space), which is the
     // one case that should land focus inside the band. A pointer click
     // gets focus on the pill from the line below.
-    setLanding(event.detail === 0 ? landingFocus(statuses, status.id) : undefined);
+    setLanding(event.detail === 0 ? landingFocus(statuses, status?.id ?? -1) : undefined);
     // Safari does not focus a button a pointer presses, so Escape would reach
     // neither the pill nor the band. Put focus on the pill ourselves.
     event.currentTarget.focus();
@@ -99,7 +108,7 @@ export function StatusPicker({
     onRemand?.(statusId);
   };
 
-  const label = `Status: ${status.name}. Move ${issueKey}`;
+  const label = ariaLabel ?? (status ? `Status: ${status.name}. Move ${issueKey}` : `Move ${issueKey}`);
 
   return (
     <>
@@ -107,28 +116,28 @@ export function StatusPicker({
         ref={buttonRef}
         type="button"
         className={`hatch-status-pill hatch-status-pill-${size} hatch-status-pill-press`}
-        style={statusVars(status.color)}
+        style={status ? statusVars(status.color) : undefined}
         aria-expanded={open}
         aria-controls={bandId}
         aria-busy={busy}
         aria-label={label}
         title={label}
-        disabled={busy}
+        disabled={busy || disabled}
         onClick={onTriggerClick}
         onKeyDown={onEscape}
       >
-        {status.name}
+        {status ? status.name : 'Move ticked'}
         <svg className="hatch-status-pill-caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
           <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
 
       {open && (
-        <div id={bandId} className="hatch-status-band" style={statusVars(status.color)} onKeyDown={onEscape}>
+        <div id={bandId} className="hatch-status-band" style={status ? statusVars(status.color) : undefined} onKeyDown={onEscape}>
           <span className="hatch-status-bar-label">Move to</span>
           <StatusSteps
             statuses={statuses}
-            statusId={status.id}
+            statusId={status?.id ?? -1}
             onMove={handleMove}
             onRemand={onRemand && handleRemand}
             issueKey={issueKey}

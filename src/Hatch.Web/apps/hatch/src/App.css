@@ -11262,10 +11262,66 @@ button.hatch-readiness-since-item[aria-current='true'] {
   margin-left: 0;
 }
 
+/* Select and the ticks. The toggle sits at the top of the section; with it on, a
+   line under it holds the head tick, how many are ticked, and the pill that
+   moves them. A row's tick is the first thing on the row. */
+.hatch-progress-select-toggle {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--sp-3);
+}
+
+.hatch-progress-select {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.hatch-progress-select-count {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-progress-select > .hatch-status-pill {
+  margin-left: auto;
+}
+
+.hatch-progress-outcome {
+  margin-top: var(--sp-3);
+}
+
+.hatch-progress-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hatch-bulk-move-list {
+  list-style: none;
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
 /* The pill is a button on a row, so it meets the 44px a control gets on a
-   phone or a coarse pointer. The band's own steps already do (see above). */
+   phone or a coarse pointer. The band's own steps already do (see above). So do
+   the ticks and the pill on the Select line. */
 @media (max-width: 40rem), (pointer: coarse) {
-  .hatch-progress-row .hatch-status-pill-press {
+  .hatch-progress-row .hatch-status-pill-press,
+  .hatch-progress-select .hatch-status-pill-press {
+    min-height: 44px;
+  }
+
+  .hatch-progress-tick {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .hatch-progress-select-toggle button {
     min-height: 44px;
   }
 }

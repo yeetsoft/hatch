@@ -117,7 +117,7 @@ import { submitOmission } from '../lib/runnerOmissions';
 import { joinTags, runnerTagsDraft, runnerTagsFromLabel, runnerTagsRequest, sameTags } from '../lib/runnerTags';
 import { dangerousDraft, dangerousRequest } from '../lib/dangerous';
 import { originChain } from '../lib/contribution';
-import { columnBlocked, confirmMove, moveBlocked } from '../lib/protectedColumns';
+import { bulkBlocked, columnBlocked, confirmMove, moveBlocked } from '../lib/protectedColumns';
 import { aboveHumanWork, humanWorkBeneath } from '../lib/awaitsHuman';
 import { isHumanWork } from '../lib/humanWork';
 import { closeOffer, closeSubtree } from '../lib/closeSubtree';
@@ -178,6 +178,11 @@ import { useMoveProject } from '../lib/useMoveProject';
 import { hasMultipleProjects, useProjects } from '../lib/useProjects';
 import { useCoarsePointer } from '../lib/viewport';
 import { useMoveConfirmation } from '../lib/useMoveConfirmation';
+import { useBulkMove } from '../lib/useBulkMove';
+import { moveNotes, tickedCards } from '../lib/childBulk';
+import { headTick } from '../lib/search';
+import { summarize } from '../lib/bulk';
+import { BulkMoveDialog } from '../components/BulkMoveDialog';
 import { useWipOverride } from '../lib/useWipOverride';
 import { wipLimitDraft, wipLimitHint, wipLimitLabel, wipLimitPlaceholder, wipLimitRequest } from '../lib/wip';
 import { overridden, wipRefusal } from '../lib/wipOverride';
@@ -199,6 +204,7 @@ import type {
   Comment,
   Dream,
   Issue,
+  IssueBulkResult,
   IssueCard,
   IssueEvent,
   IssueRollup,
@@ -342,8 +348,14 @@ export function IssuePage() {
      rendering, the way `IssueSection` re-seeds on a name change, so there is
      no frame that draws the old issue's trail under the new one. */
   const [seenKey, setSeenKey] = useState(key);
+  // Select in the Progress section, and the children ticked in it. The page's
+  // own: they are not in the address, and another issue starts with none.
+  const [selecting, setSelecting] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   if (seenKey !== key) {
     setSeenKey(key);
+    setSelecting(false);
+    setTicked(new Set());
     setSubtree(null);
     setSubtreeError(null);
     setEvents(null);
@@ -1264,6 +1276,13 @@ export function IssuePage() {
   // The second look at a contribution moving into a column that merges pull requests.
   const contributionMove = useMoveConfirmation();
 
+  // The second look at moving the ticked children to one column. The ticks
+  // clear once the request has answered and the page has read itself again.
+  const bulkMove = useBulkMove(
+    () => load(),
+    () => setTicked(new Set()),
+  );
+
   /* Declared above the guards, for hook order: the console moves this issue
      through the same two, and registers them below. `onOffer` is the console
      asking about what is under the issue its own way, and with it a refusal is
@@ -1882,6 +1901,22 @@ export function IssuePage() {
               onMove: (card, statusId) => void moveChild(card, statusId),
               onRemand: remandChild,
             }}
+            bulk={{
+              selecting,
+              onSelecting: (on) => {
+                setSelecting(on);
+                setTicked(new Set());
+                bulkMove.clearOutcome();
+              },
+              ticked,
+              onTicked: setTicked,
+              onMove: (cards, statusId) =>
+                bulkMove.ask(
+                  cards.map((card) => card.key),
+                  statusId,
+                ),
+              outcome: bulkMove.outcome,
+            }}
           />
         )}
       </NeedsSubtree>
@@ -1978,6 +2013,17 @@ export function IssuePage() {
         error={contributionMove.error}
         onConfirm={contributionMove.confirm}
         onClose={contributionMove.close}
+      />
+
+      <BulkMoveDialogFor
+        asking={bulkMove.asking}
+        listed={rollup?.children.map((child) => child.issue) ?? []}
+        cards={subtree ?? []}
+        statuses={statuses}
+        busy={bulkMove.busy}
+        error={bulkMove.error}
+        onConfirm={bulkMove.confirm}
+        onClose={bulkMove.close}
       />
 
       <MoveProjectDialog move={move} projects={projects} />
@@ -3328,6 +3374,59 @@ export function HumanWorkAtop({
   return <HumanWorkBelow cards={below} moreTo={`${scopedPath(`/issues/${issueKey}`, scopeKeys)}#progress`} />;
 }
 
+/** What the Progress section needs to tick several children and move them at once. */
+export interface ChildBulk {
+  /** Select is on: every row draws a tick, and the line under the head is drawn. */
+  selecting: boolean;
+  onSelecting: (on: boolean) => void;
+  /** The keys ticked. A key no longer listed is read as not ticked. */
+  ticked: ReadonlySet<string>;
+  onTicked: (next: ReadonlySet<string>) => void;
+  /** A column was chosen for the ticked children: ask before sending. */
+  onMove: (cards: IssueCard[], statusId: number) => void;
+  /** What the last move did, drawn under the head until Select goes off. */
+  outcome: IssueBulkResult | null;
+}
+
+/** The confirmation for a bulk move: which children, which column, and what it leaves be. */
+function BulkMoveDialogFor({
+  asking,
+  listed,
+  cards,
+  statuses,
+  busy,
+  error,
+  onConfirm,
+  onClose,
+}: {
+  asking: { keys: string[]; statusId: number } | null;
+  /** The direct children the section lists. */
+  listed: IssueCard[];
+  /** Every card beneath the page's issue, at any depth. */
+  cards: IssueCard[];
+  statuses: Status[];
+  busy: boolean;
+  error: string | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const column = asking ? (statuses.find((s) => s.id === asking.statusId) ?? null) : null;
+  const named = asking ? tickedCards(listed, new Set(asking.keys)) : null;
+  const notes = column && named ? moveNotes(named, column, cards, statuses) : { already: [], withWork: [] };
+
+  return (
+    <BulkMoveDialog
+      cards={named}
+      column={column}
+      notes={notes}
+      busy={busy}
+      error={error}
+      onConfirm={onConfirm}
+      onClose={onClose}
+    />
+  );
+}
+
 /** What a row of the Progress section needs to move its child from its pill. */
 export interface ChildMoves {
   /** Every project by key: a child may sit in another project than the page's. */
@@ -3364,6 +3463,7 @@ export function Progress({
   parentType,
   onFiled,
   moves,
+  bulk,
 }: {
   rollup: IssueRollup | null;
   error: string | null;
@@ -3386,6 +3486,9 @@ export function Progress({
   onFiled: () => void;
   /** What a row's pill needs to move its child. Absent, the rows are read-only. */
   moves?: ChildMoves;
+  /** Select, the ticks and the pill that moves the ticked children. Needs `moves`
+      too, for the projects a refusal is read against. Absent, there is no Select. */
+  bulk?: ChildBulk;
 }) {
   // Every card with open human work beneath it, settled and human ones too: the
   // section and each row mark the way to drill, so they share this one answer.
@@ -3416,6 +3519,15 @@ export function Progress({
 
           {rollup && (
             <>
+              {bulk && moves && rollup.children.length > 0 && (
+                <ChildSelect
+                  listed={rollup.children.map((child) => child.issue)}
+                  statuses={statuses}
+                  moves={moves}
+                  bulk={bulk}
+                />
+              )}
+
               <StatusMeter rollup={rollup.rollup} statuses={statuses} size="lg" counts />
 
               <Next answer={next} rollup={rollup} />
@@ -3431,6 +3543,7 @@ export function Progress({
                     statuses={statuses}
                     below={above.has(child.issue.key)}
                     moves={moves}
+                    bulk={bulk}
                   />
                 ))}
               </ul>
@@ -3451,6 +3564,87 @@ export function Progress({
         />
       )}
     </IssueSection>
+  );
+}
+
+/**
+ * Select, and with it on the line that moves the ticked children: a tick for
+ * every row, how many are ticked, and a status pill. The pill opens the same
+ * band a row's does, with every column disabled that any ticked child would be
+ * refused, and no press to remand to a dream.
+ */
+function ChildSelect({
+  listed,
+  statuses,
+  moves,
+  bulk,
+}: {
+  /** The direct children the section lists. */
+  listed: IssueCard[];
+  statuses: Status[];
+  moves: ChildMoves;
+  bulk: ChildBulk;
+}) {
+  const chosen = tickedCards(listed, bulk.ticked);
+  const head = headTick(listed.length, chosen.length);
+  const headRef = useRef<HTMLInputElement>(null);
+  // `indeterminate` is a DOM property, not an attribute.
+  useEffect(() => {
+    if (headRef.current) headRef.current.indeterminate = head === 'mixed';
+  }, [head, bulk.selecting]);
+
+  return (
+    <>
+      <div className="hatch-progress-select-toggle">
+        <Button aria-pressed={bulk.selecting} onClick={() => bulk.onSelecting(!bulk.selecting)}>
+          Select
+        </Button>
+      </div>
+
+      {bulk.selecting && (
+        <>
+          <div className="hatch-progress-select">
+            <label className="hatch-progress-tick">
+              <input
+                ref={headRef}
+                type="checkbox"
+                aria-label="Tick every child"
+                checked={head === 'all'}
+                onChange={() => bulk.onTicked(new Set(head === 'all' ? [] : listed.map((child) => child.key)))}
+              />
+            </label>
+            <span className="hatch-progress-select-count" aria-live="polite">
+              {chosen.length} ticked
+            </span>
+            <StatusPicker
+              issueKey="ticked"
+              label="Move the ticked children"
+              status={null}
+              statuses={statuses}
+              size="sm"
+              disabled={chosen.length === 0}
+              onMove={(id) => bulk.onMove(chosen, id)}
+              blocked={(target) => bulkBlocked(target, chosen, moves.projectsByKey)}
+            />
+          </div>
+
+          {bulk.outcome && (
+            <div className="hatch-bulk-outcome hatch-progress-outcome" role="status">
+              <p>{summarize(bulk.outcome)}</p>
+              {bulk.outcome.failures.length > 0 && (
+                <ul className="hatch-bulk-failures">
+                  {bulk.outcome.failures.map((failure) => (
+                    <li key={failure.key}>
+                      <code>{failure.key}</code> — {failure.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -3537,11 +3731,13 @@ function ChildRow({
   statuses,
   below,
   moves,
+  bulk,
 }: {
   child: ChildRollup;
   statuses: Status[];
   below: boolean;
   moves?: ChildMoves;
+  bulk?: ChildBulk;
 }) {
   const status = statuses.find((s) => s.id === child.issue.statusId);
   const row = useRef<HTMLLIElement>(null);
@@ -3585,6 +3781,21 @@ function ChildRow({
         .filter(Boolean)
         .join(' ')}
     >
+      {bulk?.selecting && (
+        <label className="hatch-progress-tick">
+          <input
+            type="checkbox"
+            aria-label={`Include ${child.issue.key}`}
+            checked={bulk.ticked.has(child.issue.key)}
+            onChange={(e) => {
+              const next = new Set(bulk.ticked);
+              if (e.target.checked) next.add(child.issue.key);
+              else next.delete(child.issue.key);
+              bulk.onTicked(next);
+            }}
+          />
+        </label>
+      )}
       <Link to={`/issues/${child.issue.key}`} className="hatch-plan-key">
         {child.issue.key}
       </Link>
