@@ -1937,8 +1937,12 @@ public class HatchContext : DbContext, IModuleContext
         // reads one, through the main entity's Search navigation. The computed
         // SQL, index names and index method are those the column always had,
         // so the table does not change. The navigation is marked required: EF then
-        // sends a plain primary-key join to the same table, not a guarded subquery
-        // (HA-3880: neither form is the join-free read the ticket asked for).
+        // sends a plain primary-key LEFT JOIN of the table to itself for a read of a
+        // vector, not a guarded subquery. EF has no join-free read of a split
+        // column; Postgres 18 drops that join where the match must be true, and the
+        // searches that cannot rely on it (a title clause under an "or", a rank
+        // order) are written to read the table once. SearchIndexPlanTests holds the
+        // plans (HA-3880).
         if (Database.IsNpgsql())
         {
             modelBuilder.Entity<EfHatchIssueSearch>(e =>

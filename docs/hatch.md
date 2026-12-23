@@ -4808,12 +4808,12 @@ dispatch as `WorkDto.Messages`.
 
 ### Search
 
-**Three stored, weighted `tsvector` columns, each computed by Postgres, never
-assigned in code, each GIN-indexed:** `EfHatchIssue.SearchVector` (`Title`
+**Stored, weighted `tsvector` columns, each computed by Postgres, never
+assigned in code, each GIN-indexed, none a property of the entity it indexes:** they sit on a split entity mapped to the same table (`SearchVectors.cs`), so a whole load of an issue, comment, work-log entry or dream never selects one, and a search reads them through the `Search` navigation. `EfHatchIssueSearch.SearchVector` (`Title`
 weight A, `Description` weight B, `PreviousTitles` and `Specification` also weight B),
-`EfHatchComment.SearchVector` (`Body`, weight C, every kind of comment —
-note, question, answer, message, verdict), `EfHatchWorkLogEntry.SearchVector`
-(`Title` and `Summary`, both weight D). See
+`EfHatchCommentSearch.SearchVector` (`Body`, weight C, every kind of comment —
+note, question, answer, message, verdict), `EfHatchWorkLogSearch.SearchVector`
+(`Title` and `Summary`, both weight D), and `EfHatchDreamSearch.SearchVector` (`Body`). See
 [`SearchQuery.cs`](../src/Hatch.Api/Modules/Hatch/SearchQuery.cs) and
 [`SearchController.cs`](../src/Hatch.Api/Modules/Hatch/SearchController.cs).
 
@@ -4891,8 +4891,8 @@ names a bad shape where `mode=hql` would name an earlier bad value. A `q` over
 `title` read words, and `SearchQuery.ToTsQuery` reads them,** as the search box
 does, so the same words find the same issues. `text ~` is the id set plain
 search builds, `SearchMatches.Ids` - the issue, comment and work-log indexes
-joined, each table keeping its own query filter - and `title ~` matches
-`TitleVector`, so each `~` clause narrows through an index and nothing judges
+joined, each table keeping its own query filter - and `title ~` is the same set of ids from `EfHatchIssueSearch.TitleVector` (`SearchMatches.TitleIds`), so inside an `or` it is one index read, not a join of the table to itself, and
+so each `~` clause narrows through an index and nothing judges
 every issue (HA-3220). `!~` is the negation of the same condition. The words
 of every `~` clause not under a `not` are joined by "or" (`SearchQuery.AnyOf`)
 into the one tsquery the route ranks and marks `matched` by. **A clause is true or false,

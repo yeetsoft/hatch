@@ -28,4 +28,21 @@ public static class SearchMatches
             .Concat(db.WorkLog
                 .Where(w => w.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
                 .Select(w => w.IssueId));
+
+    /// <summary>
+    /// The ids of every issue whose title matches, read against the title index
+    /// on its own. A title clause that stood in the issue query itself reads the
+    /// vector through the <c>Search</c> navigation, which EF sends as a
+    /// <c>LEFT JOIN</c> of <c>Issues</c> to itself; Postgres drops that join only
+    /// where the match must be true, so inside an <c>or</c> it read the table end
+    /// to end twice (HA-3880). As a set of ids it is one index read whatever
+    /// surrounds it. The issue's query filter still applies, as it is composed on
+    /// <c>db.Issues</c>.
+    /// </summary>
+    /// <param name="db">The database as the reader sees it.</param>
+    /// <param name="tsquery">A <c>tsquery</c> string, from <see cref="SearchQuery"/>.</param>
+    public static IQueryable<long> TitleIds(HatchContext db, string tsquery) =>
+        db.Issues
+            .Where(i => i.Search!.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Select(i => i.Id);
 }

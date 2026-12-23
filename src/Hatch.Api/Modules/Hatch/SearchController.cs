@@ -621,7 +621,14 @@ public class SearchController(
         else
         {
             ordered = tsquery is not null
-                ? query.OrderByDescending(i => i.Search!.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                // The rank is read by key from a lookup of its own, once per hit, not through the
+                // issue's own Search navigation: that is a LEFT JOIN of the table to itself, which
+                // Postgres turns into a hash of the whole table when the hits are many or few
+                // are expected, as under an "or" (HA-3880).
+                ? query.OrderByDescending(i => db.Issues
+                        .Where(r => r.Id == i.Id)
+                        .Select(r => r.Search!.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                        .FirstOrDefault())
                     // The bool key is false before true, so this puts the closed
                     // issues first among equals, and among those, newest-closed first.
                     .ThenBy(i => i.ClosedAt == null)
