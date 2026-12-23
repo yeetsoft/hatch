@@ -841,6 +841,19 @@ public class TrainsTests
     }
 
     [Fact]
+    public void WordsOf_ForgeLimited_NamesTheTimeAndWhoDrives()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.PassedOver, cause: DriverWalk.ForgeLimited) with
+        {
+            LimitedUntil = new DateTimeOffset(2026, 12, 23, 21, 30, 0, TimeSpan.Zero),
+        };
+
+        Assert.Equal(
+            "Rate limited by its forge until 21:30 UTC. other drives instead.",
+            TrainsRead.WordsOf(runner, "AAA", null, 2, 90, null, "other"));
+    }
+
+    [Fact]
     public void WordsOf_ForgeFails()
     {
         var runner = Elected("r", failedTest: DriverWalk.Forge, cause: DriverWalk.ForgeFails);

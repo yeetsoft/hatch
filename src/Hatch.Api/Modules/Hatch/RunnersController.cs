@@ -495,8 +495,8 @@ public class RunnersController(
             dto = dto with { Signing = signingState, SigningWhy = signing.Why };
 
         // The forge sign-in reads the same way: the worst of the live loops.
-        if (dto.Forge is null && RunnerDeclaration.ForgeOf(loop) is { } forge)
-            dto = dto with { Forge = forge.State, ForgeWhy = forge.Why };
+        if (dto.Forge is null && RunnerDeclaration.ForgeOf(loop, now) is { } forge)
+            dto = dto with { Forge = forge.State, ForgeWhy = forge.Why, ForgeUntil = forge.Until };
 
         // The build this runner is on is a fact about each live loop, so the row
         // reads as the one furthest behind: a runner with one loop on an old
@@ -580,7 +580,7 @@ public class RunnersController(
                     // An ended session must not borrow the live one's claim at
                     // the same `where`.
                     var claim = sessions.IsLive(s, now) ? Holding(held, (runner.Name, s.Where ?? "")) : null;
-                    return sessions.Project(s, runner.Config, claim, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour);
+                    return sessions.Project(s, runner.Config, claim, now, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour);
                 })
                 .ToList(),
         };
@@ -2433,8 +2433,9 @@ public class RunnersController(
             Conversations = request.Conversations,
             ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy),
             Takeovers = request.Takeovers,
-            Forge = NormaliseForge(request.Forge),
+            Forge = LimitOf(request.Forge, request.ForgeUntil, now).State,
             ForgeWhy = ForgeWhy(request.Forge, request.ForgeWhy),
+            ForgeUntil = LimitOf(request.Forge, request.ForgeUntil, now).Until,
             Os = Fits(request.Os, EfHatchRunnerSession.MaxOsLength),
             Arch = Fits(request.Arch, EfHatchRunnerSession.MaxArchLength),
             AgentVersion = Fits(request.AgentVersion, EfHatchRunnerSession.MaxAgentVersionLength),
@@ -2513,7 +2514,7 @@ public class RunnersController(
         // The forge sign-in is written on the same terms.
         if (request.Forge is not null)
         {
-            session.Forge = NormaliseForge(request.Forge);
+            (session.Forge, session.ForgeUntil) = LimitOf(request.Forge, request.ForgeUntil, now);
             session.ForgeWhy = ForgeWhy(request.Forge, request.ForgeWhy);
         }
 
@@ -2707,6 +2708,18 @@ public class RunnersController(
     {
         var normal = word?.Trim().ToLowerInvariant();
         return normal is not null && Array.IndexOf(RunnerForge.Words, normal) >= 0 ? normal : null;
+    }
+
+    /// <summary>
+    /// The forge word and time a beat's session keeps. A <see cref="RunnerForge.Limited"/> with no time, or
+    /// with one that is not after <paramref name="now"/>, says nothing and is stored as no answer; the time
+    /// is stored in UTC and only beside that word.
+    /// </summary>
+    internal static (string? State, DateTimeOffset? Until) LimitOf(string? word, DateTimeOffset? until, DateTimeOffset now)
+    {
+        var state = NormaliseForge(word);
+        if (state != RunnerForge.Limited) return (state, null);
+        return until is { } at && at > now ? (state, at.ToUniversalTime()) : (null, null);
     }
 
     /// <summary>What the forge said, kept only beside <see cref="RunnerForge.Fails"/> and cut to one line that fits.</summary>

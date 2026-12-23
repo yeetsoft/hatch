@@ -2711,7 +2711,7 @@ public class WorkController(
 
         return (
             signs ?? (judgeSigning ? RunnerDeclaration.SigningOf(name, live) : SigningDeclaration.Unjudged),
-            forges ?? RunnerDeclaration.ForgeDeclarationOf(name, live));
+            forges ?? RunnerDeclaration.ForgeDeclarationOf(name, live, now));
     }
 
     internal static List<string> ProjectKeys(IEnumerable<string>? raw) =>

@@ -142,7 +142,7 @@ public class RunnerSessionsTests
     [Fact]
     public void Project_CarriesTheEffectiveBoundsRatherThanTheSessionsOwn()
     {
-        var dto = With().Project(Session(maxRuns: 10), Config(maxRuns: 5), null);
+        var dto = With().Project(Session(maxRuns: 10), Config(maxRuns: 5), null, Now);
 
         Assert.Equal(5, dto.MaxRuns);
     }
@@ -155,7 +155,7 @@ public class RunnerSessionsTests
             Claim: new ClaimSnapshot(Guid.NewGuid(), "someone", "runner:here", Now, Now, "chatter from the claim", Now),
             Status: (string?)"in progress");
 
-        var dto = With().Project(Session(line: "the session's own line"), null, claim);
+        var dto = With().Project(Session(line: "the session's own line"), null, claim, Now);
 
         Assert.Equal("chatter from the claim", dto.Line);
         Assert.Equal("AER-1", dto.ClaimKey);
@@ -169,7 +169,7 @@ public class RunnerSessionsTests
         session.UsageSource = "probe";
         session.UsageProbeOff = "not signed in";
 
-        var dto = With().Project(session, null, null);
+        var dto = With().Project(session, null, null, Now);
 
         Assert.Equal("probe", dto.UsageSource);
         Assert.Equal("not signed in", dto.UsageProbeOff);
@@ -182,17 +182,17 @@ public class RunnerSessionsTests
         session.Conversations = false;
         session.ConversationsWhy = "no sandbox here";
 
-        var dto = With().Project(session, null, null);
+        var dto = With().Project(session, null, null, Now);
 
         Assert.False(dto.Conversations);
         Assert.Equal("no sandbox here", dto.ConversationsWhy);
-        Assert.Null(With().Project(Session(), null, null).Conversations);
+        Assert.Null(With().Project(Session(), null, null, Now).Conversations);
     }
 
     [Fact]
     public void Project_WithNoUsageSource_AnswersNulls()
     {
-        var dto = With().Project(Session(), null, null);
+        var dto = With().Project(Session(), null, null, Now);
 
         Assert.Null(dto.UsageSource);
         Assert.Null(dto.UsageProbeOff);
@@ -201,7 +201,7 @@ public class RunnerSessionsTests
     [Fact]
     public void Project_WithNoClaim_KeepsTheSessionsOwnLine()
     {
-        var dto = With().Project(Session(line: "the session's own line"), null, null);
+        var dto = With().Project(Session(line: "the session's own line"), null, null, Now);
 
         Assert.Equal("the session's own line", dto.Line);
         Assert.Null(dto.ClaimKey);

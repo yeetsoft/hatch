@@ -173,9 +173,10 @@ public sealed class RunnerSessions(Runners runners)
     /// </summary>
     public RunnerSessionDto Project(
         EfHatchRunnerSession session, EfHatchRunnerConfig? ceiling, (string Key, ClaimSnapshot Claim, string? Status)? claim,
-        long? siteMaxTokens = null, long? siteMaxTokensPerHour = null)
+        DateTimeOffset now, long? siteMaxTokens = null, long? siteMaxTokensPerHour = null)
     {
         var bounds = Effective(ceiling, session, siteMaxTokens, siteMaxTokensPerHour);
+        var forge = RunnerDeclaration.ForgeAt(session, now);
 
         return new RunnerSessionDto(
             session.Id,
@@ -239,8 +240,9 @@ public sealed class RunnerSessions(Runners runners)
             AcceleratorBackend: session.AcceleratorBackend,
             Pulling: session.Pulling,
             MergeIntervalSeconds: session.MergeIntervalSeconds,
-            Forge: session.Forge,
-            ForgeWhy: session.ForgeWhy,
+            Forge: forge.State,
+            ForgeWhy: forge.Why,
+            ForgeUntil: forge.Until,
             Conversations: session.Conversations,
             ConversationsWhy: session.ConversationsWhy);
     }

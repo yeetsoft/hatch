@@ -29,6 +29,16 @@ public class RunnerForgeTests
     }
 
     [Fact]
+    public void Worst_reads_fails_before_limited_before_works()
+    {
+        Assert.Equal(("fails", "no"), RunnerForge.Worst([("works", null), ("limited", null), ("fails", "no")]));
+        Assert.Equal(("fails", "no"), RunnerForge.Worst([("fails", "no"), ("limited", null)]));
+        Assert.Equal(("limited", null), RunnerForge.Worst([("works", null), ("limited", "stale"), ("works", null)]));
+        Assert.Equal(("limited", null), RunnerForge.Worst([("limited", null), ("works", null)]));
+        Assert.Equal(("works", null), RunnerForge.Worst([("works", null)]));
+    }
+
+    [Fact]
     public void Off_is_no_answer_for_the_forge()
     {
         Assert.Null(RunnerForge.Worst([("off", null)]));
