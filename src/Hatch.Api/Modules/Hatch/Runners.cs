@@ -492,9 +492,19 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// </remarks>
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> DriversAsync(
         HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
-    {
-        var read = await WalkAsync(db, keys, now, everyone: false, ct);
+        => Drivers(await ElectAsync(db, keys, now, ct));
 
+    /// <summary>
+    /// One walk of the election, to be read by <see cref="Drivers"/> and <see cref="Restarts"/> as often as a caller
+    /// needs. A caller that wants both answers walks once here instead of once for each.
+    /// </summary>
+    public async Task<ElectionRead> ElectAsync(
+        HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
+        => await WalkAsync(db, keys, now, everyone: false, ct);
+
+    /// <summary>What <see cref="DriversAsync"/> answers, worked out from a walk already made. Reads nothing.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Drivers(ElectionRead read)
+    {
         // One key for each name that passed the tests before the project's own
         // (live, a loop, agent up, forge works), so a name on no project maps
         // to an empty list.
@@ -519,9 +529,13 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// </summary>
     public async Task<IReadOnlyList<TrainRestartToldDto>?> RestartsAsync(
         HatchContext db, IAuthService keys, string name, DateTimeOffset now, CancellationToken ct)
+        => Restarts(await ElectAsync(db, keys, now, ct), name);
+
+    /// <summary>What <see cref="RestartsAsync"/> answers, worked out from a walk already made. Reads nothing.</summary>
+    public static IReadOnlyList<TrainRestartToldDto>? Restarts(ElectionRead read, string name)
     {
         var told = new List<TrainRestartToldDto>();
-        foreach (var walk in (await WalkAsync(db, keys, now, everyone: false, ct)).Walks)
+        foreach (var walk in read.Walks)
         {
             var project = walk.Project;
             if (project.TrainRestartSeq <= 0) continue;
@@ -606,10 +620,10 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// <summary>
     /// The seconds each named runner's loop waits between looks at the trains, as <c>GET /api/runners</c> answers it:
     /// the name's own legacy row where that row has one, and otherwise its newest loop session that has one. A name
-    /// with neither has no entry.
+    /// with neither has no entry. A session counts only while it is live: open, and heard from inside the horizon.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, int?>> MergeIntervalsOfAsync(
-        HatchContext db, IAuthService keys, IReadOnlyCollection<string> names, CancellationToken ct)
+        HatchContext db, IAuthService keys, IReadOnlyCollection<string> names, DateTimeOffset now, CancellationToken ct)
     {
         var found = new Dictionary<string, int?>(StringComparer.Ordinal);
         if (names.Count == 0) return found;
@@ -626,8 +640,11 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         var byId = (await keys.ListApiKeysAsync(ct)).Where(k => missing.Contains(k.Name)).ToDictionary(k => k.Id, k => k.Name);
         if (byId.Count == 0) return found;
 
+        // Heard from inside the horizon: a session of a runner that vanished stays open until a read sweeps it, and
+        // a gone loop must not lend its interval to a train it no longer drives.
+        var cutoff = Cutoff(now);
         var sessions = await db.RunnerSessions.AsNoTracking()
-            .Where(s => byId.Keys.Contains(s.ApiKeyId) && s.EndedAt == null && s.Kind == EfHatchRunner.LoopKind && s.MergeIntervalSeconds != null)
+            .Where(s => byId.Keys.Contains(s.ApiKeyId) && s.EndedAt == null && s.LastSeenAt >= cutoff && s.Kind == EfHatchRunner.LoopKind && s.MergeIntervalSeconds != null)
             .OrderByDescending(s => s.LastSeenAt)
             .ThenByDescending(s => s.Id)
             .Select(s => new { s.ApiKeyId, s.MergeIntervalSeconds })
@@ -800,7 +817,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     }
 
     /// <summary>What <see cref="WalkAsync"/> read: every project's walk, when each runner was last heard, and a walk of no project.</summary>
-    private sealed record ElectionRead(List<ProjectWalk> Walks, Dictionary<string, DateTimeOffset?> Heard, IReadOnlyList<RunnerWalk> Probe);
+    public sealed record ElectionRead(List<ProjectWalk> Walks, Dictionary<string, DateTimeOffset?> Heard, IReadOnlyList<RunnerWalk> Probe);
 
     private static DriverRow BeatRow(
         string name, string kind, DateTimeOffset firstSeenAt, DateTimeOffset lastSeenAt, string? remotes, bool? standing,
