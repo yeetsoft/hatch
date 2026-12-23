@@ -214,6 +214,20 @@ column — the totals count **leaves**, issues with no children of their own,
 so a story standing in review with every task still in To Do reads as To Do,
 because the tasks are the work and not the story's own column.
 
+**Change a child's column from its row.** On an issue's page, each child in
+the Progress section draws its own column as a pill you can press, and an
+ambition's Epics section does the same. Pressing it opens the same band of
+columns the status bar offers, and choosing one moves that child only,
+without opening it. A child with children of its own draws the pill beside
+its meter. The row refuses what the child's own page would refuse: a
+protected column is disabled unless you are an owner or approver of the
+child's project, and a column that merges pull requests is disabled for a
+child with no pull request. A full column raises the work-in-progress dialog
+for that child, a **To a dream** press beside a deferred column opens the
+remand dialog, and a move into a terminal column offers to close the open work
+beneath the child. After a move, focus stays on the child's pill, even if its
+row has changed place.
+
 Where a parent is in progress but its pull is not honoured across a project
 line, the Parent field, the board card's parent row and the peek say so in one
 sentence: "AER-12 is in progress, but its pull is not honoured in OPS". When

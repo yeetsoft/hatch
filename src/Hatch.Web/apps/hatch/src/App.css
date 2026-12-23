@@ -11256,6 +11256,20 @@ button.hatch-readiness-since-item[aria-current='true'] {
   margin-left: auto;
 }
 
+/* A parent's row with a picker: the pill takes the push to the right, so the
+   meter beside it must not push as well. */
+.hatch-progress-row--picker > .hatch-meter {
+  margin-left: 0;
+}
+
+/* The pill is a button on a row, so it meets the 44px a control gets on a
+   phone or a coarse pointer. The band's own steps already do (see above). */
+@media (max-width: 40rem), (pointer: coarse) {
+  .hatch-progress-row .hatch-status-pill-press {
+    min-height: 44px;
+  }
+}
+
 /* The shared left edge above is a desk-width argument - a phone already
    stacks these rows under long titles, so there is no edge left to share.
    .hatch-meter and .hatch-meter-bar are already min-width: 0 internally
