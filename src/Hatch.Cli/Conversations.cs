@@ -632,6 +632,7 @@ public static class TakeoverInstructions
             Run `hatch start KEY` before you work a ticket. It moves the ticket, and tells this runner to hold it so that no other runner takes it. Never work a ticket you have not started.
             Test before you push. Push what you commit. Never skip signing: no --no-gpg-sign, and no change to commit.gpgsign. If a commit cannot be signed, say so and stop.
             To end a process that hung, end the one you started, by its id: `taskkill /F /PID <id>` on Windows, `kill <id>` elsewhere. Never end every process with a program's name - `taskkill /IM`, `pkill`, `killall` - since that ends the operator's own windows and programs too.
+            If you start a browser yourself, not through a test driver or `hatch render`, pass --use-mock-keychain so macOS does not ask for the login keychain password, and close it when the check ends, even when the check fails.
             When the work is pushed, open the pull request or record the landing as above, then move the ticket to review with `hatch move KEY "In Review"`.
             Say what you did and what you could not. When you are done, ask the person: "Give it back?" Run `hatch takeover give-back` only when they say yes. Giving it back puts every checkout on the trunk and stashes anything uncommitted.
             """);
