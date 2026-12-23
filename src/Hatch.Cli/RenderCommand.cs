@@ -329,10 +329,12 @@ public sealed class RenderCommand(Terminal say, Func<string, string?> env, strin
     /// the browser's own <c>--screenshot</c>; none means it is left running with a
     /// DevTools port for <c>--full-page</c>. <paramref name="privileged"/> adds
     /// <c>--no-sandbox</c>, which a browser running as root (a container) needs.
+    /// <c>--use-mock-keychain</c> stops macOS asking for the login keychain
+    /// password; it is ignored elsewhere.
     /// </summary>
     public static string[] BrowserArguments(string profile, string url, int width, int height, string? destination, bool privileged)
     {
-        var arguments = new List<string> { "--headless", "--disable-gpu", "--hide-scrollbars", $"--window-size={width},{height}" };
+        var arguments = new List<string> { "--headless", "--use-mock-keychain", "--disable-gpu", "--hide-scrollbars", $"--window-size={width},{height}" };
         arguments.Add(destination is null ? "--remote-debugging-port=0" : $"--screenshot={destination}");
         arguments.Add($"--user-data-dir={profile}");
         if (privileged) arguments.Add("--no-sandbox");
