@@ -35,7 +35,7 @@ public class MetricsExportTests
         var services = Registered((MetricsExport.EndpointSetting, endpoint));
 
         Assert.DoesNotContain(services, d => d.ServiceType == typeof(MeterProvider));
-        Assert.Empty(services.Where(d => d.ServiceType.FullName?.StartsWith("OpenTelemetry", StringComparison.Ordinal) == true));
+        Assert.DoesNotContain(services, d => d.ServiceType.FullName?.StartsWith("OpenTelemetry", StringComparison.Ordinal) == true);
     }
 
     [Fact]
