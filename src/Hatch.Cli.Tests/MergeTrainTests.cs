@@ -48,6 +48,7 @@ public sealed partial class MergeTrainTests
             // The outside pull request half asks which project binds a checkout's repository; a board that
             // binds nothing says so, and the half has nothing to file. Tests about it Replace these.
             H.Wire.Json("GET", "/api/trunk-builds", Array.Empty<TrunkBuildDto>());
+            H.Wire.Json("GET", FinishedRoute, Array.Empty<FinishedPullRequestDto>());
             H.Wire.Json("GET", "/api/projects", Array.Empty<ProjectDto>());
             foreach (var row in rows) H.Wire.Json("PUT", Put(row.Key), Fixtures.MergeCheck());
             H.Runtime.Readout.SetDrives(rows.Select(r => r.ProjectKey).Distinct().ToList());

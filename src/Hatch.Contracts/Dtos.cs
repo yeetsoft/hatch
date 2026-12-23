@@ -6351,6 +6351,23 @@ public record ReviewCheckDto(
     bool BringCurrent = false,
     bool ApproveHop = false);
 
+/// <summary>
+/// A finished ticket whose recorded pull request the board still holds as open: what a runner needs to
+/// look the pull request up in the open-pull-request list it already reads, and to close it where it
+/// changes no files.
+/// </summary>
+/// <param name="Key">The ticket's key.</param>
+/// <param name="ProjectKey">The ticket's project, since the driven set a heartbeat carries is project keys.</param>
+/// <param name="Repositories">The project's bound repositories, with which of them the caller holds a checkout of.</param>
+/// <param name="PullRequestUrl">The pull request recorded on the ticket.</param>
+/// <param name="Branch">The head branch of the recorded pull request, or null before a runner has read it.</param>
+public record FinishedPullRequestDto(
+    string Key,
+    string ProjectKey,
+    IReadOnlyList<WorkRepositoryDto> Repositories,
+    string PullRequestUrl,
+    string? Branch = null);
+
 /// <summary>The kind of work an issue in the merges column is, and why it is not work where it is not - see <see cref="Hatch.Api.Modules.Hatch.MergeWork.Judgement"/>.</summary>
 /// <param name="IsHead">
 /// Whether this row is the one the merges column's train is acting on next.

@@ -58,6 +58,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(List<QueueEntryDto>))]
 [JsonSerializable(typeof(List<IdleQueueRowDto>))]
 [JsonSerializable(typeof(List<ReviewCheckDto>))]
+[JsonSerializable(typeof(List<FinishedPullRequestDto>))]
 [JsonSerializable(typeof(MergeCheckDto))]
 [JsonSerializable(typeof(LandingDto))]
 [JsonSerializable(typeof(BuildCheckDto))]

@@ -18322,7 +18322,7 @@ public class WorkControllerTests
             Key(issue), new PullRequestClosedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default);
 
         Assert.Equal(
-            "\"in progress\" does not merge the pull request - a closed pull request only matters to the merge column",
+            "\"in progress\" neither merges the pull request nor finishes the ticket - a closed pull request only matters to the merge column and the done columns",
             Assert.IsType<ConflictObjectResult>(result.Result).Value);
     }
 
@@ -18377,6 +18377,138 @@ public class WorkControllerTests
 
         Assert.IsType<NotFoundResult>((await h.Work.ClosedWork(
             "AER-404", new PullRequestClosedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default)).Result);
+    }
+
+    // ---- Closed on a finished ticket, and the finished tickets' open pull requests ----
+
+    private const string FinishedPr = "https://example.com/o/r/pull/1";
+
+    /// <summary>A ticket in the done column, closed <paramref name="ago"/> before now, recording <paramref name="url"/>.</summary>
+    private static async Task<EfHatchIssue> FinishedTicketAsync(
+        Harness h, string title = "finished", string? url = FinishedPr, TimeSpan? ago = null, string? branch = null)
+    {
+        var issue = await h.FileAsync("task", title, h.Done);
+        issue.ClosedAt = Now - (ago ?? TimeSpan.FromDays(1));
+        issue.PullRequestUrl = url;
+        issue.PullRequestHeadBranch = branch;
+        await h.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    [Fact]
+    public async Task ClosedWork_OnAFinishedTicket_StampsOnceAndLeavesItsColumn()
+    {
+        var h = await NewAsync();
+        var issue = await FinishedTicketAsync(h);
+        var request = new PullRequestClosedRequest(FinishedPr, "somewhere:/checkouts/one");
+
+        var result = Value(await h.Work.ClosedWork(Key(issue), request, default));
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        await h.Work.ClosedWork(Key(issue), request, default);
+
+        var row = await h.Db.Issues.Include(i => i.Events).FirstAsync(i => i.Id == issue.Id);
+        Assert.Equal(Now, row.PullRequestClosedAt);
+        Assert.Equal(h.Done, row.StatusId);
+        Assert.Equal(h.Done, result.StatusId);
+        Assert.Equal(EfHatchIssueEvent.PullRequestClosed, Assert.Single(row.Events).Kind);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_ListsAFinishedTicketsOpenPullRequestWithItsBranch()
+    {
+        var h = await NewAsync();
+        var issue = await FinishedTicketAsync(h, branch: "topic");
+
+        var row = Assert.Single(Value(await h.Work.GetFinishedPullRequests(null, true, default)));
+
+        Assert.Equal((Key(issue), FinishedPr, "topic"), (row.Key, row.PullRequestUrl, row.Branch));
+        Assert.Equal(Key(issue)[..Key(issue).IndexOf('-')], row.ProjectKey);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_AnswersNothingForACallerThatDeclaresNothing()
+    {
+        var h = await NewAsync();
+        await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(null, null, default)));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_ListsNewestFirst()
+    {
+        var h = await NewAsync();
+        var older = await FinishedTicketAsync(h, "older", "https://example.com/o/r/pull/1", TimeSpan.FromDays(10));
+        var newer = await FinishedTicketAsync(h, "newer", "https://example.com/o/r/pull/2", TimeSpan.FromDays(2));
+
+        var rows = Value(await h.Work.GetFinishedPullRequests(null, true, default));
+
+        Assert.Equal([Key(newer), Key(older)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsWhatIsNotACandidate()
+    {
+        var h = await NewAsync();
+        var kept = await FinishedTicketAsync(h, "kept", "https://example.com/o/r/pull/1");
+        await FinishedTicketAsync(h, "too old", "https://example.com/o/r/pull/2", TimeSpan.FromDays(31));
+        await FinishedTicketAsync(h, "no pull request", null);
+
+        var marked = await FinishedTicketAsync(h, "already closed", "https://example.com/o/r/pull/3");
+        marked.PullRequestClosedAt = Now;
+
+        var contributed = await FinishedTicketAsync(h, "a contribution's own", "https://example.com/o/r/pull/4");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = contributed.Id, OriginInstance = "elsewhere", OriginKey = "EL-1", PullRequestUrl = "https://example.com/o/r/pull/4/",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+
+        await FinishedTicketAsync(h, "sharing with a ticket in review", "https://example.com/o/r/pull/5");
+        var reviewing = await h.FileAsync("task", "still in review", h.Review);
+        reviewing.PullRequestUrl = "https://example.com/o/r/pull/5";
+
+        var unfinished = await h.FileAsync("task", "in progress", h.InProgress);
+        unfinished.PullRequestUrl = "https://example.com/o/r/pull/6";
+        await h.Db.SaveChangesAsync();
+
+        var rows = Value(await h.Work.GetFinishedPullRequests(null, true, default));
+
+        Assert.Equal([Key(kept)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_KeepsATicketWhoseUrlIsSharedOnlyWithAnotherFinishedOne()
+    {
+        var h = await NewAsync();
+        await FinishedTicketAsync(h, "one", FinishedPr);
+        await FinishedTicketAsync(h, "two", FinishedPr);
+
+        Assert.Equal(2, Value(await h.Work.GetFinishedPullRequests(null, true, default)).Count);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsATrunkProject()
+    {
+        var h = await NewAsync();
+        await h.SetLandingAsync(Landings.Trunk);
+        await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(null, true, default)));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsAProjectWhoseCheckoutTheCallerLacks()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var issue = await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(["https://example.com/other/repo"], false, default)));
+
+        var row = Assert.Single(Value(await h.Work.GetFinishedPullRequests(["https://example.com/o/r"], false, default)));
+        Assert.Equal(Key(issue), row.Key);
+        Assert.Equal("example.com/o/r", Assert.Single(row.Repositories).Canonical);
     }
 
     // ---- Verdict apply ----
