@@ -1,4 +1,7 @@
+using System.Data;
+using System.Data.Common;
 using Hatch.Api.Modules.Hatch;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -113,6 +116,170 @@ public class ScanTallyTests
             .ToList();
 
         Assert.Equal(declared, ScanCaller.All.Select(c => c.Name).Order().ToList());
+    }
+}
+
+/// <summary>
+/// The row count the statement counter adds (HA-3892): each <c>Read</c> that
+/// finds a row adds one to the tally that was current when the reader came
+/// back, and nothing else the reader does adds or changes anything.
+/// </summary>
+public class RowCountingReaderTests
+{
+    // The interceptor reads only the duration from its event data, which a test
+    // cannot build through a public constructor.
+    private static CommandExecutedEventData Executed() =>
+        (CommandExecutedEventData)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(CommandExecutedEventData));
+
+    // CommandSource has no setter either; the property reads its backing field.
+    private static CommandExecutedEventData Executed(CommandSource source)
+    {
+        var data = Executed();
+        // Found by type, not by name: the field behind the property is not ours to spell.
+        for (var type = typeof(CommandEventData); type is not null; type = type.BaseType)
+        {
+            var field = type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)
+                .FirstOrDefault(f => f.FieldType == typeof(CommandSource));
+            if (field is null) continue;
+            field.SetValue(data, source);
+            break;
+        }
+        return data;
+    }
+
+    private static DbDataReader Table(int rows)
+    {
+        var table = new DataTable();
+        table.Columns.Add("n", typeof(int));
+        for (var i = 0; i < rows; i++) table.Rows.Add(i);
+        return table.CreateDataReader();
+    }
+
+    [Fact]
+    public void WithNoTallyCurrent_TheReaderComesBackAsItWasGiven()
+    {
+        using var reader = Table(2);
+
+        Assert.Same(reader, StatementCounter.Instance.ReaderExecuted(null!, Executed(), reader));
+    }
+
+    [Fact]
+    public async Task WithNoTallyCurrent_TheAsyncReaderComesBackAsItWasGiven()
+    {
+        await using var reader = Table(2);
+
+        Assert.Same(reader, await StatementCounter.Instance.ReaderExecutedAsync(null!, Executed(), reader));
+    }
+
+    // The Npgsql provider casts the reader a save is given to NpgsqlDataReader,
+    // so a save's reader is handed back as it came and its rows are not counted.
+    [Fact]
+    public void ASaveChangesReader_ComesBackAsItWasGiven_EvenWithATallyCurrent()
+    {
+        using var scope = ScanTally.Begin("test");
+        using var reader = Table(2);
+
+        var given = StatementCounter.Instance.ReaderExecuted(null!, Executed(CommandSource.SaveChanges), reader);
+
+        Assert.Same(reader, given);
+        Assert.True(given.Read());
+        Assert.Equal(0, scope.Tally.RowsRead);
+    }
+
+    [Fact]
+    public async Task ASaveChangesAsyncReader_ComesBackAsItWasGiven_EvenWithATallyCurrent()
+    {
+        using var scope = ScanTally.Begin("test");
+        await using var reader = Table(2);
+
+        var given = await StatementCounter.Instance.ReaderExecutedAsync(null!, Executed(CommandSource.SaveChanges), reader);
+
+        Assert.Same(reader, given);
+    }
+
+    [Fact]
+    public void ALinqQueryReader_IsCounted()
+    {
+        using var scope = ScanTally.Begin("test");
+        using var reader = StatementCounter.Instance.ReaderExecuted(null!, Executed(CommandSource.LinqQuery), Table(2));
+
+        Assert.IsType<RowCountingReader>(reader);
+    }
+
+    [Fact]
+    public void ARead_AddsOnlyWhenItFindsARow()
+    {
+        using var scope = ScanTally.Begin("test");
+        using var reader = StatementCounter.Instance.ReaderExecuted(null!, Executed(), Table(3));
+
+        Assert.IsType<RowCountingReader>(reader);
+        Assert.Equal(0, scope.Tally.RowsRead);
+
+        Assert.True(reader.Read());
+        Assert.Equal(1, scope.Tally.RowsRead);
+        Assert.Equal(0, reader.GetInt32(0));
+        Assert.True(reader.Read());
+        Assert.True(reader.Read());
+        Assert.Equal(3, scope.Tally.RowsRead);
+
+        Assert.False(reader.Read());
+        Assert.False(reader.Read());
+        Assert.Equal(3, scope.Tally.RowsRead);
+    }
+
+    [Fact]
+    public async Task AReadAsync_AddsOnlyWhenItFindsARow()
+    {
+        using var scope = ScanTally.Begin("test");
+        await using var reader = await StatementCounter.Instance.ReaderExecutedAsync(null!, Executed(), Table(2));
+
+        Assert.True(await reader.ReadAsync());
+        Assert.True(await reader.ReadAsync());
+        Assert.False(await reader.ReadAsync());
+
+        Assert.Equal(2, scope.Tally.RowsRead);
+    }
+
+    [Fact]
+    public async Task ARowRead_LandsOnTheRequestThatSentTheCommand_WhateverFlowReadsIt()
+    {
+        ScanTally tally;
+        DbDataReader reader;
+        using (var scope = ScanTally.Begin("test"))
+        {
+            tally = scope.Tally;
+            reader = StatementCounter.Instance.ReaderExecuted(null!, Executed(), Table(2));
+        }
+
+        // The scope is over, as it is on a thread the request's context did not reach.
+        Assert.Null(ScanTally.Current);
+        await Task.Run(() => reader.Read());
+
+        Assert.Equal(1, tally.RowsRead);
+        reader.Dispose();
+    }
+
+    [Fact]
+    public void EverythingElse_IsForwardedToTheReaderItWraps()
+    {
+        using var scope = ScanTally.Begin("test");
+        using var reader = StatementCounter.Instance.ReaderExecuted(null!, Executed(), Table(1));
+
+        Assert.Equal(1, reader.FieldCount);
+        Assert.Equal("n", reader.GetName(0));
+        Assert.Equal(0, reader.GetOrdinal("n"));
+        Assert.Equal(typeof(int), reader.GetFieldType(0));
+        Assert.True(reader.HasRows);
+        Assert.True(reader.Read());
+        Assert.False(reader.IsDBNull(0));
+        Assert.Equal(0, reader[0]);
+        Assert.Equal(0, reader["n"]);
+        Assert.Equal(0, reader.GetFieldValue<int>(0));
+        Assert.False(reader.IsClosed);
+
+        reader.Close();
+        Assert.True(reader.IsClosed);
+        Assert.Equal(1, scope.Tally.RowsRead);
     }
 }
 

@@ -888,9 +888,18 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public async Task<IReadOnlyList<CommentDto>> CommentsAsync(string key, CancellationToken ct) =>
         await Client.GetAsync<List<CommentDto>>($"/api/issues/{key}/comments", ct) ?? [];
 
-    /// <summary>What has happened to one issue, newest first.</summary>
-    public async Task<IReadOnlyList<IssueEventDto>> EventsAsync(string key, CancellationToken ct) =>
-        await Client.GetAsync<List<IssueEventDto>>($"/api/issues/{key}/events", ct) ?? [];
+    /// <summary>
+    /// What has happened to one issue, newest first - a page of the route's default size.
+    /// With <paramref name="kinds"/>, only the events of those kinds, one <c>kind=</c> each.
+    /// </summary>
+    public async Task<IReadOnlyList<IssueEventDto>> EventsAsync(
+        string key, CancellationToken ct, IReadOnlyList<string>? kinds = null)
+    {
+        var query = kinds is { Count: > 0 }
+            ? "?" + string.Join("&", kinds.Select(k => "kind=" + Uri.EscapeDataString(k)))
+            : "";
+        return await Client.GetAsync<List<IssueEventDto>>($"/api/issues/{key}/events{query}", ct) ?? [];
+    }
 
     /// <summary>Into a column. The board decides the rank; nothing here has an opinion about it.</summary>
     public Task<IssueDto?> MoveAsync(string key, int statusId, CancellationToken ct) =>

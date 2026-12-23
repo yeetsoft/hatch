@@ -143,14 +143,35 @@ public sealed class MergeTrain : IAsyncDisposable
         {
             while (!ct.IsCancellationRequested)
             {
+                // Read before the tick, so a project named while it runs ends the wait at once.
+                var named = runtime.Readout.ProjectNamed;
                 await TickAsync(runtime, ct);
-                await Task.Delay(interval, ct);
+
+                using var waking = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var wait = Task.Delay(WaitAfterTick(runtime.Readout, interval), runtime.Clock, waking.Token);
+                await Task.WhenAny(named, wait);
+
+                // Whichever ended first, the other must not leave a timer behind.
+                await waking.CancelAsync();
+                try { await wait; }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             }
         }
         catch (OperationCanceledException)
         {
         }
     }
+
+    /// <summary>How long a loop the board has told it drives nothing waits between looks, at the least.</summary>
+    public static readonly TimeSpan IdleInterval = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long the clock waits after a tick: <paramref name="interval"/>, or the longer of that and
+    /// <see cref="IdleInterval"/> when the board has told this loop it drives nothing. A loop not yet told
+    /// anything, and one whose drives have aged out, keeps <paramref name="interval"/>.
+    /// </summary>
+    internal static TimeSpan WaitAfterTick(ReadoutState readout, TimeSpan interval) =>
+        readout.DrivesTold && readout.DrivenProjects.Count == 0 && interval < IdleInterval ? IdleInterval : interval;
 
     /// <summary>Stops the clock first, then lets it go - the same order <see cref="Claim.ReleaseAsync"/> uses.</summary>
     public async ValueTask DisposeAsync()
