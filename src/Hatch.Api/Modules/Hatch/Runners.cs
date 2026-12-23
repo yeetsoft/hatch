@@ -537,14 +537,14 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     }
 
     /// <summary>
-    /// Whether the runner named <paramref name="name"/> drives <paramref name="projectKey"/>,
+    /// The keys of the projects the runner named <paramref name="name"/> drives,
     /// judged by what its newest live session's last heartbeat was told - the
     /// answer the loop acts on - and by the election only where no live
     /// session has been answered yet. The queue's reason for a merge-column
     /// row the train is not acting on.
     /// </summary>
-    public async Task<bool> DrivesAsync(
-        HatchContext db, IAuthService keys, string name, string projectKey, DateTimeOffset now, CancellationToken ct)
+    public async Task<IReadOnlySet<string>> DrivenByAsync(
+        HatchContext db, IAuthService keys, string name, DateTimeOffset now, CancellationToken ct)
     {
         var key = (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => string.Equals(k.Name, name, StringComparison.Ordinal));
         if (key is not null)
@@ -560,11 +560,11 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             {
                 return told.DrivesTold!
                     .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .Contains(projectKey, StringComparer.Ordinal);
+                    .ToHashSet(StringComparer.Ordinal);
             }
         }
 
-        return (await DriversAsync(db, keys, now, ct)).GetValueOrDefault(name, []).Contains(projectKey, StringComparer.Ordinal);
+        return (await DriversAsync(db, keys, now, ct)).GetValueOrDefault(name, []).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>

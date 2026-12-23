@@ -130,19 +130,23 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         var runnerCapacity = await dispatch.RunnerCapacityAsync(ScanCaller.Attention, 0, runners.Cutoff(time.GetUtcNow()), ct, load);
 
         // Every issue a person held or the board marked stalled, and every open issue that is
-        // human work, both in board order and whatever the board's shape, from one read. The
-        // human-work ids come off the tree - open, and human by the same walk that names each -
-        // so only those few rows are read, along with the stalled ones; the stalled fold is the
-        // queue's own, so this list and the queue's rows cannot disagree about who it waits on.
+        // human work, both in board order and whatever the board's shape, from one read. Both
+        // sets of ids come off the tree - open, and either stalled or human by the same walk
+        // that names each - so only those few rows are read and no issue is searched for; the
+        // stalled fold is the queue's own, so this list and the queue's rows cannot disagree
+        // about who it waits on.
         // The query filter keeps both to what this reader sees; the walk uses the whole tree,
         // since an issue under an ancestor they cannot see is still human work - only the
         // ancestor's name is withheld. A local issue is its own value, not this one.
         var humanWorkIds = tree.OrderedIds
             .Where(id => tree.IsOpen(id) && tree.HumanWorkNames(id).Effective == HumanWorkValues.Human)
             .ToHashSet();
+        var listedIds = tree.OrderedIds
+            .Where(id => tree.IsOpen(id) && tree.Stall(id) is var stall && (stall.Held || stall.StalledAt is not null))
+            .Union(humanWorkIds)
+            .ToList();
         var candidates = await db.Issues.AsNoTracking()
-            .Where(i => humanWorkIds.Contains(i.Id)
-                || (!i.Status!.IsTerminal && !i.Status!.IsDeferred && (i.StalledAt != null || i.Held)))
+            .Where(i => listedIds.Contains(i.Id))
             .OrderBy(i => i.Status!.SortOrder).ThenBy(i => i.Rank).ThenBy(i => i.Id)
             .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Type, i.Title, i.StalledAt, i.StalledWhy, i.Held })
             .ToListAsync(ct);
@@ -422,9 +426,15 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
 
         if (covered.Count == 0) return [];
 
-        var ids = covered.Select(p => p.Project.Id).ToList();
-        var events = await db.IssueEvents.AsNoTracking()
-            .Where(e => e.Kind == EfHatchIssueEvent.DriverStalled && ids.Contains(e.Issue!.ProjectId))
+        var ids = covered.Select(p => p.Project.Id).ToArray();
+
+        // One row a project: its newest pass-over naming a runner on its roster, however
+        // many it has had. The in-memory provider the controller tests run on takes no raw
+        // SQL, so there every pass-over is read and the loop below picks the same one.
+        var passOvers = db.Database.IsRelational()
+            ? db.IssueEvents.FromSqlRaw(NewestPassOverSql, ids)
+            : db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.DriverStalled && ids.Contains(e.Issue!.ProjectId));
+        var events = await passOvers.AsNoTracking()
             .Select(e => new { e.Id, e.At, e.Payload, e.Issue!.ProjectId, e.Issue.Number, e.IssueId })
             .ToListAsync(ct);
 
@@ -447,26 +457,37 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         if (rows.Count == 0) return [];
 
         // Why it stalled is whatever the head's newest comment says: a driver
-        // that skips a head comments the reason on it.
+        // that skips a head comments the reason on it. Only that one comment is
+        // read back for each head, since a comment can run to 100 KB - by a
+        // subquery a head, which looks at that head's comments and no others.
         var headIds = rows.Select(r => r.IssueId).ToList();
-        var stamps = await db.Comments.AsNoTracking()
-            .Where(c => headIds.Contains(c.IssueId))
-            .Select(c => new { c.IssueId, c.Id, c.CreatedAt })
-            .ToListAsync(ct);
-
-        // Only the newest comment's body is read back, since a comment can run to 100 KB.
-        var newestIds = stamps
-            .GroupBy(c => c.IssueId)
-            .Select(g => g.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).First().Id)
-            .ToList();
-        var reasons = await db.Comments.AsNoTracking()
-            .Where(c => newestIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.IssueId, c => c.Body, ct);
+        var reasons = await db.Issues.AsNoTracking()
+            .Where(i => headIds.Contains(i.Id))
+            .Select(i => new
+            {
+                i.Id,
+                Body = i.Comments.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).Select(c => c.Body).FirstOrDefault(),
+            })
+            .ToDictionaryAsync(i => i.Id, i => i.Body, ct);
 
         return rows
             .Select(r => new TrainStalledDto(r.ProjectKey, r.ProjectName, r.PassedOver, r.Elected, r.HeadKey, r.At, reasons.GetValueOrDefault(r.IssueId)))
             .ToList();
     }
+
+    // For each project, one walk of its pass-overs from the newest, stopping at the first
+    // that names a runner on its roster. Filtering by the roster here, rather than taking
+    // the newest few, gives the same row as reading them all. jsonb_exists is the ? operator,
+    // which a parameterised command cannot spell. {0} is the project ids.
+    private const string NewestPassOverSql =
+        "SELECT n.* FROM " + HatchContext.Schema + "." + "\"Projects\" AS p " +
+        "CROSS JOIN LATERAL (" +
+        "SELECT e.* FROM " + HatchContext.Schema + "." + "\"IssueEvents\" AS e " +
+        "JOIN " + HatchContext.Schema + "." + "\"Issues\" AS i ON i.\"Id\" = e.\"IssueId\" " +
+        "WHERE e.\"Kind\" = '" + EfHatchIssueEvent.DriverStalled + "' AND i.\"ProjectId\" = p.\"Id\" " +
+        "AND jsonb_exists(p.\"TrainStalledDrivers\", e.\"Payload\"->>'passedOver') " +
+        "ORDER BY e.\"At\" DESC, e.\"Id\" DESC LIMIT 1) n " +
+        "WHERE p.\"Id\" = ANY({0})";
 
     /// <summary>
     /// Every project whose merge train a runner that was not its elected
