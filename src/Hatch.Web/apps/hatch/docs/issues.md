@@ -228,6 +228,25 @@ remand dialog, and a move into a terminal column offers to close the open work
 beneath the child. After a move, focus stays on the child's pill, even if its
 row has changed place.
 
+**Change several children at once.** A **Select** button sits at the top of the
+Progress section, or the Epics section on an ambition, once it lists at least
+one child. Pressing it draws a tick on every row, and a line under the head
+holding a tick for every row, how many are ticked, and a status pill. The head
+tick ticks every row, clears them when all are ticked, and is drawn mixed when
+only some are. The pill is disabled while nothing is ticked. With ticks it
+opens the same band of columns a row's pill does, without the **To a dream**
+press, and a column any ticked child would be refused is disabled, with a
+reason that names that child. Choosing a column asks first: the dialog counts
+the children and names each by key and title, says which are already in that
+column and stay as they are, and which have open work beneath them. The move
+takes the ticked children alone, not the work beneath them. **Leave them**
+sends nothing and keeps the ticks; **Move them** sends one request. Afterwards
+the ticks clear, Select stays on, and a line under the head says how many
+changed and names each child the server refused, with its reason. A child
+refused for a full column can then be moved alone from its row, which offers
+the override. Pressing Select again hides the ticks and clears them. The ticks
+belong to the page and are not in the address.
+
 Where a parent is in progress but its pull is not honoured across a project
 line, the Parent field, the board card's parent row and the peek say so in one
 sentence: "AER-12 is in progress, but its pull is not honoured in OPS". When
