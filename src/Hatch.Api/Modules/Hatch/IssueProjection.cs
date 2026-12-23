@@ -76,7 +76,7 @@ public static class IssueProjection
     /// </param>
     public static async Task<Dictionary<long, IssueDto>> ToDtosAsync(
         HatchContext db, IActorDirectory actors, IReadOnlyList<EfHatchIssue> issues, IssueClaims claims,
-        DateTimeOffset now, CancellationToken ct, bool family = false)
+        DateTimeOffset now, CancellationToken ct, bool family = false, PriorityTree? tree = null)
     {
         if (issues.Count == 0) return [];
 
@@ -123,7 +123,7 @@ public static class IssueProjection
 
         var priorities = family
             ? await PriorityTree.ForFamilyAsync(db, actors, statuses, issues[0].Id, projects[issues[0].ProjectId].RunnerTags, ct)
-            : await PriorityTree.ForReaderAsync(db, actors, ct);
+            : tree ?? await PriorityTree.ForReaderAsync(db, actors, ct);
 
         var childRows = await db.Issues.AsNoTracking()
             .Where(i => i.ParentId != null && ids.Contains(i.ParentId!.Value))

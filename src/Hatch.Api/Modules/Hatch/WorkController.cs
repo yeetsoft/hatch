@@ -32,9 +32,9 @@ public class WorkController(
     IOptions<HatchOptions> hatchOptions, RankService ranks, ICallerIdentity caller, Runners runners,
     IAuthService? keys = null, RunnerSessions? sessions = null, ChangelogMessages? chat = null,
     ChatOutbox? chatOutbox = null, ChatLinks? links = null, ReviewShare? reviewShare = null,
-    ISiteSettingsService? siteSettings = null) : ControllerBase
+    ISiteSettingsService? siteSettings = null, TreeShare? treeShare = null, LoadShare? loadShare = null) : ControllerBase
 {
-    private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners, siteSettings);
+    private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners, siteSettings, treeShare, loadShare);
 
     /// <summary>
     /// Null with no key service to elect against - the same guard
@@ -447,12 +447,16 @@ public class WorkController(
             (signs, forges) = await CallerAnswersAsync(signing, signingWhy, forge, forgeWhy, runner, ct);
         }
 
-        var load = await _dispatch.LoadAsync(ScanCaller.Queue, ct);
+        var load = await _dispatch.SharedLoadAsync(ScanCaller.Queue, ct);
 
         var scan = await _dispatch.ScanAsync(ScanCaller.Queue, offsetMinutes, ancestorKey, null, repos, mine, ct, principal, markDeadlocks: true, tags: tags, projects: projects,
             asking: Asking(string.IsNullOrWhiteSpace(asRunner) ? runner : asRunner), models: models, has: hasDeclared,
             refusal: asRefusal, signing: signs, forge: forges, load: load);
         if (scan.Failure is not null) return BadRequest(scan.Failure);
+
+        // The load's tree, with this caller's own scope laid over it: the one tree the whole request reads, for the
+        // rows' projection and for the idle sentences, rather than one built for each.
+        var reader = load.Tree.WithVisible(await PriorityTree.VisibleIdsAsync(db, ct));
 
         var taken = takers
             ? await _dispatch.TakersAsync(ScanCaller.Queue, offsetMinutes, runners.Cutoff(time.GetUtcNow()), ct, load)
@@ -476,7 +480,7 @@ public class WorkController(
         // runs twice. An idle read projects only the rows nothing folded.
         var projected = idle ? scan.Rows.Where(r => r.Blocked is null).ToList() : scan.Rows;
         var issues = await IssueProjection.ToDtosAsync(
-            db, actors, projected.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct);
+            db, actors, projected.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct, tree: reader);
 
         var notes = await TrainNotesAsync(scan, string.IsNullOrWhiteSpace(asRunner) ? runner : asRunner, ct);
 
@@ -504,7 +508,7 @@ public class WorkController(
 
         if (!idle) return scan.Rows.Select(Entry).ToList();
 
-        var tree = await PriorityTree.ForReaderAsync(db, actors, ct);
+        var tree = reader;
         return Ok((IReadOnlyList<IdleQueueRowDto>)scan.Rows.Select(r => r.Blocked is null
             ? new IdleQueueRowDto(
                 issues[r.Issue.Id].Key, r.Issue.Title, issues[r.Issue.Id].Priority, r.ProjectLevel, null, r.BlockedKind, Entry(r))

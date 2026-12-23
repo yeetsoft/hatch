@@ -264,11 +264,16 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// out to. <paramref name="secretKey"/> is the host's <c>Hatch:SecretKey</c>;
     /// left out, the host has none. <paramref name="walled"/> puts the wall up, so a browser
     /// has to sign in; a case that does so makes its own people and invites through
-    /// <see cref="Services"/>.
+    /// <see cref="Services"/>. <paramref name="settings"/> are host settings by their full name: a case that
+    /// writes rows around the change tracker (<c>ExecuteUpdateAsync</c>) and then reads the board inside five
+    /// seconds sets <c>Hatch:ReviewShareSeconds</c> to <c>0</c> here, since a write the version counter never saw
+    /// does not end what the board shares (<c>BoardVersion</c>).
     /// </summary>
-    public async Task<string> StartHostAsync(Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false)
+    public async Task<string> StartHostAsync(
+        Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false,
+        IReadOnlyDictionary<string, string>? settings = null)
     {
-        factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), walled: walled, services: services, secretKey: secretKey);
+        factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), walled: walled, services: services, secretKey: secretKey, settings: settings);
         factory.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
 
         // StartServer blocks, so Task.Run is what gives Deadline something to race.

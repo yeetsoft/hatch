@@ -7713,10 +7713,10 @@ public class WorkControllerTests
         Assert.Equal(new Dictionary<string, int> { ["queue"] = 4 }, probe.Tally.ByCaller.ToDictionary(p => p.Key, p => p.Value));
 
         // Trees built inside those scans are tagged queue. The controller builds
-        // one of its own outside any scan, so it carries the route - here the
-        // probe's stand-in, "test".
-        Assert.True(probe.TreeBuilds["queue"] > 0);
-        Assert.Equal(new[] { "queue", "test" }, probe.TreeBuilds.Keys.Order());
+        // none of its own since HA-3890: the rows' projection reads the load's, so
+        // the one tree is the load's, tagged queue.
+        Assert.Equal(1, probe.TreeBuilds["queue"]);
+        Assert.Equal(new[] { "queue" }, probe.TreeBuilds.Keys.Order());
     }
 
     [Fact]

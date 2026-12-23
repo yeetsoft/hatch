@@ -145,6 +145,12 @@ public class QueryFilterAuditTests
             + "one with a closing time (HA-2784) adds the first event after it, which is again an instant and nothing "
             + "else."
             + " List: only instants leave, and the rows at those instants are read through the caller's own filter, which hides a list from a caller whose scope does not name it."),
+        ["Dispatch.ReadAsync"] = (1, ListRule.LeftOut,
+            "The playbooks a scan load carries: every board's and the board-wide rows, whoever asks, so that one load "
+            + "serves every caller of the shared copy (HA-3890). The caller's own scope is laid over them afterwards, in "
+            + "Dispatch.ForCallerAsync, by the same test the query filter opens with, so what a fold sees of a playbook "
+            + "is what the filtered read gave it before."
+            + " List: the read is narrowed to boards, so a list's playbook never leaves it."),
         ["Dispatch.ForAsync"] = (3, ListRule.LeftOut,
             "The priority tree every projection leans on, and the dependency gate's own edges. A blocker in a "
             + "project the caller cannot see still blocks, a level on an ancestor there still applies, and a hidden "
