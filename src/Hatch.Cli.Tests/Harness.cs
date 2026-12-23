@@ -834,6 +834,12 @@ public sealed class FakeForge
     /// <summary>What a merge of one pull request's url answers.</summary>
     public Dictionary<string, MergeAnswer> MergeFor { get; } = [];
 
+    /// <summary>Every close asked for, in order.</summary>
+    public List<(string Path, string Url)> CloseCalls { get; } = [];
+
+    /// <summary>What every close attempt answers. By default it closes.</summary>
+    public CloseAnswer CloseAnswer { get; set; } = new(true, null);
+
     /// <summary>The body each pull request holds, by url. A url with none reads as empty; a successful edit stores here.</summary>
     public Dictionary<string, string> Bodies { get; } = [];
 
@@ -946,6 +952,12 @@ public sealed class FakeForge
         {
             owner.MergeCalls.Add((path, url, sha));
             return Task.FromResult(owner.MergeFor.GetValueOrDefault(url, owner.MergeAnswer));
+        }
+
+        public Task<CloseAnswer> CloseAsync(string url, CancellationToken ct)
+        {
+            owner.CloseCalls.Add((path, url));
+            return Task.FromResult(owner.CloseAnswer);
         }
 
         public Task<PullRequestBodyAnswer> ReadBodyAsync(string url, CancellationToken ct)

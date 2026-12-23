@@ -90,6 +90,8 @@ on the two together. [The merge train](review-pull-requests-and-the-merge-train#
 says what that costs. A forge rule requiring up-to-date branches refuses those
 merges unless the runner's account may bypass it, as in the third shape above.
 
+A pull request that changes no files is not merged. The project's driver finishes its ticket with no code, then closes the pull request and keeps the branch ([the merge train](review-pull-requests-and-the-merge-train#the-merge-train)).
+
 A ticket that finishes with no code has no pull request to merge. Beside **A
 passing check approves the merge**, an owner can turn on **A no-code
 declaration closes the ticket** on **Manage → Projects**, edit - it carries a

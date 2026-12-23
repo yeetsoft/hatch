@@ -135,6 +135,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(PullRequestStateRequest))]
 [JsonSerializable(typeof(BroughtCurrentRequest))]
 [JsonSerializable(typeof(PullRequestPushbackRequest))]
+[JsonSerializable(typeof(PullRequestEmptiedRequest))]
 [JsonSerializable(typeof(NightState))]
 [JsonSerializable(typeof(SessionRecord))]
 [JsonSerializable(typeof(VersionReport))]
