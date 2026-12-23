@@ -47,32 +47,62 @@ public class RankService(HatchContext db)
         // by every project, so a rank placed against only the visible cards
         // could land on a hidden card's rank, and a renumber would reorder the
         // two sets against each other. What leaves is a rank, never a row.
-        var column = await db.Issues.IgnoreQueryFilters()
-            .Where(i => i.StatusId == statusId && (movingIssueId == null || i.Id != movingIssueId))
-            .OrderBy(i => i.Rank)
-            .ThenBy(i => i.Id)
+        //
+        // Only the id and the rank of each card. A terminal column holds every
+        // issue ever closed there, and reading those whole - text, search
+        // vectors and all, tracked - to find one number is what ran the api
+        // out of memory on a busy board.
+        var slots = await Ordered(InColumn(statusId, movingIssueId))
+            .Select(i => new Slot(i.Id, i.Rank))
             .ToListAsync(ct);
 
-        var index = InsertionIndex(column, afterIssueId, beforeIssueId);
-
-        var rank = Midpoint(column, index);
+        var rank = Midpoint(slots, InsertionIndex(slots, afterIssueId, beforeIssueId));
         if (rank is not null) return rank.Value;
 
-        // The gaps in this column have closed. Rewriting it costs one UPDATE
-        // per card in a column that holds tens of them, and it happens roughly
-        // once per ten halvings of the same gap - which is why the simple
-        // integer rank is affordable at all.
+        // The gaps in this column have closed, which happens roughly once per
+        // ten halvings of the same gap. Only now are the cards read whole and
+        // tracked, so the rewrite is saved by the caller's one SaveChanges with
+        // the card that caused it, and a card this request already tracks is
+        // renumbered in place rather than shadowed by a second copy. Read
+        // again, not reused: what the column holds is judged from this read.
+        var column = await Ordered(InColumn(statusId, movingIssueId)).ToListAsync(ct);
         Renumber(column);
-        return Midpoint(column, index)
+
+        var renumbered = column.Select(i => new Slot(i.Id, i.Rank)).ToList();
+        return Midpoint(renumbered, InsertionIndex(renumbered, afterIssueId, beforeIssueId))
             ?? throw new InvalidOperationException("a renumbered column still had no midpoint");
     }
 
     /// <summary>
     /// The rank for a card appended to the bottom of a column - what a freshly
-    /// created issue takes.
+    /// created issue takes: a gap below the bottom card, or zero in an empty
+    /// column.
     /// </summary>
-    public Task<long> BottomAsync(int statusId, CancellationToken ct) =>
-        PlaceAsync(statusId, null, null, null, ct);
+    /// <remarks>
+    /// One statement, the largest rank, which the <c>(StatusId, Rank)</c> index
+    /// answers without reading a card. The bottom always has room below it, so
+    /// unlike <see cref="PlaceAsync"/> this never renumbers. What the database
+    /// holds is the answer: a card this request has moved here but not yet
+    /// saved is not counted, which is why <see cref="ColumnBottoms"/> counts on
+    /// for a request that appends more than once.
+    /// </remarks>
+    public async Task<long> BottomAsync(int statusId, CancellationToken ct)
+    {
+        var bottom = await InColumn(statusId, null).MaxAsync(i => (long?)i.Rank, ct);
+        return bottom is { } b ? b + Gap : 0;
+    }
+
+    /// <summary>The cards in a column, every project's, less the one being placed.</summary>
+    private IQueryable<EfHatchIssue> InColumn(int statusId, long? movingIssueId) =>
+        db.Issues.IgnoreQueryFilters()
+            .Where(i => i.StatusId == statusId && (movingIssueId == null || i.Id != movingIssueId));
+
+    /// <summary>The order the column shows: by rank, the id breaking a tie.</summary>
+    private static IQueryable<EfHatchIssue> Ordered(IQueryable<EfHatchIssue> cards) =>
+        cards.OrderBy(i => i.Rank).ThenBy(i => i.Id);
+
+    /// <summary>A card's place in its column: all <see cref="PlaceAsync"/> needs to know of it.</summary>
+    private readonly record struct Slot(long Id, long Rank);
 
     /// <summary>
     /// Where in the ordered column the card lands. The client sends both
@@ -81,7 +111,7 @@ public class RankService(HatchContext db)
     /// agree, because a board that refetched a moment late would otherwise turn
     /// a stale neighbour into a refused drop.
     /// </summary>
-    private static int InsertionIndex(List<EfHatchIssue> column, long? afterIssueId, long? beforeIssueId)
+    private static int InsertionIndex(List<Slot> column, long? afterIssueId, long? beforeIssueId)
     {
         if (beforeIssueId is { } before)
         {
@@ -106,7 +136,7 @@ public class RankService(HatchContext db)
     /// <paramref name="index"/>, or null when the two are adjacent integers and
     /// there is nothing left between them.
     /// </summary>
-    private static long? Midpoint(List<EfHatchIssue> column, int index)
+    private static long? Midpoint(List<Slot> column, int index)
     {
         var below = index > 0 ? column[index - 1].Rank : (long?)null;
         var above = index < column.Count ? column[index].Rank : (long?)null;

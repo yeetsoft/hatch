@@ -130,8 +130,8 @@ public class QueryFilterAuditTests
         ["Wip.EpicsAsync"] = (1, ListRule.LeftOut,
             "An epic's own limit, which is one number whoever asks. Returns the limit and the key it prints."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
-        ["RankService.PlaceAsync"] = (1, ListRule.Reads,
-            "Rank placement. A column is shared by every project, so a rank placed against only the visible "
+        ["RankService.InColumn"] = (1, ListRule.Reads,
+            "Rank placement: the column PlaceAsync and BottomAsync read. A column is shared by every project, so a rank placed against only the visible "
             + "cards could land on a hidden card's rank, and a renumber would reorder the two sets against each "
             + "other. What leaves is a rank."
             + " List: a list's issue holds a rank in its column as a board's does, so a rank placed without it could collide; what leaves is a rank, and a list is read for that alone."),

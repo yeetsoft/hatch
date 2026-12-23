@@ -16926,6 +16926,69 @@ public class WorkControllerTests
         Assert.Empty((await h.Db.Issues.Include(i => i.Events).FirstAsync(i => i.Id == issue.Id)).Events);
     }
 
+    /// <summary>
+    /// Every runner reports every merge it sees, and a refusal the row and the
+    /// columns answer alone must not pay for the claim lineage, which reads the
+    /// whole board.
+    /// </summary>
+    [Fact]
+    public async Task MergedWork_ARefusalTheRowAnswers_BuildsNoTree()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a different merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+
+        using var scope = ScanTally.Begin("POST /api/work/{key}/merged");
+        var result = await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/2", "somewhere:/checkouts/one"), default);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(0, scope.Tally.TreeBuilds);
+    }
+
+    /// <summary>The claim is still asked, last, once the row's own guards pass.</summary>
+    [Fact]
+    public async Task MergedWork_AClaimedIssue_IsStillRefusedOnTheLineage()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "being worked right now", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        await h.ClaimAsync(issue);
+
+        using var scope = ScanTally.Begin("POST /api/work/{key}/merged");
+        var result = await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.True(scope.Tally.TreeBuilds > 0, "the claim lineage was never read");
+    }
+
+    /// <summary>
+    /// A merge lands a gap below the bottom of the terminal column, whatever
+    /// else that column holds, and reading where the bottom is tracks none of
+    /// the cards already there.
+    /// </summary>
+    [Fact]
+    public async Task MergedWork_LandsAtTheBottomOfDone_WithoutTrackingWhatIsAlreadyThere()
+    {
+        var h = await NewAsync();
+        var closed = new List<EfHatchIssue>();
+        for (var i = 0; i < 3; i++) closed.Add(await h.FileAsync("task", $"closed long ago {i}", h.Done));
+        var issue = await h.FileAsync("task", "waiting on its merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        var bottom = await h.Db.Issues.AsNoTracking().Where(i => i.StatusId == h.Done).MaxAsync(i => i.Rank);
+        h.Db.ChangeTracker.Clear();
+
+        Value(await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default));
+
+        var tracked = h.Db.ChangeTracker.Entries<EfHatchIssue>().Select(e => e.Entity.Id).ToHashSet();
+        Assert.DoesNotContain(closed, c => tracked.Contains(c.Id));
+        var landed = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        Assert.Equal(h.Done, landed.StatusId);
+        Assert.Equal(bottom + RankService.Gap, landed.Rank);
+    }
+
     [Fact]
     public async Task MergedWork_Is404ForAKeyThatDoesNotParse()
     {

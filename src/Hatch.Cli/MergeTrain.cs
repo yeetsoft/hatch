@@ -52,6 +52,14 @@ public sealed class MergeTrain : IAsyncDisposable
     private Dictionary<string, string> _walkedOn = [];
     private Dictionary<string, string> _walking = [];
 
+    // A merge the board has refused with the same sentence twice running, per issue: the row as it
+    // stood, the sentence, and when it was last reported. Every runner reports every merge it sees, on
+    // every tick, and each report costs the board a whole-board read before it can refuse it - so a
+    // refusal that is not going away is reported again only when its row changes or ReviewInterval has
+    // passed. A refusal the row does not show, such as a claim held on the issue, still clears within
+    // the interval.
+    private readonly Dictionary<string, (string Row, string Sentence, DateTimeOffset At)> _refusedMerge = [];
+
     private readonly CancellationTokenSource _stop = new();
     private Task? _clock;
     private Task? _ask;
@@ -237,10 +245,19 @@ public sealed class MergeTrain : IAsyncDisposable
         _seenClosed.RemoveWhere(k => Mine(k));
         foreach (var k in _walkedOn.Keys.Where(Mine).ToList()) _walkedOn.Remove(k);
         foreach (var k in _walking.Keys.Where(Mine).ToList()) _walking.Remove(k);
+        foreach (var k in _refusedMerge.Keys.Where(Mine).ToList()) _refusedMerge.Remove(k);
 
         var named = new System.Text.RegularExpressions.Regex($@"\b{System.Text.RegularExpressions.Regex.Escape(project)}-\d+\b");
         _saidBefore.RemoveWhere(line => named.IsMatch(line));
     }
+
+    /// <summary>
+    /// What a review row says that a refused merge could turn on: the pull request it names, the
+    /// head it is at, and the board's own merge judgement. A refusal remembered against one of these
+    /// is reported again as soon as any of them changes.
+    /// </summary>
+    private static string RowOf(ReviewCheckDto issue) =>
+        string.Join('\n', issue.PullRequestUrl, issue.PullRequestHeadSha, issue.MergeWork?.Kind, issue.MergeWork?.Sentence);
 
     /// <summary>
     /// A <c>409</c> from the merged route is walked on the first time: the row
@@ -417,6 +434,11 @@ public sealed class MergeTrain : IAsyncDisposable
         Dictionary<string, PullRequestListAnswer> lists, CancellationToken ct)
     {
         var failed = new HashSet<string>();
+
+        // A remembered refusal goes with its row: an issue that has left review is forgotten.
+        foreach (var gone in _refusedMerge.Keys.Where(k => !review.Any(r => r.Key == k)).ToList())
+            _refusedMerge.Remove(gone);
+
         try
         {
             foreach (var issue in review)
@@ -498,6 +520,18 @@ public sealed class MergeTrain : IAsyncDisposable
 
                 if (state != PullRequestStates.Merged) continue;
 
+                // A refusal that stands is not reported again until its row changes or the interval
+                // passes. Carried into this tick's walk-ons all the same, so the line saying so stays
+                // one line while it lasts rather than lapsing on the ticks that skip.
+                var row = RowOf(issue);
+                var now = runtime.Clock.GetUtcNow();
+                if (_refusedMerge.TryGetValue(issue.Key, out var refused)
+                    && refused.Row == row && now - refused.At < ReviewInterval)
+                {
+                    NoteWalkOn(complain, issue.Key, refused.Sentence);
+                    continue;
+                }
+
                 (IssueDto? Issue, string? WalkOn) result;
                 try
                 {
@@ -512,9 +546,15 @@ public sealed class MergeTrain : IAsyncDisposable
 
                 if (result.WalkOn is not null)
                 {
+                    // The first 409 is a race and is asked again next tick, as it always was. The same
+                    // sentence a second time running is a refusal, and is remembered.
+                    if (_walkedOn.TryGetValue(issue.Key, out var before) && string.Equals(before, result.WalkOn, StringComparison.Ordinal))
+                        _refusedMerge[issue.Key] = (row, result.WalkOn, now);
                     NoteWalkOn(complain, issue.Key, result.WalkOn);
                     continue;
                 }
+
+                _refusedMerge.Remove(issue.Key);
 
                 var to = await ResolvedColumnNameAsync(runtime, result.Issue!.StatusId, ct);
                 runtime.Say.Line($"hatch: {PullRequestWords(issue.Key, to)}");
