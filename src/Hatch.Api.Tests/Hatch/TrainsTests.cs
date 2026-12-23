@@ -598,7 +598,7 @@ public class TrainsTests
             StatusId = 1, Rank = number, CreatedBy = "test", CreatedAt = Now, UpdatedAt = Now,
         };
 
-        return new Dispatch.TrainRow(issue, slot, new MergeWork.Judgement(kind, sentence, reason), PriorityLevels.Normal, null, false, false);
+        return new Dispatch.TrainRow(MergesRow.Of(issue), slot, new MergeWork.Judgement(kind, sentence, reason), PriorityLevels.Normal, null, false, false);
     }
 
     private static Dispatch.ProjectTrain Train(EfHatchProject project, params Dispatch.TrainRow[] rows) => new(project, rows, []);
