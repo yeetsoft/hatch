@@ -1443,6 +1443,13 @@ public class WorkController(
         var from = statuses.First(s => s.Id == issue.StatusId);
 
         var now = time.GetUtcNow();
+
+        // The guards the row and the columns answer alone come first, so a
+        // merge refused on them reads nothing more: the claim lineage below
+        // reads the whole board, and every runner reports a merge it sees.
+        if (MergedGate.RowRefusal(statuses, from, issue.PullRequestUrl, request.Url) is { } early)
+            return Conflict(early);
+
         var claimed = new ClaimGate(claims, now, null, await claims.LineageAsync(db, actors, now, ct));
 
         // The same guards the queue's train note runs on a read: one function,

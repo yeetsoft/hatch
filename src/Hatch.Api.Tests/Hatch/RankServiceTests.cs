@@ -188,6 +188,83 @@ public class RankServiceTests
         Assert.Equal(0, await h.Ranks.BottomAsync(h.Todo, default));
     }
 
+    // ---- What a placement reads ----
+
+    /// <summary>
+    /// A terminal column holds every issue ever closed there. Finding its
+    /// bottom must not read those cards whole and track them: that is what ran
+    /// the api out of memory on a busy board.
+    /// </summary>
+    [Fact]
+    public async Task FindingTheBottom_TracksNoCard()
+    {
+        var h = await NewAsync();
+        await h.PlaceAsync(h.Done, 0);
+        await h.PlaceAsync(h.Done, 7 * RankService.Gap);
+        await h.PlaceAsync(h.Done, 3 * RankService.Gap);
+        h.Db.ChangeTracker.Clear();
+
+        var rank = await h.Ranks.BottomAsync(h.Done, default);
+
+        Assert.Equal(8 * RankService.Gap, rank);
+        Assert.Empty(h.Db.ChangeTracker.Entries<EfHatchIssue>());
+    }
+
+    [Fact]
+    public async Task PlacingBetweenTwoCardsWithRoom_TracksNoCard()
+    {
+        var h = await NewAsync();
+        var top = await h.PlaceAsync(h.Todo, 0);
+        var bottom = await h.PlaceAsync(h.Todo, RankService.Gap);
+        h.Db.ChangeTracker.Clear();
+
+        var rank = await h.Ranks.PlaceAsync(h.Todo, null, top.Id, bottom.Id, default);
+
+        Assert.Equal(512, rank);
+        Assert.Empty(h.Db.ChangeTracker.Entries<EfHatchIssue>());
+    }
+
+    /// <summary>
+    /// A renumber still rewrites the column for the caller to save, from a
+    /// standing start with nothing tracked, and the saved column keeps its order.
+    /// </summary>
+    [Fact]
+    public async Task ARenumberFromNothingTracked_IsSavedByTheCallersOneSave()
+    {
+        var h = await NewAsync();
+        var first = await h.PlaceAsync(h.Todo, 5);
+        var second = await h.PlaceAsync(h.Todo, 6);
+        var third = await h.PlaceAsync(h.Todo, 9000);
+        h.Db.ChangeTracker.Clear();
+
+        var rank = await h.Ranks.PlaceAsync(h.Todo, null, first.Id, second.Id, default);
+        await h.Db.SaveChangesAsync();
+
+        var saved = await h.Db.Issues.AsNoTracking()
+            .Where(i => i.StatusId == h.Todo).OrderBy(i => i.Rank).Select(i => new { i.Id, i.Rank }).ToListAsync();
+        Assert.Equal([first.Id, second.Id, third.Id], saved.Select(s => s.Id));
+        Assert.Equal([0, RankService.Gap, 2 * RankService.Gap], saved.Select(s => s.Rank));
+        Assert.Equal(512, rank);
+    }
+
+    /// <summary>
+    /// A card that cannot be seen still holds its place: the bottom is read
+    /// across every project, so a card appended is never placed on top of one
+    /// the caller cannot see.
+    /// </summary>
+    [Fact]
+    public async Task TheBottom_CountsEveryProjectsCards()
+    {
+        var h = await NewAsync();
+        var other = new EfHatchProject { Key = "OTH", Name = "Other", CreatedAt = Now };
+        h.Db.Add(other);
+        await h.Db.SaveChangesAsync();
+        await h.PlaceAsync(h.Todo, 0);
+        await h.PlaceAsync(h.Todo, 5 * RankService.Gap, other.Id);
+
+        Assert.Equal(6 * RankService.Gap, await h.Ranks.BottomAsync(h.Todo, default));
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
@@ -201,11 +278,11 @@ public class RankServiceTests
         private int number;
 
         /// <summary>Puts a card in a column at an exact rank, which is what these tests need and no endpoint offers.</summary>
-        public async Task<EfHatchIssue> PlaceAsync(int statusId, long rank)
+        public async Task<EfHatchIssue> PlaceAsync(int statusId, long rank, int? projectId = null)
         {
             var issue = new EfHatchIssue
             {
-                ProjectId = ProjectId,
+                ProjectId = projectId ?? ProjectId,
                 Number = ++number,
                 Type = "task",
                 Title = $"card {number}",

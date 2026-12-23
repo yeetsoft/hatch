@@ -2081,6 +2081,76 @@ public sealed partial class MergeTrainTests
         Assert.Single(rig.H.Say.Complained, l => l.Contains("would not take the merge", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Every runner reports every merge it sees, and the board pays a whole-board read for each report
+    /// before it refuses one. A refusal that came back twice running is not reported again on every tick:
+    /// only once the interval has passed.
+    /// </summary>
+    [Fact]
+    public async Task A_merge_refused_twice_running_is_not_reported_again_until_the_interval_passes()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        rig.H.Wire.Reply("POST", Merged("AER-1"), HttpStatusCode.Conflict, "\"AER-1 is claimed\"");
+
+        // The first 409 is a race, and is asked again next tick; the second is a refusal.
+        await rig.RunAsync();
+        await rig.RunAsync();
+        Assert.Equal(2, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+
+        await rig.RunAsync();
+        await rig.Later(Interval - 1).RunAsync();
+        Assert.Equal(2, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+
+        // Still one line while it lasts, on the ticks that skip as on the ones that ask.
+        Assert.Single(rig.H.Say.Complained, l => l.Contains("would not take the merge", StringComparison.Ordinal));
+
+        await rig.Later(1).RunAsync();
+        Assert.Equal(3, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+        Assert.Single(rig.H.Say.Complained, l => l.Contains("would not take the merge", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_refused_merge_is_reported_again_at_once_when_its_row_changes()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        rig.H.Wire.Reply("POST", Merged("AER-1"), HttpStatusCode.Conflict, "\"AER-1 is claimed\"");
+
+        await rig.RunAsync();
+        await rig.RunAsync();
+        await rig.RunAsync();
+        Assert.Equal(2, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+
+        // The branch moved on: a new head is a new row, whatever the board said about the old one.
+        var moved = MergeRow("AER-1", "aer-1-thing", PrUrl, judgedSha: Tip2) with { PullRequestHeadSha = Tip2 };
+        rig.H.Wire.Replace("GET", Review, HttpStatusCode.OK, JsonSerializer.Serialize(new[] { moved }, Fixtures.Json));
+        await rig.RunAsync();
+
+        Assert.Equal(3, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+    }
+
+    [Fact]
+    public async Task A_refused_merge_the_board_then_takes_is_announced_and_forgotten()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        rig.H.Wire.Reply("POST", Merged("AER-1"), HttpStatusCode.Conflict, "\"AER-1 is claimed\"");
+        await rig.RunAsync();
+        await rig.RunAsync();
+
+        rig.H.Wire.Replace("POST", Merged("AER-1"), HttpStatusCode.OK,
+            JsonSerializer.Serialize(Fixtures.Issue("AER-1") with { StatusId = 4 }, Fixtures.Json));
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
+        await rig.Later().RunAsync();
+
+        Assert.Equal(3, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+        Assert.Contains("hatch: AER-1 pull request merged -> Done", rig.H.Say.Said);
+    }
+
     [Fact]
     public async Task A_closed_pull_request_on_a_merges_column_row_is_left_alone_with_no_driver()
     {
