@@ -91,6 +91,7 @@ import { MessageState } from '../components/MessageState';
 import { NewestFirstTitle } from '../components/NewestFirstGlyph';
 import { promotableAnswer, PromotePress } from '../components/PromotePress';
 import { StatusMeter } from '../components/StatusMeter';
+import { StatusPicker } from '../components/StatusPicker';
 import { StatusPill } from '../components/StatusPill';
 import { HumanWorkBelow } from '../components/HumanWorkBelow';
 import { IssueStatusBar } from '../components/IssueStatusBar';
@@ -116,7 +117,7 @@ import { submitOmission } from '../lib/runnerOmissions';
 import { joinTags, runnerTagsDraft, runnerTagsFromLabel, runnerTagsRequest, sameTags } from '../lib/runnerTags';
 import { dangerousDraft, dangerousRequest } from '../lib/dangerous';
 import { originChain } from '../lib/contribution';
-import { confirmMove, moveBlocked } from '../lib/protectedColumns';
+import { columnBlocked, confirmMove, moveBlocked } from '../lib/protectedColumns';
 import { aboveHumanWork, humanWorkBeneath } from '../lib/awaitsHuman';
 import { isHumanWork } from '../lib/humanWork';
 import { closeOffer, closeSubtree } from '../lib/closeSubtree';
@@ -1268,24 +1269,45 @@ export function IssuePage() {
      asking about what is under the issue its own way, and with it a refusal is
      the console's to show rather than this page's. `asked` is returned where a
      dialog took the move over. */
+  /* `of` is a child's card, from a row of the Progress section: the same moves
+     for a key the page holds beneath it. Absent, they act on the page's own issue. */
   const sendStatus = async (
     statusId: number,
     onOffer?: (offer: CloseOffer | null) => void,
+    of?: IssueCard,
   ): Promise<MoveResult> => {
     if (!issue || !statuses || subtree === null) return 'moved';
+    const targetKey = of?.key ?? key;
     // Computed before the patch, so it is the subtree the operator was looking
     // at when they pressed; asked after it, so a refused move asks nothing.
-    const offer = closeOffer(subtreeBoard(cardFromIssue(issue, 0), subtree, statuses), key, issue.statusId, statusId);
+    const offer = closeOffer(
+      subtreeBoard(cardFromIssue(issue, 0), subtree, statuses),
+      targetKey,
+      of?.statusId ?? issue.statusId,
+      statusId,
+    );
     try {
-      drawSaved(await patchIssue(key, { statusId }));
+      if (of) {
+        // The page's own issue did not change, so it is never redrawn from the child.
+        await patchIssue(targetKey, { statusId });
+        await load();
+      } else {
+        drawSaved(await patchIssue(key, { statusId }));
+      }
       (onOffer ?? closing.ask)(offer);
-      return 'moved';
+      // The page's own offer is a dialog that took over: it returns focus itself.
+      return !onOffer && offer ? 'asked' : 'moved';
     } catch (err) {
       const refusal = wipRefusal(err);
       if (refusal) {
-        setIssue(await getIssue(key));
-        wip.ask(key, refusal, async () => {
-          drawSaved(await patchIssue(key, overridden({ statusId })));
+        if (!of) setIssue(await getIssue(key));
+        wip.ask(targetKey, refusal, async () => {
+          if (of) {
+            await patchIssue(targetKey, overridden({ statusId }));
+            await load();
+          } else {
+            drawSaved(await patchIssue(key, overridden({ statusId })));
+          }
         });
         return 'asked';
       }
@@ -1295,20 +1317,49 @@ export function IssuePage() {
     }
   };
 
-  const moveStatus = async (statusId: number, onOffer?: (offer: CloseOffer | null) => void): Promise<MoveResult> => {
+  const moveStatus = async (
+    statusId: number,
+    onOffer?: (offer: CloseOffer | null) => void,
+    of?: IssueCard,
+  ): Promise<MoveResult> => {
     if (!issue || !statuses || subtree === null) return 'moved';
     // `moveBlocked` has already disabled a column that would be refused, so a
     // press that reaches here is one the server will take; a contribution going
     // where its merge happens is asked about first, and Leave it sends nothing.
     const target = statuses.find((s) => s.id === statusId);
-    const sentence = target ? confirmMove(target, issue) : null;
+    const sentence = target ? confirmMove(target, of ?? issue) : null;
     if (sentence) {
-      contributionMove.ask(key, sentence, async () => {
-        await sendStatus(statusId);
+      contributionMove.ask(of?.key ?? key, sentence, async () => {
+        await sendStatus(statusId, undefined, of);
       });
       return 'asked';
     }
-    return sendStatus(statusId, onOffer);
+    return sendStatus(statusId, onOffer, of);
+  };
+
+  /* A move from a row of the Progress section. `moving` holds the keys with a move
+     out, so a row's pill cannot be pressed twice; `refocus` is the pill to put focus
+     on once the row is enabled again - a disabled button drops it, and the row may
+     have changed place. A move a dialog took over sets neither: the dialog returns focus. */
+  const [moving, setMoving] = useState<ReadonlySet<string>>(new Set());
+  const [refocus, setRefocus] = useState<string | null>(null);
+  const moveChild = async (card: IssueCard, statusId: number) => {
+    setMoving((held) => new Set(held).add(card.key));
+    let result: MoveResult = 'asked';
+    try {
+      result = await moveStatus(statusId, undefined, card);
+    } finally {
+      setMoving((held) => {
+        const next = new Set(held);
+        next.delete(card.key);
+        return next;
+      });
+    }
+    if (result === 'moved') setRefocus(card.key);
+  };
+  const remandChild = (card: IssueCard, statusId: number) => {
+    if (!statuses || subtree === null || !issue) return;
+    remanding.ask(remandOffer(subtreeBoard(cardFromIssue(issue, 0), subtree, statuses), card.key, statusId));
   };
 
   /* The tab reads the issue's key and title; the key from the address stands
@@ -1823,6 +1874,14 @@ export function IssuePage() {
             parentKey={issue.key}
             parentType={issue.type}
             onFiled={() => void load()}
+            moves={{
+              projectsByKey,
+              moving,
+              refocus,
+              onRefocused: () => setRefocus(null),
+              onMove: (card, statusId) => void moveChild(card, statusId),
+              onRemand: remandChild,
+            }}
           />
         )}
       </NeedsSubtree>
@@ -3269,6 +3328,19 @@ export function HumanWorkAtop({
   return <HumanWorkBelow cards={below} moreTo={`${scopedPath(`/issues/${issueKey}`, scopeKeys)}#progress`} />;
 }
 
+/** What a row of the Progress section needs to move its child from its pill. */
+export interface ChildMoves {
+  /** Every project by key: a child may sit in another project than the page's. */
+  projectsByKey: Map<string, Project>;
+  /** The keys with a move out, whose pills cannot be pressed again. */
+  moving: ReadonlySet<string>;
+  /** The child whose pill takes focus once its row is enabled again. */
+  refocus: string | null;
+  onRefocused: () => void;
+  onMove: (card: IssueCard, statusId: number) => void;
+  onRemand: (card: IssueCard, statusId: number) => void;
+}
+
 /**
  * How far along this issue is, and what it is made of.
  *
@@ -3291,6 +3363,7 @@ export function Progress({
   parentKey,
   parentType,
   onFiled,
+  moves,
 }: {
   rollup: IssueRollup | null;
   error: string | null;
@@ -3311,6 +3384,8 @@ export function Progress({
       draws no composer - it takes nothing. */
   parentType: IssueType;
   onFiled: () => void;
+  /** What a row's pill needs to move its child. Absent, the rows are read-only. */
+  moves?: ChildMoves;
 }) {
   // Every card with open human work beneath it, settled and human ones too: the
   // section and each row mark the way to drill, so they share this one answer.
@@ -3350,7 +3425,13 @@ export function Progress({
                   next. */}
               <ul className="hatch-progress-list">
                 {rollup.children.map((child) => (
-                  <ChildRow key={child.issue.key} child={child} statuses={statuses} below={above.has(child.issue.key)} />
+                  <ChildRow
+                    key={child.issue.key}
+                    child={child}
+                    statuses={statuses}
+                    below={above.has(child.issue.key)}
+                    moves={moves}
+                  />
                 ))}
               </ul>
             </>
@@ -3451,8 +3532,42 @@ function Next({ answer, rollup }: { answer: NextAnswer | null; rollup: IssueRoll
 }
 
 /** One direct child: what it is, and either how far along it is or where it sits. */
-function ChildRow({ child, statuses, below }: { child: ChildRollup; statuses: Status[]; below: boolean }) {
+function ChildRow({
+  child,
+  statuses,
+  below,
+  moves,
+}: {
+  child: ChildRollup;
+  statuses: Status[];
+  below: boolean;
+  moves?: ChildMoves;
+}) {
   const status = statuses.find((s) => s.id === child.issue.statusId);
+  const row = useRef<HTMLLIElement>(null);
+  const refocus = moves?.refocus;
+  const onRefocused = moves?.onRefocused;
+  // The row is keyed, so a row that changed place is this same instance and the
+  // effect still runs. The picker's own focus is lost when `busy` disables its button.
+  useEffect(() => {
+    if (refocus !== child.issue.key) return;
+    row.current?.querySelector<HTMLButtonElement>('button.hatch-status-pill-press')?.focus();
+    onRefocused?.();
+  }, [refocus, child.issue.key, onRefocused]);
+  const picker =
+    moves && status ? (
+      <StatusPicker
+        key={child.issue.key}
+        issueKey={child.issue.key}
+        status={status}
+        statuses={statuses}
+        size="sm"
+        busy={moves.moving.has(child.issue.key)}
+        onMove={(id) => moves.onMove(child.issue, id)}
+        onRemand={(id) => moves.onRemand(child.issue, id)}
+        blocked={(target) => columnBlocked(target, child.issue, moves.projectsByKey)}
+      />
+    ) : null;
   const waiting = child.rollup.waiting;
   // Open human work itself, or open human work somewhere beneath. A row that is
   // both says the first: the work is here, not further down.
@@ -3460,7 +3575,16 @@ function ChildRow({ child, statuses, below }: { child: ChildRollup; statuses: St
   const marked = own || below;
 
   return (
-    <li className={marked ? 'hatch-progress-row hatch-progress-row--human' : 'hatch-progress-row'}>
+    <li
+      ref={row}
+      className={[
+        'hatch-progress-row',
+        marked && 'hatch-progress-row--human',
+        moves && !child.isLeaf && 'hatch-progress-row--picker',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <Link to={`/issues/${child.issue.key}`} className="hatch-plan-key">
         {child.issue.key}
       </Link>
@@ -3501,12 +3625,15 @@ function ChildRow({ child, statuses, below }: { child: ChildRollup; statuses: St
           them has a bar worth drawing. */}
       {child.isLeaf ? (
         status ? (
-          <StatusPill status={status} />
+          (picker ?? <StatusPill status={status} />)
         ) : (
           <span className="text-muted">unknown</span>
         )
       ) : (
-        <StatusMeter rollup={child.rollup} statuses={statuses} size="sm" counts waiting={false} />
+        <>
+          {picker}
+          <StatusMeter rollup={child.rollup} statuses={statuses} size="sm" counts waiting={false} />
+        </>
       )}
     </li>
   );
