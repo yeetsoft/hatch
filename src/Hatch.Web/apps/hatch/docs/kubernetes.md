@@ -15,6 +15,11 @@ API expects of a cluster, and what an operator writes.
   reads](deployment-overview#what-the-api-reads) carries both rows).
   - The migration creates `hatch`'s schema. Nothing in the API creates
     Quartz's tables.
+  - The migration does add a column those tables are missing after an
+    upgrade. For that the Job needs `ConnectionStrings__Quartz`, with a role
+    that owns the tables. Otherwise it logs a warning and goes on, and you
+    run `src/Hatch.Api/Ef/quartz-columns.sql` on the `quartz` database
+    yourself ([Upgrading](upgrading#reading-its-log)).
   - So on any Postgres but the `hatch-db` image, create the `quartz`
     database and run the part of `containers/hatch-db/pginit.sql` after its
     `\c quartz` line (line 11).
