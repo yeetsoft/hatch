@@ -234,18 +234,21 @@ public sealed class Lifecycle(Runtime runtime)
         if (work.Kind != WorkKinds.Advance) return [];
         if (BriefPaths.Extract(Briefs.Text(work.Issue)) is not { Count: > 0 } paths) return [];
 
+        // The brief is the Specification where there is one, so it was set when that was last written.
+        var setBy = Briefs.HasSpecification(work.Issue) ? "respecified" : "redescribed";
+
+        // Newest first, so the first setBy event is on the first page whenever one exists, and
+        // where none does the one created event is.
         IReadOnlyList<IssueEventDto> events;
         try
         {
-            events = await runtime.Board.EventsAsync(work.Issue.Key, ct);
+            events = await runtime.Board.EventsAsync(work.Issue.Key, ct, [setBy, "created"]);
         }
         catch (HatchException)
         {
             return [];
         }
 
-        // The brief is the Specification where there is one, so it was set when that was last written.
-        var setBy = Briefs.HasSpecification(work.Issue) ? "respecified" : "redescribed";
         var set = (events.FirstOrDefault(e => e.Kind == setBy) ?? events.FirstOrDefault(e => e.Kind == "created"))?.At;
         if (set is not { } at) return [];
 

@@ -860,7 +860,7 @@ public sealed class Dispatch(
             // A task waiting on its story's pull request has none of its own to
             // merge, so it has no place in the train - and left in, a row with no
             // checks at all would be elected head over a real pull request.
-            var merging = inTrain.Where(i => !family.IsWaiting(i.Id)).ToList();
+            var merging = inTrain.Where(i => !family.IsWaiting(i.Id)).Select(MergesRow.Of).ToList();
             (_, trainSlots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixOutages, fixes, now, ct);
 
             if (keys is not null && runners is not null)
@@ -1885,7 +1885,7 @@ public sealed class Dispatch(
     /// by whichever of them is doing the fetching.
     /// </summary>
     private async Task<(Dictionary<long, MergeWork.Judgement> Judged, IReadOnlyDictionary<long, TrainSlot> Slots)> ReadTrainAsync(
-        IReadOnlyList<EfHatchIssue> merging,
+        IReadOnlyList<MergesRow> merging,
         IReadOnlyDictionary<long, (int Level, string? FromKey)> effective,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> verdicts,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchBuildCheck>> builds,
@@ -1939,7 +1939,7 @@ public sealed class Dispatch(
     /// which row <see cref="Blocked"/> happened to be judging at the time.
     /// </remarks>
     public static IReadOnlyDictionary<long, TrainSlot> Train(
-        IReadOnlyList<EfHatchIssue> merging,
+        IReadOnlyList<MergesRow> merging,
         IReadOnlyDictionary<long, MergeWork.Judgement> judged,
         IReadOnlyDictionary<long, (int Level, string? FromKey)> effective,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> verdicts,
@@ -1985,7 +1985,7 @@ public sealed class Dispatch(
     /// the issue's last change of column - an earlier visit's mark is not this one's.
     /// </summary>
     private static bool HoldsMark(
-        EfHatchIssue issue,
+        MergesRow issue,
         MergeWork.Judgement judgement,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> verdicts,
         IReadOnlyDictionary<long, DateTimeOffset> statusChanges)
@@ -2033,7 +2033,7 @@ public sealed class Dispatch(
     /// <param name="FixesTrunk">Whether a failing trunk names this row as its fix.</param>
     /// <param name="PreApproved">Whether the row's effective pre-approval is <see cref="PreApprovalLevels.PreApproved"/>.</param>
     public sealed record TrainRow(
-        EfHatchIssue Issue, TrainSlot Slot, MergeWork.Judgement Judgement, int Level, string? FromKey, bool FixesTrunk, bool PreApproved);
+        MergesRow Issue, TrainSlot Slot, MergeWork.Judgement Judgement, int Level, string? FromKey, bool FixesTrunk, bool PreApproved);
 
     /// <summary>
     /// A task in the merges column that rides its story's pull request: it has no place in the train, and waits on the story.
@@ -2123,12 +2123,9 @@ public sealed class Dispatch(
         var statuses = await OrderedStatusesAsync(ct);
         if (Columns.Merges(statuses) is not { } merges) return TrainWalk.Empty;
 
-        var inTrain = await db.Issues.BoardsOnly().AsNoTracking()
+        var inTrain = await MergesRow.ReadAsync(db.Issues.BoardsOnly().AsNoTracking()
             .Where(i => i.StatusId == merges.Id)
-            .OrderBy(i => i.Rank).ThenBy(i => i.Id)
-            .Include(i => i.Project).ThenInclude(p => p!.Repositories)
-            .Include(i => i.Contribution)
-            .ToListAsync(ct);
+            .OrderBy(i => i.Rank).ThenBy(i => i.Id), ct);
         if (inTrain.Count == 0) return TrainWalk.Empty;
 
         var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);

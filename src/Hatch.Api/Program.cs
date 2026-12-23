@@ -284,6 +284,11 @@ if (migrateMode)
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await CoreMigrations.MigrateAsync(db, app.Logger);
 
+    // Quartz's tables are no context's, so no migration reaches them. Not an
+    // IModuleMigrationStep: a throw there fails the migration, and the
+    // scheduler runs without these columns.
+    await QuartzColumns.AddAsync(connections.Quartz, app.Logger, app.Lifetime.ApplicationStopping);
+
     // Every registered module context, in whatever order the registry lists them -
     // module schemas are independent by construction, so there is nothing to order.
     // A loop rather than a block per module is the point: module #2 never edits this.
