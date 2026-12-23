@@ -165,14 +165,27 @@ public sealed class RunnerSessions(Runners runners)
     }
 
     /// <summary>
+    /// When this session ended, as a reader should see it. The stored value where there is one; else, for a
+    /// session last heard from past the horizon that no sweep has stamped, the moment it went quiet
+    /// (<c>LastSeenAt</c> plus <see cref="Runners.GoneAfterSeconds"/>) - the same meaning
+    /// <see cref="ReviveAsync"/> reads into a sweep's stamp. Writes nothing, so a read can answer as the sweep would
+    /// have without being one.
+    /// </summary>
+    public DateTimeOffset? EndedAtAsRead(EfHatchRunnerSession session, DateTimeOffset now) =>
+        session.EndedAt ?? (runners.IsHere(session.LastSeenAt, now) ? null : session.LastSeenAt.AddSeconds(runners.GoneAfterSeconds));
+
+    /// <summary>
     /// The row a client draws for one session, with whatever claim it holds
     /// folded in - <see cref="Runners.Project"/>'s own shape, for a session
     /// rather than a beat. The line is the claim's while there is one and the
     /// session's own when there is not, for the reason <see cref="Runners.Project"/>
     /// gives for a beat.
+    ///
+    /// <para>A quiet session no sweep has stamped yet reads as ended, at the moment it went quiet, so the answer
+    /// is the same whether or not <see cref="MarkAllGoneAsync"/> has run. See <see cref="EndedAtAsRead"/>.</para>
     /// </summary>
     public RunnerSessionDto Project(
-        EfHatchRunnerSession session, EfHatchRunnerConfig? ceiling, (string Key, ClaimSnapshot Claim, string? Status)? claim,
+        EfHatchRunnerSession session, EfHatchRunnerConfig? ceiling, (string Key, ClaimSnapshot Claim, string? Status)? claim, DateTimeOffset now,
         long? siteMaxTokens = null, long? siteMaxTokensPerHour = null)
     {
         var bounds = Effective(ceiling, session, siteMaxTokens, siteMaxTokensPerHour);
@@ -185,7 +198,7 @@ public sealed class RunnerSessions(Runners runners)
             session.State,
             session.StartedAt,
             session.LastSeenAt,
-            session.EndedAt,
+            EndedAtAsRead(session, now),
             ClaimKey: claim?.Key,
             Line: claim is { } held ? held.Claim.Chatter : session.Line,
             LineAt: claim is { } at ? at.Claim.ChatterAt : session.LineAt,
