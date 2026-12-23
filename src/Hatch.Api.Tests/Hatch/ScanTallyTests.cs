@@ -131,6 +131,22 @@ public class RowCountingReaderTests
     private static CommandExecutedEventData Executed() =>
         (CommandExecutedEventData)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(CommandExecutedEventData));
 
+    // CommandSource has no setter either; the property reads its backing field.
+    private static CommandExecutedEventData Executed(CommandSource source)
+    {
+        var data = Executed();
+        // Found by type, not by name: the field behind the property is not ours to spell.
+        for (var type = typeof(CommandEventData); type is not null; type = type.BaseType)
+        {
+            var field = type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)
+                .FirstOrDefault(f => f.FieldType == typeof(CommandSource));
+            if (field is null) continue;
+            field.SetValue(data, source);
+            break;
+        }
+        return data;
+    }
+
     private static DbDataReader Table(int rows)
     {
         var table = new DataTable();
@@ -153,6 +169,41 @@ public class RowCountingReaderTests
         await using var reader = Table(2);
 
         Assert.Same(reader, await StatementCounter.Instance.ReaderExecutedAsync(null!, Executed(), reader));
+    }
+
+    // The Npgsql provider casts the reader a save is given to NpgsqlDataReader,
+    // so a save's reader is handed back as it came and its rows are not counted.
+    [Fact]
+    public void ASaveChangesReader_ComesBackAsItWasGiven_EvenWithATallyCurrent()
+    {
+        using var scope = ScanTally.Begin("test");
+        using var reader = Table(2);
+
+        var given = StatementCounter.Instance.ReaderExecuted(null!, Executed(CommandSource.SaveChanges), reader);
+
+        Assert.Same(reader, given);
+        Assert.True(given.Read());
+        Assert.Equal(0, scope.Tally.RowsRead);
+    }
+
+    [Fact]
+    public async Task ASaveChangesAsyncReader_ComesBackAsItWasGiven_EvenWithATallyCurrent()
+    {
+        using var scope = ScanTally.Begin("test");
+        await using var reader = Table(2);
+
+        var given = await StatementCounter.Instance.ReaderExecutedAsync(null!, Executed(CommandSource.SaveChanges), reader);
+
+        Assert.Same(reader, given);
+    }
+
+    [Fact]
+    public void ALinqQueryReader_IsCounted()
+    {
+        using var scope = ScanTally.Begin("test");
+        using var reader = StatementCounter.Instance.ReaderExecuted(null!, Executed(CommandSource.LinqQuery), Table(2));
+
+        Assert.IsType<RowCountingReader>(reader);
     }
 
     [Fact]

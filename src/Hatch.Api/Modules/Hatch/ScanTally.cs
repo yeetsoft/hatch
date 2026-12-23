@@ -307,20 +307,25 @@ public sealed class StatementCounter : DbCommandInterceptor
         DbCommand command, CommandExecutedEventData eventData, DbDataReader result)
     {
         AddDb(eventData.Duration);
-        return Counting(result);
+        return Counting(eventData, result);
     }
 
     public override ValueTask<DbDataReader> ReaderExecutedAsync(
         DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
     {
         AddDb(eventData.Duration);
-        return ValueTask.FromResult(Counting(result));
+        return ValueTask.FromResult(Counting(eventData, result));
     }
 
     // The wrapper is handed the tally now, not asked for it on each read: a
     // read on another async flow still lands on the request that sent the command.
-    private static DbDataReader Counting(DbDataReader result) =>
-        ScanTally.Current is { } tally ? new RowCountingReader(result, tally) : result;
+    // A save is left alone: the Npgsql provider casts the reader it is given to
+    // NpgsqlDataReader to read back generated values, and a wrapper breaks that.
+    // Rows read back by a save are not counted.
+    private static DbDataReader Counting(CommandExecutedEventData eventData, DbDataReader result) =>
+        eventData.CommandSource != CommandSource.SaveChanges && ScanTally.Current is { } tally
+            ? new RowCountingReader(result, tally)
+            : result;
 
     public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result)
     {

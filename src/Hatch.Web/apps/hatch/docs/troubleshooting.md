@@ -963,7 +963,8 @@ CPU, memory, threads or database connections.
   commands handed back, added as each is read and not when the reader closes,
   so a request that was cancelled or threw part-way shows the rows it read
   before it stopped. Like `statements`, it counts commands sent through
-  Hatch's own Entity Framework contexts: a raw Npgsql command is not counted.
+  Hatch's own Entity Framework contexts: a raw Npgsql command is not counted,
+  and nor are the rows a save reads back.
 
 ## A psql shell
 

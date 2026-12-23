@@ -4097,7 +4097,7 @@ that threw), and the dispatch `scans` and `loads` the request tally counts. A
 client that went away counts as neither error. `rows` is added as each row is
 read, so a request that stopped part-way shows what it read; like `statements`
 it counts commands sent through Hatch's own Entity Framework contexts, and a
-raw Npgsql command is not counted. `dbMs` is the time the
+raw Npgsql command is not counted, nor are the rows a save reads back. `dbMs` is the time the
 commands took in the database, from sent until their results were read, and
 `connectionWaitMs` is the time spent opening connections: a wait for a free
 pooled connection, or the opening of a new one. Each is summed over every
