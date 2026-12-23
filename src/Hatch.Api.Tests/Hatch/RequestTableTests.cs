@@ -139,6 +139,133 @@ public class RequestTableTests
     }
 
     [Fact]
+    public async Task RowsRead_ShowInTheSlowLine_AndAddToTheRow()
+    {
+        var logs = new CapturedLogs();
+        var table = NewTable();
+
+        for (var i = 0; i < 2; i++)
+            await Run(table, logs, Request("/api/issues/HA-1"), async _ =>
+            {
+                ScanTally.Current!.AddRows(5);
+                await Task.Delay(40);
+            }, slowMs: 20);
+
+        Assert.Equal(10, Assert.Single(table.Snapshot()).Rows);
+        Assert.All(SlowLines(logs), l => Assert.Contains(" statements, 5 rows, ", l));
+        Assert.Equal(2, SlowLines(logs).Count);
+    }
+
+    [Fact]
+    public async Task ARequestThatThrowsPartWay_KeepsTheRowsItReadBeforeItStopped()
+    {
+        var table = NewTable();
+        var logs = new CapturedLogs();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Run(table, logs, Request("/api/issues/HA-1"), async _ =>
+            {
+                ScanTally.Current!.AddRows(7);
+                await Task.Delay(40);
+                throw new InvalidOperationException("boom");
+            }, slowMs: 20));
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(7, row.Rows);
+        Assert.Contains(": 500, ", Assert.Single(SlowLines(logs)));
+        Assert.Contains(" statements, 7 rows, ", Assert.Single(SlowLines(logs)));
+    }
+
+    [Fact]
+    public async Task ACancelledRequest_KeepsTheRowsItReadBeforeItStopped()
+    {
+        var table = NewTable();
+        var context = Request("/api/issues/HA-1");
+        using var gone = new CancellationTokenSource();
+        context.RequestAborted = gone.Token;
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            Run(table, new CapturedLogs(), context, _ =>
+            {
+                ScanTally.Current!.AddRows(3);
+                gone.Cancel();
+                throw new OperationCanceledException(gone.Token);
+            }));
+
+        Assert.Equal(3, Assert.Single(table.Snapshot()).Rows);
+    }
+
+    [Fact]
+    public async Task A409_IsA4xx_AndNotA5xx()
+    {
+        var table = NewTable();
+
+        await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), c =>
+        {
+            c.Response.StatusCode = 409;
+            return Task.CompletedTask;
+        });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(1, row.Errors4xx);
+        Assert.Equal(0, row.Errors5xx);
+    }
+
+    [Fact]
+    public async Task A500_IsA5xx_AndNotA4xx()
+    {
+        var table = NewTable();
+
+        await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), c =>
+        {
+            c.Response.StatusCode = 500;
+            return Task.CompletedTask;
+        });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(0, row.Errors4xx);
+        Assert.Equal(1, row.Errors5xx);
+    }
+
+    [Fact]
+    public async Task TheEdgesOfThe4xxRange_Are400In_AndBelow400Out()
+    {
+        var table = NewTable();
+
+        foreach (var status in new[] { 399, 400, 499, 500 })
+            await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), c =>
+            {
+                c.Response.StatusCode = status;
+                return Task.CompletedTask;
+            });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(4, row.Count);
+        Assert.Equal(2, row.Errors4xx);
+        Assert.Equal(1, row.Errors5xx);
+    }
+
+    [Fact]
+    public async Task AClientThatWentAway_IsCountedAsNeither()
+    {
+        var table = NewTable();
+        var context = Request("/api/issues/HA-1");
+        using var gone = new CancellationTokenSource();
+        context.RequestAborted = gone.Token;
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            Run(table, new CapturedLogs(), context, _ =>
+            {
+                gone.Cancel();
+                throw new OperationCanceledException(gone.Token);
+            }));
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(0, row.Errors4xx);
+        Assert.Equal(0, row.Errors5xx);
+    }
+
+    [Fact]
     public async Task BytesSent_AreCounted_ByStreamAndByWriter()
     {
         var table = NewTable();
@@ -192,8 +319,8 @@ public class RequestTableTests
         }, slowMs: 20);
 
         var line = Assert.Single(SlowLines(logs));
-        Assert.Contains($"Slow request {IssuePattern}: ", line);
-        Assert.Contains(" ms, 1 statements, 0 bytes", line);
+        Assert.Contains($"Slow request {IssuePattern}: 200, ", line);
+        Assert.Contains(" ms, 1 statements, 0 rows, 0 bytes", line);
         Assert.DoesNotContain("HA-1", line);
 
         var quiet = new CapturedLogs();

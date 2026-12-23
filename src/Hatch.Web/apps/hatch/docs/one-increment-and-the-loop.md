@@ -294,7 +294,7 @@ hatch go-to-work                  until told to stop
 hatch go-to-work --once           one pass, and out
 hatch go-to-work --under AER-1    only inside that epic's subtree
 hatch go-to-work --interval 300   seconds to wait when there was nothing to do (default 60)
-hatch go-to-work --merge-interval 10     seconds between the merge train's checks (default 5)
+hatch go-to-work --merge-interval 10     seconds between the merge train's checks (default 5, at least 30 while it drives no project)
 hatch go-to-work --quiet          no per-increment stream, only what each one ended as
 hatch go-to-work --agent codex    which agent CLI, once for the night
 hatch go-to-work --no-keys        read no keys from this terminal
@@ -305,6 +305,10 @@ hatch go-to-work --workspace /clones           clone what the board binds, into 
 - `--once` is one pass and out. It heartbeats as a one-off and reads no
   instruction back, so a pause, a stop or a bound set on the board does not
   reach it, and it never restarts.
+- A loop the board has told it drives no project looks at the merge trains every
+  30 seconds, or at its own `--merge-interval` where that is longer. One not yet
+  told anything, or driving a project, looks at its `--merge-interval`. When the
+  board names a project for a loop that had none, its next look is at once.
 - `--interval` and `--merge-interval` take at least one second; anything else
   is refused with exit 1. The interval is only what to do when a pass found
   nothing. The merge train keeps its own clock, so approved pull requests merge

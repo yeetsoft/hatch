@@ -243,12 +243,9 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
 
         if (Columns.Merges(statuses) is { } merges)
         {
-            var inMerges = await db.Issues.AsNoTracking()
+            var inMerges = await MergesRow.ReadAsync(db.Issues.AsNoTracking()
                 .Where(i => i.StatusId == merges.Id)
-                .OrderBy(i => i.Rank).ThenBy(i => i.Id)
-                .Include(i => i.Project).ThenInclude(p => p!.Repositories)
-                .Include(i => i.Contribution)
-                .ToListAsync(ct);
+                .OrderBy(i => i.Rank).ThenBy(i => i.Id), ct);
 
             var mergeIds = inMerges.Select(i => i.Id).ToList();
 
