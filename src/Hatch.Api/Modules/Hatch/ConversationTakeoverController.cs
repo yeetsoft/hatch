@@ -21,10 +21,11 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class ConversationTakeoverController(
     HatchContext db, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys,
-    TimeProvider time, Runners runners, IssueClaims claims, RunnerTakeovers takeovers) : ControllerBase
+    TimeProvider time, Runners runners, IssueClaims claims, RunnerTakeovers takeovers,
+    RunnerWake? wake = null) : ControllerBase
 {
     // The page's buttons and the chat's both ask through this one, so the board answers each the same way.
-    private readonly TakeoverAsks asks = new(db, time, runners, claims, takeovers);
+    private readonly TakeoverAsks asks = new(db, time, runners, claims, takeovers, wake);
 
     private const string NoneOpen = "no takeover is open";
 
