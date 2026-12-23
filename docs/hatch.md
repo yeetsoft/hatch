@@ -10915,7 +10915,12 @@ finishes an increment. A verdict that concluded is read once per sha; a
 again every tick. The same half also reads the build on every review-column
 row's pull request head, for the project's driver only; that pace is the
 [review rows' own](#checking-the-branches-in-review), at `--interval` rather
-than every tick.
+than every tick. The pull-request read follows the same rule by driver: a
+runner that does not drive a project reads that project's pull requests once
+per `--interval`, per project, and the driver reads them every tick. A merge
+made by hand is reported by the driver within a tick and by any other runner
+holding a checkout within `--interval`; a train restart for the project makes
+the next tick read it again.
 
 **A merge with no checks rides the same train.** A merge judged under the
 last item of the judge's list — a project that requires no checks, or a forge
