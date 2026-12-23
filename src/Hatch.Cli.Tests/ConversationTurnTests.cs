@@ -680,6 +680,7 @@ public sealed class ConversationTurnTests : IDisposable
         Assert.Contains("Never skip signing", text);
         Assert.Contains("end the one you started, by its id", text);
         Assert.Contains("taskkill /IM", text);
+        Assert.Contains("--use-mock-keychain", text);
         Assert.Contains("Give it back?", text);
         Assert.Contains("hatch takeover give-back", text);
     }

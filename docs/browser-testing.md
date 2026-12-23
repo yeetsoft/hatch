@@ -170,6 +170,21 @@ From a fresh checkout, in order:
 - **Never the Vite dev server.** What the browser renders has to be what ships.
 - `screenshot --help` also lists `--viewport-size`, `--full-page` and the rest.
 
+## Starting a browser by hand
+
+Prefer `hatch render` or the Playwright driver. Both already pass
+`--use-mock-keychain`, which stops macOS asking for the login keychain
+password. A browser started any other way, such as a one-off script or
+`chrome --headless`, passes that flag too. It is harmless off macOS.
+
+- Give it its own `--user-data-dir`, so it shares nothing with the operator's
+  browser.
+- Close it when the check ends, in a `finally` or a `trap`, so a failed check
+  closes it too. A browser left running is a menu bar icon the operator has to
+  clear.
+- End a leftover one by its id, never by program name: the house rule in the
+  runner prompt.
+
 ## Open a trace
 
 ```
