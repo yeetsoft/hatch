@@ -83,17 +83,34 @@ internal static class GooseActions
         HatchContext db, DateTimeOffset? cutoff, CancellationToken ct)
     {
         // The comment query filter already leaves out a ticket in a project the caller cannot see.
-        var questions = await db.Comments.AsNoTracking()
-            .Include(c => c.Issue).ThenInclude(i => i!.Project)
-            .Where(c => c.Kind == EfHatchComment.Question && c.OnAnswer == EfHatchComment.OnAnswerHumanWork)
+        var asked = db.Comments.AsNoTracking()
+            .Where(c => c.Kind == EfHatchComment.Question && c.OnAnswer == EfHatchComment.OnAnswerHumanWork);
+
+        // Open, or answered since the cutoff. Any answer that late means the latest one is.
+        if (cutoff is { } since)
+            asked = asked.Where(c =>
+                !c.AnsweredBy.Any(a => a.Kind == EfHatchComment.Answer)
+                || c.AnsweredBy.Any(a => a.Kind == EfHatchComment.Answer && a.CreatedAt >= since));
+
+        var questions = await asked
+            .Select(c => new
+            {
+                c.Id,
+                c.Body,
+                c.CreatedAt,
+                ProjectKey = c.Issue!.Project!.Key,
+                c.Issue.Number,
+                c.Issue.Title,
+            })
             .ToListAsync(ct);
         if (questions.Count == 0) return [];
 
         var ids = questions.Select(q => q.Id).ToList();
         var answers = (await db.Comments.AsNoTracking()
                 .Where(a => a.Kind == EfHatchComment.Answer && a.AnswersId != null && ids.Contains(a.AnswersId.Value))
+                .Select(a => new { AnswersId = a.AnswersId!.Value, a.Id, a.Body, a.Author, a.CreatedAt })
                 .ToListAsync(ct))
-            .GroupBy(a => a.AnswersId!.Value)
+            .GroupBy(a => a.AnswersId)
             // Oldest first, so the latest is the last - as Questions.StandingAsync reads it.
             .ToDictionary(g => g.Key, g => g.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).Last());
 
@@ -101,14 +118,12 @@ internal static class GooseActions
         foreach (var q in questions)
         {
             answers.TryGetValue(q.Id, out var answer);
-            if (answer is not null && cutoff is { } since && answer.CreatedAt < since) continue;
 
-            var issue = q.Issue!;
             var body = q.Body.Trim();
             var line = body.Split('\n', 2)[0].Trim();
             made.Add((q.CreatedAt, 1, q.Id, new GooseActionDto(
                 Question, q.CreatedAt, answer is null ? Open : Answered, line, null, null, null,
-                IssueKey.Format(issue.Project!.Key, issue.Number), issue.Title,
+                IssueKey.Format(q.ProjectKey, q.Number), q.Title,
                 HumanWorkAsks.QuotedRunners(q.Body), answer?.Body, answer?.Author)));
         }
 

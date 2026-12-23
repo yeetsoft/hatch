@@ -2245,7 +2245,7 @@ public class DispatchTests
         var fix = Row(2, 200);
         var otherFix = Row(3, 300);
         var higher = Row(4, 400);
-        var rows = new[] { plain, fix, otherFix, higher };
+        var rows = new[] { plain, fix, otherFix, higher }.Select(MergesRow.Of).ToList();
         var judged = rows.ToDictionary(r => r.Id, _ => new MergeWork.Judgement(WorkKinds.Merge, "ready"));
         var effective = rows.ToDictionary(r => r.Id, r => (r.Id == 4 ? PriorityLevels.Expedited : PriorityLevels.Normal, (string?)null));
         var none = new Dictionary<long, IReadOnlyList<EfHatchMergeCheck>>();

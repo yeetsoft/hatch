@@ -730,7 +730,7 @@ public class WorkController(
                 outages: outages, issueKey: IssueKey.Format(i.Project!.Key, i.Number)));
             var marked = merging.Where(i => i.BroughtCurrentAt is not null).Select(i => i.Id).ToList();
             var statusChanges = await BroughtCurrent.LatestStatusChangesAsync(db, marked, ct);
-            trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges, outages.FixIssueIds);
+            trainSlots = Dispatch.Train(merging.Select(MergesRow.Of).ToList(), judged, effective, verdicts, statusChanges, outages.FixIssueIds);
         }
 
         // The windows in the two judges that run out on their own, taken over
