@@ -66,7 +66,11 @@ POST ${HATCH_BASE}/api/issues/bulk
 
 The filters are `projectId`, `type`, `statusId`, `parentKey`, `ancestorKey`,
 `text` and `filedFromKey` (the issues filed from one issue, `""` for those filed
-from nothing); they combine with AND and every one is optional. Two are worth knowing:
+from nothing); they combine with AND and every one is optional. `limit` (1 to 2000,
+500 when not given) and `offset` page the answer, in project key then number order:
+it is a bare array, and a page shorter than `limit` is the last one, so a script that
+means every match reads pages, adding `limit` to `offset` each time, until one is
+short. Two filters are worth knowing:
 `ancestorKey` returns everything below an issue at any depth — an epic's stories
 and their tasks in one request — and `parentKey=` (empty) finds the issues with
 no parent at all.
