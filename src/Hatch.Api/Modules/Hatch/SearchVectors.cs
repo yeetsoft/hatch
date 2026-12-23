@@ -10,8 +10,13 @@ namespace Hatch.Api.Modules.Hatch;
 // one-to-one on the key), reached through the main entity's Search navigation.
 //
 // Nothing writes one: Postgres computes the columns. Nothing loads one whole:
-// a query reads a vector through the navigation, inside SQL, and EF drops the
-// join for a table-split dependent, so the table is read once.
+// a query reads a vector through the navigation, inside SQL. EF sends that as a
+// join of the table to itself, which Postgres drops only where the match must
+// be true; HatchContext says more.
+//
+// One cost: EF refuses ExecuteDelete on a table two entity types share, and
+// says so only when the query runs. Delete an issue, a comment, a work-log
+// entry or a dream through the change tracker. ExecuteUpdate still works.
 
 /// <summary>
 /// The search vectors of an <see cref="EfHatchIssue"/>.
