@@ -10703,7 +10703,8 @@ board](#runners-on-the-board) for what moves a runner's last-seen time and what
 does not.
 
 **What a tick reads, and who shares it.** A running loop's merge train reads
-`GET /api/work/review` on every tick (5 seconds by default) and its poll reads it
+`GET /api/work/review` on every tick (5 seconds by default, and at least 30 while
+the board has told it it drives no project) and its poll reads it
 once a minute, so an install with several loops asks the same question many times
 a minute. The route keeps one answer per caller scope and declared checkout set
 (`ReviewShare`) and hands it to the next caller who asks the same thing. An
@@ -10900,7 +10901,10 @@ the route answers `409` and the tick walks on.
 
 **Its own interval, beside the poll's.** `MergeTrain.Start(runtime,
 TimeSpan.FromSeconds(mergeInterval))` (`GoToWork.cs:812`) runs `TickAsync`
-once, then waits `--merge-interval` seconds (default 5, `:466`) —
+once, then waits `--merge-interval` seconds (default 5, `:466`; `MergeTrain.WaitAfterTick`
+makes it at least 30 once `ReadoutState.DrivesTold` and no project is driven, and
+`ReadoutState.ProjectNamed` ends that wait when a project is named, read before the tick so one
+named during it is not lost) —
 independent of `--interval` (default 60, `:465`), which paces the poll that
 reads build and merge-conflict verdicts. Cross-reference
 [Checking the branches in review](#checking-the-branches-in-review), which

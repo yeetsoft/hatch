@@ -1953,7 +1953,9 @@ is simply never on the board this key reads.
   on a ticket in review, which happens during a session.
 - `--merge-interval <seconds>` is the merge train's own clock, separate from
   `--interval`: approved pull requests merge on it without waiting for an idle
-  pass. The default is 5. Its read of the review column is answered from one
+  pass. The default is 5, and at least 30 while the board has told the loop it
+  drives no project, so a loop with no train to drive looks about three times a
+  minute rather than twelve; a project named for it ends that wait at once. Its read of the review column is answered from one
   shared answer where several loops ask the same thing within
   `Hatch:ReviewShareSeconds` (5 by default) and nothing it reads has changed, so
   the clock is the same and a move or a passing build is still seen at the next tick.
