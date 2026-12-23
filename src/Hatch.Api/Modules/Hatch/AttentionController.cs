@@ -208,6 +208,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
                     : family.OpenChildren(i.Id).Count == 0)));
 
         var reviewsHeldBack = inReview.Count(i => !string.IsNullOrWhiteSpace(i.PullRequestUrl)
+            && !NoCode.Declared(i.NoCode)
             && !heldIds.Contains(i.Id)
             && (conflicted.ContainsKey(i.Id) || failed.ContainsKey(i.Id)));
 
@@ -227,11 +228,11 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
 
         // A declared issue the close hop would carry is the board's. One that is
         // neither pre-approved nor in a project whose NoCodeCloses is on stays in
-        // review for a person, with the reason it gave: it has no pull request to
-        // be a row in Reviews and is not "without" one.
+        // review for a person, with the reason it gave: it is not a row in
+        // Reviews, whether or not an empty pull request is recorded beside the
+        // declaration, and is not "without" one.
         var noCodeHeld = inReview
-            .Where(i => string.IsNullOrWhiteSpace(i.PullRequestUrl)
-                && NoCode.Declared(i.NoCode)
+            .Where(i => NoCode.Declared(i.NoCode)
                 && tree.EffectivePreApproval(i.Id).Level != PreApprovalLevels.PreApproved
                 && !i.NoCodeCloses)
             .Select(i => new NoCodeHeldDto(IssueKey.Format(i.ProjectKey, i.Number), i.Title, i.Type, i.NoCode!))

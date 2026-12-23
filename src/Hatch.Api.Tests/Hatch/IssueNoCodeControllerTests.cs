@@ -190,6 +190,27 @@ public class IssueNoCodeControllerTests
         Assert.Equal(MergeVerdicts.Clean, Payload(aside).GetProperty("verdict").GetString());
     }
 
+    /// <summary>The pair only <c>POST work/{key}/emptied</c> makes: a declaration beside the empty pull request it was read from.</summary>
+    [Fact]
+    public async Task ACleanMergeCheckAfterAnEmptiedPullRequest_ClearsTheDeclaration_AndKeepsThePullRequest()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.PatchPullRequestAsync(issue.Key);
+        var row = await h.Db.Issues.SingleAsync();
+        row.NoCode = "pull request #1 changes no files: everything on ha-1-thing is already in main";
+        row.NoCodeAt = row.UpdatedAt;
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+
+        await h.PutCheckAsync(issue.Key, MergeVerdicts.Clean);
+
+        var after = await h.ReadAsync(issue.Key);
+        Assert.Null(after.NoCode);
+        Assert.NotNull(after.PullRequestUrl);
+        Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.NoCodeSetAside));
+    }
+
     [Fact]
     public async Task ANoneMergeCheckAfterTheDeclaration_LeavesIt()
     {

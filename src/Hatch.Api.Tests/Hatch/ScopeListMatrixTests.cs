@@ -507,6 +507,7 @@ public class ScopeListMatrixTests
         "WorkController.LandedWork",
         "WorkController.MergedWork",
         "WorkController.PushbackWork",
+        "WorkController.EmptiedWork",
         "WorkController.VerdictWork",
         "WorkLogController.GetByPlaybook",
         "WorkLogController.GetHistory",

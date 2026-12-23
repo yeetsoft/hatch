@@ -1655,6 +1655,135 @@ public class WorkController(
     }
 
     /// <summary>
+    /// Declares a ticket whose open pull request changes no files finished with
+    /// no code. The pull request stays recorded, and the close hop carries the
+    /// ticket as it does any declared one. A ticket in the merge column goes
+    /// back to the review column in the same save, since nothing there is left
+    /// to merge and the close hop only reads the review column.
+    /// </summary>
+    /// <remarks>
+    /// The board cannot see the forge, so "open, and no changed files" is the
+    /// runner's word. Everything the board can see has to agree with it: every
+    /// bound repository's merge check reads <see cref="MergeVerdicts.None"/>,
+    /// and the one branch among them stands at the head the runner read. Two
+    /// named branches may mean code that merged in another repository, so that
+    /// is refused.
+    ///
+    /// <para>Takes no claim and posts no comment. A second call for a ticket
+    /// already declared judges the same refusals and then writes nothing.</para>
+    /// </remarks>
+    [HttpPost("{key}/emptied")]
+    public async Task<ActionResult<IssueDto>> EmptiedWork(
+        string key, PullRequestEmptiedRequest request, CancellationToken ct)
+    {
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
+            .Include(i => i.Contribution)
+            .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (issue is null) return NotFound();
+
+        var statuses = await _dispatch.OrderedStatusesAsync(ct);
+        var from = statuses.First(s => s.Id == issue.StatusId);
+
+        var review = Columns.AwaitingReview(statuses);
+        if (review is null)
+            return Conflict("there is no review column on this board, so there is nowhere for this to finish");
+        if (from.Id != review.Id && !from.MergesPullRequest)
+            return Conflict(
+                $"\"{from.Name}\" is neither the review column nor the merge column - an empty pull request only matters there");
+        if (issue.Project!.Landing == Landings.Trunk)
+            return Conflict("this project lands on the trunk, so there is no pull request to read as empty");
+
+        var recorded = issue.PullRequestUrl?.Trim();
+        if (string.IsNullOrEmpty(recorded))
+            return Conflict("no pull request is recorded on this issue, so there is nothing to read as empty");
+
+        var url = request.Url?.Trim() ?? "";
+        if (!string.Equals(url, recorded, StringComparison.Ordinal))
+            return Conflict($"\"{url}\" is not the pull request recorded on this issue");
+
+        if (RecordedBranches.SamePullRequest(recorded, issue.Contribution?.PullRequestUrl))
+            return Conflict("this pull request came in as a contribution, so a person decides what an empty one means");
+
+        var bound = issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList();
+        var merges = (await _dispatch.MergeChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []);
+        if (bound.FirstOrDefault(r => merges.All(m => m.Canonical != r.Canonical)) is { } unchecked_)
+            return Conflict($"no runner has checked {unchecked_.Canonical} for this issue's branch yet");
+
+        var counted = ReviewWork.Counted(bound, merges);
+        if (counted.FirstOrDefault(m => m.Verdict != MergeVerdicts.None) is { } holding)
+            return Conflict(
+                $"the merge check on {holding.Canonical} reads {holding.Verdict}, so the branch is not already in the trunk");
+
+        var named = counted.Where(m => m.Branch is { Length: > 0 }).ToList();
+        if (named.Count != 1)
+            return Conflict(named.Count == 0
+                ? "no merge check names a branch, so there is nothing to show the work is already in the trunk"
+                : $"{named.Count} repositories have a branch for this issue, and one of them may hold code that merged elsewhere");
+
+        var branch = named[0];
+        var head = request.HeadSha?.Trim() ?? "";
+        if (!string.Equals(branch.BranchSha, head, StringComparison.Ordinal))
+            return Conflict($"\"{head}\" is not where the merge check read {branch.Branch} - read it again");
+
+        // One tree for every gate below, as HopWork builds it.
+        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        var family = await FamilyGate.ForAsync(db, actors, statuses, ct, tree);
+        var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
+
+        if (family.OpenChildren(issue.Id).Count > 0)
+            return Conflict("this issue has children that are not done, so it has not finished");
+        if (gate.WaitingOn(issue.Id, statuses) is { } storyKey)
+            return Conflict($"this task's work is on {storyKey}'s branch, and it waits for that pull request");
+
+        var now = time.GetUtcNow();
+        var claimed = new ClaimGate(claims, now, null, await claims.LineageAsync(db, actors, now, ct, tree));
+        if (claimed.Held(issue) is { } holder) return Conflict(holder);
+
+        var letGo = await LetGo.ForIssueAsync(db, issue.Id, ct);
+        if (Dispatch.StalledFold(issue.Held, issue.StalledAt, issue.StalledWhy, letGo,
+                claims.StallResumeSeconds, claims.StallResumeLimit, now) is { } stalled)
+            return Conflict(stalled.Sentence);
+        if (gate.ProjectLevel(issue.Id) == ProjectPriorities.Paused)
+            return Conflict($"project {issue.Project!.Key} is paused - a person set it aside");
+        if (gate.Effective(issue.Id).Level == PriorityLevels.Paused)
+            return Conflict("this issue is paused - a person set it aside");
+        if (gate.EffectiveHumanWork(issue.Id).Human)
+            return Conflict("this issue is human work, so a person says when it is finished");
+        if (gate.EffectiveQuestion(issue.Id) is not null)
+            return Conflict("a question on this issue or above it is still open");
+
+        if (NoCode.Declared(issue))
+            return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
+
+        var actor = await caller.ActorNameAsync(ct);
+
+        if (from.Id != review.Id)
+        {
+            issue.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = actor,
+                Kind = EfHatchIssueEvent.StatusChanged,
+                Payload = JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, review, ("emptied", true))),
+                At = now,
+            });
+
+            issue.Rank = await ranks.BottomAsync(review.Id, ct);
+            issue.StatusId = review.Id;
+            issue.ClosedAt = Columns.ClosedAt(from, review, now, issue.ClosedAt);
+            foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, review, actor, now, ct))
+                issue.Events.Add(ended);
+        }
+
+        issue.Events.Add(NoCode.Declare(
+            issue, NoCode.EmptiedReason(recorded, branch.Branch!, branch.Trunk), recorded, actor, now));
+        await db.SaveChangesAsync(ct);
+
+        return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
+    }
+
+    /// <summary>
     /// The trunk-landing counterpart of <see cref="MergedWork"/>: a path into a
     /// terminal column without the operator pressing it, because the owner's
     /// choice to land on the trunk, judged landed and green, <em>is</em> the
