@@ -906,7 +906,7 @@ For example, one row of the answer:
               "totalMs": 61800.4, "dbMs": 52310.7, "connectionWaitMs": 410.2,
               "maxMs": 910, "p50Ms": 100, "p95Ms": 250,
               "statements": 7416, "bytes": 3190440, "errors5xx": 0,
-              "scans": 824, "loads": 412 } ] }
+              "scans": 824, "loads": 412, "rows": 5120, "errors4xx": 2 } ] }
 ```
 
 The table says which route is slow, not why. [Sizing the
@@ -918,8 +918,11 @@ CPU, memory, threads or database connections.
   far above the median is a route that is sometimes slow, and one with both
   high is slow every time. Then `statements` over `count`: eighteen a request
   is an ordinary dispatch read, and a number that grows with the board or the
-  fleet is a query run in a loop. `errors5xx` over `count` says whether the
-  slow route is also failing.
+  fleet is a query run in a loop. `rows` over `count` is the rows an ordinary
+  request reads, and a number that grows with the board is a read that does not
+  stop. `errors4xx` is the answers from 400 to 499 and `errors5xx` is 500 and
+  up, so over `count` they say whether the slow route is also being refused or
+  failing. A client that went away part-way is counted as neither.
 - **Read `dbMs` and `connectionWaitMs` against `totalMs`.** `dbMs` over
   `totalMs` is the share of the route's time spent in the database: the
   commands, from sent until their rows were read. `connectionWaitMs` is the
@@ -951,9 +954,17 @@ CPU, memory, threads or database connections.
   docker compose logs api | grep "Slow request"
   ```
 
-  For example: *Slow request api/work/queue: 1243 ms, 31 statements, 18204
-  bytes, 1090 ms in the database, 12 ms waiting for a connection*. It names the
-  route pattern and never the path, and the bytes are those sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+  For example: *Slow request api/work/queue: 200, 1243 ms, 31 statements, 5120
+  rows, 18204 bytes, 1090 ms in the database, 12 ms waiting for a connection*.
+  It names the route pattern and never the path, it gives the status the
+  request answered (a request that threw reads 500), and the bytes are those
+  sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Rows are counted as they are read.** `rows` is the rows the request's
+  commands handed back, added as each is read and not when the reader closes,
+  so a request that was cancelled or threw part-way shows the rows it read
+  before it stopped. Like `statements`, it counts commands sent through
+  Hatch's own Entity Framework contexts: a raw Npgsql command is not counted,
+  and nor are the rows a save reads back.
 
 ## A psql shell
 
