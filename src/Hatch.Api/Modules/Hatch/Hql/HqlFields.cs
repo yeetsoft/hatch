@@ -415,7 +415,7 @@ internal static class HqlFields
             InSet = (_, things) =>
             {
                 var ts = (string)things[0];
-                return i => i.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, ts));
+                return i => i.Search!.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, ts));
             },
         },
         new()

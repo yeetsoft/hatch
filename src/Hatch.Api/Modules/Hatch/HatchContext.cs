@@ -1930,58 +1930,92 @@ public class HatchContext : DbContext, IModuleContext
         //
         // Guarded by provider because a tsvector has no InMemory equivalent,
         // and this module's unit tests run on InMemory.
+        //
+        // The vectors sit on split entities, mapped to the same table as the
+        // entity they belong to (EF table splitting, one-to-one on the key), so
+        // a whole load of the main entity never selects them: only a search
+        // reads one, through the main entity's Search navigation. The computed
+        // SQL, index names and index method are those the column always had,
+        // so the table does not change. The navigation is marked required: EF then
+        // sends a plain primary-key join to the same table, not a guarded subquery
+        // (HA-3880: neither form is the join-free read the ticket asked for).
         if (Database.IsNpgsql())
         {
-            modelBuilder.Entity<EfHatchIssue>()
-                .Property(i => i.SearchVector)
-                .HasComputedColumnSql(
-                    """setweight(to_tsvector('english', "Title"), 'A') || setweight(to_tsvector('english', "Description"), 'B') || setweight(to_tsvector('english', "PreviousTitles"), 'B') || setweight(to_tsvector('english', "Specification"), 'B')""",
-                    stored: true);
-            modelBuilder.Entity<EfHatchIssue>()
-                .HasIndex(i => i.SearchVector)
-                .HasMethod("GIN");
+            modelBuilder.Entity<EfHatchIssueSearch>(e =>
+            {
+                e.ToTable("Issues");
+                e.HasKey(s => s.Id);
+                e.HasOne<EfHatchIssue>().WithOne(i => i.Search).HasForeignKey<EfHatchIssueSearch>(s => s.Id);
+                modelBuilder.Entity<EfHatchIssue>().Navigation(i => i.Search).IsRequired();
 
-            modelBuilder.Entity<EfHatchIssue>()
-                .Property(i => i.TitleVector)
-                .HasComputedColumnSql("""to_tsvector('english', "Title")""", stored: true);
-            modelBuilder.Entity<EfHatchIssue>()
-                .HasIndex(i => i.TitleVector)
-                .HasMethod("GIN");
+                e.Property(s => s.SearchVector)
+                    .HasComputedColumnSql(
+                        """setweight(to_tsvector('english', "Title"), 'A') || setweight(to_tsvector('english', "Description"), 'B') || setweight(to_tsvector('english', "PreviousTitles"), 'B') || setweight(to_tsvector('english', "Specification"), 'B')""",
+                        stored: true);
+                e.HasIndex(s => s.SearchVector)
+                    .HasMethod("GIN");
 
-            modelBuilder.Entity<EfHatchComment>()
-                .Property(c => c.SearchVector)
-                .HasComputedColumnSql(
-                    """setweight(to_tsvector('english', "Body"), 'C')""",
-                    stored: true);
-            modelBuilder.Entity<EfHatchComment>()
-                .HasIndex(c => c.SearchVector)
-                .HasMethod("GIN");
+                e.Property(s => s.TitleVector)
+                    .HasComputedColumnSql("""to_tsvector('english', "Title")""", stored: true);
+                e.HasIndex(s => s.TitleVector)
+                    .HasMethod("GIN");
+            });
 
-            modelBuilder.Entity<EfHatchWorkLogEntry>()
-                .Property(w => w.SearchVector)
-                .HasComputedColumnSql(
-                    """setweight(to_tsvector('english', coalesce("Title", '')), 'D') || setweight(to_tsvector('english', coalesce("Summary", '')), 'D')""",
-                    stored: true);
-            modelBuilder.Entity<EfHatchWorkLogEntry>()
-                .HasIndex(w => w.SearchVector)
-                .HasMethod("GIN");
+            modelBuilder.Entity<EfHatchCommentSearch>(e =>
+            {
+                e.ToTable("Comments");
+                e.HasKey(s => s.Id);
+                e.HasOne<EfHatchComment>().WithOne(c => c.Search).HasForeignKey<EfHatchCommentSearch>(s => s.Id);
+                modelBuilder.Entity<EfHatchComment>().Navigation(c => c.Search).IsRequired();
 
-            modelBuilder.Entity<EfHatchDream>()
-                .Property(d => d.SearchVector)
-                .HasComputedColumnSql(
-                    """setweight(to_tsvector('english', "Body"), 'A')""",
-                    stored: true);
-            modelBuilder.Entity<EfHatchDream>()
-                .HasIndex(d => d.SearchVector)
-                .HasMethod("GIN");
+                e.Property(s => s.SearchVector)
+                    .HasComputedColumnSql(
+                        """setweight(to_tsvector('english', "Body"), 'C')""",
+                        stored: true);
+                e.HasIndex(s => s.SearchVector)
+                    .HasMethod("GIN");
+            });
+
+            modelBuilder.Entity<EfHatchWorkLogSearch>(e =>
+            {
+                e.ToTable("WorkLogEntries");
+                e.HasKey(s => s.Id);
+                e.HasOne<EfHatchWorkLogEntry>().WithOne(w => w.Search).HasForeignKey<EfHatchWorkLogSearch>(s => s.Id);
+                modelBuilder.Entity<EfHatchWorkLogEntry>().Navigation(w => w.Search).IsRequired();
+
+                e.Property(s => s.SearchVector)
+                    .HasComputedColumnSql(
+                        """setweight(to_tsvector('english', coalesce("Title", '')), 'D') || setweight(to_tsvector('english', coalesce("Summary", '')), 'D')""",
+                        stored: true);
+                e.HasIndex(s => s.SearchVector)
+                    .HasMethod("GIN");
+            });
+
+            modelBuilder.Entity<EfHatchDreamSearch>(e =>
+            {
+                e.ToTable("Dreams");
+                e.HasKey(s => s.Id);
+                e.HasOne<EfHatchDream>().WithOne(d => d.Search).HasForeignKey<EfHatchDreamSearch>(s => s.Id);
+                modelBuilder.Entity<EfHatchDream>().Navigation(d => d.Search).IsRequired();
+
+                e.Property(s => s.SearchVector)
+                    .HasComputedColumnSql(
+                        """setweight(to_tsvector('english', "Body"), 'A')""",
+                        stored: true);
+                e.HasIndex(s => s.SearchVector)
+                    .HasMethod("GIN");
+            });
         }
         else
         {
-            modelBuilder.Entity<EfHatchIssue>().Ignore(i => i.SearchVector);
-            modelBuilder.Entity<EfHatchIssue>().Ignore(i => i.TitleVector);
-            modelBuilder.Entity<EfHatchComment>().Ignore(c => c.SearchVector);
-            modelBuilder.Entity<EfHatchWorkLogEntry>().Ignore(w => w.SearchVector);
-            modelBuilder.Entity<EfHatchDream>().Ignore(d => d.SearchVector);
+            modelBuilder.Ignore<EfHatchIssueSearch>();
+            modelBuilder.Ignore<EfHatchCommentSearch>();
+            modelBuilder.Ignore<EfHatchWorkLogSearch>();
+            modelBuilder.Ignore<EfHatchDreamSearch>();
+            modelBuilder.Entity<EfHatchIssue>().Ignore(i => i.Search);
+            modelBuilder.Entity<EfHatchComment>().Ignore(c => c.Search);
+            modelBuilder.Entity<EfHatchWorkLogEntry>().Ignore(w => w.Search);
+            modelBuilder.Entity<EfHatchDream>().Ignore(d => d.Search);
         }
 
         base.OnModelCreating(modelBuilder);

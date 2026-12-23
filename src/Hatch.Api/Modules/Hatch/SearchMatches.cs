@@ -20,12 +20,12 @@ public static class SearchMatches
     /// <param name="tsquery">A <c>tsquery</c> string, from <see cref="SearchQuery"/>.</param>
     public static IQueryable<long> Ids(HatchContext db, string tsquery) =>
         db.Issues
-                .Where(i => i.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                .Where(i => i.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
                 .Select(i => i.Id)
             .Concat(db.Comments
-                .Where(c => c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                .Where(c => c.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
                 .Select(c => c.IssueId))
             .Concat(db.WorkLog
-                .Where(w => w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                .Where(w => w.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
                 .Select(w => w.IssueId));
 }

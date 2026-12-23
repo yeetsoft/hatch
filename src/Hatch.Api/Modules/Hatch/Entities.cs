@@ -3,7 +3,6 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using NpgsqlTypes;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -1830,7 +1829,7 @@ public class EfHatchIssue
 
     /// <summary>
     /// Titles this issue once had and no longer does, oldest first, one per
-    /// line - see <see cref="Retitle"/>. Weighted B in <see cref="SearchVector"/>
+    /// line - see <see cref="Retitle"/>. Weighted B in <see cref="EfHatchIssueSearch.SearchVector"/>
     /// beside <see cref="Description"/>, so a search for words from a title
     /// this issue used to have still finds it. Never holds the current
     /// <see cref="Title"/>, and never the same title twice.
@@ -1838,24 +1837,12 @@ public class EfHatchIssue
     public string PreviousTitles { get; set; } = "";
 
     /// <summary>
-    /// <see cref="Title"/> weighted A, <see cref="Description"/>,
-    /// <see cref="PreviousTitles"/> and <see cref="Specification"/> all weighted B - see
-    /// <see cref="SearchQuery"/>. Never assigned in code: Postgres computes
-    /// it from the columns above the moment any of them is written.
+    /// The search vectors, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>i.Search!.SearchVector</c>;
+    /// a whole load never selects them. Never assigned in code: it exists so a
+    /// query can name the vectors, and EF drops the join for a table split.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
-
-    /// <summary>
-    /// <see cref="Title"/> alone, unweighted - the go-to lookup's title search
-    /// (<see cref="GoToController"/>). A weight check against
-    /// <see cref="SearchVector"/> reads every candidate row from the table to
-    /// recheck the weight, which is fast for most words but not for one whose
-    /// matches are not spread evenly through the id order the lookup sorts by;
-    /// this column's own GIN index never needs the recheck. Never assigned in
-    /// code: Postgres computes it from <see cref="Title"/> the moment it is
-    /// written.
-    /// </summary>
-    public NpgsqlTsVector TitleVector { get; private set; } = null!;
+    public EfHatchIssueSearch? Search { get; private set; }
 
     /// <summary>
     /// The epic above this story, or the story above this task. Nullable and
@@ -2920,10 +2907,11 @@ public class EfHatchComment
     public required string Body { get; set; }
 
     /// <summary>
-    /// <see cref="Body"/> weighted C - see <see cref="SearchQuery"/>. Never
-    /// assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchCommentSearch? Search { get; private set; }
 
     /// <summary>
     /// <see cref="Note"/>, <see cref="Question"/> or <see cref="Answer"/>.
@@ -3303,10 +3291,11 @@ public class EfHatchDream
     public EfHatchProject? Project { get; set; }
 
     /// <summary>
-    /// <see cref="Body"/> weighted A - see <see cref="SearchQuery"/>. Never
-    /// assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchDreamSearch? Search { get; private set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
@@ -6083,10 +6072,11 @@ public class EfHatchWorkLogEntry
     public string? Summary { get; set; }
 
     /// <summary>
-    /// <see cref="Title"/> and <see cref="Summary"/>, both weighted D - see
-    /// <see cref="SearchQuery"/>. Never assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchWorkLogSearch? Search { get; private set; }
 
     /// <summary>
     /// Whether the session said what it did. Set by the server from
