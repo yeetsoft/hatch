@@ -1801,6 +1801,84 @@ public sealed partial class MergeTrainTests
         Assert.Empty(rig.H.Wire.To("POST", Comments("AER-1")));
     }
 
+    // ---- The pace of a runner that does not drive ----
+
+    private static Rig PacedRig(bool drives, params ReviewCheckDto[] rows)
+    {
+        var rig = new Rig().Board(rows.Length > 0 ? rows : [MergeRow("AER-1", "aer-1-thing", PrUrl)]);
+        if (!drives) rig.Runtime.Readout.SetDrives([]);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: [("aer-1-thing", Tip), ("aer-2-other", Tip2)]);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip);
+        return rig;
+    }
+
+    [Fact]
+    public async Task A_runner_that_does_not_drive_a_project_reads_its_pull_requests_once_per_interval()
+    {
+        using var rig = PacedRig(drives: false);
+
+        await rig.RunAsync();
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.PullRequestListReads);
+
+        await rig.Later().RunAsync();
+        Assert.Equal(2, rig.H.Forge.PullRequestListReads.Count);
+    }
+
+    [Fact]
+    public async Task A_runner_that_drives_a_project_reads_its_pull_requests_every_tick()
+    {
+        using var rig = PacedRig(drives: true);
+
+        await rig.RunAsync();
+        await rig.RunAsync();
+
+        Assert.Equal(2, rig.H.Forge.PullRequestListReads.Count);
+    }
+
+    [Fact]
+    public async Task A_merge_found_on_the_paced_tick_is_still_reported_by_a_runner_that_does_not_drive()
+    {
+        using var rig = PacedRig(drives: false);
+        rig.H.Wire.Json("POST", Merged("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 4 });
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
+
+        await rig.RunAsync();
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        await rig.RunAsync();
+        Assert.Empty(rig.H.Wire.To("POST", Merged("AER-1")));
+
+        await rig.Later().RunAsync();
+        Assert.Single(rig.H.Wire.To("POST", Merged("AER-1")));
+    }
+
+    [Fact]
+    public async Task Two_rows_of_one_project_a_runner_does_not_drive_are_both_read_in_the_tick_that_reads()
+    {
+        using var rig = PacedRig(
+            drives: false, MergeRow("AER-1", "aer-1-thing", PrUrl), MergeRow("AER-2", "aer-2-other", PrUrl2, judgedSha: Tip2));
+
+        await rig.RunAsync();
+
+        Assert.Contains(rig.H.Forge.PullRequestReads, r => r.EndsWith(PrUrl));
+        Assert.Contains(rig.H.Forge.PullRequestReads, r => r.EndsWith(PrUrl2));
+    }
+
+    [Fact]
+    public async Task A_restart_of_a_project_makes_a_runner_that_does_not_drive_it_read_again_at_once()
+    {
+        using var rig = PacedRig(drives: false);
+
+        await rig.RunAsync();
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.PullRequestListReads);
+
+        rig.H.Runtime.Readout.Hear([new TrainRestartToldDto("AER", 1)]);
+        await rig.RunAsync();
+
+        Assert.Equal(2, rig.H.Forge.PullRequestListReads.Count);
+    }
+
     [Theory]
     [InlineData(WorkKinds.Merge)]
     [InlineData(WorkKinds.Hold)]

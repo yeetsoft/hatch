@@ -37,7 +37,7 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
     private const string LoadingLine = "Loading what is under this issue";
 
     /// <summary>What is under the issue: the one read the page makes of its own subtree.</summary>
-    private static string SubtreeRead(string key) => $"GET /api/issues?ancestorKey={key}";
+    private static string SubtreeRead(string key) => $"GET /api/issues?ancestorKey={key}&limit=500&offset=0";
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task TheIssueDraws_WhileTheBoardIsHeld_AtTheDesktopProfile() => HeldBoardAsync("IssueOwnReadHeldDesktop", "desktop", null);
