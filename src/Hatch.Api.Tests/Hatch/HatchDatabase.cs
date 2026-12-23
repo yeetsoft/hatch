@@ -117,28 +117,35 @@ internal static class HatchDatabase
             Once.Release();
         }
 
-        if (existing is not null)
-        {
-            // Outside the lock: the database is this class's alone, and its tests
-            // take turns.
-            await using var db = new HatchContext(
-                new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
-
-            // Every table the context knows about, taken from the model
-            // rather than listed here - a list would be one more thing to
-            // remember on the day somebody adds a table.
-            var tables = db.Model.GetEntityTypes()
-                .Select(e => $"{Quote(e.GetSchema() ?? HatchContext.Schema)}.{Quote(e.GetTableName()!)}")
-                .Distinct();
-
-            // Composed rather than interpolated at the call site: every
-            // name here comes from the EF model, so there is nothing to
-            // parameterise and nothing a caller could inject.
-            var truncate = "TRUNCATE " + string.Join(", ", tables) + " RESTART IDENTITY CASCADE";
-            await db.Database.ExecuteSqlRawAsync(truncate);
-        }
+        // Outside the lock: the database is this class's alone, and its tests
+        // take turns.
+        if (existing is not null) await EmptyAsync(connectionString);
 
         return connectionString;
+    }
+
+    /// <summary>
+    /// Every table the context knows about, emptied, and the identities restarted. What
+    /// <see cref="PrepareAsync"/> does for every call after a class's first, and what a case does
+    /// for a database a host runs over, which <see cref="PrepareAsync"/> did not make.
+    /// </summary>
+    public static async Task EmptyAsync(string connectionString)
+    {
+        await using var db = new HatchContext(
+            new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+
+        // Every table the context knows about, taken from the model
+        // rather than listed here - a list would be one more thing to
+        // remember on the day somebody adds a table.
+        var tables = db.Model.GetEntityTypes()
+            .Select(e => $"{Quote(e.GetSchema() ?? HatchContext.Schema)}.{Quote(e.GetTableName()!)}")
+            .Distinct();
+
+        // Composed rather than interpolated at the call site: every
+        // name here comes from the EF model, so there is nothing to
+        // parameterise and nothing a caller could inject.
+        var truncate = "TRUNCATE " + string.Join(", ", tables) + " RESTART IDENTITY CASCADE";
+        await db.Database.ExecuteSqlRawAsync(truncate);
     }
 
     /// <summary>

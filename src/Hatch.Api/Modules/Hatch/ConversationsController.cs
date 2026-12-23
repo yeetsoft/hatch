@@ -26,7 +26,7 @@ namespace Hatch.Api.Modules.Hatch;
 public class ConversationsController(
     HatchContext db, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys,
     RunnerSessions sessions, TimeProvider time, Runners runners, IssueClaims claims,
-    RunnerTakeovers takeovers) : ControllerBase
+    RunnerTakeovers takeovers, RunnerWake? wake = null) : ControllerBase
 {
     /// <summary>The longest a read may wait for a new line.</summary>
     public const int MaxWaitSeconds = 25;
@@ -34,9 +34,12 @@ public class ConversationsController(
     /// <summary>How often a waiting read looks again.</summary>
     internal static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>How often a runner's own wait (<c>conversation-turns/next</c> and <c>takeover</c>) looks again; a change through this copy wakes it sooner (<see cref="RunnerWake"/>).</summary>
+    internal static readonly TimeSpan RunnerPoll = TimeSpan.FromSeconds(2);
+
     private const int EventPage = 500;
 
-    private readonly ConversationService service = new(db, auth, keys, sessions, time, runners, claims);
+    private readonly ConversationService service = new(db, auth, keys, sessions, time, runners, claims, wake);
 
     /// <summary>
     /// Starts a conversation on <c>runner</c>, which must be the caller's own and have a live

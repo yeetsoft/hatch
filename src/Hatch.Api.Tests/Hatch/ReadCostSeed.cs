@@ -17,8 +17,9 @@ namespace Hatch.Api.Tests.Hatch;
 /// window costs the same at both sizes; a read that is not, grows. That
 /// difference is the whole instrument.</para>
 ///
-/// <para>Shared by the report read test and, by design, the dispatch read test,
-/// so the two pin their reads against the same board.</para>
+/// <para>Shared by the report read test and, by design, the dispatch read test
+/// and the idle runner's minute (<see cref="IdleRunnerMinuteTests"/>), so they
+/// pin their reads against the same board.</para>
 /// </summary>
 internal static class ReadCostSeed
 {
@@ -124,6 +125,7 @@ internal static class ReadCostSeed
     public static async Task<(string ConnectionString, Board Board)> SeedAsync(
         Size size, DateTimeOffset now, int issues = Issues,
         Func<HatchContext, Board, IReadOnlyList<EfHatchIssue>, Task>? extend = null,
+        string? connectionString = null,
         [CallerFilePath] string owner = "")
     {
         var total = issues;
@@ -131,7 +133,9 @@ internal static class ReadCostSeed
         var stories = total * 3 / 20;
         var bugs = total / 10;
 
-        var connectionString = await HatchDatabase.PrepareAsync(owner);
+        // Given one, the database is somebody else's to have emptied (a host runs over it), and
+        // the seed writes into it as it stands.
+        connectionString ??= await HatchDatabase.PrepareAsync(owner);
 
         await using var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);

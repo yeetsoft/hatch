@@ -184,6 +184,15 @@ describe('the issue filters', () => {
     expect(sorted(await keys(''))).toEqual(sorted(resolved.issues.map((issue) => issue.key)));
   });
 
+  it('answers a page at a time: limit sets the size, offset skips, and past the end is empty', async () => {
+    const all = await keys('');
+    expect(all.length).toBeGreaterThan(4);
+    expect(await keys('?limit=2')).toEqual(all.slice(0, 2));
+    expect(await keys('?limit=2&offset=2')).toEqual(all.slice(2, 4));
+    expect(await keys(`?offset=${all.length}`)).toEqual([]);
+    expect(await keys(`?limit=2&offset=${all.length + 10}`)).toEqual([]);
+  });
+
   it('narrows by type', async () => {
     const epics = await keys('?type=epic');
     expect(epics.length).toBeGreaterThan(0);

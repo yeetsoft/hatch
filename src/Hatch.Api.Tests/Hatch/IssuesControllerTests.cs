@@ -931,6 +931,81 @@ public class IssuesControllerTests
     }
 
     [Fact]
+    public async Task TheListing_AnswersFiveHundredCardsByDefault_InKeyThenNumberOrder()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(501);
+
+        var first = await h.SearchAsync();
+        var last = await h.SearchAsync(offset: 500);
+
+        Assert.Equal(500, first.Count);
+        Assert.Equal("AER-1", first[0]);
+        Assert.Equal("AER-500", first[^1]);
+        Assert.Equal(["AER-501"], last);
+    }
+
+    [Fact]
+    public async Task ALimit_SetsThePageSize_AndOffsetSkipsInOrder()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(5);
+
+        Assert.Equal(["AER-1", "AER-2"], await h.SearchAsync(limit: 2));
+        Assert.Equal(["AER-3", "AER-4"], await h.SearchAsync(limit: 2, offset: 2));
+        Assert.Equal(["AER-5"], await h.SearchAsync(limit: 2, offset: 4));
+        Assert.Equal(5, (await h.SearchAsync(limit: 2000)).Count);
+    }
+
+    [Fact]
+    public async Task APageShorterThanTheLimit_IsTheLast_AndAnOffsetPastTheEnd_IsEmpty()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(5);
+
+        Assert.Equal(["AER-4", "AER-5"], await h.SearchAsync(limit: 3, offset: 3));
+        Assert.Empty(await h.SearchAsync(offset: 5));
+        Assert.Empty(await h.SearchAsync(limit: 3, offset: 500));
+    }
+
+    [Fact]
+    public async Task PagesRunProjectKeyThenNumber_AndDoNotOverlap()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(3, h.OtherProjectId);
+        await h.SeedAsync(3);
+
+        var pages = new List<string>();
+        for (var offset = 0; offset < 6; offset += 2)
+            pages.AddRange(await h.SearchAsync(limit: 2, offset: offset));
+
+        Assert.Equal(["AER-1", "AER-2", "AER-3", "OPS-1", "OPS-2", "OPS-3"], pages);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(2001)]
+    public async Task ALimitOutsideOneToTwoThousand_IsRefused_NamingTheRange(int limit)
+    {
+        var h = await NewAsync();
+
+        var refused = await h.Issues.SearchIssues(null, null, null, null, null, null, null, default, limit: limit);
+
+        Assert.Equal($"400: a limit is between 1 and 2000 - not {limit}", Reason(refused.Result));
+    }
+
+    [Fact]
+    public async Task ANegativeOffset_IsRefused_BeforeAnyLookup()
+    {
+        var h = await NewAsync();
+
+        var refused = await h.Issues.SearchIssues(null, null, null, null, "AER-99", null, null, default, offset: -1);
+
+        Assert.Equal("400: an offset is not negative - not -1", Reason(refused.Result));
+    }
+
+    [Fact]
     public async Task TheFilter_FindsWhatWasFiledFromAnIssue_AndCombinesWithTheOthers()
     {
         var h = await NewAsync();
@@ -6293,10 +6368,36 @@ public class IssuesControllerTests
             string? parentKey = null,
             string? ancestorKey = null,
             string? text = null,
-            string? filedFromKey = null)
+            string? filedFromKey = null,
+            int? limit = null,
+            int? offset = null)
         {
-            var result = await Issues.SearchIssues(projectId, type, statusId, parentKey, ancestorKey, text, filedFromKey, default);
+            var result = await Issues.SearchIssues(
+                projectId, type, statusId, parentKey, ancestorKey, text, filedFromKey, default,
+                limit: limit ?? 500, offset: offset ?? 0);
             return Value(result).Select(i => i.Key).ToList();
+        }
+
+        /// <summary>Rows straight into the context, with none of a create's work - for a test that needs hundreds of them.</summary>
+        public async Task SeedAsync(int count, int? projectId = null)
+        {
+            for (var n = 1; n <= count; n++)
+            {
+                Db.Issues.Add(new EfHatchIssue
+                {
+                    ProjectId = projectId ?? ProjectId,
+                    Number = n,
+                    Type = "task",
+                    Title = $"row {n}",
+                    StatusId = Inbox,
+                    Rank = 1000 + n,
+                    CreatedBy = "seed",
+                    CreatedAt = Now,
+                    UpdatedAt = Now,
+                });
+            }
+
+            await Db.SaveChangesAsync();
         }
     }
 
