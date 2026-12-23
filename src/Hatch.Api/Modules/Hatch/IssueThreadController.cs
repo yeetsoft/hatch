@@ -23,6 +23,15 @@ public class IssueThreadController(
     HatchContext db, ICallerIdentity caller, TimeProvider time,
     ChatOutbox? chatOutbox = null, ChatLinks? links = null, IActorDirectory? actors = null) : ControllerBase
 {
+    /// <summary>The events a caller who named no limit gets.</summary>
+    public const int DefaultEvents = 100;
+
+    /// <summary>The most events one page holds.</summary>
+    public const int MaxEvents = 500;
+
+    /// <summary>How many characters of an edit's <c>from</c> and <c>to</c> are answered unless <c>text=full</c>.</summary>
+    public const int EditTextCut = 280;
+
     [HttpGet("comments")]
     [TakesLists]
     [TakesHeldTodos]
@@ -410,24 +419,66 @@ public class IssueThreadController(
 
     /// <summary>
     /// The audit trail, newest first - the order it is read in, because the
-    /// question is almost always "what just happened to this".
+    /// question is almost always "what just happened to this" - a page at a time.
     /// </summary>
+    /// <remarks>
+    /// Ordered by <c>At</c> descending, then <c>Id</c> descending. A timed todo
+    /// change writes an <c>At</c> earlier than its id suggests, so
+    /// <paramref name="before"/> is read back to its own <c>At</c> and
+    /// <c>Id</c> and never compared by id alone.
+    ///
+    /// A page shorter than <paramref name="limit"/> is the last one.
+    /// </remarks>
+    /// <param name="key">The issue's display key.</param>
+    /// <param name="ct">Cancels the read.</param>
+    /// <param name="limit">How many events to answer, 1 to <see cref="MaxEvents"/>.</param>
+    /// <param name="before">The id of one of this issue's events: only what sorts after it is answered.</param>
+    /// <param name="kind">Narrows to these kinds; repeat it to name several. An unknown kind matches nothing.</param>
+    /// <param name="text"><c>full</c> answers an edit's texts whole rather than cut to <see cref="EditTextCut"/> characters.</param>
     [HttpGet("events")]
     [TakesLists]
     [TakesHeldTodos]
-    public async Task<ActionResult<IReadOnlyList<IssueEventDto>>> GetEvents(string key, CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<IssueEventDto>>> GetEvents(
+        string key, CancellationToken ct,
+        [FromQuery] int limit = DefaultEvents, [FromQuery] long? before = null,
+        [FromQuery] List<string>? kind = null, [FromQuery] string? text = null)
     {
+        if (limit is < 1 or > MaxEvents)
+            return BadRequest($"a limit is between 1 and {MaxEvents} - not {limit}");
+
+        if (text is not (null or "full"))
+            return BadRequest($"text is \"full\" or left out - not \"{text}\"");
+
         if (await IssueAsync(key, ct) is not { } found) return NotFound();
         var issueId = found.Id;
 
-        var events = await db.IssueEvents.AsNoTracking()
-            .Where(e => e.IssueId == issueId)
+        var narrowed = db.IssueEvents.AsNoTracking().Where(e => e.IssueId == issueId);
+
+        if (before is { } beforeId)
+        {
+            var mark = await narrowed.Where(e => e.Id == beforeId)
+                .Select(e => new { e.At, e.Id })
+                .FirstOrDefaultAsync(ct);
+            if (mark is null) return BadRequest($"before names one of this issue's events - {beforeId} is not one");
+
+            narrowed = narrowed.Where(e => e.At < mark.At || (e.At == mark.At && e.Id < mark.Id));
+        }
+
+        var kinds = (kind ?? []).Where(k => !string.IsNullOrWhiteSpace(k)).ToList();
+        if (kinds.Count > 0) narrowed = narrowed.Where(e => kinds.Contains(e.Kind));
+
+        var events = await narrowed
             .OrderByDescending(e => e.At)
             .ThenByDescending(e => e.Id)
+            .Take(limit)
             .ToListAsync(ct);
 
         var names = await ConversationStamps.NamesAsync(actors, events, ct);
-        return events.Select(e => ConversationStamps.Dto(e, names)).ToList();
+        return events.Select(e =>
+        {
+            var dto = ConversationStamps.Dto(e, names);
+            return text == "full" ? dto : dto with { Payload = IssueEventPayload.Cut(e.Kind, dto.Payload) };
+        }).ToList();
     }
 
     private async Task<(long Id, string Type)?> IssueAsync(string key, CancellationToken ct)
