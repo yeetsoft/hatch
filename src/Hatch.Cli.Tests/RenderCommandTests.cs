@@ -240,11 +240,12 @@ public sealed class RenderCommandTests : IDisposable
         var plain = RenderCommand.BrowserArguments("/p", "file:///a.html", 600, 300, "/o.png", privileged: false);
 
         Assert.Equal(
-            ["--headless", "--disable-gpu", "--hide-scrollbars", "--window-size=600,300", "--screenshot=/o.png", "--user-data-dir=/p", "file:///a.html"],
+            ["--headless", "--use-mock-keychain", "--disable-gpu", "--hide-scrollbars", "--window-size=600,300", "--screenshot=/o.png", "--user-data-dir=/p", "file:///a.html"],
             plain);
 
         var root = RenderCommand.BrowserArguments("/p", "about:blank", 1280, 800, null, privileged: true);
         Assert.Contains("--no-sandbox", root);
+        Assert.Contains("--use-mock-keychain", root);
         Assert.Contains("--remote-debugging-port=0", root);
         Assert.DoesNotContain(root, a => a.StartsWith("--screenshot"));
         Assert.Equal("about:blank", root[^1]);

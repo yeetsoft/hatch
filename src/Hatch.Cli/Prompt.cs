@@ -1679,6 +1679,10 @@ public static class Prompt
         "`taskkill /IM`, `pkill`, `killall` - since that ends the operator's own windows and",
         "programs too.",
         "",
+        "If you start a browser yourself, not through a test driver or hatch render, pass",
+        "--use-mock-keychain so macOS does not ask for the login keychain password, and",
+        "close it when the check ends, even when the check fails.",
+        "",
     ];
 
     /// <summary>
