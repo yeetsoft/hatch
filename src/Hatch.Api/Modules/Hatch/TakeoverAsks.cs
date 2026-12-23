@@ -31,7 +31,8 @@ public sealed record TakeoverAsk(TakeoverAsked Result, string? Words = null)
 /// same thing to each.
 /// </summary>
 public sealed class TakeoverAsks(
-    HatchContext db, TimeProvider time, Runners runners, IssueClaims claims, RunnerTakeovers takeovers)
+    HatchContext db, TimeProvider time, Runners runners, IssueClaims claims, RunnerTakeovers takeovers,
+    RunnerWake? wake = null)
 {
     /// <summary>
     /// Asks for the machine, <c>after</c> the ticket its loop holds or <c>now</c>. Asking again with
@@ -53,6 +54,7 @@ public sealed class TakeoverAsks(
             {
                 var hurried = await db.RunnerTakeovers.Where(t => t.Id == open.Id && t.EndedAt == null && t.When != EfHatchRunnerTakeover.Now)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.When, EfHatchRunnerTakeover.Now), ct);
+                if (hurried == 1) wake?.Raise(key.Id, RunnerWaitKind.Takeover);
                 return new(hurried == 1 ? TakeoverAsked.Hurried : TakeoverAsked.Unchanged);
             }
 
@@ -107,6 +109,7 @@ public sealed class TakeoverAsks(
             return TakeoverAsk.Refuse("another conversation has taken over this runner");
         }
 
+        wake?.Raise(key.Id, RunnerWaitKind.Takeover);
         return new(TakeoverAsked.Started);
     }
 

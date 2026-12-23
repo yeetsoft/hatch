@@ -30,6 +30,48 @@ public static class IssueEventPayload
     }
 
     /// <summary>
+    /// The payload of an edit with its long texts cut: the <c>from</c> and
+    /// <c>to</c> of a <see cref="EfHatchIssueEvent.Redescribed"/> or
+    /// <see cref="EfHatchIssueEvent.Respecified"/> row longer than
+    /// <see cref="IssueThreadController.EditTextCut"/> characters keep their
+    /// first that many, and <c>cut: true</c> is added last. Every key keeps the
+    /// order it was written in. Any other kind, and a payload with nothing to
+    /// cut, comes back as it was.
+    /// </summary>
+    public static JsonElement? Cut(string kind, JsonElement? payload)
+    {
+        if (kind is not (EfHatchIssueEvent.Redescribed or EfHatchIssueEvent.Respecified)
+            || payload is not { ValueKind: JsonValueKind.Object } whole)
+            return payload;
+
+        var copy = new Dictionary<string, object?>();
+        var cut = false;
+        foreach (var property in whole.EnumerateObject())
+        {
+            if (property.Name is "from" or "to"
+                && property.Value.ValueKind == JsonValueKind.String
+                && property.Value.GetString() is { Length: > IssueThreadController.EditTextCut } text)
+            {
+                // One short rather than half a surrogate pair.
+                var end = IssueThreadController.EditTextCut;
+                if (char.IsHighSurrogate(text[end - 1])) end--;
+
+                copy[property.Name] = text[..end];
+                cut = true;
+            }
+            else
+            {
+                copy[property.Name] = property.Value;
+            }
+        }
+
+        if (!cut) return payload;
+
+        copy["cut"] = true;
+        return JsonSerializer.SerializeToElement(copy);
+    }
+
+    /// <summary>
     /// The payload of a <see cref="EfHatchIssueEvent.StatusChanged"/> row, in
     /// one place so both writers say the same thing. The column is named and
     /// numbered: names because the trail is read long after an id means

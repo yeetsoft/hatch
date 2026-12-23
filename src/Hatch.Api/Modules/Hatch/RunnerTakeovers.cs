@@ -17,7 +17,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// it puts in the transcript is added only by the call whose count was one, so two readers that race
 /// write it once.</para>
 /// </remarks>
-public sealed class RunnerTakeovers(HatchContext db, RunnerSessions sessions, TimeProvider time)
+public sealed class RunnerTakeovers(HatchContext db, RunnerSessions sessions, TimeProvider time, RunnerWake? wake = null)
 {
     /// <summary>How long a held takeover may go with nothing said before it is given back.</summary>
     public static readonly TimeSpan Quiet = TimeSpan.FromMinutes(30);
@@ -122,17 +122,21 @@ public sealed class RunnerTakeovers(HatchContext db, RunnerSessions sessions, Ti
                     .SetProperty(t => t.EndedAt, (DateTimeOffset?)now)
                     .SetProperty(t => t.EndWhy, EfHatchRunnerTakeover.Gone), ct);
             if (gone == 1)
+            {
                 await AppendAsync(takeover.ConversationId, EfHatchConversationEvent.Returned,
                     "The runner stopped answering, so the takeover ended.", ct);
+                Changed(apiKeyId);
+            }
             return null;
         }
 
         // Given back, and every loop has let go of it.
         if (takeover.EndingAt is not null && !loops.Any(s => s.HoldingTakeoverId == id))
         {
-            await db.RunnerTakeovers
+            var ended = await db.RunnerTakeovers
                 .Where(t => t.Id == id && t.EndedAt == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.EndedAt, (DateTimeOffset?)now), ct);
+            if (ended == 1) Changed(apiKeyId);
             return null;
         }
 
@@ -142,16 +146,20 @@ public sealed class RunnerTakeovers(HatchContext db, RunnerSessions sessions, Ti
                 .Where(t => t.Id == id && t.HeldAt == null && t.EndingAt == null && t.EndedAt == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.HeldAt, (DateTimeOffset?)now), ct);
             if (held == 1)
+            {
                 await AppendAsync(takeover.ConversationId, EfHatchConversationEvent.Takeover, TookOver(takeover), ct);
+                Changed(apiKeyId);
+            }
         }
         else if (takeover.HeldAt is { } heldAt && takeover.EndingAt is null
             && await IsQuietAsync(takeover.ConversationId, heldAt, now, ct))
         {
-            await db.RunnerTakeovers
+            var ending = await db.RunnerTakeovers
                 .Where(t => t.Id == id && t.EndingAt == null && t.EndedAt == null)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.EndingAt, (DateTimeOffset?)now)
                     .SetProperty(t => t.EndWhy, EfHatchRunnerTakeover.Quiet), ct);
+            if (ending == 1) Changed(apiKeyId);
         }
 
         return await OpenAsync(apiKeyId, ct);
@@ -179,14 +187,19 @@ public sealed class RunnerTakeovers(HatchContext db, RunnerSessions sessions, Ti
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.EndedAt, (DateTimeOffset?)now)
                     .SetProperty(t => t.EndWhy, EfHatchRunnerTakeover.Cancelled), ct);
-            if (cancelled == 1) return true;
+            if (cancelled == 1)
+            {
+                Changed(apiKeyId);
+                return true;
+            }
         }
 
-        await db.RunnerTakeovers
+        var ending = await db.RunnerTakeovers
             .Where(t => t.Id == open.Id && t.EndingAt == null && t.EndedAt == null)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.EndingAt, (DateTimeOffset?)now)
                 .SetProperty(t => t.EndWhy, EfHatchRunnerTakeover.Given), ct);
+        if (ending == 1) Changed(apiKeyId);
 
         if (stopsTurn)
         {
@@ -197,6 +210,12 @@ public sealed class RunnerTakeovers(HatchContext db, RunnerSessions sessions, Ti
 
         return true;
     }
+
+    /// <summary>
+    /// Tells a runner's waiting <c>takeover</c> on this copy that the answer changed. Called only
+    /// once the stamp that changed it has committed (each is its own statement, not a transaction).
+    /// </summary>
+    internal void Changed(Guid apiKeyId) => wake?.Raise(apiKeyId, RunnerWaitKind.Takeover);
 
     /// <summary>Adds a line that belongs to the takeover rather than to a turn, unless it is an offer.</summary>
     public async Task AppendAsync(Guid conversationId, string kind, string body, CancellationToken ct, Guid turnId = default)
