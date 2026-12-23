@@ -458,12 +458,18 @@ public class WorkController(
             ? await _dispatch.TakersAsync(ScanCaller.Queue, offsetMinutes, runners.Cutoff(time.GetUtcNow()), ct, load)
             : null;
 
+        // The rows the answer carries whole. An idle read folds the rest to a stub
+        // that names no text, so only these are read for text and projected; any
+        // other read carries every row.
+        var projected = idle ? scan.Rows.Where(r => r.Blocked is null).ToList() : scan.Rows;
+
         // The scan's rows carry no description, or only the ones a brief limit
-        // asked for. The default answer carries every one, read once here.
+        // asked for. The default answer carries every one, read once here, and an
+        // idle read loads text for the whole rows only.
         // Without them, a row whose text the scan did read for its brief limit is
         // emptied too, so the field means one thing whichever rows were read.
         if (descriptions)
-            await ScanCandidates.LoadDescriptionsAsync(db, scan.Rows.Select(r => r.Issue).ToList(), ct);
+            await ScanCandidates.LoadDescriptionsAsync(db, projected.Select(r => r.Issue).ToList(), ct);
         else
             foreach (var row in scan.Rows)
             {
@@ -474,7 +480,6 @@ public class WorkController(
         // One projection for the whole list. The per-issue one would be three
         // queries a row, which is what makes a scan of a board a thing nobody
         // runs twice. An idle read projects only the rows nothing folded.
-        var projected = idle ? scan.Rows.Where(r => r.Blocked is null).ToList() : scan.Rows;
         var issues = await IssueProjection.ToDtosAsync(
             db, actors, projected.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct);
 
