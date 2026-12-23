@@ -1384,6 +1384,39 @@ credential helper that ignores both settings - is what the time limit is for: th
 call is ended and tried again, and the sign-in check still finds the refusal when
 git reports one.
 
+## GitHub's rate limit
+
+GitHub gives each account an hourly allowance of calls, and every runner signed in
+to that account spends from the same one. Three runners on one account, each
+polling builds and pull requests, run it out three times as fast as one would.
+One GitHub account per machine keeps a runner's calls its own.
+
+When a call comes back saying the allowance is used up (`API rate limit
+exceeded`, `API rate limit already exceeded`, `secondary rate limit` or `HTTP
+429`), the runner stops calling that host until it resets, instead of asking again
+every few seconds:
+
+1. It runs `gh api rate_limit` once. That call costs nothing against the limit.
+2. It holds the host until the latest `reset` among the resources with none left.
+   Where none is at zero, as for a secondary limit, it holds for one minute. Where
+   `rate_limit` cannot be read, it holds for five.
+3. While the host is held, a call to it runs no `gh` at all and answers at once
+   with `GitHub's rate limit for this account is used up until 21:15 UTC`. The
+   first call after that time runs `gh` again.
+
+The loop says so once in its terminal when a hold starts: `hatch: <host> - GitHub's
+rate limit for this account is used up; no call goes there until 21:15 UTC`.
+
+The hold is kept in `forge-limits.json` in the per-user folder (the one `hatch
+config` writes to), host to time. So every loop and every `hatch` command this user
+runs on this machine sees it, and a command run by hand does not spend what the
+loop is waiting for. An entry past its time is ignored, and a file that cannot be
+read is no hold. Runners on other machines, or other users, do not see it: each
+finds the limit for itself, once, and holds.
+
+A held host is not a lost sign-in. The sign-in check starts nothing for it, and the
+runner's sign-in answer stays what it was.
+
 ## Preferred
 
 A key can also be marked **preferred**, which says its runner takes work before

@@ -154,7 +154,8 @@ internal sealed class WatchedForge(IForge inner, Runtime runtime, string path, s
 
     private async Task<T> Watch<T>(T answer, Func<T, string?> why, CancellationToken ct)
     {
-        if (why(answer) is { Length: > 0 }) await runtime.AskForgeAsync(path, canonical, ct);
+        // A held rate limit is no sign of a lost sign-in, and a check would be held too: the cache keeps its answer.
+        if (why(answer) is { Length: > 0 } reason && !ForgeLimit.IsHold(reason)) await runtime.AskForgeAsync(path, canonical, ct);
         return answer;
     }
 }
