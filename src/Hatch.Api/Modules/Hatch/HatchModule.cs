@@ -85,6 +85,11 @@ public static class HatchModule
         services.AddScoped<ConversationService>();
         services.AddSingleton<RequestTable>();
 
+        // The requests running now, and the once-a-second look at them (HA-3893): a request that never ends is named while it runs.
+        services.AddSingleton<RequestsInFlight>();
+        services.AddSingleton<IRequestWatchCheck, LongRequestCheck>();
+        services.AddHostedService<RequestWatch>();
+
         // Wakes a runner's waiting conversation-turns polls at once on this copy; another copy is seen at the next look.
         services.AddSingleton<RunnerWake>();
         services.AddSingleton<ControlGroupReader>();

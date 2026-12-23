@@ -21,22 +21,24 @@ public class RequestTableTests
 
     internal static RequestTable NewTable() => new(TimeProvider.System);
 
-    internal static DefaultHttpContext Request(string path, string pattern = IssuePattern, string method = "GET")
+    internal static DefaultHttpContext Request(
+        string path, string pattern = IssuePattern, string method = "GET", params object[] metadata)
     {
         var context = new DefaultHttpContext();
         context.Request.Method = method;
         context.Request.Path = path;
         context.SetEndpoint(new RouteEndpoint(
-            _ => Task.CompletedTask, RoutePatternFactory.Parse(pattern), 0, EndpointMetadataCollection.Empty, pattern));
+            _ => Task.CompletedTask, RoutePatternFactory.Parse(pattern), 0, new EndpointMetadataCollection(metadata), pattern));
         return context;
     }
 
     /// <summary>The tally middleware outside, as in the pipeline, so the delegate has a tally to count against.</summary>
     internal static Task Run(
-        RequestTable table, CapturedLogs logs, DefaultHttpContext context, RequestDelegate inner, int slowMs = 1000)
+        RequestTable table, CapturedLogs logs, DefaultHttpContext context, RequestDelegate inner, int slowMs = 1000,
+        RequestsInFlight? inFlight = null)
     {
         var middleware = new RequestTableMiddleware(
-            inner, table, Options.Create(new HatchOptions { SlowRequestMs = slowMs }),
+            inner, table, inFlight ?? new RequestsInFlight(TimeProvider.System), Options.Create(new HatchOptions { SlowRequestMs = slowMs }),
             logs.CreateLogger("test").AsLogger<RequestTableMiddleware>());
         var tally = new ScanTallyMiddleware(middleware.InvokeAsync, logs.CreateLogger("test").AsLogger<ScanTallyMiddleware>());
         return tally.InvokeAsync(context);

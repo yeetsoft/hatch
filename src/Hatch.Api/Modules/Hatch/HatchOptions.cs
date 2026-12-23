@@ -356,6 +356,19 @@ public class HatchOptions
     public int SlowRequestMs { get; set; } = 1000;
 
     /// <summary>
+    /// How many milliseconds a request may run before it writes one Warning line,
+    /// while it is still running, naming its route pattern, time so far,
+    /// statements and rows read - see <see cref="LongRequestCheck"/>. A route
+    /// that waits on purpose (<see cref="HeldOpenAttribute"/>) gets its wait on
+    /// top.
+    /// </summary>
+    /// <remarks>
+    /// Zero turns the line off. A negative falls back to the default. The guard
+    /// is <see cref="LongRequestCheck.Bound"/>.
+    /// </remarks>
+    public int LongRequestMs { get; set; } = 10000;
+
+    /// <summary>
     /// Absolute base URL of this Hatch install as it should be *printed* -
     /// e.g. "https://home.example.com". Empty by default and supplied at
     /// deploy (compose.yaml passes <c>Hatch__PublicBaseUrl</c> from the
