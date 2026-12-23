@@ -19,6 +19,9 @@
     <PackageReference Include="Quartz.Extensions.Hosting" Version="3.22.14" />
     <!-- Reads HQL, the search route's query language (Modules/Hatch/Hql). -->
     <PackageReference Include="Superpower" Version="3.2.1" />
+    <!-- Sends the API's meters to a collector when OTEL_EXPORTER_OTLP_ENDPOINT is set (Common/MetricsExport.cs). Metrics only: no tracing, no logs. -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
 
