@@ -150,7 +150,10 @@ internal sealed class ReadCounter : DbCommandInterceptor
         // ReadCount is the calls to Read, and a reader read to the end ends on
         // the call that returned false. A reader left on a row was closed
         // early, and every call it made returned true.
-        var readToTheEnd = eventData.ReadCount > 0 && eventData.DataReader is NpgsqlDataReader { IsOnRow: false };
+        // With StatementCounter on the same context the reader is its row-counting
+        // wrapper, so look through it to the driver's own.
+        var reader = eventData.DataReader is RowCountingReader wrapper ? wrapper.Inner : eventData.DataReader;
+        var readToTheEnd = eventData.ReadCount > 0 && reader is NpgsqlDataReader { IsOnRow: false };
         seen.Rows = eventData.ReadCount - (readToTheEnd ? 1 : 0);
     }
 
