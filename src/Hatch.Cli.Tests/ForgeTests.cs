@@ -729,7 +729,7 @@ public sealed class ForgeTests
         Assert.Equal("abc123", answer.HeadSha);
         Assert.Null(answer.Why);
         var call = Assert.Single(runs.Calls);
-        Assert.Equal(["pr", "view", "https://forge.example/owner/repo/pull/7", "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid"], call.Args);
+        Assert.Equal(["pr", "view", "https://forge.example/owner/repo/pull/7", "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,changedFiles,isCrossRepository"], call.Args);
         Assert.DoesNotContain("--hostname", call.Args);
         Assert.Equal("forge.example/owner/repo", call.Env["GH_REPO"]);
     }
@@ -799,7 +799,7 @@ public sealed class ForgeTests
         Assert.Null(answer.Why);
         Assert.Empty(answer.Open!);
         var call = Assert.Single(runs.Calls);
-        Assert.Equal(["pr", "list", "--state", "open", "--limit", "100", "--json", "url,state,headRefOid,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,headRefName,author,isCrossRepository,title,body,createdAt"], call.Args);
+        Assert.Equal(["pr", "list", "--state", "open", "--limit", "100", "--json", "url,state,headRefOid,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,headRefName,author,isCrossRepository,title,body,createdAt,changedFiles"], call.Args);
         Assert.DoesNotContain("--hostname", call.Args);
         Assert.Equal("forge.example/owner/repo", call.Env["GH_REPO"]);
     }
@@ -933,6 +933,60 @@ public sealed class ForgeTests
 
         Assert.False(answer.Merged);
         Assert.Equal("the base branch was modified", answer.Why);
+    }
+
+    // ---- Changed files and CloseAsync ----
+
+    [Fact]
+    public async Task Both_reads_carry_how_many_files_a_pull_request_changes()
+    {
+        var viewed = new Runs { Answer = _ => new GhForge.Ran(0, """{"state":"OPEN","changedFiles":0,"isCrossRepository":false}""", "") };
+        var listed = new Runs
+        {
+            Answer = _ => new GhForge.Ran(0, """[{"url":"https://forge.example/owner/repo/pull/7","state":"OPEN","changedFiles":3}]""", ""),
+        };
+
+        var one = await viewed.Forge().ReadPullRequestAsync("https://forge.example/owner/repo/pull/7", default);
+        var many = await listed.Forge().ReadOpenPullRequestsAsync(default);
+
+        Assert.Equal(0, one.ChangedFiles);
+        Assert.False(one.IsCrossRepository);
+        Assert.Equal(3, many.Find("https://forge.example/owner/repo/pull/7")!.ChangedFiles);
+    }
+
+    [Fact]
+    public async Task A_pull_request_read_with_no_count_of_files_reads_as_not_read_and_not_as_none()
+    {
+        var runs = new Runs { Answer = _ => new GhForge.Ran(0, """{"state":"OPEN"}""", "") };
+
+        var answer = await runs.Forge().ReadPullRequestAsync("https://forge.example/owner/repo/pull/7", default);
+
+        Assert.Null(answer.ChangedFiles);
+    }
+
+    [Fact]
+    public async Task It_asks_gh_pr_close_with_the_url_and_keeps_the_branch()
+    {
+        var runs = new Runs { Answer = _ => new GhForge.Ran(0, "", "") };
+
+        var answer = await runs.Forge().CloseAsync("https://forge.example/owner/repo/pull/7", default);
+
+        Assert.True(answer.Closed);
+        Assert.Null(answer.Why);
+        var call = Assert.Single(runs.Calls);
+        Assert.Equal(["pr", "close", "https://forge.example/owner/repo/pull/7"], call.Args);
+        Assert.Equal("forge.example/owner/repo", call.Env["GH_REPO"]);
+    }
+
+    [Fact]
+    public async Task A_gh_that_refuses_the_close_says_the_first_line_it_said()
+    {
+        var runs = new Runs { Answer = _ => new GhForge.Ran(1, "", "\nnot allowed to close it\nmore\n") };
+
+        var answer = await runs.Forge().CloseAsync("https://forge.example/owner/repo/pull/7", default);
+
+        Assert.False(answer.Closed);
+        Assert.Equal("not allowed to close it", answer.Why);
     }
 
     [Fact]
@@ -1168,7 +1222,7 @@ public sealed class ForgeTests
 
         Assert.Equal(42, answer.Number);
         var call = Assert.Single(runs.Calls);
-        Assert.Equal(["pr", "view", "https://forge.example/owner/repo/pull/42", "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid"], call.Args);
+        Assert.Equal(["pr", "view", "https://forge.example/owner/repo/pull/42", "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,changedFiles,isCrossRepository"], call.Args);
     }
 
     [Fact]

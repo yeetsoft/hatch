@@ -40,11 +40,12 @@ public sealed record ForgeAnswer(BuildRead? Read, string? Why);
 /// <param name="Title">Its title. Null where it was not read.</param>
 /// <param name="Body">Its description, verbatim. Null where it was not read; empty where it has none.</param>
 /// <param name="CreatedAt">When it was opened. Null where it was not read.</param>
+/// <param name="ChangedFiles">How many files it changes. Null where it was not read, which is not the same as 0.</param>
 public sealed record PullRequestAnswer(
     string? State, string? Why, string? HeadSha = null, long? Number = null, string? MergeState = null,
     string? ReviewDecision = null, string? Base = null, string? BaseSha = null,
     string? HeadBranch = null, string? AuthorLogin = null, bool? IsCrossRepository = null,
-    string? Title = null, string? Body = null, DateTimeOffset? CreatedAt = null);
+    string? Title = null, string? Body = null, DateTimeOffset? CreatedAt = null, int? ChangedFiles = null);
 
 /// <summary>
 /// What a forge answered about how a pull request's author relates to its repository:
@@ -67,6 +68,11 @@ public sealed record PullRequestListAnswer(IReadOnlyDictionary<string, PullReque
     public PullRequestAnswer? Find(string url) =>
         Open is not null && Open.TryGetValue(url.TrimEnd('/'), out var hit) ? hit : null;
 }
+
+/// <summary>What a forge answered about closing a pull request: whether it took, or why it did not.</summary>
+/// <param name="Closed">True where the pull request was closed.</param>
+/// <param name="Why">One line, for a sentence. Null where <paramref name="Closed"/> is true.</param>
+public sealed record CloseAnswer(bool Closed, string? Why);
 
 /// <summary>What a forge answered about a merge attempt: whether it took, or why it did not.</summary>
 /// <param name="Merged">True where the merge went through.</param>
@@ -198,6 +204,9 @@ public interface IForge
 
     /// <summary>Merges the pull request at <paramref name="url"/>, provided its head is still <paramref name="sha"/>.</summary>
     Task<MergeAnswer> MergeAsync(string url, string sha, CancellationToken ct);
+
+    /// <summary>Closes the pull request at <paramref name="url"/> without merging it. Its branch is left where it is.</summary>
+    Task<CloseAnswer> CloseAsync(string url, CancellationToken ct);
 
     /// <summary>The body of the pull request at <paramref name="url"/>, or why it could not be read. An empty body is a body.</summary>
     Task<PullRequestBodyAnswer> ReadBodyAsync(string url, CancellationToken ct);
@@ -342,7 +351,7 @@ public sealed partial class GhForge(
         // The url names the host, the owner and the number, so gh resolves the
         // repository from it without --hostname - unlike gh api, which ignores
         // the host in GH_REPO and always needs it.
-        var ran = await _run(path, Env(), ["pr", "view", url, "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid"], ct);
+        var ran = await _run(path, Env(), ["pr", "view", url, "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,changedFiles,isCrossRepository"], ct);
         if (ran.Code != 0) return new PullRequestAnswer(null, Why(ran));
 
         try
@@ -369,7 +378,7 @@ public sealed partial class GhForge(
         var ran = await _run(path, Env(), [
             "pr", "list", "--state", "open", "--limit", OpenPullRequestLimit.ToString(),
             "--json", "url,state,headRefOid,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,"
-                + "headRefName,author,isCrossRepository,title,body,createdAt",
+                + "headRefName,author,isCrossRepository,title,body,createdAt,changedFiles",
         ], ct);
         if (ran.Code != 0) return new PullRequestListAnswer(null, Why(ran));
 
@@ -434,12 +443,14 @@ public sealed partial class GhForge(
                 ? at
                 : (DateTimeOffset?)null;
 
+        var changedFiles = pr.TryGetProperty("changedFiles", out var f) && f.TryGetInt32(out var count) ? count : (int?)null;
+
         return new PullRequestAnswer(
             ClassifyState(Text(pr, "state")), null, Text(pr, "headRefOid"), number,
             ClassifyMergeState(Text(pr, "mergeStateStatus"), isDraft),
             ClassifyReviewDecision(Text(pr, "reviewDecision")),
             Text(pr, "baseRefName"), Text(pr, "baseRefOid"),
-            Text(pr, "headRefName"), login, isCross, Text(pr, "title"), Text(pr, "body"), createdAt);
+            Text(pr, "headRefName"), login, isCross, Text(pr, "title"), Text(pr, "body"), createdAt, changedFiles);
     }
 
     public async Task<MergeAnswer> MergeAsync(string url, string sha, CancellationToken ct)
@@ -450,6 +461,17 @@ public sealed partial class GhForge(
 
         var ran = await _run(path, Env(), ["pr", "merge", url, "--merge", "--admin", "--match-head-commit", sha], ct);
         return ran.Code == 0 ? new MergeAnswer(true, null) : new MergeAnswer(false, Why(ran));
+    }
+
+    public async Task<CloseAnswer> CloseAsync(string url, CancellationToken ct)
+    {
+        // A local path has no host, and nothing to ask a forge about.
+        if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
+            return new CloseAnswer(false, "its repository is a local path, so there is no forge to close a pull request on");
+
+        // No --delete-branch: the branch is kept.
+        var ran = await _run(path, Env(), ["pr", "close", url], ct);
+        return ran.Code == 0 ? new CloseAnswer(true, null) : new CloseAnswer(false, Why(ran));
     }
 
     public async Task<PullRequestBodyAnswer> ReadBodyAsync(string url, CancellationToken ct)

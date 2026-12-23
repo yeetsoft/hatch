@@ -573,6 +573,24 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     }
 
     /// <summary>
+    /// Declares a ticket whose open pull request changes no files finished with no code - see
+    /// <see cref="PullRequestEmptiedRequest"/>. A <c>409</c> is not a fault, the same as
+    /// <see cref="MergedAsync"/> documents. Any other refusal throws with its status, since a
+    /// <c>404</c> is a board that does not have the route and is told apart from the rest.
+    /// </summary>
+    public async Task<(IssueDto? Issue, string? WalkOn)> EmptiedAsync(
+        string key, PullRequestEmptiedRequest request, CancellationToken ct)
+    {
+        var answer = await Client.Send(HttpMethod.Post, $"/api/work/{key}/emptied", request, ct);
+
+        if (answer.Conflict) return (null, answer.Sentence);
+        if (!answer.Ok) throw new HatchException(Client.Refusal(answer, $"/api/work/{key}/emptied"), answer.Status);
+        if (answer.Body.Trim().Length == 0) return (null, null);
+
+        return (System.Text.Json.JsonSerializer.Deserialize(answer.Body, HatchJson.Default.IssueDto), null);
+    }
+
+    /// <summary>
     /// Asks the board to land a trunk-landing issue in review that it has
     /// judged <see cref="WorkKinds.Land"/>: the route takes no body, re-judges
     /// the row itself, and writes the status move and the ticket's comment. Not

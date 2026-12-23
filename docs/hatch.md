@@ -3352,9 +3352,11 @@ concludes it; only the session that did the work can say it, and it says so by
 a call the trail records. There is one exception, below.
 
 **An empty pull request.** A pull request that changes no files has nothing to
-review or merge. A runner that reads one says so with `POST
+review or merge. The project's merge-train driver says so with `POST
 /api/work/{key}/emptied` and `{ url, headSha, runner }`, and the board declares
-the ticket finished with no code. The pull request stays recorded. The reason
+the ticket finished with no code. The driver then closes the pull request without
+merging it, keeps its branch, comments on both, and no runner merges it (see [the
+merge train](#the-merge-train)). The pull request stays recorded. The reason
 reads *pull request #12 changes no files: everything on `<branch>` is already
 in `<trunk>`*, with a long branch name cut to fit; where the url does not end
 in a number it says *the pull request*. The event is `no_code_changed` with
@@ -9584,6 +9586,11 @@ move it either: a person has to record its pull request with `hatch pr`. It is
 never counted as movable, so the story or epic waiting on it, directly or
 through a chain, is deadlocked too.
 
+An empty pull request does not stay such a row: the merge-train driver declares
+it [finished with no code](#finished-with-no-code) and closes it. A branch whose
+pull request still lists changed files, though it adds nothing to the trunk,
+stays with a person.
+
 The queue marks them, and only the queue does (`work/next`, preemption and the
 dashboard pay nothing for it). The judgement is **board-wide**, whatever
 `ancestorKey`, `mine` or the runner's checkout say: a narrowed queue runs a
@@ -10852,6 +10859,29 @@ same holds for every other move that takes no claim - the hops, `verdict`,
 loser gets a `409` ("changed column while this request ran, so nothing was
 written") from `ConcurrentMoveFilter`, not a `500`. `brought-current` never
 moves the issue, so a repeat of it is still deliberate.
+
+**The empty pull request half.** Before the merge half, the driver finishes a
+ticket whose open pull request changes no files (`MergeTrain.CloseEmptyAsync`),
+in review or in the merge column. It picks a row by its stored [merge
+check](#merge-check), which reads `none`, or `clean` with a branch sha: the
+check written after bringing a branch current says `clean` even of a branch that
+adds nothing, and the poll trusts it. Then everything has to agree:
+
+- the pull request half's answer this tick is open, has `changedFiles` 0 (a count
+  that was not read is not 0), stands at the check's sha and is not from a fork;
+- after a fetch, git reads `none` in every checkout this runner holds of the
+  project, and `none` at that sha on the pull request's own branch;
+- a second read of the pull request still says the same.
+
+It writes any verdict the board holds differently, so the board holds the row
+and does not merge it, then calls [`/emptied`](#finished-with-no-code). Only
+when the board accepts does it close the pull request, keeping the branch, and
+comment on the pull request and the ticket. A close the forge refuses is said on
+the ticket and not tried again. A `409` is walked past, a board without the route
+is said once, and a failed read, fetch or check leaves the row. A row is tried
+at most once per `--interval` at one head. No runner merges a pull request read
+as changing no files: the merge half skips it and says why on the ticket, once
+per head.
 
 **The approve half.** After pushback, and before landing, a tick makes the
 approve hop for every review row the board marked `approveHop` in a project this
@@ -13561,8 +13591,9 @@ half iterates the `/api/work/review` answer itself rather than the
 per-checkout targets the others build, and reads each issue's pull request
 once regardless of how many repositories its project names — the checkout is
 only somewhere for `gh` to run, taken as the first one a project's
-repositories resolve to. It asks `gh pr view <url>` for six fields — `--json
-state,headRefOid,number,mergeStateStatus,reviewDecision,isDraft` — the first
+repositories resolve to. It asks `gh pr view <url>` for, among others, `--json
+state,headRefOid,number,mergeStateStatus,reviewDecision,isDraft,changedFiles` —
+the first
 because `git` and the merge verdict both lie about this: a squash merge leaves no
 ancestry for `merge-tree` to find, and `MergeVerdicts.None` already means
 three different things — a merge, a close, and a branch never pushed — none of
@@ -13624,6 +13655,11 @@ is `unknown`. The review decision is `approved`, `changes-requested`,
 does not recognise both read `none` - `unknown` is a word for the merge state
 alone. A field the read failed to produce is neither: it is absent, and the
 put is skipped.
+
+**An empty pull request is never merged.** `changedFiles` from `gh`, on both the
+list and the single read, is how the driver knows one: it declares and closes it
+(see [the merge train](#the-merge-train)), and the approved-merge half below
+skips any it cannot.
 
 **The approved-merge half.** For every row the merge column holds that the
 judge marked **merge** and that is the merge train's own head for its project
