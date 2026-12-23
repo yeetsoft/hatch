@@ -1,9 +1,64 @@
 /* The issue reads: the filtered list, one issue, and what hangs off it. */
 
-import type { Capability, Dream, Issue, ServedCapability, WorkLog, WorkLogTotals } from '../../../types';
+import type { Capability, Dream, Issue, IssueEvent, ServedCapability, WorkLog, WorkLogTotals } from '../../../types';
 import { cardsOf, openQuestionsOf } from '../cards';
 import { countOf, holds, isUnder, numbersOf } from '../filters';
-import { get, json, notFound, type Route, type RouteContext } from '../router';
+import { badRequest, get, json, notFound, type Route, type RouteContext } from '../router';
+
+/** The server's own defaults and limits - `IssueThreadController`'s. */
+const DEFAULT_EVENTS = 100;
+const MAX_EVENTS = 500;
+const EDIT_TEXT_CUT = 280;
+
+/** `event`, with a long `from`/`to` of a `redescribed` or `respecified` row cut to `EDIT_TEXT_CUT`
+    characters and `cut: true` added - or `event` itself where there is nothing to cut. */
+function cutEditText(event: IssueEvent): IssueEvent {
+  if (event.kind !== 'redescribed' && event.kind !== 'respecified' || event.payload === null) return event;
+
+  const payload = { ...event.payload };
+  let cut = false;
+  for (const key of ['from', 'to'] as const) {
+    const value = payload[key];
+    if (typeof value === 'string' && value.length > EDIT_TEXT_CUT) {
+      payload[key] = value.slice(0, EDIT_TEXT_CUT);
+      cut = true;
+    }
+  }
+  return cut ? { ...event, payload: { ...payload, cut: true } } : event;
+}
+
+/**
+ * One page of `events`, newest first - `IssueThreadController.GetEvents`'s own rules, over
+ * the sample rather than a database: sorted by `at` descending then `id` descending (the
+ * sample may not arrive sorted), narrowed by `before` and `kind`, paged by `limit`, and -
+ * unless `text=full` - a long edit's texts cut. An error reads as the server's own `BadRequest`
+ * sentence, for the route to answer as a 400.
+ */
+export function eventsPage(events: IssueEvent[], query: URLSearchParams): IssueEvent[] | { error: string } {
+  const text = query.get('text');
+  if (text !== null && text !== 'full') return { error: `text is "full" or left out - not "${text}"` };
+
+  const rawLimit = query.get('limit');
+  const limit = rawLimit === null ? DEFAULT_EVENTS : Number(rawLimit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_EVENTS) return { error: `a limit is between 1 and ${MAX_EVENTS} - not ${rawLimit}` };
+
+  const sorted = [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id);
+
+  let narrowed = sorted;
+  const before = query.get('before');
+  if (before !== null) {
+    const beforeId = Number(before);
+    const at = sorted.findIndex((event) => event.id === beforeId);
+    if (at === -1) return { error: `before names one of this issue's events - ${before} is not one` };
+    narrowed = sorted.slice(at + 1);
+  }
+
+  const kinds = query.getAll('kind').filter((kind) => kind !== '');
+  if (kinds.length > 0) narrowed = narrowed.filter((event) => kinds.includes(event.kind));
+
+  const page = narrowed.slice(0, limit);
+  return text === 'full' ? page : page.map(cutEditText);
+}
 
 /** Answers for the issue the path names, or a 404 that says no such issue. */
 function forIssue(answer: (issue: Issue, ctx: RouteContext) => unknown): (ctx: RouteContext) => Response {
@@ -99,7 +154,12 @@ export const routes: Route[] = [
       : openQuestionsOf(ctx.state.questions, issue.key),
   )),
   get('/api/issues/:key/comments', forIssue((issue, ctx) => ctx.state.comments[issue.key] ?? [])),
-  get('/api/issues/:key/events', forIssue((issue, ctx) => ctx.state.events[issue.key] ?? [])),
+  get('/api/issues/:key/events', (ctx) => {
+    const issue = ctx.state.issues.find((candidate) => candidate.key === ctx.params.key);
+    if (issue === undefined) return notFound(`There is no issue ${ctx.params.key}.`);
+    const page = eventsPage(ctx.state.events[issue.key] ?? [], ctx.query);
+    return 'error' in page ? badRequest(page.error) : json(page);
+  }),
   get('/api/issues/:key/dreams', forIssue((issue, ctx) => dreamsOf(ctx.state.dreams, issue.key))),
   get('/api/issues/:key/capabilities', forIssue((issue, ctx) => ctx.state.capabilities[issue.key] ?? [])),
   get('/api/issues/:key/serves', forIssue((issue, ctx) => servedBy(ctx.state.capabilities, issue.key))),
