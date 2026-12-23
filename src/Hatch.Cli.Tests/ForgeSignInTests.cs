@@ -636,4 +636,33 @@ public sealed class ForgeSignInTests
         Assert.Empty(h.Forge.SignInAsked);
         Assert.Equal(SignedOut, runtime.ForgeCache.Latest(Path("a")));
     }
+
+    [Fact]
+    public async Task A_held_rate_limit_starts_no_sign_in_check_and_the_cache_keeps_its_answer()
+    {
+        using var h = new Harness();
+        var clock = Clock();
+        var runtime = Serving(h, clock, "a");
+        runtime.ForgeCache.Record(Path("a"), SignedIn, Now);
+        h.Forge.Answer = Cannot(ForgeLimit.Reason(Now.AddMinutes(30)));
+
+        var answer = await runtime.Forge(Path("a"), "forge.example/o/r").ReadAsync("abc", default);
+
+        Assert.Equal("GitHub's rate limit for this account is used up until 12:30 UTC", answer.Why);
+        Assert.Empty(h.Forge.SignInAsked);
+        Assert.Equal(SignedIn, runtime.ForgeCache.Latest(Path("a")));
+        Assert.Equal(("works", null), runtime.ForgeAnswer());
+    }
+
+    [Fact]
+    public async Task A_refusal_that_is_not_a_hold_still_asks()
+    {
+        using var h = new Harness();
+        var runtime = Serving(h, Clock(), "a");
+        h.Forge.Answer = Cannot("HTTP 401: Bad credentials");
+
+        await runtime.Forge(Path("a"), "forge.example/o/r").ReadAsync("abc", default);
+
+        Assert.Single(h.Forge.SignInAsked);
+    }
 }

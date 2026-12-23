@@ -42,6 +42,9 @@ public sealed class MergeTrain : IAsyncDisposable
     private readonly Dictionary<(string Path, string Key), (string Sha, DateTimeOffset At)> _reviewAskedAt = [];
     private readonly HashSet<string> _seenClosed = [];
 
+    // When a project's rows were last read, for a runner that does not drive that project.
+    private readonly Dictionary<string, DateTimeOffset> _projectReadAt = [];
+
     // An empty pull request's row: when it was last tried and at which head, and the head it was declared at.
     private readonly Dictionary<(string Path, string Key), (string Sha, DateTimeOffset At)> _emptyTried = [];
     private readonly Dictionary<(string Path, string Key), string> _emptyDeclared = [];
@@ -249,6 +252,7 @@ public sealed class MergeTrain : IAsyncDisposable
         Drop(_seenSilentSkip, Mine);
         Drop(_seenBuild, Mine);
         Drop(_reviewAskedAt, Mine);
+        _projectReadAt.Remove(project);
         Drop(_emptyTried, Mine);
         Drop(_emptyDeclared, Mine);
         _seenClosed.RemoveWhere(k => Mine(k));
@@ -449,6 +453,7 @@ public sealed class MergeTrain : IAsyncDisposable
         Dictionary<string, PullRequestListAnswer> lists, Dictionary<string, PullRequestAnswer> answers, CancellationToken ct)
     {
         var failed = new HashSet<string>();
+        var readNow = new HashSet<string>();
 
         // A remembered refusal goes with its row: an issue that has left review is forgotten.
         foreach (var gone in _refusedMerge.Keys.Where(k => !review.Any(r => r.Key == k)).ToList())
@@ -473,6 +478,17 @@ public sealed class MergeTrain : IAsyncDisposable
                 }
 
                 if (failed.Contains(where.Path)) continue;
+
+                // A project this runner does not drive is read once per ReviewInterval, not every tick;
+                // readNow keeps a second row of the same project, in the tick that reads it, from being skipped.
+                var project = issue.ProjectKey;
+                if (!runtime.Readout.Drives(project) && !readNow.Contains(project))
+                {
+                    var at = runtime.Clock.GetUtcNow();
+                    if (_projectReadAt.TryGetValue(project, out var last) && at - last < ReviewInterval) continue;
+                    _projectReadAt[project] = at; // before the read, so a read that fails waits too
+                    readNow.Add(project);
+                }
 
                 var name = Path.GetFileName(where.Path.TrimEnd('/', '\\'));
                 var forge = runtime.Forge(where.Path, where.Canonical);

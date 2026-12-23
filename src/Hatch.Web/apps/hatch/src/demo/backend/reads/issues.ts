@@ -2,7 +2,7 @@
 
 import type { Capability, Dream, Issue, ServedCapability, WorkLog, WorkLogTotals } from '../../../types';
 import { cardsOf, openQuestionsOf } from '../cards';
-import { holds, isUnder, numbersOf } from '../filters';
+import { countOf, holds, isUnder, numbersOf } from '../filters';
 import { get, json, notFound, type Route, type RouteContext } from '../router';
 
 /** Answers for the issue the path names, or a 404 that says no such issue. */
@@ -13,6 +13,10 @@ function forIssue(answer: (issue: Issue, ctx: RouteContext) => unknown): (ctx: R
     return issue === undefined ? notFound(`There is no issue ${key}.`) : json(answer(issue, ctx));
   };
 }
+
+/** The page size the issue list answers with when it is not told one, and the most it will. */
+const DEFAULT_LIMIT = 500;
+const MAX_LIMIT = 2000;
 
 /** The filters `getIssues` and `searchIssues` send, AND-ed. A field that is
     present and empty is a question of its own: `parentKey=` means no parent. */
@@ -82,7 +86,12 @@ export function servedBy(capabilities: Record<string, Capability[]>, key: string
 }
 
 export const routes: Route[] = [
-  get('/api/issues', (ctx) => json(cardsOf(ctx.state, filtered(ctx)))),
+  get('/api/issues', (ctx) => {
+    const offset = countOf(ctx.query, 'offset', 0);
+    const limit = Math.min(MAX_LIMIT, Math.max(1, countOf(ctx.query, 'limit', DEFAULT_LIMIT)));
+    // Paged in the order the cards come in, so a page and the whole read agree.
+    return json(cardsOf(ctx.state, filtered(ctx)).slice(offset, offset + limit));
+  }),
   get('/api/issues/:key', forIssue((issue) => issue)),
   get('/api/issues/:key/questions', forIssue((issue, ctx) =>
     ctx.query.get('open') === 'false'
