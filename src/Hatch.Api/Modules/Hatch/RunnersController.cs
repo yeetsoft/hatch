@@ -119,20 +119,19 @@ public class RunnersController(
         var now = time.GetUtcNow();
         var (all, personId) = await VisibleAsync(ct);
 
-        if (db.Database.IsRelational()) await sessions.MarkAllGoneAsync(db, now, ct);
-
         var joined = await Runner.JoinAsync(db, keys, ct);
         var found = joined.FirstOrDefault(r => string.Equals(r.Name, runner, StringComparison.Ordinal));
         if (found is null || !(all || found.OwnerPersonId == personId)) return NotFound();
 
         var held = await runners.HeldAsync(db, claims, now, ct);
-        var drivers = await runners.DriversAsync(db, keys, now, ct);
+        var election = await runners.ElectAsync(db, keys, now, ct);
+        var drivers = Runners.Drivers(election);
         var wallEnabled = auth.Value.Enabled;
         var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
         var site = await siteSettings.GetAsync(ct);
 
         return (await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct))
-            with { Restarts = await runners.RestartsAsync(db, keys, found.Name, now, ct) };
+            with { Restarts = Runners.Restarts(election, found.Name) };
     }
 
     /// <summary>
@@ -171,7 +170,8 @@ public class RunnersController(
     /// being heard from at; <c>Earlier</c> is its ended rows, newest ended first,
     /// at most fifty. An open row of a runner gone quiet is in neither: its next
     /// beat settles it. A name with no key has no rows and answers two empty
-    /// lists. This read writes nothing.</para>
+    /// lists. This read writes nothing: it does not end a quiet session, it only
+    /// reads one as gone.</para>
     /// </remarks>
     [HttpGet("{name}/failures")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
@@ -181,8 +181,6 @@ public class RunnersController(
 
         var now = time.GetUtcNow();
         var (all, personId) = await VisibleAsync(ct);
-
-        if (db.Database.IsRelational()) await sessions.MarkAllGoneAsync(db, now, ct);
 
         var joined = await Runner.JoinAsync(db, keys, ct);
         var found = joined.FirstOrDefault(r => string.Equals(r.Name, runner, StringComparison.Ordinal));
@@ -580,7 +578,7 @@ public class RunnersController(
                     // An ended session must not borrow the live one's claim at
                     // the same `where`.
                     var claim = sessions.IsLive(s, now) ? Holding(held, (runner.Name, s.Where ?? "")) : null;
-                    return sessions.Project(s, runner.Config, claim, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour);
+                    return sessions.Project(s, runner.Config, claim, now, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour);
                 })
                 .ToList(),
         };
@@ -695,7 +693,8 @@ public class RunnersController(
             await CarryTagsAsync(key.Id, key.Name, now, ct);
         }
 
-        var drives = (await TrainDriversAsync(key.Name, now, ct)).GetValueOrDefault(key.Name, []);
+        var (trained, election) = await TrainDriversAsync(key.Name, now, ct);
+        var drives = trained.GetValueOrDefault(key.Name, []);
 
         // What this loop is being told, kept: the Runners page runs the
         // election again on every read, and the two differing is how a loop
@@ -714,7 +713,7 @@ public class RunnersController(
 
         return RunnerSessions.Instruct(
             session, config, key.Name, forName, drives, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour, localModels, now)
-            with { BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, key.Name, now, ct) };
+            with { BoardBuild = await BoardBuildAsync(request, ct), Restarts = Runners.Restarts(election, key.Name) };
     }
 
     /// <summary>
@@ -873,10 +872,11 @@ public class RunnersController(
 
                 // A row born on this very beat has never been ordered.
                 var refusedModels = await RefusedFromKeyAsync(ct);
-                return Runners.Instruct(row, forName, (await TrainDriversAsync(runner, now, ct)).GetValueOrDefault(row.Name, []), null,
+                var (seededDrivers, seededElection) = await TrainDriversAsync(runner, now, ct);
+                return Runners.Instruct(row, forName, seededDrivers.GetValueOrDefault(row.Name, []), null,
                     defaultMaxTokens: site.RunnerDefaultMaxTokens, defaultMaxTokensPerHour: site.RunnerDefaultMaxTokensPerHour)
                     with { RefusedModels = refusedModels, Hold = LocalModelFit.Hold(localModels, row.Agent, row.AcceleratorMemoryBytes, refusedModels),
-                        BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, runner, now, ct) };
+                        BoardBuild = await BoardBuildAsync(request, ct), Restarts = Runners.Restarts(seededElection, runner) };
             }
         }
 
@@ -900,10 +900,11 @@ public class RunnersController(
         await RecordAsync(runner, retiredNow, now, ct, request);
 
         var refused = await RefusedFromKeyAsync(ct);
-        return Runners.Instruct(row, forName, (await TrainDriversAsync(runner, now, ct)).GetValueOrDefault(row.Name, []), order,
+        var (drivenBy, electionRead) = await TrainDriversAsync(runner, now, ct);
+        return Runners.Instruct(row, forName, drivenBy.GetValueOrDefault(row.Name, []), order,
             defaultMaxTokens: site.RunnerDefaultMaxTokens, defaultMaxTokensPerHour: site.RunnerDefaultMaxTokensPerHour)
             with { RefusedModels = refused, Hold = LocalModelFit.Hold(localModels, row.Agent, row.AcceleratorMemoryBytes, refused),
-                BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, runner, now, ct) };
+                BoardBuild = await BoardBuildAsync(request, ct), Restarts = Runners.Restarts(electionRead, runner) };
     }
 
     /// <summary>
@@ -1128,13 +1129,18 @@ public class RunnersController(
     /// reinstatement and HA-2076's stall watch - the one place a beat's
     /// instruction and the train's own pass-over can never disagree, because
     /// both read the same election.
+    ///
+    /// <para>It answers the election it last read with the drivers, so the beat tells its restarts from that
+    /// read and walks once - or twice, when a stall passed a driver over and the write changed who may drive.
+    /// A beat never walks a third time.</para>
     /// </summary>
-    private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> TrainDriversAsync(
+    private async Task<(IReadOnlyDictionary<string, IReadOnlyList<string>> Drivers, Runners.ElectionRead Read)> TrainDriversAsync(
         string runner, DateTimeOffset now, CancellationToken ct)
     {
         await ReinstateAsync(runner, now, ct);
 
-        var before = await runners.DriversAsync(db, keys, now, ct);
+        var read = await runners.ElectAsync(db, keys, now, ct);
+        var before = Runners.Drivers(read);
         var driverByProject = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, keys_) in before)
             foreach (var key in keys_)
@@ -1158,7 +1164,7 @@ public class RunnersController(
         if (stalled.Count == 0)
         {
             await db.SaveChangesAsync(ct);
-            return before;
+            return (before, read);
         }
 
         foreach (var (project, _, passedOver) in stalled)
@@ -1177,7 +1183,8 @@ public class RunnersController(
         }
         await db.SaveChangesAsync(ct);
 
-        var after = await runners.DriversAsync(db, keys, now, ct);
+        var readAfter = await runners.ElectAsync(db, keys, now, ct);
+        var after = Runners.Drivers(readAfter);
         var driverByProjectAfter = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, keys_) in after)
             foreach (var key in keys_)
@@ -1201,7 +1208,7 @@ public class RunnersController(
         }
         await db.SaveChangesAsync(ct);
 
-        return after;
+        return (after, readAfter);
     }
 
     /// <summary>
