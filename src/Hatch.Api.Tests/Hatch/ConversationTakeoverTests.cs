@@ -502,20 +502,25 @@ public class ConversationTakeoverTests
 
         public void As(EfPerson? person) => Caller.Person = person;
 
-        public HatchContext Connect()
+        /// <summary>The wake every controller the harness builds is given; null (the default) is plain polling.</summary>
+        public RunnerWake? Wake { get; set; }
+
+        public HatchContext Connect(Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? counter = null)
         {
-            var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString);
+            if (counter is not null) options.AddInterceptors(counter);
+            var db = new HatchContext(options.Options);
             open.Add(db);
             return db;
         }
 
-        private RunnerTakeovers Rules(HatchContext db) => new(db, new RunnerSessions(rule), time);
+        private RunnerTakeovers Rules(HatchContext db) => new(db, new RunnerSessions(rule), time, Wake);
 
         /// <summary>The conversation routes, as the person the caller is now.</summary>
         public ConversationsController People()
         {
             var db = Connect();
-            return new(db, Caller, auth, keys, new RunnerSessions(rule), time, rule, TestClaims.With(), Rules(db));
+            return new(db, Caller, auth, keys, new RunnerSessions(rule), time, rule, TestClaims.With(), Rules(db), Wake);
         }
 
         /// <summary>The person routes of a takeover: as <paramref name="key"/> where one is given, else as the caller.</summary>
@@ -523,14 +528,14 @@ public class ConversationTakeoverTests
         {
             var db = Connect();
             var who = key is null ? Caller : new StubCallerIdentity { ApiKey = key };
-            return new(db, who, auth, keys, time, rule, TestClaims.With(), Rules(db));
+            return new(db, who, auth, keys, time, rule, TestClaims.With(), Rules(db), Wake);
         }
 
         /// <summary>The loop's routes, as <paramref name="key"/>.</summary>
-        public ConversationTurnsController Loop(EfApiKey? key)
+        public ConversationTurnsController Loop(EfApiKey? key, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? counter = null)
         {
-            var db = Connect();
-            return new(db, new StubCallerIdentity { ApiKey = key }, time, Rules(db));
+            var db = Connect(counter);
+            return new(db, new StubCallerIdentity { ApiKey = key }, time, Rules(db), Wake);
         }
 
         public RunnersController RunnersController()

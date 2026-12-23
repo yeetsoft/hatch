@@ -23,7 +23,7 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/conversation-turns")]
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class ConversationTurnsController(
-    HatchContext db, ICallerIdentity caller, TimeProvider time, RunnerTakeovers takeovers) : ControllerBase
+    HatchContext db, ICallerIdentity caller, TimeProvider time, RunnerTakeovers takeovers, RunnerWake? wake = null) : ControllerBase
 {
     /// <summary>The most pieces one post takes.</summary>
     public const int MaxPieces = 200;
@@ -56,17 +56,22 @@ public class ConversationTurnsController(
 
         await CutOrphansAsync(key.Id, machine, ct);
 
+        // Once, so an older runner that never asks for its takeover still sees one moved on.
+        await takeovers.SettleAsync(key.Id, ct);
+
         var waited = System.Diagnostics.Stopwatch.StartNew();
         var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, ConversationsController.MaxWaitSeconds));
 
         while (true)
         {
+            // Taken before the look, so a turn queued during it is not missed.
+            var watched = wake?.Watch(key.Id, RunnerWaitKind.Turns);
             if (await TakeAsync(key.Id, machine!, ct) is { } turn) return turn;
 
             var left = limit - waited.Elapsed;
             if (left <= TimeSpan.Zero) return NoContent();
 
-            try { await Task.Delay(left < ConversationsController.Poll ? left : ConversationsController.Poll, ct); }
+            try { await RunnerWake.PauseAsync(watched, left, ct); }
             catch (OperationCanceledException) { return NoContent(); }
         }
     }
@@ -90,6 +95,7 @@ public class ConversationTurnsController(
 
         while (true)
         {
+            var watched = wake?.Watch(key.Id, RunnerWaitKind.Takeover);
             var open = await takeovers.SettleAsync(key.Id, ct);
             var at = open is null ? null : (await takeovers.LiveLoopsAsync(key.Id, ct)).LastOrDefault(s => s.Where == machine);
             var dto = open is not null && at is not null && RunnerTakeovers.HostOf(at) == open.Host
@@ -100,7 +106,7 @@ public class ConversationTurnsController(
             var left = limit - waited.Elapsed;
             if (now != (seen ?? "") || left <= TimeSpan.Zero) return dto is null ? NoContent() : dto;
 
-            try { await Task.Delay(left < ConversationsController.Poll ? left : ConversationsController.Poll, ct); }
+            try { await RunnerWake.PauseAsync(watched, left, ct); }
             catch (OperationCanceledException) { return NoContent(); }
         }
     }
@@ -308,8 +314,6 @@ public class ConversationTurnsController(
     /// </summary>
     private async Task<ConversationTurnDto?> TakeAsync(Guid apiKeyId, string machine, CancellationToken ct)
     {
-        var takeover = await takeovers.SettleAsync(apiKeyId, ct);
-
         var candidates = await (
                 from t in db.ConversationTurns.AsNoTracking()
                 join c in db.Conversations.AsNoTracking() on t.ConversationId equals c.Id
@@ -321,6 +325,10 @@ public class ConversationTurnsController(
                 select new { t.Id, t.ConversationId, t.Prompt, c.AgentSessionId })
             .Take(10)
             .ToListAsync(ct);
+
+        // An empty look is the one statement above. Settled before any claim, since `writes` is judged from it.
+        if (candidates.Count == 0) return null;
+        var takeover = await takeovers.SettleAsync(apiKeyId, ct);
 
         foreach (var candidate in candidates)
         {
@@ -347,6 +355,7 @@ public class ConversationTurnsController(
                         .ExecuteUpdateAsync(s => s
                             .SetProperty(t => t.State, EfHatchConversationTurn.Queued)
                             .SetProperty(t => t.ClaimedAt, (DateTimeOffset?)null), ct);
+                    wake?.Raise(apiKeyId, RunnerWaitKind.Turns);
                     continue;
                 }
             }
