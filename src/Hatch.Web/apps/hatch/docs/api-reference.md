@@ -1235,7 +1235,7 @@ not mint an issue number - try again".
 | dangerous | PUT | `/issues/{key}/dangerous` | key | Why running this ticket and its subtree is dangerous; `""` clears |
 | omitted-runners | PUT | `/issues/{key}/omitted-runners/{runner}` | key | Omits a runner from this ticket and its subtree, with an optional reason; rewrites the reason if already omitted |
 | omitted-runners | DELETE | `/issues/{key}/omitted-runners/{runner}` | key | Lifts the ticket's own omission of a runner; 404 for one only an ancestor carries |
-| no-code | PUT | `/issues/{key}/no-code` | key | Finished with no code, and why; `""` clears; refused once a branch or pull request exists |
+| no-code | PUT | `/issues/{key}/no-code` | key | Finished with no code, and why; `""` clears; refused once a branch or pull request exists (only [`/work/{key}/emptied`](#work-what-a-runner-asks-the-board-for) declares beside a pull request) |
 | stopgap | PUT | `/issues/{key}/stopgap` | key | Marks the plan as one that only buys time, with an optional `causeKey` naming the issue that fixes the cause; `""` clears both. A stopgap with no cause is not carried on by express |
 | waiting-pull-request | PUT | `/issues/{key}/waiting-pull-request` | key | A pull request written and waiting to be opened: title, body, branch, sha, remote and why it could not be opened where it was written. Replaces any already there; the caller is its runner; answers the `IssueDto` |
 | waiting-pull-request | DELETE | `/issues/{key}/waiting-pull-request` | **person** | Removes it; `204`, also where nothing waits |
@@ -2969,6 +2969,7 @@ the second half of this page, after the board's own.
 | POST | `/work/{key}/verdict` | Applies a check session's recorded verdict - passes it on, sends it back, or holds it for a person on a second fail in a row |
 | POST | `/work/{key}/merged` | Advances a reviewed issue whose pull request the forge says merged; of two reports of one merge, the first moves the issue and the second gets a `409`; `MadeMerge: true` on the body also records the project's [merge train act](#projects) - absent, or a report of a merge made by hand or seen by another runner, records nothing |
 | POST | `/work/{key}/pushback` | Carries a merge-column issue back to review once its branch conflicts or its build fails; also records the project's [merge train act](#projects) |
+| POST | `/work/{key}/emptied` | Declares a ticket whose open pull request changes no files finished with no code, and keeps the pull request; a merge-column ticket goes back to review first. `{ url, headSha, runner }`; `409` with the reason unless the url and the branch's merge check agree and nothing else holds the ticket |
 | POST | `/work/{key}/landed` | Advances a trunk-landing issue once its commit is confirmed landed and the trunk is green; also records the project's [merge train act](#projects) |
 | POST | `/work/{key}/closed` | Records that the pull request recorded on an issue closed without merging |
 
@@ -3083,7 +3084,9 @@ off its beat row and those sessions together, never the beat row alone. The four
 `PullRequestMergedRequest`/`PullRequestPushbackRequest`/`PullRequestClosedRequest(Url,
 Runner)`, comparing `Url` against what is recorded on the issue -
 `PullRequestMergedRequest` also takes an optional `MadeMerge`, true only when
-the calling runner itself called `gh pr merge` for this pull request; `verdict`
+the calling runner itself called `gh pr merge` for this pull request; `emptied`
+takes `PullRequestEmptiedRequest(Url, HeadSha, Runner)`, comparing `HeadSha`
+against where the merge check read the branch; `verdict`
 takes only `heldToken`, naming the claim the verdict was recorded under;
 `landed` takes no body at all and trusts nothing from its caller, re-reading
 the landing and the trunk build fresh.

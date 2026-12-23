@@ -3349,12 +3349,35 @@ is the useful one: it is the failure the attention panel's *in review without a
 pull request* count exists to catch. Were the board to infer "no code" from
 "no branch", that count would lose the very case it is for. So the board never
 concludes it; only the session that did the work can say it, and it says so by
-a call the trail records.
+a call the trail records. There is one exception, below.
+
+**An empty pull request.** A pull request that changes no files has nothing to
+review or merge. A runner that reads one says so with `POST
+/api/work/{key}/emptied` and `{ url, headSha, runner }`, and the board declares
+the ticket finished with no code. The pull request stays recorded. The reason
+reads *pull request #12 changes no files: everything on `<branch>` is already
+in `<trunk>`*, with a long branch name cut to fit; where the url does not end
+in a number it says *the pull request*. The event is `no_code_changed` with
+`{ from, to, pullRequest }`, and no comment is posted. A ticket in the merge
+column goes back to the review column in the same save, with a
+`status_changed` event flagged `emptied`.
+
+The board cannot see the forge, so that the pull request is open and changes
+nothing is the runner's word. Everything the board can see has to agree, or
+the answer is a `409` that writes nothing: the column is review or merges, the
+project does not land on the trunk, `url` is the recorded pull request and is
+not a [contribution](#contribution)'s own; every bound repository has a
+[merge check](#merge-check), every counted one reads `none`, exactly one names
+a branch and that branch stands at `headSha`; and the ticket has no open
+children, is not claimed, held, stalled, paused or human work, and has no open
+question on it or above it. A second call for a declared ticket judges the
+same and writes nothing. A later `clean` or `conflicted` check sets the
+declaration aside, as any other.
 
 **When it is refused and when it is set aside.** The declaration is a claim that
 the work needed no branch, and anything that shows otherwise defeats it:
 
-- **Refused (`409`)** once the issue has a pull request recorded, or a counted
+- **Refused (`409`)** by `PUT /no-code` once the issue has a pull request recorded, or a counted
   [branch-finding merge check](#merge-check) - a branch on origin, on a
   repository the project binds, whose verdict is `clean`, `conflicted` or
   `ambiguous`. The sentence names the branch and says to push it and record a
@@ -3387,8 +3410,8 @@ the work needed no branch, and anything that shows otherwise defeats it:
   and be carried by the close hop - for work the increment had just shown was
   not finished with no code.
 
-**Where it stands.** The declared issue stands in the review column with no
-pull request, and the board does not wait for one:
+**Where it stands.** The declared issue stands in the review column, and the
+board does not wait for a pull request. Only an emptied one (above) has one:
 
 - Not [pre-approved](#pre-approval) and not in a project whose `NoCodeCloses`
   is on, it is held there. `ReviewWork.Judge` folds it first, with *finished
@@ -6327,6 +6350,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). In the same save it marks every other clean merge check on the same repository and trunk as no longer holding the trunk (`HoldsTrunk` false, in any project that binds the repository), so a project that brings branches current reads the next ticket as behind the trunk at once. See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
 | `/work/{key}/closed` | POST | Records that an issue's pull request was closed without merging (`PullRequestClosedAt`) — a runner's poll calls it once, on the first read, and does nothing further; `MergeWork.Judge` holds an approval on this until a person acts. `{ url, runner }`, the same shape parity as `/merged`. `409` for a column that does not merge the pull request, for no pull request recorded, and for a `url` that does not match the one recorded; `404` on an unknown key |
 | `/work/{key}/pushback` | POST | Carries an issue in the merge column back to the review column, with no claim and no session — judged by `MergeWork` itself, off the issue's own stored merge and build checks, not by the caller. `{ url, runner }` — `runner` rides the body unused, for shape parity. `409` for a column that does not merge the pull request, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for a judged kind other than `pushback` (carrying the judge's own sentence), for no review column on the board or one that is the merge column itself, and for a claimed issue; `404` on an unknown key |
+| `/work/{key}/emptied` | POST | Declares a ticket whose open pull request changes no files [finished with no code](#finished-with-no-code), and keeps the pull request. From the merge column it goes back to review first. `{ url, headSha, runner }` — `runner` rides the body unused. `200` with the issue, also for one already declared, which writes nothing. `409` for a column that is neither review nor merges, for no review column, for a project that lands on the trunk, for no pull request recorded or a different `url`, for a contribution's own pull request, for an unchecked bound repository, a counted merge check that is not `none`, none or more than one naming a branch, or one not at `headSha`, and for open children, a claim, a hold, a stall, a pause, human work or an open question; `404` on an unknown key |
 | `/work/{key}/landed` | POST | Carries a trunk-landing issue in the review column to the first terminal column after it, with no claim and no session — judged by `LandingWork` itself, off the issue's own stored [landings](#landing) and [trunk builds](#trunk-build), not by the caller. No body. `409` for a column other than review, for a project that lands by pull request (*"this project lands by pull request, so there is no landing to confirm"*), for an issue with a pull request recorded (*"a pull request is recorded on this issue, so it lands by merge and not by landing"*), for no terminal column after review, for a judged kind other than `land` (carrying the judge's own sentence), and for a claimed issue; `404` on an unknown key. See [landing on the trunk](#landing-on-the-trunk) and [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
 | `/work/{key}/verdict` | POST | Applies the [verdict](#verdict) a check session recorded under `?heldToken=` — the runner's own write, after the session, with no gate of any kind; see [Check](#check). A pass moves the issue to where a dispatch from the column it stands in would take it, a first fail to the implementation column, and a second consecutive fail moves nothing and asks a question. `200` with the issue. `409` for an issue holding no live claim (*"<KEY> holds no live claim, so there is nothing for this token to match"*) and for a token that is not the claim's (*"<KEY>'s live claim does not match this token"*); `404` on an unknown key and for no unapplied verdict under that claim (*"no verdict was recorded under this claim"*), which is also what a retried apply gets. Takes `?remote=`, `?standing=` and `?clones=` as `GET /work/{key}` does, and ignores them |
 | `/issues/{key}/build-check` | PUT | Keeps a runner's [build verdict](#build-check) for one repository. `{ remote, branch, sha, verdict, failing?, runner, pushedByIncrement? }`; answers with what it now holds. Refused, in a sentence, for a remote that does not canonicalise, an unknown verdict, no branch or sha, and `failed` with no failing checks; a link that is not `http(s)` is stored as null; `404` on an unknown key. The column is not checked. A verdict that repeats the stored one writes no event, and one that moves the row into failed-and-flagged marks the issue stalled with it |
@@ -6788,9 +6812,10 @@ carve-out immediately above it - not `reviews`, not `reviewsHeldBack`, not the
 badge, which follows the list.
 
 `noCodeHeld` is every issue in review that declared it was finished with no
-code (`PUT /issues/{key}/no-code`) and is neither [pre-approved](#pre-approval)
-nor in a project whose `NoCodeCloses` is on: no pull request will ever be
-recorded for it and the loop will not close it then, so it stands in review,
+code (`PUT /issues/{key}/no-code`, or an
+[empty pull request](#finished-with-no-code)) and is neither
+[pre-approved](#pre-approval) nor in a project whose `NoCodeCloses` is on: the
+loop will not close it then, so it stands in review,
 folded with *finished with no code - a person closes it*, for a person to
 close. `reason` is the declaration's own. It is not counted in
 `inReviewWithoutPullRequest` and is not a row in `reviews`. A pre-approved
@@ -9724,7 +9749,8 @@ runners, the epic's story limit and the local-model level still cross.
    judges the row again as it writes, so whichever is second gets a `409` and
    walks on.
 7. **close** — standing in the review column with *no* pull request
-   recorded, and every child done by its own type's rule — an epic's own
+   recorded (a declared issue may have the
+   [empty one](#finished-with-no-code) it was declared from), and every child done by its own type's rule — an epic's own
    fold ignores a deferred child the way [running an epic](#running-an-epic)
    describes, while a story, bug or task counts one open child as enough to
    hold it (`Dispatch.cs:2170-2176`) — carried into the first terminal

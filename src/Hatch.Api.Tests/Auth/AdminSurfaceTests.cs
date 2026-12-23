@@ -222,6 +222,11 @@ public class AdminSurfaceTests
         // runner's poll is exactly who reads this verdict.
         "WorkController.PushbackWork",
 
+        // An open pull request that changes no files, declared as no code.
+        // Key-accepting like its neighbours: the runner that read the forge
+        // is who calls it.
+        "WorkController.EmptiedWork",
+
         // MergedWork's trunk-landing counterpart: a landing judged "land" by
         // LandingWork itself, carried to the terminal column after review.
         // Key-accepting like its neighbours: a runner's poll is exactly who
@@ -1556,6 +1561,7 @@ public class AdminSurfaceTests
         "WorkController.LandedWork",
         "WorkController.MergedWork",
         "WorkController.PushbackWork",
+        "WorkController.EmptiedWork",
         "WorkController.VerdictWork",
         "WorkLogController.GetByPlaybook",
         "WorkLogController.GetHistory",

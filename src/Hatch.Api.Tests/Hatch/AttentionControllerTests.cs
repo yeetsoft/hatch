@@ -165,6 +165,28 @@ public class AttentionControllerTests : IDisposable
         Assert.Equal(0, attention.InReviewWithoutPullRequest);
     }
 
+    /// <summary>An emptied ticket keeps its pull request, and a build that failed before the declaration is still stored.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Attention_ListsADeclaredNoCodeRowWithAPullRequestOnce(bool failedBuild)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "an empty pull request", h.Review, pullRequestUrl: "https://forge.example/pulls/1");
+        issue.NoCode = "pull request #1 changes no files: everything on ha-1-thing is already in main";
+        issue.NoCodeAt = Now;
+        await h.Db.SaveChangesAsync();
+        if (failedBuild) await h.BuildAsync(issue, BuildVerdicts.Failed, ["api"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Equal(Key(issue), Assert.Single(attention.NoCodeHeld!).Key);
+        Assert.Empty(attention.Reviews);
+        Assert.Empty(attention.FailingBuilds!);
+        Assert.Equal(0, attention.ReviewsHeldBack);
+        Assert.Equal(0, attention.InReviewWithoutPullRequest);
+    }
+
     [Fact]
     public async Task Attention_LeavesAPreApprovedDeclaredNoCodeRowOutOfNoCodeHeld_ItIsTheCloseHops()
     {

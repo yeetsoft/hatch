@@ -446,6 +446,7 @@ public class ScopeRouteMatrixTests
         ("WorkController.VerdictWork", Rows(false, t => Post($"/api/work/{t.Key}/verdict?heldToken={Guid.NewGuid()}"))),
         ("WorkController.MergedWork", Rows(false, t => Post($"/api/work/{t.Key}/merged", new { url = "pull-request", runner = "r" }))),
         ("WorkController.PushbackWork", Rows(false, t => Post($"/api/work/{t.Key}/pushback", new { url = "pull-request", runner = "r" }))),
+        ("WorkController.EmptiedWork", Rows(false, t => Post($"/api/work/{t.Key}/emptied", new { url = "pull-request", headSha = "sha", runner = "r" }))),
         ("WorkController.LandedWork", Rows(false, t => Post($"/api/work/{t.Key}/landed"))),
         ("WorkController.ClosedWork", Rows(false, t => Post($"/api/work/{t.Key}/closed", new { url = "pull-request", runner = "r" }))),
 

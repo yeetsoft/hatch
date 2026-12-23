@@ -7832,6 +7832,15 @@ public record BroughtCurrentRequest(string Trunk, string TrunkSha, string Runner
 /// <param name="Runner">The checkout that read it - <c>host:/path/to/checkout</c>, as <see cref="ClaimRequest.Runner"/> is. Not validated or persisted; it rides the body for shape parity with the requests that do use it.</param>
 public record PullRequestPushbackRequest(string Url, string Runner);
 
+/// <summary>
+/// A runner reporting that the issue's open pull request changes no files, so
+/// there is nothing to review or merge.
+/// </summary>
+/// <param name="Url">The pull request the runner read, compared against the one recorded on the issue.</param>
+/// <param name="HeadSha">The pull request's head as the runner read it. Must be the one the issue's own merge check read for the branch.</param>
+/// <param name="Runner">The checkout that read it - <c>host:/path/to/checkout</c>, as <see cref="ClaimRequest.Runner"/> is. Not validated or persisted.</param>
+public record PullRequestEmptiedRequest(string Url, string HeadSha, string Runner);
+
 /// <summary>One stored verdict: the issue's branch against one repository's trunk.</summary>
 /// <param name="Remote">The remote as the runner spelled it.</param>
 /// <param name="Canonical">The remote's canonical form - the verdict's identity within its issue.</param>

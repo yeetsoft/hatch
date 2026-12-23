@@ -215,7 +215,7 @@ internal static class AttentionReviews
             .ToDictionary(g => g.Key, g => (IReadOnlyList<BuildCheckDto>)g.Select(IssueBuildChecks.Project).ToList());
 
         var failingBuilds = inReview
-            .Where(i => failed.ContainsKey(i.Id) && !heldIds.Contains(i.Id))
+            .Where(i => failed.ContainsKey(i.Id) && !heldIds.Contains(i.Id) && !NoCode.Declared(i.NoCode))
             .Select(i => new FailingBuildDto(
                 IssueKey.Format(i.ProjectKey, i.Number), i.Title, i.Type, i.PullRequestUrl, failed[i.Id]))
             .ToList();
@@ -226,9 +226,11 @@ internal static class AttentionReviews
         // worth saying out loud without being worth lighting the strip up for.
         // One held back by a conflict or a failed build is not a row here
         // either - it is the loop's to clear, not a person's - so it is
-        // counted towards ReviewsHeldBack instead, never both.
+        // counted towards ReviewsHeldBack instead, never both. A declared one
+        // is listed as finished with no code, or closed by the board.
         var reviewCandidates = inReview
             .Where(i => !string.IsNullOrWhiteSpace(i.PullRequestUrl)
+                && !NoCode.Declared(i.NoCode)
                 && !conflicted.ContainsKey(i.Id)
                 && !failed.ContainsKey(i.Id))
             .ToList();
