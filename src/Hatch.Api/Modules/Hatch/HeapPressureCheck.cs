@@ -101,7 +101,7 @@ public sealed class HeapPressureCheck(
             .ToList();
 
         var named = string.Join("; ", requests.Take(MaxNamed).Select(r => string.Create(CultureInfo.InvariantCulture,
-            $"{r.Request.Method} {r.Request.Route} {(long)r.Elapsed.TotalMilliseconds} ms {r.Request.Tally?.RowsRead ?? 0} rows {r.Request.Tally?.Statements ?? 0} statements")));
+            $"{r.Request.Method} {r.Request.Route} {(long)r.Elapsed.TotalMilliseconds} ms {r.Request.Tally?.RowsRead ?? 0} rows {r.Request.Tally?.Statements ?? 0} statements key {r.Request.Key}")));
         if (requests.Count > MaxNamed) named += $"; and {requests.Count - MaxNamed} more";
 
         logger.LogWarning(

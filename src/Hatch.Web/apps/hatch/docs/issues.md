@@ -578,8 +578,9 @@ playbook decides". **Edit** sets, changes or clears each model and effort, and
 the history says what changed.
 
 A person may set, raise, lower or clear a pick. A session's key may only set one
-where there is none or lower one, and only where the project's owner has turned
-on **Keys may set or lower picks** ([people, roles and keys](people-roles-and-keys)).
+where there is none or lower one. A project's **Keys may set or lower picks** is
+on by default, and an owner can turn it off
+([people, roles and keys](people-roles-and-keys)).
 
 ## Local model
 

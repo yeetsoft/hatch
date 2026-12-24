@@ -76,5 +76,19 @@ export const routes: Route[] = [
   get('/api/parts/board/passes', () => json([])),
   get('/api/parts/board/looks', () => json([])),
   get('/api/parts/board/threads', () => json([])),
+  get('/api/parts/board/actions', () =>
+    json([
+      {
+        kind: 'set-human-work',
+        words: 'Set as human work',
+        undoable: true,
+        level: 'propose',
+        setBy: null,
+        setAt: null,
+        last30Days: { pressed: 0, refused: 0, ranOut: 0, doneAlone: 0, undone: 0 },
+      },
+    ]),
+  ),
+  get('/api/parts/proposals', () => json([])),
   get('/api/waiting', () => json({ items: [] })),
 ];

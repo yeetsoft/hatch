@@ -6,6 +6,9 @@ import type { PriorityOwn } from '../lib/priority';
 import { handledRefusal } from '@hatch/ui/signIn';
 import type {
   ActivityPage,
+  PartAction,
+  PartProposal,
+  PartProposalPress,
   ActivityReport,
   Area,
   AreaCreateRequest,
@@ -1409,6 +1412,25 @@ export const askStaiffToLook = () => fetchJson<void>('/api/parts/board/look', { 
 /** Replaces the part's settings (admin only), and makes the row the first time. */
 export const putStaiff = (request: PartWriteRequest) =>
   fetchJson<Part>('/api/parts/board', { method: 'PUT', ...asJson(request) });
+
+/** Each kind of action with its level and its last 30 days. */
+export const getStaiffActions = () => fetchJson<PartAction[]>('/api/parts/board/actions');
+
+/** Sets a kind's level (admin only). A refusal carries the sentence saying why. Answers the kind as it now stands. */
+export const putStaiffLevel = (kind: string, level: string) =>
+  fetchJson<PartAction>(`/api/parts/board/actions/${seg(kind)}/level`, { method: 'PUT', ...asJson({ level }) });
+
+/** The part's proposals: the open ones, or with `done-alone` what it did by itself in the last 30 days. */
+export const getStaiffProposals = (state?: 'done-alone') =>
+  fetchJson<PartProposal[]>(`/api/parts/proposals${state ? `?state=${state}` : ''}`);
+
+/** A person's answer, `do` or `no`. A `403` or `409` has a `PartProposalPress` as its error's body. */
+export const pressStaiffProposal = (id: number, choice: 'do' | 'no') =>
+  fetchJson<PartProposalPress>(`/api/parts/proposals/${id}/press`, { method: 'POST', ...asJson({ choice }) });
+
+/** Puts back what the part did by itself. Refused as a press is. */
+export const undoStaiffProposal = (id: number) =>
+  fetchJson<PartProposalPress>(`/api/parts/proposals/${id}/undo`, { method: 'POST' });
 
 /** What waits on the caller, the item that holds the most first. */
 export const getWaitingForMe = () => fetchJson<{ items: WaitingItem[] }>('/api/waiting?for=me');

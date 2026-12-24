@@ -27,6 +27,8 @@ vi.mock('../api/client', () => {
     getWaitingForMe: track('waiting'),
     getWaiting: track('waiting-all'),
     getWaitWeeks: track('weeks'),
+    getStaiffActions: track('actions'),
+    getStaiffProposals: track('proposals'),
   };
 });
 

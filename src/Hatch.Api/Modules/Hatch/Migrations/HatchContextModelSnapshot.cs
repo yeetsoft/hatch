@@ -4305,7 +4305,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<bool>("KeysPickModels")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
-                        .HasDefaultValue(false);
+                        .HasDefaultValue(true);
 
                     b.Property<DateTimeOffset?>("KeysPickModelsAt")
                         .HasColumnType("timestamp with time zone");

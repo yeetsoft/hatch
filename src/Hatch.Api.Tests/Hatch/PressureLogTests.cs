@@ -14,7 +14,7 @@ public class PressureLogTests
     private static readonly string[] FieldNames =
     [
         "HeapBytes", "HeapPercent", "GcPausePercent", "PoolSize", "PoolInUse", "PoolIdle", "PoolWaiting",
-        "QuartzInUse", "QuartzIdle", "Threads", "Queued", "InFlight", "Requests", "Seconds", "Routes",
+        "QuartzInUse", "QuartzIdle", "Threads", "Queued", "InFlight", "Requests", "Seconds", "Routes", "Keys",
     ];
 
     private sealed class FakeHeapReading : IHeapReading

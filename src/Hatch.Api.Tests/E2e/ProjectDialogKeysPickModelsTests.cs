@@ -62,8 +62,8 @@ public class ProjectDialogKeysPickModelsTests(ITestOutputHelper output)
 
             await harness.OpenAsync(deadline, baseUrl, ProjectsPath);
 
-            await ReadOutAsync(harness, deadline, "KPA", $"Keys may set or lower picks, set by {SetBy} on ");
-            await ReadOutAsync(harness, deadline, "KPB", "Keys may not set picks.");
+            await ReadOutAsync(harness, deadline, "KPA", $"Keys may not set picks, set by {SetBy} on ");
+            await ReadOutAsync(harness, deadline, "KPB", "Keys may set or lower picks.");
 
             harness.AssertNoPageErrors();
         }
@@ -80,12 +80,12 @@ public class ProjectDialogKeysPickModelsTests(ITestOutputHelper output)
 
     /// <summary>
     /// The owner's half: a project filed through the API makes the caller its
-    /// owner, so the checkbox is there, unticked, with no <c>set by</c> line;
-    /// ticked and saved through the dialog's own Save, a reopened dialog shows it
-    /// ticked, and shows who set it.
+    /// owner, so the checkbox is there, ticked, with no <c>set by</c> line;
+    /// unticked and saved through the dialog's own Save, a reopened dialog shows
+    /// it unticked, and shows who set it.
     /// </summary>
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task TheOwnersDialog_SavesTheSetting_AndShowsItTickedOnReopening()
+    public async Task TheOwnersDialog_SavesTheSettingOff_AndShowsItUntickedOnReopening()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -106,8 +106,8 @@ public class ProjectDialogKeysPickModelsTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, ProjectsPath);
 
             var dialog = await OpenDialogAsync(harness, deadline, "OWN");
-            var (boxes, ticked, setBy) = await OwnerStateAsync(harness, deadline, dialog, "keys-pick-owner-unticked");
-            Assert.Equal((1, 0, ""), (boxes, ticked, setBy));
+            var (boxes, ticked, setBy) = await OwnerStateAsync(harness, deadline, dialog, "keys-pick-owner-default");
+            Assert.Equal((1, 1, ""), (boxes, ticked, setBy));
 
             await harness.ClickAsync(deadline, $"{dialog} label:has(input[type=checkbox]):text-is(\"{BoxLabel}\") input[type=checkbox]");
             await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Save\")");
@@ -118,9 +118,9 @@ public class ProjectDialogKeysPickModelsTests(ITestOutputHelper output)
             await deadline.BoundAsync("reloading the page", () => harness.Page!.ReloadAsync());
 
             dialog = await OpenDialogAsync(harness, deadline, "OWN");
-            (boxes, ticked, setBy) = await OwnerStateAsync(harness, deadline, dialog, "keys-pick-owner-ticked");
+            (boxes, ticked, setBy) = await OwnerStateAsync(harness, deadline, dialog, "keys-pick-owner-off");
             output.WriteLine($"--- after: \"{setBy}\"");
-            Assert.Equal((1, 1), (boxes, ticked));
+            Assert.Equal((1, 0), (boxes, ticked));
             Assert.Matches(@"^set by .+ on .+$", setBy);
 
             harness.AssertNoPageErrors();
@@ -186,7 +186,7 @@ public class ProjectDialogKeysPickModelsTests(ITestOutputHelper output)
 
     /// <summary>
     /// Two projects with no <c>ProjectMembers</c> row, so the caller owns neither:
-    /// <c>KPA</c> lets keys pick, with who and when, and <c>KPB</c> never wrote it.
+    /// <c>KPA</c> was turned off, with who and when, and <c>KPB</c> never wrote it.
     /// </summary>
     private static async Task SeedUnownedProjectsAsync(IServiceProvider services)
     {
@@ -200,7 +200,7 @@ public class ProjectDialogKeysPickModelsTests(ITestOutputHelper output)
                 Key = "KPA",
                 Name = "Keys pick",
                 CreatedAt = now,
-                KeysPickModels = true,
+                KeysPickModels = false,
                 KeysPickModelsBy = SetBy,
                 KeysPickModelsAt = now,
             },
