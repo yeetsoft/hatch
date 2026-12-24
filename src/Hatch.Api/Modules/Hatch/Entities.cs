@@ -3831,6 +3831,37 @@ public class EfHatchScreeningPitch
 }
 
 /// <summary>
+/// One time an area's shaping was asked for: which area, who asked and when, and the
+/// <c>shaping</c> ticket filed for it once there is one. A session on that ticket reads
+/// its area from this row, so a shaping with no row names no area. The row goes when its
+/// area or its ticket goes.
+/// </summary>
+[Table("AreaShapings")]
+public class EfHatchAreaShaping
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public required long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string RequestedBy { get; set; }
+
+    public required DateTimeOffset RequestedAt { get; set; }
+
+    /// <summary>The ticket, or null until one is filed.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>When the ticket was filed, or null with <see cref="IssueId"/>.</summary>
+    public DateTimeOffset? FiledAt { get; set; }
+}
+
+/// <summary>
 /// What a runner found when it merged an issue's branch against the trunk of
 /// one repository, and what it was looking at when it did.
 ///
