@@ -442,14 +442,14 @@ public class QueryFilterAuditTests
             + "so that a saying goes under its ticket's thread whoever the job runs as. What leaves is the key and the title, in a "
             + "reply under a message already sent to the person the ticket was told to."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
-        ["PartProposalMessages.ThreadsAsync"] = (2, ListRule.Reads,
+        ["PartProposalMessages.ProposalMessagesAsync"] = (2, ListRule.Reads,
             "The proposals on a ticket and the direct messages queued about them, read in the part's own look with no request and "
-            + "no caller scope, to find the one message a saying about the ticket goes under. Nothing leaves but a message row's id "
+            + "no caller scope, to find the message a saying, a later proposal or the stuck check's message about the ticket goes under. Nothing leaves but a message row's id "
             + "and link, which become the parent of one reply to the person that message was already sent to. "
             + "List: proposals are made only on board tickets, and the message read is narrowed to boards, so no list's row is named."),
         ["PartProposalMessages.TicketMessagesAsync"] = (1, ListRule.LeftOut,
             "The stuck check's direct messages about a set of tickets, read in the part's own look with no request and no caller "
-            + "scope, to find the message a proposal or a saying goes under. What leaves is a row's id and link, which become the "
+            + "scope, to find the message a proposal, a saying or the stuck check's own message goes under. What leaves is a row's id and link, which become the "
             + "parent of one reply to the person that message was already sent to."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["PartProposalMessages.LinkPickerAsync"] = (1, ListRule.LeftOut,
@@ -546,6 +546,21 @@ public class QueryFilterAuditTests
             "The queued row that proves a press is on a direct message to the presser carrying a question's buttons - a "
             + "ticket's own, or the one about an away owner - matched to the presser's own link, conversation and message. It is a press's ownership check outside a room, read past the "
             + "filters for the same reason. What leaves is a yes or a no."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["AwayReturnPressHandler.HandleAsync"] = (1, ListRule.LeftOut,
+            "The return message's own row, read so Keep all's edit can be built from what it already said. A press "
+            + "has no request behind it, so the filters would hide nothing from it anyway; the read narrows to boards "
+            + "on purpose regardless. What leaves is the edited message's own content, queued back to the same link."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["AwayReturnPressHandler.KeepOneAsync"] = (1, ListRule.LeftOut,
+            "One decision's question, read past the filters for the same reason QuestionPresses.AnswerForAsync "
+            + "reads its own: who may keep it is decided apart, by PersonScope for the linked person, before "
+            + "anything is written. What leaves is the label the answer is written with."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["AwayReturnPressHandler.OursAsync"] = (1, ListRule.LeftOut,
+            "The queued row that proves a press is on the return message Hatch sent, matched to the presser's own "
+            + "link, conversation and message - a press's ownership check outside a room, read past the filters for "
+            + "the same reason QuestionPresses.OursAsync does. What leaves is a yes or a no."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["FindingMessages.LinksAsync"] = (1, ListRule.LeftOut,
             "The key of the project a finding belongs to, read so the finding's own issue link can be checked "

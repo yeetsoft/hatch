@@ -178,6 +178,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPersonScopeProject> PersonScopeProjects => Set<EfHatchPersonScopeProject>();
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
     public DbSet<EfHatchPersonAway> PersonAways => Set<EfHatchPersonAway>();
+    public DbSet<EfHatchAwayReturnDecision> AwayReturnDecisions => Set<EfHatchAwayReturnDecision>();
     public DbSet<EfHatchPersonClock> PersonClocks => Set<EfHatchPersonClock>();
     public DbSet<EfHatchPersonRounding> PersonRoundings => Set<EfHatchPersonRounding>();
     public DbSet<EfHatchPersonVisit> PersonVisits => Set<EfHatchPersonVisit>();
@@ -521,6 +522,12 @@ public class HatchContext : DbContext, IModuleContext
             e.HasIndex([nameof(EfHatchComment.CreatedAt)], "IX_Comments_Answers")
                 .HasFilter("\"AnswersId\" IS NOT NULL");
         });
+
+        // One row per decision shown on a return message, keyed by the message's own subject so a second
+        // AwayReturnJob run for the same spell never doubles a row, and Keep all reads back exactly what was shown.
+        modelBuilder.Entity<EfHatchAwayReturnDecision>()
+            .HasIndex(d => new { d.Subject, d.QuestionId })
+            .IsUnique();
 
         // A conversation's turns and lines go with it. Its person and its key are
         // not foreign keys: a key lives in another store, and a person's id is
@@ -1827,7 +1834,7 @@ public class HatchContext : DbContext, IModuleContext
         // navigation: the rule should read the same whichever way EF composes
         // it.
         //
-        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonAways, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
+        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonAways, AwayReturnDecisions, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
         // (a line is the person's own and must survive its todo leaving their sight, so a filter would hide it; the title is read through the filtered Issues),
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and

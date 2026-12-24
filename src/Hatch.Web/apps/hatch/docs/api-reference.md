@@ -2706,11 +2706,11 @@ and no event on the ambition.
 `GET /readiness` answers `ReadinessDto(ReadAt, Since, Basis, Levels, Stages, Projects)`: the scale, then
 each project in the caller's scope by key, with its areas in order, each top-level area
 followed by those under it. A key may read it. Each `ReadinessAreaDto` carries its
-`Level` with `LevelName` and `LevelStage`, `Stops`, and its `Capabilities` by level and
+`Level` with `LevelName`, `LevelStage` and `StageName`, `Stops`, and its `Capabilities` by level and
 then id. The level is read from the capabilities' newest verdicts and stored nowhere:
 the lowest level a capability does not hold at, less one, or the highest level written
 where all hold, or `0` with none written. An area is read on its own, and one with areas
-under it and no capability of its own is a heading, whose three level fields, `Stops` and
+under it and no capability of its own is a heading, whose level fields, `Stops` and
 `Goal` are `null`. `Stops` is `ReadinessStopDto(Level, LevelName, Blockers)` for the level above
 the area's own, each blocker a capability at that level that does not hold with its
 `State`, and is `null` where nothing is written above the area's level, at 9, or for a
@@ -2722,6 +2722,18 @@ hold-level question, a dangerous flag with an open question, or a hold; an epic 
 terminal or deferred column is not open), its `NewestVerdict`, its ambition's key and
 title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
 after its newest holding one, `null` where it holds or never held.
+
+Where a project has a [ladder](readiness#a-projects-ladder), the `LevelName` of an area, of its
+`Stops` and of its `Goal` is the ladder's name for that level, and the house name where the ladder
+gives none. `StageName` is the ladder's name for the area's stage, else the house word, and
+`LevelStage` is always the house word. Each `ReadinessProjectDto` carries `Ladder`: `null` where
+the project has no ladder or a cleared one, else `ReadinessLadderDto(Version, Stages, Levels)`.
+`Stages` holds all four as `ReadinessLadderStageDto(Stage, Name)`, `Stage` being the house word.
+`Levels` holds 1 to 9 as `ReadinessLadderLevelDto(Level, Name, Meaning, NameFromLadder,
+MeaningFromLadder, Files, Design, PreApproved)`, the house name and meaning standing where the
+ladder is blank and `Files` being `none` where it says nothing. It carries no brief and no
+standard capability. The top-level `Levels` and `Stages` are the house scale whatever any ladder
+says. The ladders add one statement to the read, however many projects it covers.
 
 An area with a goal carries `Goal`, a `ReadinessGoalDto(Level, LevelName, By, Met, PastDate,
 NothingWritten, Gap)`, and `null` otherwise. `Met` is true where the area's level is at or

@@ -8,7 +8,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// What the part's proposals say in chat, and who is told. A person is given an open proposal as a direct message
 /// with the action's button and <b>No</b>; the message is edited as the proposal ends, by any route, and its buttons
 /// go. What the part did alone is told to the admin who set the level, with <b>Undo</b>. What the part says about a
-/// ticket is a reply in that ticket's thread, where there is one - see docs/hatch-in-slack.md, "Proposals".
+/// ticket is a reply in that ticket's thread, where there is one: the first message about the ticket to that person,
+/// whether it was a proposal or the stuck check's - see docs/hatch-in-slack.md, "Proposals".
 /// </summary>
 /// <remarks>
 /// <para><see cref="Build"/> is made from the proposal's kind and state alone. The words of an agent reach a
@@ -18,7 +19,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// while the part is off. It adds and changes rows and saves them, and a failure in it is its own: it is logged, what
 /// it added is let go, and the look goes on.</para>
 /// <para><b>Told once.</b> A proposal is its own subject, <c>proposal:{id}</c>, and the stuck check's
-/// <c>ticket:{id}</c> is never written here, so a ticket told here is still told there. A proposal with nobody to
+/// <c>ticket:{id}</c> is never written here, so a ticket told here is still told there - there as a reply, in the
+/// thread of the proposal message that came first (<see cref="ThreadRootsAsync"/>). A proposal with nobody to
 /// tell - no person, or a person with no confirmed link in a workspace its project is bound to - is remembered as
 /// told to nobody: it waits on the part's page, and is not sent as a new message later. An edit that Slack refuses
 /// is not sent as a new message either.</para>
@@ -232,7 +234,11 @@ public sealed class PartProposalMessages(
         var fresh = rows.Where(r => !known.Contains(SubjectOf(r.Id))
             && (r.State == EfHatchPartProposal.Open || r.State == EfHatchPartProposal.DoneAlone)).ToList();
         var picker = fresh.Count == 0 ? null : await LinkPickerAsync(fresh.Select(r => r.Issue!.ProjectId).Distinct().ToList(), ct);
-        var tickets = fresh.Count == 0 ? [] : await TicketMessagesAsync(fresh.Select(r => r.IssueId).Distinct().ToList(), ct);
+        var roots = fresh.Count == 0 ? [] : await ThreadRootsAsync(db, fresh.Select(r => r.IssueId).Distinct().ToList(), ct);
+
+        // A ticket and a link a message was queued top-level for in this sweep. Its row has no id until saved, so a second
+        // proposal on the pair waits for the next look, which finds the saved row and sends it as a reply.
+        var queuedTopLevel = new HashSet<(long IssueId, int LinkId)>();
 
         foreach (var row in rows)
         {
@@ -253,8 +259,8 @@ public sealed class PartProposalMessages(
 
                 if (row.State is not (EfHatchPartProposal.Open or EfHatchPartProposal.DoneAlone)) continue;
 
-                // Open, it is the owner's, in the ticket's thread where there is one. Done alone, it is one message to
-                // the admin who set the level.
+                // Open, it is the owner's; done alone, the admin's who set the level. Either is a reply in the thread of the
+                // first message about the ticket to that person, where there is one.
                 var person = row.State == EfHatchPartProposal.Open ? row.ForPersonId : row.ActedForId;
                 var link = person is { } who ? picker!.For(who, row.Issue!.ProjectId) : null;
                 if (link is null)
@@ -263,9 +269,9 @@ public sealed class PartProposalMessages(
                     continue;
                 }
 
-                long? parent = row.State == EfHatchPartProposal.Open
-                    ? tickets.FirstOrDefault(t => t.IssueId == row.IssueId && t.LinkId == link.Id)?.Id
-                    : null;
+                long? parent = roots.TryGetValue((row.IssueId, link.Id), out var root) ? root : null;
+                if (parent is null && !queuedTopLevel.Add((row.IssueId, link.Id))) continue;
+
                 await outbox.QueueToLinksAsync(ChatMessageKind.Direct, subject, [link.Id], content, ct, parent);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -346,45 +352,71 @@ public sealed class PartProposalMessages(
     private sealed record Anchor(long Id, long IssueId, int LinkId);
 
     /// <summary>
-    /// Each ticket's one message a reply can go under: the stuck check's direct message (<c>ticket:{id}</c>), else the
-    /// ticket's top-level proposal message. Each is the oldest of its kind that has not been given up on.
+    /// Each ticket's one message a saying can go under: the stuck check's direct message (<c>ticket:{id}</c>), else the
+    /// ticket's proposal message. Each is the oldest of its kind that has not been given up on.
     /// </summary>
     private async Task<Dictionary<long, Anchor>> ThreadsAsync(IReadOnlyCollection<long> issueIds, CancellationToken ct)
     {
         var found = new Dictionary<long, Anchor>();
         if (issueIds.Count == 0) return found;
 
-        var direct = ChatOutbox.KindName(ChatMessageKind.Direct);
-        var proposals = (await db.PartProposals.IgnoreQueryFilters().AsNoTracking()
-            .Where(p => issueIds.Contains(p.IssueId)).Select(p => new { p.Id, p.IssueId }).ToListAsync(ct))
-            .ToDictionary(p => SubjectOf(p.Id), p => p.IssueId, StringComparer.Ordinal);
-
-        if (proposals.Count > 0)
-        {
-            var subjects = proposals.Keys.ToList();
-            var posts = await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking()
-                .Where(m => m.Kind == direct && subjects.Contains(m.Subject) && m.ParentId == null && m.LinkId != null && m.DroppedAt == null)
-                .OrderBy(m => m.Id)
-                .Select(m => new { m.Id, m.Subject, LinkId = m.LinkId!.Value })
-                .ToListAsync(ct);
-
-            foreach (var post in posts) found.TryAdd(proposals[post.Subject], new Anchor(post.Id, proposals[post.Subject], post.LinkId));
-        }
+        foreach (var post in await ProposalMessagesAsync(db, issueIds, ct)) found.TryAdd(post.IssueId, post);
 
         // The ticket's own message wins over a proposal's.
-        foreach (var own in (await TicketMessagesAsync(issueIds, ct)).GroupBy(t => t.IssueId).Select(g => g.First()))
+        foreach (var own in (await TicketMessagesAsync(db, issueIds, ct)).GroupBy(t => t.IssueId).Select(g => g.First()))
             found[own.IssueId] = own;
 
         return found;
     }
 
-    /// <summary>The stuck check's direct messages about these tickets that have not been given up on, oldest first.</summary>
-    private async Task<List<Anchor>> TicketMessagesAsync(IReadOnlyCollection<long> issueIds, CancellationToken ct)
+    /// <summary>
+    /// The message that is a ticket's thread for a person: the id of the oldest direct message to that link about the
+    /// ticket that is top-level and has not been given up on - the stuck check's (<c>ticket:{id}</c>), else a proposal's.
+    /// It is always top-level, so a reply never goes under a reply, and its link is the person's, which a reply must share.
+    /// </summary>
+    internal static async Task<Dictionary<(long IssueId, int LinkId), long>> ThreadRootsAsync(
+        HatchContext db, IReadOnlyCollection<long> issueIds, CancellationToken ct)
+    {
+        var roots = new Dictionary<(long IssueId, int LinkId), long>();
+        if (issueIds.Count == 0) return roots;
+
+        // Oldest first, and the ticket's own before any proposal's: the first added stays.
+        foreach (var own in await TicketMessagesAsync(db, issueIds, ct)) roots.TryAdd((own.IssueId, own.LinkId), own.Id);
+        foreach (var post in await ProposalMessagesAsync(db, issueIds, ct)) roots.TryAdd((post.IssueId, post.LinkId), post.Id);
+        return roots;
+    }
+
+    /// <summary>The top-level direct messages about these tickets' proposals that have not been given up on, oldest first.</summary>
+    private static async Task<List<Anchor>> ProposalMessagesAsync(HatchContext db, IReadOnlyCollection<long> issueIds, CancellationToken ct)
+    {
+        var found = new List<Anchor>();
+        var direct = ChatOutbox.KindName(ChatMessageKind.Direct);
+        var proposals = (await db.PartProposals.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => issueIds.Contains(p.IssueId)).Select(p => new { p.Id, p.IssueId }).ToListAsync(ct))
+            .ToDictionary(p => SubjectOf(p.Id), p => p.IssueId, StringComparer.Ordinal);
+        if (proposals.Count == 0) return found;
+
+        var subjects = proposals.Keys.ToList();
+        var posts = await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking()
+            .Where(m => m.Kind == direct && subjects.Contains(m.Subject) && m.ParentId == null && m.LinkId != null && m.DroppedAt == null)
+            .OrderBy(m => m.Id)
+            .Select(m => new { m.Id, m.Subject, LinkId = m.LinkId!.Value })
+            .ToListAsync(ct);
+
+        foreach (var post in posts) found.Add(new Anchor(post.Id, proposals[post.Subject], post.LinkId));
+        return found;
+    }
+
+    /// <summary>
+    /// The stuck check's top-level direct messages about these tickets that have not been given up on, oldest first. A
+    /// stuck message that is itself a reply is no thread's root.
+    /// </summary>
+    private static async Task<List<Anchor>> TicketMessagesAsync(HatchContext db, IReadOnlyCollection<long> issueIds, CancellationToken ct)
     {
         var direct = ChatOutbox.KindName(ChatMessageKind.Direct);
         var subjects = issueIds.Select(id => $"{TicketPrefix}{id}").ToList();
         var rows = await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking()
-            .Where(m => m.Kind == direct && subjects.Contains(m.Subject) && m.LinkId != null && m.DroppedAt == null)
+            .Where(m => m.Kind == direct && subjects.Contains(m.Subject) && m.ParentId == null && m.LinkId != null && m.DroppedAt == null)
             .OrderBy(m => m.Id)
             .Select(m => new { m.Id, m.Subject, LinkId = m.LinkId!.Value })
             .ToListAsync(ct);

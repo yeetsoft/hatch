@@ -170,6 +170,26 @@ public class AreaSlotTests
     }
 
     [Fact]
+    public async Task ALadderedProject_FilesTheHouseName_BesideTrl()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts", goal: 3);
+        await h.CapabilityAsync(area, 3);
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.A);
+        Assert.True(await LadderWrites.WriteAsync(
+            h.Db, project,
+            new LadderDto(new Dictionary<string, string>(), new Dictionary<string, LadderLevelDto> { ["3"] = new(Name: "Shipped") }),
+            0, "operator", Now, null, default));
+        Assert.Equal("Shipped", Assert.Single(Assert.Single((await h.ReadAsync()).Projects).Areas).Goal!.LevelName);
+
+        Assert.IsType<CreatedResult>((await h.Slot.PostSlot(area, default)).Result);
+
+        var ambition = await h.Db.Issues.SingleAsync();
+        Assert.Contains("to TRL 3 (Proof of concept)", ambition.Specification);
+        Assert.DoesNotContain("Shipped", ambition.Specification);
+    }
+
+    [Fact]
     public void TheSpecification_NamesTheAreaTheGoalAndItsDay_ListsTheGapByLevel_AndWhatStays()
     {
         var text = GoalSlot.Specification("Alerts", 5, "a level", new DateOnly(2027, 1, 2), [

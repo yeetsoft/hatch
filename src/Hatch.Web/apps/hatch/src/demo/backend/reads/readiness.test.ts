@@ -15,6 +15,13 @@ describe('GET /api/readiness', () => {
     expect(body.projects[0].areas.length).toBeGreaterThanOrEqual(8);
   });
 
+  it('carries no ladder, and names each area\'s stage in the house word, a heading\'s not at all', async () => {
+    const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    expect(body.projects[0].ladder).toBeNull();
+    for (const a of body.projects[0].areas) expect(a.stageName).toBe(a.levelStage);
+    expect(body.projects[0].areas.find((a) => a.level === null)!.stageName).toBeNull();
+  });
+
   it('draws all five looks, one area under another and one heading', async () => {
     const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
     const areas = body.projects[0].areas;

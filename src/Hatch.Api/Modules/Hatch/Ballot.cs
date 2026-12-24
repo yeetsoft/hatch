@@ -200,8 +200,11 @@ public static class Ballot
         return !doc.RootElement.TryGetProperty("with", out _);
     }
 
-    /// <summary>Whether a status change's payload carries <c>merged: true</c>. A payload that will not parse says no.</summary>
-    private static bool MarkedMerged(string? payload)
+    /// <summary>
+    /// Whether a status change's payload carries <c>merged: true</c>. A payload that will not parse says no.
+    /// Internal: <see cref="AwayReturnReader"/> reuses it, so the two cannot come to call different changes a merge.
+    /// </summary>
+    internal static bool MarkedMerged(string? payload)
     {
         if (string.IsNullOrWhiteSpace(payload)) return false;
 
