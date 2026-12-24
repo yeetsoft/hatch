@@ -73,13 +73,13 @@ public class DreamsController(HatchContext db, ICallerIdentity caller, TimeProvi
 
         if (tsquery is not null)
         {
-            query = query.Where(d => d.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)));
+            query = query.Where(d => d.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)));
         }
 
         var total = await query.CountAsync(ct);
 
         var ordered = tsquery is not null
-            ? query.OrderByDescending(d => d.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            ? query.OrderByDescending(d => d.Search!.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
                 .ThenByDescending(d => d.CreatedAt)
                 .ThenByDescending(d => d.Id)
             : query.OrderByDescending(d => d.CreatedAt)

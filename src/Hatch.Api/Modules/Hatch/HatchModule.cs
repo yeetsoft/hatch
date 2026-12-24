@@ -85,6 +85,24 @@ public static class HatchModule
         services.AddScoped<ConversationService>();
         services.AddSingleton<RequestTable>();
 
+        // The requests running now, and the once-a-second look at them (HA-3893): a request that never ends is named while it runs.
+        services.AddSingleton<RequestsInFlight>();
+        services.AddSingleton<IRequestWatchCheck, LongRequestCheck>();
+
+        // The heap near its ceiling names the requests in flight (HA-3894). Looked at each beat, and after each full collection.
+        services.AddSingleton<IHeapReading, GcHeapReading>();
+        services.AddSingleton<IRequestWatchCheck>(sp =>
+        {
+            var check = ActivatorUtilities.CreateInstance<HeapPressureCheck>(sp);
+            check.ListenForCollections();
+            return check;
+        });
+
+        // One line a minute on how the copy stands, so the log shows it up to a crash (HA-3895).
+        services.AddSingleton<IProcessPressure>(sp => sp.GetRequiredService<ProcessPressure>());
+        services.AddSingleton<IRequestWatchCheck, PressureLogCheck>();
+        services.AddHostedService<RequestWatch>();
+
         // Wakes a runner's waiting conversation-turns polls at once on this copy; another copy is seen at the next look.
         services.AddSingleton<RunnerWake>();
         services.AddSingleton<ControlGroupReader>();
@@ -95,6 +113,9 @@ public static class HatchModule
         services.AddSingleton(BoardVersion.Instance);
         services.AddSingleton<ReviewShare>();
         services.AddSingleton<TrainShare>();
+        // The board's one tree and the scan's one load, for the four reads that each built their own (HA-3890).
+        services.AddSingleton<TreeShare>();
+        services.AddSingleton<LoadShare>();
         services.AddSingleton<ChatLinks>();
 
         // Singleton, because it is a pure function with a class around it: it
@@ -250,6 +271,9 @@ public static class HatchModule
 
         // Which builds are serving: a singleton writer, a hosted beat and a daily prune.
         services.AddScoped<IAppJob, ServingBuildsPruneJob>();
+
+        // Numbers on areas: a daily prune of the values past the days Hatch keeps.
+        services.AddScoped<IAppJob, AreaNumbersPruneJob>();
 
         // Singletons, both: the status must outlive the scoped job that
         // writes to it between runs, and the service itself holds only

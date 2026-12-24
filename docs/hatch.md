@@ -3376,6 +3376,19 @@ question on it or above it. A second call for a declared ticket judges the
 same and writes nothing. A later `clean` or `conflicted` check sets the
 declaration aside, as any other.
 
+**An empty pull request on a finished ticket.** A person may move the ticket to a
+done column before the driver looks. Such a ticket is not declared again: it is
+already finished, and its column does not change. The driver still closes its
+pull request, keeps the branch and comments on both, then marks the pull request
+closed with `POST /api/work/{key}/closed`, which a done column accepts too and
+which takes the ticket off `GET /api/work/finished-pull-requests`. The checks are
+the same as above. Only a pull request that changes no files is closed, whatever
+the ticket's column; one that came in as a contribution, or that a ticket outside
+a done column also records, is left alone. The limits are three: tickets closed
+more than 30 days ago are not covered, only the 100 newest candidates are
+listed, and a pull request past the 100th in the repository's open list is
+missed.
+
 **When it is refused and when it is set aside.** The declaration is a claim that
 the work needed no branch, and anything that shows otherwise defeats it:
 
@@ -4808,12 +4821,12 @@ dispatch as `WorkDto.Messages`.
 
 ### Search
 
-**Three stored, weighted `tsvector` columns, each computed by Postgres, never
-assigned in code, each GIN-indexed:** `EfHatchIssue.SearchVector` (`Title`
+**Stored, weighted `tsvector` columns, each computed by Postgres, never
+assigned in code, each GIN-indexed, none a property of the entity it indexes:** they sit on a split entity mapped to the same table (`SearchVectors.cs`), so a whole load of an issue, comment, work-log entry or dream never selects one, and a search reads them through the `Search` navigation. `EfHatchIssueSearch.SearchVector` (`Title`
 weight A, `Description` weight B, `PreviousTitles` and `Specification` also weight B),
-`EfHatchComment.SearchVector` (`Body`, weight C, every kind of comment —
-note, question, answer, message, verdict), `EfHatchWorkLogEntry.SearchVector`
-(`Title` and `Summary`, both weight D). See
+`EfHatchCommentSearch.SearchVector` (`Body`, weight C, every kind of comment —
+note, question, answer, message, verdict), `EfHatchWorkLogSearch.SearchVector`
+(`Title` and `Summary`, both weight D), and `EfHatchDreamSearch.SearchVector` (`Body`). See
 [`SearchQuery.cs`](../src/Hatch.Api/Modules/Hatch/SearchQuery.cs) and
 [`SearchController.cs`](../src/Hatch.Api/Modules/Hatch/SearchController.cs).
 
@@ -4891,8 +4904,8 @@ names a bad shape where `mode=hql` would name an earlier bad value. A `q` over
 `title` read words, and `SearchQuery.ToTsQuery` reads them,** as the search box
 does, so the same words find the same issues. `text ~` is the id set plain
 search builds, `SearchMatches.Ids` - the issue, comment and work-log indexes
-joined, each table keeping its own query filter - and `title ~` matches
-`TitleVector`, so each `~` clause narrows through an index and nothing judges
+joined, each table keeping its own query filter - and `title ~` is the same set of ids from `EfHatchIssueSearch.TitleVector` (`SearchMatches.TitleIds`), so inside an `or` it is one index read, not a join of the table to itself, and
+so each `~` clause narrows through an index and nothing judges
 every issue (HA-3220). `!~` is the negation of the same condition. The words
 of every `~` clause not under a `not` are joined by "or" (`SearchQuery.AnyOf`)
 into the one tsquery the route ranks and marks `matched` by. **A clause is true or false,
@@ -5158,8 +5171,21 @@ A key is `403` on both, and a heading takes no goal and reads none.
   server from the level history the read already loads: true where `NoteAt` is before the
   area's newest `AreaLevels.At`. A heading keeps any note it had, and the read carries it,
   but the page and `hatch readiness` neither draw nor offer one.
-- **Who may write.** A person writes areas and places capabilities. A key reads every
-  area and is refused each area write, each placement, and each patch or delete of a
+- **Numbers.** `EfHatchAreaNumber` (table `AreaNumbers`: `Id`, `ProjectId`, `AreaId`, `Name`, `Day`,
+  `Value`, `PostedBy`, `PostedAt`) holds one value for each area, name and day, unique on
+  `AreaId, Name, Day`. `PUT /areas/{id}/numbers/{name}/{day}` posts one and
+  `POST /projects/{id}/numbers` up to 1,000, all or none; both are `AreaNumbersController`, open to
+  a key and to a person, and write no event. `DELETE /projects/{id}/numbers/{name}` removes every
+  value of a name in the project and answers `{ removed }`; where any went it writes one
+  `numbers_removed` project event, and `AreaNumbersPruneJob` drops each value more than 400 days old
+  once a day (on start, then daily, reading past the query filter). A name is 1 to 40 lower-case letters, digits and
+  hyphens starting with a letter, a day runs from 400 days before today to tomorrow in UTC, and a
+  value is `numeric(19,4)`. A project holds at most ten different names over every row it holds: no
+  index can hold that, so `AreaNumberWrites` locks the project's row `FOR NO KEY UPDATE` and reads
+  the names after. The rows go with their area, filtered by project as the area is. Hatch never
+  fetches a number; whoever holds it posts it.
+- **Who may write.** A person writes areas and places capabilities. A key posts numbers, reads every
+  area and is refused each other area write, each placement, and each patch or delete of a
   capability that sits in an area, by `/issues/{key}/capabilities` or by
   `/capabilities/{id}`, with `403` and a sentence. A key's verdict on a capability in an
   area is accepted, and a reorder of an ambition's list stays gated by the column alone.
@@ -5400,6 +5426,16 @@ on `ProjectId`.
   still left out whole. A change *to* paused is not read; the stretch it opens is
   closed by the next event, or is the one the project holds now. Older rows
   carry none.
+- **`ladder_changed`** - `{ before, after, version, proposalId, proposalAuthor }`, one
+  for each change to the project's ladder, written in the same save as the
+  `ProjectLadders` row (`ProjectId`, `Stages` and `Levels` as `jsonb`, `Version`,
+  `UpdatedAt`, `UpdatedBy`; one a project, kept when the ladder is cleared).
+  `before` and `after` are the whole ladder, or null where there was none. It names
+  no area and no capability, so neither history reads it.
+- **`numbers_removed`** - `{ name, removed }`, written by
+  `DELETE /api/projects/{id}/numbers/{name}` in the same transaction as the delete, only where at
+  least one value went. It names no area and no capability, so neither history reads it, and
+  nothing draws it yet.
 - **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
   `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
   [issue event](#issue-event)'s shape with the project, area and capability.
@@ -5615,7 +5651,10 @@ writes that shape now, but an old one is still skipped rather than counted or
 stopped at, same as `letGo` above, and counted apart from a person's answers
 by the flow report), `playbook_proposed` (a [playbook proposal](#playbook-proposal)
 was filed naming this issue — payload `{ proposalId, changes, reason }`,
-`changes` the count of changes the proposal carries), `imported`.
+`changes` the count of changes the proposal carries), `ladder_proposed` (a
+project's ladder was proposed changed, naming this issue — payload `{ proposalId,
+project, reason }`, `project` its key), `ladder_proposal_approved` and
+`ladder_proposal_rejected` (an owner decided it — payload `{ proposalId }`), `imported`.
 
 Only two kinds are read back. `status_changed` is read by the
 [Timeline](#the-timeline) and by both flow reports ([the cumulative
@@ -6092,6 +6131,11 @@ row; the row. Tiers are compared by `ModelLadder.TierOf` and efforts by
 runs as written; an unknown effort is never lowered. `WorkDto.ModelChoice` says
 which source won each field.
 
+Sessions make the picks: the stock epic and story breakdown rows give each ticket
+they file a planning pick, and the final analysis sets the coding pick on a
+ticket it did not cut. Each asks only where the prompt says the project's
+`KeysPickModels` is on, which `WorkDto.KeysPickModels` carries to it.
+
 This is the one edge in the graph that would close a loop. A playbook chooses
 the model, the effort and the prompt for the next agent, so an agent able to
 edit one could widen its own instructions and raise its own budget — and that
@@ -6322,6 +6366,9 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/areas/{id}/goal` | PUT, DELETE | **person** - set the level an area is aimed at, above the one it stands at, with an optional day; clear it. `400` for a heading, an area at 9 or a level at or below its own |
 | `/areas/{id}/goal/slot` | POST | **person** - put the goal's gap on the board: file one ambition and join the gap's capabilities that have nothing behind them. `201`; `400` for no goal, a goal met or nothing left to take on |
 | `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
+| `/areas/{id}/numbers/{name}/{day}` | PUT | Post [one number](#area) on an area, replacing what was there. Open to a key |
+| `/projects/{id}/numbers` | POST | Post 1 to 1,000 numbers on a project's areas, all or none. Open to a key |
+| `/projects/{id}/numbers/{name}` | DELETE | Remove every value of one name in the project, on every area; answers `{ removed }` and writes one `numbers_removed` project event where any went. Open to a key |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
 | `/issues/{key}/picks` | PATCH | A person, as `/playbook`, or a key where the project's `keysPickModels` is on - `[RequireRole(User, AcceptKey)]`; a call with no key and no `Sec-Fetch-Mode` is refused. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A key may only set an empty field or lower one; a raise or a clear is `403`. A pick lowers the model or effort of the moves on its side of the board, and never raises either |
@@ -6357,7 +6404,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/work/queue` | GET | The same walk `next` takes, reported rather than acted on, the same three repository flags and the same `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` — see [what a pass skipped](#what-a-pass-skipped). Same `?mine=true`, folding every ticket that is not the caller's own with a sentence naming whose it is. `?asRunner=<name>` answers off that runner's own row instead of the query string — `remote`, `standing`, `clones`, `mine` and `ancestorKey` come from it and may not be given alongside it; the runner's row tags are read the same way, and a `?tag=` or `?dangerous=` beside it is ignored rather than refused; the row's `Models`, `Agent` and `Has` fold a move whose model it cannot spawn or whose dependency it lacks, and a row that never reported them folds nothing; a name no live row answers to is a `400` naming it. Where that key holds live loop sessions, both `asRunner` and the let-go peer check below judge it off its beat row, its config and those sessions together — a key with no sessions answers exactly as it always has. `?runner=<name>` names the caller's own runner as on `/work/next` (`asRunner` wins where both are given), folding a ticket that runner let go of while another live runner could take it, one it is [omitted](#omitted-runners) from, and a clear row left for a free runner marked [preferred](#runners-on-the-board). `blockedKind` names which of eight kinds folded the row, null wherever `blocked` is. `deadlocked` is true on a row no pass will clear on its own, and its `blocked` sentence starts `deadlocked - ` (see [deadlocked](#deadlocked)). `clearNote` names a row that is clear only because a stall mark's resume window passed, e.g. `"it stalled 18 minutes ago and resumes itself after 15 minutes"` — null on every ordinary clear row; `?takers=true` (default `false`) judges, for every clear row, which live runners could take it right now — see [runner capacity](#runner-capacity) — adding `takers` (runner names, sorted; null when not asked for; empty when none can) and `untaken` (one `{runner, reason}` per live runner that cannot, filled in only when `takers` holds fewer than two names). `hatch queue` and the web queue ask for this; `/work/next`'s own poll does not |
 | `/work/{key}/hop` | POST | Carries one of seven kinds one column right with no session — see [the hop](#the-hop): an issue [pre-approved](#pre-approval) at `express` or above standing in a column marked `ExpressSkips`; an epic still short of the implementation column, on each move right while it stays short of it; a story or bug under a running epic; a child its parent pulls; a childless issue over its playbook's `BriefLimit`, sent back, or an ambition whose last pass did nothing, sent back to the column that shapes ambitions; a pre-approved issue in review whose branch merges cleanly or needs only bringing current; or a pre-approved parent, or a parent in a project whose *A passing check approves the merge* setting is on, in review with no pull request and every child done, or an issue that declared itself finished with no code and is pre-approved or in a project whose *A no-code declaration closes the ticket* setting is on, carried past review into the first terminal column. Takes the same query parameters as `GET /work/{key}` and no `heldToken`: a hop takes no claim. It reads `?tag=` the same way `GET /work/{key}` does, folded by `Dispatch.Blocked` the same way every other move is - [runner tags](#project) gate a hop of any kind, not only the scan's own candidate selection. It reads `?runner=<name>` for the omission fold alone, folding an issue that runner is [omitted](#omitted-runners) from, and not the let-go one. It reads no `?dangerous=`, because a hop runs no code: the endpoint is the loop's own write and judges no dangerous flag. `409` carrying the fold's sentence where the issue is blocked, and `409` where it is clear but not a hop |
 | `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). In the same save it marks every other clean merge check on the same repository and trunk as no longer holding the trunk (`HoldsTrunk` false, in any project that binds the repository), so a project that brings branches current reads the next ticket as behind the trunk at once. See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
-| `/work/{key}/closed` | POST | Records that an issue's pull request was closed without merging (`PullRequestClosedAt`) — a runner's poll calls it once, on the first read, and does nothing further; `MergeWork.Judge` holds an approval on this until a person acts. `{ url, runner }`, the same shape parity as `/merged`. `409` for a column that does not merge the pull request, for no pull request recorded, and for a `url` that does not match the one recorded; `404` on an unknown key |
+| `/work/{key}/closed` | POST | Records that an issue's pull request was closed without merging (`PullRequestClosedAt`) — a runner's poll calls it once, on the first read, and does nothing further; `MergeWork.Judge` holds an approval on this until a person acts. `{ url, runner }`, the same shape parity as `/merged`. `409` for a column that neither merges the pull request nor is a done column, for no pull request recorded, and for a `url` that does not match the one recorded; `404` on an unknown key. A done column takes it so the runner can close an [empty pull request left open on a finished ticket](#finished-with-no-code) and take the ticket off `/work/finished-pull-requests` |
 | `/work/{key}/pushback` | POST | Carries an issue in the merge column back to the review column, with no claim and no session — judged by `MergeWork` itself, off the issue's own stored merge and build checks, not by the caller. `{ url, runner }` — `runner` rides the body unused, for shape parity. `409` for a column that does not merge the pull request, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for a judged kind other than `pushback` (carrying the judge's own sentence), for no review column on the board or one that is the merge column itself, and for a claimed issue; `404` on an unknown key |
 | `/work/{key}/emptied` | POST | Declares a ticket whose open pull request changes no files [finished with no code](#finished-with-no-code), and keeps the pull request. From the merge column it goes back to review first. `{ url, headSha, runner }` — `runner` rides the body unused. `200` with the issue, also for one already declared, which writes nothing. `409` for a column that is neither review nor merges, for no review column, for a project that lands on the trunk, for no pull request recorded or a different `url`, for a contribution's own pull request, for an unchecked bound repository, a counted merge check that is not `none`, none or more than one naming a branch, or one not at `headSha`, and for open children, a claim, a hold, a stall, a pause, human work or an open question; `404` on an unknown key |
 | `/work/{key}/landed` | POST | Carries a trunk-landing issue in the review column to the first terminal column after it, with no claim and no session — judged by `LandingWork` itself, off the issue's own stored [landings](#landing) and [trunk builds](#trunk-build), not by the caller. No body. `409` for a column other than review, for a project that lands by pull request (*"this project lands by pull request, so there is no landing to confirm"*), for an issue with a pull request recorded (*"a pull request is recorded on this issue, so it lands by merge and not by landing"*), for no terminal column after review, for a judged kind other than `land` (carrying the judge's own sentence), and for a claimed issue; `404` on an unknown key. See [landing on the trunk](#landing-on-the-trunk) and [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
@@ -6372,6 +6419,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/dependency-files` | PUT | Keeps a runner's [dependency file](#dependency-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Hashes and parses the content itself rather than trusting a client-sent verdict via `DependencyDeclaration.Parse`. The same refusals the trunk build's write takes, naming the trunk, plus content that is not valid base64 or over the parser's own size limit. No event and no question — there is no issue to write either on |
 | `/changelog-files` | GET | Every stored [changelog file](#changelog-file), ordered by canonical then trunk, with the path itself and the canonicals currently elected; `?remote=` (repeatable) is answered in `ElectedRemotes` |
 | `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
+| `/work/finished-pull-requests` | GET | The tickets in a done column, closed within the last 30 days, whose recorded pull request the board still holds as open (`PullRequestClosedAt` empty, so a merged one is listed too) — `{ key, projectKey, repositories, pullRequestUrl, branch }`, newest first, at most 100. Left out: a pull request that is a [contribution](#contribution)'s own, one a ticket outside a done column also records, a project that lands on the trunk, and a project the caller holds no checkout of. `?remote=` (repeatable) and `?standing=` as on `/work/review`, and `[]` where nothing is declared. Four statements however many rows, no description and no tree. The driver looks each row up in the open-pull-request list it already reads, and closes one that [changes no files](#finished-with-no-code) |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
 | `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver (with how often its loop looks, where it said), its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, why it stands where it does (`why`), the steps until it merges (`steps`), the questions the board asked of it and what each found (`questions`) and its five newest events (`events`), how a ticket boards it, its election, and the bounds and tests the answer used. `election` names every runner the caller may see on the project, how each stood on the walk's seven tests in one sentence apiece, how long the board has watched the head, and whether this caller may change who drives. A moving train's next sentence and a driver mover's words use the driver's interval. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written, `election.press` always asked fresh. The merge trains dialog's *How a train runs* page says every number it shows from this read: `bounds` and each driver's `mergeIntervalSeconds`, and types none — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
 | `/trains/{projectKey}/restart` | POST | **Person only** — plain `[RequireRole(User)]`, so a key gets `403`. Restarts one project's merge train: forgets the watch, leaves one restart outstanding for the loops and, where the train has a head, writes one `train_restarted` event on it. An owner of the project or an admin, else `403` ("Only an owner of AER, or an admin, may restart its train."); an unknown or out-of-scope key is `404`. Answers `200` with the new `TrainRestartDto` (`sequence`, `by`, `at`) even with no head — see [Restarting a train](#the-merge-train) |
@@ -6381,6 +6429,9 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/playbook-proposals/{id}` | GET | One proposal, with every change it carries |
 | `/playbook-proposals` | POST | Files a [playbook proposal](#playbook-proposal) — a reason, an optional issue, and one or more changes — checked against the live board the same way `PATCH /playbooks/{id}` is, and against every other pending proposal naming the same row, before anything saves; changes nothing live. A named issue gets a `playbook_proposed` event |
 | `/playbook-proposals/approve-all` | POST | Plain `[RequireRole(User)]`, checked again by `PlaybookWrites` the way `/playbooks` POST/PATCH/DELETE are - a person means a person at the browser, not merely a signed-in session with no UI. Applies every [pending proposal](#playbook-proposal)'s change in one transaction, exactly as `PATCH /playbooks/{id}` would, checked against the live board before any row is touched. `{ proposalIds }` — the exact set the caller last read as pending. `409` naming the reload where that set has changed underneath it, and naming the proposal, the playbook's transition and types, and why, for one out-of-date or now-invalid change in the batch — either way nothing in it is applied. A decided proposal naming an issue gets a `playbook_proposal_approved` event |
+| `/projects/{id}/ladder/proposals` | POST | Files a proposal of a project's whole ladder, open to a key: `{ reason, issueKey?, basedOn, stages, levels }` or `yaml`. The ladder write's checks, its `400` with every fault, and a `409` for a `basedOn` that is not current, so it is never filed out of date; one that changes nothing is `400`. Writes `ladder_proposed` on a named issue. Nothing live moves |
+| `/projects/{id}/ladder/proposals`, `/projects/{id}/ladder/proposals/{proposalId}` | GET | A project's proposals, oldest first (pending, or `?state=`), or one. Open to a key. Each carries the ladder proposed and before, as JSON and YAML, and `outOfDate`, worked out on the read: pending, and the ladder's version is not the one it was based on |
+| `/projects/{id}/ladder/proposals/{proposalId}/approve`, `.../reject` | POST | An owner only; a key is `403` in the action, since `RoleGate` is off with the wall off. A proposal not pending is `409`. Approving an out-of-date one is `409`; otherwise it runs the ladder's checks again and writes the ladder as an owner's `PUT` does, the approver the `ladder_changed` actor, with the proposal's id and author. Both write `ladder_proposal_approved` or `ladder_proposal_rejected` on the issue it names, where it still exists |
 | `/playbook-proposals/reject-all` | POST | The same person-only gate as the row above. Marks every [pending proposal](#playbook-proposal) rejected, touching no playbook row. `{ proposalIds }` — the exact set the caller last read as pending. `409` naming the reload where that set has changed underneath it. A decided proposal naming an issue gets a `playbook_proposal_rejected` event |
 | `/import/preview`, `/import/preview-text`, `/import` | POST | See [the importer](#the-importer) |
 | `/utilization` | GET | My own Claude headroom, off my own runners' heartbeats. `204` when no runner of mine has ever reported a reading — see [the battery](#the-battery) |
@@ -10732,6 +10783,28 @@ install is one replica; with more, a write made through another replica is seen
 when the setting's seconds run out. A new table must be classified as an input
 or not in `BoardVersion`; a test fails until it is.
 
+**One tree for the board page (HA-3890).** `GET /api/board`, `GET /api/board/health`,
+`GET /api/attention` and `GET /api/work/queue` each read every issue to build a priority tree,
+and the board page asks three of them together. They share one: `TreeShare` keeps the boards-only
+tree (`PriorityTree.ForAsync` with the filters ignored), and each caller lays its own scope over it with
+`WithVisible`. The attention panel and the queue also share one `ScanLoad` (`LoadShare`), built on
+that tree and never older than it (`ScanLoad.GoodUntil`). Both end on `BoardVersion.LoadCurrent`, a second
+counter that moves with the first and also on a write to `BoardVersion.LoadInputs` - questions, the work log,
+dependencies, omissions, playbooks, work-in-progress limits, runner configs, the changelog's tasks,
+capabilities, their verdicts and the dependency files. A runner config whose only change is its `UpdatedAt`
+does not count, since every beat with bounds or tags writes it; runner, session and state rows, keys and
+issue events are left out for the same reason. Both are dropped by a timer when
+`Hatch:ReviewShareSeconds` runs out, so a copy keeps at most one of each, and `0` turns this off with the
+other shares. What follows the caller is laid over the shared load afterwards, in
+`Dispatch.ForCallerAsync`, which a fresh load goes through too: the claim lineage (the caller's scope, no
+statement) and the playbooks of the projects the caller sees. Only `GET /api/work/queue` and
+`GET /api/attention` ask for `Dispatch.SharedLoadAsync`; a claim take, `/merged`, `/hop`, `/verdict`,
+`/pushback`, `work/next` and `work/{key}` read their own. On the board each card's row, rank, column and
+claim come from the card query, never the tree. Claims do not move either counter, so the work-in-progress
+meter and the holds a claim puts on its relatives may trail a take by up to the setting. A tree older than the
+rows may lack an issue another copy filed; a fold drops a candidate the load's tree does not hold and the next
+load has it.
+
 **One train per project.** `Dispatch.Train` (`Dispatch.cs:370-396`) groups a
 project's merges-column rows by `ProjectId` (`.GroupBy(i => i.ProjectId)`,
 `:377`) and returns one `TrainSlot` (`Position`, `IsHead`, `HeadKey` — the
@@ -10890,6 +10963,22 @@ is said once, and a failed read, fetch or check leaves the row. A row is tried
 at most once per `--interval` at one head. No runner merges a pull request read
 as changing no files: the merge half skips it and says why on the ticket, once
 per head.
+
+**The finished tickets' empty pull request half.** Right after it, the driver
+closes an empty pull request whose ticket somebody moved to a done column first
+(`MergeTrain.CloseEmptyFinishedAsync`). It asks `GET
+/api/work/finished-pull-requests` and looks each row up in the open-pull-request
+list the tick already read for that checkout, so a ticket with no open pull
+request in that list costs no forge call, and a runner that drives nothing does
+not ask. It runs the same checks as the half above (the list's `changedFiles` 0
+at its head, git reading `none` in every checkout, a second read at the same
+head), and then closes the pull request, comments on it, calls `/closed` and
+comments once on the ticket. It writes no merge check and never calls
+`/emptied`: the ticket is already done and stays where it is. A refusal from the
+forge is said once on the ticket and not tried again at that head; a restart may
+repeat it once. A board without the route is said once. The limits are three:
+30 days from the ticket's close, the newest 100 candidates, and the first 100
+pull requests of the open list.
 
 **The approve half.** After pushback, and before landing, a tick makes the
 approve hop for every review row the board marked `approveHop` in a project this

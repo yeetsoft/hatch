@@ -262,4 +262,238 @@ public sealed partial class MergeTrainTests
         Assert.Single(rig.H.Wire.To("POST", Merged("AER-1")));
         AssertLeftAlone(rig);
     }
+
+    // ---- A finished ticket's empty pull request ----
+
+    private const string FinishedRoute = "/api/work/finished-pull-requests";
+
+    private static FinishedPullRequestDto Finished(string key = "AER-1", string url = PrUrl) =>
+        new(key, key[..key.IndexOf('-')], [Fixtures.Repository("https://example.test/repo.git", Fixtures.MergeCanonical)], url, Branch);
+
+    /// <summary>A board whose review column is empty and whose done column holds <paramref name="rows"/>, each with an empty pull request in the forge's list.</summary>
+    private static Rig FinishedRig(params FinishedPullRequestDto[] rows)
+    {
+        var rig = new Rig().Board();
+        rig.H.Wire.Replace("GET", FinishedRoute, HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(rows, Fixtures.Json));
+        rig.H.Runtime.Readout.SetDrives(rows.Select(r => r.ProjectKey).Distinct().ToList());
+        rig.H.Forge.PullRequestAnswer = Empty();
+        rig.H.Forge.PullRequestList = new(rows.ToDictionary(r => r.PullRequestUrl, _ => Empty()), null);
+        foreach (var row in rows)
+        {
+            rig.H.Workspace.Verdicts[(rig.H.Root, row.Key)] = Nothing();
+            rig.H.Wire.Json("POST", Closed(row.Key), Fixtures.Issue(row.Key) with { StatusId = 4 });
+            rig.H.Wire.Json("POST", Comments(row.Key), Fixtures.Comment());
+        }
+
+        return rig;
+    }
+
+    private static void AssertFinishedLeftAlone(Rig rig, string key = "AER-1")
+    {
+        Assert.Empty(rig.H.Forge.CloseCalls);
+        Assert.Empty(rig.H.Forge.MergeCalls);
+        Assert.Empty(rig.H.Forge.Comments);
+        Assert.Empty(rig.H.Wire.To("POST", Closed(key)));
+        Assert.Empty(rig.H.Wire.To("POST", Comments(key)));
+    }
+
+    [Fact]
+    public async Task A_finished_tickets_empty_pull_request_is_closed_commented_and_marked_closed()
+    {
+        using var rig = FinishedRig(Finished());
+
+        await rig.RunAsync();
+
+        Assert.Equal([(rig.H.Root, PrUrl)], rig.H.Forge.CloseCalls);
+        Assert.Empty(rig.H.Forge.MergeCalls);
+
+        var onPullRequest = Assert.Single(rig.H.Forge.Comments);
+        Assert.Contains("/issues/AER-1)", onPullRequest.Body, StringComparison.Ordinal);
+        Assert.Contains("its ticket is finished, so it is closed with nothing merged", onPullRequest.Body, StringComparison.Ordinal);
+        Assert.Contains("The branch is kept.", onPullRequest.Body, StringComparison.Ordinal);
+
+        Assert.Equal(PrUrl, Assert.Single(rig.H.Wire.To("POST", Closed("AER-1"))).Read<PullRequestClosedRequest>().Url);
+        var onTicket = Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body;
+        Assert.Contains("closed it and kept its branch", onTicket, StringComparison.Ordinal);
+
+        // It finishes nothing and writes no check: the ticket is already done.
+        Assert.Empty(rig.H.Wire.To("POST", Emptied("AER-1")));
+        Assert.Empty(rig.H.Wire.To("PUT", Put("AER-1")));
+        Assert.Empty(rig.H.Wire.To("POST", Merged("AER-1")));
+        Assert.Contains($"check {rig.H.Root} AER-1 {Branch}", rig.H.Workspace.Calls);
+    }
+
+    [Fact]
+    public async Task A_finished_ticket_whose_pull_request_the_list_does_not_hold_costs_no_forge_read()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Forge.PullRequestList = new(new Dictionary<string, PullRequestAnswer>(), null);
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        AssertFinishedLeftAlone(rig);
+        Assert.Empty(rig.H.Forge.PullRequestReads);
+        Assert.Empty(rig.H.Workspace.Calls.Where(c => c.StartsWith("fetch ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_finished_tickets_pull_request_whose_list_cannot_be_read_is_left_and_said_once()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Forge.PullRequestList = new(null, "gh is not installed");
+
+        await rig.RunAsync();
+
+        AssertFinishedLeftAlone(rig);
+        Assert.Empty(rig.H.Forge.PullRequestReads);
+        Assert.Single(rig.H.Say.Complained, l => l.Contains("gh is not installed", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(null)]
+    public async Task A_finished_tickets_pull_request_with_files_or_with_no_count_read_is_left(int? files)
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Forge.PullRequestList = new(new Dictionary<string, PullRequestAnswer> { [PrUrl] = Empty() with { ChangedFiles = files } }, null);
+
+        await rig.RunAsync();
+
+        AssertFinishedLeftAlone(rig);
+        Assert.Empty(rig.H.Forge.PullRequestReads);
+    }
+
+    [Fact]
+    public async Task A_finished_tickets_fork_is_left()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Forge.PullRequestList = new(new Dictionary<string, PullRequestAnswer> { [PrUrl] = Empty() with { IsCrossRepository = true } }, null);
+
+        await rig.RunAsync();
+
+        AssertFinishedLeftAlone(rig);
+    }
+
+    [Fact]
+    public async Task A_finished_tickets_head_that_moves_before_the_second_read_is_left()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Forge.PullRequestReading = (_, _, _) => Empty(Moved);
+
+        await rig.RunAsync();
+
+        AssertFinishedLeftAlone(rig);
+        Assert.Single(rig.H.Forge.PullRequestReads);
+    }
+
+    [Theory]
+    [InlineData(MergeVerdicts.Clean)]
+    [InlineData(MergeVerdicts.None)]
+    public async Task A_finished_tickets_branch_that_holds_work_in_git_is_left(string kind)
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Workspace.Verdicts[(rig.H.Root, "AER-1")] = kind == MergeVerdicts.None ? Nothing(sha: Moved) : Clean();
+
+        await rig.RunAsync();
+
+        AssertFinishedLeftAlone(rig);
+    }
+
+    [Fact]
+    public async Task A_finished_ticket_with_work_in_a_second_checkout_is_left()
+    {
+        var one = Fixtures.Repository("https://example.test/one.git", "example.test/one", primary: true, matchedRemote: "https://example.test/one.git");
+        var two = Fixtures.Repository("https://example.test/two.git", "example.test/two", matchedRemote: "https://example.test/two.git");
+        const string Url = "https://example.test/one/pull/1";
+        using var rig = FinishedRig(Finished(url: Url) with { Repositories = [one, two] });
+        rig.H.Workspace.Verdicts[("/checkouts/one", "AER-1")] = Nothing();
+        rig.H.Workspace.Verdicts[("/checkouts/two", "AER-1")] = Clean();
+
+        var runtime = rig.Runtime with
+        {
+            Checkouts =
+            [
+                new CheckoutEntry("/checkouts/one", "https://example.test/one.git", Standing: true),
+                new CheckoutEntry("/checkouts/two", "https://example.test/two.git", Standing: false),
+            ],
+        };
+        await rig.Train.TickAsync(runtime, default);
+
+        AssertFinishedLeftAlone(rig);
+    }
+
+    [Fact]
+    public async Task A_runner_that_does_not_drive_the_project_leaves_a_finished_tickets_pull_request()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Runtime.Readout.SetDrives(["OTHER"]);
+
+        await rig.RunAsync();
+
+        AssertFinishedLeftAlone(rig);
+        Assert.Empty(rig.H.Forge.PullRequestListReads);
+    }
+
+    [Fact]
+    public async Task A_runner_that_drives_nothing_does_not_even_ask_the_board()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Runtime.Readout.SetDrives([]);
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Wire.To("GET", FinishedRoute));
+        AssertFinishedLeftAlone(rig);
+    }
+
+    [Fact]
+    public async Task A_close_the_forge_refuses_on_a_finished_ticket_is_said_once_and_not_tried_again_at_that_head()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Forge.CloseAnswer = new(false, "not allowed");
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Single(rig.H.Forge.CloseCalls);
+        Assert.Empty(rig.H.Forge.Comments);
+        Assert.Empty(rig.H.Wire.To("POST", Closed("AER-1")));
+        Assert.Contains(
+            "The forge would not close it - not allowed.",
+            Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body, StringComparison.Ordinal);
+
+        // A new head is a new try.
+        rig.H.Forge.PullRequestList = new(new Dictionary<string, PullRequestAnswer> { [PrUrl] = Empty(Moved) }, null);
+        rig.H.Forge.PullRequestAnswer = Empty(Moved);
+        rig.H.Workspace.Verdicts[(rig.H.Root, "AER-1")] = Nothing(sha: Moved);
+        await rig.Later().RunAsync();
+        Assert.Equal(2, rig.H.Forge.CloseCalls.Count);
+    }
+
+    [Fact]
+    public async Task A_board_without_the_finished_route_is_said_once()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Wire.Replace("GET", FinishedRoute, HttpStatusCode.NotFound);
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        AssertFinishedLeftAlone(rig);
+        Assert.Single(rig.H.Say.Complained, l => l.Contains("cannot list finished tickets' open pull requests", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_finished_ticket_the_board_would_not_mark_closed_still_has_its_ticket_told()
+    {
+        using var rig = FinishedRig(Finished());
+        rig.H.Wire.Replace("POST", Closed("AER-1"), HttpStatusCode.InternalServerError, "no");
+
+        await rig.RunAsync();
+
+        Assert.Single(rig.H.Forge.CloseCalls);
+        Assert.Single(rig.H.Wire.To("POST", Comments("AER-1")));
+        Assert.Contains(rig.H.Say.Complained, l => l.Contains("would not take the closed pull request", StringComparison.Ordinal));
+    }
 }

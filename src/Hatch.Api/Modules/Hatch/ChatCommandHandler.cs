@@ -197,7 +197,7 @@ public sealed class ChatCommandHandler(
         var bound = db.ChatWorkspaceProjects.Where(p => p.WorkspaceId == workspaceId).Select(p => p.ProjectId);
         var matches = db.Issues.AsNoTracking()
             .Where(i => EfHatchIssue.BoardTypes.Contains(i.Type) && bound.Contains(i.ProjectId))
-            .Where(i => i.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)));
+            .Where(i => i.Search!.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)));
 
         var rows = await matches
             .OrderByDescending(i => i.Id)

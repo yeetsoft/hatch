@@ -554,6 +554,13 @@ The words speak of the ticket in hand, and the next section, on how a ticket
 should read, still speaks of what a session files. Against a board that sends no
 level, the prompt has no line about the title.
 
+Every prompt but a check's also says whether the issue's project lets a session
+pick models. Where it does, the line names `hatch pick <key> --planning|--coding
+<model>[:<effort>]` and says a key only sets or lowers one. Where it does not,
+the line says to send no pick. The rows that
+[make picks](playbooks#the-picks-a-session-makes) read this line. Against a board
+that does not say, the prompt has no line about picks.
+
 ### How it should read
 
 Always, on every prompt, whatever the playbook row says. It states how a

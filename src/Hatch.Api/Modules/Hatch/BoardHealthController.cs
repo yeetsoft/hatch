@@ -36,7 +36,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class BoardHealthController(
     HatchContext db, IActorDirectory actors, Runners runners, Dispatch dispatch, TimeProvider time, ColumnNormals normals,
-    WaitHistory waits, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys, RunnerStateLog stateLog, RunnerSessions sessions) : ControllerBase
+    WaitHistory waits, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys, RunnerStateLog stateLog, RunnerSessions sessions, TreeShare? treeShare = null) : ControllerBase
 {
     private const string DefaultWindow = "8h";
 
@@ -81,7 +81,11 @@ public class BoardHealthController(
         // strip's rows are its rows kept to the projects the caller can see (a parent outside
         // the scope still carries a level down), the column normals take all of them, and the
         // wait history takes the strip's.
-        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        // The tree the board and the attention panel read too, kept for a few seconds (HA-3890): the whole of Issues is
+        // read once for them all, not once for each.
+        var tree = treeShare is null
+            ? await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true)
+            : (await treeShare.ReadAsync(db, actors, ct)).Tree;
         var issues = BoardHealthTrail.IssuesFrom(tree, db);
 
         var moves = await BoardHealthTrail.MovesAsync(db, previous, scope, ct);

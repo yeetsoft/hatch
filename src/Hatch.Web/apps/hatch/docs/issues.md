@@ -878,6 +878,8 @@ column goes back to review. The board refuses where its own merge checks
 disagree, or where the ticket is claimed, held, stalled, paused, human work, or
 has an open question or open children.
 
+A ticket a person already moved to a done column is not declared: its empty pull request is closed with `POST /api/work/{key}/closed`, and the ticket does not move.
+
 Clear it on the issue page, or send `""` to the route; a whitespace-only
 reason also clears, and an absent reason is a 400, so clearing is always said.
 Moving the ticket into a column left of review clears it too, and writes a

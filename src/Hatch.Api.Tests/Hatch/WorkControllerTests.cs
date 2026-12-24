@@ -155,6 +155,22 @@ public class WorkControllerTests
         Assert.False(work.AllowsUnsignedCommits);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Work_SaysWhetherTheProjectLetsAKeyPickModels(bool keysPickModels)
+    {
+        var h = await NewAsync();
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.KeysPickModels = keysPickModels;
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("story", "a story", h.InProgress);
+
+        var work = Value(await h.Work.GetWork(Key(issue), null, default));
+
+        Assert.Equal(keysPickModels, work.KeysPickModels);
+    }
+
     // ---- Picking ----
 
     [Fact]
@@ -3131,11 +3147,23 @@ public class WorkControllerTests
         var expected = SendBackStreak.Count(whole, "in progress");
         Assert.Equal(2, expected);
 
-        Assert.Equal(expected, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", default));
+        Assert.Equal(expected, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", 3, default));
 
-        var counts = await SendBackStreak.CountsAsync(h.Db, [issue.Id, other.Id], "in progress", default);
+        var counts = await SendBackStreak.CountsAsync(h.Db, [issue.Id, other.Id], "in progress", 3, default);
         Assert.Equal(expected, counts[issue.Id]);
         Assert.False(counts.ContainsKey(other.Id));
+    }
+
+    /// <summary>A streak longer than the limit plus one reads as the limit plus one: the reads stop there.</summary>
+    [Fact]
+    public async Task SendBackStreak_PastTheLimit_ReadsAsOnePastIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "bounced far more often than the limit", h.InProgress);
+        await RoundTripsAsync(h, issue, Now, 6);
+
+        Assert.Equal(3, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", 2, default));
+        Assert.Equal(3, (await SendBackStreak.CountsAsync(h.Db, [issue.Id], "in progress", 2, default))[issue.Id]);
     }
 
     // ---- Refusals ----
@@ -7713,10 +7741,10 @@ public class WorkControllerTests
         Assert.Equal(new Dictionary<string, int> { ["queue"] = 4 }, probe.Tally.ByCaller.ToDictionary(p => p.Key, p => p.Value));
 
         // Trees built inside those scans are tagged queue. The controller builds
-        // one of its own outside any scan, so it carries the route - here the
-        // probe's stand-in, "test".
-        Assert.True(probe.TreeBuilds["queue"] > 0);
-        Assert.Equal(new[] { "queue", "test" }, probe.TreeBuilds.Keys.Order());
+        // none of its own since HA-3890: the rows' projection reads the load's, so
+        // the one tree is the load's, tagged queue.
+        Assert.Equal(1, probe.TreeBuilds["queue"]);
+        Assert.Equal(new[] { "queue" }, probe.TreeBuilds.Keys.Order());
     }
 
     [Fact]
@@ -18322,7 +18350,7 @@ public class WorkControllerTests
             Key(issue), new PullRequestClosedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default);
 
         Assert.Equal(
-            "\"in progress\" does not merge the pull request - a closed pull request only matters to the merge column",
+            "\"in progress\" neither merges the pull request nor finishes the ticket - a closed pull request only matters to the merge column and the done columns",
             Assert.IsType<ConflictObjectResult>(result.Result).Value);
     }
 
@@ -18377,6 +18405,138 @@ public class WorkControllerTests
 
         Assert.IsType<NotFoundResult>((await h.Work.ClosedWork(
             "AER-404", new PullRequestClosedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default)).Result);
+    }
+
+    // ---- Closed on a finished ticket, and the finished tickets' open pull requests ----
+
+    private const string FinishedPr = "https://example.com/o/r/pull/1";
+
+    /// <summary>A ticket in the done column, closed <paramref name="ago"/> before now, recording <paramref name="url"/>.</summary>
+    private static async Task<EfHatchIssue> FinishedTicketAsync(
+        Harness h, string title = "finished", string? url = FinishedPr, TimeSpan? ago = null, string? branch = null)
+    {
+        var issue = await h.FileAsync("task", title, h.Done);
+        issue.ClosedAt = Now - (ago ?? TimeSpan.FromDays(1));
+        issue.PullRequestUrl = url;
+        issue.PullRequestHeadBranch = branch;
+        await h.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    [Fact]
+    public async Task ClosedWork_OnAFinishedTicket_StampsOnceAndLeavesItsColumn()
+    {
+        var h = await NewAsync();
+        var issue = await FinishedTicketAsync(h);
+        var request = new PullRequestClosedRequest(FinishedPr, "somewhere:/checkouts/one");
+
+        var result = Value(await h.Work.ClosedWork(Key(issue), request, default));
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        await h.Work.ClosedWork(Key(issue), request, default);
+
+        var row = await h.Db.Issues.Include(i => i.Events).FirstAsync(i => i.Id == issue.Id);
+        Assert.Equal(Now, row.PullRequestClosedAt);
+        Assert.Equal(h.Done, row.StatusId);
+        Assert.Equal(h.Done, result.StatusId);
+        Assert.Equal(EfHatchIssueEvent.PullRequestClosed, Assert.Single(row.Events).Kind);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_ListsAFinishedTicketsOpenPullRequestWithItsBranch()
+    {
+        var h = await NewAsync();
+        var issue = await FinishedTicketAsync(h, branch: "topic");
+
+        var row = Assert.Single(Value(await h.Work.GetFinishedPullRequests(null, true, default)));
+
+        Assert.Equal((Key(issue), FinishedPr, "topic"), (row.Key, row.PullRequestUrl, row.Branch));
+        Assert.Equal(Key(issue)[..Key(issue).IndexOf('-')], row.ProjectKey);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_AnswersNothingForACallerThatDeclaresNothing()
+    {
+        var h = await NewAsync();
+        await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(null, null, default)));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_ListsNewestFirst()
+    {
+        var h = await NewAsync();
+        var older = await FinishedTicketAsync(h, "older", "https://example.com/o/r/pull/1", TimeSpan.FromDays(10));
+        var newer = await FinishedTicketAsync(h, "newer", "https://example.com/o/r/pull/2", TimeSpan.FromDays(2));
+
+        var rows = Value(await h.Work.GetFinishedPullRequests(null, true, default));
+
+        Assert.Equal([Key(newer), Key(older)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsWhatIsNotACandidate()
+    {
+        var h = await NewAsync();
+        var kept = await FinishedTicketAsync(h, "kept", "https://example.com/o/r/pull/1");
+        await FinishedTicketAsync(h, "too old", "https://example.com/o/r/pull/2", TimeSpan.FromDays(31));
+        await FinishedTicketAsync(h, "no pull request", null);
+
+        var marked = await FinishedTicketAsync(h, "already closed", "https://example.com/o/r/pull/3");
+        marked.PullRequestClosedAt = Now;
+
+        var contributed = await FinishedTicketAsync(h, "a contribution's own", "https://example.com/o/r/pull/4");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = contributed.Id, OriginInstance = "elsewhere", OriginKey = "EL-1", PullRequestUrl = "https://example.com/o/r/pull/4/",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+
+        await FinishedTicketAsync(h, "sharing with a ticket in review", "https://example.com/o/r/pull/5");
+        var reviewing = await h.FileAsync("task", "still in review", h.Review);
+        reviewing.PullRequestUrl = "https://example.com/o/r/pull/5";
+
+        var unfinished = await h.FileAsync("task", "in progress", h.InProgress);
+        unfinished.PullRequestUrl = "https://example.com/o/r/pull/6";
+        await h.Db.SaveChangesAsync();
+
+        var rows = Value(await h.Work.GetFinishedPullRequests(null, true, default));
+
+        Assert.Equal([Key(kept)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_KeepsATicketWhoseUrlIsSharedOnlyWithAnotherFinishedOne()
+    {
+        var h = await NewAsync();
+        await FinishedTicketAsync(h, "one", FinishedPr);
+        await FinishedTicketAsync(h, "two", FinishedPr);
+
+        Assert.Equal(2, Value(await h.Work.GetFinishedPullRequests(null, true, default)).Count);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsATrunkProject()
+    {
+        var h = await NewAsync();
+        await h.SetLandingAsync(Landings.Trunk);
+        await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(null, true, default)));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsAProjectWhoseCheckoutTheCallerLacks()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var issue = await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(["https://example.com/other/repo"], false, default)));
+
+        var row = Assert.Single(Value(await h.Work.GetFinishedPullRequests(["https://example.com/o/r"], false, default)));
+        Assert.Equal(Key(issue), row.Key);
+        Assert.Equal("example.com/o/r", Assert.Single(row.Repositories).Canonical);
     }
 
     // ---- Verdict apply ----

@@ -1,3 +1,4 @@
+using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Jobs;
 using Hatch.Api.Tests.Hatch;
 using System.Net;
@@ -33,7 +34,7 @@ namespace Hatch.Api.Tests;
 public class MinimalStartupTests
 {
     /// <summary>The only triggers an install carries - see <see cref="FirstFirings.JobGroup"/>.</summary>
-    private static readonly string[] ExpectedTriggers = ["ReflectionCadence_Trigger", "Feed_Trigger", "Screening_Trigger", "Backup_Trigger", "Goose_Trigger", "ChatSend_Trigger", "ChatReport_Trigger", "ChatReadiness_Trigger", "ChatFlow_Trigger", "ServingBuildsPrune_Trigger", "ChatFiledReplySync_Trigger", "ChatConversationRelay_Trigger"];
+    private static readonly string[] ExpectedTriggers = ["ReflectionCadence_Trigger", "Feed_Trigger", "Screening_Trigger", "Backup_Trigger", "Goose_Trigger", "ChatSend_Trigger", "ChatReport_Trigger", "ChatReadiness_Trigger", "ChatFlow_Trigger", "ServingBuildsPrune_Trigger", "ChatFiledReplySync_Trigger", "ChatConversationRelay_Trigger", "AreaNumbersPrune_Trigger"];
 
     /// <summary>
     /// The whole assembly runs in about twenty seconds today and each of these
@@ -153,6 +154,7 @@ public class MinimalStartupTests
             using var client = await deadline.BoundAsync("starting the host", () => Task.Run(() => factory.CreateClient()));
 
             Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is StuckTriggerReset);
+            Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is RequestWatch);
 
             var health = await deadline.BoundAsync("serving /health/ready", () => client.GetAsync("/health/ready"));
             // Ready only once the migrate step has run: an unmigrated database

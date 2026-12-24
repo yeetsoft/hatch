@@ -699,6 +699,29 @@ describe('forgeWords', () => {
     expect(forgeWords(runner({ forge: 'fails' }))).toBe('Forge sign-in fails');
   });
 
+  it('says until when a limited forge lifts its limit, in the way a failure says its time', () => {
+    const later = at(3_600_000);
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: later }), NOW)).toBe(
+      `Forge limited until ${resetClockWords(new Date(later), NOW)}`,
+    );
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: later }), NOW)).toMatch(/^Forge limited until \d{1,2}:\d{2}[ap]m$/);
+  });
+
+  it('names the day where the limit lifts on a later one', () => {
+    const tomorrow = at(30 * 3_600_000);
+    const words = forgeWords(runner({ forge: 'limited', forgeUntil: tomorrow }), NOW);
+    expect(words).toBe(`Forge limited until ${resetClockWords(new Date(tomorrow), NOW)}`);
+    expect(words).toContain(' at ');
+  });
+
+  it('says nothing of a limit that has passed, has no time, or has a time it cannot read', () => {
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: at(-1000) }), NOW)).toBeNull();
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: at(0) }), NOW)).toBeNull();
+    expect(forgeWords(runner({ forge: 'limited' }), NOW)).toBeNull();
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: null }), NOW)).toBeNull();
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: 'soon' }), NOW)).toBeNull();
+  });
+
   it('reads a word it does not know as no answer', () => {
     expect(forgeWords(runner({ forge: 'maybe' as never }))).toBeNull();
     expect(forgeFails(runner({ forge: 'maybe' as never }))).toBe(false);
@@ -709,6 +732,7 @@ describe('forgeFails', () => {
   it('is true only for a runner whose forge sign-in fails', () => {
     expect(forgeFails(runner({ forge: 'fails' }))).toBe(true);
     expect(forgeFails(runner({ forge: 'works' }))).toBe(false);
+    expect(forgeFails(runner({ forge: 'limited', forgeUntil: at(3_600_000) }))).toBe(false);
     expect(forgeFails(runner({ forge: null }))).toBe(false);
     expect(forgeFails(runner())).toBe(false);
   });

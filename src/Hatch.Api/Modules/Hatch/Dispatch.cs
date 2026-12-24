@@ -20,7 +20,7 @@ namespace Hatch.Api.Modules.Hatch;
 public sealed class Dispatch(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
     IAuthService? keys = null, RunnerSessions? sessions = null, Runners? runners = null,
-    ISiteSettingsService? siteSettings = null)
+    ISiteSettingsService? siteSettings = null, TreeShare? treeShare = null, LoadShare? loadShare = null)
 {
     /// <summary>The seconds a stalled issue resumes itself after, as <see cref="IssueClaims"/> reads it.</summary>
     public int StallResumeSeconds => claims.StallResumeSeconds;
@@ -205,8 +205,47 @@ public sealed class Dispatch(
     public Task<ScanLoad> LoadAsync(ScanCaller caller, CancellationToken ct) =>
         ReadLoadAsync(caller, time.GetUtcNow(), ct);
 
+    /// <summary>
+    /// The load for a read that can be a few seconds old (HA-3890): the one in hand when nothing it reads has been
+    /// written, the one being built when a caller is already building it, else a new one, built on the tree
+    /// <see cref="TreeShare"/> holds. Only <c>GET work/queue</c> and <c>GET attention</c> ask for it. Anything that
+    /// acts on a row - a take, a verdict, a hop, <c>work/next</c> - reads <see cref="LoadAsync"/>, which is always new.
+    /// </summary>
+    /// <remarks>
+    /// What depends on who asks is applied here, after the share (<see cref="ForCallerAsync"/>), so one load serves
+    /// every caller and each gets the answer it would get alone.
+    /// </remarks>
+    public async Task<ScanLoad> SharedLoadAsync(ScanCaller caller, CancellationToken ct)
+    {
+        if (treeShare is null || loadShare is null || loadShare.Life <= TimeSpan.Zero) return await LoadAsync(caller, ct);
+
+        var shared = await loadShare.GetAsync(LoadShare.Key, async (_, token) =>
+        {
+            var tree = await treeShare.ReadAsync(db, actors, token);
+            var load = await ReadLoadAsync(caller, time.GetUtcNow(), token, tree.Tree, tree.EndsAt, forCaller: false);
+            return new AnswerShare<ScanLoad>.Built(load, tree.EndsAt);
+        }, ct);
+
+        return await ForCallerAsync(shared, time.GetUtcNow(), ct);
+    }
+
+    /// <summary>
+    /// The two parts of a load that follow the caller's scope, laid over a load that does not: the claim lineage
+    /// (<see cref="HatchContext.CanSeeProject"/> and no statement) and the playbooks of the projects the caller
+    /// sees. The clock is the caller's own. A fresh load goes through here too, so the two cannot drift.
+    /// </summary>
+    private async Task<ScanLoad> ForCallerAsync(ScanLoad load, DateTimeOffset now, CancellationToken ct) =>
+        load with
+        {
+            Now = now,
+            Lineage = await claims.LineageAsync(db, actors, now, ct, load.Tree),
+            Playbooks = load.Playbooks.Where(p => p.ProjectId is not { } projectId || db.CanSeeProject(projectId)).ToList(),
+        };
+
     /// <summary>Reads and records one <see cref="ScanLoad"/>, for <see cref="LoadAsync"/> and the one a plain scan reads for itself.</summary>
-    private async Task<ScanLoad> ReadLoadAsync(ScanCaller caller, DateTimeOffset now, CancellationToken ct)
+    private async Task<ScanLoad> ReadLoadAsync(
+        ScanCaller caller, DateTimeOffset now, CancellationToken ct,
+        PriorityTree? tree = null, DateTimeOffset? goodUntil = null, bool forCaller = true)
     {
         // Pushed so the tree PriorityTree.ForAsync builds inside this read is
         // tagged by this caller - the same tag a scan's own tree carries -
@@ -215,10 +254,10 @@ public sealed class Dispatch(
         var frame = ScanFrame.Push(caller);
         try
         {
-            var load = await ScanLoad.ReadAsync(this, db, actors, claims, now, ct);
+            var load = await ScanLoad.ReadAsync(this, db, actors, claims, now, ct, tree, goodUntil);
             ScanMetrics.LoadFinished(caller);
             ScanTally.Current?.RecordLoad(caller);
-            return load;
+            return forCaller ? await ForCallerAsync(load, now, ct) : load;
         }
         finally
         {
@@ -772,6 +811,9 @@ public sealed class Dispatch(
         // Untracked and without the descriptions: a scan judges by columns and
         // reads a description only for its length, see ScanCandidates.
         var read = await ScanCandidates.ReadAsync(db, query.OrderBy(i => i.Rank).ThenBy(i => i.Id), ct);
+        // A shared load's tree can be a few seconds older than the rows: an issue filed since is not in it, and the
+        // family gate indexes the tree directly. It is left out until the next load holds it.
+        if (load.GoodUntil is not null) read.Issues.RemoveAll(i => !tree.TryGet(i.Id, out _));
         var candidates = read.Issues;
 
         foreach (var project in candidates.Where(i => i.Project is not null).Select(i => i.Project!).DistinctBy(p => p.Id))
@@ -886,7 +928,7 @@ public sealed class Dispatch(
         // as StalledAt pre-filters which candidates could be mid-round-trip.
         Dictionary<long, int>? sendBackStreaks = implementation is null
             ? null
-            : await SendBackStreak.CountsAsync(db, candidates.Select(i => i.Id).ToList(), implementation.Name, ct);
+            : await SendBackStreak.CountsAsync(db, candidates.Select(i => i.Id).ToList(), implementation.Name, claims.StallResumeLimit, ct);
 
         return new FoldBundle(
             candidates, byColumn, epics, review, merges, verdicts, builds, landed, assignees,
@@ -1151,7 +1193,7 @@ public sealed class Dispatch(
             foreach (var session in runner.Sessions)
             {
                 if (!IsLiveSession(session, runner.Config, now, liveSince)) continue;
-                peers.Add(new Peer($"session:{session.Id}", runner.Name, session.Where ?? "", await RunnerDeclaration.OfAsync(runner, [session], actors, ct), session.LastSeenAt, session.Pulling));
+                peers.Add(new Peer($"session:{session.Id}", runner.Name, session.Where ?? "", await RunnerDeclaration.OfAsync(runner, [session], actors, ct, now), session.LastSeenAt, session.Pulling));
             }
         }
 
@@ -4976,6 +5018,42 @@ public sealed class Dispatch(
     }
 
     /// <summary>
+    /// The playbooks <see cref="LadderChecks.Check"/> weighs a ladder's
+    /// coverage against: a repo-sourced project's file rows beside the
+    /// board-wide and the project's own table rows, read as
+    /// <see cref="ShapingColumnAsync"/> reads its own. <paramref name="project"/>
+    /// is loaded with <c>Include(Repositories)</c>, as <see cref="ResolveRepoSourcedAsync"/>
+    /// needs.
+    /// </summary>
+    /// <remarks>
+    /// A file row carries no <see cref="EfHatchPlaybook.FromStatus"/> -
+    /// <see cref="ResolveRepoSourcedAsync"/> builds it without one - but
+    /// <see cref="MatchWeave"/> reads <c>FromStatus.SortOrder</c> to find the
+    /// leftmost column covering an epic, so it is set here from the live
+    /// statuses before the row is handed to a check. No existing caller of
+    /// <see cref="ResolveRepoSourcedAsync"/> combines a file row with
+    /// <see cref="MatchWeave"/> this way.
+    /// </remarks>
+    public async Task<List<EfHatchPlaybook>> PlaybooksForLadderAsync(EfHatchProject project, CancellationToken ct)
+    {
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+
+        IQueryable<EfHatchPlaybook> query = db.Playbooks.AsNoTracking().Include(p => p.FromStatus);
+        if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
+
+        var tableRows = await query.ToListAsync(ct);
+        if (fileRows.Count == 0) return tableRows;
+
+        var statuses = await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+        foreach (var row in fileRows)
+        {
+            if (statuses.TryGetValue(row.FromStatusId, out var status)) row.FromStatus = status;
+        }
+
+        return fileRows.Concat(tableRows).ToList();
+    }
+
+    /// <summary>
     /// The row that designs, as <see cref="MatchShapingPress"/> finds the row that
     /// shapes: the rows that <see cref="EfHatchPlaybook.Designs"/> on this project
     /// or the board, a project's own first, then the more specific, then the
@@ -5598,6 +5676,11 @@ public sealed class Disclosure
 /// cutoff <see cref="Runners"/> draws; empty where there is no runner store. The
 /// WIP load's runner test judges against it, and never runs a runner's scan.
 /// </param>
+/// <param name="GoodUntil">
+/// Set on a load that was shared (<see cref="LoadShare"/>): the instant it stops being handed out, and so the
+/// latest a reader of it may go on saying what it said. Null on a load read for one caller. A load that is shared
+/// may also lack an issue filed after its tree was built, so a fold drops a candidate its tree does not hold.
+/// </param>
 public sealed record ScanLoad(
     DateTimeOffset Now,
     List<EfHatchStatus> Statuses,
@@ -5610,7 +5693,8 @@ public sealed record ScanLoad(
     IReadOnlyDictionary<Guid, EfHatchRunnerConfig> RunnerConfigsByKeyId,
     TrunkOutageMap FixOutages,
     IReadOnlyList<Runner>? Joined,
-    IReadOnlyList<RunnerDeclaration> Fleet)
+    IReadOnlyList<RunnerDeclaration> Fleet,
+    DateTimeOffset? GoodUntil = null)
 {
     /// <summary>Every issue a trunk names as its fix, from the one read of <see cref="FixOutages"/>.</summary>
     public IReadOnlySet<long> FixIssueIds => FixOutages.FixIssueIds;
@@ -5621,7 +5705,8 @@ public sealed record ScanLoad(
     /// already answer with, so a refused scan never pays for any of it.
     /// </summary>
     public static async Task<ScanLoad> ReadAsync(
-        Dispatch dispatch, HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now, CancellationToken ct)
+        Dispatch dispatch, HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now, CancellationToken ct,
+        PriorityTree? shared = null, DateTimeOffset? goodUntil = null)
     {
         // One instant for the whole pass. A scan in which the clock moved
         // between two rows could fold one card and not its neighbour for a
@@ -5632,13 +5717,12 @@ public sealed record ScanLoad(
         // applies, and a parent is never closed over a child the key cannot
         // see. The issue dispatched is still one the key can see - the
         // candidates come through the filter, in the fold.
-        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        var tree = shared ?? await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
 
         // The tree's own read, not a second query: it already ordered every
         // status by (SortOrder, Id) to build itself.
         var statuses = tree.Statuses;
 
-        var lineage = await claims.LineageAsync(db, actors, now, ct, tree);
         var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
         var family = await FamilyGate.ForAsync(db, actors, statuses, ct, tree);
 
@@ -5657,7 +5741,9 @@ public sealed record ScanLoad(
         // Wip property rather than the static class of the same name.
         var wip = await global::Hatch.Api.Modules.Hatch.Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, tree, family);
         if (wip is not null) await global::Hatch.Api.Modules.Hatch.Wip.ReadDecisionsAsync(db, wip, tree, ct);
-        var playbooks = await db.Playbooks.AsNoTracking()
+        // Every board's and the board-wide rows, whoever asks: the caller's own scope is laid over them
+        // afterwards (Dispatch.ForCallerAsync), so the one read serves every caller of a shared load.
+        var playbooks = await db.Playbooks.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Include(p => p.FromStatus)
             .Include(p => p.ToStatus)
             .ToListAsync(ct);
@@ -5667,7 +5753,8 @@ public sealed record ScanLoad(
         // put these first among their own priority, so they read one answer.
         var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct, tree);
 
-        return new ScanLoad(now, statuses, tree, lineage, gate, family, wip, playbooks, runnerConfigs, fixOutages, joined, fleet);
+        // The lineage follows the caller's scope, so it is laid over afterwards too: see Dispatch.ForCallerAsync.
+        return new ScanLoad(now, statuses, tree, ClaimLineage.Empty, gate, family, wip, playbooks, runnerConfigs, fixOutages, joined, fleet, goodUntil);
     }
 }
 

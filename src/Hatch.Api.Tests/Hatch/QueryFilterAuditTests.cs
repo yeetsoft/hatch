@@ -145,6 +145,12 @@ public class QueryFilterAuditTests
             + "one with a closing time (HA-2784) adds the first event after it, which is again an instant and nothing "
             + "else."
             + " List: only instants leave, and the rows at those instants are read through the caller's own filter, which hides a list from a caller whose scope does not name it."),
+        ["Dispatch.ReadAsync"] = (1, ListRule.LeftOut,
+            "The playbooks a scan load carries: every board's and the board-wide rows, whoever asks, so that one load "
+            + "serves every caller of the shared copy (HA-3890). The caller's own scope is laid over them afterwards, in "
+            + "Dispatch.ForCallerAsync, by the same test the query filter opens with, so what a fold sees of a playbook "
+            + "is what the filtered read gave it before."
+            + " List: the read is narrowed to boards, so a list's playbook never leaves it."),
         ["Dispatch.ForAsync"] = (3, ListRule.LeftOut,
             "The priority tree every projection leans on, and the dependency gate's own edges. A blocker in a "
             + "project the caller cannot see still blocks, a level on an ancestor there still applies, and a hidden "
@@ -482,6 +488,11 @@ public class QueryFilterAuditTests
             + "caller has since left still counts, and the filter would hide it, so the same minute would be kept twice. The reads "
             + "are narrowed to the caller's own person id and select only a start and a counted length. "
             + "List: it reads the caller's own stretches in a list's todos for their times and returns none; what leaves is a number of seconds kept."),
+        ["AreaNumbersPruneJob.RunAsync"] = (1, ListRule.Reads,
+            "The daily job that deletes every area number more than 400 days old, in every project. A job has no caller whose "
+            + "projects are visible, so the filter would leave it nothing to delete. It reads no value out: it hands the query to a "
+            + "delete and logs a count, so nothing of a project the caller cannot see leaves. "
+            + "List: area numbers belong to a project, board or list, and the job deletes them all alike; what leaves is a count in the log."),
         ["WorkSessions.FocusOfAsync"] = (1, ListRule.Reads,
             "A session's Focus time (HA-3254), read from the caller's own kept stretches on any todo, so a stretch kept on a todo "
             + "of a list the caller has since left still counts inside the session it falls in - the filter would hide it, which "

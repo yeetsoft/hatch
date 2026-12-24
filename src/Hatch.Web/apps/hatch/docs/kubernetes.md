@@ -139,10 +139,15 @@ API expects of a cluster, and what an operator writes.
     client gets up to twice the budget during the overlap. Safe: the budget
     is generous against a single-use, time-limited code, and the Warning
     logged on every refused redemption is the detector, not the limiter.
-  - **The board version** behind `GET /work/review`'s and the trains'
-    sharing (`BoardVersion.cs`, `ReviewShare.cs`): a write through the other
-    copy is seen within `Hatch__ReviewShareSeconds` (5 seconds by default;
-    `0` turns the sharing off).
+  - **The board version** behind the sharing of `GET /work/review` and the
+    trains, and of the one tree and one load that the board, its health strip,
+    the attention panel and the work queue read (`BoardVersion.cs`,
+    `ReviewShare.cs`): it keeps two counters, and a write through the other
+    copy moves neither, so it is seen within `Hatch__ReviewShareSeconds` (5
+    seconds by default; `0` turns the sharing off). A claim is not a write
+    either counter sees, on any copy, so the work-in-progress meter and the
+    holds a claim puts on its relatives may trail a take by that long; a take
+    itself reads fresh.
   - **The Slack listener, the goose sweep, chat send and the secret
     reseal** each take a Postgres advisory lock before doing their work
     (`ChatListenService.cs`, `Modules/Hatch/Goose.cs`, `SecretReseal.cs`):

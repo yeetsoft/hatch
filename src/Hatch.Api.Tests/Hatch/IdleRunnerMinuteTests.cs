@@ -36,7 +36,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// runner pays when it is the only one asking.</para>
 ///
 /// <para><b>A waiting route is counted without waiting.</b> <c>conversation-turns/next</c> and
-/// <c>conversation-turns/takeover</c> look every <see cref="ConversationsController.Poll"/> until their
+/// <c>conversation-turns/takeover</c> look every <see cref="ConversationsController.RunnerPoll"/> until their
 /// <c>wait</c> runs out, so a call of 20 seconds is its first look (with the key and anything read ahead
 /// of the loop) and then one look more for each poll. The test measures <c>wait=0</c> and <c>wait=1</c>
 /// and takes one look as the difference over the looks between them; it never waits out the 20
@@ -69,9 +69,10 @@ public class IdleRunnerMinuteTests
     //                    TakeoverWaitSeconds (Hatch.Cli/GoToWork.Takeover.cs) are both 20 seconds,
     //                    and a call is asked again the moment it answers: 3 a minute each.
     //   work/review      MergeTrain.ClockAsync ticks every mergeInterval seconds (5; GoToWork.cs) and the
-    //                    poll asks once at the 60 second --interval: 13 a minute. A runner that drives
-    //                    no train will ask more slowly once a later story lands; that story edits the
-    //                    "drives nothing" line, which is the one in the total.
+    //                    poll asks once at the 60 second --interval. A runner that drives a train keeps
+    //                    that tick: 12 + 1 = 13 a minute. One the board has told it drives nothing waits
+    //                    MergeTrain.IdleInterval (30 seconds; MergeTrain.WaitAfterTick) between ticks:
+    //                    2 + 1 = 3 a minute, and that "drives nothing" line is the one in the total.
     //   runners/{name}   MergeTrain.AskAsync waits Readout.DriveBound / 3, and DefaultDriveBound is 90
     //                    seconds: 2 a minute.
     //   runners/sessions the beat, once a minute.
@@ -84,28 +85,29 @@ public class IdleRunnerMinuteTests
     // measured table in this shape, ready to paste.
     //
     // What each number is, as measured with one runner on 100 issues:
-    //   next, takeover   the first look plus 40 more (41 looks in 20 seconds, at the 500 ms poll). A
+    //   next, takeover   the first look plus 10 more (11 looks in 20 seconds, at the 2 second poll). A
     //                    failure prints the split, so a longer look and a longer wait read differently.
     //   work/review      10 for both lines: the same route, asked the same way today. The dispatch table
     //                    does not count it, so there is nothing to compare it with.
-    //   work/queue       61 here against 44 for "GET /api/work/queue" in DispatchReadCostTests. That table
+    //   work/queue       47 here against 37 for "GET /api/work/queue" in DispatchReadCostTests. That table
     //                    builds the controller over one context and sends no key, no scope and no
     //                    declared checkout; this one is the idle shape (a stub entry for every folded row),
     //                    asked by a runner by name and with its checkout declared, through the wall. The
-    //                    17 are not broken down by cause here.
+    //                    10 are not broken down by cause here.
+    //   runners/sessions, runners/{name}   25 and 17 since HA-3890, from 30 and 23.
     private static readonly Dictionary<string, (int CallsPerMinute, int StatementsPerCall)> Pinned = new()
     {
-        [Next] = (3, 84),
-        [Takeover] = (3, 42),
+        [Next] = (3, 14),
+        [Takeover] = (3, 12),
         [ReviewDrivingATrain] = (13, 10),
-        [ReviewDrivingNothing] = (13, 10),
-        [Runner] = (2, 23),
-        [Beat] = (1, 30),
-        [Queue] = (1, 61),
+        [ReviewDrivingNothing] = (3, 10),
+        [Runner] = (2, 17),
+        [Beat] = (1, 25),
+        [Queue] = (1, 47),
     };
 
     /// <summary>The statements one idle runner sends in a minute: each line's calls times its statements, every line but <see cref="NotInTheTotal"/>.</summary>
-    private const int TotalPerMinute = 645;
+    private const int TotalPerMinute = 214;
 
     private const string Machine = "box-0:/work";
     private const string RunnerName = "runner-0";
@@ -250,7 +252,7 @@ public class IdleRunnerMinuteTests
     };
 
     /// <summary>How many times a waiting route looks in a call of <paramref name="waitSeconds"/>: the first, and one for each poll.</summary>
-    private static int Looks(int waitSeconds) => 1 + (int)Math.Ceiling(TimeSpan.FromSeconds(waitSeconds) / ConversationsController.Poll);
+    private static int Looks(int waitSeconds) => 1 + (int)Math.Ceiling(TimeSpan.FromSeconds(waitSeconds) / ConversationsController.RunnerPoll);
 
     /// <summary>Reads a route's row of the request table before and after a call.</summary>
     private sealed class Meter(HttpClient diagnostics, Deadline deadline)

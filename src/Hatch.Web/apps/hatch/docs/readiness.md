@@ -15,9 +15,27 @@ An area is a named group of a project's capabilities. It has a name of one line,
 - **In order.** Areas that share a parent have a position, 1 to n. A person puts them in the order they want.
 - **Nothing rolls up.** Each area counts its own capabilities and is read on its own. An area with others under it does not add theirs.
 - **A capability sits in at most one area, at a level from 1 to 9.** It has a level exactly when it has an area. A capability an ambition drives can be placed in an area and keeps its ambition.
-- **A person writes them.** A person adds, renames, moves and removes areas and places capabilities. An agent's key reads every area and may record a verdict on a capability in one, and is refused the rest. An area that holds a capability, or has an area under it, cannot be removed.
+- **A person writes them.** A person adds, renames, moves and removes areas and places capabilities. An agent's key reads every area, may record a verdict on a capability in one and may [post numbers](#numbers-on-an-area) on one, and is refused the rest. An area that holds a capability, or has an area under it, cannot be removed.
 
 [The API reference](api-reference#areas-and-placement) lists the routes.
+
+## Numbers on an area
+
+A number is what something read on one day, posted on an area: *visits* on 22 December was 412. It has a **name**, a **day** and a **value**, and Hatch keeps one value for each area, name and day. Posting the same three again replaces it.
+
+Whoever holds a number posts it, a person or an agent's key, one at a time or up to 1,000 in one call. Hatch never fetches numbers from anywhere. It records who posted each one and when. A number never moves an area's level.
+
+- **The name** is 1 to 40 lower-case letters, digits and hyphens, and starts with a letter: `visits`, `sign-ups`.
+- **The day** is written `YYYY-MM-DD`, from 400 days before today to tomorrow, in UTC.
+- **The value** is a number, which may be negative, with at most 15 digits before the point and 4 after.
+
+**A project holds at most ten different names**, counted over every number it holds, on every area. A post that would add an eleventh is refused, and the refusal names the ten. Removing an area removes its numbers.
+
+**Hatch keeps a value for 400 days.** Once a value's day is more than 400 days before today, in UTC, Hatch drops it, once a day. A name whose last value goes frees its slot.
+
+**To free a slot sooner, remove a name.** `DELETE /api/projects/{id}/numbers/{name}` removes every value of that name in the project, on every area, and answers how many went. It cannot be undone, so Hatch records who did it on the project.
+
+[The API reference](api-reference#areas-and-placement) says how to post them.
 
 ## What a level is
 
@@ -72,6 +90,70 @@ Four **stages** group the nine levels into words a client already knows. A stage
 | 7 | Shown in operation | Runs in production for real users, wired into the live system and unattended, with most bugs removed. Access may still be limited. | Results from real operation. |
 | 8 | Complete and qualified | Hardened and open to everyone it is for: security review, recovery drills, monitoring and documentation complete, acceptance passed. | Verification results and a formal sign-off. |
 | 9 | Proven in operation | Has run at scale over time, with support in place and a track record behind it. | A record of successful operation over time. |
+
+## A project's ladder
+
+The scale above is the same for every project. A project's **ladder** says what each step means for that one product. It names and explains the nine levels. It never adds a level or takes one away, and it never reorders them.
+
+A ladder has two parts, both optional:
+
+- **`stages`** renames any of the four stages, `concept`, `prototype`, `beta` and `live`, in up to 40 characters each. The levels each stage covers stay as they are.
+- **`levels`** says something about any of the levels `1` to `9`.
+
+Each level takes these fields, all optional.
+
+| Field | What it holds | What the board does with it |
+| --- | --- | --- |
+| `name` | The project's own word for the level, one line, up to 40 characters. | Stores it and hands it on. |
+| `meaning` | What the level means here, up to 300 characters. | Stores it and hands it on. |
+| `files` | What reaching for the level files: `none` (the default), `epic` or `ambition`. | An instruction to the board. A write is refused where no [playbook](playbooks) row could work what is named. |
+| `design` | `true` where work towards the level is designed first. | An instruction to the board. A write is refused where no playbook row designs. |
+| `preApproved` | `true` where work towards the level is approved in advance. | An instruction to the board. |
+| `brief` | Markdown for whoever works towards the level, up to 8,000 characters. | Stores it and hands it on. |
+| `capabilities` | Up to 20 standard capabilities, each a `statement` with an optional `name` and `howToTell`. | Stores them and hands them on. |
+
+The board never reads the words of a ladder to decide anything. `files`, `design` and `preApproved` are the only instructions in one. Nothing files work from a ladder yet, so today they are checked and kept.
+
+As YAML, a ladder that renames a stage and describes three levels reads:
+
+```yaml
+stages:
+  concept: Ideas
+levels:
+  3:
+    name: Shipped
+    meaning: A minimal working page, live at its own address.
+    files: epic
+    preApproved: true
+    brief: |
+      What a page needs before it ships.
+    capabilities:
+      - name: Loads at its address
+        statement: The page loads at its own address and draws without errors.
+        howToTell: The address answers 200 and the browser console is clean.
+  4:
+    name: Featured
+    files: epic
+    design: true
+    preApproved: true
+  5:
+    files: ambition
+```
+
+A project with no ladder reads the house scale, the level names and stages above. The Readiness page shows the house words for every project for now.
+
+An owner of the project writes its ladder, whole, with `PUT /api/projects/{id}/ladder`, as fields or as YAML. Anyone who can see the project reads it, and so does a key. A key may not write one. A faulty ladder is refused with every fault at once and nothing is written. A write says which version it was made from, so it cannot overwrite a change its writer has not read. An empty ladder clears it. Each change is kept, with the ladder before and after it. [The API reference](api-reference#projects) names the routes.
+
+### Proposing a change to a ladder
+
+A key never writes a ladder. A session that finds one wrong proposes a change, and an owner decides it.
+
+- **Filing.** `POST /api/projects/{id}/ladder/proposals` takes a `reason`, the `basedOn` version the session read, the whole ladder as fields or as YAML, and the key of the ticket it is working if it has one. It is checked as an owner's write is, every fault at once. Filing changes nothing live. Where it names a ticket, that ticket gets a `ladder_proposed` event.
+- **Reading.** `GET` lists the project's proposals, oldest first, the pending ones unless `?state=` says `approved`, `rejected` or `all`. Each carries the ladder proposed, the ladder before it, both as fields and as YAML, and the ticket's key and title. A key may read them.
+- **Deciding.** Only an owner approves or rejects, one proposal at a time. A key and a person who is not an owner are refused. Approving checks the ladder again, since playbooks may have changed since it was filed, then writes it as an owner's write is. The version rises, and the change in the history names the approver and the proposal. Rejecting touches no ladder. Either one writes an event on the ticket, where it still exists.
+- **Out of date.** A proposal is **out of date** while it is pending and the ladder has moved on from the version it was based on. That is worked out each time it is read, never stored. Such a proposal can only be rejected, and a session proposes again from the new version. A proposal is never filed already out of date, and one that changes nothing is refused.
+
+An editor for a ladder is not built yet.
 
 ## The Readiness page
 

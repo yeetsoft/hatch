@@ -90,6 +90,18 @@ public class AdminSurfaceTests
         "ProjectsController.GetRepositories",
         "ProjectsController.GetLogo",
         "ProjectsController.GetMembers",
+        // A project's ladder: a key reads it and its history, an owner writes it. See
+        // ProjectLadderController, AcceptsKey and PersonOnly.
+        "ProjectLadderController.GetLadder",
+        "ProjectLadderController.PutLadder",
+        "ProjectLadderController.GetHistory",
+        // A project's ladder proposals: a key files and reads them, an owner decides. See
+        // LadderProposalsController, AcceptsKey and PersonOnly.
+        "LadderProposalsController.ProposeLadder",
+        "LadderProposalsController.GetProposals",
+        "LadderProposalsController.GetProposal",
+        "LadderProposalsController.ApproveProposal",
+        "LadderProposalsController.RejectProposal",
         // A project's report note: a key reads it, a person writes it. See
         // ProjectReportNoteController, AcceptsKey and PersonOnly.
         "ProjectReportNoteController.GetReportNote",
@@ -246,6 +258,11 @@ public class AdminSurfaceTests
         // board that `next` and `/issues` do not already say, only in one
         // answer instead of a hundred.
         "WorkController.GetQueue",
+
+        // The finished tickets whose pull request is still recorded as open,
+        // for the same runner's poll, which closes the empty ones. A read, and
+        // one that says strictly less than the issues do.
+        "WorkController.GetFinishedPullRequests",
 
         // The review column's branches and what the board holds about each, for
         // a runner's poll. A read, and one that says strictly less than the
@@ -533,6 +550,9 @@ public class AdminSurfaceTests
 
         // A project's areas. Key-accepting like the
         // module around them; the action refuses a key every write - see AreasController.
+        "AreaNumbersController.DeleteNumbers",
+        "AreaNumbersController.PostNumbers",
+        "AreaNumbersController.PutNumber",
         "AreasController.DeleteArea",
         "AreasController.DeleteGoal",
         "AreasController.DeleteNote",
@@ -1284,6 +1304,9 @@ public class AdminSurfaceTests
         "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
+        "ProjectLadderController.PutLadder",
+        "LadderProposalsController.ApproveProposal",
+        "LadderProposalsController.RejectProposal",
 
         // A person sets a runner aside from one project's train, and puts it back: who drives a project is for its
         // owners and admins to say, never a key.
@@ -1374,6 +1397,9 @@ public class AdminSurfaceTests
         "ImportController.Import",
         "ImportController.Preview",
         "ImportController.PreviewText",
+        "AreaNumbersController.DeleteNumbers",
+        "AreaNumbersController.PostNumbers",
+        "AreaNumbersController.PutNumber",
         "AreasController.DeleteArea",
         "AreasController.DeleteGoal",
         "AreasController.DeleteNote",
@@ -1500,6 +1526,11 @@ public class AdminSurfaceTests
         "ProjectsController.DeleteProject",
         "ProjectsController.GetFeeds",
         "ProjectsController.GetScreenings",
+        "ProjectLadderController.GetHistory",
+        "ProjectLadderController.GetLadder",
+        "LadderProposalsController.GetProposal",
+        "LadderProposalsController.GetProposals",
+        "LadderProposalsController.ProposeLadder",
         "ProjectsController.GetLogo",
         "ProjectsController.GetMembers",
         "ProjectsController.GetProjects",
@@ -1553,6 +1584,7 @@ public class AdminSurfaceTests
         "WipReportController.GetWipReport",
         "TimeSplitController.GetTimeSplit",
         "WorkController.ClosedWork",
+        "WorkController.GetFinishedPullRequests",
         "WorkController.GetNextWork",
         "WorkController.GetQueue",
         "WorkController.GetReview",

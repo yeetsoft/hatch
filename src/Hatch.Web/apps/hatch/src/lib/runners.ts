@@ -692,13 +692,19 @@ export function earlierWords(f: RunnerFailure, now: Date, withWhere = false): st
 /** Whether a runner's forge sign-in fails. A word this build does not know is no answer, so false. */
 export const forgeFails = (runner: Runner): boolean => runner.forge === 'fails';
 
-/** What a runner reports about its forge sign-in, as its page says it - or null where it never said, or said a word this build does not know. A failure carries what gh said. */
-export function forgeWords(runner: Runner): string | null {
+/** What a runner reports about its forge sign-in, as its page says it - or null where it never said, or said a word this build does not know. A failure carries what gh said. A limit reads `Forge limited until 9:15pm`, and is null once that time has passed, or where the board sent none: a page left open between polls must not keep saying it. */
+export function forgeWords(runner: Runner, now: Date = new Date()): string | null {
   switch (runner.forge) {
     case 'works':
       return 'Signed in to its forge';
     case 'fails':
       return runner.forgeWhy ? `Forge sign-in fails: ${runner.forgeWhy}` : 'Forge sign-in fails';
+    case 'limited': {
+      const until = runner.forgeUntil ? new Date(runner.forgeUntil) : null;
+      if (until === null || Number.isNaN(until.getTime()) || until.getTime() <= now.getTime()) return null;
+      const clock = resetClockWords(until, now);
+      return clock === null ? null : `Forge limited until ${clock}`;
+    }
     default:
       return null;
   }

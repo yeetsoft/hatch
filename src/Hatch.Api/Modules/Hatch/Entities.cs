@@ -2,8 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Hatch.Api.Common;
 using Microsoft.EntityFrameworkCore;
-using NpgsqlTypes;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -1248,6 +1248,96 @@ public class EfHatchProjectLogo
 }
 
 /// <summary>
+/// One project's ladder: its stages and levels, each as the JSON text a
+/// <see cref="global::Hatch.Contracts.LadderDto"/> serialises to. One row per
+/// project, keyed the way <see cref="EfHatchProjectLogo"/> is.
+/// </summary>
+[Table("ProjectLadders")]
+public class EfHatchProjectLadder
+{
+    /// <summary>Both the primary key and the foreign key - one ladder per project, enforced by the schema.</summary>
+    [Key]
+    public int ProjectId { get; set; }
+
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>jsonb; a <see cref="global::Hatch.Contracts.LadderDto.Stages"/> dictionary, serialised.</summary>
+    public required string Stages { get; set; }
+
+    /// <summary>jsonb; a <see cref="global::Hatch.Contracts.LadderDto.Levels"/> dictionary, serialised.</summary>
+    public required string Levels { get; set; }
+
+    /// <summary>
+    /// Rises by one on every write. A concurrency token: a write naming a
+    /// version that is no longer current loses its <c>SaveChanges</c> to
+    /// <c>DbUpdateConcurrencyException</c> rather than a race, the same way
+    /// <see cref="EfHatchProject.NextIssueNumber"/> protects the issue mint.
+    /// </summary>
+    [ConcurrencyCheck]
+    public required int Version { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>Who last wrote it, kept as text so it still reads after the person or key is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string UpdatedBy { get; set; }
+}
+
+/// <summary>
+/// A request to change one project's ladder, filed by a session that may not write it and waiting for an owner
+/// to decide. It holds the whole ladder proposed and the one it was based on, so a later page can say what was
+/// asked for after the ladder has moved on, and it outlives the ticket that prompted it (<see cref="IssueId"/>
+/// goes null with the ticket).
+/// </summary>
+[Table("LadderProposals")]
+[Index(nameof(ProjectId), nameof(State), nameof(CreatedAt))]
+public class EfHatchLadderProposal
+{
+    public const int MaxStateLength = EfHatchPlaybookProposal.MaxStateLength;
+
+    public const string Pending = EfHatchPlaybookProposal.Pending;
+    public const string Approved = EfHatchPlaybookProposal.Approved;
+    public const string Rejected = EfHatchPlaybookProposal.Rejected;
+
+    public static readonly string[] States = EfHatchPlaybookProposal.States;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public required string Reason { get; set; }
+
+    /// <summary>The ticket the session was working, or null once it is deleted - the proposal stays.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string Author { get; set; }
+
+    [MaxLength(MaxStateLength)]
+    public required string State { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Null while <see cref="State"/> is <see cref="Pending"/>.</summary>
+    public DateTimeOffset? DecidedAt { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DecidedBy { get; set; }
+
+    /// <summary>jsonb; the whole ladder proposed, a <see cref="global::Hatch.Contracts.LadderDto"/> serialised, normalised.</summary>
+    public required string Proposed { get; set; }
+
+    /// <summary>jsonb; the ladder it was based on, or null for none.</summary>
+    public string? Before { get; set; }
+
+    /// <summary>The ladder's version the proposer read, 0 for none. The proposal is out of date once the ladder is at another.</summary>
+    public required int BasedOnVersion { get; set; }
+}
+
+/// <summary>
 /// What a person wrote for one project's progress report. The report is built
 /// from figures and is never stored; this is the one thing in it a person
 /// writes. One per project and no history: saving replaces it, and clearing it
@@ -1830,7 +1920,7 @@ public class EfHatchIssue
 
     /// <summary>
     /// Titles this issue once had and no longer does, oldest first, one per
-    /// line - see <see cref="Retitle"/>. Weighted B in <see cref="SearchVector"/>
+    /// line - see <see cref="Retitle"/>. Weighted B in <see cref="EfHatchIssueSearch.SearchVector"/>
     /// beside <see cref="Description"/>, so a search for words from a title
     /// this issue used to have still finds it. Never holds the current
     /// <see cref="Title"/>, and never the same title twice.
@@ -1838,24 +1928,12 @@ public class EfHatchIssue
     public string PreviousTitles { get; set; } = "";
 
     /// <summary>
-    /// <see cref="Title"/> weighted A, <see cref="Description"/>,
-    /// <see cref="PreviousTitles"/> and <see cref="Specification"/> all weighted B - see
-    /// <see cref="SearchQuery"/>. Never assigned in code: Postgres computes
-    /// it from the columns above the moment any of them is written.
+    /// The search vectors, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>i.Search!.SearchVector</c>;
+    /// a whole load never selects them. Never assigned in code: it exists so a
+    /// query can name the vectors, and EF drops the join for a table split.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
-
-    /// <summary>
-    /// <see cref="Title"/> alone, unweighted - the go-to lookup's title search
-    /// (<see cref="GoToController"/>). A weight check against
-    /// <see cref="SearchVector"/> reads every candidate row from the table to
-    /// recheck the weight, which is fast for most words but not for one whose
-    /// matches are not spread evenly through the id order the lookup sorts by;
-    /// this column's own GIN index never needs the recheck. Never assigned in
-    /// code: Postgres computes it from <see cref="Title"/> the moment it is
-    /// written.
-    /// </summary>
-    public NpgsqlTsVector TitleVector { get; private set; } = null!;
+    public EfHatchIssueSearch? Search { get; private set; }
 
     /// <summary>
     /// The epic above this story, or the story above this task. Nullable and
@@ -2920,10 +2998,11 @@ public class EfHatchComment
     public required string Body { get; set; }
 
     /// <summary>
-    /// <see cref="Body"/> weighted C - see <see cref="SearchQuery"/>. Never
-    /// assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchCommentSearch? Search { get; private set; }
 
     /// <summary>
     /// <see cref="Note"/>, <see cref="Question"/> or <see cref="Answer"/>.
@@ -3303,10 +3382,11 @@ public class EfHatchDream
     public EfHatchProject? Project { get; set; }
 
     /// <summary>
-    /// <see cref="Body"/> weighted A - see <see cref="SearchQuery"/>. Never
-    /// assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchDreamSearch? Search { get; private set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
@@ -4401,6 +4481,45 @@ public class EfHatchAreaLevel
 }
 
 /// <summary>
+/// One number posted on an area: what <see cref="Name"/> read on <see cref="Day"/> - see
+/// <see cref="AreaNumberWrites"/>. One row per area, name and day, so posting it again replaces
+/// it. Whoever holds the number posts it; Hatch never fetches one.
+/// </summary>
+[Table("AreaNumbers")]
+public class EfHatchAreaNumber
+{
+    public const int MaxNameLength = 40;
+
+    /// <summary>How many different names one project holds, counted over every row it holds.</summary>
+    public const int MaxNames = 10;
+
+    /// <summary>How many days before today, in UTC, a number may be for.</summary>
+    public const int KeepDays = 400;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The area's project, kept here so a project's names are counted without a join.</summary>
+    public required int ProjectId { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    [MaxLength(MaxNameLength)]
+    public required string Name { get; set; }
+
+    public required DateOnly Day { get; set; }
+
+    public required decimal Value { get; set; }
+
+    /// <summary>The actor's name: a person's or a key's.</summary>
+    [MaxLength(PersonName.MaxChars)]
+    public required string PostedBy { get; set; }
+
+    public required DateTimeOffset PostedAt { get; set; }
+}
+
+/// <summary>
 /// One capability of an ambition: a statement of what has to be true, and a
 /// line saying how anyone would tell - see docs/hatch.md, "Capability".
 /// </summary>
@@ -4484,8 +4603,8 @@ public class EfHatchCapability
 /// <summary>
 /// One thing that happened to a capability or an area, kept on its project so it reads
 /// whether or not an ambition drives the capability, and after the capability
-/// or the ambition is gone; and, for <see cref="PriorityChanged"/>, one thing that
-/// happened to the project's own level. See docs/hatch.md, "ProjectEvents".
+/// or the ambition is gone; and, for <see cref="PriorityChanged"/> and <see cref="LadderChanged"/>, one thing that
+/// happened to the project's own level or ladder, or to the numbers it holds. See docs/hatch.md, "ProjectEvents".
 /// </summary>
 /// <remarks>
 /// <see cref="CapabilityId"/> and <see cref="AreaId"/> carry no foreign key: a
@@ -4520,6 +4639,19 @@ public class EfHatchProjectEvent
     /// replaced was set (null where it never was). It names no area and no capability, so neither history reads it.
     /// </summary>
     public const string PriorityChanged = "priority_changed";
+
+    /// <summary>
+    /// The project's ladder changed: <c>{ before, after, version, proposalId, proposalAuthor }</c>, <c>before</c> and
+    /// <c>after</c> the whole ladder or null where there was none. It names no area and no capability, so neither
+    /// history reads it.
+    /// </summary>
+    public const string LadderChanged = "ladder_changed";
+
+    /// <summary>
+    /// A name's values were removed from the project: <c>{ name, removed }</c>, <c>removed</c> the count that went.
+    /// Written only where at least one value went. It names no area and no capability, so neither history reads it.
+    /// </summary>
+    public const string NumbersRemoved = "numbers_removed";
 
     /// <summary>Not stored: <c>GET /api/areas/{id}/events</c> draws one from each row of the area's level history.</summary>
     public const string LevelChanged = "level_changed";
@@ -5020,6 +5152,24 @@ public class EfHatchIssueEvent
     /// <see cref="EfHatchPlaybookProposal"/>. The payload is <c>{ proposalId }</c>.
     /// </summary>
     public const string PlaybookProposalRejected = "playbook_proposal_rejected";
+
+    /// <summary>
+    /// A session proposed a change to a project's ladder - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId, project, reason }</c>, <c>project</c> being its key.
+    /// </summary>
+    public const string LadderProposed = "ladder_proposed";
+
+    /// <summary>
+    /// An owner approved a pending ladder proposal naming this issue - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId }</c>.
+    /// </summary>
+    public const string LadderProposalApproved = "ladder_proposal_approved";
+
+    /// <summary>
+    /// An owner rejected a pending ladder proposal naming this issue - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId }</c>.
+    /// </summary>
+    public const string LadderProposalRejected = "ladder_proposal_rejected";
 
     /// <summary>
     /// An issue's release note changed - see <see cref="EfHatchIssue.ReleaseNote"/>.
@@ -6083,10 +6233,11 @@ public class EfHatchWorkLogEntry
     public string? Summary { get; set; }
 
     /// <summary>
-    /// <see cref="Title"/> and <see cref="Summary"/>, both weighted D - see
-    /// <see cref="SearchQuery"/>. Never assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchWorkLogSearch? Search { get; private set; }
 
     /// <summary>
     /// Whether the session said what it did. Set by the server from
@@ -6334,7 +6485,7 @@ public class EfHatchRunner
     /// <summary>Room for what git said where signing fails: one line, on the terms <see cref="MaxAgentDownLineLength"/> has.</summary>
     public const int MaxSigningWhyLength = RunnerSigning.MaxWhyLength;
 
-    /// <summary>Room for <see cref="RunnerForge.Works"/> and <see cref="RunnerForge.Fails"/>, both five characters; the same eight signing has.</summary>
+    /// <summary>Room for <see cref="RunnerForge.Works"/>, <see cref="RunnerForge.Fails"/> and <see cref="RunnerForge.Limited"/>, the longest being <c>limited</c> at seven; the same eight signing has.</summary>
     public const int MaxForgeLength = 8;
 
     /// <summary>Room for what the forge said where its sign-in fails: one line, on the terms <see cref="MaxSigningWhyLength"/> has.</summary>
@@ -7087,6 +7238,13 @@ public class EfHatchRunnerSession
     /// <summary>What the forge said, where <see cref="Forge"/> is <c>fails</c>; null otherwise.</summary>
     [MaxLength(EfHatchRunner.MaxForgeWhyLength)]
     public string? ForgeWhy { get; set; }
+
+    /// <summary>
+    /// When the forge lifts the limit, where <see cref="Forge"/> is <c>limited</c>; null otherwise.
+    /// A loop that stops beating keeps its row, so a time in the past means no limit: read it
+    /// through <see cref="RunnerDeclaration.ForgeAt"/>.
+    /// </summary>
+    public DateTimeOffset? ForgeUntil { get; set; }
 
     /// <summary>
     /// The project keys this session's last heartbeat was answered with as the

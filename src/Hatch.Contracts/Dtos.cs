@@ -5348,6 +5348,38 @@ public record AreaOrderRequest(long? ParentId, IReadOnlyList<long> Ids);
 /// <param name="By">The day the goal is for, or null for none. A day already past is accepted.</param>
 public record AreaGoalRequest(int Level, DateOnly? By = null);
 
+// ---- Numbers on an area ----
+
+/// <summary>Posts one number: the area, name and day are in the path.</summary>
+/// <param name="Value">A JSON number. Read as sent, so a wrong one is refused in Hatch's own words.</param>
+public record AreaNumberRequest(JsonElement Value);
+
+/// <summary>One number as stored: one per area, name and day.</summary>
+/// <param name="PostedBy">The person or key that posted it last.</param>
+public record AreaNumberDto(long AreaId, string Name, DateOnly Day, decimal Value, string PostedBy, DateTimeOffset PostedAt);
+
+/// <summary>One entry of a batch. It names its area by <c>AreaId</c> or by <c>Area</c>, its name, one of the two.</summary>
+/// <param name="Area">The area's name, matched whatever its case.</param>
+/// <param name="Day"><c>YYYY-MM-DD</c>. Read as text, so a wrong one is refused with its position.</param>
+/// <param name="Value">A JSON number.</param>
+public record AreaNumberEntry(long? AreaId, string? Area, string? Name, string? Day, JsonElement Value);
+
+/// <summary>Posts up to 1,000 numbers on a project's areas, all or none.</summary>
+public record AreaNumberBatchRequest(IReadOnlyList<AreaNumberEntry?>? Numbers);
+
+/// <summary>What a batch wrote.</summary>
+public record AreaNumberBatchDto(int Added, int Replaced);
+
+/// <summary>What removing a name took: how many values went, across every area of the project.</summary>
+public record AreaNumbersRemovedDto(int Removed);
+
+/// <summary>Why one entry of a batch was refused.</summary>
+/// <param name="Position">The entry's place in the batch, from 1.</param>
+public record AreaNumberRefusalDto(int Position, string Sentence);
+
+/// <summary>The <c>400</c> for a batch with a bad entry: every bad one, in order. Nothing was written.</summary>
+public record AreaNumbersRefusedDto(IReadOnlyList<AreaNumberRefusalDto> Refused);
+
 /// <summary>One level of the readiness scale: its number, name, stage, what it means for software and what proves it.</summary>
 /// <param name="Level">0 to 9. Level 0, <c>Not yet at level 1</c>, is where an area stands with nothing holding; no capability is written at it.</param>
 public record ReadinessLevelDto(int Level, string Name, string Stage, string Meaning, string Proof);
@@ -5793,6 +5825,11 @@ public record DreamRemandResultDto(
 /// Where in chat the ticket was filed from. Null on a ticket filed any other way,
 /// on a hop, and on an older board's answer.
 /// </param>
+/// <param name="KeysPickModels">
+/// Whether the issue's project lets an API key set an issue's picks, so the prompt
+/// can tell a session to make one or to send none. Null on an older board's answer,
+/// and the prompt then says nothing.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -5839,7 +5876,8 @@ public record WorkDto(
     IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null,
     WorkModelChoiceDto? ModelChoice = null,
     IReadOnlyList<WorkServedCapabilityDto>? Serving = null,
-    WorkChatOriginDto? ChatOrigin = null);
+    WorkChatOriginDto? ChatOrigin = null,
+    bool? KeysPickModels = null);
 
 /// <summary>
 /// One capability an epic serves, for the session that verifies the epic: asked
@@ -6350,6 +6388,23 @@ public record ReviewCheckDto(
     WaitingPullRequestDto? WaitingPullRequest = null,
     bool BringCurrent = false,
     bool ApproveHop = false);
+
+/// <summary>
+/// A finished ticket whose recorded pull request the board still holds as open: what a runner needs to
+/// look the pull request up in the open-pull-request list it already reads, and to close it where it
+/// changes no files.
+/// </summary>
+/// <param name="Key">The ticket's key.</param>
+/// <param name="ProjectKey">The ticket's project, since the driven set a heartbeat carries is project keys.</param>
+/// <param name="Repositories">The project's bound repositories, with which of them the caller holds a checkout of.</param>
+/// <param name="PullRequestUrl">The pull request recorded on the ticket.</param>
+/// <param name="Branch">The head branch of the recorded pull request, or null before a runner has read it.</param>
+public record FinishedPullRequestDto(
+    string Key,
+    string ProjectKey,
+    IReadOnlyList<WorkRepositoryDto> Repositories,
+    string PullRequestUrl,
+    string? Branch = null);
 
 /// <summary>The kind of work an issue in the merges column is, and why it is not work where it is not - see <see cref="Hatch.Api.Modules.Hatch.MergeWork.Judgement"/>.</summary>
 /// <param name="IsHead">
@@ -8788,15 +8843,22 @@ public static class RunnerForge
     /// <summary>The forge refused the runner's sign-in.</summary>
     public const string Fails = "fails";
 
-    /// <summary>The two words the board keeps; anything else is stored as no answer.</summary>
-    public static readonly string[] Words = [Works, Fails];
+    /// <summary>
+    /// The forge answered, and said the runner's account is rate limited until
+    /// a time. The sign-in itself is not refused.
+    /// </summary>
+    public const string Limited = "limited";
+
+    /// <summary>The words the board keeps; anything else is stored as no answer.</summary>
+    public static readonly string[] Words = [Works, Fails, Limited];
 
     /// <summary>The longest <see cref="RunnerHeartbeatRequest.ForgeWhy"/> the board keeps.</summary>
     public const int MaxWhyLength = 200;
 
     /// <summary>
-    /// The worst of several answers: <see cref="Fails"/> before <see cref="Works"/>,
-    /// with the reason of the first one that fails. A word that is not one of
+    /// The worst of several answers: <see cref="Fails"/>, then <see cref="Limited"/>,
+    /// then <see cref="Works"/>. Only a failure carries a reason: that of the first
+    /// one that fails. A word that is not one of
     /// <see cref="Words"/> counts as no answer; null when none of them said.
     /// </summary>
     public static (string State, string? Why)? Worst(IEnumerable<(string? State, string? Why)> answers)
@@ -8808,7 +8870,10 @@ public static class RunnerForge
                 continue;
             if (state == Fails)
                 return (Fails, why);
-            worst ??= (Works, null);
+            if (state == Limited)
+                worst = (Limited, null);
+            else
+                worst ??= (Works, null);
         }
         return worst;
     }
@@ -9105,6 +9170,7 @@ public record RunnerOrderDto(string Kind, string? Key, string? By, DateTimeOffse
 /// Null where it never said.
 /// </param>
 /// <param name="ForgeWhy">What the forge said, where <paramref name="Forge"/> is <c>fails</c> - one line of at most 200 characters, keys masked. Null otherwise.</param>
+/// <param name="ForgeUntil">Where <paramref name="Forge"/> is <c>limited</c>: the latest time any of its live loops says the forge lifts the limit. Null otherwise.</param>
 /// <param name="Failures">
 /// What this runner cannot do right now: its open failure rows at a checkout it
 /// is being heard from at, newest began first. Empty for a runner gone quiet,
@@ -9199,7 +9265,8 @@ public record RunnerDto(
     IReadOnlyList<TrainRestartToldDto>? Restarts = null,
     bool ConversationsOff = false,
     bool CanSwitchConversations = false,
-    RunnerTakenOverDto? TakenOver = null)
+    RunnerTakenOverDto? TakenOver = null,
+    DateTimeOffset? ForgeUntil = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter.
@@ -9260,6 +9327,7 @@ public record RunnerStateStretchDto(
 /// <see cref="RunnerForge.Words"/>, as its last beat said. Null where it never said.
 /// </param>
 /// <param name="ForgeWhy">What the forge said, where <paramref name="Forge"/> is <c>fails</c> - one line of at most 200 characters, keys masked. Null otherwise.</param>
+/// <param name="ForgeUntil">Where <paramref name="Forge"/> is <c>limited</c>: when the forge lifts the limit, as the last beat said. Null otherwise.</param>
 /// <param name="Conversations">Whether this session can hold a conversation, as its last beat said. Null where it never said.</param>
 /// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false. Null otherwise.</param>
 public record RunnerSessionDto(
@@ -9327,7 +9395,8 @@ public record RunnerSessionDto(
     string? Forge = null,
     string? ForgeWhy = null,
     bool? Conversations = null,
-    string? ConversationsWhy = null)
+    string? ConversationsWhy = null,
+    DateTimeOffset? ForgeUntil = null)
 {
     public IReadOnlyList<string> Remotes { get; init; } = Remotes ?? [];
     public IReadOnlyList<string> Projects { get; init; } = Projects ?? [];
@@ -9585,6 +9654,10 @@ public enum RunnerBoardDrift
 /// What the forge said, where <paramref name="Forge"/> is <c>fails</c> - the first line,
 /// scrubbed of keys and cut to 200 characters. Read only with that word.
 /// </param>
+/// <param name="ForgeUntil">
+/// Where <paramref name="Forge"/> is <c>limited</c>: when the forge lifts the limit.
+/// A limit with no time, or one already past, is stored as no answer. Read only with that word.
+/// </param>
 /// <param name="Install">
 /// The dependency id this beat checked - e.g. <c>dotnet</c>. Present with
 /// <paramref name="InstallWhy"/> null or empty means this beat found the tool
@@ -9671,7 +9744,8 @@ public record RunnerHeartbeatRequest(
     string? ExhaustedWindow = null,
     bool? Conversations = null,
     string? ConversationsWhy = null,
-    bool? Takeovers = null);
+    bool? Takeovers = null,
+    DateTimeOffset? ForgeUntil = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's

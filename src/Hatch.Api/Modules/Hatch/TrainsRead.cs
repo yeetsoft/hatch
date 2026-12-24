@@ -349,6 +349,7 @@ internal static class TrainsRead
                 $"Set aside by {aside.By} at {When(aside.At)}. It cannot drive this project until somebody puts it back.",
             DriverWalk.SetAside => "Set aside. It cannot drive this project until somebody puts it back.",
             DriverWalk.TrainStalled => $"{PassedOver(passedOverAt)} {driverName} drives instead.",
+            DriverWalk.ForgeLimited => $"Rate limited by its forge until {TimeOf(runner.LimitedUntil!.Value)}. {driverName} drives instead.",
             _ when chosen is not null && driverName is not null && chosen.Runner == driverName =>
                 $"Can drive. {driverName} is the chosen driver.",
             _ => $"Can drive. {driverName} has run longer.",
@@ -472,6 +473,8 @@ internal static class TrainsRead
         var actKeys = await ActIssueKeysAsync(db, projects, ct);
         var review = await ReadReviewAsync(dispatch, walk, now, load, ct);
         flips.AddRange(review.Flips);
+        // A load that was shared stops being handed out at this instant, and nothing is written when it does.
+        if (load?.GoodUntil is { } goodUntil) flips.Add(goodUntil);
 
         // One read of every row's newest events, for approved and review rows of every project together.
         var eventIds = walk.Trains.Where(t => t.Project.Landing != Landings.Trunk).SelectMany(t => t.Rows).Select(r => r.Issue.Id)

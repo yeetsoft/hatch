@@ -46,6 +46,7 @@ public class ConversationTurnsController(
     /// cut off.
     /// </remarks>
     [HttpGet("next")]
+    [HeldOpen(ConversationsController.MaxWaitSeconds)]
     public async Task<ActionResult<ConversationTurnDto>> Next(
         [FromQuery] string? where = null, [FromQuery] int wait = 0, CancellationToken ct = default)
     {
@@ -81,6 +82,7 @@ public class ConversationTurnsController(
     /// until the answer differs from <c>seen</c> - <c>{id}:{state}:{when}</c>, empty for none.
     /// </summary>
     [HttpGet("takeover")]
+    [HeldOpen(ConversationsController.MaxWaitSeconds)]
     public async Task<ActionResult<RunnerTakeoverDto>> Takeover(
         [FromQuery] string? where = null, [FromQuery] string? seen = null, [FromQuery] int wait = 0,
         CancellationToken ct = default)

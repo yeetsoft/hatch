@@ -218,7 +218,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__PreviousSecretKey` | empty | **A secret.** The key before the current one, kept while a change of key is under way. It opens what it sealed and seals nothing. Same form as `Hatch__SecretKey`. See [changing the key](the-secret-key#changing-the-key). |
 | `Hatch__ClaimTtlSeconds` | `300` | How long a claim survives without a heartbeat. |
 | `Hatch__RunnerGoneAfterSeconds` | `90` | How long a runner may go without a heartbeat before its row reads *gone*. |
-| `Hatch__ReviewShareSeconds` | `5` | How long callers with the same scope and checkouts may share one answer to `GET /work/review`, the merge train's read, while nothing it reads has been written. `0` turns sharing off. |
+| `Hatch__ReviewShareSeconds` | `5` | How long reads may share what another built, while nothing it reads has been written. Callers with the same scope and checkouts share one answer to `GET /work/review`, the merge train's read, and to `GET /trains`. The board, its health strip, the attention panel and the work queue share one read of every issue (the priority tree), and the last two one load of what a scan reads, so opening the board reads the whole issue tree once. A claim take, `next` and the routes that act on a ticket never use the shared copy. `0` turns all of it off. |
 | `Hatch__StallLapseMinutes` | `5` | How long a claim may go untouched before it is considered quiet. |
 | `Hatch__StallResumeMinutes` | `15` | How long a marked issue is folded before the loop picks it back up on its own. |
 | `Hatch__StallResumeLimit` | `3` | How many consecutive stalls an issue may resume through before it holds for a person instead. |
@@ -231,6 +231,9 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__BackupPath` | empty | The folder inside the container the daily `pg_dump` copy is written to; empty means backups are off. |
 | `Hatch__BackupKeepDays` | `14` | How many days of copies are kept; a copy goes only past this age and only while that many newer copies remain; `0` keeps everything. |
 | `Hatch__SlowRequestMs` | `1000` | How many milliseconds a request may take before it writes one Information line naming its route pattern, time, statements and bytes. `0` turns the line off; a negative value falls back to `1000`. See [where the time goes](troubleshooting#where-the-time-goes). |
+| `Hatch__LongRequestMs` | `10000` | How many milliseconds a request may still be running before it writes one Warning line, while it runs, naming its route pattern, time so far, statements and rows read. A long poll that waits on purpose gets its wait on top. `0` turns the line off; a negative value falls back to `10000`. See [where the time goes](troubleshooting#where-the-time-goes). |
+| `Hatch__HeapWarnPercent` | `80` | The share of its ceiling, in percent, at which the managed heap writes one Warning line naming every request in flight, longest-running first. The ceiling is the limit the runtime holds the heap to, which under a container memory limit is 75% of that limit by default. It is written once per crossing, and again only after the share has fallen 10 points below this setting. `0` turns the line off; a negative value, or one over `100`, falls back to `80`. See [where the time goes](troubleshooting#where-the-time-goes). |
+| `Hatch__PressureLogSeconds` | `60` | Seconds between the Information lines that say how the API stands: heap, the share of the interval spent paused for collection, both database pools, threads, the requests in flight, and the requests made since the line before, by route. After a crash, the last of them is how it stood. `0` turns the line off; a negative value falls back to `60`. See [where the time goes](troubleshooting#where-the-time-goes). |
 | `Hatch__GooseIntervalSeconds` | `60` | Seconds between the goose's sweeps of the board. Zero or less falls back to `60`. |
 | `Hatch__GooseKeepDays` | `7` | How many days a goose run is kept after its last sweep; `0` keeps everything, and less than that falls back to `7`. |
 | `Hatch__GooseTrainReadyMinutes` | `30` | How long a merge train's head may be judged mergeable before the goose's `train-ready` check opens a finding. `0` turns the check off, and the `train-no-driver` check with it; a negative value falls back to `30`. |
@@ -254,6 +257,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Database__PoolWaitSeconds` | `5` | How long a request waits for a pooled connection before it is answered `503` ([sizing Postgres](#sizing-postgres)). Empty, zero or less falls back to the default. Left alone if the string already sets `Timeout`. |
 | **Everything else** | | |
 | `HATCH_MIGRATE` | unset | `1` makes the image run as the migration, which applies the schema and exits, instead of serving. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | A collector's address, with its scheme. Set, the API sends its metrics there over OTLP; unset or empty, it sends none and runs no exporter. The other `OTEL_*` variables (protocol, headers, `OTEL_SERVICE_NAME`) are read by the exporter itself. [Read the meter](troubleshooting#a-busy-database) says what is sent. |
 | `DOTNET_ENVIRONMENT` | | Any value but `Development` writes the log as JSON lines instead of the human-formatted default. |
 
 `Auth__SignInPath` cannot usefully move: the wall exempts the literal
@@ -355,7 +359,7 @@ For example:
   "gc": { "heapBytes": 214958080, "pausedSeconds": 41.7, "pausedShare": 0.0019,
           "fullCollections": 23, "server": true },
   "threadPool": { "threads": 14, "queued": 0 },
-  "pools": { "hatch": { "size": 30, "inUse": 4, "idle": 9 },
+  "pools": { "hatch": { "size": 30, "inUse": 4, "idle": 9, "waiting": 0 },
              "quartz": { "size": 10, "inUse": 1, "idle": 2 } },
   "answered503": 0 }
 ```
@@ -377,7 +381,10 @@ quiet time.
   killed for memory. Before that, the garbage collector works harder: a
   `pausedShare` that climbs, or `fullCollections` rising quickly between two
   reads, means the heap (`heapBytes`) has too little room, and the memory
-  limit is what to raise.
+  limit is what to raise. The API also writes one Warning line when the heap reaches
+  `Hatch__HeapWarnPercent` of its ceiling, naming the requests in flight then:
+  `grep "Heap at"` in its log, and [where the time
+  goes](troubleshooting#where-the-time-goes) reads one.
 - **Threads.** `queued` that stays above zero across reads is work waiting for
   a thread. It usually follows one of the other two rather than causing them.
 - **The database pools.** A pool whose `inUse` sits at its `size` has no
@@ -385,6 +392,11 @@ quiet time.
   `Database__PoolWaitSeconds` and is then answered `503`; `answered503` counts
   those since the start. [Sizing Postgres](#sizing-postgres) is what to read
   next. `inUse` and `idle` are null until the API has opened that pool.
+  `waiting` is the requests held for a connection now, on the `hatch` pool
+  alone: Quartz opens its own connections and has none. A `waiting` above zero
+  while `inUse` sits at `size` is the pool being too small, or connections held
+  too long, seen as it happens. The same count is in the
+  [pressure line](troubleshooting#where-the-time-goes) the API writes each minute.
 
 It is one process, since it started: with more than one API process each
 answers for itself, and `machine` and `startedAt` say which. It runs no
