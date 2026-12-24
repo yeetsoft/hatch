@@ -153,6 +153,15 @@ A key never writes a ladder. A session that finds one wrong proposes a change, a
 - **Deciding.** Only an owner approves or rejects, one proposal at a time. A key and a person who is not an owner are refused. Approving checks the ladder again, since playbooks may have changed since it was filed, then writes it as an owner's write is. The version rises, and the change in the history names the approver and the proposal. Rejecting touches no ladder. Either one writes an event on the ticket, where it still exists.
 - **Out of date.** A proposal is **out of date** while it is pending and the ladder has moved on from the version it was based on. That is worked out each time it is read, never stored. Such a proposal can only be rejected, and a session proposes again from the new version. A proposal is never filed already out of date, and one that changes nothing is refused.
 
+From a terminal, a session makes two calls. The first reads the ladder, so it edits what is there. The second proposes the edited file, with the ticket it works:
+
+```
+hatch ladder --project PYC > ladder.yaml
+hatch ladder propose --project PYC --reason "Name the four stages" --issue PYC-2590 ladder.yaml
+```
+
+The line the read says about the version goes to standard error, so the file holds the YAML alone. Both commands are in [the CLI reference](cli-reference#ladder). `hatch ladder proposals` lists what was proposed and where it stands. There is no command that writes a ladder or decides a proposal.
+
 ### Editing a ladder
 
 A ladder is edited on the project dialog: **Manage**, **Projects**, **Edit**, then the **Ladder** part, after Level and before Members. It is drawn for a board and never for a list. This is a plain editor; a designed screen is to replace it.
