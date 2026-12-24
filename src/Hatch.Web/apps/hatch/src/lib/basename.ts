@@ -60,6 +60,7 @@ export const APP_ROUTE_ROOTS = [
   'statuses',
   'playbooks',
   'design',
+  'holidays',
   'runners',
   'goose',
   'staiff',
