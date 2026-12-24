@@ -29,7 +29,7 @@ public class PartsControllerTests
 
         var part = Value(await h.Controller().GetPart(default));
 
-        Assert.Equal(new PartDto("board", null, null, null, 15, 48, null, null), part);
+        Assert.Equal(new PartDto("board", null, null, null, 15, 48, null, null, State: PartWatch.Off()), part);
     }
 
     // ---- PUT /api/parts/board ----
@@ -40,11 +40,11 @@ public class PartsControllerTests
         var h = Harness.New();
 
         var made = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", " haiku ", "sonnet", 30, 10), default));
-        Assert.Equal(new PartDto("board", "runner-one", "haiku", "sonnet", 30, 10, null, null), made);
+        Assert.Equal(new PartDto("board", "runner-one", "haiku", "sonnet", 30, 10, null, null, State: new PartStateDto(true, false, null, null, null)), made);
         Assert.Equal(Runner.Id, (await h.Db.Parts.SingleAsync()).ApiKeyId);
 
         var off = Value(await h.Controller().PutPart(new PartWriteRequest(), default));
-        Assert.Equal(new PartDto("board", null, null, null, 15, 48, null, null), off);
+        Assert.Equal(new PartDto("board", null, null, null, 15, 48, null, null, State: PartWatch.Off()), off);
         Assert.Single(await h.Db.Parts.ToListAsync());
         Assert.Equal(off, Value(await h.Controller().GetPart(default)));
     }
@@ -117,7 +117,7 @@ public class PartsControllerTests
 
         var part = Value(await h.Controller().PutPart(new PartWriteRequest(null, "a", null, 20, null), default));
 
-        Assert.Equal(new PartDto("board", null, "a", null, 20, 48, null, null), part);
+        Assert.Equal(new PartDto("board", null, "a", null, 20, 48, null, null, State: PartWatch.Off()), part);
     }
 
     // ---- GET .../threads ----
@@ -345,6 +345,55 @@ public class PartsControllerTests
         Assert.Null((await h.Db.PartPasses.SingleAsync()).EndedAt);
     }
 
+    // ---- the part's state, and when it was switched on ----
+
+    [Fact]
+    public async Task ThePart_CarriesItsState_OnTheReadAndOnThePut()
+    {
+        var h = await Harness.SeededAsync();
+        Assert.Equal(PartWatch.Off(), Value(await h.Controller().GetPart(default)).State);
+
+        await h.RunnerAsync();
+        await h.LookedAsync(Now.AddMinutes(-1));
+        var read = Value(await h.Controller().GetPart(default)).State;
+        Assert.Equal(new PartStateDto(true, false, null, Now.AddMinutes(-1), null), read);
+
+        h.Time.Advance(TimeSpan.FromMinutes(10));
+        var stopped = Value(await h.Controller().GetPart(default)).State!;
+        Assert.True(stopped.Stopped);
+        Assert.Equal("the job has not looked for 10 minutes", stopped.Why);
+
+        var put = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b"), default)).State!;
+        Assert.True(put.On);
+    }
+
+    [Fact]
+    public async Task APut_SetsOnSince_KeepsItForTheSameRunner_AndClearsItWithNone()
+    {
+        var h = await Harness.SeededAsync();
+        Assert.Null((await h.Db.Parts.SingleAsync()).OnSince);
+
+        await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b"), default);
+        Assert.Equal(Now, (await h.Db.Parts.SingleAsync()).OnSince);
+
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        await h.Controller().PutPart(new PartWriteRequest("runner-one", "c", "d", 20), default);
+        Assert.Equal(Now, (await h.Db.Parts.SingleAsync()).OnSince);
+
+        var other = Key("runner-two");
+        h.Auth.Keys.Add(other);
+        await h.Controller().PutPart(new PartWriteRequest("runner-two", "c", "d"), default);
+        Assert.Equal(Now.AddMinutes(5), (await h.Db.Parts.SingleAsync()).OnSince);
+
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        await h.Controller().PutPart(new PartWriteRequest(), default);
+        Assert.Null((await h.Db.Parts.SingleAsync()).OnSince);
+
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b"), default);
+        Assert.Equal(Now.AddMinutes(15), (await h.Db.Parts.SingleAsync()).OnSince);
+    }
+
     // ---- a caller whose scope is narrower ----
 
     [Fact]
@@ -452,7 +501,11 @@ public class PartsControllerTests
             await Db.SaveChangesAsync();
         }
 
-        public PartsController Controller(HatchContext? db = null) => new(db ?? Db, Auth, new StubCaller("Sam"), Time);
+        public GooseWatch Watch => watch ??= new GooseWatch(Time);
+
+        private GooseWatch? watch;
+
+        public PartsController Controller(HatchContext? db = null) => new(db ?? Db, Auth, new StubCaller("Sam"), Time, Watch);
 
         public async Task<EfHatchPartThread> AddAsync(
             int? issue = null, string? thing = null, DateTimeOffset? lookAt = null, bool closed = false, bool deleted = false)

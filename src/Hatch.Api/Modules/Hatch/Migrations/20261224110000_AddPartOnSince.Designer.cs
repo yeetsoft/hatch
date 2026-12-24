@@ -13,8 +13,8 @@ using NpgsqlTypes;
 namespace Hatch.Api.Modules.Hatch.Migrations
 {
     [DbContext(typeof(HatchContext))]
-    [Migration("20261224100200_AddQuestionSettledOn")]
-    partial class AddQuestionSettledOn
+    [Migration("20261224110000_AddPartOnSince")]
+    partial class AddPartOnSince
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1728,10 +1728,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset?>("SettledAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("SettledOn")
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
                     b.Property<string>("Undo")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
@@ -3215,6 +3211,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset?>("OnSince")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("PassesPerDay")
                         .HasColumnType("integer");

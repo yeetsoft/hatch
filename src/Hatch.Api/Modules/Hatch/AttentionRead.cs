@@ -105,6 +105,11 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         var findings = await FindingsAsync(ct);
         var goose = await GooseAsync(ct);
 
+        // The part reads every project, so only an admin whose scope is not narrowed is told it has stopped.
+        var part = await IsAdminAsync(ct) && db.ScopeUnbounded
+            ? await PartWatch.JudgeAsync(db, keys, gooseWatch, time.GetUtcNow(), ct)
+            : null;
+
         // The projects whose clear implementation steps one live runner, or none, can take.
         var runnerCapacity = await dispatch.RunnerCapacityAsync(ScanCaller.Attention, 0, runners.Cutoff(time.GetUtcNow()), ct, load);
 
@@ -157,7 +162,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // that is an answer rather than an error: the section draws its empty
         // state and the control stays quiet about a half that cannot exist here.
         if (Columns.AwaitingReview(statuses) is not { } review)
-            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork);
+            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork, Part: part);
 
         // The column's own order, which is the board's: (Rank, Id), the same
         // ordering BoardController slices its columns with, so a row here sits
@@ -272,7 +277,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         return new AttentionDto(
             reviews, withoutPr, questions, conflicts, failingBuilds, reviewsHeldBack, trunkBuilds, exhausted,
             approvedHeld, approvedWaiting, landingHeld, noCodeHeld, deadlocked, backupRow, waitingOnARunner, trainStalled, runnerCapacity, stalled, dispatch.StallResumeSeconds,
-            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork);
+            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork, Part: part);
     }
 
     /// <summary>
