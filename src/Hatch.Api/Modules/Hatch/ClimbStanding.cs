@@ -19,7 +19,7 @@ public sealed record ClimbStandingRead(LadderDto Ladder, EfHatchPlaybook? EpicRo
 /// </summary>
 public static class ClimbStanding
 {
-    public static async Task<ClimbStandingRead> ReadAsync(HatchContext db, Dispatch dispatch, int projectId, int limit, CancellationToken ct)
+    public static async Task<ClimbStandingRead> ReadAsync(HatchContext db, Dispatch dispatch, int projectId, CancellationToken ct)
     {
         var ladder = LadderWrites.Read(await db.ProjectLadders.AsNoTracking().FirstOrDefaultAsync(l => l.ProjectId == projectId, ct));
 
@@ -67,7 +67,7 @@ public static class ClimbStanding
                     .Select(c => new ClimbCapability(c.Level, newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds))
                     .ToList(),
                 new ClimbOpen(climbOf[a.Id].PlacedAt is not null, filedOf[climbOf[a.Id].Id].ToList()))).ToList(),
-            limit,
+            project.AreasClimbingAtOnce,
             epicRow is not null);
 
         var byArea = judgements.ToDictionary(j => j.AreaId);

@@ -633,6 +633,12 @@ public class EfHatchProject
     public int ShapingDailyLimit { get; set; } = ProjectShaping.DefaultDailyLimit;
 
     /// <summary>
+    /// How many areas of this project climb at once. Written only by
+    /// <see cref="ProjectsController.PutClimbs"/>; read by <see cref="ClimbStanding"/>.
+    /// </summary>
+    public int AreasClimbingAtOnce { get; set; } = ProjectClimbs.DefaultAtOnce;
+
+    /// <summary>
     /// Whether this project binds the tracker's own repository - the project a
     /// session standing in some other project's repository reads to find the
     /// tracker's. At most one project on a board has it on, which the filtered

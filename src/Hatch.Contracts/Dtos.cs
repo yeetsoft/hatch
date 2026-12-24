@@ -81,6 +81,7 @@ namespace Hatch.Contracts;
 /// <param name="QuestionClockAwayEasyMinutes">How many minutes an easy question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayEasyMinutes"/>.</param>
 /// <param name="QuestionClockAwayHardMinutes">How many minutes a hard question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayHardMinutes"/>.</param>
 /// <param name="ShapingDailyLimit">How many shaping tickets the project may file a day, 1 to 100 - see <see cref="EfHatchProject.ShapingDailyLimit"/>. Five until an owner sets it.</param>
+/// <param name="AreasClimbingAtOnce">How many areas of the project climb at once - see <see cref="EfHatchProject.AreasClimbingAtOnce"/>. 3 by default.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -114,7 +115,9 @@ public record ProjectDto(
     int? QuestionClockEasyMinutes = null, int? QuestionClockHardMinutes = null, string? QuestionClockLevel = null,
     string? QuestionClockBy = null, DateTimeOffset? QuestionClockAt = null,
     int? QuestionClockAwayEasyMinutes = null, int? QuestionClockAwayHardMinutes = null,
-    int ShapingDailyLimit = ReadinessProjectShapingDto.DefaultDailyLimit)
+    int ShapingDailyLimit = ReadinessProjectShapingDto.DefaultDailyLimit,
+    // Written out for the same reason as the feed's defaults: see ProjectClimbs.
+    int AreasClimbingAtOnce = 3)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -531,6 +534,9 @@ public record ProjectFeedWriteRequest(int? Floor, int? BatchSize = null, IReadOn
 
 /// <summary>A write to how many area shapings the board files for a project in a day: 1 to 100.</summary>
 public record ProjectShapingWriteRequest(int DailyLimit);
+
+/// <summary>A write to how many areas of a project climb at once: 1 to 100.</summary>
+public record ProjectClimbsWriteRequest(int AtOnce);
 
 /// <summary>A person asking for the next levels of these areas to be shaped.</summary>
 public record AreaShapeRequest(IReadOnlyList<long>? AreaIds);

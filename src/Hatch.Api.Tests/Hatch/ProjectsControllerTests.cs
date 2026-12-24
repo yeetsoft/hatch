@@ -3085,6 +3085,85 @@ public class ProjectsControllerTests
 
         Assert.IsType<NotFoundResult>((await h.Projects.PutShaping(999_999, new ProjectShapingWriteRequest(8), default)).Result);
     }
+
+    [Fact]
+    public async Task AFreshProject_ClimbsThreeAreasAtOnce()
+    {
+        var h = await NewAsync();
+
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.Equal(3, created.AreasClimbingAtOnce);
+    }
+
+    [Fact]
+    public async Task AKey_Is403OnPutClimbs()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutClimbs(h.ProjectId, new ProjectClimbsWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutClimbsNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutClimbs(created.Id, new ProjectClimbsWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Contains("TST", Reason(result.Result));
+        Assert.Equal(ProjectClimbs.DefaultAtOnce, (await h.Db.Projects.FindAsync(created.Id))!.AreasClimbingAtOnce);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    [InlineData(101)]
+    public async Task AClimbCountOutsideOneToAHundred_IsRefused_AndWritesNothing(int atOnce)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutClimbs(created.Id, new ProjectClimbsWriteRequest(atOnce), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal("400: areas climbing at once is 1 to 100", Reason(result.Result));
+        Assert.Equal(ProjectClimbs.DefaultAtOnce, (await h.Db.Projects.FindAsync(created.Id))!.AreasClimbingAtOnce);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(100)]
+    public async Task AnOwner_SetsTheClimbCount_AndTheSameValueAgainWritesNothing(int atOnce)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var set = Assert.IsType<ProjectDto>(Value(await h.Projects.PutClimbs(created.Id, new ProjectClimbsWriteRequest(atOnce), default)));
+        Assert.Equal(atOnce, set.AreasClimbingAtOnce);
+        Assert.Equal(atOnce, (await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id)).AreasClimbingAtOnce);
+
+        h.Db.ChangeTracker.Clear();
+        Assert.IsType<ProjectDto>(Value(await h.Projects.PutClimbs(created.Id, new ProjectClimbsWriteRequest(atOnce), default)));
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+    }
+
+    [Fact]
+    public async Task APutClimbsOnNoProject_Is404()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Projects.PutClimbs(999_999, new ProjectClimbsWriteRequest(8), default)).Result);
+    }
+
     [Fact]
     public async Task ANonOwnerApprover_Is403OnPutFeedNamingTheProjectKey()
     {

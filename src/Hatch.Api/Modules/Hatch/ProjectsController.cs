@@ -962,6 +962,40 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// How many areas of a project climb at once - <see cref="EfHatchProject.AreasClimbingAtOnce"/>,
+    /// 1 to 100. Only an owner may call this, and no API key may. Sending what is already stored
+    /// writes nothing. <see cref="ClimbJob"/> reads it on its next firing.
+    /// </summary>
+    [HttpPut("{id:int}/climbs")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutClimbs(int id, ProjectClimbsWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change how many areas climb at once") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.AtOnce is < ProjectClimbs.MinAtOnce or > ProjectClimbs.MaxAtOnce)
+            return BadRequest($"areas climbing at once is {ProjectClimbs.MinAtOnce} to {ProjectClimbs.MaxAtOnce}");
+
+        if (request.AtOnce != project.AreasClimbingAtOnce)
+        {
+            project.AreasClimbingAtOnce = request.AtOnce;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} areas climbing at once set to {AtOnce} by {Actor}", project.Key, project.AreasClimbingAtOnce, await caller.ActorNameAsync(ct));
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Whether runners may read this project's pitches from outside -
     /// <see cref="EfHatchProject.ScreensPitches"/>. Only an owner may call this, and
     /// no API key may: it is a person's switch. The body is <c>{"on": true}</c> or
@@ -1719,7 +1753,8 @@ public class ProjectsController(
             project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes, project.QuestionClockLevel,
             project.QuestionClockBy, project.QuestionClockAt,
             project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes,
-            project.ShapingDailyLimit);
+            project.ShapingDailyLimit,
+            project.AreasClimbingAtOnce);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique
