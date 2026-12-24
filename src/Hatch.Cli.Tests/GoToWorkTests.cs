@@ -1944,6 +1944,8 @@ public sealed class GoToWorkTests
         public Task<TurnResult> RunTurnAsync(ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct) =>
             Inner.RunTurnAsync(request, onPiece, ct);
 
+        public Task<TurnResult> RunPassAsync(PassRequest request, CancellationToken ct) => Inner.RunPassAsync(request, ct);
+
         public bool CanSpawn(out string refusal) => Inner.CanSpawn(out refusal);
     }
 
