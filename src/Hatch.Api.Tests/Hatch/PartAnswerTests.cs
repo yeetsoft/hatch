@@ -38,7 +38,7 @@ public class PartAnswerTests
             {"notebook":[{"op":"open","ticket":"HA-1","thing":null,"watching":"w","expects":"e","lookAt":"2026-12-25T10:00:00+02:00"},
                          {"op":"close","id":2}],
              "say":[{"ticket":null,"text":"one"},{"text":"two"}],
-             "propose":[{"kind":"split","ticket":"HA-1","reason":"r"}],
+             "propose":[{"kind":"set-human-work","ticket":"HA-1","reason":"r"}],
              "read":["HA-1","A2B-30"]}
             """);
 
@@ -46,7 +46,7 @@ public class PartAnswerTests
         Assert.Equal(new DateTimeOffset(2026, 12, 25, 8, 0, 0, TimeSpan.Zero), answer!.Notebook[0].LookAt);
         Assert.Equal(("close", 2L), (answer.Notebook[1].Op, answer.Notebook[1].Id));
         Assert.Equal([new PartSay("one"), new PartSay("two")], answer.Say);
-        Assert.Equal(new PartProposal("split", "HA-1", "r"), Assert.Single(answer.Propose));
+        Assert.Equal(new PartProposal("set-human-work", "HA-1", "r"), Assert.Single(answer.Propose));
         Assert.Equal(["HA-1", "A2B-30"], answer.Read);
     }
 
@@ -86,7 +86,7 @@ public class PartAnswerTests
 
     [Theory]
     [InlineData("say", """{"text":"t"}""")]
-    [InlineData("propose", """{"kind":"k","ticket":"HA-1","reason":"r"}""")]
+    [InlineData("propose", """{"kind":"set-human-work","ticket":"HA-1","reason":"r"}""")]
     [InlineData("read", "\"HA-1\"")]
     public void TenAreTaken_AndAnEleventhRefusesTheAnswer(string array, string item)
     {
@@ -100,7 +100,7 @@ public class PartAnswerTests
         Assert.Null(PartAnswer.Parse(With("say", $$"""{"text":"{{new string('x', 1000)}}"}""")).Refusal);
         Assert.Contains("1000", PartAnswer.Parse(With("say", $$"""{"text":"{{new string('x', 1001)}}"}""")).Refusal);
         Assert.Contains("1000", PartAnswer.Parse(
-            With("propose", $$"""{"kind":"k","ticket":"HA-1","reason":"{{new string('x', 1001)}}"}""")).Refusal);
+            With("propose", $$"""{"kind":"set-human-work","ticket":"HA-1","reason":"{{new string('x', 1001)}}"}""")).Refusal);
     }
 
     private static string With(string array, string items) => Empty.Replace($"\"{array}\":[]", $"\"{array}\":[{items}]");

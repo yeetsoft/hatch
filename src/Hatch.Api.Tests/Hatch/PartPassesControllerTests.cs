@@ -26,7 +26,7 @@ public class PartPassesControllerTests
 
     /// <summary>A controller for the cases that only read a pass, which need no runner.</summary>
     internal static PartPassesController Reader(HatchContext db) =>
-        new(db, new StubCallerIdentity(), TimeProvider.System, new PartNotebook(db));
+        new(db, new StubCallerIdentity(), TimeProvider.System, new PartNotebook(db), PartTestWorld.Proposals(db, TimeProvider.System));
 
     // ---- who may call ----
 
@@ -62,7 +62,7 @@ public class PartPassesControllerTests
         await using var h = await NewAsync();
         var pass = await h.PassAsync();
         await using var bounded = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
-        var controller = new PartPassesController(bounded, h.RunnerCaller, h.Time, new PartNotebook(bounded));
+        var controller = new PartPassesController(bounded, h.RunnerCaller, h.Time, new PartNotebook(bounded), PartTestWorld.Proposals(bounded, h.Time));
 
         Assert.Equal(404, Code((await controller.Next(0, default)).Result));
         Assert.Equal(404, Code((await controller.End(pass, Answer(Nothing), default)).Result));
@@ -106,7 +106,7 @@ public class PartPassesControllerTests
             {"notebook":[{"op":"open","ticket":"AER-1","watching":"the review","expects":"a merge","lookAt":"{{Now.AddDays(1):O}}"},
                          {"op":"close","id":{{thread}}}],
              "say":[{"ticket":"AER-1","text":"look at this"}],
-             "propose":[{"kind":"split","ticket":"AER-1","reason":"too big"}],
+             "propose":[{"kind":"set-human-work","ticket":"AER-1","reason":"too big"}],
              "read":[]}
             ```
             """;
@@ -120,7 +120,7 @@ public class PartPassesControllerTests
         Assert.Equal(answer, row.GlanceAnswer);
         Assert.Equal((100L, 0.25m), (row.GlanceTokens, row.GlanceCost));
         Assert.Equal("""[{"text":"look at this","ticket":"AER-1"}]""", row.Say);
-        Assert.Equal("""[{"kind":"split","ticket":"AER-1","reason":"too big"}]""", row.Proposals);
+        Assert.Equal("""[{"kind":"set-human-work","ticket":"AER-1","reason":"too big"}]""", row.Proposals);
         Assert.Equal("[]", row.Read);
         Assert.Contains("\"subject\":\"AER-1\"", row.NotebookAfter);
         Assert.DoesNotContain("the release", row.NotebookAfter);
@@ -138,7 +138,7 @@ public class PartPassesControllerTests
         "not json at all",
         """{"notebook":[],"say":[{"text":"said"}],"propose":[],"read":[],"note":"x"}""",
         // A 31st thread: thirty are open.
-        """{"notebook":[{"op":"open","thing":"one more","watching":"w","expects":"e","lookAt":"2026-12-25T12:00:00Z"}],"say":[{"text":"said"}],"propose":[{"kind":"k","ticket":"AER-1","reason":"r"}],"read":["AER-1"]}""",
+        """{"notebook":[{"op":"open","thing":"one more","watching":"w","expects":"e","lookAt":"2026-12-25T12:00:00Z"}],"say":[{"text":"said"}],"propose":[{"kind":"set-human-work","ticket":"AER-1","reason":"r"}],"read":["AER-1"]}""",
         // Thread 1 is one a person corrected.
         """{"notebook":[{"op":"update","id":2,"watching":"changed"},{"op":"update","id":1,"expects":"reworded"}],"say":[{"text":"said"}],"propose":[],"read":[]}""",
     };
@@ -409,7 +409,7 @@ public class PartPassesControllerTests
         public PartPassesController As(StubCallerIdentity caller)
         {
             var db = Connect();
-            return new(db, caller, Time, new PartNotebook(db), Wake);
+            return new(db, caller, Time, new PartNotebook(db), PartTestWorld.Proposals(db, Time), Wake);
         }
 
         public PartPassesController Runner() => As(RunnerCaller);
