@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, EmptyState, PageHeader } from '@hatch/ui';
 import { askStaiffToLook, getStaiff, getStaiffLooks, getStaiffPasses, getStaiffThreads, getWaitingForMe } from '../api/client';
+import { StaiffActions } from '../components/StaiffActions';
 import { StaiffPass } from '../components/StaiffPass';
 import { StaiffSettings } from '../components/StaiffSettings';
 import { StaiffThread } from '../components/StaiffThread';
@@ -205,6 +206,9 @@ export function StaiffPage() {
           </section>
         </>
       )}
+
+      {/* Outside the `on` block: a stopped part may have acted alone, and Undo must stay reachable then. */}
+      {data && <StaiffActions editable={adminSettingEditable(me, isAdmin)} />}
 
       {data && (
         <section className="hatch-staiff-section" aria-labelledby="staiff-settings">

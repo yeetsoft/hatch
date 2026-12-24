@@ -17934,6 +17934,11 @@ button.hatch-option.chosen {
     padding-left: var(--sp-3);
   }
 
+  /* A proposal's sentence takes the whole row, and its buttons wrap under it. */
+  .hatch-staiff-proposal > .hatch-staiff-action {
+    flex: 1 1 100%;
+  }
+
   .hatch-staiff-pair {
     grid-template-columns: 1fr;
     gap: 0;
@@ -17965,11 +17970,18 @@ button.hatch-option.chosen {
   max-width: 100%;
 }
 
+/* A kind's level, set in place: as wide as its words need, never wider than its row. */
+.hatch-staiff-level {
+  min-width: 0;
+  max-width: min(100%, 20rem);
+}
+
 @media (max-width: 40rem) {
   /* A control a thumb can hit, and a field that does not make iOS zoom the page. */
   .hatch-staiff-edit input,
   .hatch-staiff-settings input,
   .hatch-staiff-settings select,
+  .hatch-staiff-level,
   .hatch-staiff-bar .hatch-btn,
   .hatch-staiff-section .hatch-btn {
     min-height: 44px;
@@ -17977,7 +17989,8 @@ button.hatch-option.chosen {
 
   .hatch-staiff-edit input,
   .hatch-staiff-settings input,
-  .hatch-staiff-settings select {
+  .hatch-staiff-settings select,
+  .hatch-staiff-level {
     font-size: 16px;
   }
 

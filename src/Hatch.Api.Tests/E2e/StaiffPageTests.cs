@@ -81,7 +81,7 @@ public class StaiffPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, "#staiff-settings");
             await harness.WaitForVisibleAsync(deadline, $"{Weeks} >> nth=11");
             await harness.WaitForVisibleAsync(deadline, $"{Note}:has-text(\"1 ticket on the waiting list is still waiting\")");
-            Assert.Equal([Chart, "Off", "Settings"], await ReadHeadingsAsync(harness, deadline));
+            Assert.Equal([Chart, "Off", "What it may do", "Settings"], await ReadHeadingsAsync(harness, deadline));
             await AssertChartAsync(harness, deadline, profile is not null, firstPassMarks: 0);
 
             // Scoped to a project with nothing finished, every week reads zero.
@@ -105,7 +105,7 @@ public class StaiffPageTests(ITestOutputHelper output)
             var runner = await SeedQuietAsync(harness, deadline);
             await harness.GoToAsync(deadline, "/staiff");
             await harness.WaitForVisibleAsync(deadline, "button:text-is(\"Look now\")");
-            Assert.Equal([Chart, "On", "What waits on you", "Notebook", "Passes", "Settings"], await ReadHeadingsAsync(harness, deadline));
+            Assert.Equal([Chart, "On", "What waits on you", "Notebook", "Passes", "What it may do", "Settings"], await ReadHeadingsAsync(harness, deadline));
             await harness.WaitForVisibleAsync(deadline, $".hatch-staiff-state:has-text(\"Runner {Runner}\")");
             // The session cannot take a pass, and says why: the long reason must wrap rather than overflow.
             await harness.WaitForVisibleAsync(deadline, $".hatch-staiff-state:has-text(\"no passes: {NoPassesWhy}\")");
@@ -118,7 +118,7 @@ public class StaiffPageTests(ITestOutputHelper output)
             var done = await SeedPassesAsync(harness, deadline, runner);
             await harness.GoToAsync(deadline, "/staiff");
             await harness.WaitForVisibleAsync(deadline, "#staiff-passes");
-            Assert.Equal([Chart, "On", "What waits on you", "Notebook", "Passes", "Settings"], await ReadHeadingsAsync(harness, deadline));
+            Assert.Equal([Chart, "On", "What waits on you", "Notebook", "Passes", "What it may do", "Settings"], await ReadHeadingsAsync(harness, deadline));
             await harness.WaitForVisibleAsync(deadline, $"{Rows}:has-text(\"Corrected by Ada Alder\")");
             await harness.WaitForVisibleAsync(deadline, $"{Rows}:has-text(\"Refused: it broke a rule\")");
             await harness.WaitForVisibleAsync(deadline, $"{Rows}:has-text(\"Lost: the runner never finished it\")");
