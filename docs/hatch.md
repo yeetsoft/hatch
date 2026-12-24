@@ -811,8 +811,10 @@ The shaping pace is one more field on the project: `ShapingDailyLimit` (default 
 written only through `PUT /projects/{id}/shaping` (`ProjectsController.PutShaping`, body
 `ProjectShapingWriteRequest(DailyLimit)`), guarded as `PutFeed` is: `[RequireRole(User)]`, `NotAPerson`, then
 an owner check answering `403` naming the key. A limit outside 1 to 100 is `400` and writes nothing; a body equal
-to what is stored writes and logs nothing; the answer is the project, as `PutFeed`'s is. `ProjectDto` does not
-carry it: the readiness read does.
+to what is stored writes and logs nothing; the answer is the project, as `PutFeed`'s is. `ProjectDto` carries it
+as `ShapingDailyLimit`, because the project dialog reads and sets it without the whole readiness read (which
+carries it too). The dialog's owner-only field is **Shaping tickets filed a day**; anyone else reads *Files up to N
+shaping tickets a day.*
 
 `ShapingJob` (every fifteen minutes, `FeedJob`'s shell) and the route that asks share one filing path,
 `ShapingFiler.FileDueAsync`, so they cannot disagree. The job's one read is the projects with an

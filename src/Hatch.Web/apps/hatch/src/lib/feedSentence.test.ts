@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feedStandingSentence, screeningStandingSentence } from './feedSentence';
+import { feedStandingSentence, screeningStandingSentence, shapingSentence } from './feedSentence';
 import type { ProjectFeedStanding, ProjectScreeningStanding } from '../types';
 
 function standing(overrides: Partial<ProjectFeedStanding>): ProjectFeedStanding {
@@ -63,5 +63,19 @@ describe('screeningStandingSentence', () => {
     expect(screeningStandingSentence(null, 1)).toBeNull();
     expect(screeningStandingSentence([], 1)).toBeNull();
     expect(screeningStandingSentence([screeningStanding({ projectId: 3 })], 1)).toBeNull();
+  });
+});
+
+describe('shapingSentence', () => {
+  it('reads the limit the project holds', () => {
+    expect(shapingSentence({ shapingDailyLimit: 12 })).toBe('Files up to 12 shaping tickets a day.');
+  });
+
+  it('reads as 5 where the server predates the field', () => {
+    expect(shapingSentence({})).toBe('Files up to 5 shaping tickets a day.');
+  });
+
+  it('says ticket, not tickets, for one', () => {
+    expect(shapingSentence({ shapingDailyLimit: 1 })).toBe('Files up to 1 shaping ticket a day.');
   });
 });

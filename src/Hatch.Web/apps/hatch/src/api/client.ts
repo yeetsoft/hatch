@@ -155,6 +155,7 @@ import type {
   ProjectAllowsUnsignedCommitsWriteRequest,
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectShapingWriteRequest,
   ProjectQuestionClockWriteRequest,
   ProjectFeedStanding,
   ProjectScreeningStanding,
@@ -382,6 +383,9 @@ export const putProjectKeysPickModels = (id: number, request: ProjectKeysPickMod
 /** Sets, or with null clears, how many decisions a project may owe at once. */
 export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
+/** Sets how many shaping tickets a project may file a day. */
+export const putProjectShaping = (id: number, request: ProjectShapingWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/shaping`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with all three null clears, how long a project's questions wait before the board settles them. */
 export const putProjectQuestionClock = (id: number, request: ProjectQuestionClockWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/question-clock`, { method: 'PUT', ...asJson(request) });

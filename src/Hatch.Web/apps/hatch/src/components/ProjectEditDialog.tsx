@@ -20,6 +20,7 @@ import {
   putProjectAllowsUnsignedCommits,
   putProjectKeysPickModels,
   putProjectDecisionsLimit,
+  putProjectShaping,
   putProjectQuestionClock,
   putProjectFeed,
   putProjectScreening,
@@ -38,7 +39,7 @@ import {
 } from '../api/client';
 import { message } from '../lib/errors';
 import { boardColumns } from '../lib/columns';
-import { feedSentence, feedStandingSentence, screeningStandingSentence } from '../lib/feedSentence';
+import { feedSentence, feedStandingSentence, screeningStandingSentence, shapingSentence } from '../lib/feedSentence';
 import { feedColumnChoices, suggestedFeedColumns } from '../lib/feedColumns';
 import { changelogSentence } from '../lib/changelogFiles';
 import { declarationSentence, fileForRepository, invalidSentence } from '../lib/dependencyFiles';
@@ -53,6 +54,7 @@ import {
   projectAllowsUnsignedCommitsDiff,
   projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
+  projectShapingDiff,
   projectQuestionClockDiff,
   projectFeedDiff,
   projectScreeningDiff,
@@ -286,6 +288,7 @@ export function ProjectEditDialog({
     const reflectionDiff = projectReflectionDiff(draft!);
     const feedDiff = projectFeedDiff(draft!);
     const screeningDiff = projectScreeningDiff(draft!);
+    const shapingDiff = projectShapingDiff(draft!);
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
@@ -310,6 +313,7 @@ export function ProjectEditDialog({
       reflectionDiff === null &&
       feedDiff === null &&
       screeningDiff === null &&
+      shapingDiff === null &&
       runnerTagsDiff === null &&
       levelDiff === null &&
       logoPending === null &&
@@ -360,6 +364,7 @@ export function ProjectEditDialog({
         reloadFeeds();
       }
       if (screeningDiff !== null) await putProjectScreening(project!.id, screeningDiff);
+      if (shapingDiff !== null) await putProjectShaping(project!.id, shapingDiff);
       reloadScreenings();
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
@@ -765,6 +770,20 @@ export function ProjectEditDialog({
               </p>
             )}
             <label>
+              Shaping tickets filed a day{' '}
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={100}
+                value={draft.shapingDailyLimit ?? ''}
+                onChange={(e) => setDraft((d) => d && { ...d, shapingDailyLimit: e.target.value })}
+              />
+            </label>
+            <p className="hatch-section-hint text-muted">
+              Nothing is filed until a person asks for a project's next levels on the Readiness page.
+            </p>
+            <label>
               <input
                 type="checkbox"
                 checked={draft.repoSourced}
@@ -960,6 +979,7 @@ export function ProjectEditDialog({
             <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
             <p>{(project.screensPitches ?? true) ? 'Runners read pitches from outside.' : 'Runners do not read pitches from outside.'}</p>
             {(project.screensPitches ?? true) && <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />}
+            <p>{shapingSentence(project)}</p>
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}
               {project.checkApprovesMergeBy || project.checkApprovesMergeAt
