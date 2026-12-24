@@ -4726,10 +4726,16 @@ public class EfHatchAreaLevel
 [Table("AreaClimbs")]
 public class EfHatchAreaClimb
 {
-    /// <summary>One of the three reasons a climb ends: <see cref="EndedWhy"/>.</summary>
+    public const int MaxWaitingLength = 300;
+
+    /// <summary>The reasons a climb ends: <see cref="EndedWhy"/>.</summary>
     public const string Cleared = "cleared";
     public const string Lowered = "lowered";
     public const string Met = "met";
+    public const string NoLadder = "no_ladder";
+    public const string Heading = "heading";
+    public const string NothingLeft = "nothing_left";
+    public const string Restarted = "restarted";
 
     /// <summary>Made in code, so the <c>climb_started</c> event can carry it in the save that writes the row.</summary>
     [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
@@ -4755,9 +4761,20 @@ public class EfHatchAreaClimb
     /// <summary>When the climb ended; null while it is open.</summary>
     public DateTimeOffset? EndedAt { get; set; }
 
-    /// <summary>One of <see cref="Cleared"/>, <see cref="Lowered"/>, <see cref="Met"/>; null while open.</summary>
+    /// <summary>
+    /// One of <see cref="Cleared"/>, <see cref="Lowered"/>, <see cref="Met"/>, <see cref="NoLadder"/>,
+    /// <see cref="Heading"/>, <see cref="NothingLeft"/>, <see cref="Restarted"/>; null while open.
+    /// </summary>
     [MaxLength(16)]
     public string? EndedWhy { get; set; }
+
+    /// <summary>The sentence saying why the climb waits, as <see cref="ClimbVerdict"/> words it; null while it does not.</summary>
+    [MaxLength(MaxWaitingLength)]
+    public string? Waiting { get; set; }
+
+    /// <summary>Which wait it is: one of <see cref="ClimbWait"/>'s constants; null while it does not wait.</summary>
+    [MaxLength(16)]
+    public string? WaitingWhy { get; set; }
 }
 
 /// <summary>
@@ -4945,11 +4962,14 @@ public class EfHatchProjectEvent
     /// <summary>A goal opened a climb on the area: <c>{ climbId, goal, raisedBy }</c>.</summary>
     public const string ClimbStarted = "climb_started";
 
-    /// <summary>A climb ended: <c>{ climbId, why }</c>, <c>why</c> one of <c>cleared</c>, <c>lowered</c>, <c>met</c>.</summary>
+    /// <summary>A climb ended: <c>{ climbId, why }</c>, <c>why</c> one of <see cref="EfHatchAreaClimb.EndedWhy"/>'s.</summary>
     public const string ClimbEnded = "climb_ended";
 
     /// <summary>A climb's level was filed as an issue: <c>{ climbId, level, issueKey }</c>. Written by the job.</summary>
     public const string LevelFiled = "level_filed";
+
+    /// <summary>A climb began to wait, or its reason changed: <c>{ climbId, level, why, reason }</c>. Written by the job.</summary>
+    public const string ClimbWaiting = "climb_waiting";
 
     /// <summary>A person asked for the area's next levels to be shaped: <c>{ shapingId, by }</c>.</summary>
     public const string ShapingAsked = "shaping_asked";
