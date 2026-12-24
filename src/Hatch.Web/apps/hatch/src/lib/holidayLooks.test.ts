@@ -73,6 +73,10 @@ describe('holiday.css', () => {
       '--holiday-egg-to': EGG_LOW,
       '--holiday-new': NEW_FILL,
       '--holiday-new-hover': '#ffffff',
+      '--holiday-pink': '#e0408f',
+      '--holiday-rose': '#ff8fb1',
+      '--holiday-ice': '#7fd8ff',
+      '--holiday-sun': '#fff3c4',
     });
   });
 

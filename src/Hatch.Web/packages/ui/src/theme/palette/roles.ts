@@ -39,6 +39,10 @@ export const CHROME = '--chrome';
 export const CHROME_END = '--chrome-end';
 export const CHROME_GLOW = '--chrome-glow';
 
+/** The page's fills painted as the bar is: authored as --chrome and --chrome-end and guarded alike, so they derive equal. */
+export const FILL_FROM = '--fill-from';
+export const FILL_TO = '--fill-to';
+
 /** Accent fills that take the hue transform directly, `--success-fill` excepted. */
 export const ACCENTS = [
   '--primary',
@@ -46,6 +50,8 @@ export const ACCENTS = [
   CHROME,
   CHROME_END,
   CHROME_GLOW,
+  FILL_FROM,
+  FILL_TO,
   ...FLOW_KINDS.map((kind) => `--flow-${kind}`),
 ] as const;
 
@@ -58,6 +64,8 @@ export const INK_ON: readonly (readonly [fill: string, ink: string])[] = [
   ['--warn', '--on-accent'],
   [CHROME, '--on-chrome'],
   [CHROME_END, '--on-chrome'],
+  [FILL_FROM, '--on-chrome'],
+  [FILL_TO, '--on-chrome'],
   ...FLOW_KINDS.map((kind) => [`--flow-${kind}`, `--on-flow-${kind}`] as const),
 ];
 

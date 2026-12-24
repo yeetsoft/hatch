@@ -365,6 +365,19 @@
   }
 }
 
+/* In a holiday look the button takes the look's fill. --primary-ink is what
+   the primary button hovers to. */
+:root[data-holiday] .hatch-topbar-new {
+  --primary: var(--holiday-new);
+  --primary-ink: var(--holiday-new-hover);
+  --on-accent: var(--chrome);
+}
+
+/* A primary button rings in --on-accent, which here would vanish into the bar. */
+:root[data-holiday] .hatch-topbar-new:focus-visible {
+  outline-color: var(--on-chrome);
+}
+
 /* Who Hatch will name in the trail for anything done from this browser. Drawn
    only where there is no wall; on a cluster install the route answers nothing
    and this never renders. Quiet by default - it is a statement of fact, not a
@@ -3758,29 +3771,30 @@ button.hatch-card-stories:focus-visible {
   }
 }
 
-/* The gradient fill: a pill painted --chrome to --chrome-end, for the one
-   control on a page that is the point of it. The solid colour is the fallback
-   where a gradient is missing. Written against .hatch-btn so it outranks the
-   variant's own background and its hover (0,3,0); hover brightens rather than
-   swaps the fill. */
+/* The gradient fill: a pill painted --fill-from to --fill-to, the bar's own
+   two stops held still in a holiday look, for the one control on a page that is
+   the point of it. The solid colour is the fallback where a gradient is
+   missing. Written against .hatch-btn so it outranks the variant's own
+   background and its hover (0,3,0); hover brightens rather than swaps the
+   fill. */
 .hatch-gradient-fill {
-  background: var(--chrome);
+  background: var(--fill-from);
   color: var(--on-chrome);
   border-radius: var(--r-pill);
 }
 
 .hatch-btn.hatch-gradient-fill {
-  background: var(--chrome);
-  background-image: linear-gradient(135deg, var(--chrome), var(--chrome-end));
+  background: var(--fill-from);
+  background-image: linear-gradient(135deg, var(--fill-from), var(--fill-to));
   color: var(--on-chrome);
   border-radius: var(--r-pill);
-  /* Both chrome stops are dark: on the dark page the pill needs an edge to read. */
+  /* Both fill stops are dark: on the dark page the pill needs an edge to read. */
   box-shadow: inset 0 0 0 1px var(--on-chrome-wash);
 }
 
 .hatch-btn.hatch-gradient-fill:hover:not(:disabled) {
-  background: var(--chrome);
-  background-image: linear-gradient(135deg, var(--chrome), var(--chrome-end));
+  background: var(--fill-from);
+  background-image: linear-gradient(135deg, var(--fill-from), var(--fill-to));
   filter: brightness(1.1);
 }
 
@@ -14164,7 +14178,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   padding: var(--sp-2) var(--sp-3);
   background: var(--card);
   border: 1px solid var(--line);
-  border-left: 4px solid var(--chrome);
+  border-left: 4px solid var(--fill-from);
   border-radius: var(--r);
   animation: hatch-peek-status-in var(--transition) both;
 }
@@ -14215,12 +14229,12 @@ button.hatch-readiness-since-item[aria-current='true'] {
 
 /* The mode this press already is. Disabled rather than merely marked:
    pressing it would write a request with the mode it is already in.
-   Marked in --chrome at a low opacity - the "second intensity of one hue"
+   Marked in --fill-from at a low opacity - the "second intensity of one hue"
    idiom `.hatch-priority-pill.low` already uses - since no mode has a
    colour of its own. */
 .hatch-weave-mode-step.here {
-  border-color: var(--chrome);
-  background: color-mix(in srgb, var(--chrome) 16%, transparent);
+  border-color: var(--fill-from);
+  background: color-mix(in srgb, var(--fill-from) 16%, transparent);
   cursor: default;
 }
 
@@ -20571,7 +20585,7 @@ button.hatch-option.chosen {
   position: absolute;
   inset: 0 0 auto;
   height: 2px;
-  background: linear-gradient(135deg, var(--chrome) 0%, var(--chrome-end) 100%);
+  background: linear-gradient(135deg, var(--fill-from) 0%, var(--fill-to) 100%);
 }
 
 @keyframes hatch-omni-in {

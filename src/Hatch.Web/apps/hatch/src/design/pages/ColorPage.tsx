@@ -86,6 +86,8 @@ const GROUPS: ColorGroup[] = [
       { name: '--on-chrome-warn', use: "The held mark on the bar and on the phone's menu button; the question dot on the attention control" },
       { name: '--on-chrome-danger', use: "The danger dot on the attention control: a failing trunk build, a deadlock or a runner out of usage" },
       { name: '--chrome-glow', use: "Hover ink, the active rule's far end, the focus ring on the bar" },
+      { name: '--fill-from', use: 'The near stop of a page fill painted as the bar is; a holiday look leaves it' },
+      { name: '--fill-to', use: 'Its far stop, and the sign-in egg' },
     ],
   },
   {

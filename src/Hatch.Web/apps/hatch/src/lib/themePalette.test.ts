@@ -73,6 +73,14 @@ describe('paletteCss', () => {
     },
   );
 
+  it.each(VECTORS.map((params, at) => [at, params] as const))('keeps the fill pair equal to the bar\'s (vector %i)', (_, params) => {
+    const css = parseTokenBlocks(paletteCss(params, blocks));
+    for (const block of [css.light, css.dark, css.darkMedia]) {
+      expect(block['--fill-from']).toBe(block['--chrome']);
+      expect(block['--fill-to']).toBe(block['--chrome-end']);
+    }
+  });
+
   it('restates colour tokens only', () => {
     const css = parseTokenBlocks(paletteCss(rollParams(random), blocks));
     expect(Object.keys(css.light)).toEqual(colourTokens(css.light));

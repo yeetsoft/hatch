@@ -1,0 +1,137 @@
+/* The bar's egg in costume: what <HatchMark> draws under a holiday look, and
+   that standalone/topbar.ts draws the same shapes. No jsdom here, so the
+   standalone half runs against a stubbed document. */
+import { renderToStaticMarkup } from 'react-dom/server';
+import { HatchMark } from '@hatch/ui';
+import { HATCH_MARK_BODY, HATCH_MARK_CAP } from '../../../../packages/ui/src/brand/hatchMark';
+import { createTopBar } from '@hatch/ui/standalone/topbar';
+import { HolidayContext, lookIds } from '@hatch/ui/holiday';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const worn = (holiday: string | null, gradient: boolean | 'bar' = 'bar') =>
+  renderToStaticMarkup(
+    <HolidayContext.Provider value={holiday}>
+      <HatchMark gradient={gradient} />
+    </HolidayContext.Provider>,
+  );
+
+const paths = (html: string) => [...html.matchAll(/<path d="([^"]+)"/g)].map((match) => match[1]);
+
+/** The least of a document that createTopBar with no theme control touches. */
+interface Stub {
+  tag: string;
+  attrs: Record<string, string>;
+  children: Stub[];
+}
+
+function stubDocument(holiday: string | null) {
+  const element = (tag: string) => {
+    const made: Stub & Record<string, unknown> = {
+      tag,
+      attrs: {},
+      children: [],
+      setAttribute: (name: string, value: string) => void (made.attrs[name] = value),
+      append: (...children: Stub[]) => void made.children.push(...children),
+      appendChild: (child: Stub) => void made.children.push(child),
+    };
+    return made;
+  };
+  vi.stubGlobal('document', {
+    documentElement: { getAttribute: (name: string) => (name === 'data-holiday' ? holiday : null) },
+    createElement: element,
+    createElementNS: (_: string, tag: string) => element(tag),
+  });
+}
+
+const all = (node: Stub): Stub[] => [node, ...node.children.flatMap(all)];
+
+function standaloneMark(): Stub {
+  const bar = createTopBar({ appName: 'x', theme: 'light' }) as unknown as Stub;
+  return all(bar).find((node) => node.tag === 'svg')!;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('the egg in costume', () => {
+  const plain = renderToStaticMarkup(<HatchMark gradient="bar" />);
+
+  it('wears nothing with no provider, or a look nobody has a file for', () => {
+    expect(paths(plain)).toEqual([HATCH_MARK_CAP, HATCH_MARK_BODY]);
+    expect(plain).not.toContain('--holiday-');
+    expect(plain).not.toContain('overflow');
+    for (const holiday of [null, 'no-such-look']) {
+      expect(paths(worn(holiday))).toEqual([HATCH_MARK_CAP, HATCH_MARK_BODY]);
+      expect(worn(holiday)).not.toContain('--holiday-');
+    }
+  });
+
+  it('draws a different costume for each winter look, past its own box', () => {
+    const drawn = lookIds().map((id) => {
+      const html = worn(id);
+      expect(html).toContain('stop-color:var(--holiday-egg-from)');
+      expect(html).toContain('stop-color:var(--holiday-egg-to)');
+      expect(html).toContain('overflow:visible');
+      expect(html).toContain('class="hatch-mark--bar"');
+      expect(html).not.toContain('--hatch-mark-');
+      expect(paths(html)).toContain(HATCH_MARK_CAP);
+      expect(paths(html)).toContain(HATCH_MARK_BODY);
+      return paths(html).join();
+    });
+
+    expect(new Set([...drawn, paths(plain).join()]).size).toBe(drawn.length + 1);
+  });
+
+  it('gives the cap and body no fill of their own, so they take the svg\'s', () => {
+    for (const id of lookIds()) {
+      for (const d of [HATCH_MARK_CAP, HATCH_MARK_BODY]) {
+        const tag = worn(id).match(new RegExp(`<path d="${d}"[^>]*>`))![0];
+        expect(tag).not.toMatch(/fill|style/);
+      }
+    }
+  });
+
+  it('shares no id between two eggs, and every reference resolves', () => {
+    for (const id of lookIds()) {
+      const html = renderToStaticMarkup(
+        <HolidayContext.Provider value={id}>
+          <HatchMark gradient="bar" />
+          <HatchMark gradient="bar" />
+        </HolidayContext.Provider>,
+      );
+      const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+      expect(ids.length).toBeGreaterThan(1);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const [, referred] of html.matchAll(/url\(#([^)]+)\)/g)) expect(ids).toContain(referred);
+    }
+  });
+
+  it('leaves the sign-in egg and the plain mark bare', () => {
+    for (const id of lookIds()) {
+      for (const gradient of [true, false] as const) {
+        const html = worn(id, gradient);
+        expect(paths(html)).toEqual([HATCH_MARK_CAP, HATCH_MARK_BODY]);
+        expect(html).not.toContain('--holiday-');
+      }
+    }
+  });
+});
+
+describe('the standalone bar\'s egg', () => {
+  it.each(lookIds())('draws the shapes React draws for %s', (id) => {
+    stubDocument(id);
+    const mark = standaloneMark();
+
+    expect(all(mark).flatMap((node) => (node.tag === 'path' ? [node.attrs['d']] : []))).toEqual(paths(worn(id)));
+    expect(mark.attrs['style']).toBe('overflow:visible');
+  });
+
+  it('wears nothing with no data-holiday', () => {
+    stubDocument(null);
+    const mark = standaloneMark();
+
+    expect(all(mark).flatMap((node) => (node.tag === 'path' ? [node.attrs['d']] : []))).toEqual([HATCH_MARK_CAP, HATCH_MARK_BODY]);
+    expect(mark.attrs).not.toHaveProperty('style');
+  });
+});
