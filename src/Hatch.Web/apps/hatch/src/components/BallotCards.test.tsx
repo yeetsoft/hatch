@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { BallotCards } from './BallotCards';
 import { questionEmptyWords } from '../lib/attention';
 import { LEVEL_WORDS } from '../lib/questions';
+import { timeOfDay } from '../lib/ballotCards';
 import type { BallotNode, BallotQuestion, Question } from '../types';
 
 /* No DOM here, so this is structural - react-dom/server, as BallotTree.test.tsx
@@ -207,6 +208,58 @@ describe('BallotCards', () => {
     expect(html).toContain('Say something else');
     expect(html).toContain('aria-label="Set level"');
     expect(html.toLowerCase()).not.toContain('principle');
+  });
+
+  describe('the clock', () => {
+    const soon = new Date(Date.now() + 40 * 60_000 + 30_000).toISOString();
+    const running = { at: soon, option: 'Change it', needsPerson: false, why: null, whyText: null, stoppedAt: null, waitMinutes: null };
+
+    it('says when an open question settles and offers to stop the clock', () => {
+      const html = render([ask({ options, undo: 'easy', settle: running }, 1)]);
+
+      expect(html).toContain(`Goes ahead on &quot;Change it&quot; at ${timeOfDay(soon)}, in 40 minutes. Easy to undo.`);
+      expect(html).toContain('Stop the clock');
+    });
+
+    it('offers no stop where the clock is stopped or never runs, and says why', () => {
+      const stopped = render([ask({ settle: { ...running, at: null, option: null, why: 'stopped', stoppedAt: soon } }, 1)]);
+      expect(stopped).toContain('The clock is stopped. It waits for you.');
+      expect(stopped).not.toContain('Stop the clock');
+
+      const never = render([ask({ settle: { ...running, at: null, option: null, why: 'no-wait', whyText: 'No clock here.' } }, 1)]);
+      expect(never).toContain('No clock here.');
+      expect(never).not.toContain('Stop the clock');
+    });
+
+    it('draws none of it on a question with no forecast', () => {
+      const html = render([ask({ options }, 1)]);
+
+      expect(html).not.toContain('hatch-ballot-card-settle');
+      expect(html).not.toContain('Stop the clock');
+    });
+
+    it('says what the board settled on a look back, and offers no stop', () => {
+      const html = render([
+        {
+          ...lookBackItem,
+          question: {
+            ...lookBackItem.question,
+            undo: 'easy',
+            settledAt: '2026-01-10T11:00:00Z',
+            settledOn: 'Change it',
+            settle: { ...running, at: null, waitMinutes: 60 },
+          },
+        },
+      ]);
+
+      expect(html).toContain(`The board went ahead on &quot;Change it&quot; at ${timeOfDay('2026-01-10T11:00:00Z')}, after the 1-hour wait for easy questions, at merge.`);
+      expect(html).not.toContain('Stop the clock');
+      expect(html).not.toContain('hatch-ballot-card-settle');
+    });
+
+    it('draws no settled sentence on a look back the board did not settle', () => {
+      expect(render([lookBackItem])).not.toContain('The board went ahead');
+    });
   });
 
   it('says the ballot is clear, with the switch to the list, once nothing is left', () => {

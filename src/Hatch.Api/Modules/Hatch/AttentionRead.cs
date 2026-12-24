@@ -38,7 +38,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
 
         // Every open question still waiting on somebody - not one on an issue
         // that has already shipped or been deferred, which nobody is going to answer.
-        var questions = await Questions.ProjectAsync(db, await Questions.WaitingAsync(db, ct), ct, reader);
+        var questions = await Questions.ProjectAsync(db, await Questions.WaitingAsync(db, ct), ct, reader, time);
 
         // A repository's trunk is nobody's issue, so this does not wait on
         // there being a review column at all - a person's row here even on a
