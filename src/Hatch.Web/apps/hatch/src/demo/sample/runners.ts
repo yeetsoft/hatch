@@ -50,6 +50,8 @@ export const runners: Runner[] = [
         os: 'Linux',
         exhaustedUntil: null,
         throttledUntil: null,
+        passes: false,
+        passesWhy: 'its agent runs with no tools',
       },
     ],
   }),

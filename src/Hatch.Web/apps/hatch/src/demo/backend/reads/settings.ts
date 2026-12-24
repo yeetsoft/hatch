@@ -53,11 +53,13 @@ export const routes: Route[] = [
   get('/api/goose/runs', () => json([])),
   get('/api/goose/findings', () => json([])),
   get('/api/goose/actions', () => json([])),
-  /* The Chief of Staiff is off on the demo: no runner is named, nothing has been watched or passed. */
+  /* The Chief of Staiff is off on the demo: nothing has been watched or passed. It still names the runner whose
+     session takes no passes, so the Runners page has a line to show. A real board with a runner named is on. */
   get('/api/parts/board', () => {
     const part: Part = {
       name: 'board',
-      runner: null,
+      runner: 'Nimbus',
+      runnerTakes: { state: 'cannot', why: 'its agent runs with no tools' },
       glanceModel: null,
       lookModel: null,
       gapMinutes: 15,
