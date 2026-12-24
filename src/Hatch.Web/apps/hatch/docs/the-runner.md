@@ -1026,6 +1026,11 @@ turn in flight gives up after five minutes and ends itself that way. A pass
 is capped at ten minutes; one that runs longer is stopped and ends failed the
 same way an overrun turn does.
 
+A restart waits for the open pass and takes no other: whatever the reason for
+it, a new build or a changed source file, the loop lets the pass finish and
+only then comes back. A stop does not wait: it ends a pass that has not
+finished as lost, with the reason "the loop stopped".
+
 `--no-conversations` leaves passes alone - it switches off a machine's own
 conversation turns and nothing else. `--once` never takes a pass: that run
 shares the loop's own row and is gone before one could ever be taken.
