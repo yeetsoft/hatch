@@ -124,6 +124,8 @@ interface AreaSeed {
   caps: Seed[] | null;
   /** The area's goal: its level, and the days from today it is wanted by - negative once that day has gone by. */
   goal?: { level: number; inDays: number };
+  /** Its next levels have been asked for and wait to be filed. */
+  asked?: boolean;
 }
 
 const hold = (name: string, level: number): Seed => ({ name, level, state: 'holds' });
@@ -168,6 +170,7 @@ const AREAS: AreaSeed[] = [
     summary: 'What is on offer this season',
     under: null,
     goal: { level: 8, inDays: -12 },
+    asked: true,
     caps: [
       hold('A menu is a list of drinks', 2),
       hold('A drink has a price and a photo', 4),
@@ -381,6 +384,9 @@ export const routes: Route[] = [
         noteBy: null,
         noteAt: null,
         noteStale: false,
+        shaping: seed.asked
+          ? { state: 'waiting' as const, place: 1, issueKey: null, askedBy: 'maya', askedAt: new Date(now - DAY / 24).toISOString() }
+          : null,
       };
 
       if (seed.caps === null) {
@@ -426,7 +432,19 @@ export const routes: Route[] = [
       basis: asked === null ? 'week' : 'given',
       levels: LEVELS,
       stages: STAGES,
-      projects: ids.length === 0 || ids.includes(project.id) ? [{ id: project.id, key: project.key, name: project.name, areas, ladder: null }] : [],
+      projects:
+        ids.length === 0 || ids.includes(project.id)
+          ? [
+              {
+                id: project.id,
+                key: project.key,
+                name: project.name,
+                areas,
+                ladder: null,
+                shaping: { dailyLimit: 5, filedInDay: 0, waiting: AREAS.filter((a) => a.asked).length, nextMayFileAt: null },
+              },
+            ]
+          : [],
     };
     return json(read);
   }),

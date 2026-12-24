@@ -1753,6 +1753,7 @@ public class ProjectsController(
             project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes, project.QuestionClockLevel,
             project.QuestionClockBy, project.QuestionClockAt,
             project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes,
+            project.ShapingDailyLimit,
             project.AreasClimbingAtOnce);
 
     /// <summary>

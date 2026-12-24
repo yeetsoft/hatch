@@ -4,6 +4,8 @@ import type { HolidayOrnament } from '../ornament';
 import christmasDay from './christmas-day';
 import christmasEve from './christmas-eve';
 import easter from './easter';
+import halloween from './halloween';
+import independenceDay from './independence-day';
 import juneteenth from './juneteenth';
 import laborDay from './labor-day';
 import memorialDay from './memorial-day';
@@ -13,6 +15,7 @@ import newYearsEve from './new-years-eve';
 import presidentsDay from './presidents-day';
 import secondMondayOfOctober from './second-monday-of-october';
 import stPatricksDay from './st-patricks-day';
+import thanksgiving from './thanksgiving';
 import valentinesDay from './valentines-day';
 import veteransDay from './veterans-day';
 
@@ -42,6 +45,9 @@ export const LOOKS: readonly HolidayLook[] = [
   valentinesDay,
   stPatricksDay,
   easter,
+  independenceDay,
+  halloween,
+  thanksgiving,
   mlkDay,
   presidentsDay,
   memorialDay,

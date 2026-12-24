@@ -80,6 +80,7 @@ namespace Hatch.Contracts;
 /// <param name="QuestionClockAt">When the question clock was last changed, or null until the first change - see <see cref="EfHatchProject.QuestionClockAt"/>.</param>
 /// <param name="QuestionClockAwayEasyMinutes">How many minutes an easy question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayEasyMinutes"/>.</param>
 /// <param name="QuestionClockAwayHardMinutes">How many minutes a hard question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayHardMinutes"/>.</param>
+/// <param name="ShapingDailyLimit">How many shaping tickets the project may file a day, 1 to 100 - see <see cref="EfHatchProject.ShapingDailyLimit"/>. Five until an owner sets it.</param>
 /// <param name="AreasClimbingAtOnce">How many areas of the project climb at once - see <see cref="EfHatchProject.AreasClimbingAtOnce"/>. 3 by default.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
@@ -114,6 +115,7 @@ public record ProjectDto(
     int? QuestionClockEasyMinutes = null, int? QuestionClockHardMinutes = null, string? QuestionClockLevel = null,
     string? QuestionClockBy = null, DateTimeOffset? QuestionClockAt = null,
     int? QuestionClockAwayEasyMinutes = null, int? QuestionClockAwayHardMinutes = null,
+    int ShapingDailyLimit = ReadinessProjectShapingDto.DefaultDailyLimit,
     // Written out for the same reason as the feed's defaults: see ProjectClimbs.
     int AreasClimbingAtOnce = 3)
 {
@@ -5795,7 +5797,8 @@ public record ReadinessProjectDto(
 /// <param name="DailyLimit">The most shaping tickets the board files for the project in a day.</param>
 /// <param name="Waiting">The asks with no ticket yet.</param>
 /// <param name="NextMayFileAt">Where asks wait and the day's limit is filed, the earliest instant another may be filed; else null.</param>
-public record ReadinessProjectShapingDto(int DailyLimit, int Waiting, DateTimeOffset? NextMayFileAt)
+/// <param name="FiledInDay">The shaping tickets the board filed for the project in the last 24 hours, which the limit counts.</param>
+public record ReadinessProjectShapingDto(int DailyLimit, int Waiting, DateTimeOffset? NextMayFileAt, int FiledInDay = 0)
 {
     /// <summary>The daily limit of a project whose owner has not set one.</summary>
     public const int DefaultDailyLimit = 5;

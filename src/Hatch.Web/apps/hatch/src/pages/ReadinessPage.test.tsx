@@ -532,6 +532,61 @@ describe('Download PDF in the heading', () => {
   });
 });
 
+describe('Shape the next levels', () => {
+  const PRESS = 'Shape the next levels';
+  const detail = (a: ReadinessArea, shape: boolean) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessDetail
+          area={a}
+          levels={levels}
+          scopeKeys={[]}
+          now={NOW}
+          offsetMinutes={0}
+          id="d"
+          shape={shape ? { project: projectA, onChanged: noop, onShapeNext: noop } : undefined}
+        />
+      </MemoryRouter>,
+    );
+  const waiting = { state: 'waiting' as const, place: 3, issueKey: null, askedBy: 'maya', askedAt: '2026-12-18T09:00:00Z' };
+
+  it('stands in the header after Add an area, for a person who may shape the areas alone', () => {
+    const html = shaped(read(projectA));
+
+    expect(html.indexOf('hatch-readiness-shape-press')).toBeGreaterThan(html.indexOf('hatch-readiness-add'));
+    expect(html).toMatch(/<header[^>]*>[\s\S]*Shape the next levels[\s\S]*<\/header>/);
+    expect(page(read(projectA))).not.toContain(PRESS);
+  });
+
+  it('stands in an open area\'s detail, for that person alone', () => {
+    expect(detail(alerts, true)).toContain('aria-label="Shape the next levels: Alerts"');
+    expect(detail(alerts, false)).not.toContain(PRESS);
+    expect(detail(alerts, false)).not.toContain('Next levels');
+  });
+
+  it('gives way to Withdraw while an ask waits, and says so to any reader', () => {
+    const asked = { ...alerts, shaping: waiting };
+
+    expect(detail(asked, true)).toContain('Waiting to be shaped, 3rd in line');
+    expect(detail(asked, true)).toContain('aria-label="Withdraw: Alerts"');
+    expect(detail(asked, true)).not.toContain(PRESS);
+    expect(detail(asked, false)).toContain('Waiting to be shaped, 3rd in line');
+    expect(detail(asked, false)).not.toContain('Withdraw');
+  });
+
+  it('links the ticket that is shaping it, with no press and no Withdraw', () => {
+    const html = detail({ ...alerts, shaping: { ...waiting, state: 'under_way', place: null, issueKey: 'AER-12' } }, true);
+
+    expect(html).toMatch(/<a[^>]*href="\/issues\/AER-12"[^>]*>AER-12<\/a> is shaping it/);
+    expect(html).not.toContain(PRESS);
+    expect(html).not.toContain('Withdraw');
+  });
+
+  it('draws nothing of it on a heading', () => {
+    expect(detail(area('Platform', null), true)).not.toContain('Next levels');
+  });
+});
+
 describe('Post to Slack on a schedule in the heading', () => {
   const post = { projects: [] as Project[], isScoped: false };
   const withPost = (r: ReadinessRead) =>
