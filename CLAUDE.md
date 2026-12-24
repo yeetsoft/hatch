@@ -201,7 +201,9 @@ so the trail says who did what without anybody being asked to record it.
   bare `dotnet` — the npm step needs the shell profile. **Run the build, lint
   and only the tests the change needs**, not whole suites: name them with
   `API_FILTER` (`make test-api API_FILTER=PartProposalsTests`, and the same for
-  `make test-api-db`), or `E2E_FILTER` for a screen's browser cases. The pull
+  `make test-api-db`), or `E2E_FILTER` for a screen's browser cases. `CLI_FILTER`
+  narrows `make test-hatch` the same way, and `WEB_APP=<app>` runs `make test-web`
+  for one app. The pull
   request's checks run the full API suite; a plan names the tests its change needs.
   `.hatch/dependencies.json` is the machine-readable form of what a build needs;
   a build that starts needing something new updates it in the same change.
