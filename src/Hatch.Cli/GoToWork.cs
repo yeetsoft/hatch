@@ -1599,6 +1599,17 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
                 restarting = await LoopAsync(under, quiet, mine, once, abortMerge, interval, mergeInterval, tally, restart, noConversations, ct);
                 refused |= tally.Fatal;
 
+                // Every restart waits here, once, however the loop came to ask
+                // for it: an open turn or pass is let finish and none is taken
+                // afterwards. A queued longer look is left for the loop that
+                // comes back, so passes cannot hold a restart off. A stop ends
+                // the wait, and the finally below ends what is still open.
+                if (restarting)
+                {
+                    _passListener?.StopAsking();
+                    await WaitForConversationAsync(ct);
+                }
+
                 // A stop that landed as the loop asked to come back ends the
                 // night: a supervisor that restarted it would start a loop
                 // nobody told to stop, and the tally would never be printed.
@@ -1639,10 +1650,10 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
             }
             finally
             {
-                // The listener's own wait sites have already let a restart's
-                // turn finish; this is for every other way out, where one may
-                // still be open - cancelling kills it, and its own ending logic
-                // reads the cancellation as "the loop stopped".
+                // A restart has already let its open turn or pass finish, above;
+                // this is for every other way out, where one may still be open -
+                // cancelling kills it, and its own ending logic reads the
+                // cancellation as "the loop stopped".
                 if (_listenerCts is { } listenerCts)
                 {
                     await listenerCts.CancelAsync();
@@ -2185,11 +2196,7 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
                     orderedKey: ordering.Kind == RunnerOrderKinds.Work ? ordering.Key : null);
                 if (ordered == Pass.Worked && tally.ExhaustedUntil is null) workedSinceProbe = true;
                 if (ordered == Pass.Fatal) return false;
-                if (ordered == Pass.Restarting)
-                {
-                    await WaitForConversationAsync(ct);
-                    return true;
-                }
+                if (ordered == Pass.Restarting) return true;
 
                 continue;
             }
@@ -2208,7 +2215,6 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
                     $"hatch: this loop has been running {Format.Duration((long)(now - restart.Born).TotalSeconds)} - restarting to pick up anything that landed");
                 runtime.Say.Line($"hatch:   {tally.SoFar()}");
                 printed.At = runtime.Clock.GetUtcNow();
-                await WaitForConversationAsync(ct);
                 return true;
             }
 
@@ -2519,11 +2525,7 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
             var pass = await PassAsync(under, quiet, mine, tally, idle, busy, printed, interval, once, abortMerge, restart, line, ct);
             if (pass == Pass.Worked && tally.ExhaustedUntil is null) workedSinceProbe = true;
             if (pass == Pass.Fatal) return false;
-            if (pass == Pass.Restarting)
-            {
-                await WaitForConversationAsync(ct);
-                return true;
-            }
+            if (pass == Pass.Restarting) return true;
 
             // `--once` is the loop's own dry run against a board that is not a
             // fixture: one pass, whatever it found, and out. A hop is not that
@@ -2553,10 +2555,11 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
     }
 
     /// <summary>
-    /// Waits for an open conversation turn to end before a restart is taken -
-    /// never cancelling it, since a restart is a reason to wait and not a
-    /// reason to kill what is in flight. Returns at once where there is no
-    /// listener, or <paramref name="ct"/> ends the wait instead.
+    /// Waits for an open conversation turn or pass to end before a restart is
+    /// taken - never cancelling it, since a restart is a reason to wait and
+    /// not a reason to kill what is in flight. Called once, from where the
+    /// loop hands a restart back. Returns at once where there is no listener,
+    /// or <paramref name="ct"/> ends the wait instead.
     /// </summary>
     private async Task WaitForConversationAsync(CancellationToken ct)
     {
@@ -3320,7 +3323,6 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
             if (Changed(restart) is { Count: > 0 } changed)
             {
                 SayChanged(changed, tally);
-                await WaitForConversationAsync(ct);
                 return Pass.Restarting;
             }
 
