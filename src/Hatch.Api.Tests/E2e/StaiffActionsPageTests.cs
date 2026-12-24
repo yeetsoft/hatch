@@ -159,9 +159,9 @@ public class StaiffActionsPageTests(ITestOutputHelper output)
             await AssertFitsAsync(harness, deadline, $"the undone rows at the {profileName} profile", phone);
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"undone-{profileName}")}");
 
-            // 8. Loaded again, the server's own numbers: the press, the stale end (counted nowhere), the two done alone minus one put back.
+            // 8. Loaded again, the server's own numbers: the press, the stale end (counted as ran out), the two done alone minus one put back.
             await harness.GoToAsync(deadline, "/staiff");
-            await harness.WaitForVisibleAsync(deadline, $"{KindRow} .hatch-staiff-meta:text-is(\"Last 30 days: Pressed 1, refused 1, ran out 1, done alone 1, undone 1\")");
+            await harness.WaitForVisibleAsync(deadline, $"{KindRow} .hatch-staiff-meta:text-is(\"Last 30 days: Pressed 1, refused 1, ran out 2, done alone 1, undone 1\")");
             Assert.Equal(0, await CountAsync(harness, deadline, $"{Rows}:has-text(\"{seeded.Press}\") button"));
             await harness.WaitForVisibleAsync(deadline, $"{Row(seeded.Forbidden)} button:text-is(\"No\")");
             Assert.Equal(0, await CountAsync(harness, deadline, Row(seeded.Stale)));

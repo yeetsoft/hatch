@@ -10926,7 +10926,7 @@ public record PartLookDto(long Id, DateTimeOffset FirstAt, DateTimeOffset LastAt
 /// <summary>What the part did with one kind of action in the last 30 days.</summary>
 /// <param name="Pressed">Proposals a person pressed <c>Do</c> on.</param>
 /// <param name="Refused">Proposals a person answered <c>No</c> to.</param>
-/// <param name="RanOut">Proposals that ended unanswered after three days.</param>
+/// <param name="RanOut">Proposals that ended unpressed: after three days, already as asked, or the ticket had moved on.</param>
 /// <param name="DoneAlone">Actions the part took by itself, at a level that lets it.</param>
 /// <param name="Undone">Actions a person put back.</param>
 public record PartActionCountsDto(int Pressed, int Refused, int RanOut, int DoneAlone, int Undone);
