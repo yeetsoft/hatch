@@ -16,7 +16,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 [ApiController]
 [Route("api/parts/board")]
-public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity caller, TimeProvider time) : ControllerBase
+public class PartsController(
+    HatchContext db, IAuthService keys, ICallerIdentity caller, TimeProvider time, RunnerSessions sessions) : ControllerBase
 {
     public const int DefaultLimit = 50;
     public const int MaxLimit = 200;
@@ -33,8 +34,9 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
         var part = await db.Parts.AsNoTracking().FirstOrDefaultAsync(p => p.Name == EfHatchPart.Board, ct);
         if (part is null) return Ok(Map(null, null));
 
-        var runner = part.ApiKeyId is { } id ? (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => k.Id == id)?.Name : null;
-        return Ok(await WithRecordAsync(Map(part, runner), part.Id, ct));
+        var runner = part.ApiKeyId is { } id ? (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => k.Id == id) : null;
+        var dto = Map(part, runner?.Name) with { RunnerTakes = await RunnerTakesAsync(runner, ct) };
+        return Ok(await WithRecordAsync(dto, part.Id, ct));
     }
 
     /// <summary>Replaces the settings, and makes the row the first time.</summary>
@@ -86,7 +88,8 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
         part.PassesPerDay = passes;
         await db.SaveChangesAsync(ct);
 
-        return Ok(await WithRecordAsync(Map(part, runner?.Name), part.Id, ct));
+        var dto = Map(part, runner?.Name) with { RunnerTakes = await RunnerTakesAsync(runner, ct) };
+        return Ok(await WithRecordAsync(dto, part.Id, ct));
     }
 
     /// <summary>A person asks for a look. The part's next one makes a pass, the gap notwithstanding.</summary>
@@ -211,6 +214,24 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
         await db.SaveChangesAsync(ct);
 
         return NoContent();
+    }
+
+    /// <summary>
+    /// Whether the part's runner takes passes: one live session that can is enough. A revoked key
+    /// has no live session, as a conversation reads it. Null where there is no runner.
+    /// </summary>
+    private async Task<PartRunnerDto?> RunnerTakesAsync(EfApiKey? runner, CancellationToken ct)
+    {
+        if (runner is null) return null;
+
+        var now = time.GetUtcNow();
+        var rows = await db.RunnerSessions.AsNoTracking()
+            .Where(s => s.ApiKeyId == runner.Id).OrderBy(s => s.Id).ToListAsync(ct);
+        var live = runner.IsLive(now) ? rows.Where(s => sessions.IsLive(s, now)).ToList() : [];
+
+        if (live.Any(s => s.Passes == true)) return new("takes");
+        if (live.Select(s => s.PassesWhy).FirstOrDefault(w => !string.IsNullOrEmpty(w)) is { } why) return new("cannot", why);
+        return new(live.Count > 0 ? "too-old" : "away");
     }
 
     /// <summary>The settings with what the part has done: its last pass, its open one and when it last looked.</summary>
