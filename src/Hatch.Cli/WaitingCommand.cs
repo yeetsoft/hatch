@@ -113,7 +113,8 @@ public sealed class WaitingCommand(Cli cli)
 
     private static string Line(int rank, WaitingItemDto item, DateTimeOffset now)
     {
-        var name = item.Key ?? item.Kind;
+        // A group of tickets done in one sitting is named by all its keys.
+        var name = item.Tickets is { Count: > 1 } tickets ? string.Join("+", tickets.Select(t => t.Key)) : item.Key ?? item.Kind;
         if (item.Also.Count > 0) name += $" +{item.Also.Count} more";
 
         var fields = new List<string> { rank.ToString(CultureInfo.InvariantCulture), name };

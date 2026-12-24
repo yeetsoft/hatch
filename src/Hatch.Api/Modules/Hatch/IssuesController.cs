@@ -314,6 +314,10 @@ public class IssuesController(
         if (request.HumanWork is { } humanWorkName && !HumanWorkValues.TryParse(humanWorkName, out humanWork, out humanWorkLocal))
             return BadRequest(IssueHumanWorkController.UnknownValue(humanWorkName));
 
+        // The note is information, not permission: a key may send it as a person may, judged by the route's own limits.
+        if (!HumanNoteWrites.TryNormalise(request.HumanNote, out _, out var humanNoteRefusal))
+            return BadRequest(humanNoteRefusal);
+
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
@@ -490,6 +494,10 @@ public class IssuesController(
                 CreatedAt = now,
                 UpdatedAt = now,
             };
+
+            // Born with the issue and with no human_note_changed event, as its human work is. The caller that
+            // reached here by CreateIssue has had it judged; any other sends none.
+            if (HumanNoteWrites.TryNormalise(request.HumanNote, out var humanNote, out _)) HumanNoteWrites.Set(issue, humanNote);
 
             IssueTextWriters.SetDescription(issue, writer, issue.Description);
             if (!boardWrote) IssueTextWriters.SetSpecification(issue, writer, issue.Specification);

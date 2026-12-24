@@ -551,6 +551,7 @@ public class ScopeRouteMatrixTests
         ("IssueTitleLevelController.PutIssueTitleLevel", Lookup(t => Put($"/api/issues/{t.Key}/title-level", new { level = "tidy" }))),
         ("QuestionLevelController.PutQuestionLevel", Lookup(t => Put($"/api/issues/{t.Key}/questions/1/level", new { level = "hold" }))),
         ("QuestionPromoteController.Promote", Lookup(t => Post($"/api/issues/{t.Key}/questions/1/promote", new { principle = "a principle" }))),
+        ("IssueHumanNoteController.PutIssueHumanNote", Lookup(t => Put($"/api/issues/{t.Key}/human-note", new { @do = "Write the letter.", minutes = 20, with = "Letters" }))),
         ("IssueHumanWorkController.PutIssueHumanWork", Lookup(t => Put($"/api/issues/{t.Key}/human-work", new { value = "inherit" }))),
         ("IssuePreApprovalController.PutIssueExpress", Lookup(t => Put($"/api/issues/{t.Key}/express", new { express = false }))),
         ("IssueOnePrController.PutIssueOnePr", Lookup(t => Put($"/api/issues/{t.Key}/one-pr", new { value = "inherit" }))),

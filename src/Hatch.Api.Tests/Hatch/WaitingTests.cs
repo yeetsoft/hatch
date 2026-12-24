@@ -396,6 +396,191 @@ public class WaitingTests
         Assert.Equal(settledAt, item.Since);
     }
 
+    // ---- The note on human work ----
+
+    /// <summary>A ticket a person does, with its note's three parts written straight on the row.</summary>
+    private static async Task<EfHatchIssue> HumanAsync(
+        AttentionControllerTests.Harness h, string title, long rank, string? doing = null, int? minutes = null, string? with = null,
+        int? projectId = null)
+    {
+        var issue = await h.FileAsync("task", title, h.Todo, rank: rank, projectId: projectId);
+        issue.HumanWork = true;
+        issue.HumanNoteDo = doing;
+        issue.HumanNoteMinutes = minutes;
+        issue.HumanNoteWith = with;
+        await h.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    [Fact]
+    public async Task ANotedTicket_ShowsItsSentenceAndItsMinutes()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var noted = await HumanAsync(h, "Letter to the landlord", 1024, "Write to the landlord asking for leave.", 20);
+
+        var item = Assert.Single((await ListAsync(h.Waiting)).Items);
+
+        Assert.Equal(Key(noted), item.Key);
+        Assert.Equal("Write to the landlord asking for leave.", item.Do);
+        Assert.Equal(20, item.Minutes);
+        Assert.Null(item.Tickets);
+    }
+
+    [Fact]
+    public async Task ATicketWithNoSentence_ShowsItsTitle_SaysNobodyWroteWhatToDo_AndCountsThirtyUnlessTheNoteGivesMinutes()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var bare = await HumanAsync(h, "Ring the bank", 1024);
+        var timed = await HumanAsync(h, "Sort the post", 2048, minutes: 25);
+
+        var items = (await ListAsync(h.Waiting)).Items;
+
+        var bareItem = Assert.Single(items, i => i.Key == Key(bare));
+        Assert.Equal("Ring the bank - nobody has written what to do.", bareItem.Do);
+        Assert.Equal(30, bareItem.Minutes);
+
+        var timedItem = Assert.Single(items, i => i.Key == Key(timed));
+        Assert.Equal("Sort the post - nobody has written what to do.", timedItem.Do);
+        Assert.Equal(25, timedItem.Minutes);
+    }
+
+    [Fact]
+    public async Task TheMinutesANoteGives_SetTheRank()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var slow = await HumanAsync(h, "slow", 1024, minutes: 120);
+        var quick = await HumanAsync(h, "quick", 2048, minutes: 5);
+
+        Assert.Equal([Key(quick), Key(slow)], (await ListAsync(h.Waiting)).Items.Select(i => i.Key));
+    }
+
+    [Fact]
+    public async Task TicketsOfOneProjectWithTheSameDoneWith_InAnyCase_AreOneItem()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var later = await HumanAsync(h, "Letter to company A", 2048, "Write to company A.", 15, "Letters asking for written leave");
+        var first = await HumanAsync(h, "Letter to company B", 1024, "Write to company B.", 20, "letters ASKING for written leave");
+        var other = await HumanAsync(h, "Ring the bank", 3072, "Ring the bank.", 10, "Calls");
+        later.UpdatedAt = Now.AddDays(-2);
+        first.UpdatedAt = Now.AddDays(-1);
+
+        // Something that waits on one of the two, and nothing else holds it.
+        var waiting = await h.FileAsync("task", "waits on the letter", h.Todo, rank: 4096);
+        await h.DependsAsync(waiting, later);
+        await h.Db.SaveChangesAsync();
+
+        var items = (await ListAsync(h.Waiting)).Items;
+
+        Assert.Equal(2, items.Count);
+        var group = Assert.Single(items, i => i.Tickets is not null);
+
+        // The first in board order is its key, and its words are the title.
+        Assert.Equal(Key(first), group.Key);
+        Assert.Equal("letters ASKING for written leave", group.Title);
+        Assert.Equal($"letters ASKING for written leave: {Key(first)}, {Key(later)}.", group.Do);
+        Assert.Equal(WaitingKinds.HumanWork, group.Kind);
+        Assert.Equal(35, group.Minutes);
+        Assert.Equal(now2Days(), group.Since);
+
+        // Each of them is named, in board order, with its own sentence and minutes.
+        Assert.Equal([Key(first), Key(later)], group.Tickets!.Select(t => t.Key));
+        Assert.Equal(["Write to company B.", "Write to company A."], group.Tickets!.Select(t => t.Do));
+        Assert.Equal([20, 15], group.Tickets!.Select(t => t.Minutes));
+        Assert.Equal(["Letter to company B", "Letter to company A"], group.Tickets!.Select(t => t.Title));
+
+        // What any of them holds, once: the two letters and the ticket that waits on one.
+        Assert.Equal(3, group.Holds);
+        Assert.Equal(3, group.Frees);
+
+        // A third ticket with other words is its own item.
+        var alone = Assert.Single(items, i => i.Key == Key(other));
+        Assert.Null(alone.Tickets);
+        Assert.Equal("Ring the bank.", alone.Do);
+
+        DateTimeOffset now2Days() => Now.AddDays(-2);
+    }
+
+    [Fact]
+    public async Task ATicketHeldByBothMembersOfAGroup_IsCountedOnce()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var one = await HumanAsync(h, "one", 1024, with: "Letters");
+        var two = await HumanAsync(h, "two", 2048, with: "Letters");
+        var waiting = await h.FileAsync("task", "waits on both", h.Todo, rank: 3072);
+        await h.DependsAsync(waiting, one);
+        await h.DependsAsync(waiting, two);
+
+        var group = Assert.Single((await ListAsync(h.Waiting)).Items);
+
+        Assert.Equal(3, group.Holds);
+        Assert.Equal(2, group.Tickets!.Count);
+    }
+
+    [Fact]
+    public async Task TheSameWordsInTwoProjects_AreTwoItems()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var here = await HumanAsync(h, "here", 1024, "Do it here.", 10, "Letters");
+        var there = await HumanAsync(h, "there", 2048, "Do it there.", 10, "Letters", projectId: other);
+
+        var items = (await ListAsync(h.Waiting)).Items;
+
+        Assert.Equal(2, items.Count);
+        Assert.All(items, i => Assert.Null(i.Tickets));
+        Assert.Equivalent(new[] { Key(here), $"OTH-{there.Number}" }, items.Select(i => i.Key!));
+    }
+
+    [Fact]
+    public async Task TicketsWithNoDoneWith_AreNeverGrouped()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        await HumanAsync(h, "one", 1024, "Do one.", 10);
+        await HumanAsync(h, "two", 2048, "Do two.", 10);
+
+        var items = (await ListAsync(h.Waiting)).Items;
+
+        Assert.Equal(2, items.Count);
+        Assert.All(items, i => Assert.Null(i.Tickets));
+    }
+
+    [Fact]
+    public async Task ATicketWithAQuestion_StaysItsOwnItem_AndJoinsNoGroup()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var plain = await HumanAsync(h, "plain", 1024, "Do the plain one.", 10, "Letters");
+        var asked = await HumanAsync(h, "asked", 2048, "Do the asked one.", 10, "Letters");
+        await AskAsync(h, asked, "which?");
+
+        var items = (await ListAsync(h.Waiting)).Items;
+
+        Assert.Equal(2, items.Count);
+        Assert.All(items, i => Assert.Null(i.Tickets));
+        Assert.Equal(WaitingKinds.QuestionProse, Assert.Single(items, i => i.Key == Key(asked)).Kind);
+        Assert.Equal(WaitingKinds.HumanWork, Assert.Single(items, i => i.Key == Key(plain)).Kind);
+    }
+
+    [Fact]
+    public async Task ATicketThatStopsBeingHumanWork_KeepsItsNote_AndLeavesTheList()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var gone = await HumanAsync(h, "gone", 1024, "Do it.", 10, "Letters");
+        var stays = await HumanAsync(h, "stays", 2048, "Do it too.", 10, "Letters");
+
+        gone.HumanWork = false;
+        await h.Db.SaveChangesAsync();
+
+        // The fixture has no playbook, so agent work reads as stuck; what matters is that it is no human work item.
+        var items = (await ListAsync(h.Waiting)).Items;
+        var item = Assert.Single(items, i => i.Kind == WaitingKinds.HumanWork);
+        Assert.Equal(Key(stays), item.Key);
+        Assert.Null(item.Tickets);
+        Assert.DoesNotContain(items, i => i.Kind == WaitingKinds.HumanWork && i.Key == Key(gone));
+
+        var row = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == gone.Id);
+        Assert.Equal(("Do it.", 10, "Letters"), (row.HumanNoteDo, row.HumanNoteMinutes, row.HumanNoteWith));
+    }
+
     // ---- The Ballot ----
 
     [Fact]
