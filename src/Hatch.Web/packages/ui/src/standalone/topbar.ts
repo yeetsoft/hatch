@@ -46,6 +46,7 @@ import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX 
 
 import { costumeNodes, type SvgNode } from '../theme/holiday/egg';
 import { eggOf } from '../theme/holiday/looks';
+import { applyLook, applySharedHoliday, shownLook, watchLook } from '../theme/holiday/store';
 
 import '../tokens.css';
 import '../theme/holiday/holiday.css';
@@ -536,6 +537,8 @@ function applyHostTheme(config: StandaloneTopBarConfig): void {
      mount (mountTopBar), by which point the parameter is already gone, so
      the second call is harmless. */
   applySharedSeed();
+  applySharedHoliday();
+  applyLook(shownLook());
   /* The palette applies in all three modes: the bar is house chrome, and a
      host pinned to one appearance still takes the house's colours. */
   applyPalette(readPalette());
@@ -545,7 +548,13 @@ function applyHostTheme(config: StandaloneTopBarConfig): void {
 /** Puts the bar at the top of the document. */
 export function mountTopBar(config: StandaloneTopBarConfig): void {
   applyHostTheme(config);
-  document.body.prepend(createTopBar(config));
+  const bar = createTopBar(config);
+  document.body.prepend(bar);
+  /* Midnight, or forced colours: the attribute, and the egg drawn to match it. */
+  watchLook(() => {
+    applyLook(shownLook());
+    bar.querySelector('svg.hatch-mark--bar')?.replaceWith(hatchMark());
+  });
 }
 
 /**

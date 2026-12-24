@@ -19,6 +19,9 @@ export const HOLIDAY_TRYING_STORAGE_KEY = 'hatch.holiday.trying';
 
 export const FORCED_COLOURS_QUERY = '(forced-colors: active)';
 
+/** `?holiday=<id>` tries a look for this tab, whatever the day and the switch say. */
+export const HOLIDAY_PARAM = 'holiday';
+
 const ATTRIBUTE = 'data-holiday';
 
 /** The three things the store reads, so a test can pass fakes. */
@@ -34,7 +37,10 @@ export interface HolidayEnv {
  * is read inside its own guard.
  */
 export function defaultEnv(): HolidayEnv | null {
-  if (typeof window === 'undefined') return null;
+  return typeof window === 'undefined' ? null : envOf(window);
+}
+
+function envOf(win: Window): HolidayEnv {
   const pick = <T>(read: () => T): T | null => {
     try {
       return read() ?? null;
@@ -43,9 +49,9 @@ export function defaultEnv(): HolidayEnv | null {
     }
   };
   return {
-    matchMedia: pick(() => (typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null)),
-    localStorage: pick(() => window.localStorage),
-    sessionStorage: pick(() => window.sessionStorage),
+    matchMedia: pick(() => (typeof win.matchMedia === 'function' ? win.matchMedia.bind(win) : null)),
+    localStorage: pick(() => win.localStorage),
+    sessionStorage: pick(() => win.sessionStorage),
   };
 }
 
@@ -119,4 +125,98 @@ export function tryLook(id: string, env: HolidayEnv | null = defaultEnv()): void
   } catch {
     /* A store that cannot be written: the look is not tried, and nothing breaks. */
   }
+}
+
+/** How many pages are holding the look off right now: a print page, the theme configurator, the public demo. */
+let holds = 0;
+
+const watchers = new Set<() => void>();
+
+/** The look the page should be wearing: none while anything holds it off, else the day's answer. */
+export function shownLook(now: Date = new Date()): string | null {
+  return holds > 0 ? null : currentLook(now);
+}
+
+function holdsChanged(): void {
+  applyLook(shownLook());
+  for (const watcher of [...watchers]) watcher();
+}
+
+/** Takes the look off the page until the returned release is called. Releasing twice releases once. */
+export function holdLookOff(): () => void {
+  holds += 1;
+  holdsChanged();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holds -= 1;
+    holdsChanged();
+  };
+}
+
+/**
+ * Tries the look a link named, then takes `holiday` off the address: other parameters, the hash and
+ * `history.state` stay. Called once at boot, before anything reads the look, as `applySharedSeed` is.
+ */
+export function applySharedHoliday(win: Window = window): void {
+  const url = new URL(win.location.href);
+  const id = url.searchParams.get(HOLIDAY_PARAM);
+  if (id === null) return;
+
+  tryLook(id, envOf(win));
+  url.searchParams.delete(HOLIDAY_PARAM);
+  const search = url.searchParams.toString();
+  try {
+    win.history.replaceState(win.history.state, '', url.pathname + (search ? `?${search}` : '') + url.hash);
+  } catch {
+    /* A sandboxed frame throws on history access. */
+  }
+}
+
+/**
+ * Calls back when `shownLook()` changes, with the page left open: a hold taken or released, local midnight,
+ * or forced colours turning on or off. It writes nothing; the caller does. Returns the unsubscribe.
+ */
+export function watchLook(onChange: () => void): () => void {
+  let last = shownLook();
+  const check = () => {
+    const next = shownLook();
+    if (next === last) return;
+    last = next;
+    onChange();
+  };
+  watchers.add(check);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    clearTimeout(timer);
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    timer = setTimeout(() => {
+      check();
+      arm();
+    }, midnight.getTime() - now.getTime());
+  };
+  arm();
+
+  /* A sleeping machine runs the timer late, so a tab coming back asks again and re-arms. */
+  const page = typeof document === 'undefined' ? null : document;
+  const onVisibility = () => {
+    if (page?.visibilityState !== 'visible') return;
+    check();
+    arm();
+  };
+  page?.addEventListener?.('visibilitychange', onVisibility);
+
+  const forced =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(FORCED_COLOURS_QUERY) : null;
+  forced?.addEventListener?.('change', check);
+
+  return () => {
+    watchers.delete(check);
+    clearTimeout(timer);
+    page?.removeEventListener?.('visibilitychange', onVisibility);
+    forced?.removeEventListener?.('change', check);
+  };
 }

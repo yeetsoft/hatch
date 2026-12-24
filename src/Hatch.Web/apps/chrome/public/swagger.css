@@ -59,6 +59,13 @@ body {
   background: var(--bg);
 }
 
+/* Swagger UI has a dark mode of its own, switched on by the system preference, that paints #1c2022 over the ground.
+   The tokens' ground is put back. Only where Light is not chosen: its light ink needs a dark ground under it. */
+html.dark-mode:not([data-theme='light']),
+html.dark-mode:not([data-theme='light']) .swagger-ui {
+  background: var(--bg);
+}
+
 .swagger-ui,
 .swagger-ui .info li,
 .swagger-ui .info p,
