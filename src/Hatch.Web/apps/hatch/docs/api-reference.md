@@ -4273,10 +4273,10 @@ unparseable range bound, in the order `to`, then `from`, then the inversion.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/diagnostics/requests` | key | Every route this process has served since it started, the largest total time first |
+| GET | `/diagnostics/requests` | key | Every route and every API key name this process has served since it started, the largest total time first |
 | GET | `/diagnostics/process` | key | Whether this process is short of CPU, memory, threads or database connections |
 
-Answers `{ startedAt, machine, rows }`. `startedAt` is when the process that
+Answers `{ startedAt, machine, keys, rows }`. `startedAt` is when the process that
 answered began counting and `machine` is the name of the machine it runs on,
 read at the time of the call: with more than one process each keeps its own
 table, so the answer is for the one that gave it, and these two say which. Each
@@ -4297,8 +4297,14 @@ command and every open of every request on the row, so statements that ran at
 once can add up to more than `totalMs`. Both are `0` for a route that touches
 no database, and neither counts work outside a request, such as a background
 job. A request that matched no route counts under `unrouted`
-and a static file under `static file`. `top` limits the rows and is 1 or more;
-anything lower is a `400`. It reads memory only, and the table starts empty
+and a static file under `static file`. `keys` is the same requests by the API
+key they came with, one row per key name, the largest `totalMs` first: `key`
+(the key's name and nothing else - never its secret, prefix or owner),
+`count`, `totalMs`, `statements`, `rows`, `errors4xx` and `errors5xx`. A request
+with no key, and every browser request, counts under `no key`, and past 256
+names the rest count under `other`. It is not a route-by-key table, and
+counting never verifies a key. `top` limits `rows` and `keys` alike and is 1 or
+more; anything lower is a `400`. It reads memory only, and the table starts empty
 when the process does. An Admin may read it in a browser and a key may read
 it; a signed-out caller is refused. [A busy
 database](troubleshooting#a-busy-database) and [Where the time goes](troubleshooting#where-the-time-goes)
