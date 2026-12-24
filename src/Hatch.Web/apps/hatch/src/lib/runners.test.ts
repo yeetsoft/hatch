@@ -1987,7 +1987,7 @@ describe('a taken-over runner', () => {
 
 describe('sessionPassesLine', () => {
   const r = runner({ name: 'Quill' });
-  const named: Part = { name: 'board', runner: 'Quill' };
+  const named: Pick<Part, 'runner'> = { runner: 'Quill' };
 
   it('says why a session cannot take a pass', () => {
     expect(sessionPassesLine(session({ passes: false, passesWhy: 'no sandbox here' }), r, named)).toBe(
@@ -2013,8 +2013,8 @@ describe('sessionPassesLine', () => {
   it('says nothing where the part names another runner, none, or is not read', () => {
     const cannot = session({ passes: false, passesWhy: 'no sandbox here' });
 
-    expect(sessionPassesLine(cannot, r, { name: 'board', runner: 'Other' })).toBeNull();
-    expect(sessionPassesLine(cannot, r, { name: 'board', runner: null })).toBeNull();
+    expect(sessionPassesLine(cannot, r, { runner: 'Other' })).toBeNull();
+    expect(sessionPassesLine(cannot, r, { runner: null })).toBeNull();
     expect(sessionPassesLine(cannot, r, null)).toBeNull();
     expect(sessionPassesLine(session({ passes: null }), r, null)).toBeNull();
   });

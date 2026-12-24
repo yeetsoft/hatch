@@ -538,7 +538,7 @@ export const NO_PASSES = 'no passes';
 export function sessionPassesLine(
   session: RunnerSession,
   runner: Runner,
-  part: Part | null | undefined,
+  part: Pick<Part, 'runner'> | null | undefined,
 ): string | null {
   if (part?.runner == null || part.runner !== runner.name) return null;
   if (session.passes == null) return PASSES_TOO_OLD;

@@ -31,7 +31,7 @@ export function SessionBlock({
   runner: Runner;
   runners?: readonly Runner[];
   /** The part, where the page could read it: the line names a pass the part's runner cannot take. */
-  part?: Part | null;
+  part?: Pick<Part, 'runner'> | null;
   now: Date;
   actions: SessionActions;
   onRefusal: (refusal: string | null) => void;

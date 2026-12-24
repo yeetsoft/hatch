@@ -4067,6 +4067,8 @@ export interface Part {
   openPass: PartPassRow | null;
   lastLookAt: string | null;
   state: PartState | null;
+  /** Null while the part is off. */
+  runnerTakes?: PartRunner | null;
 }
 
 /** One thing the part is watching. Mirrors PartThreadDto. */
@@ -5238,15 +5240,6 @@ export interface PartRunner {
   state: string;
   /** Why it cannot, set only for cannot. */
   why?: string | null;
-}
-
-/** The board's part, as far as the Runners page reads it. Mirrors PartDto. */
-export interface Part {
-  name: string;
-  /** The name of the runner's key that works the part; null while it is off. */
-  runner: string | null;
-  /** Null while the part is off. */
-  runnerTakes?: PartRunner | null;
 }
 
 /** One session beneath a runner: one `go-to-work` loop, so two checkouts

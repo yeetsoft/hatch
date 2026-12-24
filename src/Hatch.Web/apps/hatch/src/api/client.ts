@@ -87,7 +87,6 @@ import type {
   RunningWorkSession,
   AuthMe,
   ParsedEpic,
-  Part,
   PastedPlan,
   AmbitionProgress,
   AmbitionRow,
@@ -604,8 +603,6 @@ export const withdrawOrder = (name: string) =>
 export const getAllRunners = () => fetchJson<Runner[]>('/api/runners?ended=false');
 /** One runner, whole: every session it has had, ended ones included. */
 export const getRunnerByName = (name: string) => fetchJson<Runner>(`/api/runners/${seg(name)}`);
-/** The part, as `PartsController` answers it. An admin with an unnarrowed scope reads it; everyone else gets a 404. */
-export const getPart = () => fetchJson<Part>('/api/parts/board');
 /** A name nobody has taken, answered as a bare string. */
 export const suggestRunnerName = () => fetchJson<string>('/api/runners/suggest-name');
 /** The response carries the secret, once. */

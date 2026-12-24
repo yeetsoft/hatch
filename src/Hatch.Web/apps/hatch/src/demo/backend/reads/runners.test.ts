@@ -37,6 +37,7 @@ describe('GET /api/parts/board', () => {
   it('names the demo runner whose session takes no passes', async () => {
     const { body } = await readFrom<Part>(state, '/api/parts/board');
     expect(body.runner).toBe('Nimbus');
+    expect(body.state?.on).toBe(false);
     expect(live.passes).toBe(false);
     expect(live.passesWhy).toBeTruthy();
   });

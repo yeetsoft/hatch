@@ -1,6 +1,6 @@
 /* The runners page: who has been heard from, and what went wrong for them. */
 
-import type { Part, RunnerFailures } from '../../../types';
+import type { RunnerFailures } from '../../../types';
 import { liveSessions, runnerActivity } from '../../../lib/runners';
 import { get, json, notFound, type Route } from '../router';
 
@@ -29,11 +29,6 @@ export const routes: Route[] = [
   get('/api/runners/:name', ({ state, params }) => {
     const runner = state.runners.find((candidate) => candidate.name === params.name);
     return runner === undefined ? notFound(`There is no runner called ${params.name}.`) : json(runner);
-  }),
-  // The board's part, named for the demo runner whose session says it takes no passes.
-  get('/api/parts/board', () => {
-    const part: Part = { name: 'board', runner: 'Nimbus', runnerTakes: { state: 'cannot', why: 'its agent runs with no tools' } };
-    return json(part);
   }),
   get('/api/runners/:name/failures', () => {
     const none: RunnerFailures = { current: [], earlier: [] };

@@ -106,7 +106,7 @@ const actions = {
   stopAll: async () => null,
 };
 
-const draw = (session_: RunnerSession, runner_: Runner = runner(), part?: Part | null) =>
+const draw = (session_: RunnerSession, runner_: Runner = runner(), part?: Pick<Part, 'runner'> | null) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <ul>
@@ -168,8 +168,8 @@ describe('SessionBlock', () => {
   });
 
   describe('passes', () => {
-    const named: Part = { name: 'board', runner: runner().name };
-    const other: Part = { name: 'board', runner: 'Someone else' };
+    const named: Pick<Part, 'runner'> = { runner: runner().name };
+    const other: Pick<Part, 'runner'> = { runner: 'Someone else' };
 
     it('says why a session cannot take a pass, where the part names its runner', () => {
       expect(draw(session({ passes: false, passesWhy: 'no sandbox here' }), runner(), named)).toContain(

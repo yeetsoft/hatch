@@ -4,7 +4,7 @@ import { Button, EmptyState, PageHeader } from '@hatch/ui';
 import { CreateRunnerDialog } from './CreateRunnerDialog';
 import { LocalModelsCard } from './LocalModelsCard';
 import { RunnerList } from './RunnerList';
-import { getPart, getStatuses } from '../api/client';
+import { getStaiff, getStatuses } from '../api/client';
 import { useLoaded } from '../lib/useLoaded';
 import { useRunner, useRunners } from '../lib/useRunners';
 import { useMe } from '../lib/useMe';
@@ -59,7 +59,7 @@ export function RunnersLayout() {
   }, [reloadList, reloadPicked]);
   const { data: statuses } = useLoaded(getStatuses);
   // Read once: who the part's runner is changes rarely. A person who cannot see the part gets a 404, which draws nothing.
-  const { data: part } = useLoaded(getPart);
+  const { data: part } = useLoaded(getStaiff);
   const { me, isAdmin } = useMe();
   const { attention } = useAttentionContext();
   const canCreate = canCreateRunner(me);
