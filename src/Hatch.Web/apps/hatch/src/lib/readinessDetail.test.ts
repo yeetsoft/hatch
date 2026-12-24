@@ -161,6 +161,22 @@ describe('areaEventWords', () => {
     expect(areaEventWords(e, capsById, 120, new Date('2026-12-18T12:00:00Z'))).toBe('Level rose from 4 to 5 · 12 Dec');
   });
 
+  it('says who asked for the next levels', () => {
+    expect(areaEventWords(event({ kind: 'shaping_asked', actor: 'ada' }), capsById)).toBe('Next levels asked for by ada.');
+  });
+
+  it('names the ticket the next levels were filed as', () => {
+    expect(areaEventWords(event({ kind: 'shaping_filed', payload: { issueKey: 'AER-41' } }), capsById)).toBe('Next levels filed as AER-41.');
+    expect(areaEventWords(event({ kind: 'shaping_filed', payload: {} }), capsById)).toBe('Next levels filed.');
+  });
+
+  it('says why an ask for next levels went away', () => {
+    expect(areaEventWords(event({ kind: 'shaping_withdrawn', payload: { why: 'person' } }), capsById)).toBe('Ask for next levels withdrawn.');
+    expect(areaEventWords(event({ kind: 'shaping_withdrawn', payload: { why: 'nothing_left' } }), capsById)).toBe(
+      'Ask for next levels dropped: nothing is left above its level.',
+    );
+  });
+
   it('says an area was added', () => {
     expect(areaEventWords(event({ kind: 'area_added' }), capsById)).toBe('Added.');
   });

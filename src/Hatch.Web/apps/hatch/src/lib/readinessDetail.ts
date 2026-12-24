@@ -74,7 +74,8 @@ function capabilityWords(event: ProjectEvent, capsById: ReadonlyMap<number, Read
 
 /** One line saying what an area event did - area_added, area_renamed, area_moved, area_removed, capability_added,
     capability_edited, capability_named, capability_removed, capability_judged, capability_placed, level_changed, goal_set, goal_cleared,
-    goal_slotted, climb_started, level_filed, climb_ended. An
+    goal_slotted, climb_started, level_filed, climb_ended, shaping_asked,
+    shaping_filed, shaping_withdrawn. An
     unknown kind prints its own name, as `kindBadge` does for an issue's. A level change names its day, on the clock
     `offsetMinutes` east of UTC, with the year where it is not `now`'s. */
 export function areaEventWords(
@@ -166,6 +167,14 @@ export function areaEventWords(
       if (payload.why === 'cleared') return 'Climb ended: the goal was cleared.';
       if (payload.why === 'met') return 'Climb ended: the goal was met.';
       return 'Climb ended.';
+    case 'shaping_asked':
+      return `Next levels asked for by ${event.actor}.`;
+    case 'shaping_filed':
+      return typeof payload.issueKey === 'string' ? `Next levels filed as ${payload.issueKey}.` : 'Next levels filed.';
+    case 'shaping_withdrawn':
+      return payload.why === 'nothing_left'
+        ? 'Ask for next levels dropped: nothing is left above its level.'
+        : 'Ask for next levels withdrawn.';
     default:
       return event.kind;
   }

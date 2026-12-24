@@ -5749,8 +5749,28 @@ public record ReadinessDto(
 
 /// <summary>One project's areas, each top-level area followed by those under it.</summary>
 /// <param name="Ladder">The project's ladder, or null where it has none or a cleared one.</param>
+/// <param name="Shaping">The project's shaping pace. The read always sets it.</param>
 public record ReadinessProjectDto(
-    int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas, ReadinessLadderDto? Ladder = null);
+    int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas, ReadinessLadderDto? Ladder = null,
+    ReadinessProjectShapingDto? Shaping = null);
+
+/// <summary>How fast a project's shaping asks are filed, and how many wait.</summary>
+/// <param name="DailyLimit">The most shaping tickets the board files for the project in a day.</param>
+/// <param name="Waiting">The asks with no ticket yet.</param>
+/// <param name="NextMayFileAt">Where asks wait and the day's limit is filed, the earliest instant another may be filed; else null.</param>
+public record ReadinessProjectShapingDto(int DailyLimit, int Waiting, DateTimeOffset? NextMayFileAt)
+{
+    /// <summary>The daily limit of a project whose owner has not set one.</summary>
+    public const int DefaultDailyLimit = 5;
+}
+
+/// <summary>Where an area's shaping stands.</summary>
+/// <param name="State"><c>waiting</c> while the ask has no ticket, <c>under_way</c> while its ticket is left of review.</param>
+/// <param name="Place">For a waiting ask, its place in the project's filing order, 1 first; else null.</param>
+/// <param name="IssueKey">The ticket, for one under way; else null.</param>
+/// <param name="AskedBy">The name of who asked, or <c>a person</c> where the name is an email.</param>
+/// <param name="AskedAt">When they asked.</param>
+public record ReadinessShapingDto(string State, int? Place, string? IssueKey, string AskedBy, DateTimeOffset AskedAt);
 
 /// <summary>A project's ladder as the readiness read carries it: its words, without its briefs and standard capabilities.</summary>
 /// <param name="Version">The ladder's version, as <c>GET /api/projects/{id}/ladder</c> answers it.</param>
@@ -5799,7 +5819,7 @@ public record ReadinessAreaDto(
     ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities,
     int? LevelThen = null, DateTimeOffset? MovedAt = null, ReadinessGoalDto? Goal = null,
     string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false,
-    IReadOnlyList<ReadinessNumberDto>? Numbers = null, string? StageName = null);
+    IReadOnlyList<ReadinessNumberDto>? Numbers = null, string? StageName = null, ReadinessShapingDto? Shaping = null);
 
 /// <summary>One name's latest value on an area, beside what it read a week and four weeks before that day.</summary>
 /// <param name="Day">The latest day the area has a value for the name.</param>

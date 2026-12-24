@@ -510,6 +510,11 @@ internal static class ReadCostSeed
         db.Areas.AddRange(areas);
         await db.SaveChangesAsync();
 
+        // An ask waiting on each area, for the readiness read's shaping state (HA-4063).
+        db.AreaShapings.AddRange(areas.Select(area =>
+            new EfHatchAreaShaping { ProjectId = board.ProjectA, AreaId = area.Id, RequestedBy = Actor, RequestedAt = now.AddDays(-1) }));
+        await db.SaveChangesAsync();
+
         // Each area's level history: level 0 long ago, and a rise inside the week (HA-3617).
         foreach (var area in areas)
         {
