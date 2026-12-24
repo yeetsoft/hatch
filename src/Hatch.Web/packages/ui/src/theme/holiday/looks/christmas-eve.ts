@@ -1,6 +1,7 @@
 /* The paper's tint: an OKLCH chroma and an absolute hue. holiday.css carries the figures it derives.
    The egg wears Santa's hat, pulled down to the crack. */
 import { svgNode, type EggCostume } from '../egg';
+import { sack, sleigh, present } from '../flowIcons';
 
 const red = 'var(--holiday-red)';
 const snow = 'var(--holiday-white)';
@@ -14,4 +15,4 @@ const egg: EggCostume = {
   ],
 };
 
-export default { id: 'christmas-eve', paper: { tint: 0.006, hue: 255 }, egg };
+export default { id: 'christmas-eve', paper: { tint: 0.006, hue: 255 }, egg, icons: { waiting: sack, inFlight: sleigh, delivered: present } };

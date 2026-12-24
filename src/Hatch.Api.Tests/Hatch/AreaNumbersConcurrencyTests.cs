@@ -110,7 +110,7 @@ public class AreaNumbersConcurrencyTests
         await h.NewController().PutNumber(h.AreaId, "visits", Day, Body("1"), default);
 
         await using var db = h.NewContext();
-        var areas = new AreasController(db, Caller(), new FakeTimeProvider(Now));
+        var areas = new AreasController(db, new StubActorDirectory(), Caller(), new FakeTimeProvider(Now));
         Assert.IsType<NoContentResult>(await areas.DeleteArea(h.AreaId, default));
 
         Assert.Empty(await db.AreaNumbers.ToListAsync());
