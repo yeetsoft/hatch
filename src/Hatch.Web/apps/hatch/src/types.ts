@@ -1047,6 +1047,9 @@ export interface Issue {
   /** What to do, how long it takes and what it is done with, or null where nobody wrote a note. Information and not
       permission - see IssueDto.HumanNote. */
   humanNote?: HumanNote | null;
+  /** The area and level a climb filed this issue for, or null for any other issue. Only the single read and the writes
+      that answer with it carry it. */
+  climbLevel?: { areaId: number; areaName: string; level: number; levelName: string } | null;
   /** Who owns it, or null for nobody. Readable by anybody a dispatch reaches
       and writable only by a person, through its own route - see
       AssigneeController. */

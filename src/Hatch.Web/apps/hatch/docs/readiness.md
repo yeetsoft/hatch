@@ -290,6 +290,7 @@ Hatch moves every open climb on once a minute. It files one level's work, waits 
 - **Standard capabilities.** Before filing, Hatch writes into the area the ladder's capabilities for each level above the area's own up to the one filed. One the area already has at that level, by short name or statement, ignoring case, is not written again. They are drafts, so writing them does not move the area's level.
 - **The epic.** It is named for the area and the level, such as *Billing to Proof of concept*, and lands in the column an epic starts in. Its text names the area, the level and the goal, then gives the area's summary, the level's meaning and brief, and the capabilities it serves: every one up to that level that does not hold, with no ambition driving it and no open epic serving it. It carries the design mark where the ladder says so. It is pre-approved only where the ladder says so and the person who raised the goal may approve in the project.
 - **A full column.** Where the column is at its work limit, nothing is written or filed, and Hatch tries again the next minute.
+- **On the issue.** An issue a climb filed says on its page which area and level it is for, *Filed for Billing, TRL 3 (Proof of concept)*. The area's name is a link that opens the area here with its row in view. Any address of the form `/readiness?area=<id>` opens that area's row; an id the page draws no row for changes nothing.
 
 #### Waiting
 

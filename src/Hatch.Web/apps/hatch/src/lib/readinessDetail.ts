@@ -196,3 +196,10 @@ export function reveal(open: ReadonlySet<number>, areaId: number, capabilityId: 
   next.add(areaId);
   return { open: next, scrollTo: capabilityId };
 }
+
+/** The area a link to Readiness asks to have open (`?area=7`), or undefined where the address names none. Only a positive
+    whole number is one. */
+export function areaInAddress(params: URLSearchParams): number | undefined {
+  const value = params.get('area');
+  return value !== null && /^[1-9]\d*$/.test(value) ? Number(value) : undefined;
+}

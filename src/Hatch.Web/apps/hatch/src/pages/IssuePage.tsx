@@ -2049,6 +2049,8 @@ export function IssuePage() {
 
       <OriginSection issue={issue} ancestors={ancestors} />
 
+      <FiledForLine issue={issue} />
+
       <FiledSection issue={issue} cards={relatives} statuses={statuses} />
 
       <TodosSection todos={issue.todos ?? []} />
@@ -2176,6 +2178,19 @@ export function IssueActions({
         Delete
       </Button>
     </>
+  );
+}
+
+/** Which area and level a climb filed this issue for, the area's name opening its row on Readiness. Drawn apart from
+    `FiledSection`: a climb files from no issue, so that section draws nothing for these. */
+export function FiledForLine({ issue }: { issue: Issue }) {
+  const climb = issue.climbLevel;
+  if (!climb) return null;
+
+  return (
+    <p className="hatch-issue-filed-for">
+      Filed for <Link to={`/readiness?area=${climb.areaId}`}>{climb.areaName}</Link>, TRL {climb.level} ({climb.levelName})
+    </p>
   );
 }
 

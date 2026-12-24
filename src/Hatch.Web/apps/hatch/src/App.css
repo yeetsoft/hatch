@@ -23101,3 +23101,18 @@ button.hatch-assistant-hint__link:hover {
   flex: 1 1 24rem;
   min-width: 0;
 }
+
+/* The line on an issue a climb filed, naming its area and level. No margin of its own: .hatch-issue-page > * sets it, and
+   centres the line with the cards. */
+.hatch-issue-filed-for {
+  overflow-wrap: anywhere;
+}
+
+/* A plain inline link takes no min-height, so on a phone it is a box, 44px to match the other touch targets. */
+@media (max-width: 40rem) {
+  .hatch-issue-filed-for a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
