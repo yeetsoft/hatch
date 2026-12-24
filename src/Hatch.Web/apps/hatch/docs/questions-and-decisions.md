@@ -227,8 +227,18 @@ ticket's trail as `question_level_changed`, with both levels and the person's na
 
 A project's owner may set a question clock: how many minutes an easy and a hard
 question wait before the board settles them, and whether they settle to `build` or
-`merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`). A
-project with no clock never settles anything, however long a question waits.
+`merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`).
+A project with no clock never settles anything, however long a question waits.
+
+An owner sets it on Manage → Projects, under **Edit**, in **Question waits**: a
+wait for questions that are easy to undo, one for hard ones, each a number of
+minutes, hours or days, and whether the work is then built or also merged. An
+empty wait means that kind of question is never settled, and clearing both
+waits clears the clock. Nothing changes until **Save**. A wait the server
+refuses, such as one over 30 days, is shown in the server's own words beside
+the waits, and the dialog stays open with what was typed. Anyone else reads the
+waits and who set them there, with no control, or *Questions wait for a person*
+where none is set.
 
 Once a minute the board sweeps for questions that have waited past their project's
 time and settles each one. It moves the question to the clock's level, stamps when it

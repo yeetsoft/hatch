@@ -151,6 +151,7 @@ import type {
   ProjectAllowsUnsignedCommitsWriteRequest,
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectQuestionClockWriteRequest,
   ProjectFeedStanding,
   ProjectScreeningStanding,
   ProjectFeedWriteRequest,
@@ -368,6 +369,9 @@ export const putProjectKeysPickModels = (id: number, request: ProjectKeysPickMod
 /** Sets, or with null clears, how many decisions a project may owe at once. */
 export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
+/** Sets, or with all three null clears, how long a project's questions wait before the board settles them. */
+export const putProjectQuestionClock = (id: number, request: ProjectQuestionClockWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/question-clock`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with a null floor clears, a project's feed. */
 export const putProjectFeed = (id: number, request: ProjectFeedWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/feed`, { method: 'PUT', ...asJson(request) });
