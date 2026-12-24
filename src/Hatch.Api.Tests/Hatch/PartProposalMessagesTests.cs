@@ -1,4 +1,7 @@
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Tests.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
 using Hatch.Api.Services.Chat;
 using Microsoft.EntityFrameworkCore;
 
@@ -278,11 +281,67 @@ public class PartProposalMessagesTests
     }
 
     [Fact]
-    public async Task APutBackProposal_IsEdited_ToSayWhoPutItBack()
+    public async Task WhatThePartDidAtDo_IsToldToNobody_StaysOnThePage_AndNoLevelChangeOrUndoTellsIt()
     {
         var w = await PartChatWorld.NewAsync();
         var issue = await w.IssueAsync();
         await w.SetLevelAsync(EfHatchPartLevel.Do);
+        var proposal = await w.ProposeAsync(issue, "It waits on a person.");
+        Assert.Equal((EfHatchPartProposal.DoneAlone, EfHatchPartLevel.Do), (proposal.State, proposal.ActedAtLevel));
+        Assert.True((await w.ReloadAsync(issue)).HumanWork);
+
+        await w.SweepAsync();
+        await w.SendAsync();
+
+        await AssertNothingToldAsync(w);
+        var listed = Assert.IsType<OkObjectResult>(
+            (await new PartProposalsController(w.Db, new StubCallerIdentity { Person = w.Ada }, w.Proposals).List("done-alone", default)).Result);
+        var dto = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PartProposalDto>>(listed.Value));
+        Assert.Equal((proposal.Id, "done-alone"), (dto.Id, dto.State));
+
+        // The level the part acted at is the one that counts: a later level changes nothing about this row.
+        await w.SetLevelAsync(EfHatchPartLevel.DoAndReport);
+        await w.SweepAsync();
+        await w.SendAsync();
+        await AssertNothingToldAsync(w);
+
+        // An undo is quiet too: there is no message to edit, and none is made.
+        Assert.Equal(PartPressCase.Done, (await w.Proposals.UndoAsync(proposal.Id, w.Ada.Id, "Ada", default)).Case);
+        await w.SweepAsync();
+        await w.SendAsync();
+        await AssertNothingToldAsync(w);
+    }
+
+    [Fact]
+    public async Task WhatThePartDidAtDoAndReport_IsStillToldOnce_WhenTheLevelIsChangedToDoBeforeTheFirstSweep()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var issue = await w.IssueAsync();
+        await w.SetLevelAsync(EfHatchPartLevel.DoAndReport);
+        var proposal = await w.ProposeAsync(issue, "It waits on a person.");
+        Assert.Equal(EfHatchPartLevel.DoAndReport, proposal.ActedAtLevel);
+
+        await w.SetLevelAsync(EfHatchPartLevel.Do);
+        await w.SweepAsync();
+        await w.SweepAsync();
+
+        var row = Assert.Single(await w.RowsAsync());
+        Assert.Equal(($"proposal:{proposal.Id}", w.AdaLink), (row.Subject, row.LinkId));
+    }
+
+    private static async Task AssertNothingToldAsync(PartChatWorld w)
+    {
+        Assert.Empty(await w.RowsAsync());
+        Assert.Empty(await w.Db.ChatSubjects.ToListAsync());
+        Assert.Empty(w.Provider.Sends);
+    }
+
+    [Fact]
+    public async Task APutBackProposal_IsEdited_ToSayWhoPutItBack()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var issue = await w.IssueAsync();
+        await w.SetLevelAsync(EfHatchPartLevel.DoAndReport);
         var proposal = await w.ProposeAsync(issue);
         await w.SweepAsync();
 

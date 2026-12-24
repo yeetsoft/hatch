@@ -54,7 +54,11 @@ never sets one, so the part cannot widen its own. A kind with no level set is at
 - `propose`: a proposal is stored and waits for a person. Nothing changes until one presses **Do**.
 - `do-and-report`: the part does it when its pass ends, and the admin who set the level is
   told in Slack, with **Undo**.
-- `do`: the same today: the part does it when its pass ends, and the admin is told the same way.
+- `do`: the part does it when its pass ends and sends no message. What it did is on the page,
+  with **Undo**.
+
+The level that counts is the one the part acted at. An action taken at `do` stays quiet if the
+level is changed later, and one taken at `do-and-report` is still told.
 
 At the two levels that act, the ticket's history names the actor as
 `Chief of Staiff, for <admin>`, the admin who set the level, and **Undo** puts it back, as
@@ -77,7 +81,7 @@ by a person who may not leaves it open.
 - An open proposal ends after three days, or as soon as the ticket already is as asked. The
   end is kept as its state: `pressed`, `declined`, `expired`, `stale`, `done-alone` or `undone`.
 - A proposal is also a direct message in Slack, with the action's button and **No**, and an
-  **Undo** message for what the part did alone. See [Proposals from the Chief of Staiff](hatch-in-slack#proposals-from-the-chief-of-staiff).
+  **Undo** message for what the part did alone at `do-and-report`. See [Proposals from the Chief of Staiff](hatch-in-slack#proposals-from-the-chief-of-staiff).
 - What the part writes to a ticket does not wake it: events by `Chief of Staiff` are left out
   of what it is woken for.
 

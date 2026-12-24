@@ -1796,8 +1796,10 @@ own, or by a member it was not sent to, is ignored.
 ### What it did alone
 
 Where an admin has set a kind to `do-and-report` or `do`, the Chief of Staiff does it
-without asking. The admin who set the level is told in one message, not in a thread, saying
-what was done and when, with one button: **Undo**.
+without asking. Only `do-and-report` tells the admin who set the level: in one message, not
+in a thread, saying what was done and when, with one button: **Undo**. At `do` it sends
+nothing; what it did is on the part's page, with **Undo**. The level that counts is the one
+the part acted at, so changing it later does not tell, or silence, what was already done.
 
 ```
 Set HA-12, "Rank weighting", as human work

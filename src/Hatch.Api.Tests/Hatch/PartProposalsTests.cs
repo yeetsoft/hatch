@@ -133,6 +133,7 @@ public class PartProposalsTests
         Assert.Equal("Chief of Staiff, for Ada", changed.Actor);
         var row = (await w.RowsAsync()).Single();
         Assert.Equal((EfHatchPartProposal.DoneAlone, w.Admin.Id), (row.State, row.ActedForId));
+        Assert.Equal(level, row.ActedAtLevel);
 
         var undone = await w.Proposals.UndoAsync(row.Id, w.Ann.Id, w.Ann.Name, default);
 

@@ -108,12 +108,25 @@ internal sealed class PartChatWorld
 
     public static string KeyOf(EfHatchIssue issue) => $"AER-{issue.Number}";
 
+    /// <summary>Sets the kind's level, changing the row where it already has one, so a test can change the level later.</summary>
     public async Task SetLevelAsync(string level)
     {
-        Db.PartLevels.Add(new EfHatchPartLevel
+        var row = await Db.PartLevels.SingleOrDefaultAsync(l => l.Kind == SetHumanWork.Name);
+        if (row is null)
         {
-            Kind = SetHumanWork.Name, Level = level, SetBy = Ada.Name, SetById = Ada.Id, SetAt = Now,
-        });
+            Db.PartLevels.Add(new EfHatchPartLevel
+            {
+                Kind = SetHumanWork.Name, Level = level, SetBy = Ada.Name, SetById = Ada.Id, SetAt = Now,
+            });
+        }
+        else
+        {
+            row.Level = level;
+            row.SetBy = Ada.Name;
+            row.SetById = Ada.Id;
+            row.SetAt = Time.GetUtcNow();
+        }
+
         await Db.SaveChangesAsync();
     }
 

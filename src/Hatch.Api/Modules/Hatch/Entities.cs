@@ -9431,4 +9431,8 @@ public class EfHatchPartProposal
 
     /// <summary>The admin whose level let the part act alone, or the person who pressed, by id.</summary>
     public Guid? ActedForId { get; set; }
+
+    /// <summary>The level the part acted at: null on a proposal, and on rows made before this was kept.</summary>
+    [MaxLength(EfHatchPartLevel.MaxLevelLength)]
+    public string? ActedAtLevel { get; set; }
 }

@@ -146,6 +146,7 @@ public sealed class PartProposals(
                 var by = levels[item.Kind].SetBy;
                 await action.DoAsync(issue, PartActions.ActorFor(by), now);
                 row.State = EfHatchPartProposal.DoneAlone;
+                row.ActedAtLevel = level;
                 row.EndedAt = now;
                 row.EndedBy = by;
                 row.ActedForId = admin;
