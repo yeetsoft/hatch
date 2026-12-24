@@ -459,7 +459,8 @@ public sealed class StartAmbition : TicketAction
 
     public override string Words => "Start the ambition";
 
-    public override string Grounds => "start an ambition that is ready, where the text shows that nothing is left to decide first";
+    public override string Grounds => "start an ambition that is ready, where somebody has written that nothing is left to decide first;"
+        + " that the list says it is ready and waiting is not enough";
 
     public override bool Undoable => false;
 
