@@ -5,7 +5,7 @@
    holiday.css keys on. Every read and write is guarded the way `readChoice`
    is in themeStore.ts: a locked-down store or a missing `matchMedia` must
    never stop the page rendering, and the answer is then "no look". */
-import { defaultOn, holidayOn } from './calendar';
+import { dateIn, defaultOn, HOLIDAYS, holidayOn, type Holiday } from './calendar';
 import { hasLook } from './looks';
 
 /** `off` here turns every holiday look off. */
@@ -28,8 +28,8 @@ const ATTRIBUTE = 'data-holiday';
 /** The three things the store reads, so a test can pass fakes. */
 export interface HolidayEnv {
   matchMedia: ((query: string) => { matches: boolean }) | null;
-  localStorage: Pick<Storage, 'getItem' | 'setItem'> | null;
-  sessionStorage: Pick<Storage, 'getItem' | 'setItem'> | null;
+  localStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+  sessionStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 }
 
 /**
@@ -125,13 +125,20 @@ export function currentLook(now: Date, env: HolidayEnv | null = defaultEnv()): s
   if (read(env.localStorage, HOLIDAYS_STORAGE_KEY) === 'off') return null;
 
   const holiday = holidayOn(now);
-  if (!holiday) return null;
+  return holiday && isKept(holiday, env) ? holiday.id : null;
+}
 
+/**
+ * Whether this holiday is one the installation keeps: looks are on, and the answer's choice for it, else its kind's
+ * default, and it must have a look. A browser that has heard no answer keeps nothing.
+ * `currentLook` and `holidayLine` both ask here, so the gear's line and the page's look cannot drift apart.
+ */
+function isKept(holiday: Holiday, env: HolidayEnv): boolean {
   const answer = keptAnswer(env);
-  if (!answer?.enabled) return null;
+  if (!answer?.enabled) return false;
 
   const on = Object.hasOwn(answer.choices, holiday.id) ? answer.choices[holiday.id] : defaultOn(holiday.kind);
-  return on && hasLook(holiday.id) ? holiday.id : null;
+  return on && hasLook(holiday.id);
 }
 
 /** Sets or removes `data-holiday` on `<html>`. Nothing to do without a document. */
@@ -159,6 +166,9 @@ export function tryLook(id: string, env: HolidayEnv | null = defaultEnv()): void
 let holds = 0;
 
 const watchers = new Set<() => void>();
+
+/** Called on every write the gear's Holidays line makes. `off` on an ordinary day moves no look, so `watchers` stays silent for it. */
+const lineWatchers = new Set<() => void>();
 
 /** The look the page should be wearing: none while anything holds it off, else the day's answer. */
 export function shownLook(now: Date = new Date()): string | null {
@@ -227,19 +237,10 @@ export function applySharedHoliday(win: Window = window): void {
 }
 
 /**
- * Calls back when `shownLook()` changes, with the page left open: a hold taken or released, local midnight,
- * or forced colours turning on or off. It writes nothing; the caller does. Returns the unsubscribe.
+ * Runs `check` at each of the moves a page left open sees without anyone writing: local midnight, a tab coming
+ * back, forced colours turning on or off. Returns the unsubscribe.
  */
-export function watchLook(onChange: () => void): () => void {
-  let last = shownLook();
-  const check = () => {
-    const next = shownLook();
-    if (next === last) return;
-    last = next;
-    onChange();
-  };
-  watchers.add(check);
-
+function watchClock(check: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {
     clearTimeout(timer);
@@ -266,9 +267,159 @@ export function watchLook(onChange: () => void): () => void {
   forced?.addEventListener?.('change', check);
 
   return () => {
-    watchers.delete(check);
     clearTimeout(timer);
     page?.removeEventListener?.('visibilitychange', onVisibility);
     forced?.removeEventListener?.('change', check);
   };
+}
+
+/**
+ * Calls back when `shownLook()` changes, with the page left open: a hold taken or released, local midnight,
+ * or forced colours turning on or off. It writes nothing; the caller does. Returns the unsubscribe.
+ */
+export function watchLook(onChange: () => void): () => void {
+  let last = shownLook();
+  const check = () => {
+    const next = shownLook();
+    if (next === last) return;
+    last = next;
+    onChange();
+  };
+  watchers.add(check);
+  const stopClock = watchClock(check);
+
+  return () => {
+    watchers.delete(check);
+    stopClock();
+  };
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+/** One run of the note's words; `strong` is the holiday's name. */
+export interface HolidayLinePart {
+  text: string;
+  strong?: boolean;
+}
+
+/** The gear's Holidays line, every word of it, once: the React bar and the standalone bar both draw from this. */
+export interface HolidayLine {
+  /** False with no window, and where no holiday with a look is kept and none is being tried: the line is not drawn. */
+  drawn: boolean;
+  /** The switch: anything but a stored `off`. */
+  on: boolean;
+  /** A look is being tried this tab, so the note offers to end it. */
+  trying: boolean;
+  parts: HolidayLinePart[];
+  /** The parts joined, for a test and for a screen reader's one string. */
+  text: string;
+}
+
+const NOT_DRAWN: HolidayLine = { drawn: false, on: true, trying: false, parts: [], text: '' };
+
+/** The name a look's holiday goes by. A look with no calendar entry falls back to its id. */
+function nameOf(id: string): string {
+  return HOLIDAYS.find((holiday) => holiday.id === id)?.name ?? id;
+}
+
+/** The soonest kept holiday with a look strictly after `now`'s day, looking this year and the next. */
+function nextKept(now: Date, env: HolidayEnv): { holiday: Holiday; date: Date } | null {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let best: { holiday: Holiday; date: Date } | null = null;
+  for (const holiday of HOLIDAYS) {
+    if (!isKept(holiday, env)) continue;
+    for (const year of [today.getFullYear(), today.getFullYear() + 1]) {
+      const date = dateIn(year, holiday.rule);
+      if (date.getTime() > today.getTime() && (best === null || date.getTime() < best.date.getTime())) best = { holiday, date };
+    }
+  }
+  return best;
+}
+
+function lineOf(parts: HolidayLinePart[], on: boolean, trying: boolean): HolidayLine {
+  return { drawn: true, on, trying, parts, text: parts.map((part) => part.text).join('') };
+}
+
+/**
+ * What the gear says about holidays. The note, in order: a look being tried (`Trying on <b>Name</b>`), the switch
+ * off, a kept look today (`<b>Name</b> today`), else the next one kept. Dates print from a fixed English month
+ * list, so what a test reads does not depend on the machine's locale.
+ */
+export function holidayLine(now: Date, env: HolidayEnv | null = defaultEnv()): HolidayLine {
+  if (env === null) return NOT_DRAWN;
+  const on = read(env.localStorage, HOLIDAYS_STORAGE_KEY) !== 'off';
+
+  const trying = read(env.sessionStorage, HOLIDAY_TRYING_STORAGE_KEY);
+  if (trying !== null && hasLook(trying)) {
+    return lineOf([{ text: 'Trying on ' }, { text: nameOf(trying), strong: true }], on, true);
+  }
+
+  const next = nextKept(now, env);
+  const today = holidayOn(now);
+  const keptToday = today !== null && isKept(today, env);
+  if (next === null && !keptToday) return { ...NOT_DRAWN, on };
+
+  if (!on) return lineOf([{ text: 'Off in this browser' }], on, false);
+  if (today !== null && keptToday) return lineOf([{ text: today.name, strong: true }, { text: ' today' }], on, false);
+  return lineOf([{ text: `Next: ${next!.holiday.name}, ${MONTHS[next!.date.getMonth()]} ${next!.date.getDate()}` }], on, false);
+}
+
+/** Turns holiday looks on or off for this browser. A store that throws leaves the answer as it was. */
+export function setHolidaysOn(on: boolean, env: HolidayEnv | null = defaultEnv()): void {
+  try {
+    if (on) env?.localStorage?.removeItem(HOLIDAYS_STORAGE_KEY);
+    else env?.localStorage?.setItem(HOLIDAYS_STORAGE_KEY, 'off');
+  } catch {
+    /* A store that cannot be written: the switch stays where it was, and nothing breaks. */
+  }
+  written();
+}
+
+/** Ends a look being tried this tab, so the page shows what today really is. */
+export function endTrying(env: HolidayEnv | null = defaultEnv()): void {
+  try {
+    env?.sessionStorage?.removeItem(HOLIDAY_TRYING_STORAGE_KEY);
+  } catch {
+    /* As above. */
+  }
+  written();
+}
+
+function written(): void {
+  lookChanged();
+  for (const watcher of [...lineWatchers]) watcher();
+}
+
+/**
+ * Calls back when the line may read differently: after `setHolidaysOn` or `endTrying`, and wherever `watchLook`
+ * would (a hold, midnight, forced colours). It has its own set for the writes because `off` on an ordinary day moves
+ * no look, and `watchLook` alone would stay silent. Returns the unsubscribe.
+ */
+export function watchHolidayLine(onChange: () => void): () => void {
+  let last = signature();
+  const check = () => {
+    const next = signature();
+    if (next === last) return;
+    last = next;
+    onChange();
+  };
+  const onWrite = () => {
+    last = signature();
+    onChange();
+  };
+  watchers.add(check);
+  lineWatchers.add(onWrite);
+  const stopClock = watchClock(check);
+
+  return () => {
+    watchers.delete(check);
+    lineWatchers.delete(onWrite);
+    stopClock();
+  };
+}
+
+/** Everything a redraw of the line depends on, as one string. */
+function signature(): string {
+  const line = holidayLine(new Date());
+  return `${line.drawn}|${line.on}|${line.trying}|${line.text}|${shownLook()}`;
 }

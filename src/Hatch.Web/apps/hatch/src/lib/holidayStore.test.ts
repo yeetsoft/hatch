@@ -1,7 +1,19 @@
 /* The store: which look is on, in what order the guards decide it, and the
    write to <html>. Fakes stand in for the window; the DOM half stubs a document. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyLook, currentLook, forgetHeldHolidays, keepHolidays, shownLook, tryLook, watchLook, type HolidayEnv } from '@hatch/ui/holiday';
+import {
+  applyLook,
+  currentLook,
+  endTrying,
+  forgetHeldHolidays,
+  holidayLine,
+  keepHolidays,
+  setHolidaysOn,
+  shownLook,
+  tryLook,
+  watchLook,
+  type HolidayEnv,
+} from '@hatch/ui/holiday';
 
 const CHRISTMAS = new Date(2026, 11, 25, 9);
 const NEW_YEARS_EVE = new Date(2026, 11, 31, 9);
@@ -14,6 +26,7 @@ function storage(initial: Record<string, string> = {}) {
   return {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
     data,
   };
 }
@@ -115,8 +128,8 @@ describe('currentLook', () => {
   it('survives a storage that throws', () => {
     const broken: HolidayEnv = {
       matchMedia: () => ({ matches: false }),
-      localStorage: { getItem: throwing, setItem: throwing },
-      sessionStorage: { getItem: throwing, setItem: throwing },
+      localStorage: { getItem: throwing, setItem: throwing, removeItem: throwing },
+      sessionStorage: { getItem: throwing, setItem: throwing, removeItem: throwing },
     };
     expect(currentLook(CHRISTMAS, broken)).toBeNull();
     expect(currentLook(ORDINARY, broken)).toBeNull();
@@ -180,7 +193,7 @@ describe('keepHolidays', () => {
   });
 
   it('holds the answer for the page where the store refuses the write, and dresses from it', () => {
-    const e: HolidayEnv = { ...env(), localStorage: { getItem: () => null, setItem: throwing } };
+    const e: HolidayEnv = { ...env(), localStorage: { getItem: () => null, setItem: throwing, removeItem: throwing } };
     expect(currentLook(CHRISTMAS, e)).toBeNull();
     keepHolidays({ enabled: true, choices: {} }, e);
     expect(currentLook(CHRISTMAS, e)).toBe('christmas-day');
@@ -194,7 +207,7 @@ describe('keepHolidays', () => {
   });
 
   it('stops preferring the held answer once a write goes through', () => {
-    keepHolidays({ enabled: true, choices: {} }, { ...env(), localStorage: { getItem: () => null, setItem: throwing } });
+    keepHolidays({ enabled: true, choices: {} }, { ...env(), localStorage: { getItem: () => null, setItem: throwing, removeItem: throwing } });
     const e = env();
     keepHolidays({ enabled: false, choices: {} }, e);
     expect(currentLook(CHRISTMAS, e)).toBeNull();
@@ -245,7 +258,7 @@ describe('tryLook', () => {
   });
 
   it('does not throw when the store cannot be written', () => {
-    const e: HolidayEnv = { ...env(), sessionStorage: { getItem: () => null, setItem: throwing } };
+    const e: HolidayEnv = { ...env(), sessionStorage: { getItem: () => null, setItem: throwing, removeItem: throwing } };
     expect(() => tryLook('christmas-eve', e)).not.toThrow();
   });
 });
@@ -268,5 +281,82 @@ describe('applyLook', () => {
   it('does nothing without a document', () => {
     expect(typeof document).toBe('undefined');
     expect(() => applyLook('christmas-day')).not.toThrow();
+  });
+});
+
+describe('holidayLine', () => {
+  const BEFORE_EVE = new Date(2026, 11, 24, 9);
+
+  it('says the holiday of the day, with its name in bold', () => {
+    const line = holidayLine(BEFORE_EVE, env({ local: ON }));
+    expect(line).toMatchObject({ drawn: true, on: true, trying: false, text: 'Christmas Eve today' });
+    expect(line.parts).toEqual([{ text: 'Christmas Eve', strong: true }, { text: ' today' }]);
+  });
+
+  it('says what comes next on an ordinary day', () => {
+    expect(holidayLine(ORDINARY, env({ local: ON }))).toMatchObject({ drawn: true, on: true, trying: false, text: "Next: Christmas Eve, Dec 24" });
+    expect(holidayLine(new Date(2026, 11, 26, 9), env({ local: ON })).text).toBe("Next: New Year's Eve, Dec 31");
+  });
+
+  it('says the switch is off, and keeps it off through a holiday', () => {
+    const local = { ...ON, 'hatch.holidays': 'off' };
+    expect(holidayLine(ORDINARY, env({ local }))).toMatchObject({ drawn: true, on: false, text: 'Off in this browser' });
+    expect(holidayLine(CHRISTMAS, env({ local })).text).toBe('Off in this browser');
+  });
+
+  it('names a look being tried, and the tried look wins over off', () => {
+    const line = holidayLine(ORDINARY, env({ session: { 'hatch.holiday.trying': 'new-years-eve' }, local: { ...ON, 'hatch.holidays': 'off' } }));
+    expect(line).toMatchObject({ drawn: true, on: false, trying: true, text: "Trying on New Year's Eve" });
+    expect(line.parts[1]).toEqual({ text: "New Year's Eve", strong: true });
+  });
+
+  it('is not drawn where no holiday with a look is kept', () => {
+    expect(holidayLine(ORDINARY, env({ local: answer(false) })).drawn).toBe(false);
+    expect(holidayLine(ORDINARY, env()).drawn).toBe(false);
+    expect(holidayLine(ORDINARY, env({ local: answer(true, { 'christmas-eve': false, 'christmas-day': false, 'new-years-eve': false, 'new-years-day': false }) })).text).not.toMatch(/Christmas|New Year/);
+  });
+
+  it('is drawn for a tried look even where nothing is kept', () => {
+    const line = holidayLine(ORDINARY, env({ local: answer(false), session: { 'hatch.holiday.trying': 'christmas-eve' } }));
+    expect(line).toMatchObject({ drawn: true, trying: true, text: 'Trying on Christmas Eve' });
+  });
+
+  it('is not drawn with no env', () => {
+    expect(holidayLine(ORDINARY, null).drawn).toBe(false);
+  });
+
+  it('never names a holiday with no look, or one that is not kept', () => {
+    // Easter (Apr 5) has no look; Dec 24 is not kept, so the next one named is Dec 25.
+    const local = answer(true, { easter: true, 'christmas-eve': false });
+    expect(holidayLine(new Date(2026, 2, 3, 9), env({ local })).text).toBe('Next: Christmas Day, Dec 25');
+  });
+
+  it('rolls into next year', () => {
+    expect(holidayLine(new Date(2027, 0, 2, 9), env({ local: ON })).text).toBe('Next: Christmas Eve, Dec 24');
+    expect(holidayLine(new Date(2026, 11, 31, 9), env({ local: ON })).text).toBe("New Year's Eve today");
+  });
+});
+
+describe('setHolidaysOn and endTrying', () => {
+  it('writes off, and removes the key to turn it back on', () => {
+    const e = env();
+    setHolidaysOn(false, e);
+    expect(e.local.data.get('hatch.holidays')).toBe('off');
+    setHolidaysOn(true, e);
+    expect(e.local.data.has('hatch.holidays')).toBe(false);
+  });
+
+  it('ends a look being tried', () => {
+    const e = env({ session: { 'hatch.holiday.trying': 'christmas-eve' } });
+    endTrying(e);
+    expect(e.session.data.has('hatch.holiday.trying')).toBe(false);
+  });
+
+  it('survives a store that throws', () => {
+    const bad = { getItem: () => null, setItem: throwing, removeItem: throwing };
+    const e: HolidayEnv = { matchMedia: null, localStorage: bad, sessionStorage: bad };
+    expect(() => setHolidaysOn(false, e)).not.toThrow();
+    expect(() => setHolidaysOn(true, e)).not.toThrow();
+    expect(() => endTrying(e)).not.toThrow();
   });
 });

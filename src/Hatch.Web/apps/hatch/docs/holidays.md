@@ -12,6 +12,12 @@ goes off by itself, with nothing to reload.
 
 - The top bar: its two colours and its glow.
 - The egg in the bar, which gets a costume.
+- Three column heads on the board, which wear a small icon where the colour dot stands,
+  in the column's own colour. On Christmas Eve and Christmas Day they are a sack
+  on the column just left of where code gets written, a sleigh on that column,
+  and a present on each column that means shipped. On New Year's Eve and New
+  Year's Day they are a clock, a rocket and a burst. With no look on, every
+  column shows its dot.
 - The **New** button on the bar.
 - The paper: the page ground, the cards, the text, the muted text and the lines.
   Each takes a slight tint. Printing keeps the house paper.
@@ -68,3 +74,29 @@ installation has looks off. An id that is not in the table
 changes nothing.
 
 Print pages and the theme tuner never wear a look.
+
+## Switching looks off
+
+If you would rather Hatch stayed plain, open the gear and switch off
+**Holidays**. It is the line under Random. The page loses its look at once, with
+no reload, and switching it on puts the look back.
+
+The note at the far end of the line says where things stand:
+
+| The note says | When |
+| --- | --- |
+| **Christmas Eve** today | The switch is on and today has a look. The name is in bold. |
+| Next: New Year's Eve, Dec 31 | The switch is on and today is an ordinary day. It names the next day that has a look. |
+| Off in this browser | The switch is off. |
+| Trying on **New Year's Eve** | A look is being tried (see above). A **Take it off** button comes with it. |
+
+**Take it off** ends the try-on at once and shows what today really is. The
+switch keeps whatever answer it had.
+
+The switch is kept in this browser, and every Hatch page at the same address
+shares it: switch it off on the board and the API docs open plain. A tab already
+open follows on its next load. It is never sent to the server, so it is yours
+alone, and clearing the browser's site data puts it back on.
+
+A holiday with no look is never named. Where no holiday that has a look is kept,
+and no look is being tried, the line is not drawn at all.
