@@ -2285,6 +2285,13 @@ before anyone asked is an ordinary reply, and is offered back as one. A **Done**
 **Later** press, or a reply sent as your answer, also lets the conversation go. A turn still
 running goes on writing its comments, stamped as before, but is no longer shown in Slack.
 
+The time your runner takes to answer is not taken from your minutes. It is counted from
+when your words are sent to the runner, so a runner that is busy is not your time
+either, up to when its answer ends. A turn that fails, is stopped or is cut off counts up
+to when it ended. Two turns waiting at once count once. Moving on before the answer
+arrives gives back the wait so far and nothing after it. Your own time spent reading and
+typing still counts.
+
 ```
 You:     Which approach, the first or the second?
 Hatch:   Send this on HA-12?
@@ -2322,6 +2329,10 @@ which is when you start and when you press. A run you walk away from stays open
 until you press, start another or say `stop`. Each item's buttons work for a
 day. A press after the run has ended still does the thing, and edits the message,
 and sends nothing new.
+
+A run you asked your runner about is judged with that wait added, when you move on. A
+`stop` on its own still finds it while the runner is answering, even past the minutes
+you first gave.
 
 ### A sample thread
 
