@@ -17615,50 +17615,55 @@ button.hatch-option.chosen {
   color: var(--primary);
 }
 
-/* The goose's page. A card of rows, each a button that opens in place, with its
+/* The Chief of Staiff's page. A card of rows, each a button that opens in place, with its
    actions beside the button and its body under both. */
 /* No margin of its own: .hatch-page > * centres it. */
-.hatch-goose-state {
+.hatch-staiff-state {
   font-size: var(--t-body);
 }
 
-.hatch-goose-section {
+.hatch-staiff-section {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
 }
 
-.hatch-goose-heading {
+.hatch-staiff-heading {
   margin: 0;
   font-size: var(--t-body);
   font-weight: 600;
   color: var(--ink);
 }
 
-.hatch-goose-note {
+.hatch-staiff-note {
   margin: 0;
   font-size: var(--t-label);
   color: var(--muted);
 }
 
-.hatch-goose-rows {
+.hatch-staiff-rows {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.hatch-goose-rows > li + li {
+.hatch-staiff-rows a,
+.hatch-staiff-lines a {
+  color: var(--primary);
+}
+
+.hatch-staiff-rows > li + li {
   border-top: 1px solid var(--line);
 }
 
-.hatch-goose-bar {
+.hatch-staiff-bar {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   padding-right: var(--sp-3);
 }
 
-.hatch-goose-toggle {
+.hatch-staiff-toggle {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -17673,28 +17678,28 @@ button.hatch-option.chosen {
   cursor: pointer;
 }
 
-.hatch-goose-toggle:hover {
+.hatch-staiff-toggle:hover {
   background: var(--primary-bg);
 }
 
-.hatch-goose-toggle:focus-visible {
+.hatch-staiff-toggle:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 
-.hatch-goose-title {
+.hatch-staiff-title {
   font-size: var(--t-label);
   overflow-wrap: anywhere;
 }
 
-.hatch-goose-meta {
+.hatch-staiff-meta {
   font-size: var(--t-micro);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-.hatch-goose-action {
+.hatch-staiff-action {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -17703,7 +17708,7 @@ button.hatch-option.chosen {
   padding: var(--sp-2) var(--sp-3);
 }
 
-.hatch-goose-actions {
+.hatch-staiff-actions {
   flex: none;
   display: flex;
   align-items: center;
@@ -17713,11 +17718,11 @@ button.hatch-option.chosen {
   font-variant-numeric: tabular-nums;
 }
 
-.hatch-goose-actions a {
+.hatch-staiff-actions a {
   color: var(--primary);
 }
 
-.hatch-goose-body {
+.hatch-staiff-body {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
@@ -17725,8 +17730,8 @@ button.hatch-option.chosen {
   font-size: var(--t-label);
 }
 
-.hatch-goose-checks,
-.hatch-goose-reports {
+.hatch-staiff-checks,
+.hatch-staiff-reports {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
@@ -17735,48 +17740,48 @@ button.hatch-option.chosen {
   list-style: none;
 }
 
-.hatch-goose-check,
-.hatch-goose-reports > li {
+.hatch-staiff-check,
+.hatch-staiff-reports > li {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-.hatch-goose-check-name,
-.hatch-goose-report-title {
+.hatch-staiff-check-name,
+.hatch-staiff-report-title {
   font-weight: 600;
 }
 
-.hatch-goose-report-summary {
+.hatch-staiff-report-summary {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 
-.hatch-goose-pairs {
+.hatch-staiff-pairs {
   display: flex;
   flex-direction: column;
   gap: 2px;
   margin: 0;
 }
 
-.hatch-goose-pair {
+.hatch-staiff-pair {
   display: grid;
   grid-template-columns: minmax(6rem, 10rem) 1fr;
   gap: var(--sp-2);
 }
 
-.hatch-goose-pair dt {
+.hatch-staiff-pair dt {
   color: var(--muted);
 }
 
-.hatch-goose-pair dd {
+.hatch-staiff-pair dd {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.hatch-goose-bug {
+.hatch-staiff-bug {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
@@ -17784,7 +17789,7 @@ button.hatch-option.chosen {
   border-top: 1px solid var(--line);
 }
 
-.hatch-goose-subheading {
+.hatch-staiff-subheading {
   display: flex;
   align-items: baseline;
   gap: var(--sp-2);
@@ -17793,16 +17798,16 @@ button.hatch-option.chosen {
   font-variant-numeric: tabular-nums;
 }
 
-.hatch-goose-subheading a {
+.hatch-staiff-subheading a {
   color: var(--primary);
   font-weight: 600;
 }
 
-.hatch-goose-column {
+.hatch-staiff-column {
   color: var(--muted);
 }
 
-.hatch-goose-label {
+.hatch-staiff-label {
   margin: var(--sp-1) 0 0;
   font-size: var(--t-micro);
   font-weight: 600;
@@ -17812,23 +17817,79 @@ button.hatch-option.chosen {
 }
 
 @media (max-width: 40rem) {
-  .hatch-goose-bar {
+  .hatch-staiff-bar {
     flex-wrap: wrap;
     padding: 0 var(--sp-3) var(--sp-2) 0;
   }
 
-  .hatch-goose-toggle {
+  .hatch-staiff-toggle {
     min-height: 44px;
   }
 
-  .hatch-goose-actions {
+  .hatch-staiff-actions {
     padding-left: var(--sp-3);
   }
 
-  .hatch-goose-pair {
+  .hatch-staiff-pair {
     grid-template-columns: 1fr;
     gap: 0;
   }
+}
+
+/* A pass's words, kept as they came. Text only: nothing in it is read as markup. */
+.hatch-staiff-text {
+  margin: 0;
+  padding: var(--sp-2);
+  max-height: 24rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font: inherit;
+  font-size: var(--t-micro);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hatch-staiff-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-staiff-lines > li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-staiff-kind {
+  font-weight: 600;
+}
+
+.hatch-staiff-mark {
+  display: inline-block;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.hatch-staiff-note-row--new .hatch-staiff-mark {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.hatch-staiff-note-row--gone {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.hatch-staiff-was {
+  color: var(--muted);
 }
 
 .hatch-attention-row-head {

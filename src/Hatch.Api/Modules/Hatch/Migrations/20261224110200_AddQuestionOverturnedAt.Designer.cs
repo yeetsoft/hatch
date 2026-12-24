@@ -13,7 +13,7 @@ using NpgsqlTypes;
 namespace Hatch.Api.Modules.Hatch.Migrations
 {
     [DbContext(typeof(HatchContext))]
-    [Migration("20261224110100_AddQuestionOverturnedAt")]
+    [Migration("20261224110200_AddQuestionOverturnedAt")]
     partial class AddQuestionOverturnedAt
     {
         /// <inheritdoc />
@@ -1730,6 +1730,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<DateTimeOffset?>("SettledAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SettledOn")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<string>("Undo")
                         .HasMaxLength(8)
@@ -5136,6 +5140,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("Os")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<bool?>("Passes")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PassesWhy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<int>("PauseStreak")
                         .HasColumnType("integer");

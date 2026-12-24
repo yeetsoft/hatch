@@ -888,6 +888,16 @@ The line follows the level:
 - `build`: **🔨 Work goes ahead but won't merge until someone answers.**
 - `merge`: **🚀 Work goes ahead and merges. The answer is checked afterwards.**
 
+When the board [settles a question](questions-and-decisions#when-a-question-waits-too-long)
+that waited too long, the message is sent again with a line above that one saying
+what it went ahead on, and a second where the recommendation needed a person:
+
+```
+The board went ahead on "skip".
+The recommendation needed a person, and nobody was there.
+🔨 Work goes ahead but won't merge until someone answers. · Answer in Hatch
+```
+
 With no app-level token there are no buttons, so the options are listed
 instead, numbered, the recommended one in bold:
 

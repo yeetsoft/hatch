@@ -3188,6 +3188,15 @@ public class EfHatchComment
     public DateTimeOffset? SettledAt { get; set; }
 
     /// <summary>
+    /// The label of the option the board settled this question on: the recommended one, or where
+    /// that needs a person, the one that goes on without one. Written with <see cref="SettledAt"/> and
+    /// cleared with it. Null on every non-question, on one whose settle does not stand, and on one settled
+    /// before the column existed - those were settled on the recommendation.
+    /// </summary>
+    [MaxLength(QuestionOptionDto.MaxLabelLength)]
+    public string? SettledOn { get; set; }
+
+    /// <summary>
     /// When a person last changed this question's level, or null where none has. Written by
     /// <see cref="QuestionLevelController"/> only, together with a clear of <see cref="SettledAt"/>: a level a
     /// person set is theirs, so the board's settling no longer stands, and <see cref="QuestionSettleJob"/>

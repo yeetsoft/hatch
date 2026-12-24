@@ -6,7 +6,7 @@
    been waiting are all pure functions of one answer from the server, and every
    one of them is pinned in attention.test.ts. */
 
-import type { Attention, AttentionFinding, AttentionGoose, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
+import type { Attention, AttentionFinding, AttentionGoose, PartState, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 /** Resting or loud. Named for what it is doing rather than for how it looks, so
     a later change to the loud state's colour is not a rename. `isWaiting` is
@@ -74,7 +74,8 @@ export type AttentionTone = 'rest' | 'asking';
  *
  * `findings` counts every open finding, and a stopped `goose` counts one more:
  * nothing dispatches at what the goose found, and a goose that has stopped
- * is a person's to restart, so each is a person's every time.
+ * is a person's to restart, so each is a person's every time. A stopped `part`
+ * (the Chief of Staiff) counts one more in the same way.
  *
  * `runnerFailures` counts every entry: a runner that cannot reach its forge,
  * sign its commits or start its agent does nothing until a person fixes the
@@ -98,6 +99,7 @@ export function attentionCount(attention: Attention | null): number {
     (attention.humanWork?.length ?? 0) +
     (attention.findings?.length ?? 0) +
     (attention.goose?.stopped ? 1 : 0) +
+    (attention.part?.stopped ? 1 : 0) +
     (attention.trunkBuilds?.length ?? 0) +
     (attention.approvedHeld?.length ?? 0) +
     (attention.landingHeld?.length ?? 0) +
@@ -169,6 +171,7 @@ export function attentionLabel(attention: Attention | null): string {
   const parts: string[] = [];
   if (findings > 0) parts.push(count(findings, 'finding'));
   if (attention.goose?.stopped) parts.push('the goose has stopped');
+  if (attention.part?.stopped) parts.push('the Chief of Staiff has stopped');
   if (trunkBuilds > 0) parts.push(`${count(trunkBuilds, 'trunk build')} failing`);
   if (attention.backup) parts.push('backup needs attention');
   if (deadlocked > 0) parts.push(`${count(deadlocked, 'issue')} deadlocked`);
@@ -438,6 +441,27 @@ export function trainStalledReasonWords(t: TrainStalled): string | null {
 export const findingWords = (f: AttentionFinding, now: Date): string => waitedWords(f.beganAt, now);
 
 /**
+ * The findings section's row when the Chief of Staiff has stopped: the board's own
+ * sentence for why, or `The Chief of Staiff has stopped.` where it gave none.
+ */
+export function staiffStoppedWords(part: PartState): string {
+  const why = whySentence(part.why);
+  return why === '' ? 'The Chief of Staiff has stopped.' : `The Chief of Staiff has stopped. ${why}`;
+}
+
+/**
+ * The board's reason for a stop as a sentence: the server says it in a lower-case
+ * phrase with no full stop (`its runner is gone`), so the first letter is raised and
+ * a stop added where there is none. Empty where no reason was given.
+ */
+export function whySentence(why: string | null | undefined): string {
+  const text = why?.trim() ?? '';
+  if (text === '') return '';
+  const raised = text.charAt(0).toUpperCase() + text.slice(1);
+  return /[.!?]$/.test(raised) ? raised : `${raised}.`;
+}
+
+/**
  * The findings section's first row when the goose has stopped:
  * `The goose has stopped. It last ran 12 minutes ago.`, or `It has not run
  * since the server started.` when no sweep is stored.
@@ -595,7 +619,7 @@ export function groupCollapsed(sectionRowCounts: number[]): boolean {
 export function humanSectionRowCounts(attention: Attention | null): number[] {
   if (attention === null) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   return [
-    (attention.findings ?? []).length + (attention.goose?.stopped ? 1 : 0),
+    (attention.findings ?? []).length + (attention.goose?.stopped ? 1 : 0) + (attention.part?.stopped ? 1 : 0),
     (attention.trunkBuilds ?? []).length,
     attention.backup ? 1 : 0,
     (attention.trainStalled ?? []).length,

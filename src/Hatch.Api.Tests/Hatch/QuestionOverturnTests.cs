@@ -239,6 +239,24 @@ public class QuestionOverturnTests
     }
 
     [Fact]
+    public async Task ASettleOnTheFallback_IsOverturnedToTheRecommendation_AndTheTaskSaysWhatWasBuiltOn()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Agents);
+        var question = await h.AskAsync(story, QuestionLevels.BuildName);
+        question.Options = Questions.WriteOptions(QuestionSettleWorld.Chore);
+        question.SettledAt = Now.AddHours(-1);
+        question.SettledOn = "skip";
+        await h.Db.SaveChangesAsync();
+
+        Assert.IsType<OkObjectResult>((await h.Overturn(story, question, "by hand")).Result);
+
+        var task = await h.Db.Issues.SingleAsync(i => i.FiledFromId == story.Id);
+        Assert.Contains("The loop decided: skip", task.Specification);
+        Assert.Contains("decided instead: by hand", task.Specification);
+    }
+
+    [Fact]
     public async Task AnUnsettledBuildQuestionNobodyAnswered_IsStillRefused()
     {
         var h = await NewAsync();

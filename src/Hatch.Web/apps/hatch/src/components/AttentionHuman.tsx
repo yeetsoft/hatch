@@ -20,6 +20,7 @@ import {
   reviewWordsCarryAFact,
   runnerCapacityEmptyWords,
   runnerCapacityWords,
+  staiffStoppedWords,
   stalledEmptyWords,
   stalledWords,
   trainStalledReasonWords,
@@ -236,13 +237,15 @@ export function AttentionHuman({
   const findings = attention?.findings ?? [];
   const goose = attention?.goose ?? null;
   const gooseStopped = goose?.stopped === true;
+  const part = attention?.part ?? null;
+  const partStopped = part?.stopped === true;
 
   return (
     <>
       {/* Drawn like Stalled merge trains: no empty state, so a quiet goose with
           nothing found leaves nothing here. A stopped goose is the first row,
           since nothing below it can be trusted to be current. */}
-      {(findings.length > 0 || (goose !== null && gooseStopped)) && (
+      {(findings.length > 0 || (goose !== null && gooseStopped) || (part !== null && partStopped)) && (
         <section className="hatch-attention-section">
           <h3 className="hatch-attention-heading">Findings</h3>
 
@@ -255,6 +258,18 @@ export function AttentionHuman({
                   </span>
                   <span className="hatch-attention-files" title={gooseStoppedWords(goose, now)}>
                     {gooseStoppedWords(goose, now)}
+                  </span>
+                </Link>
+              </li>
+            )}
+            {part !== null && partStopped && (
+              <li>
+                <Link className="hatch-attention-row" to="/staiff">
+                  <span className="hatch-attention-row-head">
+                    <span className="hatch-attention-key">The Chief of Staiff</span>
+                  </span>
+                  <span className="hatch-attention-files" title={staiffStoppedWords(part)}>
+                    {staiffStoppedWords(part)}
                   </span>
                 </Link>
               </li>

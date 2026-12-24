@@ -62,6 +62,7 @@ export const APP_ROUTE_ROOTS = [
   'design',
   'runners',
   'goose',
+  'staiff',
   'changelog',
   'history',
   'issues',

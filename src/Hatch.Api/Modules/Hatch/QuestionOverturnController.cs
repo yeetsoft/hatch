@@ -103,10 +103,12 @@ public class QuestionOverturnController(
         var authorKind = await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person;
         var now = time.GetUtcNow();
 
-        var recommended = Questions.ReadOptions(question.Options)?.FirstOrDefault(o => o.Recommended)?.Label;
+        // What the board went ahead on where it settled the question, else the recommendation.
+        var wentAheadOn = question.SettledOn
+            ?? Questions.ReadOptions(question.Options)?.FirstOrDefault(o => o.Recommended)?.Label;
         var programAnswer = answers.Count > 0 ? Questions.FirstLine(answers[0].Body) : null;
         var title = $"Bring {key} in line with the answer";
-        var description = Describe(key, id, question.Body, recommended, programAnswer, answer, actor, now);
+        var description = Describe(key, id, question.Body, wentAheadOn, programAnswer, answer, actor, now);
 
         if (chatOutbox is not null && links is not null)
         {
@@ -236,13 +238,13 @@ public class QuestionOverturnController(
     }
 
     private static string Describe(
-        string key, long questionId, string body, string? recommended, string? programAnswer, string answer, string actor, DateTimeOffset now)
+        string key, long questionId, string body, string? wentAheadOn, string? programAnswer, string answer, string actor, DateTimeOffset now)
     {
         var decided = programAnswer is not null
             ? $"The loop decided: {programAnswer}"
-            : recommended is null
+            : wentAheadOn is null
                 ? "No option was recommended, so the work went ahead without a recommendation."
-                : $"The loop decided: {recommended}";
+                : $"The loop decided: {wentAheadOn}";
 
         var quoted = string.Join('\n', body.Replace("\r\n", "\n").Split('\n').Select(l => $"> {l}"));
 

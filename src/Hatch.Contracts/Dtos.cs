@@ -3274,6 +3274,11 @@ public record CommentCreateRequest(
 /// When the board settled the question, moving it to its project's question-clock level after it
 /// waited too long, or null where it never did - see <see cref="EfHatchComment.SettledAt"/>.
 /// </param>
+/// <param name="SettledOn">
+/// The label of the option the board went ahead on, filled only while its settle stands:
+/// <paramref name="SettledAt"/> is set and the level is above <c>hold</c>. Null otherwise, and on a
+/// question settled before this was recorded, which was settled on the recommendation.
+/// </param>
 /// <param name="OverturnedAt">
 /// When a person overturned the question, or null where nobody has - see
 /// <see cref="EfHatchComment.OverturnedAt"/>.
@@ -3293,6 +3298,7 @@ public record QuestionDto(
     string? AmbitionKey = null,
     string? Undo = null,
     DateTimeOffset? SettledAt = null,
+    string? SettledOn = null,
     DateTimeOffset? OverturnedAt = null);
 
 /// <summary>
