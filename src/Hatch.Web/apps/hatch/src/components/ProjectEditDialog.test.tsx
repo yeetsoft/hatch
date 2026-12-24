@@ -934,6 +934,23 @@ describe('ProjectEditDialog', () => {
     expect(render(project({}))).toContain('>Ladder</h2>');
   });
 
+  describe('Away members', () => {
+    it('says away until a date beside a member who is away, and nothing beside one who is not', () => {
+      const later = new Date(Date.now() + 5 * 86_400_000).toISOString();
+      const html = render(
+        project({
+          members: [
+            { personId: 'a', name: 'Ada', role: 'owner', awayUntil: later },
+            { personId: 'b', name: 'Bo', role: 'approver', awayUntil: null },
+          ],
+        }),
+      );
+      expect(html.match(/away until /g)).toHaveLength(1);
+      expect(html.indexOf('<span>Ada</span>')).toBeLessThan(html.indexOf('away until '));
+      expect(html.indexOf('away until ')).toBeLessThan(html.indexOf('<span>Bo</span>'));
+    });
+  });
+
   describe('Question waits', () => {
     const section = (html: string) => {
       const start = html.indexOf('hatch-question-waits');
@@ -985,6 +1002,48 @@ describe('ProjectEditDialog', () => {
       );
       expect(html).toContain('An easy question waits 1 hour and a hard one 1 day, then the work is built.');
       expect(html).toContain('set by Ada on');
+      expect(html).not.toMatch(/<(input|select|button)/);
+    });
+
+    it('gives an owner an away pair, each empty meaning the usual wait', () => {
+      const html = section(render(project({ canAdminister: true })));
+      expect(html).toContain('While every owner is away');
+      expect(html).toContain('Easy to undo, away: how long');
+      expect(html).toContain('Hard to undo, away: how long');
+      expect(html.match(/placeholder="usual"/g)).toHaveLength(2);
+      expect(html).toContain('Empty is the usual wait.');
+    });
+
+    it('reads a saved away pair back to an owner', () => {
+      const html = section(
+        render(
+          project({
+            canAdminister: true,
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: 1440,
+            questionClockLevel: 'build',
+            questionClockAwayEasyMinutes: 240,
+            questionClockAwayHardMinutes: 4320,
+          }),
+        ),
+      );
+      expect(html).toMatch(/aria-label="Easy to undo, away: how long"[^>]*value="4"/);
+      expect(html).toMatch(/aria-label="Hard to undo, away: how long"[^>]*value="3"/);
+    });
+
+    it('reads anyone else the away pair in the one sentence', () => {
+      const html = section(
+        render(
+          project({
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: 1440,
+            questionClockLevel: 'build',
+            questionClockAwayEasyMinutes: 240,
+            questionClockAwayHardMinutes: 4320,
+          }),
+        ),
+      );
+      expect(html).toContain('While every owner is away, an easy question waits 4 hours and a hard one 3 days, then the work is built.');
       expect(html).not.toMatch(/<(input|select|button)/);
     });
 
