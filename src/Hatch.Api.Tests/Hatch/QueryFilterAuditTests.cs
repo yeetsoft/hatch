@@ -413,6 +413,12 @@ public class QueryFilterAuditTests
             + "scope, so the ticket, and the proposals open or refused on it, are read with no request behind them. What is "
             + "kept is the proposal's own row; nothing is returned to the caller but a sentence naming what was dropped."
             + " List: the ticket read is narrowed to boards, so a list's issue never leaves it."),
+        ["PartActions.ColumnAsync"] = (1, ListRule.LeftOut,
+            "The ids of the cards in a ticket's column, read to find the ticket's neighbours when the part proposes moving it "
+            + "within the column, and again when a person presses. A column is shared by every project, so its order is one order "
+            + "whoever asks, and a scoped read would find different neighbours for different people. What is kept is the ids of "
+            + "the neighbours, in the proposal's own row; no key, title or column of another ticket leaves."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["PartProposals.TrackedAsync"] = (1, ListRule.LeftOut,
             "The ticket a proposal is about, read to change it for a person whose own scope is asked by the action before "
             + "it is changed, the presser's project scope being the person's and not the request's. What leaves is the change "
