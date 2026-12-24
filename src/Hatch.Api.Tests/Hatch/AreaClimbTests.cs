@@ -107,9 +107,60 @@ public class AreaClimbTests
         Assert.Empty(await h.Db.AreaClimbIssues.ToListAsync());
         Assert.Empty(await h.Db.Issues.ToListAsync());
 
-        // The same goal sent again, with no climb open, opens nothing.
+        // The same goal sent again, with no climb open, opens one, and sets no goal.
+        var goals = await h.Db.ProjectEvents.CountAsync(e => e.Kind == EfHatchProjectEvent.GoalSet);
         await h.Areas.PutGoal(area, new AreaGoalRequest(3), default);
-        Assert.Single(await h.Db.AreaClimbs.ToListAsync());
+        Assert.Single(await h.Db.AreaClimbs.Where(c => c.EndedAt == null).ToListAsync());
+        Assert.Equal(2, await h.Db.AreaClimbs.CountAsync());
+        Assert.Equal(goals, await h.Db.ProjectEvents.CountAsync(e => e.Kind == EfHatchProjectEvent.GoalSet));
+    }
+
+    [Theory]
+    [InlineData(ClimbWait.Closed, true)]
+    [InlineData(ClimbWait.Shaping, false)]
+    [InlineData(ClimbWait.NoRow, false)]
+    [InlineData(null, false)]
+    public async Task TheSameGoalAgain_StartsAfreshOnlyAClimbWaitingOnClosedWork(string? waiting, bool restarts)
+    {
+        var h = await NewAsync(ladder: true);
+        var area = await h.AreaAsync("Alerts");
+        await h.Areas.PutGoal(area, new AreaGoalRequest(5), default);
+        var climb = await h.Db.AreaClimbs.SingleAsync();
+        climb.WaitingWhy = waiting;
+        await h.Db.SaveChangesAsync();
+
+        await h.Areas.PutGoal(area, new AreaGoalRequest(5), default);
+
+        var open = await h.Db.AreaClimbs.SingleAsync(c => c.EndedAt == null);
+        Assert.Equal(restarts, open.Id != climb.Id);
+        Assert.Equal(restarts ? 2 : 1, await h.Db.AreaClimbs.CountAsync());
+        Assert.Equal(restarts ? 2 : 1, await h.Db.ProjectEvents.CountAsync(e => e.Kind == EfHatchProjectEvent.ClimbStarted));
+        Assert.Equal(1, await h.Db.ProjectEvents.CountAsync(e => e.Kind == EfHatchProjectEvent.GoalSet));
+        if (restarts)
+        {
+            Assert.Null(open.WaitingWhy);
+            var ended = await h.Db.ProjectEvents.SingleAsync(e => e.Kind == EfHatchProjectEvent.ClimbEnded);
+            Assert.Equal("restarted", JsonDocument.Parse(ended.Payload!).RootElement.GetProperty("why").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task ARaise_MakesWhoeverRaisedLast_TheClimbsRaiser_AndANewDayDoesNot()
+    {
+        var h = await NewAsync(ladder: true);
+        var area = await h.AreaAsync("Alerts");
+        await h.Areas.PutGoal(area, new AreaGoalRequest(4), default);
+
+        var second = Guid.NewGuid();
+        h.Caller.Person = new EfPerson { Id = second, Name = "another person", CreatedAt = Now, UpdatedAt = Now };
+        h.Actors.Me = new Actor(ActorKind.Person, second, "another person");
+
+        await h.Areas.PutGoal(area, new AreaGoalRequest(4, new DateOnly(2027, 3, 31)), default);
+        Assert.Equal(h.PersonId, (await h.Db.AreaClimbs.SingleAsync()).RaisedBy);
+
+        await h.Areas.PutGoal(area, new AreaGoalRequest(6), default);
+        var raised = await h.Db.AreaClimbs.SingleAsync();
+        Assert.Equal(((Guid?)second, "another person"), (raised.RaisedBy, raised.RaisedByName));
     }
 
     [Fact]
@@ -204,6 +255,7 @@ public class AreaClimbTests
         public required AreasController Areas { get; init; }
         public required int A { get; init; }
         public required Guid PersonId { get; init; }
+        public required StubActorDirectory Actors { get; init; }
 
         public async Task<long> AreaAsync(string name)
         {
@@ -254,6 +306,7 @@ public class AreaClimbTests
             Areas = new AreasController(db, actors, caller, time),
             A = a.Id,
             PersonId = personId,
+            Actors = actors,
         };
     }
 }

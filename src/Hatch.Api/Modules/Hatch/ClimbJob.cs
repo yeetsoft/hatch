@@ -9,10 +9,10 @@ using Quartz;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// Moves every open climb on: ends the ones whose area now meets its goal, gives places to the ones waiting for
-/// one, and files the epic for the next level of each placed climb, after writing the standard capabilities
-/// that level needs. <see cref="ClimbStanding.ReadAsync"/> reads and <see cref="ClimbVerdict.Judge"/> decides;
-/// this job writes what that says.
+/// Moves every open climb on: ends the ones that are over, records why the ones that wait do, gives places to the
+/// ones waiting for one, and files the epic for the next level of each placed climb, after writing the standard
+/// capabilities that level needs. <see cref="ClimbStanding.ReadAsync"/> reads and <see cref="ClimbVerdict.Judge"/>
+/// decides; this job writes what that says.
 ///
 /// Filed by the board as actor and written directly, for the reason <see cref="ReflectionCadenceJob"/> gives.
 /// The <see cref="EfHatchAreaClimbIssue"/> row is what says a climb has filed: one per climb and level, held by
@@ -45,16 +45,20 @@ public class ClimbJob(
 
         foreach (var projectId in projectIds)
         {
-            var standing = await ClimbStanding.ReadAsync(db, projectId, Places, ct);
+            var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, Places, ct);
             var now = time.GetUtcNow();
 
-            // Endings and places are saved on their own, so a climb keeps its place where nothing is filed.
+            // Endings, waits and places are saved on their own, so a climb keeps its place where nothing is filed.
             foreach (var row in standing.Climbs)
             {
-                if (row.Judgement.Met)
-                    AreaWrites.EndClimb(db, row.Area, row.Climb, ReflectionCadenceJob.Actor, EfHatchAreaClimb.Met, now);
-                else if (row.Judgement.NewlyPlaced)
-                    row.Climb.PlacedAt = now;
+                if (row.Judgement.End is { } why)
+                {
+                    AreaWrites.EndClimb(db, row.Area, row.Climb, ReflectionCadenceJob.Actor, why, now);
+                    continue;
+                }
+
+                if (row.Judgement.NewlyPlaced) row.Climb.PlacedAt = now;
+                KeepWait(row, now);
             }
 
             await db.SaveChangesAsync(ct);
@@ -62,6 +66,29 @@ public class ClimbJob(
             foreach (var climbId in standing.Climbs.Where(r => r.Judgement.Due is not null).Select(r => r.Climb.Id).ToList())
                 await FileAsync(projectId, climbId, ct);
         }
+    }
+
+    /// <summary>
+    /// Stores why a climb waits, or that it does not. A waiting climb gives up its place, and each new reason is
+    /// written to the area's history once.
+    /// </summary>
+    private void KeepWait(ClimbStandingRow row, DateTimeOffset now)
+    {
+        var climb = row.Climb;
+        if (row.Judgement.Waiting is not { } wait)
+        {
+            climb.Waiting = null;
+            climb.WaitingWhy = null;
+            return;
+        }
+
+        climb.PlacedAt = null;
+        if (climb.Waiting == wait.Sentence) return;
+
+        AreaWrites.Record(db, row.Area, ReflectionCadenceJob.Actor, EfHatchProjectEvent.ClimbWaiting,
+            new { climbId = climb.Id, level = wait.Level, why = wait.Why, reason = wait.Sentence }, now);
+        climb.Waiting = wait.Sentence;
+        climb.WaitingWhy = wait.Why;
     }
 
     /// <summary>Files one climb's due level, reading again and retrying where a write beat this one.</summary>
@@ -91,17 +118,11 @@ public class ClimbJob(
     {
         db.ChangeTracker.Clear();
 
-        var standing = await ClimbStanding.ReadAsync(db, projectId, Places, ct);
+        var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, Places, ct);
+        if (standing.EpicRow is not { } playbook) return;
         if (standing.Climbs.FirstOrDefault(r => r.Climb.Id == climbId) is not { Level: { } areaLevel, Judgement.Due: { } level } row) return;
 
         var project = await db.Projects.FirstAsync(p => p.Id == projectId, ct);
-
-        var playbooks = await dispatch.PlaybooksForLadderAsync(project, ct);
-        if (Dispatch.MatchWeave(playbooks, project.Id) is not { } playbook)
-        {
-            logger.LogWarning("Project {ProjectKey} has a level to file, but no playbook row says where an epic starts", project.Key);
-            return;
-        }
 
         var now = time.GetUtcNow();
 

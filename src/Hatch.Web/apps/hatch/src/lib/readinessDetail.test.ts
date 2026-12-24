@@ -258,11 +258,22 @@ describe('areaEventWords', () => {
     expect(areaEventWords(event({ kind: 'level_filed', payload: {} }), capsById)).toBe('A level was filed.');
   });
 
+  it('says why a climb waits, in the sentence the board wrote', () => {
+    const reason = 'Level 3 needs shaping first: write a capability there.';
+    const waiting = event({ kind: 'climb_waiting', payload: { climbId: 'c1', level: 3, why: 'shaping', reason } });
+    expect(areaEventWords(waiting, capsById)).toBe(`Climb waiting. ${reason}`);
+    expect(areaEventWords(event({ kind: 'climb_waiting', payload: {} }), capsById)).toBe('Climb waiting.');
+  });
+
   it('says why a climb ended', () => {
     const ended = (why: string) => areaEventWords(event({ kind: 'climb_ended', payload: { climbId: 'c1', why } }), capsById);
     expect(ended('lowered')).toBe('Climb ended: the goal was lowered.');
     expect(ended('cleared')).toBe('Climb ended: the goal was cleared.');
     expect(ended('met')).toBe('Climb ended: the goal was met.');
+    expect(ended('no_ladder')).toBe('Climb ended: the project has no ladder now.');
+    expect(ended('heading')).toBe('Climb ended: the area is a heading now.');
+    expect(ended('nothing_left')).toBe('Climb ended: no level up to the goal files anything more.');
+    expect(ended('restarted')).toBe('Climb ended: the goal was sent again.');
     expect(areaEventWords(event({ kind: 'climb_ended', payload: {} }), capsById)).toBe('Climb ended.');
   });
 

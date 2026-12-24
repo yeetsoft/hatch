@@ -390,10 +390,11 @@ internal static class AreaWrites
     /// <summary>
     /// Sets the area's goal: a level above the one it stands at, and the day it is for, if any. Refuses with a 400 a
     /// level outside 1 to 9, a heading, an area already at 9, or a level at or below the area's own. The level rule
-    /// applies to every call, so a met goal can be neither re-sent nor given a new date alone. The same goal again
-    /// writes nothing. In the same save, a project with a ladder has the area's climb opened where a goal is set or
-    /// raised on an area with none open, kept where raised on one that is climbing, and ended <c>lowered</c> where
-    /// the level goes down: see <see cref="EfHatchAreaClimb"/>.
+    /// applies to every call, so a met goal can be neither re-sent nor given a new date alone. In the same save, a
+    /// project with a ladder has the area's climb opened where a goal is set or raised on an area with none open, kept
+    /// where raised on one that is climbing, and ended <c>lowered</c> where the level goes down: see
+    /// <see cref="EfHatchAreaClimb"/>. The same goal again sets nothing, and may open a climb: see
+    /// <see cref="ResendAsync"/>.
     /// </summary>
     internal static async Task<ObjectResult?> SetGoalAsync(
         HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaGoalRequest request, ClimbRaiser raiser, CancellationToken ct)
@@ -409,7 +410,11 @@ internal static class AreaWrites
         if (request.Level <= standing)
             return new BadRequestObjectResult($"{area.Name} stands at TRL {standing}, so a goal is a level above {standing}");
 
-        if (area.GoalLevel == request.Level && area.GoalBy == request.By) return null;
+        if (area.GoalLevel == request.Level && area.GoalBy == request.By)
+        {
+            await ResendAsync(db, caller, time, area, request.Level, raiser, ct);
+            return null;
+        }
 
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
@@ -468,11 +473,48 @@ internal static class AreaWrites
         {
             // Raised, or the same level with a new day: it goes on. Lowered: it ends.
             if (!raised && level < area.GoalLevel) EndClimb(db, area, open, actor, EfHatchAreaClimb.Lowered, now);
+
+            // Whoever raised last is who a pre-approval comes from.
+            if (raised) (open.RaisedBy, open.RaisedByName) = (raiser.Id, raiser.Name);
             return;
         }
 
         if (!raised || !await HasLadderAsync(db, area.ProjectId, ct)) return;
 
+        StartClimb(db, area, actor, level, raiser, now);
+    }
+
+    /// <summary>
+    /// The same goal sent again, in a project with a ladder: it opens a climb where none is open, and starts one that
+    /// waits on closed work afresh, so its level files again. Anything else writes nothing.
+    /// </summary>
+    private static async Task ResendAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, int level, ClimbRaiser raiser, CancellationToken ct)
+    {
+        if (!await HasLadderAsync(db, area.ProjectId, ct)) return;
+
+        var open = await OpenClimbAsync(db, area.Id, ct);
+        if (open is not null && open.WaitingWhy != ClimbWait.Closed) return;
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        // The old climb's end is saved before the new row: one climb is open at a time. Two saves, one transaction.
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        if (open is not null)
+        {
+            EndClimb(db, area, open, actor, EfHatchAreaClimb.Restarted, now);
+            await db.SaveChangesAsync(ct);
+        }
+
+        StartClimb(db, area, actor, level, raiser, now);
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+    }
+
+    private static void StartClimb(HatchContext db, EfHatchArea area, string actor, int goal, ClimbRaiser raiser, DateTimeOffset now)
+    {
         var climb = new EfHatchAreaClimb
         {
             Id = Guid.CreateVersion7(),
@@ -483,7 +525,7 @@ internal static class AreaWrites
             StartedAt = now,
         };
         db.AreaClimbs.Add(climb);
-        Record(db, area, actor, EfHatchProjectEvent.ClimbStarted, new { climbId = climb.Id, goal = level, raisedBy = raiser.Name }, now);
+        Record(db, area, actor, EfHatchProjectEvent.ClimbStarted, new { climbId = climb.Id, goal, raisedBy = raiser.Name }, now);
     }
 
     private static Task<EfHatchAreaClimb?> OpenClimbAsync(HatchContext db, long areaId, CancellationToken ct) =>
