@@ -4,11 +4,13 @@ import { AddAreaButton } from './AreaDialogs';
 import { TrlBand } from './TrlBand';
 import { ReadinessRow } from './ReadinessRow';
 import { STAGES } from '../lib/trl';
+import { labelOf, levelsOf, stageNameOf } from '../lib/readinessLadder';
+import type { LevelLabel, ScaleLevel } from '../lib/readinessLadder';
 import { areasOf, bandCounts, counted } from '../lib/readiness';
 import { sinceHead } from '../lib/readinessSince';
 import { reveal, toggle } from '../lib/readinessDetail';
 import { projectLogoUrl } from '../lib/projectLogo';
-import type { Project, ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
+import type { Project, ReadinessArea, ReadinessLadder, ReadinessLevel, ReadinessProject } from '../types';
 
 /** What is open on paper: nothing. */
 const EMPTY: ReadonlySet<number> = new Set();
@@ -20,7 +22,7 @@ interface Shaping {
 
 /** The four stage bands over the nine level columns, each with the count of areas standing in it. They count the whole
     scope, so the summary and the chart share one axis. */
-function Bands({ areas }: { areas: ReadinessArea[] }) {
+function Bands({ areas, ladder }: { areas: ReadinessArea[]; ladder?: ReadinessLadder | null }) {
   const counts = bandCounts(areas);
 
   return (
@@ -29,7 +31,7 @@ function Bands({ areas }: { areas: ReadinessArea[] }) {
       <div className="hatch-readiness-bands">
         {STAGES.map((stage) => (
           <div key={stage.id} className={`hatch-readiness-bands__band hatch-readiness-bands__band--${stage.id}`}>
-            <TrlBand stage={stage} count={counts[stage.id]} />
+            <TrlBand stage={stage} count={counts[stage.id]} label={labelOf(ladder)} name={stageNameOf(stage.word, ladder)} />
           </div>
         ))}
       </div>
@@ -39,11 +41,11 @@ function Bands({ areas }: { areas: ReadinessArea[] }) {
 
 /** The column heads: each level's number and name, then the day what moved is read from. The name's meaning is a
     `title`, which a mouse shows on hover and a touch screen does not show at all. */
-function Heads({ levels, since, paper }: { levels: ReadinessLevel[]; since: string; paper?: boolean }) {
+function Heads({ levels, label, since, paper }: { levels: ScaleLevel[]; label: LevelLabel; since: string; paper?: boolean }) {
   return (
     <div className="hatch-readiness-heads" aria-hidden="true">
       <span className="hatch-readiness-heads__label">Area</span>
-      <span className="hatch-readiness-heads__label hatch-readiness-heads__trl">TRL</span>
+      <span className="hatch-readiness-heads__label hatch-readiness-heads__trl">{label}</span>
       <div className="hatch-readiness-heads__levels">
         {levels
           .filter((l) => l.level > 0)
@@ -89,6 +91,9 @@ function ProjectRows({
 }) {
   const byId = new Map(project.areas.map((a) => [a.id, a]));
   const n = counted(project.areas).length;
+  /* Each area reads its own project's words: its ladder's names and meanings, and *Level* where it has one. */
+  const rowLevels = levelsOf(levels, project.ladder);
+  const label = labelOf(project.ladder);
 
   return (
     <section className="hatch-readiness-project">
@@ -124,7 +129,8 @@ function ProjectRows({
               key={area.id}
               area={area}
               parent={area.parentId === null ? undefined : byId.get(area.parentId)}
-              levels={levels}
+              levels={rowLevels}
+              label={label}
               open={open.has(area.id)}
               onToggle={onToggle}
               onReveal={onReveal}
@@ -176,6 +182,8 @@ export function ReadinessChart({
   paper?: 'client' | 'team';
 }) {
   const shaping: Shaping | undefined = canShape && onChanged ? { onChanged } : undefined;
+  /* The shared parts - the bands and the column heads - follow a ladder only where exactly one project is shown. */
+  const ladder = projects.length === 1 ? projects[0].ladder : null;
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [scrollTo, setScrollTo] = useState<number | null>(null);
 
@@ -197,8 +205,8 @@ export function ReadinessChart({
 
   return (
     <div className="hatch-readiness-chart hatch-readiness-chart--since">
-      <Bands areas={areasOf(projects)} />
-      <Heads levels={levels} since={sinceHead(since, now, offsetMinutes)} paper={paper !== undefined} />
+      <Bands areas={areasOf(projects)} ladder={ladder} />
+      <Heads levels={levelsOf(levels, ladder)} label={labelOf(ladder)} since={sinceHead(since, now, offsetMinutes)} paper={paper !== undefined} />
       {projects.map((project) => (
         <ProjectRows
           key={project.id}

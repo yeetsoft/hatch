@@ -4,10 +4,11 @@ import { ReadinessDetail } from './ReadinessDetail';
 import { countsOf, dotLabel, dotsByLevel, lookOf, stageOfArea } from '../lib/readiness';
 import { goalCaption, goalState } from '../lib/readinessGoal';
 import { goalMark } from '../lib/readinessPrint';
+import type { LevelLabel, ScaleLevel } from '../lib/readinessLadder';
 import { sentenceOf } from '../lib/readinessSentence';
 import { TOP_LEVEL } from '../lib/trl';
 import { movementLabel, movementOf, noteByline } from '../lib/readinessSince';
-import type { ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
+import type { ReadinessArea, ReadinessProject } from '../types';
 
 /** One capability's dot in the bar's cell: a button, so a keyboard reaches what a hover shows and pressing it opens
     the area and scrolls the capability into view. Its label is the capability, its look and the epics behind it,
@@ -75,6 +76,7 @@ export function ReadinessRow({
   area,
   parent,
   levels,
+  label = 'TRL',
   open = false,
   onToggle = () => undefined,
   onReveal = () => undefined,
@@ -86,7 +88,10 @@ export function ReadinessRow({
 }: {
   area: ReadinessArea;
   parent?: ReadinessArea;
-  levels: ReadinessLevel[];
+  /** The scale as this area's project reads it: its ladder's names, where it has one. */
+  levels: ScaleLevel[];
+  /** What a level is called: *Level* where the project has a ladder. */
+  label?: LevelLabel;
   open?: boolean;
   onToggle?: (areaId: number) => void;
   onReveal?: (areaId: number, capabilityId: number) => void;
@@ -135,6 +140,7 @@ export function ReadinessRow({
     <ReadinessDetail
       area={area}
       levels={levels}
+      label={label}
       scopeKeys={scopeKeys}
       now={now}
       offsetMinutes={offsetMinutes}
@@ -155,7 +161,8 @@ export function ReadinessRow({
   }
 
   const stage = stageOfArea(area);
-  const sentence = sentenceOf(area);
+  const sentence = sentenceOf(area, label);
+  const stageWord = area.stageName ?? stage?.word;
   // A heading keeps any note it had and does not draw it, so only a row with a level gets here.
   const byline = noteByline(area, now, offsetMinutes);
 
@@ -166,7 +173,7 @@ export function ReadinessRow({
         <div className="hatch-readiness-row__level">
           <span className="hatch-readiness-row__number">{area.level}</span>
           {stage && (
-            <span className={`hatch-readiness-row__stage hatch-readiness-row__stage--${stage.id}`}>{stage.word}</span>
+            <span className={`hatch-readiness-row__stage hatch-readiness-row__stage--${stage.id}`}>{stageWord}</span>
           )}
         </div>
         <div className={area.goal ? 'hatch-readiness-row__bar hatch-readiness-row__bar--goal' : 'hatch-readiness-row__bar'}>
@@ -194,7 +201,7 @@ export function ReadinessRow({
               ))}
             </div>
           )}
-          <TrlBar level={area.level} counts={countsOf(area)} goal={area.goal} />
+          <TrlBar level={area.level} counts={countsOf(area)} goal={area.goal} label={label} stageName={area.stageName ?? undefined} />
         </div>
         <SinceCell area={area} now={now} offsetMinutes={offsetMinutes} />
         {sentence && paper !== 'client' && (

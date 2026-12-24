@@ -27,10 +27,11 @@ import {
   writeSlotGoal,
 } from '../lib/readinessGoal';
 import { goalLine, goalStateWords, workWords } from '../lib/readinessPrint';
+import type { LevelLabel, ScaleLevel } from '../lib/readinessLadder';
 import { IN_FLIGHT } from '../lib/readinessSentence';
 import { scopedPath } from '../lib/scope';
 import { LOOK_WORDS } from '../lib/trl';
-import type { AmbitionStage, ReadinessArea, ReadinessCapability, ReadinessGap, ReadinessGoal as Goal, ReadinessLevel } from '../types';
+import type { AmbitionStage, ReadinessArea, ReadinessCapability, ReadinessGap, ReadinessGoal as Goal } from '../types';
 
 /** The level and day a person sets, in place of the Goal part's own lines. It opens on the goal's own level when it is
     changed and on the level above the area's when it is set, and the day is optional. A refusal shows under it and
@@ -44,7 +45,7 @@ export function GoalForm({
   onClose,
 }: {
   area: ReadinessArea;
-  levels: readonly ReadinessLevel[];
+  levels: readonly ScaleLevel[];
   goal: Goal | null;
   startLevel: number;
   onChanged: Changed;
@@ -258,7 +259,9 @@ export function ReadinessGoal({
   ...props
 }: {
   area: ReadinessArea;
-  levels: readonly ReadinessLevel[];
+  levels: readonly ScaleLevel[];
+  /** What a level is called: *Level* where the project has a ladder. */
+  label?: LevelLabel;
   scopeKeys: string[];
   now: Date;
   /** Left off, the part draws no press. Reads the page again once a write has gone through. */
@@ -270,7 +273,7 @@ export function ReadinessGoal({
   /** On paper, what heads the block: the area's name, with the area above it first. */
   title?: string;
 }) {
-  if (paper) return <PaperGoal area={props.area} scopeKeys={props.scopeKeys} now={props.now} paper={paper} title={props.title} />;
+  if (paper) return <PaperGoal area={props.area} label={props.label} scopeKeys={props.scopeKeys} now={props.now} paper={paper} title={props.title} />;
 
   return <LiveGoal {...props} />;
 }
@@ -281,12 +284,14 @@ export function ReadinessGoal({
     board. An area with no goal has no block. */
 function PaperGoal({
   area,
+  label = 'TRL',
   scopeKeys,
   now,
   paper,
   title,
 }: {
   area: ReadinessArea;
+  label?: LevelLabel;
   scopeKeys: string[];
   now: Date;
   paper: 'client' | 'team';
@@ -303,7 +308,7 @@ function PaperGoal({
     <div className="hatch-readiness-goal hatch-readiness-goal--paper">
       <h3 className="hatch-readiness-goal__area">{title ?? area.name}</h3>
       <p className="hatch-readiness-goal__head">
-        <strong className="hatch-readiness-goal__level">{goalLine(goal)}</strong>
+        <strong className="hatch-readiness-goal__level">{goalLine(goal, label)}</strong>
         {words !== null && (
           <>
             {' · '}
@@ -318,7 +323,7 @@ function PaperGoal({
           ))}
         </ul>
       )}
-      {!met && goal.nothingWritten && <p className="hatch-readiness-goal__nothing">{nothingWrittenSentence(goal)}</p>}
+      {!met && goal.nothingWritten && <p className="hatch-readiness-goal__nothing">{nothingWrittenSentence(goal, label)}</p>}
       {!met && paper === 'team' && goal.board && <p className="hatch-readiness-goal__board">{boardSentence(goal.board)}</p>}
     </div>
   );
@@ -327,13 +332,15 @@ function PaperGoal({
 function LiveGoal({
   area,
   levels,
+  label = 'TRL',
   scopeKeys,
   now,
   onChanged,
   projectKey,
 }: {
   area: ReadinessArea;
-  levels: readonly ReadinessLevel[];
+  levels: readonly ScaleLevel[];
+  label?: LevelLabel;
   scopeKeys: string[];
   now: Date;
   onChanged?: Changed;
@@ -407,7 +414,7 @@ function LiveGoal({
     body = (
       <>
         <p className="hatch-readiness-goal__none">
-          {noGoalSentence(area)}
+          {noGoalSentence(area, label)}
           {next === null && ' There is nothing left to aim at.'}
         </p>
         {presses(['set'])}
@@ -419,7 +426,7 @@ function LiveGoal({
     body = (
       <>
         <p className="hatch-readiness-goal__head">
-          <strong className="hatch-readiness-goal__level">TRL {goal.level}</strong>
+          <strong className="hatch-readiness-goal__level">{label} {goal.level}</strong>
           <span>{goal.levelName}</span>
           {goal.by !== null && <span className="hatch-readiness-goal__by">by {goalDay(goal.by, true)}</span>}
           {state === 'past' && <span className="hatch-readiness-goal__past">past its date</span>}
@@ -435,7 +442,7 @@ function LiveGoal({
         )}
         {state !== 'met' && (
           <>
-            <p className="hatch-readiness-goal__gap">{gapSentence(area.level ?? 0, goal)}</p>
+            <p className="hatch-readiness-goal__gap">{gapSentence(area.level ?? 0, goal, label)}</p>
             {goal.gap.length > 0 && (
               <ul className="hatch-readiness-goal__gap-list">
                 {goal.gap.map((gap) => (
@@ -444,7 +451,7 @@ function LiveGoal({
               </ul>
             )}
             {goal.gap.length > 0 && goal.gap.every((gap) => gap.covered === true) && <p className="hatch-readiness-goal__covered">{NOTHING_TO_SLOT}</p>}
-            {goal.nothingWritten && <p className="hatch-readiness-goal__nothing">{nothingWrittenSentence(goal)}</p>}
+            {goal.nothingWritten && <p className="hatch-readiness-goal__nothing">{nothingWrittenSentence(goal, label)}</p>}
           </>
         )}
         {presses(state === 'met' ? ['next', 'clear'] : ['slot', 'change', 'clear'])}
