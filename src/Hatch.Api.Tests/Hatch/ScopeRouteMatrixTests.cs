@@ -205,6 +205,8 @@ public class ScopeRouteMatrixTests
         ("MeChatController.PostLink", MeChatNamesNoProject),
         ("MeChatController.PutLink", MeChatNamesNoProject),
         ("MeClockController.PutClock", "turns the caller's own Peck clock on or off; it names no project and returns none"),
+        ("MeAwayController.DeleteAway", "says the caller is back; it names no project and returns none"),
+        ("MeAwayController.PutAway", "sets the time the caller is away until; it names no project and returns none"),
         ("MeHomeController.PutHome", "sets the caller's own home screen; it names no project and returns none"),
         ("MeVisitController.PutAmbitions", "records the caller's own last visit to the Ambitions page; it names no project and returns none"),
         ("MeVisitController.PutReadiness", "records the caller's own last visit to the Readiness page; it names no project and returns none"),

@@ -476,6 +476,8 @@ public class AdminSurfaceTests
 
         // Choosing a home screen is a person's own, never a key's - see
         // MeHomeController.PutHome. So is the clock: MeClockController.PutClock.
+        "MeAwayController.DeleteAway",
+        "MeAwayController.PutAway",
         "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
@@ -1234,6 +1236,8 @@ public class AdminSurfaceTests
         // Choosing a home screen is a person's own, never a key's or a
         // keyless runner's. See MeHomeController.PutHome. So is the clock:
         // MeClockController.PutClock.
+        "MeAwayController.DeleteAway",
+        "MeAwayController.PutAway",
         "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",

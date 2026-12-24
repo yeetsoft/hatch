@@ -27,6 +27,32 @@ public class QuestionSettlingTests
         new(level, undo, options ?? Recommended, Now - (age ?? TimeSpan.FromMinutes(61)), answered, settledAt, terminal, deferred, dangerous, PersonLevelAt: personLevelAt);
 
     [Fact]
+    public void ClockFor_UsesTheAwayWaitsOnlyWhileOwnersAreAway_AndOnlyWhereSet()
+    {
+        var level = QuestionLevels.BuildName;
+
+        Assert.Equal(new QuestionSettling.Clock(1440, 2880, level), QuestionSettling.ClockFor(1440, 2880, 60, 120, level, ownersAway: false));
+        Assert.Equal(new QuestionSettling.Clock(60, 120, level), QuestionSettling.ClockFor(1440, 2880, 60, 120, level, ownersAway: true));
+        Assert.Equal(new QuestionSettling.Clock(60, 2880, level), QuestionSettling.ClockFor(1440, 2880, 60, null, level, ownersAway: true));
+        Assert.Equal(new QuestionSettling.Clock(1440, 2880, level), QuestionSettling.ClockFor(1440, 2880, null, null, level, ownersAway: true));
+        Assert.Equal(new QuestionSettling.Clock(60, null, level), QuestionSettling.ClockFor(null, null, 60, null, level, ownersAway: true));
+    }
+
+    [Fact]
+    public void AllOwnersAway_NeedsAnOwner_AndEveryOwnersTimeAfterNow()
+    {
+        DateTimeOffset? Later = Now.AddDays(1);
+
+        Assert.True(QuestionSettling.AllOwnersAway([Later], Now));
+        Assert.True(QuestionSettling.AllOwnersAway([Later, Now.AddMinutes(1)], Now));
+        Assert.False(QuestionSettling.AllOwnersAway([Later, null], Now));
+        Assert.False(QuestionSettling.AllOwnersAway([], Now));
+        Assert.False(QuestionSettling.AllOwnersAway([Now.AddMinutes(-1)], Now));
+        Assert.False(QuestionSettling.AllOwnersAway([Now], Now));
+        Assert.False(QuestionSettling.AllOwnersAway([null], Now));
+    }
+
+    [Fact]
     public void AQuestionAPersonHasSetALevelOn_IsNeverSettled_AndOneNobodyTouchedStillIs()
     {
         Assert.Null(QuestionSettling.Decide(Facts(personLevelAt: Now.AddHours(-1)), Clock, Now));

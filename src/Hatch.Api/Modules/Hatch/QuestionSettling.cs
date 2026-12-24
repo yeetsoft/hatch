@@ -38,6 +38,32 @@ public static class QuestionSettling
     /// <summary>The three values of a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
     public record Clock(int? EasyMinutes, int? HardMinutes, string? Level);
 
+    /// <summary>
+    /// The <see cref="Clock"/> a question is judged by: each wait is the project's away wait where one is set and
+    /// <paramref name="ownersAway"/>, and the usual wait otherwise. The one place the two pairs meet.
+    /// </summary>
+    public static Clock ClockFor(
+        int? easy, int? hard, int? awayEasy, int? awayHard, string? level, bool ownersAway) =>
+        ownersAway
+            ? new Clock(awayEasy ?? easy, awayHard ?? hard, level)
+            : new Clock(easy, hard, level);
+
+    /// <summary>
+    /// Whether a project's owners are all away at <paramref name="now"/>: true only with at least one owner and every
+    /// owner's until after now. A null is an owner who is not away, and a time that is now or past is an owner who is back.
+    /// </summary>
+    public static bool AllOwnersAway(IEnumerable<DateTimeOffset?> awayUntilPerOwner, DateTimeOffset now)
+    {
+        var any = false;
+        foreach (var until in awayUntilPerOwner)
+        {
+            if (until is not { } t || t <= now) return false;
+            any = true;
+        }
+
+        return any;
+    }
+
     /// <summary>What settling does: the grade it waited as, how long that wait is, the level it moves to, and what it goes ahead on.</summary>
     /// <param name="Option">The label of the option the board goes ahead on.</param>
     /// <param name="NeededPerson">Whether the recommendation needed a person, so <paramref name="Option"/> is not it.</param>

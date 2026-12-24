@@ -888,12 +888,17 @@ The line follows the level:
 - `build`: **🔨 Work goes ahead but won't merge until someone answers.**
 - `merge`: **🚀 Work goes ahead and merges. The answer is checked afterwards.**
 
+A question still on `hold` has one more line above that one, saying when it goes
+ahead without you or why it waits, and a **Stop the clock** button while it will:
+see [The question's clock](#the-questions-clock).
+
 When the board [settles a question](questions-and-decisions#when-a-question-waits-too-long)
-that waited too long, the message is sent again with a line above that one saying
-what it went ahead on, and a second where the recommendation needed a person:
+that waited too long, the message is sent again with a line above the level's
+saying what it went ahead on, when, and after which wait, and a second where the
+recommendation needed a person:
 
 ```
-The board went ahead on "skip".
+The board went ahead on "skip" at 14:20 UTC, after the 1-hour wait for easy questions, at build.
 The recommendation needed a person, and nobody was there.
 🔨 Work goes ahead but won't merge until someone answers. · Answer in Hatch
 ```
@@ -1607,6 +1612,45 @@ Until then the message is still edited, with no ✅.
 A long question is cut to fit Slack's own limit, the same as any message, and
 its links are always kept.
 
+### The question's clock
+
+A question on `hold` may [settle by
+itself](questions-and-decisions#when-a-question-waits-too-long) once it has
+waited long enough. Its message says so in one line:
+
+`Goes ahead on "per-node" at 14:20 UTC. Easy to undo.`
+
+The line ends **Hard to undo.** where the question was graded so. Where the
+recommendation needs a person and another option goes on without one, it names
+that option:
+
+`Goes ahead on "skip" at 14:20 UTC, since the recommendation needs a person. Easy to undo.`
+
+The time carries its date where it falls on another day than the one the message
+was written or last edited. It never says how long is left: the message is edited
+only when something happens to the question.
+
+Where the question never settles, the line says why, in the words the Ballot
+uses:
+
+- **A person set its level, so it waits for you.**
+- **No wait is set, so it waits for you.**
+- **Nothing is recommended, so it waits for you.**
+- **The recommendation needs a person, so it waits for you.**
+- **The ticket is flagged dangerous, so it waits for you.**
+- **Nobody said how hard it is to undo, so it waits for you.**
+- **The clock is stopped. It waits for you.**
+
+While the question will settle, a **Stop the clock** button follows the option
+buttons. Pressing it stops the clock as you, the same as in Hatch, and edits the
+message: it then reads that the clock is stopped, and has no such button. A
+stopped clock is not started again. With no app-level token there is no button,
+and the line stands alone.
+
+The line is as the board stood when the message was last written. A change made
+elsewhere, such as flagging the ticket dangerous or changing the project's waits,
+does not edit it.
+
 ### Who may press
 
 A button, in a room or in a [stuck ticket's direct message](#a-stuck-ticket),
@@ -1616,6 +1660,9 @@ account (see [Link your Slack account](#link-your-slack-account)), and a Hatch
 account that can see the issue's project. Anyone else in the room can see the
 buttons and press them, and gets a reply saying why it did not work: see
 [When a press is refused](#when-a-press-is-refused) for each one.
+
+**Stop the clock** asks the same two things, and the ticket's history names the
+person who pressed as the one who stopped it.
 
 One question does more than record the answer. When the board asks whether a
 ticket should become human work (see [the board's own
@@ -1629,13 +1676,29 @@ A message sent before its workspace held an app-level token has no buttons.
 Setting the token sends nothing again. The message gains its buttons the next
 time it is edited, which a change of its question's level does.
 
+Here is a stalled ticket:
+
+```
+Resume HA-14, or take it off the board.
+It waits for a person.
+Holds 2 tickets, about 3 minutes
+HA-14 is stalled: The merge conflicts with main.
+HA-14
+[Try again]  [Make it human work]  [Later]
+```
+
 ### When a press is refused
 
-A press on a button that answers the question gets no reply. A press that
-answers nothing gets one reply, in words that say why, and only the person who
+A press that answers the question, or stops its clock, gets no reply, and nor
+does a second press on a clock already stopped. A press that does neither gets one reply, in words that say why, and only the person who
 pressed can see it. It does not change the question's message, and nothing in
 the channel shows it. Each reply is below, headed by its title, then what it
 means and what to do.
+
+**Stop the clock** shares them: no link, a project you cannot see, a question
+already answered, a question the board has already settled (**The work already
+went ahead on this question**), and a message Hatch did not send. It picks no
+option, so a missing option never refuses it.
 
 A reply is not sent again if it fails. Slack may have refused it, or been out of
 reach. Nothing is queued, no finding opens, and the press's answer, if it made
@@ -1647,14 +1710,16 @@ one, stands. If you see no reply, answer from the ticket or the
   account in **Settings**, as in [Link your Slack account](#link-your-slack-account),
   then press the button again. The reply links to Settings where Hatch has a
   public address, and names it where it has none.
+- **You may not do this.** **Try again**, **Make it human work** and **File a bug** need the User
+  role, and yours has changed since the item was sent.
 - **Your Hatch account cannot see this project.** Ask an admin to add you to it,
   then press the button again. The reply names no ticket, project or question,
   because you cannot see them.
 - **This question already has an answer.** It says who answered and with what,
   the same way the question's message does: a program is not named. Nothing is
   needed. To change the answer, use the ticket or the Ballot.
-- **The work already went ahead on this question.** The ticket closed before
-  anybody answered. An answer now would overturn that
+- **The work already went ahead on this question.** The ticket closed, or the
+  board settled the question, before anybody answered. An answer now would overturn that
   decision, so the button does not make it. Open the **Ballot** to keep the
   decision or overturn it.
 - **This button no longer works.** The message is not one Hatch sent, or the
@@ -1964,7 +2029,7 @@ The next item is the highest in your own list that fits the time left and that a
 button can finish. Your own list is what you can clear, in the projects you can
 see: the same as the waiting list with `for=me`, kept to your projects.
 
-A run gives out five kinds of item. Every other kind of waiting is not given out
+A run gives out eight kinds of item. Every other kind of waiting is not given out
 yet, and is counted in the last message.
 
 | What waits | Buttons | What a press does |
@@ -1974,6 +2039,8 @@ yet, and is counted in the last message.
 | A finished ticket | **Close** | Moves the ticket into the done column to its right |
 | Human work | **Done**, or one **Done** for each ticket where several are done in one sitting | Moves the ticket into the done column, as **Close** does |
 | An ambition | **Start it** | Moves the ticket into the implementation column |
+| A stalled ticket | **Try again**, and **Make it human work** | **Try again** resumes the ticket, as **Resume now** does on its page. **Make it human work** sets its human work to `human`; the stall mark stays |
+| A goose finding | **File a bug** | Files a bug for the finding, in its project, as **File a bug** does on the attention panel |
 
 A button's label is cut to fit, so the options of a question are written out in
 full above the buttons. A ticket with a second question gives it as the next item.
@@ -1982,6 +2049,12 @@ A press does what the page does, as you: the answer is on the ticket in your
 name, marked as given in Slack, and Hatch checks what the page would check. Then
 the item's message is edited to say what was done, and the next item is sent. An
 item somebody else cleared first says so, and the next one follows.
+
+**Try again**, **Make it human work** and **File a bug** each run the write the page makes, as you, and need the
+role the page needs: User or above. Anybody below it is given none of the three. A stalled ticket somebody
+resumed first, or a finding somebody filed a bug for first, is cleared with a line saying so, and the next item
+follows. A finding that names no project is not given out, since a button cannot ask which project the bug is for:
+file it from the attention panel. A finding with no ticket is given and filed the same way.
 
 A button that moves a ticket runs the same move as dragging the card on the
 board, as you, with the same refusals: a column that is full refuses it, and
@@ -2073,6 +2146,8 @@ person who pressed can see it. Nothing changes.
 - **This one is already done.** The item was finished, or passed over. Two
   presses on one button do the thing once.
 - **These buttons have expired.** An item's buttons work for a day.
+- **You may not do this.** **Try again**, **Make it human work** and **File a bug** need the User
+  role, and yours has changed since the item was sent.
 - **Your Hatch account cannot see this project.** You may have lost access
   since the item was sent. Ask an admin to add you to it.
 

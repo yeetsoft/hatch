@@ -89,7 +89,7 @@ public sealed class Waiting(
     /// <summary>One reason something waits, as its source says it.</summary>
     private sealed record Row(
         string Kind, string? Key, string? ProjectKey, string? Title, string Do, string Why, DateTimeOffset? Since,
-        string ClearedBy, Guid? OnlyFor = null, int? Minutes = null, string? With = null);
+        string ClearedBy, Guid? OnlyFor = null, int? Minutes = null, string? With = null, long? FindingId = null);
 
     /// <summary>One item: the row that made it, and the other reasons its ticket waits.</summary>
     private sealed class Item(Row row, List<Row> also, long? id)
@@ -251,7 +251,8 @@ public sealed class Waiting(
             .Select(i => new WaitingItemDto(
                 i.Row.Kind, i.Row.Key, i.ProjectKey, i.Heading, i.Row.Do, i.Row.Why, i.Since, i.Minutes,
                 i.Held.Count, i.Frees, i.Row.ClearedBy,
-                i.Also.Select(r => new WaitingReasonDto(r.Kind, r.Why)).ToList(), i.Tickets))
+                i.Also.Select(r => new WaitingReasonDto(r.Kind, r.Why)).ToList(), i.Tickets,
+                i.Row.Kind == WaitingKinds.GooseFinding ? i.Row.FindingId : null))
             .ToList();
 
         return new WaitingDto(ordered);
@@ -410,7 +411,8 @@ public sealed class Waiting(
         foreach (var f in (read.Findings ?? []).Where(f => f.BugIssueKey is null))
             yield return new Row(
                 WaitingKinds.GooseFinding, f.IssueKey, f.ProjectKey, f.IssueKey is null ? $"Goose finding: {f.Check}" : null,
-                "File a bug for the finding, or fix what it names.", f.Sentence, f.BeganAt, WaitingClearers.Person);
+                "File a bug for the finding, or fix what it names.", f.Sentence, f.BeganAt, WaitingClearers.Person,
+                FindingId: f.Id);
 
         if (read.Goose is { Stopped: true } goose)
             yield return new Row(

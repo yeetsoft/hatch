@@ -1331,6 +1331,29 @@ export interface Question {
   settledOn?: string | null;
   /** When a person overturned this question, or null where nobody has. */
   overturnedAt?: string | null;
+  /** When an open question will settle, and on what, or why it never will; on a
+      settled one, the wait it settled on. Absent on an answered question. */
+  settle?: QuestionSettle | null;
+}
+
+/** The forecast of a question's clock. Mirrors QuestionSettleDto. */
+export interface QuestionSettle {
+  /** When the sweep will settle it, or null where it never will. */
+  at: string | null;
+  /** The option it will settle on, or null where it never will. */
+  option: string | null;
+  /** The recommended option needs a person to do something. */
+  needsPerson: boolean;
+  /** Why it never settles: `stopped`, `level-set`, `no-wait`,
+      `no-recommendation`, `needs-person`, `dangerous` or `no-grade`. */
+  why: string | null;
+  /** The sentence for `why`. */
+  whyText: string | null;
+  /** When a person stopped the clock, or null where nobody has. */
+  stoppedAt: string | null;
+  /** On a settled question, the wait in minutes it settled on; null where it
+      settled before that was recorded. */
+  waitMinutes: number | null;
 }
 
 /** What overturning a look-back question answers with: the question, now
@@ -4130,6 +4153,8 @@ export interface WaitingItem {
   frees: number;
   clearedBy: string;
   also: { kind: string; why: string }[];
+  /** The goose finding a goose-finding item is, which has no ticket to name it; null for every other item. */
+  findingId: number | null;
   /** Where the item is several tickets done in one sitting, each of them; `key` is the first. */
   tickets?: WaitingTicket[] | null;
 }

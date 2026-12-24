@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cardQueue, holdsWords, keepOption, optionsRecommendedFirst, outcomeWords, programAnswer, rootOf, thenWords } from './ballotCards';
-import type { BallotNode, BallotQuestion, Comment } from '../types';
+import { cardQueue, holdsWords, keepOption, optionsRecommendedFirst, outcomeWords, programAnswer, relativeWords, rootOf, settledWords, settleWords, thenWords, timeOfDay } from './ballotCards';
+import type { BallotNode, BallotQuestion, Comment, Question, QuestionSettle } from '../types';
 
 const ask = (id: number): BallotQuestion => ({
   question: {
@@ -191,5 +191,124 @@ describe('programAnswer', () => {
   it('takes the first key answer where a person also answered', () => {
     const result = programAnswer([comment({ body: 'Key answer.' }), comment({ authorKind: 'person', body: 'Person answer.' })]);
     expect(result?.first).toBe('Key answer.');
+  });
+});
+
+const now = new Date('2026-01-10T12:00:00Z');
+const minutesOn = (minutes: number) => new Date(now.getTime() + minutes * 60_000).toISOString();
+
+const clock = (over: Partial<QuestionSettle> = {}): QuestionSettle => ({
+  at: minutesOn(40),
+  option: 'per-node',
+  needsPerson: false,
+  why: null,
+  whyText: null,
+  stoppedAt: null,
+  waitMinutes: null,
+  ...over,
+});
+
+const open = (over: Partial<Question> = {}): Question => ({
+  ...ask(1).question,
+  undo: 'easy',
+  settle: clock(),
+  ...over,
+});
+
+describe('relativeWords', () => {
+  it.each([
+    [0.5, 'any moment now'],
+    [-10, 'any moment now'],
+    [1, 'in 1 minute'],
+    [40, 'in 40 minutes'],
+    [59, 'in 59 minutes'],
+    [60, 'in 1 hour'],
+    [150, 'in 3 hours'],
+    [47 * 60, 'in 47 hours'],
+    [48 * 60, 'in 2 days'],
+    [72 * 60, 'in 3 days'],
+  ])('reads %s minutes ahead as "%s"', (minutes, words) => {
+    expect(relativeWords(minutesOn(minutes), now)).toBe(words);
+  });
+});
+
+describe('settleWords', () => {
+  it('says when it goes ahead, on what, and how easy it is to undo', () => {
+    const at = minutesOn(40);
+    expect(settleWords(open({ settle: clock({ at }) }), now)).toBe(
+      `Goes ahead on "per-node" at ${timeOfDay(at)}, in 40 minutes. Easy to undo.`,
+    );
+  });
+
+  it('says hard where the recommendation is hard to undo', () => {
+    expect(settleWords(open({ undo: 'hard' }), now)).toMatch(/ Hard to undo\.$/);
+  });
+
+  it('leaves the undo clause out where nobody graded it', () => {
+    const words = settleWords(open({ undo: null }), now);
+    expect(words).toMatch(/in 40 minutes\.$/);
+    expect(words).not.toContain('undo');
+  });
+
+  it('says where the recommendation needs a person', () => {
+    expect(settleWords(open({ settle: clock({ needsPerson: true }) }), now)).toContain(
+      'in 40 minutes. Needs a person to carry on. Easy to undo.',
+    );
+  });
+
+  it('says any moment now where it is past due', () => {
+    expect(settleWords(open({ settle: clock({ at: minutesOn(-5) }) }), now)).toContain(', any moment now.');
+  });
+
+  it('reads hours and days', () => {
+    expect(settleWords(open({ settle: clock({ at: minutesOn(120) }) }), now)).toContain('in 2 hours.');
+    expect(settleWords(open({ settle: clock({ at: minutesOn(60 * 72) }) }), now)).toContain('in 3 days.');
+  });
+
+  it('gives the sentence where it never settles', () => {
+    const settle = clock({ at: null, option: null, why: 'no-wait', whyText: 'This project has no clock.' });
+    expect(settleWords(open({ settle }), now)).toBe('This project has no clock.');
+  });
+
+  it('says the clock is stopped, whatever the sentence', () => {
+    const settle = clock({ at: null, option: null, why: 'stopped', whyText: 'Stopped.', stoppedAt: minutesOn(-1) });
+    expect(settleWords(open({ settle }), now)).toBe('The clock is stopped. It waits for you.');
+  });
+
+  it('says nothing where there is no forecast', () => {
+    expect(settleWords(open({ settle: null }), now)).toBe('');
+    expect(settleWords(open({ settle: undefined }), now)).toBe('');
+  });
+});
+
+describe('settledWords', () => {
+  const settledAt = '2026-01-10T11:00:00Z';
+  const settled = (over: Partial<Question> = {}): Question =>
+    open({ lookBack: true, level: 'build', settledAt, settledOn: 'per-node', settle: clock({ at: null, waitMinutes: 60 }), ...over });
+
+  it('says what the board went ahead on, when, after which wait, and at which level', () => {
+    expect(settledWords(settled())).toBe(
+      `The board went ahead on "per-node" at ${timeOfDay(settledAt)}, after the 1-hour wait for easy questions, at build.`,
+    );
+  });
+
+  it('names a wait that is not whole hours in minutes, and hard questions', () => {
+    expect(settledWords(settled({ undo: 'hard', settle: clock({ at: null, waitMinutes: 90 }) }))).toContain(
+      'after the 90-minute wait for hard questions, at build.',
+    );
+  });
+
+  it('leaves the wait out where it was settled before it was recorded', () => {
+    expect(settledWords(settled({ settle: clock({ at: null, waitMinutes: null }) }))).toBe(
+      `The board went ahead on "per-node" at ${timeOfDay(settledAt)}, at build.`,
+    );
+  });
+
+  it('leaves the option out where none stands', () => {
+    expect(settledWords(settled({ settledOn: null }))).toMatch(/^The board went ahead at /);
+  });
+
+  it('says nothing where it never settled', () => {
+    expect(settledWords(open())).toBe('');
   });
 });

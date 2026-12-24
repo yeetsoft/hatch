@@ -65,7 +65,7 @@ public class MeClockController(
         await db.SaveChangesAsync(ct);
 
         // One place composes the answer: the same call GET /api/me makes.
-        return await new MeController(caller, settings, callerScope, options, db).GetMe(ct);
+        return await new MeController(caller, settings, callerScope, options, db, time).GetMe(ct);
     }
 
     /// <summary>

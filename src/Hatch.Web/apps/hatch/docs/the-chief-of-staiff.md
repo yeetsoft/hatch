@@ -49,8 +49,11 @@ reads from top to bottom:
 
 - **Hours waited, week by week**: a [chart of the last twelve weeks](#hours-waited-week-by-week).
 - **How the part stands**: on or off, the runner, how long ago the last pass was and
-  how long ago the last look was. A part that has stopped says so in the danger
-  colour with its reason. A part with no runner named says only what the part is.
+  how long ago the last look was. Beside the runner, the line says `no passes: <why>`
+  where its sessions cannot take a pass, `named for the part, but too old to take a
+  pass` where none has said, and nothing where it takes them or is away - the same
+  reading the Runners page gives that runner. A part that has stopped says so in the
+  danger colour with its reason. A part with no runner named says only what the part is.
   While it is on, **Look now** asks it for a pass at its next look, the gap
   notwithstanding, and a line says who asked and how long ago until it does. If the part
   is off or has made all its passes for the day, the page shows the sentence the server

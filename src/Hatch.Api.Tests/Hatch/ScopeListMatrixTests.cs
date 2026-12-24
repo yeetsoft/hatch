@@ -375,6 +375,8 @@ public class ScopeListMatrixTests
         "MeWorkSessionsController.MonthCsv",
         "MeWorkSessionsController.PatchEntry",
         "MeWorkSessionsController.PutRounding",
+        "MeAwayController.DeleteAway",
+        "MeAwayController.PutAway",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
         "MeVisitController.PutReadiness",

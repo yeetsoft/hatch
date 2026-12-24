@@ -302,12 +302,24 @@ carries only the wait it settled on and `needsPerson`; an answered question carr
 of this, since there is nothing left to forecast.
 
 A person can stop a question's clock, with `PUT
-/api/issues/{key}/questions/{id}/clock`, `{ "stopped": true }`; a key cannot. A stopped
+/api/issues/{key}/questions/{id}/clock`, `{ "stopped": true }`, or with **Stop the clock**
+on the question's [Slack message](hatch-in-slack#the-questions-clock); a key cannot. A stopped
 clock never settles - its forecast reads `stopped` - and is never restarted: the only way
 past it is an answer. Stopping an already-stopped clock writes nothing a second time. The
 event is `question_clock_stopped`, payload `{ questionId }`, with the person as actor, and
 it requeues the question's chat message at its current level, the same as a level change
 does.
+
+The Ballot card of an open question reads that forecast as one line under the pills: `Goes ahead on
+"per-node" at 14:20, in 40 minutes. Easy to undo.` The time is the reader's own, and "Easy" or
+"Hard" comes from the question's `undo`. Where the recommendation needs a person the line says so,
+and where the question never settles the line is `whyText`. **Stop the clock** sits beside the
+level control, only where a clock is running; pressing it calls the route above, the card reads
+again and the line becomes `The clock is stopped. It waits for you.` A refusal shows as a sentence
+under the button. A question the board has settled says so in its look back: `The board went ahead
+on "per-node" at 14:20, after the 1-hour wait for easy questions, at build.` Where `waitMinutes` is
+null, because it settled before the wait was recorded, the sentence leaves the wait out. The list by
+issue says the same under a look back.
 
 ## What a session may answer
 

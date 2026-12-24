@@ -10,6 +10,7 @@
 
 import { whySentence } from './attention';
 import { agoWords } from './goose';
+import { NO_PASSES, PASSES_TOO_OLD } from './runners';
 import { toInputs } from './schedule';
 import type {
   Part,
@@ -32,6 +33,21 @@ export const staiffWhatItIsWords = (): string =>
 /** Said where the part would be, to a caller who reaches only some of the projects. */
 export const staiffCoversWholeBoardWords = (): string =>
   'The Chief of Staiff covers the whole board, so it is shown only to a caller who reaches all of it.';
+
+/**
+ * What the part's own line says about whether its runner takes passes: the
+ * runner-page sentence where it has not said at all, `no passes: <why>` where
+ * it has said it cannot and why, and nothing where it takes them, is away, or
+ * cannot with no reason given - the same silence `sessionPassesLine` in
+ * `lib/runners.ts` keeps for a cannot with nothing to say.
+ */
+export function runnerPassesLine(part: Pick<Part, 'runnerTakes'>): string | null {
+  const takes = part.runnerTakes;
+  if (!takes) return null;
+  if (takes.state === 'too-old') return PASSES_TOO_OLD;
+  if (takes.state !== 'cannot') return null;
+  return takes.why ? `${NO_PASSES}: ${takes.why}` : null;
+}
 
 /** The state at the top of the page. `danger` draws it in the danger colour. */
 export interface StaiffTop {
@@ -56,7 +72,11 @@ export function staiffTop(part: Part | null | undefined, now: Date): StaiffTop |
 
   const lines: string[] = [];
   // A part whose key is gone has no name to give: say nothing of the runner rather than that none is named.
-  if (part.runner) lines.push(`Runner ${part.runner}`);
+  if (part.runner) {
+    lines.push(`Runner ${part.runner}`);
+    const passesLine = runnerPassesLine(part);
+    if (passesLine) lines.push(passesLine);
+  }
   lines.push(state.lastPassAt === null ? 'No pass yet' : `Last pass ${agoWords(state.lastPassAt, now)}`);
   lines.push(state.lastLookAt === null ? 'No look yet' : `Last look ${agoWords(state.lastLookAt, now)}`);
 

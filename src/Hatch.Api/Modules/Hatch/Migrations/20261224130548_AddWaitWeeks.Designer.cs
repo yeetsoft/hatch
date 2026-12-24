@@ -13,7 +13,7 @@ using NpgsqlTypes;
 namespace Hatch.Api.Modules.Hatch.Migrations
 {
     [DbContext(typeof(HatchContext))]
-    [Migration("20261224122723_AddWaitWeeks")]
+    [Migration("20261224130548_AddWaitWeeks")]
     partial class AddWaitWeeks
     {
         /// <inheritdoc />
@@ -3439,6 +3439,22 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("PartThreads", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPersonAway", b =>
+                {
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("Until")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PersonId");
+
+                    b.ToTable("PersonAways", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPersonClock", b =>
                 {
                     b.Property<Guid>("PersonId")
@@ -4180,6 +4196,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<DateTimeOffset?>("QuestionClockAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("QuestionClockAwayEasyMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("QuestionClockAwayHardMinutes")
+                        .HasColumnType("integer");
 
                     b.Property<string>("QuestionClockBy")
                         .HasMaxLength(240)
