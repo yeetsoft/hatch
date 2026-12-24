@@ -54,6 +54,7 @@ without the flag.
 | `verdict` | No | Yes: records a verdict |
 | `depends` | No | Only with a second key |
 | `readiness` | No | No |
+| `ladder` | No | Only `propose`, which files a proposal and changes nothing live |
 | `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
 | `serves` | No | Only with ids or `--none` |
 | `attachment` | No | Only `add`, which uploads a file onto an issue or into a project |
@@ -1414,6 +1415,48 @@ HA Alerts  TRL 4  Works in the lab
     TRL 5  #12 does_not_hold building  Page the on-call
     nothing is written at TRL 7 or above, so the goal cannot be met
 ```
+
+### ladder
+
+```
+hatch ladder [--project PYC]
+hatch ladder propose [--project PYC] --reason "..." [--issue PYC-2590] <file | ->
+hatch ladder proposals [--project PYC] [--state pending|approved|rejected|all]
+```
+
+A project's [ladder](readiness#a-projects-ladder), and a session's proposal to change it.
+`--project` names the project by key, in any case. Where the key sees one project it is
+the default; where it sees several, `--project` is needed.
+
+The bare form prints the ladder as the YAML the server answers. One line giving the
+project, the version and who last changed it, the day read in UTC, goes to standard error, so `hatch ladder > ladder.yaml` holds the YAML alone:
+
+```
+PYC ladder, version 3, last changed by ada on 13 Dec 2026   (standard error)
+stages:
+  concept: Idea
+```
+
+A project with none, never written or cleared, says `PYC has no ladder, and reads the house scale` on standard error and prints no YAML.
+
+`propose` reads a YAML ladder from the file, or from standard input with `-`, as UTF-8 on every
+machine, so a curly quote or a dash arrives as written. It reads the ladder's current version and
+files the YAML with `--reason` and, where there is one, the ticket named by `--issue`. It prints the
+proposal's id and says an owner decides it in the project dialog. Filing changes nothing live. A
+refusal prints each fault on its own line and exits non-zero. If the ladder changed while the
+proposal was being made, it says so, and to read the ladder again before proposing again.
+
+`proposals` lists the project's proposals, oldest first, one to a line: the id, the state,
+`out of date` where the ladder has moved on from the version it was based on, the author, the
+day, the ticket (`-` where there is none) and the reason. `--state` is `pending` unless it says
+`approved`, `rejected` or `all`; any other word is refused before anything is read.
+
+```
+#12  pending  out of date  ada  2026-12-23  PYC-2590  Name the stages
+```
+
+There is no command that writes a ladder or decides a proposal. An owner does both in the
+project dialog, in the browser.
 
 ### attachment
 

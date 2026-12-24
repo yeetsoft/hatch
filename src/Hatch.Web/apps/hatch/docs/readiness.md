@@ -146,7 +146,25 @@ A project with no ladder reads the house scale, the level names and stages above
 
 An owner of the project writes its ladder, whole, with `PUT /api/projects/{id}/ladder`, as fields or as YAML. Anyone who can see the project reads it, and so does a key. A key may not write one. A faulty ladder is refused with every fault at once and nothing is written. A write says which version it was made from, so it cannot overwrite a change its writer has not read. An empty ladder clears it. Each change is kept, with the ladder before and after it. [The API reference](api-reference#projects) names the routes.
 
-Proposing a change to a ladder, and an editor for it, are not built yet.
+### Proposing a change to a ladder
+
+A key never writes a ladder. A session that finds one wrong proposes a change, and an owner decides it.
+
+- **Filing.** `POST /api/projects/{id}/ladder/proposals` takes a `reason`, the `basedOn` version the session read, the whole ladder as fields or as YAML, and the key of the ticket it is working if it has one. It is checked as an owner's write is, every fault at once. Filing changes nothing live. Where it names a ticket, that ticket gets a `ladder_proposed` event.
+- **Reading.** `GET` lists the project's proposals, oldest first, the pending ones unless `?state=` says `approved`, `rejected` or `all`. Each carries the ladder proposed, the ladder before it, both as fields and as YAML, and the ticket's key and title. A key may read them.
+- **Deciding.** Only an owner approves or rejects, one proposal at a time. A key and a person who is not an owner are refused. Approving checks the ladder again, since playbooks may have changed since it was filed, then writes it as an owner's write is. The version rises, and the change in the history names the approver and the proposal. Rejecting touches no ladder. Either one writes an event on the ticket, where it still exists.
+- **Out of date.** A proposal is **out of date** while it is pending and the ladder has moved on from the version it was based on. That is worked out each time it is read, never stored. Such a proposal can only be rejected, and a session proposes again from the new version. A proposal is never filed already out of date, and one that changes nothing is refused.
+
+From a terminal, a session makes two calls. The first reads the ladder, so it edits what is there. The second proposes the edited file, with the ticket it works:
+
+```
+hatch ladder --project PYC > ladder.yaml
+hatch ladder propose --project PYC --reason "Name the four stages" --issue PYC-2590 ladder.yaml
+```
+
+The line the read says about the version goes to standard error, so the file holds the YAML alone. Both commands are in [the CLI reference](cli-reference#ladder). `hatch ladder proposals` lists what was proposed and where it stands. There is no command that writes a ladder or decides a proposal.
+
+An editor for a ladder is not built yet.
 
 ## The Readiness page
 

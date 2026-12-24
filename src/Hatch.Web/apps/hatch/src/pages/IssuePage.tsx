@@ -141,6 +141,7 @@ import { filedFromLookupFilter } from '../lib/filedFrom';
 import { deleteQuestion } from '../lib/deletion';
 import { firstLine } from '../lib/dreams';
 import { describe, kindBadge } from '../lib/events';
+import { hasOlder, mergeEvents, olderCursor, refreshEvents } from '../lib/eventPages';
 import { message } from '../lib/errors';
 import { agoPhrase } from '../lib/claim';
 import { DatedAt } from '../components/DatedAt';
@@ -222,6 +223,9 @@ import type {
   WorkLog as WorkLogData,
 } from '../types';
 
+/** History's own page size - the server's default, so hasOlder and olderCursor agree with what it actually answers. */
+const EVENTS_LIMIT = 100;
+
 export function IssuePage() {
   const { key = '' } = useParams();
   const navigate = useNavigate();
@@ -251,9 +255,19 @@ export function IssuePage() {
      and never reads a QuestionDto otherwise. A failure draws no press rather
      than an error. */
   const [answered, setAnswered] = useState<Question[]>([]);
-  /* Null until History is first opened, or the issue is held - see readEvents. */
+  /* Null until History is first opened - see readEvents. The merged pages
+     shown so far, newest first. */
   const [events, setEvents] = useState<IssueEvent[] | null>(null);
   const [eventsError, setEventsError] = useState<string | null>(null);
+  /* Whether "Show older events" draws under the list - set from the newest
+     page's own size until an older page has been read, and from the older
+     page's size after. */
+  const [olderMayExist, setOlderMayExist] = useState(false);
+  const [olderLoading, setOlderLoading] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
+  /* Who held the issue, read on its own - see heldBy below - since History
+     may be unopened and the holder may be past its first page. */
+  const [heldEvents, setHeldEvents] = useState<IssueEvent[]>([]);
   const [dreams, setDreams] = useState<Dream[]>([]);
   const [remandedDreams, setRemandedDreams] = useState<Dream[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -343,6 +357,13 @@ export function IssuePage() {
      link to it (/issues/KEY#assignee) opens the card in that mode. */
   const [editingPrimary, setEditingPrimary] = useState(hash === '#assignee');
 
+  /* Whether an older page of History has been read for this issue - once
+     true, a refresh never touches olderMayExist, since the newest page says
+     nothing about what is behind an older page already drawn. Reset along
+     with the trail itself below, both on a key change and where a refresh
+     replaces the list. */
+  const olderRead = useRef(false);
+
   /* Another issue: what only the last one's reads filled is unread again, so
      nothing of it shows on this one while its own reads are out. Done while
      rendering, the way `IssueSection` re-seeds on a name change, so there is
@@ -360,6 +381,10 @@ export function IssuePage() {
     setSubtreeError(null);
     setEvents(null);
     setEventsError(null);
+    setOlderMayExist(false);
+    setOlderLoading(false);
+    setOlderError(null);
+    setHeldEvents([]);
     setWorkLog(null);
     setWorkLogError(null);
     setCapabilities(null);
@@ -381,12 +406,19 @@ export function IssuePage() {
   const liveKey = useRef(key);
   useEffect(() => {
     liveKey.current = key;
+    olderRead.current = false;
   }, [key]);
 
   /* What has been asked for so far, so a re-read goes only where the page has
      already drawn something. Each holds the key it was asked for, so the next
      issue starts unasked without anything having to clear it. */
   const eventsAskedFor = useRef<string | null>(null);
+  /* The trail shown so far, mirrored out of state so a page read can merge
+     against what is actually drawn without events in its own dependencies. */
+  const eventsShown = useRef<IssueEvent[]>([]);
+  useEffect(() => {
+    eventsShown.current = events ?? [];
+  }, [events]);
   const logAskedFor = useRef<string | null>(null);
   const ambitionReadFor = useRef<string | null>(null);
   /* The issue whose subtree has answered once, and whether a read of it is out. */
@@ -415,20 +447,75 @@ export function IssuePage() {
       });
   }, [key]);
 
-  /* The trail, read once somebody opens History - or the stall panel needs it
-     to say who held the issue. After that every refresh reads it again. */
+  /* A newly read newest page: merged against what is already shown, through
+     refreshEvents, so an older page already read is never dropped. olderMayExist
+     is set from this page's own size only while no older page has ever been
+     read - once one has, a refresh of the newest page says nothing about what
+     is behind it, so it is left alone. Where refreshEvents instead replaced the
+     list outright (a gap opened behind a full page), olderRead goes back to
+     false, since the older rows that made it true are gone. */
+  const applyEventsPage = useCallback((page: IssueEvent[]) => {
+    const merged = refreshEvents(eventsShown.current, page, EVENTS_LIMIT);
+    if (merged === page) olderRead.current = false;
+    if (!olderRead.current) setOlderMayExist(hasOlder(page, EVENTS_LIMIT));
+    eventsShown.current = merged;
+    setEvents(merged);
+  }, []);
+
+  /* History's own newest page, read only once somebody opens it. After that
+     every refresh reads it again, through applyEventsPage. Who held the issue
+     is read on its own now - see readHeldEvents below. */
   const readEvents = useCallback(() => {
     eventsAskedFor.current = key;
     return getEvents(key).then(
       (loaded) => {
         if (liveKey.current !== key) return;
-        setEvents(loaded);
+        applyEventsPage(loaded);
         setEventsError(null);
       },
       (err: unknown) => {
         if (liveKey.current === key) setEventsError(message(err));
       },
     );
+  }, [key, applyEventsPage]);
+
+  /* Who held the issue, which only the trail says - heldBy (lib/stall.ts)
+     reads the newest `held` event, which History's first page may not reach.
+     Read on its own rather than through readEvents, so a held issue costs one
+     small page rather than the newest hundred events of every kind. */
+  const readHeldEvents = useCallback(() => {
+    return getEvents(key, { kind: ['held'], limit: 1 }).then(
+      (loaded) => {
+        if (liveKey.current === key) setHeldEvents(loaded);
+      },
+      () => {},
+    );
+  }, [key]);
+
+  /* "Show older events": the next page behind what is shown, merged under it.
+     A failure leaves the list as it was, its sentence beside the button. */
+  const readOlderEvents = useCallback(() => {
+    const cursor = olderCursor(eventsShown.current);
+    if (cursor === null) return;
+    setOlderLoading(true);
+    setOlderError(null);
+    getEvents(key, { before: cursor })
+      .then(
+        (page) => {
+          if (liveKey.current !== key) return;
+          const merged = mergeEvents(eventsShown.current, page);
+          eventsShown.current = merged;
+          setEvents(merged);
+          olderRead.current = true;
+          setOlderMayExist(hasOlder(page, EVENTS_LIMIT));
+        },
+        (err: unknown) => {
+          if (liveKey.current === key) setOlderError(message(err));
+        },
+      )
+      .finally(() => {
+        if (liveKey.current === key) setOlderLoading(false);
+      });
   }, [key]);
 
   /* The meter, read once its place on the page is near enough to be seen. */
@@ -663,6 +750,10 @@ export function IssuePage() {
 
      One at a time: a save while one runs sets `queued`, and the running one
      goes round once more when it ends, so any number of saves cost one run. */
+  /* A held issue names who held it, which only the trail knows - heldEvents is
+     read for it without anybody opening History. */
+  const heldHere = issue?.key === key && issue.held;
+
   const refreshAround = useCallback(
     (ambition: boolean) => {
       refreshAmbition.current = refreshAmbition.current || ambition;
@@ -676,10 +767,11 @@ export function IssuePage() {
           queued.current = false;
           const withAmbition = refreshAmbition.current;
           refreshAmbition.current = false;
-          const [loadedComments, loadedEvents, loadedDreams, loadedRemanded, loadedSubtree, loadedRollup, loadedNext, loadedLog, loadedAnswered, loadedRow, loadedForecast] =
+          const [loadedComments, loadedEvents, loadedHeld, loadedDreams, loadedRemanded, loadedSubtree, loadedRollup, loadedNext, loadedLog, loadedAnswered, loadedRow, loadedForecast] =
             await Promise.allSettled([
               getComments(key),
               eventsAskedFor.current === key ? getEvents(key) : Promise.reject(new Error('not read')),
+              heldHere ? getEvents(key, { kind: ['held'], limit: 1 }) : Promise.reject(new Error('not read')),
               getIssueDreams(key),
               getDreams(new URLSearchParams({ remandedFromKey: key, limit: '50' })),
               searchIssues({ ancestorKey: key }),
@@ -692,7 +784,8 @@ export function IssuePage() {
             ]);
           if (liveKey.current !== key) return;
           if (loadedComments.status === 'fulfilled') setComments(loadedComments.value);
-          if (loadedEvents.status === 'fulfilled') setEvents(loadedEvents.value);
+          if (loadedEvents.status === 'fulfilled') applyEventsPage(loadedEvents.value);
+          if (heldHere && loadedHeld.status === 'fulfilled') setHeldEvents(loadedHeld.value);
           if (loadedDreams.status === 'fulfilled') setDreams(loadedDreams.value);
           if (loadedRemanded.status === 'fulfilled') setRemandedDreams(loadedRemanded.value.dreams);
           if (loadedSubtree.status === 'fulfilled') {
@@ -724,7 +817,7 @@ export function IssuePage() {
         refreshing.current = false;
       });
     },
-    [key],
+    [key, heldHere, applyEventsPage],
   );
 
   /* Draws what the server answered to a write, at once, and starts the refresh
@@ -753,12 +846,10 @@ export function IssuePage() {
     return () => window.removeEventListener('focus', onFocus);
   }, [readAgain]);
 
-  /* A held issue names who held it, which only the trail knows, so the trail
-     is read for it without anybody opening History. */
-  const heldHere = issue?.key === key && issue.held;
+  /* Who held the issue, read once on becoming held - see readHeldEvents above. */
   useEffect(() => {
-    if (heldHere) void readEvents();
-  }, [heldHere, readEvents]);
+    if (heldHere) void readHeldEvents();
+  }, [heldHere, readHeldEvents]);
 
   /* The work log is read when its place on the page comes near the screen.
      `logEl` is the marker drawn there: state rather than a ref, because the
@@ -1517,7 +1608,7 @@ export function IssuePage() {
           nothing on the overwhelming majority of pages. */}
       <StallPanel
         issue={issue}
-        heldBy={heldBy(events ?? [])}
+        heldBy={heldBy(heldEvents)}
         directory={directory}
         busy={stallBusy}
         onResume={() => void saveHold(false)}
@@ -1977,7 +2068,15 @@ export function IssuePage() {
       <div ref={setLogEl} aria-hidden="true" style={{ height: 0, marginBottom: 'calc(-1 * var(--sp-5))' }} />
       <WorkLog log={workLog} error={workLogError} statuses={statuses} />
 
-      <EventTrail events={events} error={eventsError} onOpened={readEvents} />
+      <EventTrail
+        events={events}
+        error={eventsError}
+        onOpened={readEvents}
+        olderMayExist={olderMayExist}
+        olderLoading={olderLoading}
+        olderError={olderError}
+        onOlder={readOlderEvents}
+      />
 
       <CloseSubtreeDialog
         offer={closing.offer}
@@ -4249,21 +4348,31 @@ export function EventActor({ event }: { event: IssueEvent }) {
   return <span>{event.for ? `${event.actor}, for ${event.for}` : event.actor}</span>;
 }
 
-/** The trail, read once somebody opens it: `events` is null until it lands, and `onOpened` is what asks for it. */
+/** The trail, read once somebody opens it: `events` is null until it lands, and `onOpened` is what asks for it.
+    `onOlder` reads the next page behind what is shown, while `olderMayExist` says there is one to read - while
+    it is true the count is left off, since "(100)" would undercount what a press would find. */
 function EventTrail({
   events,
   error = null,
   onOpened,
+  olderMayExist,
+  olderLoading,
+  olderError,
+  onOlder,
 }: {
   events: IssueEvent[] | null;
   error?: string | null;
   onOpened?: () => void;
+  olderMayExist: boolean;
+  olderLoading: boolean;
+  olderError: string | null;
+  onOlder: () => void;
 }) {
   return (
     <IssueSection
       id="history"
       title={<NewestFirstTitle>History</NewestFirstTitle>}
-      count={events?.length}
+      count={olderMayExist ? undefined : events?.length}
       defaultOpen={false}
       onOpened={onOpened}
     >
@@ -4283,6 +4392,12 @@ function EventTrail({
           </li>
         ))}
       </ul>
+      {olderMayExist && (
+        <Button loading={olderLoading} onClick={onOlder}>
+          Show older events
+        </Button>
+      )}
+      {olderError && <p className="text-danger">{olderError}</p>}
     </IssueSection>
   );
 }

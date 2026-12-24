@@ -1066,7 +1066,18 @@ export const clearDriver = (project: string) =>
 export const getComments = (key: string) => fetchJson<Comment[]>(`/api/issues/${seg(key)}/comments`);
 export const addComment = (key: string, request: CommentCreateRequest) =>
   fetchJson<Comment>(`/api/issues/${seg(key)}/comments`, { method: 'POST', ...asJson(request) });
-export const getEvents = (key: string) => fetchJson<IssueEvent[]>(`/api/issues/${seg(key)}/events`);
+/** The trail, newest first. With no `options` this sends no query at all - the
+    server's own default is the newest page. `kind` is repeated for each value;
+    `full` sends `text=full`, asking for an edit's texts whole. */
+export const getEvents = (key: string, options?: { limit?: number; before?: number; kind?: string[]; full?: boolean }) => {
+  const params = new URLSearchParams();
+  if (options?.limit !== undefined) params.set('limit', String(options.limit));
+  if (options?.before !== undefined) params.set('before', String(options.before));
+  for (const k of options?.kind ?? []) params.append('kind', k);
+  if (options?.full) params.set('text', 'full');
+  const qs = params.toString();
+  return fetchJson<IssueEvent[]>(`/api/issues/${seg(key)}/events${qs === '' ? '' : `?${qs}`}`);
+};
 
 // ---- Dreams ----
 

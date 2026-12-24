@@ -95,6 +95,13 @@ public class AdminSurfaceTests
         "ProjectLadderController.GetLadder",
         "ProjectLadderController.PutLadder",
         "ProjectLadderController.GetHistory",
+        // A project's ladder proposals: a key files and reads them, an owner decides. See
+        // LadderProposalsController, AcceptsKey and PersonOnly.
+        "LadderProposalsController.ProposeLadder",
+        "LadderProposalsController.GetProposals",
+        "LadderProposalsController.GetProposal",
+        "LadderProposalsController.ApproveProposal",
+        "LadderProposalsController.RejectProposal",
         // A project's report note: a key reads it, a person writes it. See
         // ProjectReportNoteController, AcceptsKey and PersonOnly.
         "ProjectReportNoteController.GetReportNote",
@@ -1299,6 +1306,8 @@ public class AdminSurfaceTests
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
         "ProjectLadderController.PutLadder",
+        "LadderProposalsController.ApproveProposal",
+        "LadderProposalsController.RejectProposal",
 
         // A person sets a runner aside from one project's train, and puts it back: who drives a project is for its
         // owners and admins to say, never a key.
@@ -1521,6 +1530,9 @@ public class AdminSurfaceTests
         "ProjectsController.GetScreenings",
         "ProjectLadderController.GetHistory",
         "ProjectLadderController.GetLadder",
+        "LadderProposalsController.GetProposal",
+        "LadderProposalsController.GetProposals",
+        "LadderProposalsController.ProposeLadder",
         "ProjectsController.GetLogo",
         "ProjectsController.GetMembers",
         "ProjectsController.GetProjects",
