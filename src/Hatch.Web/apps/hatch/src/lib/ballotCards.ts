@@ -109,9 +109,10 @@ export function settleWords(question: Question, now: Date): string {
   if (settle.why) return settle.whyText ?? '';
   if (!settle.at) return '';
 
+  const since = settle.needsPerson ? ', since the recommendation needs a person' : '';
+
   return [
-    `Goes ahead on "${settle.option}" at ${timeOfDay(settle.at)}, ${relativeWords(settle.at, now)}.`,
-    settle.needsPerson ? 'Needs a person to carry on.' : null,
+    `Goes ahead on "${settle.option}" at ${timeOfDay(settle.at)}, ${relativeWords(settle.at, now)}${since}.`,
     undoWords(question.undo),
   ]
     .filter((c): c is string => c !== null)

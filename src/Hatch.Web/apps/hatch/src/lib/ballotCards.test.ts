@@ -251,8 +251,9 @@ describe('settleWords', () => {
   });
 
   it('says where the recommendation needs a person', () => {
-    expect(settleWords(open({ settle: clock({ needsPerson: true }) }), now)).toContain(
-      'in 40 minutes. Needs a person to carry on. Easy to undo.',
+    const at = minutesOn(40);
+    expect(settleWords(open({ settle: clock({ option: 'skip', needsPerson: true, at }) }), now)).toBe(
+      `Goes ahead on "skip" at ${timeOfDay(at)}, in 40 minutes, since the recommendation needs a person. Easy to undo.`,
     );
   });
 
