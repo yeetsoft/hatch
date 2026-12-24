@@ -64,7 +64,7 @@ public class QuestionClockController(
         };
         if (sentence is not null) return BadRequest(sentence);
 
-        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct))[0];
+        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
     }
 
     /// <summary>A person, not a key - see <see cref="QuestionLevelController"/>.</summary>

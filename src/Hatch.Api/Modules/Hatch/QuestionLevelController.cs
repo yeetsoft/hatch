@@ -107,7 +107,7 @@ public class QuestionLevelController(
             await db.SaveChangesAsync(ct);
         }
 
-        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct))[0];
+        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
     }
 
     /// <summary>

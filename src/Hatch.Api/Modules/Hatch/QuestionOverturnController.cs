@@ -194,7 +194,7 @@ public class QuestionOverturnController(
                 return Conflict("could not mint an issue number - try again");
             }
 
-            var read = (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct))[0];
+            var read = (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
             return Ok(new QuestionOverturnDto(read, IssueKey.Format(project.Key, taskNumber)));
         }
     }
