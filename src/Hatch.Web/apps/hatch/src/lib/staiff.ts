@@ -10,7 +10,17 @@
 
 import { whySentence } from './attention';
 import { agoWords } from './goose';
-import type { Part, PartLook, PartPassDetail, PartPassRow, PartThread, WaitingItem } from '../types';
+import { toInputs } from './schedule';
+import type {
+  Part,
+  PartLook,
+  PartPassDetail,
+  PartPassRow,
+  PartThread,
+  PartThreadPatchRequest,
+  PartWriteRequest,
+  WaitingItem,
+} from '../types';
 
 const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
@@ -357,3 +367,130 @@ export const readingPassWords = (): string => 'Reading the pass.';
 
 /** Whether this caller may read the part: the page makes no calls otherwise. Read as `/goose`'s runs are. */
 export { runsCoverWholeBoard as staiffCoversWholeBoard } from './goose';
+
+// ---- What a person changes ----
+
+/** A thread as its editor holds it: text, and the look-again time as a `datetime-local` value. */
+export interface ThreadDraft {
+  watching: string;
+  expects: string;
+  lookAt: string;
+}
+
+/** The value a `datetime-local` input shows for a stored moment, in the reader's zone; empty where there is none. */
+export function lookAtInput(at: string): string {
+  const { date, time } = toInputs(at);
+  return date !== '' && time !== '' ? `${date}T${time}` : '';
+}
+
+/** The editor's starting point: what the thread says now. */
+export const threadDraft = (t: Pick<PartThread, 'watching' | 'expects' | 'lookAt'>): ThreadDraft => ({
+  watching: t.watching,
+  expects: t.expects,
+  lookAt: lookAtInput(t.lookAt),
+});
+
+/** Whether the draft's look-again time is a moment at all. An empty one is not, and Save waits. */
+export const threadSaveable = (draft: ThreadDraft): boolean =>
+  draft.lookAt !== '' && !Number.isNaN(new Date(draft.lookAt).getTime());
+
+/**
+ * What a Save sends: the fields that changed and no others, so a look-again
+ * time left alone is not sent, since one already due would be refused. `null`
+ * where nothing changed, and then no call is made.
+ */
+export function threadPatch(
+  t: Pick<PartThread, 'watching' | 'expects' | 'lookAt'>,
+  draft: ThreadDraft,
+): PartThreadPatchRequest | null {
+  const patch: PartThreadPatchRequest = {};
+  if (draft.watching.trim() !== t.watching.trim()) patch.watching = draft.watching;
+  if (draft.expects.trim() !== t.expects.trim()) patch.expects = draft.expects;
+  if (draft.lookAt !== lookAtInput(t.lookAt) && threadSaveable(draft)) patch.lookAt = new Date(draft.lookAt).toISOString();
+  return Object.keys(patch).length === 0 ? null : patch;
+}
+
+/** The settings form as typed: every field text, so an empty box is told from a zero. */
+export interface SettingsDraft {
+  runner: string;
+  glanceModel: string;
+  lookModel: string;
+  gapMinutes: string;
+  passesPerDay: string;
+}
+
+/** What the form shows for the part as it stands. */
+export const settingsDraft = (part: Part): SettingsDraft => ({
+  runner: part.runner ?? '',
+  glanceModel: part.glanceModel ?? '',
+  lookModel: part.lookModel ?? '',
+  gapMinutes: String(part.gapMinutes),
+  passesPerDay: String(part.passesPerDay),
+});
+
+const textOrNull = (text: string): string | null => (text.trim() === '' ? null : text.trim());
+const numberOrNull = (text: string): number | null => (text.trim() === '' ? null : Number(text));
+
+/** What a Save sends: empty text or number is `null`, which the server reads as none, or its default. */
+export const settingsRequest = (draft: SettingsDraft): PartWriteRequest => ({
+  runner: textOrNull(draft.runner),
+  glanceModel: textOrNull(draft.glanceModel),
+  lookModel: textOrNull(draft.lookModel),
+  gapMinutes: numberOrNull(draft.gapMinutes),
+  passesPerDay: numberOrNull(draft.passesPerDay),
+});
+
+/** Whether the form differs from the part as it stands. */
+export const settingsChanged = (part: Part, draft: SettingsDraft): boolean => {
+  const was = settingsDraft(part);
+  return (Object.keys(was) as (keyof SettingsDraft)[]).some((k) => was[k].trim() !== draft[k].trim());
+};
+
+/** What is wrong with a number box before it is sent, where the server could only say "bad request". */
+export function settingsProblem(draft: SettingsDraft): string | null {
+  const whole = (text: string): boolean => text.trim() === '' || Number.isInteger(Number(text));
+  if (!whole(draft.gapMinutes)) return 'The shortest gap is a whole number of minutes.';
+  if (!whole(draft.passesPerDay)) return 'The most passes in a day is a whole number.';
+  return null;
+}
+
+/** One choice of the runner list. An empty `value` is no runner, which switches the part off. */
+export interface RunnerChoice {
+  value: string;
+  label: string;
+}
+
+/**
+ * No runner, then the live runners by name, then the part's own where it is not
+ * among them, so a save never switches the part off by accident.
+ */
+export function runnerChoices(runners: { name: string }[], current: string | null): RunnerChoice[] {
+  const names = runners.map((r) => r.name);
+  if (current && !names.includes(current)) names.push(current);
+  return [{ value: '', label: 'No runner' }, ...names.map((value) => ({ value, label: value }))];
+}
+
+/** The settings as text, for a caller who may not change them. */
+export function settingsLines(part: Part): string[] {
+  return [
+    // A part that is on with no name to give has a key that is gone, which is not the same as none named.
+    `Runner: ${part.runner ?? (part.state?.on ? 'a key that is gone' : 'none, so the part is off')}`,
+    `Glance model: ${part.glanceModel ?? 'not set'}`,
+    `Look model: ${part.lookModel ?? 'not set'}`,
+    `Shortest gap: ${count(part.gapMinutes, 'minute')}`,
+    `Most passes in a day: ${part.passesPerDay}`,
+  ];
+}
+
+/** Said under the runner box: ending the pass is what a change does, and a person should know first. */
+export const runnerChangeWords = (): string => 'Changing the runner ends an open pass as lost.';
+
+/** `Ada asked for a look 2 minutes ago` while a person's ask waits for the part's next look, else null. */
+export function askedWords(part: Pick<Part, 'askedAt' | 'askedBy'>, now: Date): string | null {
+  if (!part.askedAt) return null;
+  return `${part.askedBy ?? 'Someone'} asked for a look ${agoWords(part.askedAt, now)}`;
+}
+
+/** What deleting a thread asks first: there is no undo button. */
+export const deleteThreadQuestion = (t: Pick<PartThread, 'ticket' | 'thing'>): string =>
+  `Delete the thread on ${threadSubject(t)}? The part will not open it again for a while.`;

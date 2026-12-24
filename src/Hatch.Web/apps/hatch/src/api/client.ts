@@ -203,6 +203,8 @@ import type {
   PartPassDetail,
   PartPassRow,
   PartThread,
+  PartThreadPatchRequest,
+  PartWriteRequest,
   WaitingItem,
   TrunkBuildBugRequest,
   TimeSplit,
@@ -1383,6 +1385,20 @@ export const getStaiffLooks = () => fetchJson<PartLook[]>('/api/parts/board/look
 
 /** The threads the part is watching, soonest to look first. */
 export const getStaiffThreads = () => fetchJson<PartThread[]>('/api/parts/board/threads');
+
+/** A person's correction to a thread. Answers the thread as it now stands. */
+export const patchStaiffThread = (id: number, request: PartThreadPatchRequest) =>
+  fetchJson<PartThread>(`/api/parts/board/threads/${id}`, { method: 'PATCH', ...asJson(request) });
+
+/** Deletes a thread, open or closed. */
+export const deleteStaiffThread = (id: number) => fetchJson<void>(`/api/parts/board/threads/${id}`, { method: 'DELETE' });
+
+/** Asks the part for a look now. A `409` carries the sentence saying why it will not. */
+export const askStaiffToLook = () => fetchJson<void>('/api/parts/board/look', { method: 'POST' });
+
+/** Replaces the part's settings (admin only), and makes the row the first time. */
+export const putStaiff = (request: PartWriteRequest) =>
+  fetchJson<Part>('/api/parts/board', { method: 'PUT', ...asJson(request) });
 
 /** What waits on the caller, the item that holds the most first. */
 export const getWaitingForMe = () => fetchJson<{ items: WaitingItem[] }>('/api/waiting?for=me');

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  askedWords,
   correctedWords,
   costWords,
   didDetailWords,
   didWords,
   dollarWords,
+  deleteThreadQuestion,
   holdsWords,
+  lookAtInput,
   lookAtWords,
   notebookDiff,
   outcomeWords,
@@ -15,14 +18,24 @@ import {
   parseSay,
   passRowWords,
   quietWords,
+  runnerChoices,
+  settingsChanged,
+  settingsDraft,
+  settingsLines,
+  settingsProblem,
+  settingsRequest,
   staiffCoversWholeBoard,
   staiffTop,
+  threadDraft,
+  threadPatch,
+  threadSaveable,
   threadSubject,
   timeline,
   wakeWords,
   waitingShown,
 } from './staiff';
 import { staiffStoppedWords, whySentence } from './attention';
+import { agoWords } from './goose';
 import type { Part, PartLook, PartPassRow, WaitingItem } from '../types';
 
 const NOW = new Date('2026-12-24T12:00:00Z');
@@ -247,5 +260,101 @@ describe('the narrowed caller and the stopped row', () => {
     const state = { on: true, stopped: true, why: 'Its runner is gone.', lastLookAt: null, lastPassAt: null };
     expect(staiffStoppedWords(state)).toBe('The Chief of Staiff has stopped. Its runner is gone.');
     expect(staiffStoppedWords({ ...state, why: null })).toBe('The Chief of Staiff has stopped.');
+  });
+});
+
+describe('a thread corrected in place', () => {
+  const thread = { watching: 'HA-1 in review', expects: 'it merges', lookAt: '2026-12-24T12:07:00Z', ticket: 'HA-1', thing: null };
+
+  it('sends only what changed, so a look-again time left alone is not sent', () => {
+    const draft = threadDraft(thread);
+    expect(threadPatch(thread, { ...draft, watching: 'HA-1 is green' })).toEqual({ watching: 'HA-1 is green' });
+    expect(threadPatch(thread, { ...draft, expects: 'a person reviews it' })).toEqual({ expects: 'a person reviews it' });
+  });
+
+  it('makes no call when nothing changed, whitespace aside', () => {
+    const draft = threadDraft(thread);
+    expect(threadPatch(thread, draft)).toBeNull();
+    expect(threadPatch(thread, { ...draft, watching: '  HA-1 in review ' })).toBeNull();
+  });
+
+  it('sends a changed look-again time as an instant', () => {
+    const draft = { ...threadDraft(thread), lookAt: '2026-12-25T09:30' };
+    expect(threadPatch(thread, draft)).toEqual({ lookAt: new Date('2026-12-25T09:30').toISOString() });
+  });
+
+  it('builds the look-again value for a datetime-local box in the reader’s zone', () => {
+    const at = '2026-12-24T12:07:00Z';
+    const local = new Date(at);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    expect(lookAtInput(at)).toBe(
+      `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}T${pad(local.getHours())}:${pad(local.getMinutes())}`,
+    );
+    expect(lookAtInput('nonsense')).toBe('');
+  });
+
+  it('cannot be saved with an empty look-again time', () => {
+    const draft = threadDraft(thread);
+    expect(threadSaveable(draft)).toBe(true);
+    expect(threadSaveable({ ...draft, lookAt: '' })).toBe(false);
+    expect(threadPatch(thread, { ...draft, lookAt: '' })).toBeNull();
+  });
+
+  it('asks before deleting, naming the thread', () => {
+    expect(deleteThreadQuestion(thread)).toContain('HA-1');
+    expect(deleteThreadQuestion({ ticket: null, thing: 'the nightly build' })).toContain('the nightly build');
+  });
+});
+
+describe('the settings form', () => {
+  it('starts from the part as it stands', () => {
+    expect(settingsDraft(part())).toEqual({
+      runner: 'main-runner', glanceModel: 'haiku', lookModel: 'sonnet', gapMinutes: '15', passesPerDay: '48',
+    });
+    expect(settingsDraft(part({ runner: null, glanceModel: null, lookModel: null }))).toMatchObject({
+      runner: '', glanceModel: '', lookModel: '',
+    });
+  });
+
+  it('sends an empty text or number as null', () => {
+    expect(settingsRequest({ runner: '', glanceModel: ' ', lookModel: '', gapMinutes: '', passesPerDay: '' })).toEqual({
+      runner: null, glanceModel: null, lookModel: null, gapMinutes: null, passesPerDay: null,
+    });
+    expect(settingsRequest({ runner: ' r ', glanceModel: 'h', lookModel: 's', gapMinutes: '30', passesPerDay: '3' })).toEqual({
+      runner: 'r', glanceModel: 'h', lookModel: 's', gapMinutes: 30, passesPerDay: 3,
+    });
+  });
+
+  it('knows when it differs from the part, and when a number is not whole', () => {
+    const p = part();
+    expect(settingsChanged(p, settingsDraft(p))).toBe(false);
+    expect(settingsChanged(p, { ...settingsDraft(p), passesPerDay: '3' })).toBe(true);
+    expect(settingsProblem(settingsDraft(p))).toBeNull();
+    expect(settingsProblem({ ...settingsDraft(p), gapMinutes: '1.5' })).toMatch(/whole number/);
+  });
+
+  it('offers no runner, the live ones, and the part’s own when it is not live, so a save never switches it off', () => {
+    expect(runnerChoices([{ name: 'a' }, { name: 'b' }], 'a').map((c) => c.value)).toEqual(['', 'a', 'b']);
+    expect(runnerChoices([{ name: 'a' }], 'gone').map((c) => c.value)).toEqual(['', 'a', 'gone']);
+    expect(runnerChoices([], null)).toEqual([{ value: '', label: 'No runner' }]);
+  });
+
+  it('says the settings as text for a caller who cannot change them', () => {
+    expect(settingsLines(part())).toEqual([
+      'Runner: main-runner',
+      'Glance model: haiku',
+      'Look model: sonnet',
+      'Shortest gap: 15 minutes',
+      'Most passes in a day: 48',
+    ]);
+    expect(settingsLines(part({ runner: null, state: { on: false, stopped: false, why: null, lastLookAt: null, lastPassAt: null } }))[0]).toMatch(/off/);
+    expect(settingsLines(part({ runner: null }))[0]).toBe('Runner: a key that is gone');
+    expect(settingsLines(part({ gapMinutes: 1 }))[3]).toBe('Shortest gap: 1 minute');
+  });
+
+  it('says who asked for a look and how long ago, only while an ask waits', () => {
+    expect(askedWords(part(), NOW)).toBeNull();
+    expect(askedWords(part({ askedAt: ago(2), askedBy: 'Ada' }), NOW)).toBe(`Ada asked for a look ${agoWords(ago(2), NOW)}`);
+    expect(askedWords(part({ askedAt: ago(2), askedBy: null }), NOW)).toMatch(/^Someone asked/);
   });
 });

@@ -3418,7 +3418,7 @@ public sealed class GoToWorkTests
     /// loop would have written had a restart come between a failed check and the
     /// next one.
     /// </summary>
-    private static NightState PausedAt(DateTimeOffset start) => new()
+    internal static NightState PausedAt(DateTimeOffset start) => new()
     {
         UnstartedStreak = 2,
         UnstartedRuns = 2,
@@ -4052,7 +4052,7 @@ public sealed class GoToWorkTests
     // ---- Coming back as a newer version of itself ----
 
     /// <summary>The totals one incarnation left for the next.</summary>
-    private static void Carrying(Harness h, NightState state) => Assert.True(state.Write(h.NightState));
+    internal static void Carrying(Harness h, NightState state) => Assert.True(state.Write(h.NightState));
 
     [Fact]
     public async Task A_loop_whose_own_source_changed_at_the_reset_comes_back_as_the_new_one()
@@ -4098,7 +4098,7 @@ public sealed class GoToWorkTests
 
     // ---- Under a downloaded build's launcher ----
 
-    private static LauncherLink Launched(int version = 1) =>
+    internal static LauncherLink Launched(int version = 1) =>
         LauncherLink.From(new Dictionary<string, string?> { [Launcher.VersionVariable] = version.ToString(CultureInfo.InvariantCulture) })!;
 
     /// <summary>A child that is this loop, run in this process: a launcher starts it and reads what it exits with.</summary>
@@ -6921,12 +6921,12 @@ public sealed class GoToWorkTests
 
     private static readonly string BoardRevision = new('b', 40);
 
-    private static RunnerInstructionDto OnBuild(
+    internal static RunnerInstructionDto OnBuild(
         string compare = RunnerBuildComparisons.Behind, string? revision = null, int? maxRuns = 1,
         string? download = "/api/runner/download/linux-x64", string? sha = "abc123") =>
         new("running", null, maxRuns, null, null, BoardBuild: new RunnerBoardBuildDto(revision ?? BoardRevision, 4127, compare, download, sha));
 
-    private static Runtime Downloaded(Harness h, int version = Launcher.Version) =>
+    internal static Runtime Downloaded(Harness h, int version = Launcher.Version) =>
         h.Supervised with { Launcher = Launched(version), CliRevision = new FakeCliRevision(new string('a', 40), 4000) };
 
     private static bool Claimed(Harness h) => h.Wire.To("POST", "/api/issues/AER-1/claim").Count > 0;
