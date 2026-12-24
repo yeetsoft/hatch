@@ -5694,6 +5694,27 @@ public record AreaOrderRequest(long? ParentId, IReadOnlyList<long> Ids);
 /// <param name="By">The day the goal is for, or null for none. A day already past is accepted.</param>
 public record AreaGoalRequest(int Level, DateOnly? By = null);
 
+/// <summary>
+/// Sets, raises or clears the goal of many areas in one call. Each area follows the rules of one goal.
+/// </summary>
+/// <param name="AreaIds">The areas, at most 500. A repeated id counts once.</param>
+/// <param name="Level">1 to 9, and above each area's level now. Null, or left out, clears the goal of each.</param>
+/// <param name="By">The day the goals are for, or null for none. Only with a level.</param>
+public record AreaGoalsRequest(IReadOnlyList<long>? AreaIds, int? Level, DateOnly? By = null);
+
+/// <summary>
+/// What a batch of goals did, shaped like <see cref="IssueBulkResultDto"/>.
+/// </summary>
+/// <param name="Changed">The areas whose goal moved.</param>
+/// <param name="Unchanged">The areas that already had that goal, or had none to clear.</param>
+/// <param name="Failures">The areas refused, each with the sentence one goal would answer.</param>
+public record AreaGoalsResultDto(
+    IReadOnlyList<long> Changed,
+    IReadOnlyList<long> Unchanged,
+    IReadOnlyList<AreaGoalFailureDto> Failures);
+
+public record AreaGoalFailureDto(long AreaId, string Reason);
+
 // ---- Numbers on an area ----
 
 /// <summary>Posts one number: the area, name and day are in the path.</summary>

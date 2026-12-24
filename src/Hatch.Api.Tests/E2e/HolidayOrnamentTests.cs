@@ -27,7 +27,7 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
 
     private const double Tolerance = 0.5;
 
-    private static readonly string[] Looks = ["christmas-eve", "christmas-day", "new-years-eve", "new-years-day"];
+    private static readonly string[] Looks = ["christmas-eve", "christmas-day", "new-years-eve", "new-years-day", "valentines-day", "st-patricks-day", "easter"];
 
     /// <summary>HA-4046's three: each has a picture and a texture of its own, and Thanksgiving's egg has a fan past its box.</summary>
     private static readonly string[] OtherLooks = ["independence-day", "halloween", "thanksgiving"];

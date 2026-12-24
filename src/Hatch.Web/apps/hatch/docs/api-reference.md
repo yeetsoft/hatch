@@ -2592,8 +2592,9 @@ written either. Two yeses at once file one epic.
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
 | PUT | `/areas/{id}/goal` | **person** - sets the level an area is aimed at, above the one it stands at, and optionally the day it is for; in a project with a ladder it also opens, keeps or ends the area's climb in the same save |
+| PUT | `/areas/goals` | **person** - sets, raises or clears the goals of up to 500 areas in one call; answers the areas it changed, the ones that already had that goal, and each refusal with its sentence |
 | DELETE | `/areas/{id}/goal` | **person** - clears an area's goal, and ends its open climb; `204` whether or not it had one |
-| POST | `/areas/{id}/goal/slot` | **person** - puts the goal's gap on the board: files one ambition and joins the capabilities in the gap that have nothing behind them; `201` with the ambition |
+| POST | `/areas/{id}/goal/slot` | **person** - puts the goal's gap on the board: files one ambition and joins the capabilities in the gap that have nothing behind them; `201` with the ambition, `400` while the area is climbing |
 | PUT | `/areas/{id}/note` | **person** - sets the area's note (`{ text }`, 1 to 300 characters once trimmed) and stamps who and when, on every save |
 | DELETE | `/areas/{id}/note` | **person** - clears the area's note; `204` too where there is none |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
@@ -2705,7 +2706,8 @@ level, so it takes no goal`), when it stands at 9 (`Live stands at TRL 9, so the
 nothing left to aim at`), and when it is at or below the level the area stands at now
 (`Alerts stands at TRL 4, so a goal is a level above 4`). Every `PUT` is checked, so a goal
 the area has since met can be neither sent again nor given a new date alone. The same level
-and day as the area already has answers `200` and writes nothing. `DELETE /areas/{id}/goal`
+and day as the area already has answers `200` and writes no `goal_set`; what it may do to a
+climb is below. `DELETE /areas/{id}/goal`
 answers `204`, and writes nothing where the area had no goal; it works on a heading that was
 given a goal before it became one. An area id the scope does not hold is `404`, and a key
 is `403` on both.
@@ -2713,10 +2715,29 @@ is `403` on both.
 Both routes keep the area's climb with the goal, in the same save, and write its events. In a
 project whose ladder is not empty, a goal set or raised on an area with no open climb opens
 one and writes `climb_started`; a goal raised, or given a new day, on an area that is
-climbing keeps the same climb and writes nothing on it. A goal lowered ends the open climb
+climbing keeps the same climb and writes nothing on it, and a raise makes the caller the
+climb's raiser. The same level and day sent again opens a climb where none is open; where
+the open climb waits because its level's issue is closed or deferred, it ends that one
+`restarted` and opens another, so the level is filed again. A goal lowered ends the open climb
 `lowered`, and `DELETE` ends it `cleared`, each with `climb_ended`; neither opens a new climb
 nor touches an issue already filed. A project with no ladder, or an empty one, has no climb:
-no row and no event. The database holds one open climb for each area.
+no row and no event. The database holds one open climb for each area. The board also moves
+open climbs on each minute: see [Climbs](readiness.md#climbs) for when it files, waits and ends one.
+
+`PUT /areas/goals` takes `AreaGoalsRequest(AreaIds, Level, By)`: the ids of up to 500 areas, a
+level and an optional day. It sets that goal on each area, or clears the goal of each where
+`Level` is null or left out; a `By` with no level is a `400`. Each area follows the rules of
+`PUT /areas/{id}/goal`, climbs included. It answers `AreaGoalsResultDto(Changed, Unchanged,
+Failures)`, shaped like the bulk issue edit: `Changed` holds the ids whose goal moved,
+`Unchanged` those that already had that level and day (or had no goal to clear), and `Failures`
+each refused id as `AreaGoalFailureDto(AreaId, Reason)`, with the sentence the single call
+would answer. A refused area is left as it was and the others are written in one save, so a
+fault writes none. A repeated id counts once. An id the scope does not hold is a failure,
+`there is no area 7`, as one that does not exist; where none is held the call is `404`.
+The whole call is a `400` for no area (`name at least one area`), more than 500 (`a bulk goal
+covers at most 500 areas at once - this one named 501`), or a level outside 1 to 9. A key is
+`403`. The levels of every area are read together, so the statements sent do not grow with the
+areas named.
 
 `POST /areas/{id}/goal/slot` takes no body and puts the area's goal on the board. It files one
 ambition, in the leftmost column, titled `Alerts to TRL 6` and due on the goal's day (none
@@ -2728,7 +2749,8 @@ open epic serves it, the same rule that makes a gap row `Covered` in `GET /readi
 capability keeps its area and level, so the chart does not change. It answers `201` with
 `AreaSlotDto(Key, Title, CarriedIds)` and writes one `goal_slotted` project event. The refusals
 are a `400` with a sentence, checked in this order: the area has no goal (a heading has none), the
-goal is already met, and no capability in the gap is without work behind it, which is also what a
+goal is already met, the area has an open climb in a project with a ladder (`Alerts is climbing to
+Level 6, so the climb files its work`), and no capability in the gap is without work behind it, which is also what a
 second press answers. An unknown area is `404` and a key is `403`, and in each case nothing is
 filed. On `GET /readiness`, each `ReadinessGapDto` carries `Covered`, and the `ReadinessGoalDto`
 carries `Board`, `ReadinessGoalBoardDto(Key, Title, Stage)`: the ambition the goal is on the board

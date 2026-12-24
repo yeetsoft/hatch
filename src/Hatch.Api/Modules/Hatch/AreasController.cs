@@ -147,6 +147,35 @@ public class AreasController(HatchContext db, IActorDirectory actors, ICallerIde
         return NoContent();
     }
 
+    /// <summary>The most areas one call to <see cref="PutGoals"/> may name.</summary>
+    public const int MaxGoalAreas = 500;
+
+    /// <summary>
+    /// Sets, raises or clears the goal of many areas in one call: <c>level</c> null, or left out, clears. Each area
+    /// follows the rules of <see cref="PutGoal"/>; one that refuses is left as it was and named in <c>failures</c> with
+    /// the same sentence, and the rest are written, in one save. An id the caller cannot see is a failure, as one that
+    /// does not exist; where none is visible the call answers <c>404</c>. A level outside 1 to 9, no area named, more
+    /// than 500, or a day with no level is a <c>400</c> for the whole call. A key is refused with <c>403</c>.
+    /// </summary>
+    [HttpPut("api/areas/goals")]
+    public async Task<ActionResult<AreaGoalsResultDto>> PutGoals(AreaGoalsRequest request, CancellationToken ct)
+    {
+        var ids = (request.AreaIds ?? []).Distinct().ToList();
+        if (ids.Count == 0) return BadRequest("name at least one area");
+        if (ids.Count > MaxGoalAreas)
+            return BadRequest($"a bulk goal covers at most {MaxGoalAreas} areas at once - this one named {ids.Count}");
+        if (request.Level is null && request.By is not null) return BadRequest("a day needs a level");
+        if (request.Level is { } asked && AreaWrites.GoalLevelRefusal(asked) is { } badLevel) return badLevel;
+
+        var areas = await db.Areas.Where(a => ids.Contains(a.Id)).ToListAsync(ct);
+        if (areas.Count == 0) return NotFound();
+        if (await caller.IsProgramAsync(ct)) return GoalForbidden();
+
+        return request.Level is { } level
+            ? await AreaWrites.SetGoalsAsync(db, caller, time, ids, areas, level, request.By, await RaiserAsync(ct), ct)
+            : await AreaWrites.ClearGoalsAsync(db, caller, time, ids, areas, ct);
+    }
+
     private async Task<ClimbRaiser> RaiserAsync(CancellationToken ct) =>
         new(await SetterAuthority.CallerAsync(actors, ct), await caller.ActorNameAsync(ct));
 

@@ -1,6 +1,8 @@
+using Hatch.Api.Ef;
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,13 +26,16 @@ public class ClimbJobTests
         public required int ProjectId { get; init; }
         public required int Todo { get; init; }
         public required Guid PersonId { get; init; }
+        public required AppDbContext AppDb { get; init; }
+        public bool AnyPerson { get; set; }
 
         public Task RunAsync() => new ClimbJob(
             Db, new Dispatch(Db, Actors, TestClaims.With(), Clock), TestClaims.With(), Actors, new RankService(Db), Clock,
+            RosterSeed.For(Db, AppDb, anyPerson: AnyPerson),
             NullLogger<ClimbJob>.Instance).RunAsync(CancellationToken.None);
 
         /// <summary>An area with a goal and an open climb on it.</summary>
-        public async Task<long> AreaAsync(string name, int goal, bool keyRaised = false, string? summary = null)
+        public async Task<long> AreaAsync(string name, int goal, bool keyRaised = false, string? summary = null, Guid? raisedBy = null)
         {
             var area = new EfHatchArea
             {
@@ -42,7 +47,7 @@ public class ClimbJobTests
             Db.AreaClimbs.Add(new EfHatchAreaClimb
             {
                 Id = Guid.CreateVersion7(), ProjectId = ProjectId, AreaId = area.Id,
-                RaisedBy = keyRaised ? null : PersonId, RaisedByName = "a person", StartedAt = Start,
+                RaisedBy = keyRaised ? null : raisedBy ?? PersonId, RaisedByName = "a person", StartedAt = Start,
             });
             await Db.SaveChangesAsync();
             return area.Id;
@@ -68,6 +73,26 @@ public class ClimbJobTests
 
             return row.Id;
         }
+
+        /// <summary>A verdict that the capability holds, after the ones it has.</summary>
+        public async Task HoldsAsync(long capabilityId)
+        {
+            Db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
+            {
+                CapabilityId = capabilityId, Verdict = EfHatchCapabilityVerdict.Holds, LookedAt = "it", Sha = "abc", Author = "a person",
+                CreatedAt = Clock.GetUtcNow(),
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        public Task<EfHatchAreaClimb> ClimbAsync(long areaId) => Db.AreaClimbs.AsNoTracking().SingleAsync(c => c.AreaId == areaId);
+
+        /// <summary>Why each <c>climb_waiting</c> line of the area's history says the climb waits, oldest first.</summary>
+        public async Task<List<string>> WaitsAsync(long areaId) =>
+            (await Db.ProjectEvents.AsNoTracking()
+                .Where(e => e.AreaId == areaId && e.Kind == EfHatchProjectEvent.ClimbWaiting).OrderBy(e => e.Id).ToListAsync())
+            .Select(e => JsonDocument.Parse(e.Payload!).RootElement.GetProperty("reason").GetString()!)
+            .ToList();
 
         public async Task<int?> LevelAsync(long areaId)
         {
@@ -121,11 +146,13 @@ public class ClimbJobTests
 
         return new Board
         {
-            Db = db, Clock = new FakeTimeProvider(Start), Actors = actors, ProjectId = project.Id, Todo = todo.Id, PersonId = person.Id,
+            Db = db, Clock = new FakeTimeProvider(Start), Actors = actors, ProjectId = project.Id, Todo = todo.Id, PersonId = person.Id, AppDb = RosterSeed.NewAppDb(),
         };
     }
 
     private static Dictionary<string, LadderLevelDto> Two(LadderLevelDto level) => new() { ["2"] = level };
+
+    private static LadderCapabilityDto Standard(string statement = "Standard.") => new(null, statement, null);
 
     [Fact]
     public async Task ADueLevel_IsFiledOnce_HoweverOftenTheJobRuns()
@@ -237,7 +264,17 @@ public class ClimbJobTests
     public async Task AnEpicThatServesNothing_IsStillFiled()
     {
         var board = await NewBoardAsync(Two(Files()));
-        await board.AreaAsync("Alerts", 2);
+        var area = await board.AreaAsync("Alerts", 2);
+        var served = await board.CapabilityAsync(area, 2, "An epic has it.");
+        var other = new EfHatchIssue
+        {
+            ProjectId = board.ProjectId, Number = 100, Type = "epic", Title = "Earlier", StatusId = board.Todo, Rank = 1,
+            CreatedBy = "a person", CreatedAt = Start, UpdatedAt = Start,
+        };
+        board.Db.Issues.Add(other);
+        await board.Db.SaveChangesAsync();
+        board.Db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = served, IssueId = other.Id, Actor = "a person", At = Start });
+        await board.Db.SaveChangesAsync();
 
         await board.RunAsync();
 
@@ -248,7 +285,7 @@ public class ClimbJobTests
     [Fact]
     public async Task AFourthArea_Waits_AndTakesAPlaceWhenAClimbEnds()
     {
-        var board = await NewBoardAsync(Two(Files()));
+        var board = await NewBoardAsync(Two(Files(capabilities: Standard())));
         var first = await board.AreaAsync("One", 2);
         foreach (var name in new[] { "Two", "Three", "Four" }) await board.AreaAsync(name, 2);
 
@@ -257,10 +294,163 @@ public class ClimbJobTests
         Assert.Equal(["One to TRL 2", "Two to TRL 2", "Three to TRL 2"], (await board.Epics()).Select(e => e.Title));
         Assert.Equal(1, await board.Db.AreaClimbs.AsNoTracking().CountAsync(c => c.PlacedAt == null));
 
-        await board.CapabilityAsync(first, 2, "Now it holds.", holds: true);
+        await board.HoldsAsync((await board.Db.Capabilities.AsNoTracking().SingleAsync(c => c.AreaId == first)).Id);
         await board.RunAsync();
 
         Assert.Equal("Four to TRL 2", (await board.Epics())[^1].Title);
+    }
+
+    [Fact]
+    public async Task TheNextLevel_IsFiledOnceTheFirstHolds_AndTheClimbKeepsItsPlace()
+    {
+        var board = await NewBoardAsync(new()
+        {
+            ["2"] = Files(capabilities: Standard("Second.")),
+            ["3"] = Files(capabilities: Standard("Third.")),
+        });
+        var area = await board.AreaAsync("Alerts", 3);
+        await board.CapabilityAsync(area, 1, "The need is written.", holds: true);
+
+        await board.RunAsync();
+        await board.RunAsync();
+        Assert.Equal("Alerts to TRL 2", Assert.Single(await board.Epics()).Title);
+
+        await board.HoldsAsync((await board.Db.Capabilities.AsNoTracking().SingleAsync(c => c.Level == 2)).Id);
+        board.Clock.Advance(TimeSpan.FromMinutes(1));
+        await board.RunAsync();
+
+        Assert.Equal(["Alerts to TRL 2", "Alerts to TRL 3"], (await board.Epics()).Select(e => e.Title));
+        var climb = await board.ClimbAsync(area);
+        Assert.Equal((Start, (DateTimeOffset?)null), (climb.PlacedAt, climb.EndedAt));
+        Assert.Empty(await board.WaitsAsync(area));
+
+        await board.HoldsAsync((await board.Db.Capabilities.AsNoTracking().SingleAsync(c => c.Level == 3)).Id);
+        await board.RunAsync();
+
+        Assert.Equal(EfHatchAreaClimb.Met, (await board.ClimbAsync(area)).EndedWhy);
+    }
+
+    [Fact]
+    public async Task ALevelWithNothingToShapeIt_WaitsAndSaysSoOnce_ThenGoesOnWhenOneIsWritten()
+    {
+        var board = await NewBoardAsync(Two(Files()));
+        var area = await board.AreaAsync("Alerts", 2);
+
+        await board.RunAsync();
+        await board.RunAsync();
+
+        const string reason = "Level 2 needs shaping first: write a capability there.";
+        var waiting = await board.ClimbAsync(area);
+        Assert.Equal((reason, ClimbWait.Shaping, (DateTimeOffset?)null), (waiting.Waiting, waiting.WaitingWhy, waiting.PlacedAt));
+        Assert.Equal([reason], await board.WaitsAsync(area));
+        Assert.Empty(await board.Epics());
+
+        await board.CapabilityAsync(area, 2, "Now there is one.");
+        await board.RunAsync();
+
+        Assert.Single(await board.Epics());
+        var going = await board.ClimbAsync(area);
+        Assert.Equal(((string?)null, (string?)null, (DateTimeOffset?)Start), (going.Waiting, going.WaitingWhy, going.PlacedAt));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFiledIssueClosedOrDeferred_WaitsAndSaysSoOnce_ThenGoesOnWhenTheCapabilitiesHold(bool closed)
+    {
+        var board = await NewBoardAsync(new()
+        {
+            ["2"] = Files(capabilities: Standard("Second.")),
+            ["3"] = Files(capabilities: Standard("Third.")),
+        });
+        var area = await board.AreaAsync("Alerts", 3);
+        await board.CapabilityAsync(area, 1, "The need is written.", holds: true);
+        await board.RunAsync();
+
+        var shut = new EfHatchStatus { Name = "climb shut", SortOrder = 40, IsTerminal = closed, IsDeferred = !closed };
+        board.Db.Statuses.Add(shut);
+        await board.Db.SaveChangesAsync();
+        (await board.Db.Issues.SingleAsync()).StatusId = shut.Id;
+        await board.Db.SaveChangesAsync();
+
+        await board.RunAsync();
+        await board.RunAsync();
+
+        const string reason =
+            "The work for Level 2 is no longer open, and 1 capability up to it does not hold. Save the goal again to file it again.";
+        var waiting = await board.ClimbAsync(area);
+        Assert.Equal((reason, ClimbWait.Closed, (DateTimeOffset?)null), (waiting.Waiting, waiting.WaitingWhy, waiting.PlacedAt));
+        Assert.Equal([reason], await board.WaitsAsync(area));
+        Assert.Single(await board.Epics());
+
+        await board.HoldsAsync((await board.Db.Capabilities.AsNoTracking().SingleAsync(c => c.Level == 2)).Id);
+        await board.RunAsync();
+
+        Assert.Equal(["Alerts to TRL 2", "Alerts to TRL 3"], (await board.Epics()).Select(e => e.Title));
+        Assert.Null((await board.ClimbAsync(area)).Waiting);
+    }
+
+    [Fact]
+    public async Task AWaitingClimb_GivesItsPlaceToTheNextInLine()
+    {
+        var board = await NewBoardAsync(Two(Files()));
+        foreach (var name in new[] { "One", "Two", "Three" }) await board.AreaAsync(name, 2);
+        var fourth = await board.AreaAsync("Four", 2);
+        await board.CapabilityAsync(fourth, 2, "It has one.");
+
+        await board.RunAsync();
+
+        Assert.Equal("Four to TRL 2", Assert.Single(await board.Epics()).Title);
+        Assert.Equal(1, await board.Db.AreaClimbs.AsNoTracking().CountAsync(c => c.PlacedAt != null));
+    }
+
+    [Fact]
+    public async Task WithNoPlaybookRowForAnEpic_TheClimbWaits_AndFilesOnceThereIsOne()
+    {
+        var board = await NewBoardAsync(Two(Files(capabilities: Standard())));
+        var area = await board.AreaAsync("Alerts", 2);
+        var row = await board.Db.Playbooks.SingleAsync();
+        row.Types = "story";
+        await board.Db.SaveChangesAsync();
+
+        await board.RunAsync();
+        await board.RunAsync();
+
+        Assert.Equal(["No playbook row covers an epic, so Level 2 cannot be filed."], await board.WaitsAsync(area));
+        Assert.Empty(await board.Db.Capabilities.ToListAsync());
+
+        (await board.Db.Playbooks.SingleAsync()).Types = "epic";
+        await board.Db.SaveChangesAsync();
+        await board.RunAsync();
+
+        Assert.Single(await board.Epics());
+    }
+
+    [Theory]
+    [InlineData(EfHatchAreaClimb.NoLadder)]
+    [InlineData(EfHatchAreaClimb.Heading)]
+    [InlineData(EfHatchAreaClimb.NothingLeft)]
+    public async Task AClimbThatCanGoNoFurther_Ends_AndSaysWhy(string why)
+    {
+        // Level 3 files the epic, so a goal of 2 leaves nothing to file.
+        var board = await NewBoardAsync(new() { ["3"] = Files(capabilities: Standard()) });
+        var area = await board.AreaAsync("Alerts", why == EfHatchAreaClimb.NothingLeft ? 2 : 3);
+        if (why == EfHatchAreaClimb.NoLadder) board.Db.ProjectLadders.Remove(await board.Db.ProjectLadders.SingleAsync());
+        if (why == EfHatchAreaClimb.Heading)
+            board.Db.Areas.Add(new EfHatchArea
+            {
+                ProjectId = board.ProjectId, ParentId = area, Position = 1, Name = "Under", CreatedBy = "a person", CreatedAt = Start,
+                UpdatedAt = Start,
+            });
+        await board.Db.SaveChangesAsync();
+
+        await board.RunAsync();
+
+        var climb = await board.ClimbAsync(area);
+        Assert.Equal((Start, why), (climb.EndedAt, climb.EndedWhy));
+        var ended = await board.Db.ProjectEvents.AsNoTracking().SingleAsync(e => e.Kind == EfHatchProjectEvent.ClimbEnded);
+        Assert.Equal(why, JsonDocument.Parse(ended.Payload!).RootElement.GetProperty("why").GetString());
+        Assert.Empty(await board.Epics());
     }
 
     [Fact]
@@ -289,6 +479,7 @@ public class ClimbJobTests
 
         await board.RunAsync();
 
+        Assert.Empty(await board.Db.ProjectEvents.Where(e => e.Kind == EfHatchProjectEvent.ClimbWaiting).ToListAsync());
         Assert.Empty(await board.Db.Issues.ToListAsync());
         Assert.Empty(await board.Db.Capabilities.ToListAsync());
         Assert.NotNull((await board.Db.AreaClimbs.AsNoTracking().SingleAsync()).PlacedAt);
@@ -300,7 +491,7 @@ public class ClimbJobTests
     [InlineData(true, true, false)]
     public async Task PreApproval_IsOnlyForARaiserWhoMayApprove(bool approver, bool keyRaised, bool expected)
     {
-        var board = await NewBoardAsync(Two(Files(preApproved: true)), approver: approver);
+        var board = await NewBoardAsync(Two(Files(preApproved: true, capabilities: Standard())), approver: approver);
         await board.AreaAsync("Alerts", 2, keyRaised: keyRaised);
 
         await board.RunAsync();
@@ -332,6 +523,34 @@ public class ClimbJobTests
         Assert.Equal(2, (await board.Epics()).Count);
     }
 
+    [Theory]
+    [InlineData(ProjectMemberRole.Approver, false, true)]
+    [InlineData(ProjectMemberRole.Owner, false, true)]
+    [InlineData(null, false, false)]
+    [InlineData(ProjectMemberRole.Owner, true, false)]
+    public async Task PreApproval_OfTheLocalPersonsClimb_WhichAJobsDirectoryDoesNotList(string? role, bool anyPerson, bool expected)
+    {
+        var board = await NewBoardAsync(Two(Files(preApproved: true)));
+        board.AnyPerson = anyPerson;
+        if (role is not null)
+        {
+            board.Db.ProjectMembers.Add(new EfHatchProjectMember
+            {
+                ProjectId = board.ProjectId, PersonId = LocalCaller.PersonId, Role = role, CreatedAt = Start,
+            });
+            await board.Db.SaveChangesAsync();
+        }
+
+        await board.AreaAsync("Alerts", 2, raisedBy: LocalCaller.PersonId);
+
+        await board.RunAsync();
+
+        var epic = Assert.Single(await board.Epics());
+        Assert.Equal(expected ? PreApprovalLevels.PreApproved : (int?)null, epic.PreApproval);
+        Assert.Equal(expected ? LocalCaller.PersonId : (Guid?)null, epic.PreApprovalSetBy);
+    }
+
+
     [SkippableFact]
     public async Task TwoFiringsAtOnce_AgainstTheDatabase_FileTheLevelOnce()
     {
@@ -349,7 +568,7 @@ public class ClimbJobTests
             await using var db = new HatchContext(options);
             await new ClimbJob(
                 db, new Dispatch(db, board.Actors, TestClaims.With(), board.Clock), TestClaims.With(), board.Actors, new RankService(db),
-                board.Clock, NullLogger<ClimbJob>.Instance).RunAsync(CancellationToken.None);
+                board.Clock, RosterSeed.For(db, board.AppDb, anyPerson: board.AnyPerson), NullLogger<ClimbJob>.Instance).RunAsync(CancellationToken.None);
         }
 
         await Task.WhenAll(FireAsync(), FireAsync());

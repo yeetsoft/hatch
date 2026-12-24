@@ -1,5 +1,5 @@
-/* The flow icons: what a column head wears in place of its dot on a dressed holiday. One colour, currentColor, so the
-   column's own colour reaches it, in a 16 by 16 box. Drawn path for path from the design's sheet. */
+/* The flow icons: what a column head wears in place of its dot on a full look's day. One colour, currentColor, so the
+   column's own colour reaches it, in a 16 by 16 box. The winter four are drawn path for path from the design's sheet. */
 import { svgNode, type SvgNode } from './egg';
 
 const fill = (d: string): SvgNode => svgNode('path', { d, fill: 'currentColor' });
@@ -64,6 +64,78 @@ export const burst: SvgNode[] = [
   dot('15', '8'),
   dot('8', '15'),
   dot('1', '8'),
+];
+
+/** A letter: its flap and the front, with the fold between them left as a gap. Waiting. */
+export const envelope: SvgNode[] = [
+  fill('M2.2 4C2.2 3.5 2.6 3.2 3.1 3.2H12.9C13.4 3.2 13.8 3.5 13.8 4L8 8.8Z'),
+  fill('M2 5.3L8 10.3L14 5.3V12C14 12.5 13.6 12.9 13.1 12.9H2.9C2.4 12.9 2 12.5 2 12Z'),
+];
+
+/** An arrow going up and to the right, feathered at the tail: in flight. */
+export const arrow: SvgNode[] = [
+  stroke('M3 13L12 4', 1.4),
+  fill('M14.2 1.8L9.2 3.2L12.8 6.8Z'),
+  stroke('M3 13V9.8M3 13H6.2M5.4 10.6V8M5.4 10.6H8', 1.2),
+];
+
+/** A heart, whole: delivered. */
+export const heart: SvgNode[] = [fill('M8 14.2C3.6 10.9 1.6 8.5 2.2 6C2.8 3.6 5.9 3 8 5.7C10.1 3 13.2 3.6 13.8 6C14.4 8.5 12.4 10.9 8 14.2Z')];
+
+/** A three-leaf shamrock on its stem: waiting. */
+export const shamrock: SvgNode[] = [
+  ...[0, 120, 240].map((turn) =>
+    svgNode('path', {
+      d: 'M0 0C-.9-.7-1.2-1.2-.9-1.6C-.6-2-.1-1.8 0-1.3C.1-1.8 .6-2 .9-1.6C1.2-1.2 .9-.7 0 0Z',
+      transform: `translate(8 8) rotate(${turn}) scale(2.5)`,
+      fill: 'currentColor',
+    }),
+  ),
+  stroke('M8 8.4C8.2 11 9 12.8 10.8 14', 1.3),
+];
+
+/** A rainbow of three bands, coming down to the ground: in flight. */
+export const rainbow: SvgNode[] = [
+  stroke('M1.6 12.4A6.4 6.4 0 0 1 14.4 12.4', 1.5),
+  stroke('M4 12.4A4 4 0 0 1 12 12.4', 1.5),
+  stroke('M6.4 12.4A1.6 1.6 0 0 1 9.6 12.4', 1.5),
+];
+
+/** A pot with gold heaped over its rim: delivered. */
+export const pot: SvgNode[] = [
+  svgNode('circle', { cx: '5.8', cy: '4.6', r: '1.4', fill: 'currentColor' }),
+  svgNode('circle', { cx: '8.2', cy: '3.7', r: '1.4', fill: 'currentColor' }),
+  svgNode('circle', { cx: '10.6', cy: '4.6', r: '1.4', fill: 'currentColor' }),
+  fill('M2.4 7.4C2.4 6.7 2.9 6.2 3.6 6.2H12.4C13.1 6.2 13.6 6.7 13.6 7.4C13.6 8.1 13.1 8.5 12.4 8.5H3.6C2.9 8.5 2.4 8.1 2.4 7.4Z'),
+  fill('M3.4 9.4H12.6C13.4 10 14 11 14 12C14 13.8 11.6 14.8 8 14.8C4.4 14.8 2 13.8 2 12C2 11 2.6 10 3.4 9.4Z'),
+];
+
+/** An Easter basket by its handle: waiting. */
+export const basket: SvgNode[] = [
+  stroke('M4.6 7.4C4.6 2.8 11.4 2.8 11.4 7.4', 1.4),
+  fill('M1.8 7.8C1.8 7.4 2.1 7.2 2.5 7.2H13.5C13.9 7.2 14.2 7.4 14.2 7.8V9H1.8Z'),
+  fill('M2.2 10H13.8L12.8 13.6C12.6 14.3 12.1 14.7 11.4 14.7H4.6C3.9 14.7 3.4 14.3 3.2 13.6Z'),
+];
+
+/** A rabbit in mid-hop, facing right: in flight. */
+export const rabbit: SvgNode[] = [
+  fill('M9.8 6.2C9.1 3.8 9.3 1.6 10.3 1.3C11.3 1.1 11.9 3.2 11.8 6Z'),
+  fill('M12.3 6.2C12.2 3.8 13 2.2 13.9 2.4C14.8 2.7 14.6 5 13.4 6.9Z'),
+  svgNode('circle', { cx: '11.8', cy: '8.2', r: '2.5', fill: 'currentColor' }),
+  fill('M2.6 12.6C2.6 10.2 4.8 9 7.4 9C9.6 9 11 10.2 11 11.8V12.8C11 13.5 10.5 14 9.8 14H4.2C3.3 14 2.6 13.5 2.6 12.6Z'),
+  svgNode('circle', { cx: '2.2', cy: '11.4', r: '1.3', fill: 'currentColor' }),
+];
+
+/** A chick looking out of the cracked shell: delivered. The eye is a hole in its head. */
+export const chick: SvgNode[] = [
+  svgNode('path', {
+    d: 'M4.6 5A3 3 0 1 1 10.6 5A3 3 0 1 1 4.6 5ZM8 4.4A.75 .75 0 1 0 9.5 4.4A.75 .75 0 1 0 8 4.4Z',
+    fill: 'currentColor',
+    'fill-rule': 'evenodd',
+  }),
+  fill('M11.2 4.2L13.8 5.1L11.2 6Z'),
+  stroke('M7.2 2V.9', 1.1),
+  fill('M2.4 11.2L4.4 9.4L6.2 11.4L8 9.4L9.8 11.4L11.6 9.4L13.6 11.2C13.4 13.4 11.4 14.9 8 14.9C4.6 14.9 2.6 13.4 2.4 11.2Z'),
 ];
 
 const ring = (cx: string, cy: string, r: string): SvgNode => svgNode('circle', { cx, cy, r, fill: 'currentColor' });

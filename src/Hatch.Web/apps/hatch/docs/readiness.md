@@ -271,25 +271,46 @@ A goal is the level a person wants an area to reach, and optionally the day. The
 - **The Goal part**, first in an open area's left column. With no goal it says *No goal is set. Billing stands at TRL 4.* and offers **Set a goal**; at level 9 it says there is nothing left to aim at and offers nothing. With a goal it gives the level, its name and its day with the year (*TRL 7 Shown in operation by 30 Jun 2027*), and *past its date* in the warning colour where so. Where the goal is unmet it says *The gap: 3 capabilities between TRL 5 and 7 that do not hold yet.* and lists them in level order, each with its numbered dot, its short name, its look and what is behind it: the epics serving it with how far along they are, else its ambition, else its newest verdict. Where nothing is written at the goal's level or above it adds *Nothing is written at TRL 7 or above. A goal cannot be met until something is.* A goal that is met shows a **Met** pill instead of the gap.
 - **Set, change, clear.** **Set a goal**, **Change** (unmet) and **Set the next** (met) open a form where the press was: a **Level** select of the levels above the area's, a **By** date that may be left empty, **Save** and **Cancel**. Change opens filled; Set opens on the level above the area's. Escape closes it. A refusal, such as a level at or below the area's, shows under the form and keeps what was typed. **Clear** does not ask: History keeps the goal it cleared. Each press is named for its area (*Clear the goal: Partner API*) and is at least 44px tall on a phone.
 
-- **Put on the board.** Where the goal is unmet and the gap holds a capability with nothing behind it, no ambition driving it and no open epic serving it, a person who may shape the areas sees **Put on the board** beside **Change**. It opens a dialog, *Put this gap on the board?*, that says what it will file (*One ambition, Billing to TRL 6, in the AER board's first column, due 30 Jun 2027.*, with no day where the goal has none), lists under **It carries** the capabilities it takes on, and under **Staying where it is** those that already have work, each with a link to its ambition or epics. It ends *The ambition waits for you to start it. Its passes carve the epics and judge each capability until it holds.* **Cancel** files nothing. **File the ambition** files it once, closes the dialog and reads the page again; a refusal shows in the dialog, which stays open. A key's browser sees no press.
+- **Put on the board.** Where the goal is unmet and the gap holds a capability with nothing behind it, no ambition driving it and no open epic serving it, a person who may shape the areas sees **Put on the board** beside **Change**. It opens a dialog, *Put this gap on the board?*, that says what it will file (*One ambition, Billing to TRL 6, in the AER board's first column, due 30 Jun 2027.*, with no day where the goal has none), lists under **It carries** the capabilities it takes on, and under **Staying where it is** those that already have work, each with a link to its ambition or epics. It ends *The ambition waits for you to start it. Its passes carve the epics and judge each capability until it holds.* **Cancel** files nothing. **File the ambition** files it once, closes the dialog and reads the page again; a refusal shows in the dialog, which stays open. A key's browser sees no press. While the area has an open [climb](#climbs), **File the ambition** is refused with *Billing is climbing to Level 6, so the climb files its work*.
 - **On the board as.** Once an ambition drives the gap, the Goal part says *On the board as AER-160* under the goal's level, with the ambition's title, its stage and a link, and the row's sentence ends the same way. The press is gone, and where every capability in the gap has work behind it the part says *Everything in the gap has work behind it, so there is nothing more to put on the board.* The ambition shown is the one driving most of the gap, the lowest number on a tie. History reads *Goal put on the board as AER-160.*
+
+- **Many at once.** A person can set, raise or clear the goals of many areas in one call, `PUT /areas/goals`. No screen does it yet. The answer lists the areas it **changed**, the ones that **already had** that goal (or had none to clear), and the **refusals**, each with the sentence one goal would give: a heading, an area at 9 or a level at or below the area's own. A refused area is left as it was and the others are written. An area the caller cannot see is refused as one that does not exist. In a project with a ladder, each goal starts, keeps or ends that area's climb as a single call would.
 
 Each write reads the page again, so the row, the lead line and History change at once.
 
 ### Climbs
 
-A climb is the stretch from a goal being set on an area to that goal being met, lowered or cleared. Only a project with a ladder has them. Setting a goal on an area with no climb opens one, and History reads *Climb started to TRL 6.* Raising the goal, or giving it a new day, keeps the same climb and adds nothing to History. Lowering the goal ends the climb, and so does clearing it: History reads *Climb ended: the goal was lowered.* or *...cleared.* A climb that ends because the goal was met reads *...met.* Lowering or clearing a goal opens no new climb and leaves every issue already filed alone. History also reads *TRL 3 filed as AER-9.* for each level of a climb that gets an issue of its own. A project with no ladder has no climbs, and its History says nothing of them.
+A climb is the stretch from a goal being set on an area to that goal being met, lowered or cleared. Only a project with a ladder has them. Setting a goal on an area with no climb opens one, and History reads *Climb started to Level 6.* Raising the goal, or giving it a new day, keeps the same climb, and whoever raised it last is who it is raised by. Lowering the goal ends the climb, and so does clearing it: History reads *Climb ended: the goal was lowered.* or *...cleared.* Lowering or clearing a goal opens no new climb and leaves every issue already filed alone. A project with no ladder has no climbs, and its History says nothing of them.
 
-Hatch moves every open climb on once a minute.
+Hatch moves every open climb on once a minute. It files one level's work, waits for it to hold, then files the next, and History reads *Level 3 filed as AER-9.* for each.
 
-- **Places.** No more than three areas of a project climb at once. The others wait, in the order the page lists them, and take a place as climbs end. An area that has a place keeps it.
-- **Met.** A climb whose area now stands at its goal or above ends *met*, and nothing is filed for it.
-- **Which level.** A climb with a place gets one level filed: the lowest above the area's own, up to the goal, that the ladder says files anything. Where that level files an epic, Hatch files it. Where it files an ambition, nothing is filed and the climb waits.
+- **Which level.** The lowest above the area's own, up to the goal, that the ladder says files anything. Where that level files an epic, Hatch files it. Where it files an ambition, nothing is filed yet and the climb keeps its place.
+- **The next level.** Nothing more is filed while a filed level's issue is open and a capability up to that level does not hold. Once every one holds, the next level is filed and the climb keeps its place.
+- **Places.** No more than three areas of a project climb at once. The others wait, in the order the page lists them, and take a place as climbs end or begin to wait. An area that has a place keeps it until then.
 - **Standard capabilities.** Before filing, Hatch writes into the area the ladder's capabilities for each level above the area's own up to the one filed. One the area already has at that level, by short name or statement, ignoring case, is not written again. They are drafts, so writing them does not move the area's level.
 - **The epic.** It is named for the area and the level, such as *Billing to Proof of concept*, and lands in the column an epic starts in. Its text names the area, the level and the goal, then gives the area's summary, the level's meaning and brief, and the capabilities it serves: every one up to that level that does not hold, with no ambition driving it and no open epic serving it. It carries the design mark where the ladder says so. It is pre-approved only where the ladder says so and the person who raised the goal may approve in the project.
 - **A full column.** Where the column is at its work limit, nothing is written or filed, and Hatch tries again the next minute.
 
-A climb files one level. It files nothing more after that.
+#### Waiting
+
+A climb that cannot go on says why in History, once for each new reason. While it waits it holds no place, so the next area in line starts.
+
+| History reads | When | It goes on |
+| --- | --- | --- |
+| *Climb waiting. Level 3 needs shaping first: write a capability there.* | The ladder gives the level no standard capability, and the area has none written at it. | Once a capability is written there. |
+| *Climb waiting. The work for Level 3 is no longer open, and 2 capabilities up to it do not hold. Save the goal again to file it again.* | The level's issue is closed, deferred or gone, and a capability up to the level still does not hold. | Once they hold. Or open **Change** and **Save** the same goal: the climb ends, a new one starts, and the level is filed again. |
+| *Climb waiting. No playbook row covers an epic, so Level 3 cannot be filed.* | No [playbook](playbooks.md) row says where an epic starts. | Once a row does. |
+
+#### Ending
+
+| History reads | When |
+| --- | --- |
+| *Climb ended: the goal was met.* | The area stands at its goal or above. |
+| *Climb ended: no level up to the goal files anything more.* | The ladder files nothing further up to the goal. |
+| *Climb ended: the project has no ladder now.* | The ladder was taken away. |
+| *Climb ended: the area is a heading now.* | An area was put under it and it has nothing of its own written. |
+| *Climb ended: the goal was lowered.* or *...cleared.* | A person lowered or cleared the goal. |
+| *Climb ended: the goal was sent again.* | The same goal was saved while the climb waited on closed work. A new climb starts with it. |
 
 A dot has one of five looks, and the first that is true decides.
 

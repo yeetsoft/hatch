@@ -96,10 +96,14 @@ public sealed class SetterAuthority
     /// </summary>
     internal static bool MayMoveInto(EfHatchStatus status, bool approves) => !status.IsProtected || approves;
 
-    /// <summary>Reads the rows, past every query filter.</summary>
-    internal static async Task<SetterAuthority> ReadAsync(HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, CancellationToken ct)
+    /// <summary>
+    /// Reads the rows, past every query filter. <paramref name="alsoLive"/> is a person the caller knows is live
+    /// though the directory does not list them.
+    /// </summary>
+    internal static async Task<SetterAuthority> ReadAsync(HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, CancellationToken ct, Guid? alsoLive = null)
     {
         var live = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).Select(a => a.Id).ToHashSet();
+        if (alsoLive is { } also) live.Add(also);
 
         var roles = new Dictionary<(int, Guid), HashSet<string>>();
         foreach (var m in await db.ProjectMembers.IgnoreQueryFilters().AsNoTracking().ToListAsync(ct))
