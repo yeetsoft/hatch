@@ -23,7 +23,7 @@ A winter look changes:
 
 A quiet look, for an observance, changes less:
 
-- The top bar: its two colours and its glow. A phone's status bar follows it.
+- The top bar: its two colours and its glow.
 - The egg in the bar, in a warm white, with a small emblem beside it.
 - The **New** button on the bar.
 
