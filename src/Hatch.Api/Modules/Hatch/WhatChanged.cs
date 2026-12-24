@@ -255,20 +255,19 @@ public static class WhatChanged
             .Distinct()
             .ToListAsync(ct);
 
-        // An unanswered merge question has no answer to date it by: the issue's
-        // closing does.
-        var closed = (await Questions.Open(db)
-            .Where(c => c.Level == QuestionLevels.MergeName && c.Issue!.ClosedAt >= since)
-            .Select(c => new { c.Id, ClosedAt = c.Issue!.ClosedAt!.Value })
-            .ToListAsync(ct))
-            .ToDictionary(c => c.Id, c => c.ClosedAt);
-
-        // Nor does a question the board settled: the settling is when the work went ahead.
-        var settled = await Questions.Open(db)
-            .Where(c => c.SettledAt >= since)
-            .Select(c => new { c.Id, SettledAt = c.SettledAt!.Value })
+        // An unanswered question has no answer to date it by. A merge question is
+        // dated by its issue's closing, and one the board settled by the
+        // settling. One statement reads both kinds.
+        var unanswered = await Questions.Open(db)
+            .Where(c => (c.Level == QuestionLevels.MergeName && c.Issue!.ClosedAt >= since) || c.SettledAt >= since)
+            .Select(c => new { c.Id, c.Level, c.Issue!.ClosedAt, c.SettledAt })
             .ToListAsync(ct);
-        var settledAt = settled.ToDictionary(c => c.Id, c => c.SettledAt);
+        var closed = unanswered
+            .Where(c => c.Level == QuestionLevels.MergeName && c.ClosedAt >= since)
+            .ToDictionary(c => c.Id, c => c.ClosedAt!.Value);
+        var settledAt = unanswered
+            .Where(c => c.SettledAt >= since)
+            .ToDictionary(c => c.Id, c => c.SettledAt!.Value);
 
         var ids = answered.Concat(closed.Keys).Concat(settledAt.Keys).Distinct().ToList();
         if (ids.Count == 0) return [];
