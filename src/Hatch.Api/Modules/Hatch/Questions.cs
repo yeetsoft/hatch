@@ -316,6 +316,7 @@ public static class Questions
                 c.Level,
                 c.Undo,
                 c.SettledAt,
+                c.OverturnedAt,
                 c.CreatedAt,
                 c.IssueId,
                 IssueClosedAt = c.Issue!.ClosedAt,
@@ -376,7 +377,8 @@ public static class Questions
                 r.SettledAt is not null),
             AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
             Undo: r.Undo,
-            SettledAt: r.SettledAt)).ToList();
+            SettledAt: r.SettledAt,
+            OverturnedAt: r.OverturnedAt)).ToList();
     }
 }
 

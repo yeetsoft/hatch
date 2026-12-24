@@ -576,9 +576,15 @@ value for the whole window, and a window from before the limit was set still
 shows it.
 
 Under the chart, a table has a row for each project and one for the board:
-questions asked, answered and lapsed in the window, the median and 90th
-percentile wait from asked to answered, and the pull requests approved. A lapse
-is not an answer, so it is counted apart and its wait is not in the median. A
+questions asked, answered and lapsed in the window, the questions settled and
+overturned, the median and 90th percentile wait from asked to answered, and the
+pull requests approved. A lapse is not an answer, so it is counted apart and its
+wait is not in the median. **Settled** counts the questions the board let go
+ahead in the window because they
+[waited too long](questions-and-decisions.md#when-a-question-waits-too-long).
+**Overturned** counts how many of those a person has since overturned. An
+overturn made after the window ends still counts, so an old window's figure can
+rise. A
 wait with no answer behind it reads "none", never 0. A second table names who
 answered and who approved, each marked as a person, a key, the board or
 unknown, with a count; it reads for the chosen projects together. The tables

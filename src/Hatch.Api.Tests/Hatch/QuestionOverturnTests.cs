@@ -141,6 +141,7 @@ public class QuestionOverturnTests
         Assert.IsType<BadRequestObjectResult>((await h.Overturn(closed, notAQuestion, "No")).Result);
 
         Assert.Equal(before, await h.CountsAsync());
+        Assert.Empty(await h.Db.Comments.AsNoTracking().Where(c => c.OverturnedAt != null).ToListAsync());
     }
 
     [Theory]
@@ -230,6 +231,10 @@ public class QuestionOverturnTests
         Assert.Contains("Keep the first store", task.Specification);
         Assert.Contains("Use the other store", task.Specification);
         Assert.Equal("Use the other store", Assert.Single(overturn.Question.Answers).Body);
+        Assert.Equal(Now, overturn.Question.OverturnedAt);
+        Assert.Equal(Now.AddHours(-1), overturn.Question.SettledAt);
+        h.Db.ChangeTracker.Clear();
+        Assert.Equal(Now, (await h.Db.Comments.SingleAsync(c => c.Id == question.Id)).OverturnedAt);
         Assert.Empty(await Questions.Open(h.Db).ToListAsync());
     }
 

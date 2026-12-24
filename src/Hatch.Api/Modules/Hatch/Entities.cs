@@ -3188,6 +3188,14 @@ public class EfHatchComment
     public DateTimeOffset? SettledAt { get; set; }
 
     /// <summary>
+    /// When a person overturned this question, or null where nobody has. Written by
+    /// <see cref="QuestionOverturnController"/> in the same save as the overturning answer, since
+    /// that answer reads like any other and nothing else says the two apart. Read by the decisions
+    /// report. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? OverturnedAt { get; set; }
+
+    /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while
     /// it has not been. Written once, by a conditional <c>UPDATE</c> whose
     /// <c>WHERE</c> repeats "and still null" - see

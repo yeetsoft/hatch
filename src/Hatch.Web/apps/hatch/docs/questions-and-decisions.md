@@ -261,6 +261,10 @@ a person may keep or overturn it. A settled question at `build` is still on the
 waiting list (`GET /api/waiting`), since its merge waits on that press; one at `merge` is
 not, as nothing waits on it.
 
+Overturning a question stamps it (`overturnedAt` on the question). The
+[decisions owed report](watching-the-loop.md) counts, of the questions settled in
+its window, the ones that carry that mark.
+
 ## What a session may answer
 
 An ambition standing in the implementation column can be sent to answer one open
