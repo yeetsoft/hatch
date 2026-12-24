@@ -292,6 +292,10 @@ public static class HatchModule
         services.AddSingleton<IGooseLock, PostgresGooseLock>();
         services.AddSingleton<GooseWatch>();
 
+        // The part's own clock, set up as the goose's is.
+        services.AddScoped<IAppJob, PartJob>();
+        services.AddSingleton<IPartLock, PostgresPartLock>();
+
         // The chat sender, set up the same way: a scoped job, and a stateless
         // lock that takes a connection of its own per tick.
         services.AddScoped<IAppJob, ChatSendJob>();
