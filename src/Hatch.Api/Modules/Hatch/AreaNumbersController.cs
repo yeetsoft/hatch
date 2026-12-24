@@ -8,8 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// Posting numbers on areas, one at a time or up to 1,000 on one project's areas, and removing a name. See
-/// <see cref="EfHatchAreaNumber"/> and <see cref="AreaNumberWrites"/>.
+/// Numbers on areas: posting one at a time or up to 1,000 on one project's areas, removing a name, and
+/// reading one area's history. See <see cref="EfHatchAreaNumber"/> and <see cref="AreaNumberWrites"/>.
 /// </summary>
 /// <remarks>
 /// Open to a key as well as a person, unlike every write in <see cref="AreasController"/>,
@@ -21,6 +21,34 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class AreaNumbersController(HatchContext db, ICallerIdentity caller, TimeProvider time) : ControllerBase
 {
+    /// <summary>
+    /// The area's values, oldest day first and then by name. <c>name</c> narrows to one name,
+    /// <c>from</c> and <c>to</c> to days, both inclusive. A day that does not read, or a
+    /// <c>from</c> after <c>to</c>, answers <c>400</c> with one sentence.
+    /// </summary>
+    [HttpGet("api/areas/{id:long}/numbers")]
+    public async Task<ActionResult<List<AreaNumberDto>>> GetNumbers(
+        long id, [FromQuery] string? name, [FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
+    {
+        if (!await db.Areas.AnyAsync(a => a.Id == id, ct)) return NotFound();
+
+        DateOnly first = DateOnly.MinValue, last = DateOnly.MaxValue;
+        if (from is not null && !AreaNumberWrites.TryReadDay(from, out first)) return BadRequest(AreaNumberWrites.NotADay);
+        if (to is not null && !AreaNumberWrites.TryReadDay(to, out last)) return BadRequest(AreaNumberWrites.NotADay);
+        if (from is not null && to is not null && first > last) return BadRequest("from is after to");
+
+        var rows = db.AreaNumbers.AsNoTracking().Where(n => n.AreaId == id);
+        if (name is not null) rows = rows.Where(n => n.Name == name);
+        if (from is not null) rows = rows.Where(n => n.Day >= first);
+        if (to is not null) rows = rows.Where(n => n.Day <= last);
+
+        // Names are ordered here, by ordinal as the readiness read orders them, not by the database's collation.
+        return (await rows.ToListAsync(ct))
+            .OrderBy(n => n.Day).ThenBy(n => n.Name, StringComparer.Ordinal)
+            .Select(AreaNumberWrites.Map)
+            .ToList();
+    }
+
     /// <summary>
     /// Stores what <c>name</c> read on <c>day</c> for the area, replacing what was there, and
     /// answers the row as stored. A rule broken answers <c>400</c> with one sentence.

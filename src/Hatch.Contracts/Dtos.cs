@@ -5420,12 +5420,20 @@ public record ReadinessProjectDto(int Id, string Key, string Name, IReadOnlyList
 /// <param name="NoteAt">When the note was last saved.</param>
 /// <param name="NoteStale">True where the note was saved before the area's level last changed.</param>
 /// <param name="Goal">The person's goal for the area and the gap to it, or null where there is none and for a heading.</param>
+/// <param name="Numbers">The latest value of each name posted on the area, by name; empty where it has none. A heading may carry some.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
     ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities,
     int? LevelThen = null, DateTimeOffset? MovedAt = null, ReadinessGoalDto? Goal = null,
-    string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false);
+    string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false,
+    IReadOnlyList<ReadinessNumberDto>? Numbers = null);
+
+/// <summary>One name's latest value on an area, beside what it read a week and four weeks before that day.</summary>
+/// <param name="Day">The latest day the area has a value for the name.</param>
+/// <param name="SevenDaysBefore">The value on exactly the day 7 before <paramref name="Day"/>, or null where there is none.</param>
+/// <param name="TwentyEightDaysBefore">The value on exactly the day 28 before <paramref name="Day"/>, or null where there is none.</param>
+public record ReadinessNumberDto(string Name, DateOnly Day, decimal Value, decimal? SevenDaysBefore, decimal? TwentyEightDaysBefore);
 
 /// <summary>An area's goal, and how far the area is from it on the day of the read.</summary>
 /// <param name="Level">The level aimed at, 1 to 9.</param>

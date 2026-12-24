@@ -35,7 +35,9 @@ Whoever holds a number posts it, a person or an agent's key, one at a time or up
 
 **To free a slot sooner, remove a name.** `DELETE /api/projects/{id}/numbers/{name}` removes every value of that name in the project, on every area, and answers how many went. It cannot be undone, so Hatch records who did it on the project.
 
-[The API reference](api-reference#areas-and-placement) says how to post them.
+**The readiness read carries each area's latest numbers.** For each name, it gives the latest day the area has a value for, that value, and the values 7 and 28 days before that day. An earlier value is read on exactly its day. Where there is none, the read says so and does not take the nearest one before, which would make a trend out of a gap. An area's whole history can be read too.
+
+[The API reference](api-reference#areas-and-placement) says how to post and read them.
 
 ## What a level is
 
