@@ -264,15 +264,19 @@ public class HolidayLooksTests(ITestOutputHelper output)
                 "() => getComputedStyle(document.querySelector('.swagger-ui')).backgroundColor");
             Assert.Equal(Rgb(paper), ground);
             var before = await EggAsync(harness, deadline);
+            Assert.Equal((1, 1, 1), await OrnamentAsync(harness, deadline));
 
             await deadline.BoundAsync("passing midnight", () => harness.Page!.Clock.FastForwardAsync(2 * 60 * 1000));
             await WaitForLookAsync(harness, deadline, "new-years-day");
             Assert.NotEqual(before, await EggAsync(harness, deadline));
+            // New Year's Day has no texture, and the old one went with its box.
+            Assert.Equal((1, 1, 0), await OrnamentAsync(harness, deadline));
 
             // The day after: the house bar and the house egg.
             await deadline.BoundAsync("passing the next midnight", () => harness.Page!.Clock.FastForwardAsync(24 * 60 * 60 * 1000));
             await WaitForLookAsync(harness, deadline, null);
             Assert.Equal(0, await deadline.BoundAsync("counting costumes", () => harness.Page!.Locator(CostumedEgg).CountAsync()));
+            Assert.Equal((0, 0, 0), await OrnamentAsync(harness, deadline));
         });
     }
 
@@ -413,6 +417,14 @@ public class HolidayLooksTests(ITestOutputHelper output)
     /// <summary>A clip path is in <c>&lt;defs&gt;</c>, so it is never "visible": it is waited for as an element.</summary>
     private static Task WaitForCostumeAsync(E2eHarness harness, Deadline deadline) =>
         harness.WaitForFunctionAsync(deadline, "waiting for the costumed egg", "(selector) => !!document.querySelector(selector)", CostumedEgg);
+
+    /// <summary>How many of the ornament's layer, room and texture the bar holds.</summary>
+    private static async Task<(int, int, int)> OrnamentAsync(E2eHarness harness, Deadline deadline)
+    {
+        var read = await harness.EvaluateAsync<int[]>(deadline, "counting the ornament",
+            "() => ['ornament', 'room', 'texture'].map((part) => document.querySelectorAll(`header.hatch-topbar .hatch-topbar__${part}`).length)");
+        return (read[0], read[1], read[2]);
+    }
 
     private static Task<string> EggAsync(E2eHarness harness, Deadline deadline) =>
         // The gradient and clip ids count up per drawing, so they are left out of what is compared.

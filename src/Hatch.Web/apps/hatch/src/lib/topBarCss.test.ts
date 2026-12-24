@@ -106,3 +106,19 @@ describe('the bar outside phone width', () => {
     expect(declarationsOutsideMedia('.hatch-topbar__side')['gap']).toBe('var(--sp-2)');
   });
 });
+
+describe('a holiday look\'s ornament', () => {
+  it('takes back the gap its room adds, at every width', () => {
+    const gap = declarationsOutsideMedia('.hatch-topbar__inner')['gap'];
+    expect(declarationsOutsideMedia('.hatch-topbar__room')['margin-inline-start']).toBe(`calc(-1 * ${gap})`);
+    expect(css.match(/\.hatch-topbar__inner[^{]*\{[^}]*\bgap:[^;]+;/g)?.every((rule) => rule.includes(`gap: ${gap};`))).toBe(true);
+  });
+
+  it('draws neither box under forced colours, or in print', () => {
+    for (const selector of ['.hatch-topbar__ornament', '.hatch-topbar__room']) {
+      expect(css).toMatch(/@media \(forced-colors: active\), print \{/);
+      const block = css.slice(css.indexOf('@media (forced-colors: active), print {'));
+      expect(block.slice(0, block.indexOf('}'))).toContain(selector);
+    }
+  });
+});

@@ -1,7 +1,7 @@
 /* The winter holiday looks.
    ---------------------------------------------------------------------------
    Nothing here applies until <html data-holiday="..."> is set (see store.ts).
-   Each look is two things:
+   Each look is two things here:
 
    - the bar: --chrome, --chrome-end and --chrome-glow, authored for light and
      dark. The selectors carry the weight of tokens.css's own palette blocks
@@ -30,6 +30,13 @@
   --holiday-rose: #ff8fb1;
   --holiday-ice: #7fd8ff;
   --holiday-sun: #fff3c4;
+  /* The bar's ornaments. */
+  --holiday-cream: #fff6dc;
+  --holiday-wire: #d7c9a0;
+  --holiday-tree: #3cc081;
+  --holiday-lime: #4ad17d;
+  --holiday-champagne: #f6dc9a;
+  --holiday-dawn: #ffe2a0;
 }
 
 /* Christmas Eve: The night flight. */
@@ -245,5 +252,32 @@
     --muted: #9c9895;
     --line: #433f3d;
     --line-strong: #504c4a;
+  }
+}
+
+/* The bar's picture, where its free space holds it with 16px to spare. The room ends the bar's gap short of
+   the right-hand group (TopBar.css), so the picture stands that far from both. A container query reads no
+   variable: each figure is its look's own width and 16. */
+@container hatch-room (min-width: 206px) {
+  :root[data-holiday='christmas-eve'] .hatch-topbar__picture {
+    display: block;
+  }
+}
+
+@container hatch-room (min-width: 146px) {
+  :root[data-holiday='christmas-day'] .hatch-topbar__picture {
+    display: block;
+  }
+}
+
+@container hatch-room (min-width: 206px) {
+  :root[data-holiday='new-years-eve'] .hatch-topbar__picture {
+    display: block;
+  }
+}
+
+@container hatch-room (min-width: 206px) {
+  :root[data-holiday='new-years-day'] .hatch-topbar__picture {
+    display: block;
   }
 }

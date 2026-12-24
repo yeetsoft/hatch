@@ -45,7 +45,8 @@ import { COPY_SHAPES, DIE_SHAPES, LINK_SHAPES, PICKER_ICON_VIEWBOX, type IconSha
 import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
 
 import { costumeNodes, type SvgNode } from '../theme/holiday/egg';
-import { eggOf } from '../theme/holiday/looks';
+import { eggOf, ornamentOf } from '../theme/holiday/looks';
+import { ornamentNodes } from '../theme/holiday/ornament';
 import { applyLook, applySharedHoliday, shownLook, watchLook } from '../theme/holiday/store';
 
 import '../tokens.css';
@@ -110,6 +111,9 @@ let messageSeq = 0;
 /* And for the gradient each bar's egg owns. */
 let markSeq = 0;
 
+/* And for the pattern and gradient of each bar's ornament. */
+let ornamentSeq = 0;
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function svgElement(node: SvgNode): SVGElement {
@@ -167,6 +171,27 @@ function hatchMark(): SVGSVGElement {
     svg.appendChild(path);
   }
   return svg;
+}
+
+/** TopBar.tsx's two ornament boxes, from the same nodes: the texture's layer and the picture's room. Nothing
+    outside a holiday look. */
+function ornament(): { layer: HTMLDivElement; room: HTMLDivElement } | undefined {
+  const holiday = document.documentElement.getAttribute('data-holiday');
+  const look = holiday ? ornamentOf(holiday) : undefined;
+  if (!look) return undefined;
+  const { texture, picture } = ornamentNodes(look, `hatch-ornament-standalone-${++ornamentSeq}`);
+
+  const layer = document.createElement('div');
+  layer.className = 'hatch-topbar__ornament';
+  layer.setAttribute('aria-hidden', 'true');
+  if (texture) layer.append(svgElement(texture));
+
+  const room = document.createElement('div');
+  room.className = 'hatch-topbar__room';
+  room.setAttribute('aria-hidden', 'true');
+  room.append(svgElement(picture));
+
+  return { layer, room };
 }
 
 /** The brand link in TopBar.tsx. An <a>, so middle-click and "copy link address" work. */
@@ -525,7 +550,13 @@ export function createTopBar(config: StandaloneTopBarConfig): HTMLElement {
     end.appendChild(settingsMenu());
   }
 
-  inner.append(start, end);
+  const drawn = ornament();
+  if (drawn) {
+    header.append(drawn.layer);
+    inner.append(start, drawn.room, end);
+  } else {
+    inner.append(start, end);
+  }
   header.appendChild(inner);
   return header;
 }
@@ -550,10 +581,15 @@ export function mountTopBar(config: StandaloneTopBarConfig): void {
   applyHostTheme(config);
   const bar = createTopBar(config);
   document.body.prepend(bar);
-  /* Midnight, or forced colours: the attribute, and the egg drawn to match it. */
+  /* Midnight, or forced colours: the attribute, and the egg and the ornament drawn to match it. */
   watchLook(() => {
     applyLook(shownLook());
     bar.querySelector('svg.hatch-mark--bar')?.replaceWith(hatchMark());
+    bar.querySelectorAll('.hatch-topbar__ornament, .hatch-topbar__room').forEach((box) => box.remove());
+    const drawn = ornament();
+    if (!drawn) return;
+    bar.prepend(drawn.layer);
+    bar.querySelector('.hatch-topbar__side--end')?.before(drawn.room);
   });
 }
 
