@@ -468,10 +468,10 @@ public sealed class ForgeSignInTests
         var runtime = Serving(h, Clock(), "a", "b", "c");
 
         runtime.ForgeCache.Record(Path("a"), SignedIn, Now);
-        Assert.Equal(("works", null), runtime.ForgeAnswer());
+        Assert.Equal(("works", null, (DateTimeOffset?)null), runtime.ForgeAnswer());
 
         runtime.ForgeCache.Record(Path("b"), SignedOut, Now);
-        Assert.Equal(("fails", SignedOut.Why), runtime.ForgeAnswer());
+        Assert.Equal(("fails", SignedOut.Why, (DateTimeOffset?)null), runtime.ForgeAnswer());
     }
 
     [Fact]
@@ -483,19 +483,138 @@ public sealed class ForgeSignInTests
         runtime.ForgeCache.Record(Path("a"), SignedIn, Now);
         runtime.ForgeCache.Record(System.IO.Path.Combine(workspace, "clone"), SignedOut, Now);
 
-        Assert.Equal(("fails", SignedOut.Why), runtime.ForgeAnswer());
+        Assert.Equal(("fails", SignedOut.Why, (DateTimeOffset?)null), runtime.ForgeAnswer());
+    }
+
+    [Fact]
+    public void A_held_host_a_checkout_uses_reads_as_limited_until_its_time_and_the_cache_comes_back_after()
+    {
+        using var h = new Harness();
+        var clock = Clock();
+        var runtime = Serving(h, clock, "a") with
+        {
+            Checkouts = [new CheckoutEntry(Path("a"), "git@forge.example:o/r.git", Standing: false)],
+        };
+        runtime.ForgeCache.Record(Path("a"), SignedIn, Now);
+        runtime.ForgeLimits.Hold("forge.example", Now.AddMinutes(30), Now);
+
+        Assert.Equal(("limited", null, (DateTimeOffset?)Now.AddMinutes(30)), runtime.ForgeAnswer());
+
+        clock.Advance(TimeSpan.FromMinutes(31));
+        Assert.Equal(("works", null, (DateTimeOffset?)null), runtime.ForgeAnswer());
+    }
+
+    [Fact]
+    public void A_hold_is_a_fact_the_runner_has_before_any_sign_in_answer()
+    {
+        using var h = new Harness();
+        var runtime = Serving(h, Clock(), "a") with
+        {
+            Checkouts = [new CheckoutEntry(Path("a"), "https://forge.example/o/r.git", Standing: false)],
+        };
+        runtime.ForgeLimits.Hold("forge.example", Now.AddMinutes(30), Now);
+
+        Assert.Equal(("limited", null, (DateTimeOffset?)Now.AddMinutes(30)), runtime.ForgeAnswer());
+    }
+
+    [Fact]
+    public void Two_held_hosts_read_as_the_later_time_and_a_failure_beats_a_hold()
+    {
+        using var h = new Harness();
+        var runtime = Serving(h, Clock(), "a", "b") with
+        {
+            Checkouts =
+            [
+                new CheckoutEntry(Path("a"), "https://one.example/o/r.git", Standing: false),
+                new CheckoutEntry(Path("b"), "https://two.example/o/r.git", Standing: false),
+            ],
+        };
+        runtime.ForgeLimits.Hold("one.example", Now.AddMinutes(20), Now);
+        runtime.ForgeLimits.Hold("two.example", Now.AddMinutes(45), Now);
+        runtime.ForgeCache.Record(Path("a"), SignedIn, Now);
+
+        Assert.Equal(("limited", null, (DateTimeOffset?)Now.AddMinutes(45)), runtime.ForgeAnswer());
+
+        runtime.ForgeCache.Record(Path("b"), SignedOut, Now);
+        Assert.Equal(("fails", SignedOut.Why, (DateTimeOffset?)null), runtime.ForgeAnswer());
+    }
+
+    [Fact]
+    public void A_hold_on_a_host_no_checkout_uses_is_not_read()
+    {
+        using var h = new Harness();
+        var runtime = Serving(h, Clock(), "a") with
+        {
+            Checkouts = [new CheckoutEntry(Path("a"), "https://one.example/o/r.git", Standing: false)],
+        };
+        runtime.ForgeCache.Record(Path("a"), SignedIn, Now);
+        runtime.ForgeLimits.Hold("other.example", Now.AddMinutes(45), Now);
+
+        Assert.Equal(("works", null, (DateTimeOffset?)null), runtime.ForgeAnswer());
+    }
+
+    [Fact]
+    public void A_host_is_read_from_the_remote_when_it_is_known_and_remembered_by_path()
+    {
+        var cache = new ForgeSignInCache();
+
+        Assert.Equal("forge.example", cache.HostOf(Path("a"), "git@forge.example:o/r.git"));
+        // The memo answers the second time, whatever is passed.
+        Assert.Equal("forge.example", cache.HostOf(Path("a"), "https://elsewhere.example/o/r.git"));
+        Assert.Null(cache.HostOf(Path("b"), "/srv/local/repo.git"));
+    }
+
+    [Fact]
+    public void A_host_with_no_remote_is_asked_of_git_once_per_path()
+    {
+        var dir = Directory.CreateTempSubdirectory("hatch-host-").FullName;
+        try
+        {
+            RunGit(dir, "init", "-q");
+            RunGit(dir, "remote", "add", "origin", "https://first.example/o/r.git");
+            var cache = new ForgeSignInCache();
+
+            Assert.Equal("first.example", cache.HostOf(dir, null));
+
+            // git is not asked again: a changed origin is not seen.
+            RunGit(dir, "remote", "set-url", "origin", "https://second.example/o/r.git");
+            Assert.Equal("first.example", cache.HostOf(dir, null));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static void RunGit(string dir, params string[] args)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo { FileName = "git", WorkingDirectory = dir, UseShellExecute = false };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        process.WaitForExit();
+    }
+
+    [Fact]
+    public void Folding_answers_never_carries_a_time()
+    {
+        Assert.Null(Runtime.FoldForge([SignedOut])!.Value.Until);
+        Assert.Null(Runtime.FoldForge([SignedIn])!.Value.Until);
+        Assert.Equal(("limited", null, (DateTimeOffset?)null), Runtime.FoldForge([new("limited", null)]));
     }
 
     [Fact]
     public void A_reason_is_one_masked_line_of_at_most_two_hundred_characters_and_only_beside_fails()
     {
-        var (_, masked) = Runtime.FoldForge([new("fails", "key hatch_ak_0123456789abcdef is refused\nsecond line")])!.Value;
+        var (_, masked, _) = Runtime.FoldForge([new("fails", "key hatch_ak_0123456789abcdef is refused\nsecond line")])!.Value;
         Assert.Equal($"key {Scrub.Marker} is refused", masked);
 
-        var (_, cut) = Runtime.FoldForge([new("fails", new string('x', 500))])!.Value;
+        var (_, cut, _) = Runtime.FoldForge([new("fails", new string('x', 500))])!.Value;
         Assert.Equal(200, cut!.Length);
 
-        Assert.Equal(("works", null), Runtime.FoldForge([new("works", "stale")]));
+        Assert.Equal(("works", null, (DateTimeOffset?)null), Runtime.FoldForge([new("works", "stale")]));
         Assert.Null(Runtime.FoldForge([]));
     }
 
@@ -534,7 +653,7 @@ public sealed class ForgeSignInTests
 
         Assert.Equal("HTTP 401: Bad credentials", answer.Why);
         Assert.Equal([(Path("a"), (string?)"forge.example/o/r")], h.Forge.SignInAsked);
-        Assert.Equal(("fails", SignedOut.Why), runtime.ForgeAnswer());
+        Assert.Equal(("fails", SignedOut.Why, (DateTimeOffset?)null), runtime.ForgeAnswer());
     }
 
     [Fact]
@@ -651,7 +770,7 @@ public sealed class ForgeSignInTests
         Assert.Equal("GitHub's rate limit for this account is used up until 12:30 UTC", answer.Why);
         Assert.Empty(h.Forge.SignInAsked);
         Assert.Equal(SignedIn, runtime.ForgeCache.Latest(Path("a")));
-        Assert.Equal(("works", null), runtime.ForgeAnswer());
+        Assert.Equal(("works", null, (DateTimeOffset?)null), runtime.ForgeAnswer());
     }
 
     [Fact]

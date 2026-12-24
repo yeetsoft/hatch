@@ -1172,6 +1172,8 @@ public sealed class Harness : IDisposable
         {
             Readout = new ReadoutState(Clock),
             Workspace = (path, baseBranch) => Workspace.For(path, baseBranch),
+            // In memory, so no test reads a hold the developer's own forge-limits.json keeps.
+            ForgeLimits = ForgeLimit.InMemory(),
             MakeForge = (path, canonical) => Forge.For(path, canonical),
             ForgeProbe = (path, canonical, _) =>
             {

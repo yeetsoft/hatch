@@ -2732,6 +2732,7 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
                 SigningWhy: signing?.Why,
                 Forge: forge?.State,
                 ForgeWhy: forge?.State == RunnerForge.Fails ? forge?.Why : null,
+                ForgeUntil: forge?.State == RunnerForge.Limited ? forge?.Until : null,
                 Install: install?.Id,
                 InstallWhy: install?.Why,
                 Conversations: conversations,
