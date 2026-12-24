@@ -3831,6 +3831,37 @@ public class EfHatchScreeningPitch
 }
 
 /// <summary>
+/// One time an area's shaping was asked for: which area, who asked and when, and the
+/// <c>shaping</c> ticket filed for it once there is one. A session on that ticket reads
+/// its area from this row, so a shaping with no row names no area. The row goes when its
+/// area or its ticket goes.
+/// </summary>
+[Table("AreaShapings")]
+public class EfHatchAreaShaping
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public required long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string RequestedBy { get; set; }
+
+    public required DateTimeOffset RequestedAt { get; set; }
+
+    /// <summary>The ticket, or null until one is filed.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>When the ticket was filed, or null with <see cref="IssueId"/>.</summary>
+    public DateTimeOffset? FiledAt { get; set; }
+}
+
+/// <summary>
 /// What a runner found when it merged an issue's branch against the trunk of
 /// one repository, and what it was looking at when it did.
 ///
@@ -9530,8 +9561,12 @@ public class EfHatchPartProposal
     [MaxLength(EfHatchPartLevel.MaxKindLength)]
     public required string Kind { get; set; }
 
-    public long IssueId { get; set; }
+    /// <summary>The ticket it is about, or null for a kind whose subject is a project, a runner or a finding: see <see cref="Subject"/>.</summary>
+    public long? IssueId { get; set; }
     public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>What a proposal with no ticket is about, as the answer named it: <c>project:KEY</c>, <c>finding:ID</c> or <c>runner:NAME:SESSIONID</c>. Null where it has a ticket.</summary>
+    public string? Subject { get; set; }
 
     /// <summary>The part's own words for why.</summary>
     public required string Reason { get; set; }

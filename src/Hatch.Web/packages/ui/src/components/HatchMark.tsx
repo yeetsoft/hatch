@@ -3,7 +3,7 @@ import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX 
 import { useHolidayLook } from '../theme/holiday/context';
 import { draw } from '../theme/holiday/draw';
 import { costumeNodes } from '../theme/holiday/egg';
-import { eggOf } from '../theme/holiday/looks';
+import { emblemOf, eggOf } from '../theme/holiday/looks';
 
 export interface HatchMarkProps {
   /** Width and height. 28 is the bar's. */
@@ -14,7 +14,7 @@ export interface HatchMarkProps {
       sign-in page's mark, with its far stop read from --fill-to so a holiday
       does not move it. `'bar'` runs --hatch-mark-from to --hatch-mark-to,
       the egg on the top bar's ground; under forced colours it is the link's
-      own ink again, and in a holiday look it wears that look's costume. Off by default, so any other mark is unchanged. */
+      own ink again, and in a holiday look it wears that look's costume, or has its emblem beside it. Off by default, so any other mark is unchanged. */
   gradient?: boolean | 'bar';
 }
 
@@ -37,6 +37,7 @@ export function HatchMark({ size = 28, className, gradient = false }: HatchMarkP
   const [from, to] = bar ? ['--hatch-mark-from', '--hatch-mark-to'] : ['--primary', '--fill-to'];
   const holiday = useHolidayLook();
   const costume = bar && holiday ? eggOf(holiday) : undefined;
+  const emblem = bar && holiday ? emblemOf(holiday) : undefined;
   const classes = [bar ? 'hatch-mark--bar' : '', className ?? ''].filter(Boolean).join(' ') || undefined;
 
   return (
@@ -48,11 +49,11 @@ export function HatchMark({ size = 28, className, gradient = false }: HatchMarkP
       fill={gradient ? `url(#${gradientId})` : 'currentColor'}
       aria-hidden="true"
       focusable="false"
-      /* A hat or a sparkle may rise past the box. */
+      /* A hat, a sparkle or an emblem may reach past the box. */
       style={costume ? { overflow: 'visible' } : undefined}
     >
       {costume ? (
-        costumeNodes(costume, gradientId).map(draw)
+        [...costumeNodes(costume, gradientId), ...(emblem ?? [])].map(draw)
       ) : (
         <>
           {gradient && (

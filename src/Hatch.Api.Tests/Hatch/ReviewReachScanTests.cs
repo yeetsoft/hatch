@@ -8,7 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// A brainstorm, a reflection or a screening standing in the breakdown column is aimed at the
+/// A brainstorm, a reflection, a screening or a shaping standing in the breakdown column is aimed at the
 /// review column where a row naming its type runs there, and every other ticket
 /// is aimed at the next column as it always was (HA-3553). Driven through the
 /// scan, which is where the aim is chosen.
@@ -31,7 +31,7 @@ public class ReviewReachScanTests
     public async Task ABrainstormAndAReflectionInBreakdown_AreAimedAtReview_AndAStoryStillAtBacklog()
     {
         Skip.IfNot(HatchDatabase.Available, SkipReason);
-        var h = await SeedAsync(reviewRow: "brainstorm,reflection,screening");
+        var h = await SeedAsync(reviewRow: "brainstorm,reflection,screening,shaping");
 
         var scan = await ScanAsync(h.ConnectionString);
         var byTitle = scan.Rows.ToDictionary(r => r.Issue.Title);
@@ -42,6 +42,8 @@ public class ReviewReachScanTests
         Assert.Equal(ReviewModel, byTitle["a reflection"].Model);
         Assert.Equal(h.Review.Id, byTitle["a screening"].To!.Id);
         Assert.Equal(ReviewModel, byTitle["a screening"].Model);
+        Assert.Equal(h.Review.Id, byTitle["a shaping"].To!.Id);
+        Assert.Equal(ReviewModel, byTitle["a shaping"].Model);
 
         Assert.Equal(h.Backlog.Id, byTitle["a story"].To!.Id);
         Assert.Equal(BacklogModel, byTitle["a story"].Model);
@@ -60,6 +62,7 @@ public class ReviewReachScanTests
         Assert.Equal(BacklogModel, byTitle["a brainstorm"].Model);
         Assert.Equal(h.Backlog.Id, byTitle["a reflection"].To!.Id);
         Assert.Equal(h.Backlog.Id, byTitle["a screening"].To!.Id);
+        Assert.Equal(h.Backlog.Id, byTitle["a shaping"].To!.Id);
     }
 
     [SkippableFact]
@@ -89,8 +92,8 @@ public class ReviewReachScanTests
 
     /// <summary>
     /// Breakdown, Backlog, Doing, Review, Done; a row from Breakdown to Backlog for stories
-    /// and the two types, and one from Breakdown to Review where <paramref name="reviewRow"/>
-    /// gives its types; a brainstorm, a reflection and a story in Breakdown.
+    /// and the four types, and one from Breakdown to Review where <paramref name="reviewRow"/>
+    /// gives its types; one issue of each type and a story in Breakdown.
     /// </summary>
     private static async Task<Seeded> SeedAsync(string? reviewRow)
     {
@@ -113,14 +116,14 @@ public class ReviewReachScanTests
             FromStatusId = from, ToStatusId = to, Types = types, Shape = "any", Prompt = "do the thing", Model = model, Effort = "high",
             DeniedTools = EfHatchPlaybook.WriteDeniedTools(null), CreatedAt = Now, UpdatedAt = Now,
         };
-        db.Playbooks.Add(Playbook(breakdown.Id, backlog.Id, "story,brainstorm,reflection,screening", BacklogModel));
+        db.Playbooks.Add(Playbook(breakdown.Id, backlog.Id, "story,brainstorm,reflection,screening,shaping", BacklogModel));
         db.Playbooks.Add(Playbook(backlog.Id, doing.Id, "", BacklogModel));
         db.Playbooks.Add(Playbook(doing.Id, review.Id, "", BacklogModel));
         if (reviewRow is not null) db.Playbooks.Add(Playbook(breakdown.Id, review.Id, reviewRow, ReviewModel));
 
         var number = 0;
         var rank = 0L;
-        foreach (var (type, title) in new[] { ("brainstorm", "a brainstorm"), ("reflection", "a reflection"), ("screening", "a screening"), ("story", "a story") })
+        foreach (var (type, title) in new[] { ("brainstorm", "a brainstorm"), ("reflection", "a reflection"), ("screening", "a screening"), ("shaping", "a shaping"), ("story", "a story") })
             db.Issues.Add(new EfHatchIssue
             {
                 ProjectId = project.Id, Number = ++number, Type = type, Title = title, Description = "d", Specification = "s",

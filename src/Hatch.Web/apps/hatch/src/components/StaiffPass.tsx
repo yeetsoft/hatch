@@ -23,8 +23,12 @@ import type { PartPassDetail, PartPassRow } from '../types';
    can carry anything, and none of it does anything here. */
 
 /** A ticket's key as a link, or nothing where there is none. */
+/** A ticket's key links to it. What else a proposal is about (`project:AER`, `finding:12`, `runner:name:3`) has no page of its own, so it is text. */
+const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-[0-9]+$/;
+
 function TicketLink({ ticket }: { ticket: string | null }) {
   if (!ticket) return null;
+  if (!TICKET_KEY.test(ticket)) return <span>{ticket}</span>;
   return <Link to={`/issues/${ticket}`}>{ticket}</Link>;
 }
 
