@@ -411,8 +411,8 @@ The column names below are the stock ones.
 
 | Transition | Types / shape | What it does | Edits or judges |
 |---|---|---|---|
-| Breakdown → Backlog | epics | Keeps to the title's level and asks for a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them; keeps a `## Design` word for word and gives each story its part and its pictures | Judges |
-| Breakdown → Backlog | stories | Keeps to the title's level and asks for a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks, each with its part of any `## Design` and its pictures, which it keeps word for word; a story that needs more becomes an epic | Judges |
+| Breakdown → Backlog | epics | Keeps to the title's level and asks for a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them; keeps a `## Design` word for word and gives each story its part and its pictures; gives each story a [planning pick](#the-picks-a-session-makes) | Judges |
+| Breakdown → Backlog | stories | Keeps to the title's level and asks for a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks, each with its part of any `## Design` and its pictures, which it keeps word for word; a story that needs more becomes an epic; gives each task or story it files a [planning pick](#the-picks-a-session-makes) | Judges |
 | Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion; keeps a `## Design` word for word | Judges |
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
 | Breakdown → Review | brainstorms | Reads one call for the project's brief, how many ideas are asked for, what it has filed and pitched, the open epics, the decisions on the last three earlier brainstorms and the verdicts, with their reasons, on their pitches, then files the rest of the ideas as pitches, writes the Specification, and declares no code | Judges, with denied tools |
@@ -420,7 +420,7 @@ The column names below are the stock ones.
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | Breakdown → Backlog | any type, marked for design | Designs before anyone breaks the ticket down: writes a `## Design` into the Specification with flows as diagrams and screens as mockups, asks where a creative choice is the person's, and files nothing | Edits nothing in the tree, no denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
-| To Do → In Progress | any type | Final analysis: sharpens the criteria, keeps the Specification a brief (writing one where there is none), writes the implementation detail onto the ticket, and files tasks only where the work splits along a real seam, each titled in one short line, keeping the summary at the top first and plain; the tasks open their own pull requests unless the ticket shares one branch (`hatch one-pr`), in which case the last task opens the one | Judges |
+| To Do → In Progress | any type | Final analysis: sharpens the criteria, keeps the Specification a brief (writing one where there is none), writes the implementation detail onto the ticket, and files tasks only where the work splits along a real seam, each titled in one short line, keeping the summary at the top first and plain; the tasks open their own pull requests unless the ticket shares one branch (`hatch one-pr`), in which case the last task opens the one; where it cuts no tasks, sets the ticket's [coding pick](#the-picks-a-session-makes) | Judges |
 | In Progress → In Progress | ambitions | Reads the ambition's capabilities against the trunk, records a verdict on each, and carves as many epics under it as its own limit allows | Judges, with denied tools |
 | In Progress → In Progress | ambition questions | Reads what the ambition and the trunk say and answers one question, or leaves it open | Judges, with denied tools |
 | In Progress → In Progress | ambition changes | Reads one change to an ambition and each epic it names, and gives each epic exactly one outcome | Judges, with denied tools |
@@ -473,6 +473,24 @@ seeds nothing. That is the right failure: a playbook wired to the wrong
 transition is worse than an empty table. Nothing re-seeds a row afterwards
 either. Deleting one is how an operator takes a column back from the loop, and
 nothing puts it back.
+
+### The picks a session makes
+
+Three of these rows ask a session to lower the model for work that does not need
+the big one, with a [pick](#when-one-issue-says-the-matrix-is-wrong-about-it)
+and one line in the Specification saying why. The epic and story breakdown rows
+give each ticket they file a planning pick: `haiku` where it is trivial and
+already fully specified, `sonnet` where it is clear and contained, and none for
+anything else, such as dispatch, permissions, migrations, money, security,
+several areas at once or an open question. The final analysis sets the coding
+pick on a ticket it did not cut into tasks: `haiku` where the plan names every
+file and line range, the change is mechanical and the tests are named, and
+`sonnet` for the ordinary case. A hard ticket gets no pick, and its
+Specification says it needs `opus` or more, for a person to raise. An effort is
+added only where the case is plainly small, and `fable` is never picked. A
+session picks only where the prompt says the project
+[lets keys set picks](people-roles-and-keys#owners-and-approvers). A row a
+person reworded keeps its words and does not ask until somebody adds the line.
 
 ## When one issue says the matrix is wrong about it
 

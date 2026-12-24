@@ -307,7 +307,7 @@ public static class Prompt
             readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
             briefIsSpecification: briefIsSpecification, projectKey: issue.ProjectKey,
             titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true,
-            writesCode: writesCode));
+            writesCode: writesCode, keysPickModels: work.KeysPickModels));
         return string.Join('\n', lines);
     }
 
@@ -1328,7 +1328,8 @@ public static class Prompt
         bool buildsPast = false, bool staysPut = false, WorkQuestionDto? answering = null,
         WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
         bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false,
-        string? projectKey = null, bool writesCode = false, bool designs = false) =>
+        string? projectKey = null, bool writesCode = false, bool designs = false,
+        bool? keysPickModels = null) =>
     [
         "## Reaching Hatch",
         "",
@@ -1414,6 +1415,7 @@ public static class Prompt
             "order does not order them.",
             "",
         }),
+        ..(isCheck ? Array.Empty<string>() : PickingModels(keysPickModels)),
         ..HowItShouldRead,
         ..(deniesGitWrites ? NoPullRequest(key, designs)
             : trunkLanding ? Landing(key, readmeAt)
@@ -1493,6 +1495,22 @@ public static class Prompt
         "what the session cost. A run that writes none still gets a row marked as",
         "never having said what it did. Write it last, and write it once.",
     ];
+
+    /// <summary>
+    /// Whether the issue's project lets a session pick models, which the stock
+    /// rows that make picks read. Nothing where an older board did not say.
+    /// </summary>
+    private static string[] PickingModels(bool? keysPickModels) => keysPickModels switch
+    {
+        true =>
+        [
+            "This project lets a session pick models: `hatch pick <key> --planning|--coding <model>[:<effort>]`.",
+            "A key only sets or lowers one.",
+            "",
+        ],
+        false => ["This project does not let a session pick models: send no pick.", ""],
+        null => [],
+    };
 
     /// <summary>
     /// How an answering increment ends. The key is the question's issue, which
