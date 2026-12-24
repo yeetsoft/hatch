@@ -92,7 +92,7 @@ public class BulkLevelsTests(ITestOutputHelper output)
                 ["— leave alone —", "Inherit", "None", "Express", "Pre-approved"],
                 await page.Locator($"{Select("Pre-approval")} option").AllInnerTextsAsync());
             Assert.Equal(
-                ["— leave alone —", "Inherit", "Human", "Agent"],
+                ["— leave alone —", "Inherit", "Human", "Local", "Agent"],
                 await page.Locator($"{Select("Human work")} option").AllInnerTextsAsync());
             await ShowFieldsAsync(harness, deadline);
             output.WriteLine("bulk-levels-open: " + await harness.ScreenshotAsync(deadline, "bulk-levels-open"));
