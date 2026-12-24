@@ -10,7 +10,7 @@ by itself, with nothing to reload.
 
 Seven days are on out of the box: the four winter days, July 4, Halloween
 and Thanksgiving. Seven observances, the days of remembrance among them, have
-a quiet look that is **off until switched on**.
+a quiet look that is **off until an admin switches it on**.
 
 ## What a look changes
 
