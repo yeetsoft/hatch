@@ -27,6 +27,9 @@ public sealed class ChatConversationFiler(
     {
         var decision = await router.DecideAsync(workspaceId, message, ct);
         if (!decision.Takes || decision.Route == ChatConversationRoute.Handled) return;
+
+        // A run is the run starter's: it needs no runner, and nothing here is said for it.
+        if (decision.Route is ChatConversationRoute.Run or ChatConversationRoute.RunStop) return;
         if (await filer.OpenAsync(workspaceId, ct) is not var (_, token)) return;
 
         switch (decision.Route)

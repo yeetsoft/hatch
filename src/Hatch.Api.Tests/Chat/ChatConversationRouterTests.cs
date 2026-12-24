@@ -198,6 +198,84 @@ public class ChatConversationRouterTests
         Assert.False((await DecideAsync(w, w.Said("why", id: "9.13", thread: "9.3"))).Takes);
     }
 
+    [Theory]
+    [InlineData("I have five minutes", 5)]
+    [InlineData("half an hour", 30)]
+    [InlineData("got an hour?", 60)]
+    public async Task AMessageThatOnlySaysHowLong_IsARun_ForAPersonWithNoRunner_AndNoThreadsRowIsNeeded(string text, int minutes)
+    {
+        var w = await DirectConversationWorld.NewAsync(database: false, wall: true);
+
+        var decision = await DecideAsync(w, w.Said(text));
+
+        Assert.Equal(ChatConversationRoute.Run, decision.Route);
+        Assert.True(decision.Takes);
+        Assert.Equal(minutes, decision.Minutes);
+        Assert.Equal(w.Ann.Id, decision.Person?.Id);
+        Assert.Equal(w.LinkId, decision.Link?.Id);
+    }
+
+    [Fact]
+    public async Task ARun_IsOnlyForAMessageThatStartsItsOwnThread_FromALinkedMember_InADirectMessage()
+    {
+        var w = await DirectConversationWorld.NewAsync(database: false);
+
+        // Said in a thread, by somebody nobody linked, or in a channel: not a run.
+        Assert.False((await DecideAsync(w, w.Said("five minutes", id: "1.2", thread: "1.1"))).Takes);
+        Assert.False((await DecideAsync(w, w.Said("five minutes", member: "U9"))).Takes);
+        Assert.False((await DecideAsync(w, w.Said("five minutes", type: "channel"))).Takes);
+        Assert.False((await DecideAsync(w, w.Said("five minutes", type: "mpim"))).Takes);
+        Assert.Equal(ChatConversationRoute.Run, (await DecideAsync(w, w.Said("five minutes"))).Route);
+    }
+
+    [Fact]
+    public async Task ARunIsDecidedBeforeTheRunners_SoAMessageWithMoreToSayStillGoesToAConversation()
+    {
+        var w = await DirectConversationWorld.NewAsync(database: false);
+        await w.RunnerAsync("Nimbus");
+
+        Assert.Equal(ChatConversationRoute.Run, (await DecideAsync(w, w.Said("5 min"))).Route);
+        Assert.Equal(ChatConversationRoute.Start, (await DecideAsync(w, w.Said("I have five minutes of downtime on the login page"))).Route);
+    }
+
+    [Fact]
+    public async Task Stop_IsARunStop_OnlyWhereAnOpenRunIsToBeEnded()
+    {
+        var w = await DirectConversationWorld.NewAsync(database: false);
+        await w.RunnerAsync("Nimbus");
+
+        // No run: a bare "stop" is a message like any other, and so is one in a thread nobody runs in.
+        Assert.Equal(ChatConversationRoute.Start, (await DecideAsync(w, w.Said("stop"))).Route);
+        Assert.False((await DecideAsync(w, w.Said("stop", id: "1.20", thread: "1.10"))).Takes);
+
+        var now = w.Time.GetUtcNow();
+        var run = new EfHatchChatWaitingRun
+        {
+            WorkspaceId = w.Workspace, LinkId = w.LinkId, PersonId = w.Ann.Id, ChannelId = DirectConversationWorld.Channel,
+            ThreadId = "1.10", StartedAt = now, EndsAt = now.AddMinutes(5),
+        };
+        w.Db.ChatWaitingRuns.Add(run);
+        await w.Db.SaveChangesAsync();
+
+        var inThread = await DecideAsync(w, w.Said("Stop it", id: "1.21", thread: "1.10"));
+        Assert.Equal(ChatConversationRoute.RunStop, inThread.Route);
+        Assert.Equal(run.Id, inThread.OpenRun?.Id);
+        Assert.Equal(ChatConversationRoute.RunStop, (await DecideAsync(w, w.Said("enough"))).Route);
+
+        // A reply that is anything else goes as it did.
+        Assert.False((await DecideAsync(w, w.Said("thanks", id: "1.22", thread: "1.10"))).Takes);
+
+        // Out of time, a bare "stop" is no longer for the run, but one in its thread still ends it.
+        w.Time.Advance(TimeSpan.FromMinutes(6));
+        Assert.NotEqual(ChatConversationRoute.RunStop, (await DecideAsync(w, w.Said("stop"))).Route);
+        Assert.Equal(ChatConversationRoute.RunStop, (await DecideAsync(w, w.Said("stop", id: "1.23", thread: "1.10"))).Route);
+
+        // An ended run is nobody's to stop.
+        (await w.Db.ChatWaitingRuns.SingleAsync()).EndedAt = w.Time.GetUtcNow();
+        await w.Db.SaveChangesAsync();
+        Assert.False((await DecideAsync(w, w.Said("stop", id: "1.24", thread: "1.10"))).Takes);
+    }
+
     [Fact]
     public void AMessagesWords_AreItsTitleBodyAndLinesInOneRun_AndAreCut()
     {
