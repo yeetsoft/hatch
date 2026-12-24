@@ -1415,6 +1415,10 @@ where the lines above say `TRL`, as in `PYC Pages  Level 3  Shipped`.
 A project with no area says `<key> has no areas`, and a key that can see none
 says `this key can see no project`.
 
+An area with [drafts](readiness#writing-capabilities-into-an-area), capabilities a key placed above the goal or where
+there is none, that do not hold, lists them on a line of their own under the next level, by level and then id,
+as `drafts: TRL 8 #31 Page the on-call; TRL 9 #32 Quiet hours`. An area with none prints no such line.
+
 With `--since`, an area that moved after that instant ends its line with the level it
 stood at then, as `HA Alerts  TRL 5  Works in a relevant setting  from 4`. An area
 that did not move, or went up and came back, and a heading, add nothing.

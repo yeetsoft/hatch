@@ -5225,6 +5225,11 @@ A key is `403` on both, and a heading takes no goal and reads none.
   count; a limit or a bad body is `400` with a sentence.
 - **Filtered by its project**, as `ProjectEvents` is: a caller who cannot see the
   project reads none of its areas, and a project that is not a visible board is `404`.
+- **A shaping's area.** `EfHatchAreaShaping` (table `AreaShapings`: `Id`, `ProjectId`, `AreaId`,
+  `RequestedBy`, `RequestedAt`, `IssueId`, `FiledAt`) holds one row for each time an area's shaping
+  was asked for, with `IssueId` and `FiledAt` empty until a ticket is filed. A row goes with its area
+  or its ticket, and is filtered by its project. `GET /issues/{key}/shaping` reads the area from it
+  and writes nothing. Nothing adds a row yet.
 - **A level is read, never set.** `AreaLevel` is the one rule: the lowest level at
   which a capability does not hold, less one; the highest level written where every
   capability holds; 0 with none written. A capability holds by its newest verdict, so
@@ -5258,8 +5263,11 @@ A key is `403` on both, and a heading takes no goal and reads none.
   for each project in the caller's scope or the one `?projectId=` names (`404` where it
   is not a visible board), its areas in order with each one's level, what stops the next
   level (the capabilities at the lowest level not holding, each with its state, or none at
-  9 or with nothing written above) and its capabilities by level. A capability that does
-  not hold says when it stopped holding: the `CreatedAt` of the first verdict after its
+  9 or with nothing written above) and its capabilities by level. Each capability, and each one in what
+  stops the next level, carries `draft`: a key was the last to place it, it sits above its area's goal
+  or in an area with none, and its newest verdict is not `holds`. It is worked out on each read and
+  stored nowhere, costs no statement, and a draft does not count as written at or above a goal. A
+  capability that does not hold says when it stopped holding: the `CreatedAt` of the first verdict after its
   newest holding one, none for one that never held. `CapabilityState` is untouched. The
   read is a fixed number of statements however many areas there are, with `since` or without, and has
   its rows in `ReportReadCostTests`. `?since=` (an instant; the stored last visit from
@@ -6392,6 +6400,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/capabilities/{id}` | PATCH, DELETE | PATCH `{ statement?, howToTell? }` - a field left out keeps its value, one sent blank is a `400`; `404` on an unknown id. DELETE closes the gap, `204` |
 | `/issues/{key}/capabilities/order` | PUT | `{ ids }` - every capability's id once, in the wanted order; `400` when the list misses, repeats or names an id that is not this ambition's. Answers the reordered list. A write (POST, PATCH, PUT or DELETE) from a key is `403` once the ambition is at or past the implementation column, or deferred; a person is never refused |
 | `/issues/{key}/serves` | GET, PUT | The [capabilities](#capability) an epic serves. GET reads them on an issue of any type - each row `{ ambitionKey, capabilityId, position, statement, state }`, empty for an issue that serves none. PUT `{ capabilityIds }` replaces the whole set and answers the same list; `400` on an issue that is not an epic, an id that is no capability, or one that belongs to an ambition the epic does not hang beneath (naming both). A set already there writes nothing and leaves the event log and `UpdatedAt` alone. Open to a key in every column |
+| `/issues/{key}/shaping` | GET | What a session handed a `shaping` reads: the area its `AreaShapings` row names, `from` (the higher of the area's goal and level), every capability in it with its newest verdict and whether it is a draft, each level above `from` in the house's words and the ladder's, and the area's last 50 events. Writes nothing. `400` for another type, and for a shaping that names no area |
 | `/issues/{key}/capabilities/{id}/verdicts` | GET, POST | A capability's [verdicts](#capabilityverdict), not `EfHatchVerdict`'s. GET answers them newest first. POST `{ verdict, lookedAt, sha }` - `verdict` one of `holds`, `does_not_hold`, `cannot_tell` - answers `201`. `400` on an unknown word (naming the three), a blank `lookedAt` or `sha`, or either over its bound; `404` on an unknown capability, or another ambition's. Never gated on the column: a key may write here in any column |
 | `/projects/{id}/capabilities` | GET, POST | A project's [capabilities](#capability), whether or not an ambition drives them. GET answers those an ambition drives first, by ambition key then position, then the rest by id; `?loose=true` keeps only the rest. POST `{ statement, howToTell, name? }` adds one with no ambition and no position, `201`; a `position` is `400`. `404` unless the project is a board the caller can see. Open to a key in every column |
 | `/capabilities/{id}` | PATCH, DELETE | Edit or remove one capability by id, the same writes as under `/issues/{key}/capabilities/{id}`. A key is `403` only where an ambition drives the capability and is at or past the implementation column, or deferred. Deleting a driven one renumbers the rest |
@@ -12034,6 +12043,20 @@ stranger's data, gives each pitch one call through `POST /api/pitches/{id}/verdi
 writes the Specification and declares no code. The rules of the
 calls are on the Pitches docs page, under "What a screening reads".
 
+**The shaping row.** `SeedAreaShapingPlaybook` (20261224181026, after
+`AddAreaShapings`) adds the stock row for a `shaping`: `Breakdown` to the review
+column, measured as the brainstorm row's is, `any` shape, at `opus` and `high`,
+with the brainstorm row's `deniedTools`. Where a row already covers `shaping` on
+that move, nothing is seeded, and rolling back removes only a row still saying
+the stock text. `Columns.ReachesReview` names `shaping` beside the other three,
+so the board aims a shaping in `Breakdown` at the review column and puts no red
+badge on the row. The row's session makes one read,
+`GET /api/issues/{key}/shaping`, reads as much of the repository as it needs,
+drafts the area's next two levels above its goal or fewer, writes the
+Specification and declares no code. What it is told is on the Readiness docs
+page, under "Shaping the next levels". `Dispatch.MatchAreaShaping` picks the row
+a shaping is filed under; nothing files one yet.
+
 **A row says when its prompt is the operator's own.** Every stock row carries
 its prescribed text, `DefaultPrompt`, beside whatever the operator has made of
 it, `Prompt`. `Prompt` is null until somebody writes their own wording, and a
@@ -12073,9 +12096,9 @@ Every one of the eleven either edits the tree or judges it:
 *Judges* here means by instruction only, with one exception. None of the other
 ten is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
 specify, verify or report rather than to write the code, and nothing but the
-prompt keeps a session to that. The exception is the reflection row, the brainstorm row and the screening row, whose
-`deniedTools` lists, the same list on the first two and that list plus four web-fetching
-tools on the third, remove the file writers (`Edit`, `Write`, `NotebookEdit`)
+prompt keeps a session to that. The exception is the reflection row, the brainstorm row, the shaping row and the screening row, whose
+`deniedTools` lists, the same list on the first three and that list plus four web-fetching
+tools on the fourth, remove the file writers (`Edit`, `Write`, `NotebookEdit`)
 and the git writers. It is still not a check — no migration sets `IsCheck` on
 it — and each keeps `Read`, plain `Bash` and the `hatch` verbs, so it still reads
 the repository and its files and moves its own ticket. Only a [check

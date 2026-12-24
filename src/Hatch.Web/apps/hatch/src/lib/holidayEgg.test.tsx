@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { HatchMark } from '@hatch/ui';
 import { HATCH_MARK_BODY, HATCH_MARK_CAP } from '../../../../packages/ui/src/brand/hatchMark';
 import { createTopBar } from '@hatch/ui/standalone/topbar';
-import { HolidayContext, lookIds } from '@hatch/ui/holiday';
+import { emblemOf, HolidayContext, lookIds } from '@hatch/ui/holiday';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const worn = (holiday: string | null, gradient: boolean | 'bar' = 'bar') =>
@@ -16,6 +16,12 @@ const worn = (holiday: string | null, gradient: boolean | 'bar' = 'bar') =>
   );
 
 const paths = (html: string) => [...html.matchAll(/<path d="([^"]+)"/g)].map((match) => match[1]);
+
+/** The looks with a costume of their own. A quiet look has the plain egg and an emblem: holidayQuiet.test.ts. */
+const costumed = lookIds().filter((id) => !emblemOf(id));
+
+/** Every path and circle in the markup, as its tag and where it is drawn. */
+const shapes = (html: string) => [...html.matchAll(/<(path|circle) (?:d|cx)="([^"]+)"/g)].map((match) => `${match[1]} ${match[2]}`);
 
 /** The least of a document that createTopBar with no theme control touches. */
 interface Stub {
@@ -68,7 +74,7 @@ describe('the egg in costume', () => {
   });
 
   it('draws a different costume for each winter look, past its own box', () => {
-    const drawn = lookIds().map((id) => {
+    const drawn = costumed.map((id) => {
       const html = worn(id);
       expect(html).toContain('stop-color:var(--holiday-egg-from)');
       expect(html).toContain('stop-color:var(--holiday-egg-to)');
@@ -123,7 +129,10 @@ describe('the standalone bar\'s egg', () => {
     stubDocument(id);
     const mark = standaloneMark();
 
-    expect(all(mark).flatMap((node) => (node.tag === 'path' ? [node.attrs['d']] : []))).toEqual(paths(worn(id)));
+    const drawn = all(mark).flatMap((node) =>
+      node.tag === 'path' || node.tag === 'circle' ? [`${node.tag} ${node.attrs['d'] ?? node.attrs['cx']}`] : [],
+    );
+    expect(drawn).toEqual(shapes(worn(id)));
     expect(mark.attrs['style']).toBe('overflow:visible');
   });
 
