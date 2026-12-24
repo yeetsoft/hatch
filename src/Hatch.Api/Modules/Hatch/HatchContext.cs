@@ -183,6 +183,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchWorkSession> WorkSessions => Set<EfHatchWorkSession>();
     public DbSet<EfHatchWorkSessionEntry> WorkSessionEntries => Set<EfHatchWorkSessionEntry>();
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
+    public DbSet<EfHatchProjectLadder> ProjectLadders => Set<EfHatchProjectLadder>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchProjectKnownFailure> ProjectKnownFailures => Set<EfHatchProjectKnownFailure>();
     public DbSet<EfHatchProjectEvent> ProjectEvents => Set<EfHatchProjectEvent>();
@@ -921,6 +922,18 @@ public class HatchContext : DbContext, IModuleContext
             .WithOne()
             .HasForeignKey<EfHatchProjectLogo>(l => l.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // A ladder goes with its project, as the logo does. Stages and Levels
+        // are jsonb for the same reason ProjectEvents.Payload is.
+        modelBuilder.Entity<EfHatchProjectLadder>(e =>
+        {
+            e.Property(x => x.Stages).HasColumnType("jsonb");
+            e.Property(x => x.Levels).HasColumnType("jsonb");
+            e.HasOne(l => l.Project)
+                .WithOne()
+                .HasForeignKey<EfHatchProjectLadder>(l => l.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // A report note goes with its project, as the logo does.
         modelBuilder.Entity<EfHatchProjectReportNote>()
@@ -1701,6 +1714,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectLogo>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectLadder>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectReportNote>().HasQueryFilter(e =>
