@@ -1638,16 +1638,26 @@ the column existed, or by the board itself).
 `CommentCreateRequest` is `Body`, an optional `Kind` (omitted means an ordinary
 note), an optional `AnswersId`, an optional `Options`, and a `Level` that it
 only carries so it can be refused: a comment sent with one is a `400`, since a
-level is set by a person after the question is asked. `QuestionOptionDto` is `Label`, an
-optional `Detail`, `Recommended` - at most eight options per question, at
-most one recommended, labels unique case-insensitively. `QuestionDto` is
+level is set by a person after the question is asked. It also takes an optional
+`Undo`, on a question only: `easy` or `hard`, trimmed and lower-cased, how hard the
+recommendation is to undo (blank is nothing said). Any other word, or an `Undo` on
+a kind that is not a question, is a `400` and nothing is written. `QuestionOptionDto`
+is `Label`, an
+optional `Detail`, `Recommended`, `NeedsPerson` (taking it needs a person to do
+something) and `GoesOn` (it goes on without a person) - at most eight options per
+question, at most one recommended, labels unique case-insensitively. At most one
+option has `GoesOn`; it is never the recommended one and never has `NeedsPerson`,
+and it is only allowed where the recommended option has `NeedsPerson`. Each
+break is a `400` with its sentence. Both marks default to false, and a question
+stored before they existed reads false. `QuestionDto` is
 `Id`, `IssueKey`, `IssueTitle`, `Body`, `AskedBy`, `AskedAt`, an optional
 `Options`, `Answers` (oldest first - an empty list is what "open" means, no
 second flag), `Obviated` (the issue stands in a terminal or deferred column), `Level` (never null: `hold` unless a person set another), and
 `LookBack` - true for an open `merge` question whose issue has reached a
 terminal column, derived when read - and an optional `AmbitionKey`, the key of the
 ambition above the question's issue at any depth, null where none stands above it,
-derived when read. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
+derived when read. It ends with an optional `Undo`, `easy` or `hard`, null where
+the asker said nothing. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
 optional `Payload`, `At`, an optional `ArrivedAt` and an optional `For`, the name of the person whose conversation wrote it. `MessageDeliverRequest` is an optional `Ids` - exact
 ids, or null for every unread one; ids that are not unread messages on the
 issue are ignored rather than refused.
