@@ -16,7 +16,7 @@ public class HatchInSlackDocsTests(ITestOutputHelper output)
 
     private static readonly string[] Sections =
     [
-        "Starting a run", "An item", "Ending a run", "A sample thread", "When a press is refused", "With no app-level token",
+        "Starting a run", "An item", "Replying in a run", "Ending a run", "A sample thread", "When a press is refused", "With no app-level token",
     ];
 
     [SkippableFact(Timeout = CaseTimeoutMs)]

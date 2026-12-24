@@ -230,8 +230,8 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
                 var before = Snapshot(seen).Length;
                 await harness.Page!.EvaluateAsync("() => window.dispatchEvent(new Event('focus'))");
                 await Task.Delay(1500);
-                // Not the project list: the app's shared hook for it re-reads on every focus, on every page, and is not one of this page's own reads.
-                var focused = Snapshot(seen).Skip(before).Where(s => s != "GET /api/projects").OrderBy(s => s, StringComparer.Ordinal).ToArray();
+                // Not the project list: the app's shared hook for it re-reads on every focus, on every page, and is not one of this page's own reads. Nor the client logger's timed flush, which goes when its timer says and not when the page reads.
+                var focused = Snapshot(seen).Skip(before).Where(s => s != "GET /api/projects" && s != "POST /api/ui-logs").OrderBy(s => s, StringComparer.Ordinal).ToArray();
                 Assert.Equal(
                     new[] { $"GET /api/issues/{key}", $"GET /api/issues/{key}/comments" }.OrderBy(s => s, StringComparer.Ordinal),
                     focused);

@@ -93,6 +93,7 @@ import { projectLogoUrl } from '../lib/projectLogo';
 import { pullRequestWords } from '../lib/pullRequest';
 import { hasMergeColumn } from '../lib/protectedColumns';
 import { moved, repositoryObjection, withoutRemote, withRemote } from '../lib/repositories';
+import { savedThenClose } from '../lib/savedThenClose';
 import { useLoaded } from '../lib/useLoaded';
 import { PLAYBOOK_EFFORTS, PLAYBOOK_MODELS } from '../types';
 import type { Project, ProjectPriority } from '../types';
@@ -124,7 +125,7 @@ export function ProjectEditDialog({
 }: {
   project: Project | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
 }) {
   const [draft, setDraft] = useState<ProjectDraft | null>(null);
   const [membersDraft, setMembersDraft] = useState<ProjectMembersDraft | null>(null);
@@ -372,8 +373,7 @@ export function ProjectEditDialog({
       if (logoPending === 'removed') await deleteProjectLogo(project!.id);
       else if (logoPending !== null) await putProjectLogo(project!.id, logoPending.blob);
       setError(null);
-      onSaved();
-      onClose();
+      await savedThenClose(onSaved, onClose);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -386,8 +386,7 @@ export function ProjectEditDialog({
     try {
       await claimProject(project!.id);
       setError(null);
-      onSaved();
-      onClose();
+      await savedThenClose(onSaved, onClose);
     } catch (err) {
       setError(message(err));
     } finally {
