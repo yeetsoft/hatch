@@ -44,7 +44,12 @@ import { COPY_SHAPES, DIE_SHAPES, LINK_SHAPES, PICKER_ICON_VIEWBOX, type IconSha
 /* The mark's geometry, the same two paths <HatchMark> draws; see TopBar.tsx. */
 import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
 
+import { costumeNodes, type SvgNode } from '../theme/holiday/egg';
+import { eggOf } from '../theme/holiday/looks';
+import { applyLook, applySharedHoliday, shownLook, watchLook } from '../theme/holiday/store';
+
 import '../tokens.css';
+import '../theme/holiday/holiday.css';
 import './topbar.css';
 import '../components/TopBar.css';
 import '../components/ThemeSwitch.css';
@@ -107,12 +112,21 @@ let markSeq = 0;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+function svgElement(node: SvgNode): SVGElement {
+  const element = document.createElementNS(SVG_NS, node.tag) as SVGElement;
+  for (const [attr, value] of Object.entries(node.attrs)) element.setAttribute(attr, value);
+  if (node.style) element.setAttribute('style', Object.entries(node.style).map(([name, value]) => `${name}:${value}`).join(';'));
+  element.append(...(node.children ?? []).map(svgElement));
+  return element;
+}
+
 /** HatchMark.tsx's artwork, restated in DOM calls - the same two paths from
     brand/hatchMark.ts, painted the way <HatchMark gradient="bar"> paints it:
     one gradient over HATCH_MARK_BOUNDS in user space, its stops reading
     --hatch-mark-from and --hatch-mark-to. Each call gets its own gradient id,
-    so two bars on one page never share one. Decoration: aria-hidden, and the
-    name beside it is the link's accessible name. */
+    so two bars on one page never share one. In a holiday look it wears that
+    look's costume, from the same nodes <HatchMark> draws. Decoration:
+    aria-hidden, and the name beside it is the link's accessible name. */
 function hatchMark(): SVGSVGElement {
   const id = `hatch-mark-standalone-${++markSeq}`;
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -123,6 +137,14 @@ function hatchMark(): SVGSVGElement {
   svg.setAttribute('fill', `url(#${id})`);
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
+  const holiday = document.documentElement.getAttribute('data-holiday');
+  const costume = holiday ? eggOf(holiday) : undefined;
+  if (costume) {
+    /* A hat or a sparkle may rise past the box. */
+    svg.setAttribute('style', 'overflow:visible');
+    svg.append(...costumeNodes(costume, id).map(svgElement));
+    return svg;
+  }
   const defs = document.createElementNS(SVG_NS, 'defs');
   const gradient = document.createElementNS(SVG_NS, 'linearGradient');
   gradient.setAttribute('id', id);
@@ -515,6 +537,8 @@ function applyHostTheme(config: StandaloneTopBarConfig): void {
      mount (mountTopBar), by which point the parameter is already gone, so
      the second call is harmless. */
   applySharedSeed();
+  applySharedHoliday();
+  applyLook(shownLook());
   /* The palette applies in all three modes: the bar is house chrome, and a
      host pinned to one appearance still takes the house's colours. */
   applyPalette(readPalette());
@@ -524,7 +548,13 @@ function applyHostTheme(config: StandaloneTopBarConfig): void {
 /** Puts the bar at the top of the document. */
 export function mountTopBar(config: StandaloneTopBarConfig): void {
   applyHostTheme(config);
-  document.body.prepend(createTopBar(config));
+  const bar = createTopBar(config);
+  document.body.prepend(bar);
+  /* Midnight, or forced colours: the attribute, and the egg drawn to match it. */
+  watchLook(() => {
+    applyLook(shownLook());
+    bar.querySelector('svg.hatch-mark--bar')?.replaceWith(hatchMark());
+  });
 }
 
 /**

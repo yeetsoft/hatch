@@ -27,6 +27,22 @@ describe('tokens.css', () => {
     }
   });
 
+  /* The fills painted as the bar is repeat its hexes rather than reading them,
+     so that a holiday look, which moves --chrome, cannot move them. */
+  it('declares --fill-from and --fill-to as the hexes of --chrome and --chrome-end in every block', () => {
+    for (const block of [light, darkAttr, darkMedia]) {
+      expect(block['--fill-from']).toBe(block['--chrome']);
+      expect(block['--fill-to']).toBe(block['--chrome-end']);
+      expect(block['--fill-from']).toMatch(/^#/);
+      expect(block['--fill-to']).toMatch(/^#/);
+    }
+  });
+
+  it('keeps holiday.css from declaring a --fill- token', () => {
+    const holiday = readFileSync(new URL('../../../../packages/ui/src/theme/holiday/holiday.css', import.meta.url), 'utf8');
+    expect(holiday.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--fill-/);
+  });
+
   /* A type step is not themed: the public site's headline size is on :root
      alone, and sits between the display step and a page-sized heading. */
   it('declares --t-hero on :root only, between 40px and 48px', () => {
