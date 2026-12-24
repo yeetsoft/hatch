@@ -4104,6 +4104,65 @@ public class AttentionControllerTests : IDisposable
         Assert.Equal(Now.AddSeconds(-interval), goose.LastSweepAt);
     }
 
+    // ---- The part's state ----
+
+    /// <summary>A part with a live runner, whose last look is <paramref name="looked"/>.</summary>
+    private static async Task PartOnAsync(Harness h, DateTimeOffset looked)
+    {
+        var key = await h.AddKeyAsync("part-runner");
+        var part = new EfHatchPart { Name = EfHatchPart.Board, ApiKeyId = key.Id, GlanceModel = "small", LookModel = "large" };
+        h.Db.Parts.Add(part);
+        await h.Db.SaveChangesAsync();
+        h.Db.PartLooks.Add(new EfHatchPartLook { PartId = part.Id, FirstAt = looked, LastAt = looked, Looks = 1 });
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Part_IsReadByAnAdminWhoseScopeIsNotNarrowed_AndStopsPastThreeMinutes()
+    {
+        var h = await NewAsync();
+        SignedInAs(h, Guid.NewGuid(), PersonRole.Admin);
+        await PartOnAsync(h, Now);
+
+        h.Time.Advance(TimeSpan.FromSeconds(179));
+        var running = Value(await h.Attention.GetAttention(default)).Part!;
+        h.Time.Advance(TimeSpan.FromSeconds(2));
+        var stopped = Value(await h.Attention.GetAttention(default)).Part!;
+
+        Assert.Equal(new PartStateDto(true, false, null, Now, null), running);
+        Assert.True(stopped.Stopped);
+        Assert.Equal("the job has not looked for 3 minutes", stopped.Why);
+    }
+
+    [Fact]
+    public async Task Part_IsReadAsOff_ByAnAdmin_WhenThereIsNoPartRow()
+    {
+        var h = await NewAsync();
+        SignedInAs(h, Guid.NewGuid(), PersonRole.Admin);
+
+        Assert.Equal(PartWatch.Off(), Value(await h.Attention.GetAttention(default)).Part);
+    }
+
+    [Fact]
+    public async Task Part_IsNullForAPersonWhoIsNotAnAdmin()
+    {
+        var h = await NewAsync();
+        SignedInAs(h, Guid.NewGuid(), PersonRole.User);
+        await PartOnAsync(h, Now);
+
+        Assert.Null(Value(await h.Attention.GetAttention(default)).Part);
+    }
+
+    [Fact]
+    public async Task Part_IsNullForAnAdminWhoseScopeIsNarrowed()
+    {
+        var h = await NewAsync();
+        SignedInAs(h, Guid.NewGuid(), PersonRole.Admin);
+        await PartOnAsync(h, Now);
+
+        Assert.Null(Value(await h.AttentionFor(h.ProjectId).GetAttention(default)).Part);
+    }
+
     [Fact]
     public async Task Goose_WithNoRunStored_IsStoppedOnceTheServerHasBeenUpThreeIntervals()
     {

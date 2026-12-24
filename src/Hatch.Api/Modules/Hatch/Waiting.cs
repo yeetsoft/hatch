@@ -83,6 +83,7 @@ public sealed class Waiting(
         [nameof(AttentionDto.ApprovedHeld)] = "Weighed, and a person's act, but an approved pull request held back has no kind in the table yet.",
         [nameof(AttentionDto.HeldAtProjectLine)] = "Weighed, and a person's act, but a level held at a project line has no kind in the table yet.",
         [nameof(AttentionDto.UnelectedDrivers)] = "Weighed, and a person's act, but a runner acting on a train it was not elected to drive has no kind in the table yet.",
+        [nameof(AttentionDto.Part)] = "The part's state, which the page and the attention panel show; a stopped part is a person's act, but has no kind in the table yet.",
     };
 
     /// <summary>One reason something waits, as its source says it.</summary>
