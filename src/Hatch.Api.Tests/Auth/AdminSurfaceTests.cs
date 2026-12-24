@@ -191,6 +191,11 @@ public class AdminSurfaceTests
         "PartsController.ListThreads",
         "PartsController.PatchThread",
         "PartsController.DeleteThread",
+        "PartsController.ListActions",
+        "PartsController.PutLevel",
+        "PartProposalsController.List",
+        "PartProposalsController.Press",
+        "PartProposalsController.Undo",
 
         // The goose's stored findings - scoped the same way the board's own
         // project-bearing reads are, not all-or-nothing like the two above.
@@ -1272,6 +1277,11 @@ public class AdminSurfaceTests
         "PartsController.DeleteThread",
         // Asking the part to look is a person's: it spends one of the day's passes.
         "PartsController.AskForLook",
+        // So is an answer to what the part proposed, and a level is an admin's: no key sets how far the part may go.
+        "PartsController.PutLevel",
+        "PartProposalsController.List",
+        "PartProposalsController.Press",
+        "PartProposalsController.Undo",
         "WipController.PutWip",
         // The assignee write left this list for the lists: it accepts a key only so that a key reads 404 for
         // a todo, and refuses one itself - 403 key_not_accepted - for every issue a key can see. See
@@ -1416,6 +1426,8 @@ public class AdminSurfaceTests
         "PartsController.ListLooks",
         "PartsController.ListPasses",
         "PartsController.ListThreads",
+        // The levels and their record: a key reads them as it reads the part's other record.
+        "PartsController.ListActions",
         "BackupController.GetBackup",
         "BallotController.GetBallot",
         "WaitingController.GetWaiting",
@@ -1660,6 +1672,8 @@ public class AdminSurfaceTests
         "DiagnosticsController.GetProcess",
         // The board's part is set by an admin alone, and by no key.
         "PartsController.PutPart",
+        // So is how far it may go on its own with each kind of action.
+        "PartsController.PutLevel",
         "RunnersController.SetRunnerOwner",
         "ScopesController.GetScopes",
         "ScopesController.GetScope",

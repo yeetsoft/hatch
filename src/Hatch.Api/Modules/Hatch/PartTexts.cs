@@ -101,7 +101,9 @@ public static class PartTexts
         - notebook: what you are watching. At most 30 threads stay open. An open names exactly one of
           ticket and thing, and lookAt is after now and at most 14 days on. A thread a person corrected
           keeps its words: you may only close it or move its lookAt.
-        - say: what a person should be told. propose: what a person could do.
+        - say: what a person should be told. propose: what a person could do. A proposal's kind is one of
+          these and no other, and its ticket must exist:
+          set-human-work: make the ticket human work, for work only a person can do.
         - read: tickets you need in full before you can answer. You are then asked again with them.
         - At most 10 each of say, propose and read, and each text at most 1,000 characters.
         - Add no other property.

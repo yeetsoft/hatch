@@ -78,6 +78,9 @@ public record PartAnswer(
                 ?? Required("propose.ticket", proposal.Ticket)
                 ?? Required("propose.reason", proposal.Reason);
             if (refusal is not null) return refusal;
+
+            if (PartActions.Find(proposal.Kind) is null)
+                return $"propose.kind is one of {string.Join(", ", PartActions.All.Select(k => k.Kind))}";
         }
 
         foreach (var op in answer.Notebook)

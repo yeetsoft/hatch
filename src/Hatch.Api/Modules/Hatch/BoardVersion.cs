@@ -153,7 +153,7 @@ public sealed class BoardVersion
         typeof(EfHatchCapabilityLink), typeof(EfHatchChangeOutcome),
         typeof(EfHatchPlaybookFile), typeof(EfHatchChangelogFile),
         typeof(EfHatchVerdict), typeof(EfHatchGooseRun), typeof(EfHatchGooseSighting), typeof(EfHatchGooseFinding),
-        typeof(EfHatchPart), typeof(EfHatchPartThread), typeof(EfHatchPartPass), typeof(EfHatchPartLook),
+        typeof(EfHatchPart), typeof(EfHatchPartThread), typeof(EfHatchPartPass), typeof(EfHatchPartLook), typeof(EfHatchPartLevel), typeof(EfHatchPartProposal),
         typeof(EfHatchRunner), typeof(EfHatchRunnerSession), typeof(EfHatchRunnerState),
         typeof(EfHatchRunnerFailure), typeof(EfHatchRunnerFailureIssue),
         typeof(EfHatchChatWorkspace), typeof(EfHatchChatWorkspaceProject), typeof(EfHatchChatRoom), typeof(EfHatchChatRoomProject),

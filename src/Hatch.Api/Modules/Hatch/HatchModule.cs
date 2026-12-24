@@ -307,6 +307,7 @@ public static class HatchModule
         // holds no state, only takes a connection of its own per sweep.
         services.AddScoped<IAppJob, GooseJob>();
         services.AddScoped<PartNotebook>();
+        services.AddScoped<PartProposals>();
         services.AddSingleton<IGooseLock, PostgresGooseLock>();
         services.AddSingleton<GooseWatch>();
 
