@@ -8752,3 +8752,119 @@ public class EfHatchContractStep
     [MaxLength(MaxRevisionLength)]
     public string? Revision { get; set; }
 }
+
+/// <summary>
+/// The board's part: the one standing helper that looks at the board on a
+/// clock and keeps a small notebook of what it is watching - see
+/// <see cref="EfHatchPartThread"/>. One row per part, named; today only
+/// <c>board</c>. No row reads as the defaults, off.
+/// </summary>
+/// <remarks>
+/// Belongs to no project and has no foreign key into one, so it carries no
+/// query filter. The routes that read it answer 404 to a caller whose scope is
+/// not everything, which is what keeps a bounded caller out.
+/// </remarks>
+[Table("Parts")]
+[Index(nameof(Name), IsUnique = true)]
+public class EfHatchPart
+{
+    public const int MaxNameLength = 40;
+    public const int MaxModelLength = 100;
+
+    public const int DefaultGapMinutes = 15;
+    public const int DefaultPassesPerDay = 48;
+    public const int MinGapMinutes = 1;
+    public const int MaxGapMinutes = 1440;
+    public const int MinPassesPerDay = 1;
+    public const int MaxPassesPerDay = 1000;
+
+    /// <summary>The one part there is.</summary>
+    public const string Board = "board";
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    [MaxLength(MaxNameLength)]
+    public required string Name { get; set; }
+
+    /// <summary>The runner's key, by id. Null is off. No foreign key: keys live in the core schema, which a module does not point across.</summary>
+    public Guid? ApiKeyId { get; set; }
+
+    /// <summary>The model for the cheap look at the board.</summary>
+    [MaxLength(MaxModelLength)]
+    public string? GlanceModel { get; set; }
+
+    /// <summary>The model for the closer look.</summary>
+    [MaxLength(MaxModelLength)]
+    public string? LookModel { get; set; }
+
+    /// <summary>The least time between two passes, in minutes.</summary>
+    public int GapMinutes { get; set; } = DefaultGapMinutes;
+
+    /// <summary>The most passes in a day.</summary>
+    public int PassesPerDay { get; set; } = DefaultPassesPerDay;
+
+    /// <summary>When a person was last asked something by the part. Written by the pass.</summary>
+    public DateTimeOffset? AskedAt { get; set; }
+
+    /// <summary>Who or what was asked. Written by the pass.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? AskedBy { get; set; }
+}
+
+/// <summary>
+/// One thing the part is watching: a ticket or a free-standing thing, what it
+/// is watching for, what it expects, and when to look again. Bounded: see
+/// <see cref="PartNotebook"/>. A person can correct and delete one; the part
+/// cannot undo that.
+/// </summary>
+/// <remarks>
+/// Exactly one of <see cref="IssueId"/> and <see cref="Thing"/> is set. The
+/// query filter reads a ticket's thread by the ticket's project, as a dream's
+/// thread is, and lets a thread with no ticket through.
+/// </remarks>
+[Table("PartThreads")]
+[Index(nameof(PartId), nameof(ClosedAt), nameof(LookAt))]
+[Index(nameof(IssueId))]
+public class EfHatchPartThread
+{
+    public const int MaxThingLength = 200;
+    public const int MaxExpectsLength = 500;
+    public const int MaxWatchingLength = 500;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long PartId { get; set; }
+    public EfHatchPart? Part { get; set; }
+
+    /// <summary>The board ticket this is about, or null when it is a free-standing <see cref="Thing"/>.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    [MaxLength(MaxThingLength)]
+    public string? Thing { get; set; }
+
+    [MaxLength(MaxWatchingLength)]
+    public required string Watching { get; set; }
+
+    [MaxLength(MaxExpectsLength)]
+    public required string Expects { get; set; }
+
+    public DateTimeOffset LookAt { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The person who last changed what it says, or null while it is the part's own words.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? CorrectedBy { get; set; }
+    public DateTimeOffset? CorrectedAt { get; set; }
+
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>A soft delete: the row stays so the part is kept from opening the same thread again at once.</summary>
+    public DateTimeOffset? DeletedAt { get; set; }
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DeletedBy { get; set; }
+}

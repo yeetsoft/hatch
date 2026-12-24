@@ -26,7 +26,7 @@ public enum PressCase
     /// <summary>A look back with no answer: the issue has closed and an answer now would be an overturn.</summary>
     WorkWentAhead,
 
-    /// <summary>The message is not one Hatch sent: no queued row for this question matches the room and message.</summary>
+    /// <summary>The message is not one Hatch sent: no queued row for this question, or for its ticket to this person, matches it.</summary>
     NotOurs,
 
     /// <summary>The option is not on the question, or accept recommended was pressed on one that recommends nothing.</summary>
@@ -83,6 +83,20 @@ public sealed class QuestionPresses(
     /// <summary>The first half of the advisory lock's key; the second is the question's id.</summary>
     private const int LockClass = 0x707265;
 
+    /// <summary>
+    /// Whether the press is on this ticket's own direct message to the presser, which carries its open question's
+    /// buttons. The link is the message's own, confirmed, and the press's channel is that person's conversation.
+    /// </summary>
+    private Task<bool> InTicketMessageAsync(long issueId, int workspaceId, ChatPress press, CancellationToken ct)
+    {
+        var subject = StuckOwnerMessages.SubjectOf(issueId);
+        var kind = ChatOutbox.KindName(ChatMessageKind.Direct);
+
+        return db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
+            m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId && m.ExternalId == press.MessageId
+            && m.Link!.ConfirmedAt != null && m.Link!.MemberId == press.MemberId && m.Link!.ConversationId == press.ChannelId, ct);
+    }
+
     public async Task<PressOutcome> AnswerAsync(int workspaceId, ChatPress press, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(press);
@@ -135,7 +149,8 @@ public sealed class QuestionPresses(
         var kind = ChatOutbox.KindName(ChatMessageKind.Question);
         var ours = await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
             m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
-            && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct);
+            && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct)
+            || await InTicketMessageAsync(question.IssueId, workspaceId, press, ct);
         if (!ours) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
 
         var issueKey = IssueKey.Format(question.ProjectKey, question.Number);

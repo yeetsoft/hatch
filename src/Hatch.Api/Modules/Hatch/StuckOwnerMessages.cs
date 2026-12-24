@@ -1,14 +1,17 @@
+using System.Globalization;
+using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// A ticket the <c>stuck</c> check has watched for the bound is told once: in a direct message to its project's only
-/// owner, or else in the project's blockers channel. Called by
-/// <see cref="GooseStuckCheck"/> in two halves, so the roster's own save never
-/// lands in the middle of the check's changes: <see cref="PlanAsync"/> reads
-/// (and may save, through the roster), <see cref="QueueAsync"/> only adds rows.
+/// owner, or else in the project's blockers channel. That one message is then kept current. Called by
+/// <see cref="GooseStuckCheck"/> in halves, so the roster's own save never lands in the middle of the check's
+/// changes: <see cref="PlanAsync"/> reads (and may save, through the roster) and <see cref="ReadWaitsAsync"/> reads;
+/// <see cref="QueueAsync"/> and <see cref="ReconcileAsync"/> only add and change rows.
 /// </summary>
 /// <remarks>
 /// <para><b>Who, directly.</b> The one person with the role <c>owner</c> on the project who
@@ -22,13 +25,19 @@ namespace Hatch.Api.Modules.Hatch;
 /// owners, tagging each with a confirmed link in the room's workspace.</para>
 /// <para><b>Once, ever.</b> <c>ChatSubjects</c> remembers, keyed by the issue's
 /// id, and only <see cref="ChatOutbox"/> writes it. A ticket already there, as a direct message or a post, is never told
-/// again - not when it sticks again, not for a second reason, not for a new owner - and the message is never edited.</para>
+/// again - not when it sticks again, not for a second reason, not for a new owner. A ticket remembered as
+/// <c>stuck:{id}</c> was told before its message was kept current, and that message is left as it was.</para>
+/// <para><b>Kept current.</b> A ticket told as <c>ticket:{id}</c> has its message edited: the direct message follows
+/// the ticket's item in the waiting list (<see cref="TicketMessages"/>), and either kind says how the wait ended and
+/// is edited back if the ticket waits again. A post keeps its own text while the ticket waits. A direct message whose
+/// person has left Hatch or no longer sees the project is left alone.</para>
 /// <para>It never calls <c>SaveChangesAsync</c>; the roster may, to drop a link
 /// whose person is gone, so <see cref="PlanAsync"/> is called before the caller
 /// changes anything it tracks.</para>
 /// </remarks>
 public class StuckOwnerMessages(
-    HatchContext db, ChatLinkRoster roster, ChatOutbox outbox, ChatLinks links, ILogger<StuckOwnerMessages> logger)
+    HatchContext db, ChatLinkRoster roster, ChatOutbox outbox, ChatLinks links, TicketMessages tickets,
+    IOptions<AuthOptions> auth, TimeProvider time, ILogger<StuckOwnerMessages> logger)
 {
     /// <summary>The sentence for a ticket the board cannot say more about.</summary>
     internal const string NoReason = "The board cannot move it";
@@ -59,8 +68,13 @@ public class StuckOwnerMessages(
         public IReadOnlyList<PlannedRoom> Post => Channel ?? [];
     }
 
+    private const string TicketPrefix = "ticket:";
+
     /// <summary>The subject a ticket is remembered under.</summary>
-    internal static string SubjectOf(long issueId) => $"stuck:{issueId}";
+    internal static string SubjectOf(long issueId) => $"{TicketPrefix}{issueId}";
+
+    /// <summary>The subject of a ticket told before its message was kept current. Still told, never edited.</summary>
+    internal static string OldSubjectOf(long issueId) => $"stuck:{issueId}";
 
     /// <summary>The most owners the channel post names before it says how many more.</summary>
     internal const int MostOwners = 10;
@@ -78,10 +92,10 @@ public class StuckOwnerMessages(
 
         // 1. Once, ever: drop what is already remembered, either way. A ticket told in one place is not told in the other.
         var kinds = new[] { ChatOutbox.KindName(ChatMessageKind.Direct), ChatOutbox.KindName(ChatMessageKind.Blocker) };
-        var subjects = over.Select(t => SubjectOf(t.IssueId)).ToList();
+        var subjects = over.SelectMany(t => new[] { SubjectOf(t.IssueId), OldSubjectOf(t.IssueId) }).ToList();
         var told = (await db.ChatSubjects.Where(s => kinds.Contains(s.Kind) && subjects.Contains(s.Subject))
             .Select(s => s.Subject).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
-        var fresh = over.Where(t => !told.Contains(SubjectOf(t.IssueId))).ToList();
+        var fresh = over.Where(t => !told.Contains(SubjectOf(t.IssueId)) && !told.Contains(OldSubjectOf(t.IssueId))).ToList();
         if (fresh.Count == 0) return Plan.Empty;
 
         // 2. The live owners of each project. The query filter is for a request's
@@ -212,11 +226,18 @@ public class StuckOwnerMessages(
     }
 
     /// <summary>
+    /// What waits on a person, read once for <see cref="QueueAsync"/> and <see cref="ReconcileAsync"/>. The read is
+    /// the whole waiting list, so it is made only where there is a message to write or one to keep current.
+    /// </summary>
+    public async Task<TicketWaits> ReadWaitsAsync(Plan plan, CancellationToken ct) =>
+        plan.Send.Count > 0 || await Kept().AnyAsync(ct) ? await tickets.ReadAsync(ct) : TicketWaits.None;
+
+    /// <summary>
     /// Queues one message for each planned ticket - a direct message, or a post to the blockers channel - and returns how
     /// many were queued. A ticket whose message cannot be made is logged and left unremembered, and the rest go on.
     /// Adds rows; saves nothing.
     /// </summary>
-    public async Task<int> QueueAsync(Plan plan, CancellationToken ct)
+    public async Task<int> QueueAsync(Plan plan, TicketWaits waits, CancellationToken ct)
     {
         var queued = 0;
         foreach (var ticket in plan.Send)
@@ -224,7 +245,7 @@ public class StuckOwnerMessages(
             try
             {
                 // Built first: a throw here leaves no subject behind.
-                var content = Build(ticket);
+                var content = Build(ticket, waits);
                 await outbox.QueueToLinksAsync(ChatMessageKind.Direct, SubjectOf(ticket.IssueId), [ticket.LinkId], content, ct);
                 queued++;
             }
@@ -253,15 +274,102 @@ public class StuckOwnerMessages(
     }
 
     /// <summary>
-    /// The message, as plain text: the provider escapes what it sends, so nothing is escaped here.
+    /// Edits every message that is kept current and no longer says what is so. Called after <see cref="QueueAsync"/>,
+    /// whose new rows are not saved yet and so are not read here. A message that would read the same is not touched:
+    /// <see cref="ChatOutbox"/> compares. Adds and changes rows; saves nothing.
     /// </summary>
-    internal virtual ChatMessageContent Build(Planned ticket) =>
-        new($"{ticket.Key} is stuck: {OneLine(ticket.Title)}", null,
-            [OneLine(ticket.Reason), $"Since {ChatText.When(ticket.Since)}"], [],
-            TitleLink: links.Issue(ticket.Key) is { } url ? new ChatLink(ticket.Key, url) : null);
+    public async Task ReconcileAsync(TicketWaits waits, CancellationToken ct)
+    {
+        var rows = await Kept()
+            .Select(m => new { m.Kind, m.Subject, m.Content, m.RoomId, m.ProjectId, m.PendingSince, m.LinkId })
+            .ToListAsync(ct);
+        if (rows.Count == 0) return;
+
+        var ids = rows.Select(r => IssueIdOf(r.Subject)).OfType<long>().Distinct().ToList();
+        var issues = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(i => ids.Contains(i.Id))
+            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title })
+            .ToDictionaryAsync(i => i.Id, ct);
+
+        var linkIds = rows.Where(r => r.LinkId != null).Select(r => r.LinkId!.Value).Distinct().ToList();
+        var personOf = await db.ChatLinks.AsNoTracking()
+            .Where(l => linkIds.Contains(l.Id))
+            .ToDictionaryAsync(l => l.Id, l => l.PersonId, ct);
+        var live = await roster.LiveAsync(personOf.Values.Distinct().ToList(), ct);
+
+        var direct = ChatOutbox.KindName(ChatMessageKind.Direct);
+        var now = time.GetUtcNow();
+
+        foreach (var row in rows)
+        {
+            if (IssueIdOf(row.Subject) is not { } id || !issues.TryGetValue(id, out var issue)) continue;
+            if (ChatMessageContent.Read(row.Content) is not { } said) continue;
+
+            var key = IssueKey.Format(issue.ProjectKey, issue.Number);
+            var item = waits.Items.GetValueOrDefault(key);
+            var ended = TicketMessages.IsEnded(said);
+
+            // Ended and still nothing waits: rebuilding it would only move the time.
+            if (ended && item is null) continue;
+
+            try
+            {
+                if (row.Kind == direct)
+                {
+                    if (row.LinkId is not { } linkId || !personOf.TryGetValue(linkId, out var person)) continue;
+
+                    // An edit carries the ticket's text as it is now, to somebody who may have left, or lost the
+                    // project, since they were told.
+                    if (!live.Contains(person) || !await PersonScope.SeesAsync(db, auth, person, issue.ProjectId, ct)) continue;
+
+                    var content = item is null
+                        ? tickets.Ended(key, issue.Title, await tickets.EndedLineAsync(id, row.PendingSince, now, ct))
+                        : tickets.Waits(key, issue.Title, item, waits.Questions.GetValueOrDefault(id));
+                    await outbox.QueueToLinksAsync(ChatMessageKind.Direct, row.Subject, [], content, ct);
+                }
+                else if (row.RoomId is { } roomId && ended != (item is null))
+                {
+                    // The post's own text, with the ending added under it or taken off again.
+                    var content = said with
+                    {
+                        Lines = item is null
+                            ? [.. said.Lines, await tickets.EndedLineAsync(id, row.PendingSince, now, ct)]
+                            : [.. said.Lines.SkipLast(1)],
+                    };
+                    await outbox.QueueToRoomAsync(
+                        ChatMessageKind.Blocker, row.Subject, roomId, content, ct, projectId: row.ProjectId);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "The message about ticket {Key} could not be kept current", key);
+            }
+        }
+    }
+
+    /// <summary>The messages that are kept current: told as <c>ticket:{id}</c>, and not given up on.</summary>
+    private IQueryable<EfHatchChatMessage> Kept()
+    {
+        var kinds = new[] { ChatOutbox.KindName(ChatMessageKind.Direct), ChatOutbox.KindName(ChatMessageKind.Blocker) };
+        return db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking()
+            .Where(m => kinds.Contains(m.Kind) && m.Subject.StartsWith(TicketPrefix) && m.DroppedAt == null);
+    }
+
+    private static long? IssueIdOf(string subject) =>
+        long.TryParse(subject.AsSpan(TicketPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : null;
 
     /// <summary>
-    /// The channel post: the direct message's lines, and an owners line when there are owners. An owner with a
+    /// The direct message, as plain text: the provider escapes what it sends, so nothing is escaped here.
+    /// </summary>
+    internal virtual ChatMessageContent Build(Planned ticket, TicketWaits waits) =>
+        waits.Items.TryGetValue(ticket.Key, out var item)
+            ? tickets.Waits(ticket.Key, ticket.Title, item, waits.Questions.GetValueOrDefault(ticket.IssueId))
+            : tickets.Stuck(ticket.Key, ticket.Title, ticket.Reason, ticket.Since);
+
+    /// <summary>
+    /// The channel post: the reason, since when, and an owners line when there are owners. An owner with a
     /// confirmed link is a tag; the rest are named. The line is a rich one, which the provider never cuts, so a tag is never split.
     /// </summary>
     internal virtual ChatMessageContent BuildBlocker(PlannedRoom ticket)
@@ -299,6 +407,5 @@ public class StuckOwnerMessages(
         return string.IsNullOrWhiteSpace(row?.Blocked) ? NoReason : row.Blocked;
     }
 
-    private static string OneLine(string text) =>
-        string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    private static string OneLine(string text) => TicketMessages.OneLine(text);
 }

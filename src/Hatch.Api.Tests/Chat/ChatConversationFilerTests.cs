@@ -156,6 +156,7 @@ public class ChatConversationFilerTests
     [SkippableTheory(Timeout = 120_000)]
     [InlineData("runner-failure:abc")]
     [InlineData("stuck:41")]
+    [InlineData("ticket:41")]
     public async Task AReplyToARunnerFailureOrAStuckTicket_StartsOneWithThatMessageAsItsSubject(string subject)
     {
         var w = await DirectConversationWorld.NewAsync(database: true);

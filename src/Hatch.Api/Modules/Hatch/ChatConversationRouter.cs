@@ -84,8 +84,11 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
     /// <summary>The most of a Hatch message's words put in front of a reply to it.</summary>
     private const int MaxQuoted = 2000;
 
-    /// <summary>The subjects of the Hatch messages a reply to starts a conversation: a failing runner and a stuck ticket.</summary>
-    private static readonly string[] AskedAbout = ["runner-failure:", "stuck:"];
+    /// <summary>
+    /// The subjects of the Hatch messages a reply to starts a conversation: a failing runner and a stuck ticket,
+    /// whose subject is <c>ticket:</c>, or <c>stuck:</c> where it was told before its message was kept current.
+    /// </summary>
+    private static readonly string[] AskedAbout = ["runner-failure:", "ticket:", "stuck:"];
 
     public async Task<ChatConversationDecision> DecideAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct)
     {
@@ -164,7 +167,7 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
         var kind = ChatOutbox.KindName(ChatMessageKind.Direct);
         var sent = await db.ChatMessages.AsNoTracking()
             .Where(m => m.Kind == kind && m.LinkId == link.Id && m.ExternalId == threadId
-                && (m.Subject.StartsWith(AskedAbout[0]) || m.Subject.StartsWith(AskedAbout[1])))
+                && (m.Subject.StartsWith(AskedAbout[0]) || m.Subject.StartsWith(AskedAbout[1]) || m.Subject.StartsWith(AskedAbout[2])))
             .OrderByDescending(m => m.Id)
             .Select(m => m.Content)
             .FirstOrDefaultAsync(ct);
