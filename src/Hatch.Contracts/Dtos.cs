@@ -3192,12 +3192,17 @@ public record MessageDeliverRequest(IReadOnlyList<long>? Ids = null);
 /// Whether this option goes on without a person. At most one per question,
 /// never the recommended one, and only where the recommended one needs a person.
 /// </param>
+/// <param name="Picture">
+/// The id of an image attachment that shows this option, or null. The comment route stores it as a lower-case id,
+/// whether it was sent as a bare id or an <c>/api/images/&lt;id&gt;</c> link.
+/// </param>
 public record QuestionOptionDto(
     string Label,
     string? Detail = null,
     bool Recommended = false,
     bool NeedsPerson = false,
-    bool GoesOn = false)
+    bool GoesOn = false,
+    string? Picture = null)
 {
     public const int MaxLabelLength = 120;
     public const int MaxDetailLength = 2_000;

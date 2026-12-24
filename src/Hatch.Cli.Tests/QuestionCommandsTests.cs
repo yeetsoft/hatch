@@ -203,6 +203,11 @@ public sealed class QuestionCommandsTests
     [InlineData(new[] { "--recommend", "One", "--chore", "--fallback", "Two", "--fallback", "Three" }, "ask takes one --fallback")]
     [InlineData(new[] { "--recommend", "One: first", "--chore", "--fallback", "one: second" }, "the --fallback is the recommended option, \"One\"")]
     [InlineData(new[] { "--recommend", "One", "--chore", "--fallback" }, "--fallback needs \"Label: what it means\"")]
+    [InlineData(new[] { "--picture", "abc" }, "--picture goes straight after the --option, --recommend or --fallback it belongs to")]
+    [InlineData(new[] { "--option", "One", "--picture", "abc", "--picture", "def" }, "an option takes one --picture")]
+    [InlineData(new[] { "--recommend", "One", "--chore", "--fallback", "Two", "--picture", "a", "--picture", "b" }, "an option takes one --picture")]
+    [InlineData(new[] { "--option", "One", "--picture" }, "--picture needs an image id or link")]
+    [InlineData(new[] { "--option", "One", "--picture", " " }, "--picture needs an image id or link")]
     public async Task Each_refusal_says_its_sentence_and_posts_nothing(string[] flags, string sentence)
     {
         using var h = new CliHarness();
@@ -213,7 +218,55 @@ public sealed class QuestionCommandsTests
         Assert.Empty(h.Wire.Calls);
     }
 
+    [Fact]
+    public async Task A_picture_is_carried_on_the_option_it_follows_and_on_no_other()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked());
+
+        Assert.Equal(0, await new QuestionCommands(h.Cli).AskAsync(
+            [
+                "AER-12", "Which way?",
+                "--option", "A: one", "--picture", "0f8fad5b-d9cb-469f-a165-70867728950e",
+                "--recommend", "B: two", "--picture", "/api/images/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "--option", "C: three",
+                "--undo", "easy", "--chore",
+                "--fallback", "D: four", "--picture", "https://hatch.example/api/images/3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+            ],
+            default));
+
+        var sent = h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>().Options!;
+        Assert.Equal(
+            ["0f8fad5b-d9cb-469f-a165-70867728950e", "/api/images/7c9e6679-7425-40de-944b-e07fc1f90ae7", null, "https://hatch.example/api/images/3f2504e0-4f89-41d3-9a0c-0305e82c3301"],
+            sent.Select(o => o.Picture));
+        Assert.True(sent[1].Recommended);
+        Assert.True(sent[3].GoesOn);
+    }
+
     // ---- questions ----
+
+    [Fact]
+    public async Task An_option_with_a_picture_prints_its_full_address_under_it_and_one_without_prints_nothing()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12/questions", new[]
+        {
+            AQuestion(options:
+            [
+                new QuestionOptionDto("Per-node", "one budget each", Recommended: true, Picture: "0f8fad5b-d9cb-469f-a165-70867728950e"),
+                new QuestionOptionDto("Global", "one budget for the drain"),
+            ]),
+        });
+
+        await new QuestionCommands(h.Cli).QuestionsAsync(["AER-12"], default);
+
+        var lines = h.Said.ReplaceLineEndings("\n").Split('\n');
+        var first = Array.FindIndex(lines, l => l.Contains("[1] Per-node"));
+        Assert.Equal("      one budget each", lines[first + 1]);
+        Assert.Equal("      picture: https://hatch.example/api/images/0f8fad5b-d9cb-469f-a165-70867728950e", lines[first + 2]);
+        Assert.Contains("[2] Global", lines[first + 3]);
+        Assert.Single(lines, l => l.Contains("picture:"));
+    }
 
     [Fact]
     public async Task Nothing_open_is_a_sentence_naming_the_ticket_if_one_was_named()
@@ -497,6 +550,24 @@ public sealed class QuestionCommandsTests
         Assert.Equal(["One.", "Two."], posted.Select(p => p.Body));
         Assert.Equal([1L, 2L], posted.Select(p => p.AnswersId));
         Assert.Contains("answered 2 of 3", h.Said);
+    }
+
+    [Fact]
+    public async Task The_terminal_session_prints_the_picture_under_the_option_that_has_one()
+    {
+        using var h = new CliHarness(replies: [""]);
+        h.Wire.Json("GET", "/api/issues/AER-12/questions", new[]
+        {
+            AQuestion(options:
+            [
+                new QuestionOptionDto("One", Picture: "0f8fad5b-d9cb-469f-a165-70867728950e"),
+                new QuestionOptionDto("Two"),
+            ]),
+        });
+
+        await new QuestionCommands(h.Cli).AnswerAsync(["AER-12"], default);
+
+        Assert.Contains("[1] One\n      picture: https://hatch.example/api/images/0f8fad5b-d9cb-469f-a165-70867728950e\n  [2] Two", h.Said.ReplaceLineEndings("\n"));
     }
 
     [Fact]

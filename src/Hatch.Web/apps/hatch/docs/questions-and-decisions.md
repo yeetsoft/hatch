@@ -41,6 +41,15 @@ undo* or *hard to undo* under the question and *needs a person* or *goes on
 without a person* beside an option, and the board reads them [when a question
 waits too long](#when-a-question-waits-too-long).
 
+An option can carry a picture, too. `--picture <image id or link>`, said straight
+after the `--option`, `--recommend` or `--fallback` it belongs to, ties an
+image attachment to that choice, so a decision about how something looks can be
+shown rather than described. The value is an image's id or its `/api/images/<id>`
+link. An option takes one picture, no two options share one, and the image has to
+be on this board and either stored under no project or under the ticket's own.
+`hatch questions` and `hatch answer` print `picture: <address>` under an option
+that has one.
+
 A fault of the runner's own machine is not a question either: a tool or a
 sign-in the runner lacks is not a choice between named things. The session is
 told to open its pull request with `hatch pr` anyway (the text waits on the
