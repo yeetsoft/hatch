@@ -4091,6 +4091,23 @@ export interface PartThread {
   closedAt: string | null;
 }
 
+/** A person's correction to a thread. A field left out is left as it is. Mirrors PartThreadPatchRequest. */
+export interface PartThreadPatchRequest {
+  watching?: string;
+  expects?: string;
+  /** An ISO instant, after now and within the server's limit. */
+  lookAt?: string;
+}
+
+/** The part's settings, replaced whole. Mirrors PartWriteRequest; null names no runner or model, or the default. */
+export interface PartWriteRequest {
+  runner: string | null;
+  glanceModel: string | null;
+  lookModel: string | null;
+  gapMinutes: number | null;
+  passesPerDay: number | null;
+}
+
 /** A run of looks that made no pass. Mirrors PartLookDto. */
 export interface PartLook {
   id: number;

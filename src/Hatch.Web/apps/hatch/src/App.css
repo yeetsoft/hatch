@@ -17836,6 +17836,53 @@ button.hatch-option.chosen {
   }
 }
 
+/* The editors: a thread's three fields, and the part's settings form. */
+.hatch-staiff-edit,
+.hatch-staiff-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-staiff-settings {
+  max-width: 32rem;
+}
+
+.hatch-staiff-look {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.hatch-staiff-edit input,
+.hatch-staiff-settings input,
+.hatch-staiff-settings select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 40rem) {
+  /* A control a thumb can hit, and a field that does not make iOS zoom the page. */
+  .hatch-staiff-edit input,
+  .hatch-staiff-settings input,
+  .hatch-staiff-settings select,
+  .hatch-staiff-bar .hatch-btn,
+  .hatch-staiff-section .hatch-btn {
+    min-height: 44px;
+  }
+
+  .hatch-staiff-edit input,
+  .hatch-staiff-settings input,
+  .hatch-staiff-settings select {
+    font-size: 16px;
+  }
+
+  .hatch-staiff-edit .hatch-form-actions,
+  .hatch-staiff-settings .hatch-form-actions {
+    flex-wrap: wrap;
+  }
+}
+
 /* A pass's words, kept as they came. Text only: nothing in it is read as markup. */
 .hatch-staiff-text {
   margin: 0;

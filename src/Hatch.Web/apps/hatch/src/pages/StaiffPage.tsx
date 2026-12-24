@@ -1,12 +1,15 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, EmptyState, PageHeader } from '@hatch/ui';
-import { getStaiff, getStaiffLooks, getStaiffPasses, getStaiffThreads, getWaitingForMe } from '../api/client';
+import { Button, Card, EmptyState, PageHeader } from '@hatch/ui';
+import { askStaiffToLook, getStaiff, getStaiffLooks, getStaiffPasses, getStaiffThreads, getWaitingForMe } from '../api/client';
 import { StaiffPass } from '../components/StaiffPass';
+import { StaiffSettings } from '../components/StaiffSettings';
+import { StaiffThread } from '../components/StaiffThread';
+import { message } from '../lib/errors';
+import { adminSettingEditable } from '../lib/hatchSettings';
 import {
-  correctedWords,
+  askedWords,
   holdsWords,
-  lookAtWords,
   noNotebookWords,
   noPassesWords,
   noWaitingWords,
@@ -15,7 +18,6 @@ import {
   staiffCoversWholeBoardWords,
   staiffTop,
   staiffWhatItIsWords,
-  threadSubject,
   timeline,
   waitingShown,
 } from '../lib/staiff';
@@ -45,7 +47,7 @@ interface StaiffRecord {
  * Everything a pass wrote is drawn as text. See StaiffPass.
  */
 export function StaiffPage() {
-  const { me } = useMe();
+  const { me, isAdmin } = useMe();
   const now = useAttentionNow(true);
   const coversWholeBoard = staiffCoversWholeBoard(me);
 
@@ -61,11 +63,30 @@ export function StaiffPage() {
     return { part, passes, looks, threads, waiting: waiting.items };
   }, [coversWholeBoard]);
 
-  const { data, error } = useLoaded<StaiffRecord | null>(load, { everyMs: POLL_MS });
+  const { data, error, reload } = useLoaded<StaiffRecord | null>(load, { everyMs: POLL_MS });
+
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
+
+  // A refusal here is a sentence the server wrote - the part is off, or the day's passes are used - and is shown as it came.
+  async function askForLook() {
+    setAsking(true);
+    setAskError(null);
+    try {
+      await askStaiffToLook();
+      reload();
+    } catch (err) {
+      setAskError(message(err));
+    } finally {
+      setAsking(false);
+    }
+  }
 
   const top = staiffTop(data?.part, now);
   const entries = data ? timeline(data.passes, data.looks) : [];
   const waiting = data ? waitingShown(data.waiting) : [];
+  const on = data?.part.state?.on === true;
+  const asked = data ? askedWords(data.part, now) : null;
 
   return (
     <div className="hatch-page">
@@ -89,10 +110,25 @@ export function StaiffPage() {
           ) : (
             <p className={top.danger ? 'hatch-staiff-state text-danger' : 'hatch-staiff-state'}>{top.lines.join(' · ')}</p>
           )}
+          {on && (
+            <>
+              {asked && <p className="hatch-staiff-note">{asked}</p>}
+              <div className="hatch-staiff-look">
+                <Button loading={asking} disabled={asking} onClick={() => void askForLook()}>
+                  Look now
+                </Button>
+              </div>
+              {askError && (
+                <p className="hatch-staiff-state text-danger" role="alert">
+                  {askError}
+                </p>
+              )}
+            </>
+          )}
         </section>
       )}
 
-      {data && (
+      {data && on && (
         <>
           <section className="hatch-staiff-section" aria-labelledby="staiff-waiting">
             <h2 id="staiff-waiting" className="hatch-staiff-heading">
@@ -129,22 +165,11 @@ export function StaiffPage() {
             ) : (
               <Card flush>
                 <ul className="hatch-staiff-rows">
-                  {data.threads.map((t) => {
-                    const corrected = correctedWords(t);
-                    return (
-                      <li key={t.id} className="hatch-staiff-action">
-                        <span className="hatch-staiff-title">
-                          {t.ticket ? <Link to={`/issues/${t.ticket}`}>{t.ticket}</Link> : threadSubject(t)}
-                        </span>
-                        <span className="hatch-staiff-meta">Watching: {t.watching}</span>
-                        <span className="hatch-staiff-meta">Expects: {t.expects}</span>
-                        <span className="hatch-staiff-meta">
-                          {lookAtWords(t.lookAt, now)}
-                          {corrected ? ` · ${corrected}` : ''}
-                        </span>
-                      </li>
-                    );
-                  })}
+                  {data.threads.map((t) => (
+                    <li key={t.id}>
+                      <StaiffThread thread={t} now={now} reload={() => void reload()} />
+                    </li>
+                  ))}
                 </ul>
               </Card>
             )}
@@ -175,6 +200,21 @@ export function StaiffPage() {
             )}
           </section>
         </>
+      )}
+
+      {data && (
+        <section className="hatch-staiff-section" aria-labelledby="staiff-settings">
+          <h2 id="staiff-settings" className="hatch-staiff-heading">
+            Settings
+          </h2>
+          <Card>
+            <StaiffSettings
+              part={data.part}
+              editable={adminSettingEditable(me, isAdmin)}
+              reload={() => void reload()}
+            />
+          </Card>
+        </section>
       )}
     </div>
   );
