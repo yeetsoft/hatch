@@ -60,7 +60,8 @@ columns.
 4. **Implement it.** House rules apply and are not negotiable for this run:
    build with `make` (`make build`, `make test-api`, `make test-web`) and never
    a bare `dotnet`; run the build, lint and only the tests the change needs,
-   named with `API_FILTER` (or `E2E_FILTER` for a screen) - the pull request's
+   named with `API_FILTER` (or `E2E_FILTER` for a screen), `CLI_FILTER` for
+   `make test-hatch` and `WEB_APP=<app>` for `make test-web` - the pull request's
    checks run the full API suite; no hardcoded domains, addresses, hostnames or people
    anywhere, including in comments; read the pattern file a plan names before
    writing the thing it patterns; the docs page naming what you changed is
