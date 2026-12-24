@@ -35,8 +35,14 @@ public record PartWake(string Kind, string Sentence)
 /// <param name="Subject">The ticket's key, or the free-standing thing.</param>
 public record PartNote(long Id, string Subject, string Watching, string Expects, DateTimeOffset LookAt, bool Corrected);
 
-/// <summary>A goose finding that opened or closed since the last pass.</summary>
-public record PartFindingNote(string Check, string Sentence, bool Closed);
+/// <summary>A goose finding that opened or closed since the last pass. Its id is what a proposal to file a bug for it names.</summary>
+/// <param name="ProjectKey">The project the finding is about, or null where it names none.</param>
+public record PartFindingNote(long Id, string? ProjectKey, string Check, string Sentence, bool Closed);
+
+/// <summary>A project, or one session of a runner, that is paused now, for a pass to propose lifting.</summary>
+/// <param name="Subject">As a proposal names it: <c>project:KEY</c> or <c>runner:NAME:SESSIONID</c>. Built by code.</param>
+/// <param name="Line">What is held, in the board's own words: the level, or the key and session.</param>
+public record PartPause(string Subject, string Line, DateTimeOffset? Since);
 
 /// <summary>Something that happened to a ticket the notebook names.</summary>
 public record PartEventNote(string Key, string Kind, string Actor, DateTimeOffset At);
@@ -55,7 +61,8 @@ public record PartGlance(
     IReadOnlyList<PartEventNote> Events,
     IReadOnlyList<WaitingItemDto> Items,
     IReadOnlyList<PartNote> Notes,
-    IReadOnlyDictionary<string, PartTicketState>? States = null);
+    IReadOnlyDictionary<string, PartTicketState>? States = null,
+    IReadOnlyList<PartPause>? Pauses = null);
 
 /// <summary>A comment on a ticket a longer look reads, a question and its answer among them.</summary>
 public record PartTicketComment(long Id, string Author, string Kind, DateTimeOffset At, string Body, long? AnswersId);
@@ -129,8 +136,8 @@ public static class PartTexts
           ticket and thing, and lookAt is after now and at most 14 days on. A thread a person corrected
           keeps its words: you may only close it or move its lookAt.
         - say: what a person should be told. propose: what a person could do. A proposal's kind is one of
-          these and no other, and its ticket must exist. Where a kind shows a "with", add it to the
-          proposal in that shape, and to no other kind:
+          these and no other. Its "ticket" is the subject, in the form the kind names, and it must exist. Where a
+          kind shows a "with", add it to the proposal in that shape, and to no other kind:
         {{Kinds()}}
         - read: tickets you need in full before you can answer. You are then asked again with them.
         - At most 10 each of say, propose and read, and each text at most 1,000 characters.
@@ -138,7 +145,7 @@ public static class PartTexts
         """;
 
     private static string Kinds() => string.Join("\n", PartActions.All.Select(a =>
-        $"  {a.Kind}: {a.Grounds}." + (a.WithShape is { } shape ? $" \"with\": {shape}" : "")));
+        $"  {a.Kind}: {a.Grounds}. \"ticket\": {a.SubjectShape}." + (a.WithShape is { } shape ? $" \"with\": {shape}" : "")));
 
     private static readonly Regex Tags = new("<(?=/?material)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -161,6 +168,9 @@ public static class PartTexts
         Line(text, "");
         Line(text, "## What waits on a person");
         Items(text, glance.Items);
+        Line(text, "");
+        Line(text, "## What is paused");
+        Pauses(text, glance.Pauses ?? []);
         Line(text, "");
 
         var head = text.ToString();
@@ -239,7 +249,9 @@ public static class PartTexts
         var lines = new List<(string From, string Body)>();
         lines.AddRange(glance.Joined.Select(id => ("list", $"joined the list: {id}")));
         lines.AddRange(glance.Left.Select(id => ("list", $"left the list: {id}")));
-        lines.AddRange(glance.Findings.Select(f => ("goose", $"finding {(f.Closed ? "closed" : "opened")} ({f.Check}): {f.Sentence}")));
+        lines.AddRange(glance.Findings.Select(f => ("goose",
+            $"finding {f.Id.ToString(CultureInfo.InvariantCulture)} {(f.Closed ? "closed" : "opened")} ({f.Check})"
+            + (f.ProjectKey is { } project ? $" in {project}" : ", naming no project") + $": {f.Sentence}")));
         lines.AddRange(glance.Events.Select(e => (e.Key, $"{e.Kind} by {e.Actor} at {Stamp(e.At)}")));
 
         // Where a ticket stands now, one line after its last event, and only while the list stays within a text's size.
@@ -286,6 +298,29 @@ public static class PartTexts
         }
 
         if (items.Count > MaxItems) Line(text, $"And {items.Count - MaxItems} more, lower on the list.");
+    }
+
+    /// <summary>
+    /// What is paused now. Each subject is built by code, but a runner's holds its key's name, which the board holds as
+    /// text: so the subject and the words with it are material.
+    /// </summary>
+    private static void Pauses(StringBuilder text, IReadOnlyList<PartPause> pauses)
+    {
+        if (pauses.Count == 0)
+        {
+            Line(text, "Nothing.");
+            return;
+        }
+
+        foreach (var pause in pauses.Take(MaxItems))
+        {
+            var runner = pause.Subject.StartsWith(PartSubjects.RunnerPrefix, StringComparison.Ordinal);
+            Line(text, runner ? "- a runner session" : "- a project");
+            Line(text, Material(runner ? "runner" : "project",
+                $"subject: {pause.Subject}\n{pause.Line}" + (pause.Since is { } since ? $", since {Stamp(since)}" : "")));
+        }
+
+        if (pauses.Count > MaxItems) Line(text, $"And {pauses.Count - MaxItems} more.");
     }
 
     /// <summary>"none", or how many are open and how old each is, oldest first.</summary>

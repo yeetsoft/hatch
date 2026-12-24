@@ -108,6 +108,18 @@ public sealed class ChatLinkRoster(
     }
 
     /// <summary>
+    /// The person's role, or null where there is no such person. The local person, where nobody else could sign in, is an
+    /// <see cref="PersonRole.Admin"/>: the wall is off, which is all that role gates.
+    /// </summary>
+    public async Task<PersonRole?> RoleAsync(Guid personId, CancellationToken ct)
+    {
+        var role = await appDb.People.AsNoTracking().Where(p => p.Id == personId).Select(p => (PersonRole?)p.Role).FirstOrDefaultAsync(ct);
+        if (role is not null) return role;
+
+        return personId == LocalCaller.PersonId && await LocalSpeaksAsync(ct) ? PersonRole.Admin : null;
+    }
+
+    /// <summary>
     /// The names of the live people among <paramref name="personIds"/>. The
     /// local person is named as the rest of the app names them.
     /// </summary>

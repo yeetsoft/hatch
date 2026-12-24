@@ -10980,8 +10980,8 @@ public record PartLevelRequest(string? Level);
 /// <param name="Id">The proposal's id.</param>
 /// <param name="Kind">The kind of action.</param>
 /// <param name="Words">What the button says.</param>
-/// <param name="Ticket">The ticket's key.</param>
-/// <param name="Title">The ticket's title.</param>
+/// <param name="Ticket">The ticket's key, or null for a proposal about a project, a runner or a finding.</param>
+/// <param name="Title">The ticket's title, or empty where there is no ticket: the sentence says what it is about.</param>
 /// <param name="Sentence">What it would do, starting with the thing to do.</param>
 /// <param name="Reason">Why the part proposed it.</param>
 /// <param name="ForPerson">The person it is meant for, or null where it is for anybody who may do it.</param>
@@ -10992,7 +10992,7 @@ public record PartLevelRequest(string? Level);
 /// <param name="EndedBy">Who pressed it, refused it or put it back.</param>
 /// <param name="EndedWhy">Why it ended, where a person did not end it.</param>
 public record PartProposalDto(
-    long Id, string Kind, string Words, string Ticket, string Title, string Sentence, string Reason, Guid? ForPerson, string State,
+    long Id, string Kind, string Words, string? Ticket, string Title, string Sentence, string Reason, Guid? ForPerson, string State,
     DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? EndedAt, string? EndedBy, string? EndedWhy);
 
 /// <summary>A person's answer to a proposal.</summary>

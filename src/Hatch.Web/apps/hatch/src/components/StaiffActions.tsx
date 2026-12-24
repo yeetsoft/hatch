@@ -292,9 +292,11 @@ function ProposalRow({
     <div className="hatch-staiff-bar hatch-staiff-proposal">
       <div className="hatch-staiff-action">
         <span className="hatch-staiff-title">{shown.sentence}</span>
-        <span className="hatch-staiff-meta">
-          <Link to={`/issues/${shown.ticket}`}>{shown.ticket}</Link> {shown.title}
-        </span>
+        {shown.ticket !== null && (
+          <span className="hatch-staiff-meta">
+            <Link to={`/issues/${shown.ticket}`}>{shown.ticket}</Link> {shown.title}
+          </span>
+        )}
         <span className="hatch-staiff-meta">Why: {shown.reason}</span>
         <span className="hatch-staiff-meta">
           {from === 'open'
