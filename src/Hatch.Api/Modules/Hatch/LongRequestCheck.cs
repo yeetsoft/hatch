@@ -10,7 +10,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// A route marked <see cref="HeldOpenAttribute"/> gets its wait on top of the
-/// bound. The line names the route pattern and never the path.
+/// bound. The line names the route pattern and never the path, and the name of the API key
+/// the request came with (HA-3896), or <c>no key</c>.
 /// </remarks>
 public sealed class LongRequestCheck(
     RequestsInFlight inFlight, IOptions<HatchOptions> options, ILogger<LongRequestCheck> logger) : IRequestWatchCheck
@@ -37,9 +38,9 @@ public sealed class LongRequestCheck(
 
             request.LongLogged = true;
             logger.LogWarning(
-                "Request still running {Route}: {Method}, {ElapsedMs} ms so far, {Statements} statements, {Rows} rows read",
+                "Request still running {Route}: {Method}, {ElapsedMs} ms so far, {Statements} statements, {Rows} rows read, key {Key}",
                 request.Route, request.Method, (long)elapsed.TotalMilliseconds,
-                request.Tally?.Statements ?? 0, request.Tally?.RowsRead ?? 0);
+                request.Tally?.Statements ?? 0, request.Tally?.RowsRead ?? 0, request.Key);
         }
     }
 }

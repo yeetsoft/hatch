@@ -63,7 +63,7 @@ public class LongRequestTests
         check.Tick();
 
         var line = Assert.Single(Lines(logs));
-        Assert.Contains($"Request still running {Pattern}: GET, 150 ms so far, 2 statements, 7 rows read", line);
+        Assert.Contains($"Request still running {Pattern}: GET, 150 ms so far, 2 statements, 7 rows read, key no key", line);
         Assert.DoesNotContain("HA-1", line);
         Assert.Single(inFlight.Entries);
 
