@@ -20,7 +20,7 @@ public class ChatWaitingRunAskTests
     /// <summary>A run in a thread with two questions on the board, a reply offered for the first, and Ann's runner Nimbus.</summary>
     private sealed record Asked(RunWorld W, EfApiKey Runner, string Thread, EfHatchChatWaitingRunItem Item);
 
-    private static async Task<Asked> OfferedAsync(int runners = 1)
+    private static async Task<Asked> OfferedAsync(int runners = 1, string time = "an hour")
     {
         var w = await RunWorld.NewAsync(database: true);
         var runner = runners > 0 ? await w.W.RunnerAsync("Nimbus") : null!;
@@ -29,7 +29,7 @@ public class ChatWaitingRunAskTests
         await w.AskAsync("Which?", "first", "second");
         await w.AskAsync("And then?", "yes", "no");
 
-        var thread = (await w.SayAsync("an hour")).ThreadId;
+        var thread = (await w.SayAsync(time)).ThreadId;
         await w.SayAsync(Words, thread: thread);
         return new Asked(w, runner, thread, (await w.ItemsAsync())[0]);
     }
@@ -293,5 +293,191 @@ public class ChatWaitingRunAskTests
 
         Assert.Empty(await a.W.W.ThreadsAsync());
         Assert.Equal(EfHatchChatWaitingRunItem.Passed, (await FreshAsync(a.W)).State);
+    }
+
+    // ---- the clock: the runner's wait is not the person's ----
+
+    private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
+
+    private static async Task<EfHatchChatWaitingRun> TheRunAsync(Asked a) => Assert.Single(await a.W.RunsAsync());
+
+    /// <summary>A turn written by hand into the thread's conversation, as a runner leaves one that failed or was cut off.</summary>
+    private static async Task AddTurnAsync(Asked a, DateTimeOffset created, DateTimeOffset? ended, string? outcome = EfHatchConversationTurn.Done)
+    {
+        var conversation = Assert.Single(await a.W.W.ConversationsAsync());
+        a.W.Db.ConversationTurns.Add(new EfHatchConversationTurn
+        {
+            ConversationId = conversation.Id, Prompt = "more", CreatedAt = created,
+            State = ended is null ? EfHatchConversationTurn.Claimed : EfHatchConversationTurn.Ended,
+            Outcome = ended is null ? null : outcome, EndedAt = ended,
+        });
+        await a.W.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task ALongAnswer_DoesNotEndTheRun_WhenLaterIsPressed()
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        var first = (await TheRunAsync(a)).EndsAt;
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        a.W.W.Time.Advance(11 * Minute);
+        await a.W.W.EndTurnsAsync();
+
+        await a.W.PressAsync(await FreshAsync(a.W), ChatRunAction.Later);
+
+        var run = await TheRunAsync(a);
+        Assert.Null(run.EndedAt);
+        Assert.Equal(first + 11 * Minute, run.EndsAt);
+        Assert.Equal(3, a.W.Provider.ThreadPosts.Count);
+    }
+
+    [Fact]
+    public async Task ALongAnswer_DoesNotEndTheRun_WhenNextIsSaid()
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        a.W.W.Time.Advance(11 * Minute);
+        await a.W.W.EndTurnsAsync();
+
+        await a.W.SayAsync("next", thread: a.Thread);
+
+        Assert.Null((await TheRunAsync(a)).EndedAt);
+        Assert.Equal(3, a.W.Provider.ThreadPosts.Count);
+    }
+
+    [Fact]
+    public async Task OnlyTheWait_IsTakenOff_ReadingStillCounts()
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        var first = (await TheRunAsync(a)).EndsAt;
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        a.W.W.Time.Advance(Minute);
+        await a.W.W.EndTurnsAsync();
+        a.W.W.Time.Advance(9 * Minute);
+
+        await a.W.PressAsync(await FreshAsync(a.W), ChatRunAction.Later);
+
+        var run = await TheRunAsync(a);
+        Assert.Null(run.EndedAt);
+        Assert.Equal(first + Minute, run.EndsAt);
+
+        // Eleven more minutes of reading is the person's own time.
+        a.W.W.Time.Advance(11 * Minute);
+        await a.W.PressAsync(await FreshAsync(a.W, 1), ChatRunAction.Later);
+        Assert.Equal(EfHatchChatWaitingRun.TimeUp, (await TheRunAsync(a)).EndedBecause);
+    }
+
+    [Fact]
+    public async Task TurnsWaitingAtOnce_AreCountedOnce_AndAFurtherReplyAddsItsOwnSpan()
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        var first = (await TheRunAsync(a)).EndsAt;
+        var start = a.W.W.Time.GetUtcNow();
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        a.W.W.Time.Advance(4 * Minute);
+        await a.W.W.EndTurnsAsync();
+
+        // A second turn that overlapped the first, then a further reply after two minutes of reading.
+        await AddTurnAsync(a, start.AddMinutes(2), start.AddMinutes(6));
+        a.W.W.Time.Advance(2 * Minute);
+        await a.W.SayAsync("And what if I say no?", thread: a.Thread);
+        a.W.W.Time.Advance(Minute);
+        await a.W.W.EndTurnsAsync();
+
+        await a.W.PressAsync(await FreshAsync(a.W), ChatRunAction.Later);
+
+        // 0 to 6 once, and 6 to 7 for the reply: seven minutes, not the two minutes of reading between.
+        Assert.Equal(first + 7 * Minute, (await TheRunAsync(a)).EndsAt);
+    }
+
+    [Fact]
+    public async Task MovingOn_WithTheTurnOpen_TakesOffTheWaitSoFar_AndNothingAfter()
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        var first = (await TheRunAsync(a)).EndsAt;
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        a.W.W.Time.Advance(3 * Minute);
+
+        await a.W.PressAsync(await FreshAsync(a.W), ChatRunAction.Later);
+        Assert.Equal(first + 3 * Minute, (await TheRunAsync(a)).EndsAt);
+
+        // The turn goes on and ends; the conversation is gone, so nothing more is added.
+        a.W.W.Time.Advance(5 * Minute);
+        await a.W.W.EndTurnsAsync();
+        await a.W.PressAsync(await FreshAsync(a.W, 1), ChatRunAction.Later);
+        Assert.Equal(first + 3 * Minute, (await TheRunAsync(a)).EndsAt);
+    }
+
+    [Theory]
+    [InlineData(EfHatchConversationTurn.Failed)]
+    [InlineData(EfHatchConversationTurn.Stopped)]
+    public async Task ATurnThatFailedOrWasStopped_TakesOffTheWaitUpToItsEnd(string outcome)
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        var first = (await TheRunAsync(a)).EndsAt;
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        var turn = await a.W.Db.ConversationTurns.SingleAsync();
+        (turn.State, turn.Outcome, turn.EndedAt) = (EfHatchConversationTurn.Ended, outcome, turn.CreatedAt.AddMinutes(2));
+        await a.W.Db.SaveChangesAsync();
+        a.W.W.Time.Advance(8 * Minute);
+
+        await a.W.PressAsync(await FreshAsync(a.W), ChatRunAction.Later);
+
+        Assert.Equal(first + 2 * Minute, (await TheRunAsync(a)).EndsAt);
+    }
+
+    [Fact]
+    public async Task ATurnCutOff_WithNoEndedAt_IsCountedToWhenItWasClaimed()
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        var first = (await TheRunAsync(a)).EndsAt;
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        var turn = await a.W.Db.ConversationTurns.SingleAsync();
+        (turn.State, turn.Outcome, turn.EndedAt, turn.ClaimedAt) =
+            (EfHatchConversationTurn.Ended, EfHatchConversationTurn.Failed, null, turn.CreatedAt.AddMinutes(1));
+        await a.W.Db.SaveChangesAsync();
+        a.W.W.Time.Advance(8 * Minute);
+
+        await a.W.PressAsync(await FreshAsync(a.W), ChatRunAction.Later);
+
+        Assert.Equal(first + Minute, (await TheRunAsync(a)).EndsAt);
+    }
+
+    [Fact]
+    public async Task ABareStop_PastTheFirstEnd_FindsTheRun_WhileTheRunnerAnswers()
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        a.W.W.Time.Advance(12 * Minute);
+
+        await a.W.SayAsync("stop");
+
+        Assert.Equal(EfHatchChatWaitingRun.Stopped, (await TheRunAsync(a)).EndedBecause);
+    }
+
+    [Fact]
+    public async Task ABareStop_PastTheFirstEnd_FindsTheRun_OnceTheTurnHasEnded_AndIsNotReleased()
+    {
+        var a = await OfferedAsync(time: "ten minutes");
+        await PressAskAsync(a.W, await FreshAsync(a.W));
+        a.W.W.Time.Advance(12 * Minute);
+        await a.W.W.EndTurnsAsync();
+
+        var decision = await a.W.W.Router.DecideAsync(a.W.W.Workspace, a.W.W.Said("stop"), default);
+
+        Assert.Equal(ChatConversationRoute.RunStop, decision.Route);
+    }
+
+    [Fact]
+    public async Task ABareStop_PastTheEnd_WithNoConversation_IsNotFound()
+    {
+        var w = await RunWorld.NewAsync(database: true);
+        await w.AskAsync("Which?");
+        await w.SayAsync("ten minutes");
+        w.W.Time.Advance(12 * Minute);
+
+        var decision = await w.W.Router.DecideAsync(w.W.Workspace, w.W.Said("stop"), default);
+
+        Assert.False(decision.Takes);
     }
 }

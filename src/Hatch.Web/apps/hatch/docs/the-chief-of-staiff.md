@@ -52,9 +52,9 @@ never sets one, so the part cannot widen its own. A kind with no level set is at
 
 - `say`: the part's words are shown, and no proposal is stored.
 - `propose`: a proposal is stored and waits for a person. Nothing changes until one presses **Do**.
-- `do-and-report`: the part does it when its pass ends. A report to the people it concerns
-  comes with the Slack message.
-- `do`: the same on the board; the part does it when its pass ends.
+- `do-and-report`: the part does it when its pass ends, and the admin who set the level is
+  told in Slack, with **Undo**.
+- `do`: the same today: the part does it when its pass ends, and the admin is told the same way.
 
 At the two levels that act, the ticket's history names the actor as
 `Chief of Staiff, for <admin>`, the admin who set the level, and **Undo** puts it back, as
@@ -106,6 +106,21 @@ reads from top to bottom:
   Only the fields you change are sent. **Delete** asks first and removes the thread; the
   part is kept from opening it again for a while. A closed thread has neither button.
 - **Passes**, newest first.
+- **What it may do**, above Settings. It is drawn whenever the part's record loads, on or
+  off, so **Undo** stays reachable on a part that has stopped. It has three parts:
+  - **Kinds of action**: each kind with its words, its level (`say`, `propose`,
+    `do-and-report` or `do`), who set it and how long ago, and the last 30 days, as the
+    server counted them: pressed, refused, ran out, done alone, undone. An admin changes
+    the level in place; it saves when the choice changes, and the page then shows the saved
+    level, or the sentence the server refused it with. A kind with no undo offers nothing
+    above `propose`, and its row says why. Anyone else sees the level as text, with no control.
+  - **Waiting for a press**: every open proposal, with what it would do, why, the ticket,
+    and when it runs out, and the action's own words and **No**, as in Slack. A press the server
+    refuses (the person may not) or finds stale (the ticket has changed) shows the server's
+    sentence on the row. The row then stays open, or ends, as the server's state for it says. A
+    pressed row keeps its sentence on screen until the page is loaded again.
+  - **Done alone in the last 30 days**: what the part did by itself, each with **Undo**. An
+    undo the server refuses shows its sentence on the row.
 - **Settings**, last.
 
 A caller who reaches only some of the projects sees one line saying the page covers
@@ -159,7 +174,10 @@ Press a row to open it. It shows, in order:
 
 - **Given**: the text the model was handed, whole.
 - **Said**: what it had to say, each with its ticket where it named one.
-- **Did**: what it proposed, and which tickets it asked to read in full.
+- **Did**: what it proposed, and which tickets it asked to read in full. Under it,
+  **Dropped** names each proposal the part left out, one line each, with why: the ticket is
+  not there, it already is as asked, it was already proposed, a person said no in this
+  column, or the person has three open already. It is drawn only where the pass dropped any.
 - **Cost**, with the model for each stage.
 - **Notebook**: its threads as they were given and as they stood once its answer was
   applied, a thread marked *new*, *changed* (with what it said before) or *gone*.

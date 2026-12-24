@@ -4110,6 +4110,57 @@ export interface Part {
   runnerTakes?: PartRunner | null;
 }
 
+/** What came of one kind of action in the last 30 days. Mirrors PartActionCountsDto. */
+export interface PartActionCounts {
+  pressed: number;
+  refused: number;
+  ranOut: number;
+  doneAlone: number;
+  undone: number;
+}
+
+/** The four levels, least to most: `say`, `propose`, `do-and-report`, `do`. */
+export type PartLevel = 'say' | 'propose' | 'do-and-report' | 'do';
+
+/** One kind of action the part may propose, and how far it may go alone. Mirrors PartActionDto. */
+export interface PartAction {
+  kind: string;
+  /** What the button says. */
+  words: string;
+  /** Whether a person can put it back in one press. */
+  undoable: boolean;
+  level: PartLevel;
+  setBy: string | null;
+  setAt: string | null;
+  last30Days: PartActionCounts;
+}
+
+/** One thing the part proposed that a person could do. Mirrors PartProposalDto. */
+export interface PartProposal {
+  id: number;
+  kind: string;
+  words: string;
+  ticket: string;
+  title: string;
+  sentence: string;
+  reason: string;
+  forPerson: string | null;
+  /** `open`, `pressed`, `declined`, `expired`, `stale`, `done-alone` or `undone`. */
+  state: string;
+  createdAt: string;
+  expiresAt: string | null;
+  endedAt: string | null;
+  endedBy: string | null;
+  endedWhy: string | null;
+}
+
+/** How a proposal stands after a press or an undo. A `403` or `409` carries it as the error's body. Mirrors PartProposalPressDto. */
+export interface PartProposalPress {
+  done: boolean;
+  why: string | null;
+  proposal: PartProposal;
+}
+
 /** One thing the part is watching. Mirrors PartThreadDto. */
 export interface PartThread {
   id: number;
