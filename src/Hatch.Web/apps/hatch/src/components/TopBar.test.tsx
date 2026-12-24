@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ThemeProvider, TopBar } from '@hatch/ui';
-import { HolidayContext, lookIds } from '@hatch/ui/holiday';
+import { HolidayContext, lookIds, ornamentOf } from '@hatch/ui/holiday';
 
 /* packages/ui has no test runner (see menuState.test.ts's own comment), so
    this - the first component-render test anywhere in the app - lives here.
@@ -158,7 +158,7 @@ describe('the bar\'s stylesheet', () => {
 
   const sides = (html: string) => html.match(/class="hatch-topbar__side[ "]/g)?.length;
 
-  it.each(lookIds())('dresses the bar for %s', (id) => {
+  it.each(lookIds().filter((id) => ornamentOf(id)))('dresses the bar for %s', (id) => {
     const html = inLook(id);
 
     expect(html).toContain('<div class="hatch-topbar__ornament" aria-hidden="true">');
@@ -167,8 +167,8 @@ describe('the bar\'s stylesheet', () => {
     expect(sides(html)).toBe(2);
   });
 
-  it('draws neither box with no look, or one nobody has a file for', () => {
-    for (const holiday of [null, 'no-such-look']) {
+  it('draws neither box with no look, one nobody has a file for, or a quiet look', () => {
+    for (const holiday of [null, 'no-such-look', ...lookIds().filter((id) => !ornamentOf(id))]) {
       const html = inLook(holiday);
       expect(html).not.toContain('hatch-topbar__ornament');
       expect(html).not.toContain('hatch-topbar__room');

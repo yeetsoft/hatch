@@ -93,6 +93,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         new("ProjectEvents", db => db.ProjectEvents.CountAsync(), 2, 1, 0),
         new("Areas", db => db.Areas.CountAsync(), 2, 1, 0),
         new("CapabilityLinks", db => db.CapabilityLinks.CountAsync(), 2, 1, 0),
+        new("AreaShapings", db => db.AreaShapings.CountAsync(), 2, 1, 0) { OfList = 0 },
         new("CapabilityVerdicts", db => db.CapabilityVerdicts.CountAsync(), 2, 1, 0),
         new("ChangeOutcomes", db => db.ChangeOutcomes.CountAsync(), 2, 1, 0),
         new("ChangelogTasks", db => db.ChangelogTasks.CountAsync(), 2, 1, 0),
@@ -291,6 +292,10 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
             var area = new EfHatchArea { ProjectId = project.Id, Position = 1, Name = "an area", CreatedBy = "test", CreatedAt = At, UpdatedAt = At };
             db.Areas.Add(area);
             areaOf[project.Id] = area;
+            db.AreaShapings.Add(new EfHatchAreaShaping
+            {
+                ProjectId = project.Id, AreaId = 0, Area = area, RequestedBy = "test", RequestedAt = At, IssueId = one.Id, FiledAt = At,
+            });
             db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = 0, Capability = capability, IssueId = one.Id, Actor = "test", At = At });
             db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
             {

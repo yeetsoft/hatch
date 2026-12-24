@@ -144,5 +144,64 @@ public class PartAnswerTests
             With("propose", $$"""{"kind":"set-human-work","ticket":"HA-1","reason":"{{new string('x', 1001)}}"}""")).Refusal);
     }
 
+    // ---- what a proposal is about ----
+
+    [Theory]
+    [InlineData("set-human-work", "HA-1")]
+    [InlineData("set-project-priority", "project:HA", ""","with":{"level":"paused"}""")]
+    [InlineData("lift-runner-pause", "runner:Alpha:12")]
+    [InlineData("lift-runner-pause", "runner:a:b:3")]
+    [InlineData("file-bug", "finding:42")]
+    [InlineData("file-bug", "finding:42", ""","with":{"projectKey":"HA"}""")]
+    public void ASubject_InTheFormItsKindTakes_IsAccepted(string kind, string subject, string with = "")
+    {
+        var (answer, refusal) = PartAnswer.Parse(With(
+            "propose", $$"""{"kind":"{{kind}}","ticket":"{{subject}}","reason":"r" """.TrimEnd() + with + "}"));
+
+        Assert.Null(refusal);
+        Assert.Equal(subject, Assert.Single(answer!.Propose).Ticket);
+    }
+
+    [Theory]
+    [InlineData("set-human-work", "project:HA")]
+    [InlineData("set-human-work", "finding:1")]
+    [InlineData("set-human-work", "not a key")]
+    [InlineData("set-project-priority", "HA-1")]
+    [InlineData("set-project-priority", "project:")]
+    [InlineData("set-project-priority", "project:ha")]
+    [InlineData("set-project-priority", "project:TOOLONGKEY")]
+    [InlineData("lift-runner-pause", "runner:Alpha")]
+    [InlineData("lift-runner-pause", "runner::3")]
+    [InlineData("lift-runner-pause", "runner:Alpha:x")]
+    [InlineData("lift-runner-pause", "runner:Alpha:0")]
+    [InlineData("lift-runner-pause", "runner:Alpha:99999999999")]
+    [InlineData("lift-runner-pause", "runner: Alpha:3")]
+    [InlineData("file-bug", "finding:")]
+    [InlineData("file-bug", "finding:-1")]
+    [InlineData("file-bug", "finding:1.5")]
+    [InlineData("file-bug", "HA-1")]
+    public void ASubject_InTheWrongForm_RefusesTheAnswerWhole(string kind, string subject)
+    {
+        var (answer, refusal) = PartAnswer.Parse(With("propose", $$$"""{"kind":"{{{kind}}}","ticket":"{{{subject}}}","reason":"r","with":{"level":"paused"}}"""));
+
+        Assert.Null(answer);
+        Assert.StartsWith("propose.ticket: ", refusal);
+        Assert.Contains(kind, refusal);
+    }
+
+    [Theory]
+    [InlineData("""{"projectKey":"ha"}""", true)]
+    [InlineData("""{"projectKey":""}""", false)]
+    [InlineData("""{"projectKey":"HA","level":"x"}""", false)]
+    [InlineData("""{"projectKey":5}""", false)]
+    [InlineData("""{"level":"paused"}""", false)]
+    public void AFilesBugsWith_IsNoneOrTheProjectItIsFiledIn(string with, bool accepted)
+    {
+        var (answer, refusal) = PartAnswer.Parse(With("propose", """{"kind":"file-bug","ticket":"finding:1","reason":"r","with":""" + with + "}"));
+
+        Assert.Equal(accepted, refusal is null);
+        if (!accepted) Assert.StartsWith("propose.with: ", refusal);
+    }
+
     private static string With(string array, string items) => Empty.Replace($"\"{array}\":[]", $"\"{array}\":[{items}]");
 }

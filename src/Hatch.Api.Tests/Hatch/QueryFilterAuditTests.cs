@@ -408,11 +408,20 @@ public class QueryFilterAuditTests
             + "part's pass alike, so a project's owner is found by one rule whoever the job runs as. What leaves is a person's "
             + "id and name. List: a membership belongs to a project, board or list, and the read names the projects it is given, "
             + "which the callers took from board tickets only."),
-        ["PartProposals.PlanAsync"] = (3, ListRule.LeftOut,
-            "A pass of the part proposes on tickets of every project, and who may press is decided afterwards by the person's own "
-            + "scope, so the ticket, and the proposals open or refused on it, are read with no request behind them. What is "
-            + "kept is the proposal's own row; nothing is returned to the caller but a sentence naming what was dropped."
-            + " List: the ticket read is narrowed to boards, so a list's issue never leaves it."),
+        ["PartProposals.PlanAsync"] = (2, ListRule.Reads,
+            "A pass of the part proposes on tickets, projects, findings and runners of every project, and who may press is decided "
+            + "afterwards by the person's own scope, so the proposals open or refused on a subject are read with no request behind "
+            + "them. What is kept is the proposal's own row; nothing is returned to the caller but a sentence naming what was dropped."
+            + " List: a proposal is only ever made about a board's subject (PartTargets.ResolveAsync narrows to boards), so no list is read or named."),
+        ["PartTargets.ResolveAsync"] = (4, ListRule.LeftOut,
+            "What a proposal is about - a ticket, a project, a goose finding or a runner's session - read to see whether it is there "
+            + "and to change it for a person whose own scope is asked by the action before it is changed, the presser's project scope "
+            + "being the person's and not the request's. What leaves is the change in that person's name, and a sentence naming what is "
+            + "gone. List: the ticket read is narrowed to boards, and a project is read only where its kind is a board, so a list never leaves it."),
+        ["PartProposalMessages.ProjectIdsAsync"] = (1, ListRule.Reads,
+            "The ids of the board projects a set of proposals with no ticket belong to, by their keys, read in the part's own look "
+            + "with no request and no caller scope, to choose the person's own link in a workspace the project is bound to. What leaves "
+            + "is nothing: the id picks a link. List: only a project whose kind is a board is asked for, so a list's project is never read."),
         ["PartActions.ColumnAsync"] = (1, ListRule.LeftOut,
             "The ids of the cards in a ticket's column, read to find the ticket's neighbours when the part proposes moving it "
             + "within the column, and again when a person presses. A column is shared by every project, so its order is one order "
@@ -430,11 +439,6 @@ public class QueryFilterAuditTests
             + "so it can say how long work has waited on an answer. A ticket's comments are one thread whoever asks, and what "
             + "leaves is a list of ages, never a comment."
             + " List: the read is narrowed to boards, so a list's comment never leaves it."),
-        ["PartProposals.TrackedAsync"] = (1, ListRule.LeftOut,
-            "The ticket a proposal is about, read to change it for a person whose own scope is asked by the action before "
-            + "it is changed, the presser's project scope being the person's and not the request's. What leaves is the change "
-            + "in that person's name."
-            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["PartProposals.ReadAsync"] = (1, ListRule.Reads,
             "A proposal and its ticket, read for the person who pressed it, whose project scope the press asks before it "
             + "changes anything. What leaves is the proposal as it now stands, its ticket's key and title included. "

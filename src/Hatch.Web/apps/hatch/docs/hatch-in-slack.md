@@ -1746,10 +1746,14 @@ several, a proposal has no person and waits on the Chief of Staiff page alone.
 An open proposal reads, in this order:
 
 - The action's sentence, with the ticket's key a link: *Set HA-12, "Title", as human work*.
+  A proposal about no ticket has none: a runner's links to the runner's page, a finding's to
+  the Goose page, and a project's to nothing, and where buttons cannot go the line points at
+  Hatch instead of the ticket.
 - Why, in the Chief of Staiff's own words, cut to two sentences.
 - Two buttons: the action's own words (for human work, **Set as human work**) and **No**. The
-  [other kinds](the-chief-of-staiff#the-kinds) are **Move the card** and **Start the ambition**,
-  and a start's sentence says what starting it means.
+  [other kinds](the-chief-of-staiff#the-kinds) are **Move the card**, **Start the ambition**,
+  **Set the project's level**, **Lift the pause** and **File a bug**, and a start's sentence says
+  what starting it means.
 
 Where the workspace has no app-level token the buttons are replaced by a line
 pointing at the ticket, and the proposal is answered there.
@@ -1759,6 +1763,12 @@ Set HA-12, "Rank weighting", as human work
 It has waited on a person for a week. Nobody has answered.
 [Set as human work]  [No]
 ```
+
+The three kinds that are not about a ticket read the same way, each with its own button:
+
+- *Pause project AER, "Aer"* with **Set the project's level** and **No**.
+- *Lift the board's pause on Alpha, session 12* with **Lift the pause** and **No**.
+- *File a bug for "Merge train standing behind AER-9" in AER* with **File a bug** and **No**.
 
 ### Where it goes
 

@@ -7,7 +7,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>Something a pass says a person should be told.</summary>
 public record PartSay(string Text, string? Ticket = null);
 
-/// <summary>Something a pass says a person could do.</summary>
+/// <summary>Something a pass says a person could do. <c>Ticket</c> is the subject in the form its kind takes: a ticket's key, or <c>project:KEY</c>, <c>finding:ID</c> or <c>runner:NAME:SESSIONID</c>.</summary>
 /// <param name="With">The kind's arguments, a JSON object, where it takes any. <see cref="PartAction.CheckWith"/> reads it.</param>
 public record PartProposal(
     string Kind, string Ticket, string Reason,
@@ -84,6 +84,7 @@ public record PartAnswer(
 
             if (PartActions.Find(proposal.Kind) is not { } action)
                 return $"propose.kind is one of {string.Join(", ", PartActions.All.Select(k => k.Kind))}";
+            if (action.CheckSubject(proposal.Ticket) is { } subject) return $"propose.ticket: {subject}";
             if (action.CheckWith(proposal.With) is { } with) return $"propose.with: {with}";
         }
 
