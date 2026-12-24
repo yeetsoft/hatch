@@ -488,6 +488,11 @@ public class QueryFilterAuditTests
             + "caller has since left still counts, and the filter would hide it, so the same minute would be kept twice. The reads "
             + "are narrowed to the caller's own person id and select only a start and a counted length. "
             + "List: it reads the caller's own stretches in a list's todos for their times and returns none; what leaves is a number of seconds kept."),
+        ["AreaNumbersPruneJob.RunAsync"] = (1, ListRule.Reads,
+            "The daily job that deletes every area number more than 400 days old, in every project. A job has no caller whose "
+            + "projects are visible, so the filter would leave it nothing to delete. It reads no value out: it hands the query to a "
+            + "delete and logs a count, so nothing of a project the caller cannot see leaves. "
+            + "List: area numbers belong to a project, board or list, and the job deletes them all alike; what leaves is a count in the log."),
         ["WorkSessions.FocusOfAsync"] = (1, ListRule.Reads,
             "A session's Focus time (HA-3254), read from the caller's own kept stretches on any todo, so a stretch kept on a todo "
             + "of a list the caller has since left still counts inside the session it falls in - the filter would hide it, which "
