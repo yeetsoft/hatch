@@ -410,8 +410,10 @@ no tool, since its session writes mockup files outside the checkout and attaches
 them to the ticket. A session on it draws a flow or a state as a Mermaid diagram,
 a screen as a mockup rendered to a picture, asks with `hatch ask` where the brief
 leaves a creative choice that is the person's, files nothing and moves nothing.
-The breakdown session that follows works from what it left. A row that designs
-aimed at any other edge shows the "can never run" badge naming that edge.
+Where a choice is a mockup it drew, the session ties that picture to the option it
+shows, so the person chooses by looking. The breakdown session that follows works
+from what it left. A row that designs aimed at any other edge shows the "can never
+run" badge naming that edge.
 
 The ordinary match, the reflection match and the weave match never return a
 flagged row, whatever its types say, so the row's empty types do not make it the

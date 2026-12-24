@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectEditDialog } from './ProjectEditDialog';
+import { savedThenClose } from '../lib/savedThenClose';
 import type { Project } from '../types';
 
 // canAdminister: false so the read-only summary paragraph renders - the
@@ -1053,5 +1054,30 @@ describe('ProjectEditDialog', () => {
       expect(html).not.toContain('set by');
       expect(html).not.toMatch(/<(input|select|button)/);
     });
+  });
+});
+
+describe('savedThenClose', () => {
+  // The dialog cannot be mounted here (no jsdom), so the order it closes in is
+  // proven on the helper both Save and Claim call; the browser case reopens it.
+  it('does not close until the page has read the new state', async () => {
+    let finish: () => void = () => {};
+    const onClose = vi.fn();
+    const onSaved = () => new Promise<void>((resolve) => (finish = resolve));
+
+    const done = savedThenClose(onSaved, onClose);
+    await Promise.resolve();
+    expect(onClose).not.toHaveBeenCalled();
+
+    finish();
+    await done;
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open when the read after the save fails', async () => {
+    const onClose = vi.fn();
+
+    await expect(savedThenClose(() => Promise.reject(new Error('no')), onClose)).rejects.toThrow('no');
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
