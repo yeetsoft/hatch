@@ -8,11 +8,11 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-2094's acceptance, rendered: with an attention answer carrying one
 /// <c>TrainStalled</c> entry, the opened panel's Human group shows a
-/// <em>Stalled merge trains</em> section holding the row, linked to the head
-/// issue, and the control still reads <c>Clear</c> - a stalled train is listed,
-/// not counted. With the list empty the section is not drawn at all. Run at the
-/// desktop viewport in Chromium and at the <c>iPhone 14 Pro</c> profile in
-/// WebKit.
+/// <em>Stalled merge trains</em> section holding the row, which opens the merge
+/// trains on the board, and the control still reads <c>Clear</c> - a stalled
+/// train is listed, not counted. With the list empty the section is not drawn
+/// at all. Run at the desktop viewport in Chromium and at the
+/// <c>iPhone 14 Pro</c> profile in WebKit.
 ///
 /// <para>A scratch database has no project whose train was passed over, so the
 /// attention read is fulfilled with <c>page.RouteAsync</c>, serialised from the
@@ -88,7 +88,7 @@ public class AttentionTrainStalledTests(ITestOutputHelper output)
             {
                 await harness.WaitForVisibleAsync(deadline, $"{PanelSelector} h3:text-is(\"{Heading}\")");
                 await harness.WaitForVisibleAsync(
-                    deadline, $"{PanelSelector} a.hatch-attention-row[href$=\"/issues/{Row.HeadKey}\"]:has(.hatch-attention-key:text-is(\"{Row.HeadKey}\")):has(.hatch-attention-title:text-is(\"{Row.ProjectName}\")):has-text(\"{Row.PassedOverRunner} was passed over\"):has-text(\"handed to {Row.ElectedRunner}\"):has-text(\"{Row.Reason}\")");
+                    deadline, $"{PanelSelector} a.hatch-attention-row[href=\"/board\"]:has(.hatch-attention-key:text-is(\"{Row.HeadKey}\")):has(.hatch-attention-title:text-is(\"{Row.ProjectName}\")):has-text(\"{Row.PassedOverRunner} was passed over\"):has-text(\"handed to {Row.ElectedRunner}\"):has-text(\"{Row.Reason}\")");
             }
             else
             {
