@@ -794,6 +794,15 @@ export const setQuestionLevel = (key: string, id: number, level: QuestionLevel) 
     ...asJson({ level }),
   });
 
+/** Stop a question's clock, so it never settles and waits for an answer. A
+    person's alone; a refusal comes back as a plain sentence - see
+    QuestionClockController. */
+export const stopQuestionClock = (key: string, id: number) =>
+  fetchJson<Question>(`/api/issues/${seg(key)}/questions/${id}/clock`, {
+    method: 'PUT',
+    ...asJson({ stopped: true }),
+  });
+
 /** Overturn a look-back question: the person's own answer in place of the
     option the work went ahead on, and one task filed to bring the work in
     line. A refusal comes back as a plain sentence - see

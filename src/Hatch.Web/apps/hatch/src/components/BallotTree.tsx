@@ -4,7 +4,7 @@ import { LookBackPresses } from './LookBackPresses';
 import { Asked } from './OpenQuestions';
 import { TypeBadge } from './TypeBadge';
 import { questionEmptyWords } from '../lib/attention';
-import { keepOption, programAnswer } from '../lib/ballotCards';
+import { keepOption, programAnswer, settledWords } from '../lib/ballotCards';
 import { appHref } from '../lib/basename';
 import { renderMarkdown } from '../lib/markdown';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -165,6 +165,7 @@ function LookBackAfter({ question, onAnswered }: { question: Question; onAnswere
             {wentAheadOn !== null && <>: {wentAheadOn}</>}
           </p>
         )}
+        {settledWords(question) && <p className="text-muted">{settledWords(question)}</p>}
       </div>
       <LookBackPresses
         issueKey={question.issueKey}

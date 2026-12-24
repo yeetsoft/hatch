@@ -15852,8 +15852,15 @@ button.hatch-option.chosen {
   display: none;
 }
 
-.hatch-ballot-card-other {
+.hatch-ballot-card-other,
+.hatch-ballot-card-stop {
   align-self: flex-start;
+}
+
+/* When the question settles on its own, and on what. Said apart from the pills. */
+.hatch-ballot-card-settle {
+  margin: 0;
+  color: var(--muted);
 }
 
 .hatch-ballot-card-foot {
