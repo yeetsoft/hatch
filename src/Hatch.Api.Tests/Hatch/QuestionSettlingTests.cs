@@ -13,6 +13,10 @@ public class QuestionSettlingTests
     private static readonly string Recommended = Questions.WriteOptions(
         [new QuestionOptionDto("per-node", Recommended: true), new QuestionOptionDto("global")])!;
 
+    /// <summary>The recommendation is a chore, and one option goes on without it.</summary>
+    private static readonly string Fallback = Questions.WriteOptions(
+        [new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true), new QuestionOptionDto("skip", GoesOn: true)])!;
+
     private static readonly QuestionSettling.Clock Clock = new(EasyMinutes: 60, HardMinutes: 1440, Level: QuestionLevels.BuildName);
 
     /// <summary>A question that settles at <see cref="Now"/>, with one thing changed per case.</summary>
@@ -27,7 +31,7 @@ public class QuestionSettlingTests
     {
         var settling = QuestionSettling.Decide(Facts(), Clock, Now);
 
-        Assert.Equal(new QuestionSettling.Settling(QuestionUndo.Easy, 60, QuestionLevels.BuildName), settling);
+        Assert.Equal(new QuestionSettling.Settling(QuestionUndo.Easy, 60, QuestionLevels.BuildName, "per-node", NeededPerson: false), settling);
     }
 
     [Fact]
@@ -37,7 +41,7 @@ public class QuestionSettlingTests
 
         Assert.Null(QuestionSettling.Decide(Facts(undo: QuestionUndo.Hard, age: TimeSpan.FromMinutes(1439)), clock, Now));
         Assert.Equal(
-            new QuestionSettling.Settling(QuestionUndo.Hard, 1440, QuestionLevels.MergeName),
+            new QuestionSettling.Settling(QuestionUndo.Hard, 1440, QuestionLevels.MergeName, "per-node", NeededPerson: false),
             QuestionSettling.Decide(Facts(undo: QuestionUndo.Hard, age: TimeSpan.FromMinutes(1441)), clock, Now));
     }
 
@@ -122,12 +126,39 @@ public class QuestionSettlingTests
     }
 
     [Fact]
-    public void ARecommendationThatNeedsAPerson_IsLeftAlone_EvenWithAFallbackThatGoesOn()
+    public void ARecommendationThatNeedsAPerson_SettlesOnTheFallback_AtSixtyOneMinutesAndNotAtFiftyNine()
     {
-        var needsPerson = Questions.WriteOptions(
-            [new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true), new QuestionOptionDto("alone", GoesOn: true)]);
+        Assert.Null(QuestionSettling.Decide(Facts(options: Fallback, age: TimeSpan.FromMinutes(59)), Clock, Now));
+        Assert.Equal(
+            new QuestionSettling.Settling(QuestionUndo.Easy, 60, QuestionLevels.BuildName, "skip", NeededPerson: true),
+            QuestionSettling.Decide(Facts(options: Fallback), Clock, Now));
+    }
 
-        Assert.Null(QuestionSettling.Decide(Facts(options: needsPerson), Clock, Now));
+    [Fact]
+    public void ARecommendationThatNeedsAPerson_WithNoFallback_IsLeftAlone()
+    {
+        var none = Questions.WriteOptions(
+            [new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true), new QuestionOptionDto("another way")]);
+        var fallbackNeedsAPerson = Questions.WriteOptions(
+            [new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true), new QuestionOptionDto("ask them", GoesOn: true, NeedsPerson: true)]);
+
+        Assert.Null(QuestionSettling.Decide(Facts(options: none, age: TimeSpan.FromDays(90)), Clock, Now));
+        Assert.Null(QuestionSettling.Decide(Facts(options: fallbackNeedsAPerson, age: TimeSpan.FromDays(90)), Clock, Now));
+    }
+
+    [Fact]
+    public void DangerousWork_IsLeftAlone_WithAFallbackToo()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(options: Fallback, dangerous: true), Clock, Now));
+    }
+
+    [Fact]
+    public void AFallback_IsNotTaken_WhereTheRecommendationNeedsNobody()
+    {
+        var options = Questions.WriteOptions(
+            [new QuestionOptionDto("alone", Recommended: true), new QuestionOptionDto("skip", GoesOn: true)]);
+
+        Assert.Equal("alone", QuestionSettling.Decide(Facts(options: options), Clock, Now)!.Option);
     }
 
     [Fact]

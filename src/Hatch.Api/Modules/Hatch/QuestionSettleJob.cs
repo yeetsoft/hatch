@@ -8,7 +8,7 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// Once a minute, settles the questions that have waited past their project's time: moves each to the
-/// project's question-clock level, stamps <see cref="EfHatchComment.SettledAt"/>, writes one
+/// project's question-clock level, stamps <see cref="EfHatchComment.SettledAt"/> and <see cref="EfHatchComment.SettledOn"/>, writes one
 /// <see cref="EfHatchIssueEvent.QuestionLevelChanged"/> event with the board as the actor, and queues the
 /// question's chat message again at its new level. What counts as settling is
 /// <see cref="QuestionSettling.Decide"/>; this reads the facts, and writes.
@@ -194,6 +194,7 @@ public class QuestionSettleJob(
         var row = await db.Comments.FirstAsync(c => c.Id == id, ct);
         row.Level = settling.Level;
         row.SettledAt = now;
+        row.SettledOn = settling.Option;
 
         db.IssueEvents.Add(new EfHatchIssueEvent
         {
@@ -208,6 +209,8 @@ public class QuestionSettleJob(
                 settled = true,
                 grade = settling.Grade,
                 waitMinutes = settling.WaitMinutes,
+                option = settling.Option,
+                needsPerson = settling.NeededPerson,
             }),
             At = now,
         });
@@ -216,7 +219,8 @@ public class QuestionSettleJob(
         {
             var content = QuestionChatContent.Build(
                 links, id, IssueKey.Format(read.ProjectKey, read.Number), read.IssueTitle, read.Body,
-                Questions.ReadOptions(read.Options), settling.Level);
+                Questions.ReadOptions(read.Options), settling.Level,
+                settledOn: settling.Option, neededPerson: settling.NeededPerson);
             await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{id}", read.ProjectId, content, ct);
         }
 

@@ -3188,6 +3188,15 @@ public class EfHatchComment
     public DateTimeOffset? SettledAt { get; set; }
 
     /// <summary>
+    /// The label of the option the board settled this question on: the recommended one, or where
+    /// that needs a person, the one that goes on without one. Written once, with <see cref="SettledAt"/>.
+    /// Null on every non-question, on one the board never settled, and on one settled before the column
+    /// existed - each of those was settled on the recommendation.
+    /// </summary>
+    [MaxLength(QuestionOptionDto.MaxLabelLength)]
+    public string? SettledOn { get; set; }
+
+    /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while
     /// it has not been. Written once, by a conditional <c>UPDATE</c> whose
     /// <c>WHERE</c> repeats "and still null" - see

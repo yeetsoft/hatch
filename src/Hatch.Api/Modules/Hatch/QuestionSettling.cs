@@ -7,9 +7,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// and applies the answer.
 /// </summary>
 /// <remarks>
-/// Settling asks nothing of a person: it applies only where the recommendation is one a session can
-/// act on alone, and never on dangerous work. What it changes is <see cref="EfHatchComment.Level"/> and
-/// <see cref="EfHatchComment.SettledAt"/>. From then on the question is a look back
+/// Settling asks nothing of a person: it settles on the recommendation where a session can act on that
+/// alone, on the option that goes on without a person where it cannot, and on nothing where there is
+/// no such option. It never settles dangerous work. What it changes is <see cref="EfHatchComment.Level"/>,
+/// <see cref="EfHatchComment.SettledAt"/> and <see cref="EfHatchComment.SettledOn"/>. From then on the question is a look back
 /// (<see cref="Questions.IsLookBack"/>) that a person keeps or overturns.
 /// </remarks>
 public static class QuestionSettling
@@ -31,8 +32,10 @@ public static class QuestionSettling
     /// <summary>The three values of a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
     public record Clock(int? EasyMinutes, int? HardMinutes, string? Level);
 
-    /// <summary>What settling does: the grade it waited as, how long that wait is, and the level it moves to.</summary>
-    public record Settling(string Grade, int WaitMinutes, string Level);
+    /// <summary>What settling does: the grade it waited as, how long that wait is, the level it moves to, and what it goes ahead on.</summary>
+    /// <param name="Option">The label of the option the board goes ahead on.</param>
+    /// <param name="NeededPerson">Whether the recommendation needed a person, so <paramref name="Option"/> is not it.</param>
+    public record Settling(string Grade, int WaitMinutes, string Level, string Option, bool NeededPerson);
 
     /// <summary>
     /// The settling that applies to <paramref name="facts"/> at <paramref name="now"/>, or null where none does.
@@ -46,8 +49,11 @@ public static class QuestionSettling
         if (QuestionLevels.Normalise(facts.Level) != QuestionLevels.HoldName) return null;
         if (facts.Terminal || facts.Deferred || facts.Dangerous) return null;
 
-        var recommended = Questions.ReadOptions(facts.Options)?.FirstOrDefault(o => o.Recommended);
-        if (recommended is null || recommended.NeedsPerson) return null;
+        var options = Questions.ReadOptions(facts.Options);
+        var recommended = options?.FirstOrDefault(o => o.Recommended);
+        if (recommended is null) return null;
+        var taken = recommended.NeedsPerson ? options!.FirstOrDefault(o => o.GoesOn && !o.NeedsPerson) : recommended;
+        if (taken is null) return null;
 
         var wait = facts.Undo switch
         {
@@ -58,7 +64,7 @@ public static class QuestionSettling
         if (wait is not { } minutes) return null;
 
         return now - facts.CreatedAt >= TimeSpan.FromMinutes(minutes)
-            ? new Settling(facts.Undo!, minutes, clock.Level)
+            ? new Settling(facts.Undo!, minutes, clock.Level, taken.Label, recommended.NeedsPerson)
             : null;
     }
 }

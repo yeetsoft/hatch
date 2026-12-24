@@ -245,6 +245,18 @@ describe('BallotTree', () => {
     expect(html).toContain('>Overturn<');
   });
 
+  it('names what the board settled on as decided without you, and offers the recommendation to overturn with', () => {
+    const options = [
+      { label: 'by hand', detail: null, recommended: true, needsPerson: true },
+      { label: 'skip', detail: null, recommended: false, goesOn: true },
+    ];
+    const html = render([node({ questions: [question({ lookBack: true, level: 'build', settledOn: 'skip', options })] })]);
+
+    expect(html).toContain('<strong>Decided without you</strong>: skip</p>');
+    expect(html).not.toContain('<strong>Decided without you</strong>: by hand');
+    expect(html).toContain('>Keep<');
+  });
+
   it('gives each of two questions on one issue its own box', () => {
     const html = render([node({ questions: [question({ id: 1 }), question({ id: 2, body: 'And the other?' })] })]);
 

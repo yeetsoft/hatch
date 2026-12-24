@@ -12053,12 +12053,13 @@ public class WorkControllerTests
     /// A question at hold with a recommendation, asked two hours ago, then settled by the sweep to the project's
     /// <paramref name="level"/> - the board's own path to a level, not a row written by hand.
     /// </summary>
-    private static async Task<EfHatchComment> SettledByTheSweepAsync(Harness h, EfHatchIssue issue, string level)
+    private static async Task<EfHatchComment> SettledByTheSweepAsync(
+        Harness h, EfHatchIssue issue, string level, IReadOnlyList<QuestionOptionDto>? options = null)
     {
         var question = await h.AskAsync(issue, "per-node or global?");
         question.CreatedAt = Now.AddHours(-2);
         question.Undo = QuestionUndo.Easy;
-        question.Options = Questions.WriteOptions(RecommendedOption);
+        question.Options = Questions.WriteOptions(options ?? RecommendedOption);
         var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
         project.QuestionClockEasyMinutes = 60;
         project.QuestionClockLevel = level;
@@ -12085,6 +12086,20 @@ public class WorkControllerTests
         await SettledByTheSweepAsync(h, issue, QuestionLevels.BuildName);
 
         Assert.Null(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task Question_SettledOnTheFallbackByTheSweep_IsCarriedInBuildPastWithIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "waiting a while", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await SettledByTheSweepAsync(h, issue, QuestionLevels.BuildName, QuestionSettleWorld.Chore);
+
+        var work = Value(await h.Work.GetWork(Key(issue), null, default));
+
+        Assert.Equal("skip", Assert.Single(work.BuildPast!).SettledOn);
     }
 
     [Theory]
