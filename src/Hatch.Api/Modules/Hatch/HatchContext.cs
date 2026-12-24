@@ -241,6 +241,12 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>What the part is watching - see <see cref="EfHatchPartThread"/>. Filtered by its ticket's project, where it has one.</summary>
     public DbSet<EfHatchPartThread> PartThreads => Set<EfHatchPartThread>();
 
+    /// <summary>Each time the part was due to think - see <see cref="EfHatchPartPass"/>.</summary>
+    public DbSet<EfHatchPartPass> PartPasses => Set<EfHatchPartPass>();
+
+    /// <summary>The looks that made no pass - see <see cref="EfHatchPartLook"/>.</summary>
+    public DbSet<EfHatchPartLook> PartLooks => Set<EfHatchPartLook>();
+
     /// <summary>When a <see cref="FindingCheck"/>'s condition began, before it stands long enough to open a <see cref="GooseFindings"/> row.</summary>
     public DbSet<EfHatchGooseSighting> GooseSightings => Set<EfHatchGooseSighting>();
 
@@ -746,6 +752,23 @@ public class HatchContext : DbContext, IModuleContext
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        // A part's passes and looks go with it. At most one open pass a part,
+        // which the database holds, so two servers cannot each make one.
+        modelBuilder.Entity<EfHatchPartPass>(e =>
+        {
+            e.HasOne(p => p.Part)
+                .WithMany()
+                .HasForeignKey(p => p.PartId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasIndex(p => p.PartId).IsUnique().HasFilter("\"EndedAt\" IS NULL");
+        });
+
+        modelBuilder.Entity<EfHatchPartLook>().HasOne(l => l.Part)
+            .WithMany()
+            .HasForeignKey(l => l.PartId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         // Cascade both ways, as for a thread: a remand means nothing without
         // the dream or the issue. Deleting the dream removes the rows and moves

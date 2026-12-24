@@ -177,9 +177,14 @@ public class AdminSurfaceTests
         "GooseController.ListRuns",
         "GooseController.GetRun",
 
-        // The board's part: its settings (an admin's) and its notebook (read by a key or a
-        // person, written by a person alone). See PartsController, AcceptsKey and PersonOnly.
+        // The board's part: its settings (an admin's), its notebook (read by a key or a
+        // person, written by a person alone), a person's ask for a look, and the record of
+        // its looks and passes. See PartsController, AcceptsKey and PersonOnly.
+        "PartPassesController.GetPass",
+        "PartsController.AskForLook",
         "PartsController.GetPart",
+        "PartsController.ListLooks",
+        "PartsController.ListPasses",
         "PartsController.PutPart",
         "PartsController.ListThreads",
         "PartsController.PatchThread",
@@ -1257,6 +1262,8 @@ public class AdminSurfaceTests
         "PartsController.PutPart",
         "PartsController.PatchThread",
         "PartsController.DeleteThread",
+        // Asking the part to look is a person's: it spends one of the day's passes.
+        "PartsController.AskForLook",
         "WipController.PutWip",
         // The assignee write left this list for the lists: it accepts a key only so that a key reads 404 for
         // a todo, and refuses one itself - 403 key_not_accepted - for every issue a key can see. See
@@ -1393,7 +1400,10 @@ public class AdminSurfaceTests
         "GooseController.GetRun",
         "GooseController.ListFindings",
         "GooseController.ListRuns",
+        "PartPassesController.GetPass",
         "PartsController.GetPart",
+        "PartsController.ListLooks",
+        "PartsController.ListPasses",
         "PartsController.ListThreads",
         "BackupController.GetBackup",
         "BallotController.GetBallot",

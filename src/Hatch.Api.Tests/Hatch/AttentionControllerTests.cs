@@ -4236,7 +4236,8 @@ public class AttentionControllerTests : IDisposable
         /// <summary>The same reader, for one whose scope holds only <paramref name="projects"/>.</summary>
         public Waiting WaitingFor(params int[] projects) => NewWaiting(ScopeSeed.Request(Options, ScopeSeed.Only(projects)));
 
-        private Waiting NewWaiting(HatchContext db)
+        /// <summary>A reader over <paramref name="db"/>, with a dispatch of its own, as a request or a job's scope has one.</summary>
+        internal Waiting NewWaiting(HatchContext db)
         {
             var claims = TestClaims.With();
             var dispatch = new Dispatch(db, Actors, claims, Time, Keys, Sessions);

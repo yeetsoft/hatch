@@ -10610,11 +10610,15 @@ public record ConversationEndRequest(
 /// <param name="LookModel">The model for the closer look.</param>
 /// <param name="GapMinutes">The least time between two passes, in minutes.</param>
 /// <param name="PassesPerDay">The most passes in a day.</param>
-/// <param name="AskedAt">When it last asked a person something.</param>
-/// <param name="AskedBy">Who or what it asked.</param>
+/// <param name="AskedAt">When a person asked for a look that no pass has taken yet, or null.</param>
+/// <param name="AskedBy">Who asked.</param>
+/// <param name="LastPass">The newest pass that has ended, or null.</param>
+/// <param name="OpenPass">The pass that has not ended, or null.</param>
+/// <param name="LastLookAt">When the part last looked at the board, whether or not it made a pass; null before the first.</param>
 public record PartDto(
     string Name, string? Runner, string? GlanceModel, string? LookModel, int GapMinutes, int PassesPerDay,
-    DateTimeOffset? AskedAt, string? AskedBy);
+    DateTimeOffset? AskedAt, string? AskedBy,
+    PartPassRowDto? LastPass = null, PartPassRowDto? OpenPass = null, DateTimeOffset? LastLookAt = null);
 
 /// <summary>A full replace of the part's settings. A null number is its default; a null runner is off.</summary>
 /// <param name="Runner">The name of a live key, or null.</param>
@@ -10641,3 +10645,54 @@ public record PartThreadDto(
 
 /// <summary>A person's correction to a thread. A field left out is left as it is.</summary>
 public record PartThreadPatchRequest(string? Watching = null, string? Expects = null, DateTimeOffset? LookAt = null);
+
+/// <summary>One reason a pass was made.</summary>
+/// <param name="Kind"><c>change</c>, <c>time</c> or <c>person</c>.</param>
+/// <param name="Sentence">What woke it, in a few words.</param>
+public record PartWakeDto(string Kind, string Sentence);
+
+/// <summary>One pass, without its texts.</summary>
+/// <param name="Id">The pass's id.</param>
+/// <param name="CreatedAt">When it was made.</param>
+/// <param name="WokeBy">Why it was made.</param>
+/// <param name="Stage"><c>glance</c>, or <c>look</c> once the glance asked for a closer one.</param>
+/// <param name="TakenAt">When a runner took the current stage.</param>
+/// <param name="EndedAt">When it ended, or null while it is open.</param>
+/// <param name="Outcome"><c>done</c>, <c>refused</c>, <c>failed</c> or <c>lost</c>; null while it is open.</param>
+/// <param name="Why">Why it did not end <c>done</c>.</param>
+/// <param name="GlanceModel">The model the glance was meant for.</param>
+/// <param name="GlanceTokens">Tokens the glance spent.</param>
+/// <param name="GlanceCost">What the glance cost.</param>
+/// <param name="LookModel">The model the longer look was meant for.</param>
+/// <param name="LookTokens">Tokens the longer look spent.</param>
+/// <param name="LookCost">What the longer look cost.</param>
+public record PartPassRowDto(
+    long Id, DateTimeOffset CreatedAt, IReadOnlyList<PartWakeDto> WokeBy, string Stage,
+    DateTimeOffset? TakenAt, DateTimeOffset? EndedAt, string? Outcome, string? Why,
+    string? GlanceModel, long GlanceTokens, decimal GlanceCost, string? LookModel, long LookTokens, decimal LookCost);
+
+/// <summary>One pass with everything it holds, its texts exactly as stored.</summary>
+/// <param name="Pass">What the lists show of it.</param>
+/// <param name="Head">The glance's text without the notebook.</param>
+/// <param name="GlanceText">The glance's whole text.</param>
+/// <param name="GlanceAnswer">The glance's answer as it came.</param>
+/// <param name="LookText">The longer look's text.</param>
+/// <param name="LookAnswer">The longer look's answer as it came.</param>
+/// <param name="NotebookBefore">The open threads the pass was given, as JSON.</param>
+/// <param name="NotebookAfter">The open threads once its answer was applied, as JSON.</param>
+/// <param name="Say">What it had to say.</param>
+/// <param name="Proposals">What it proposed.</param>
+/// <param name="Read">The tickets it asked to read in full.</param>
+/// <param name="Seen">The ids of the items on the waiting list when it was made.</param>
+/// <param name="SeenEventId">The newest issue event when it was made.</param>
+public record PartPassDetailDto(
+    PartPassRowDto Pass, string Head, string GlanceText, string? GlanceAnswer, string? LookText, string? LookAnswer,
+    string NotebookBefore, string? NotebookAfter, string? Say, string? Proposals, string? Read,
+    IReadOnlyList<string> Seen, long SeenEventId);
+
+/// <summary>A run of looks that made no pass.</summary>
+/// <param name="Id">The row's id.</param>
+/// <param name="FirstAt">The first look of the run.</param>
+/// <param name="LastAt">The last one.</param>
+/// <param name="Looks">How many there were.</param>
+public record PartLookDto(long Id, DateTimeOffset FirstAt, DateTimeOffset LastAt, int Looks);
