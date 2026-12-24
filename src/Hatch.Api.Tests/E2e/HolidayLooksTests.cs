@@ -459,6 +459,192 @@ public class HolidayLooksTests(ITestOutputHelper output)
         });
     }
 
+    /// <summary>The Holidays line as the page draws it: null while it is absent or hidden. Read from the document, so a closed gear does not hide it.</summary>
+    private const string HolidaysLineScript = """
+        () => {
+          const line = document.querySelector('.hatch-theme-picker__holidays');
+          if (!line || line.hidden) return null;
+          const input = line.querySelector('input[role=switch]');
+          const note = document.getElementById(input.getAttribute('aria-describedby'));
+          const button = line.querySelector('button:not([hidden])');
+          return {
+            on: input.checked,
+            name: line.querySelector('label').textContent.trim(),
+            note: note ? note.textContent : null,
+            bold: note ? [...note.querySelectorAll('strong')].map((s) => s.textContent) : [],
+            button: button ? button.textContent.trim() : null,
+          };
+        }
+        """;
+
+    private const string HolidaysSwitch = ".hatch-theme-picker__holidays-switch";
+    private const string TakeItOff = ".hatch-theme-picker__holidays button";
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheGearLine_ReadsEachState_OnTheBoardAndTheApiDocs() => RunAsync("HolidayGearLine", async (harness, deadline, baseUrl) =>
+    {
+        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
+        var pages = File.Exists(E2eHarness.ChromeBundle()) ? new[] { "/", Swagger } : ["/"];
+        output.WriteLine(pages.Length == 2 ? "checking the board and the API docs" : "no chrome bundle: checking the board only");
+
+        foreach (var path in pages)
+        {
+            var context = harness.Page!.Context;
+            async Task StateAsync(string phase, DateTime day, string? off, string? kept, string address, string? note, bool on, string? button)
+            {
+                await deadline.BoundAsync($"moving the clock for {phase}", () => context.Clock.SetFixedTimeAsync(day));
+                await harness.EvaluateAsync<bool>(deadline, "setting the storage", """
+                    ([off, kept]) => {
+                      sessionStorage.removeItem('hatch.holiday.trying');
+                      for (const [key, value] of [['hatch.holidays', off], ['hatch.holidays.kept', kept]]) {
+                        if (value) localStorage.setItem(key, value); else localStorage.removeItem(key);
+                      }
+                      return true;
+                    }
+                    """, new object?[] { off, kept });
+                await harness.GoToAsync(deadline, address);
+                await harness.WaitForTopBarAsync(deadline);
+
+                if (note is null)
+                {
+                    await harness.WaitForFunctionAsync(deadline, $"{phase}: waiting for no line", "() => !document.querySelector('.hatch-theme-picker__holidays:not([hidden])')");
+                    return;
+                }
+
+                await harness.WaitForFunctionAsync(deadline, $"{phase}: waiting for the note", "(note) => document.querySelector('.hatch-theme-picker__today')?.textContent === note", note);
+                var line = await harness.EvaluateAsync<JsonElement>(deadline, $"{phase}: reading the line", HolidaysLineScript);
+                output.WriteLine($"{path} {phase}: {line}");
+                Assert.Equal("Holidays", line.GetProperty("name").GetString());
+                Assert.Equal(on, line.GetProperty("on").GetBoolean());
+                Assert.Equal(note, line.GetProperty("note").GetString());
+                Assert.Equal(button, line.GetProperty("button").ValueKind == JsonValueKind.Null ? null : line.GetProperty("button").GetString());
+            }
+
+            var home = path == "/" ? "/" : path;
+            await StateAsync("a holiday today", Days[0].Noon, null, null, home, "Christmas Eve today", true, null);
+            await StateAsync("an ordinary day", OrdinaryDay, null, null, home, "Next: Christmas Eve, Dec 24", true, null);
+            await StateAsync("switched off", OrdinaryDay, "off", null, home, "Off in this browser", false, null);
+            await StateAsync("nothing kept", OrdinaryDay, null, "[]", home, null, true, null);
+
+            // A look being tried, on an ordinary day. The gear's button ends it and shows what today really is.
+            await StateAsync("trying a look", OrdinaryDay, null, null, $"{home}?holiday=new-years-eve", "Trying on New Year's Eve", true, "Take it off");
+            var bold = await harness.EvaluateAsync<string>(deadline, "reading the bold name", "() => document.querySelector('.hatch-theme-picker__today strong')?.textContent ?? ''");
+            Assert.Equal("New Year's Eve", bold);
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.ClickAsync(deadline, TakeItOff);
+            await harness.WaitForFunctionAsync(deadline, "waiting for the try-on to end", "() => document.querySelector('.hatch-theme-picker__today')?.textContent === 'Next: Christmas Eve, Dec 24'");
+            await WaitForLookAsync(harness, deadline, null);
+            Assert.Equal(0, await deadline.BoundAsync("counting buttons", () => harness.Page!.Locator(TakeItOff + ":visible").CountAsync()));
+        }
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ThePress_TakesTheLookOffAndOn_AtOnce() => RunAsync("HolidayPress", async (harness, deadline, baseUrl) =>
+    {
+        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
+        await WaitForBoardAsync(harness, deadline);
+        await WaitForLookAsync(harness, deadline, "christmas-eve");
+        await harness.EvaluateAsync<bool>(deadline, "marking the page", "() => { window.__stayed = true; return true; }");
+
+        await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+        await harness.ClickAsync(deadline, HolidaysSwitch);
+        await WaitForLookAsync(harness, deadline, null);
+        Assert.True(await harness.EvaluateAsync<bool>(deadline, "reading the mark", "() => window.__stayed === true"), "the page reloaded");
+        await harness.WaitForFunctionAsync(deadline, "waiting for the note", "() => document.querySelector('.hatch-theme-picker__today')?.textContent === 'Off in this browser'");
+
+        await ReloadAsync(harness, deadline);
+        await WaitForBoardAsync(harness, deadline);
+        Assert.Null(await LookAsync(harness, deadline));
+        Assert.Equal("off", await harness.EvaluateAsync<string?>(deadline, "reading the switch", "() => localStorage.getItem('hatch.holidays')"));
+
+        if (File.Exists(E2eHarness.ChromeBundle()))
+        {
+            await harness.GoToAsync(deadline, Swagger);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, ".swagger-ui .opblock-tag");
+            Assert.Null(await LookAsync(harness, deadline));
+
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.ClickAsync(deadline, HolidaysSwitch);
+            await WaitForLookAsync(harness, deadline, "christmas-eve");
+            await harness.WaitForFunctionAsync(deadline, "waiting for the note", "() => document.querySelector('.hatch-theme-picker__today')?.textContent === 'Christmas Eve today'");
+            Assert.Null(await harness.EvaluateAsync<string?>(deadline, "reading the switch", "() => localStorage.getItem('hatch.holidays')"));
+
+            await harness.GoToAsync(deadline, "/");
+            await WaitForBoardAsync(harness, deadline);
+            await WaitForLookAsync(harness, deadline, "christmas-eve");
+        }
+        else
+        {
+            output.WriteLine("no chrome bundle: the API docs half is not run");
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.ClickAsync(deadline, HolidaysSwitch);
+            await WaitForLookAsync(harness, deadline, "christmas-eve");
+        }
+
+        // A look being tried, ended with the gear's own button: today is what shows.
+        await harness.GoToAsync(deadline, "/?holiday=new-years-eve");
+        await WaitForBoardAsync(harness, deadline);
+        await WaitForLookAsync(harness, deadline, "new-years-eve");
+        await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+        await harness.ClickAsync(deadline, TakeItOff);
+        await WaitForLookAsync(harness, deadline, "christmas-eve");
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ThePicker_IsNoWiderForALongNote() => RunAsync("HolidayPickerPhone", PickerAsync, DeviceProfile.IPhone14Pro);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ThePicker_IsNoWiderForALongNote_AtTheDesktop() => RunAsync("HolidayPickerDesktop", PickerAsync);
+
+    /// <summary>The panel's width without the line, with it, and with 60 characters in its note; and the pictures of the open gear.</summary>
+    private async Task PickerAsync(E2eHarness harness, Deadline deadline, string baseUrl)
+    {
+        const string measure = """
+            (hideLine) => {
+              const line = document.querySelector('.hatch-theme-picker__holidays');
+              line.style.display = hideLine ? 'none' : '';
+              const panel = document.querySelector('.hatch-menu__panel--open');
+              const box = panel.getBoundingClientRect();
+              const page = document.documentElement;
+              return { width: box.width, inner: panel.scrollWidth - panel.clientWidth, page: page.scrollWidth - page.clientWidth };
+            }
+            """;
+
+        await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
+        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
+        await WaitForBoardAsync(harness, deadline);
+        await WaitForLookAsync(harness, deadline, "christmas-eve");
+        await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+        await harness.WaitForVisibleAsync(deadline, ".hatch-theme-picker__holidays");
+        await deadline.BoundAsync("letting the panel settle", () => harness.Page!.WaitForTimeoutAsync(500));
+
+        var without = await harness.EvaluateAsync<JsonElement>(deadline, "measuring without the line", measure, true);
+        var with = await harness.EvaluateAsync<JsonElement>(deadline, "measuring with the line", measure, false);
+        await harness.EvaluateOnAsync<bool>(deadline, "writing a long note", ".hatch-theme-picker__today",
+            "(note) => { note.textContent = 'A very long note about a holiday that goes on and on. '.slice(0, 60); return true; }");
+        var longer = await harness.EvaluateAsync<JsonElement>(deadline, "measuring with a long note", measure, false);
+        output.WriteLine($"panel width: without {without.GetProperty("width")}, with {with.GetProperty("width")}, long note {longer.GetProperty("width")}");
+
+        Assert.Equal(without.GetProperty("width").GetDouble(), with.GetProperty("width").GetDouble(), 0.5);
+        Assert.Equal(with.GetProperty("width").GetDouble(), longer.GetProperty("width").GetDouble(), 0.5);
+        Assert.True(longer.GetProperty("inner").GetDouble() <= 0, "the panel scrolls sideways");
+        Assert.True(longer.GetProperty("page").GetDouble() <= 0, "the page scrolls sideways");
+
+        // The pictures: the real note, the gear open, in both themes.
+        foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+        {
+            var theme = scheme.ToString().ToLowerInvariant();
+            await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+            await ReloadAsync(harness, deadline);
+            await WaitForBoardAsync(harness, deadline);
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-theme-picker__holidays");
+            await deadline.BoundAsync("letting the panel settle", () => harness.Page!.WaitForTimeoutAsync(500));
+            output.WriteLine(await harness.ScreenshotAsync(deadline, $"gear-holidays-{theme}"));
+        }
+    }
+
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task Pictures_OfTheBoardAndTheApiDocs_AtTheDesktop() => RunAsync("HolidayPicturesDesktop", async (harness, deadline, baseUrl) =>
     {

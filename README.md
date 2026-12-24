@@ -73,7 +73,8 @@ The image carries no Postgres server: the build never runs one. `make test-api`
 needs no database, and the Postgres-backed lane, `make test-api-db`, starts its
 database with `docker compose`. Both take `API_FILTER=<fragment of a test name>`
 to run only the tests a change needs; the pull request's checks run the full
-suite. The rest of the variables are in
+suite. `make test-hatch` takes `CLI_FILTER=<fragment>` the same way, and
+`make test-web` takes `WEB_APP=<app>` to run one web app. The rest of the variables are in
 [the container runner](src/Hatch.Web/apps/hatch/docs/the-container-runner.md#starting-it-from-a-named-image).
 
 ## Get an agent working tickets

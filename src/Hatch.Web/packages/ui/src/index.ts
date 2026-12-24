@@ -36,7 +36,7 @@ export { paletteCss } from './theme/palette/sheet';
 export * from './theme/holiday';
 export { SEED_PARAM, applySharedSeed, seedFromHref, shareLink } from './theme/sharedSeed';
 export type { ThemeChoice, ResolvedTheme, ThemeContextValue } from './theme/themeContext';
-export { ThemeSwitch } from './components/ThemeSwitch';
+export { HolidaysLine, ThemeSwitch } from './components/ThemeSwitch';
 export type { ThemeSwitchTone } from './components/ThemeSwitch';
 export { PaletteBoard } from './components/PaletteBoard';
 export type { PaletteBoardProps } from './components/PaletteBoard';
