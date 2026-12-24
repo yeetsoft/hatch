@@ -1,0 +1,95 @@
+using Hatch.Api.Modules.Hatch;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// HA-4047: the Ballot reads its pictures without a statement per question or
+/// per issue - ten questions on ten issues send the same statements as one
+/// question on one issue. Each issue hangs under an ambition of its own, so the
+/// walk up to it is counted too. Counted on Postgres, the way
+/// <see cref="AmbitionProgressReadCostTests"/> counts its read.
+///
+/// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is emptied on every
+/// seed, so it must never name a database anybody uses.</para>
+/// </summary>
+public class BallotPicturesReadCostTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
+
+    [SkippableFact]
+    public async Task TheRead_SendsTheSameStatements_ForOneQuestionAsForTen()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres. Run `make test-api-db`, " +
+            "or point the variable at a scratch database that may be dropped.");
+
+        var one = await MeasureAsync(1);
+        var ten = await MeasureAsync(10);
+
+        Assert.True(
+            one.Count == ten.Count,
+            $"1 question sent {one.Count} statements and 10 sent {ten.Count}:{Environment.NewLine}{Listed(one)}{Environment.NewLine}{Listed(ten)}");
+    }
+
+    private static string Listed(IReadOnlyList<ReadCounter.Statement> sent) =>
+        $"{sent.Count}: {string.Join(", ", sent.Select(s => s.Table))}";
+
+    private static async Task<IReadOnlyList<ReadCounter.Statement>> MeasureAsync(int issues)
+    {
+        var connectionString = await HatchDatabase.PrepareAsync();
+        await SeedAsync(connectionString, issues);
+
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            var result = await new BallotController(db).GetBallot(null, default);
+
+            var ballot = result.Value ?? throw new InvalidOperationException("the read was refused");
+            Assert.Equal(issues, ballot.Questions.Count);
+            Assert.All(ballot.Questions, q => Assert.Equal(["Before", "After"], q.Pictures.Select(p => p.Name)));
+            Assert.All(ballot.Questions, q => Assert.NotNull(q.Question.AmbitionKey));
+            Assert.All(ballot.Roots, r => Assert.Equal(["Before", "After"], Assert.Single(r.Children).Pictures.Select(p => p.Name)));
+        });
+
+        return measured.Statements;
+    }
+
+    /// <summary>One issue for each question, each with a Specification of two pictures of its own.</summary>
+    private static async Task SeedAsync(string connectionString, int issues)
+    {
+        await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+
+        var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
+        var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
+        db.AddRange(project, todo);
+        await db.SaveChangesAsync();
+
+        for (var n = 1; n <= issues; n++)
+        {
+            var ambition = new EfHatchIssue
+            {
+                ProjectId = project.Id, Number = issues + n, Type = "ambition", Title = $"ambition {n}", Description = "",
+                StatusId = todo.Id, Rank = n, CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+            };
+            db.Issues.Add(ambition);
+            await db.SaveChangesAsync();
+
+            var issue = new EfHatchIssue
+            {
+                ProjectId = project.Id, Number = n, Type = "epic", ParentId = ambition.Id, Title = $"epic {n}", Description = "",
+                Specification = $"![Before](/api/images/{Guid.NewGuid()})\n![After](/api/images/{Guid.NewGuid()})",
+                StatusId = todo.Id, Rank = n, CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+            };
+            db.Issues.Add(issue);
+            await db.SaveChangesAsync();
+
+            db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issue.Id, Author = "runner", Body = "which?", Kind = EfHatchComment.Question, CreatedAt = Now.AddMinutes(n),
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+}

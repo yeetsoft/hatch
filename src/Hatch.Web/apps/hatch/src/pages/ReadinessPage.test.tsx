@@ -64,6 +64,7 @@ const cap = (over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
   ambitionKey: null,
   ambitionTitle: null,
   servedBy: [],
+  draft: false,
   ...over,
 });
 
@@ -99,8 +100,8 @@ const projectA: ReadinessProject = {
   name: 'Aerial',
   areas: [
     { ...alerts, capabilities: [held, partner, limits], stops: { level: 6, levelName: 'Shown', blockers: [
-      { capabilityId: partner.id, shortName: partner.shortName, state: 'not_checked' },
-      { capabilityId: limits.id, shortName: limits.shortName, state: 'does_not_hold' },
+      { capabilityId: partner.id, shortName: partner.shortName, state: 'not_checked', draft: false },
+      { capabilityId: limits.id, shortName: limits.shortName, state: 'does_not_hold', draft: false },
     ] } },
     area('Email alerts', 6, { projectId: 1, parentId: alerts.id, summary: 'A warning by email', capabilities: [cap({ level: 6, state: 'holds' })] }),
     area('Stations', null, { summary: 'The hardware in the field' }),
@@ -1073,7 +1074,7 @@ describe('an area\'s goal', () => {
     it("ends the row's sentence with the ambition it is on the board as", () => {
       const stopped = area('Partner API', 5, {
         capabilities,
-        stops: { level: 6, levelName: 'Shown in a relevant setting', blockers: [{ capabilityId: limits.id, shortName: limits.shortName, state: 'does_not_hold' }] },
+        stops: { level: 6, levelName: 'Shown in a relevant setting', blockers: [{ capabilityId: limits.id, shortName: limits.shortName, state: 'does_not_hold', draft: false }] },
         goal: goal({ board: { key: 'AER-160', title: 'T', stage: 'planned' }, gap: [] }),
       });
 

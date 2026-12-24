@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { ThemeSwitch } from './ThemeSwitch';
 import { Menu } from './Menu';
 import { GearIcon } from './GearIcon';
@@ -8,6 +8,10 @@ import { GearIcon } from './GearIcon';
    ../brand/hatchMark.ts's, which also generates hatch-logo.svg at the
    repository root and every favicon and icon. */
 import { HatchMark } from './HatchMark';
+import { draw } from '../theme/holiday/draw';
+import { useHolidayLook } from '../theme/holiday/context';
+import { ornamentOf } from '../theme/holiday/looks';
+import { ornamentNodes } from '../theme/holiday/ornament';
 import './TopBar.css';
 
 export interface TopBarProps {
@@ -98,8 +102,19 @@ export function TopBar({
   menuDefaultOpen,
   className,
 }: TopBarProps) {
+  const uid = `hatch-ornament-${useId().replace(/[^\w-]/g, '')}`;
+  const holiday = useHolidayLook();
+  const ornament = holiday ? ornamentOf(holiday) : undefined;
+  const drawn = ornament && ornamentNodes(ornament, uid);
+
   return (
     <header className={className ? `hatch-topbar ${className}` : 'hatch-topbar'}>
+      {/* A holiday look's texture. First, so everything in the bar paints over it. */}
+      {drawn && (
+        <div className="hatch-topbar__ornament" aria-hidden="true">
+          {drawn.texture && draw(drawn.texture)}
+        </div>
+      )}
       <Menu.Bar
         as="div"
         className={`hatch-topbar__inner${width === 'full' ? ' hatch-topbar__inner--full' : ''}`}
@@ -118,6 +133,12 @@ export function TopBar({
           </a>
           {leading}
         </div>
+        {/* The bar's free space, for a holiday look's picture. Not a side: the fold meter never measures it. */}
+        {drawn && (
+          <div className="hatch-topbar__room" aria-hidden="true">
+            {draw(drawn.picture)}
+          </div>
+        )}
         <div className="hatch-topbar__side hatch-topbar__side--end">
           {trailing}
           <Menu

@@ -39,6 +39,7 @@ internal static class ReadinessReads
 
         var areas = await db.Areas.AsNoTracking().Where(a => projectIds.Contains(a.ProjectId)).ToListAsync(ct);
         var numbers = await AreaNumberReads.LatestAsync(db, [.. projectIds], [.. areas.Select(a => a.Id)], ct);
+        var goalOf = areas.ToDictionary(a => a.Id, a => a.GoalLevel);
 
         var capabilities = await db.Capabilities.AsNoTracking()
             .Where(c => c.AreaId != null && c.Level != null && projectIds.Contains(c.Area!.ProjectId))
@@ -100,7 +101,11 @@ internal static class ReadinessReads
                     ? new AmbitionRef(ambitionId, c.AmbitionProjectId!.Value, c.AmbitionStatusId!.Value, number)
                     : null;
 
-                return (AreaId: c.AreaId, Draft: c.PlacedByKey, Capability: new ReadinessCapabilityDto(
+                // A draft is worked out on each read and stored nowhere: a key placed it, above its area's goal
+                // or in an area with none, and it does not hold.
+                var draft = c.PlacedByKey && !holds && (goalOf[c.AreaId] is not { } goal || c.Level > goal);
+
+                return (AreaId: c.AreaId, PlacedByKey: c.PlacedByKey, Capability: new ReadinessCapabilityDto(
                     c.Id, CapabilityShortName.Of(c.Name, c.Statement), c.Statement, c.HowToTell, c.Level,
                     newest.GetValueOrDefault(c.Id)?.Verdict ?? EfHatchCapabilityVerdict.NotChecked,
                     CapabilityStage.Of(statuses, holds, epics.Select(e => e.StatusId).ToList()), waits,
@@ -108,7 +113,7 @@ internal static class ReadinessReads
                     stoppedHolding.TryGetValue(c.Id, out var at) ? at : null,
                     c.AmbitionNumber is { } n ? IssueKey.Format(c.AmbitionProjectKey, n) : null,
                     c.AmbitionNumber is null ? null : c.AmbitionTitle,
-                    epics.Select(e => new ReadinessServedByDto(e.Key, e.Title)).ToList(), c.Name), Holds: holds, Ambition: ambition);
+                    epics.Select(e => new ReadinessServedByDto(e.Key, e.Title)).ToList(), c.Name, draft), Holds: holds, Ambition: ambition);
             })
             .ToLookup(r => r.AreaId);
 
@@ -125,7 +130,7 @@ internal static class ReadinessReads
         var hasChildren = areas.Where(a => a.ParentId is not null).Select(a => a.ParentId!.Value).ToHashSet();
 
         int? LevelOf(EfHatchArea area) =>
-            AreaLevel.OfAreaDrafts(read[area.Id].Select(r => (r.Capability.Level, r.Holds, r.Draft)).ToList(), hasChildren.Contains(area.Id));
+            AreaLevel.OfAreaDrafts(read[area.Id].Select(r => (r.Capability.Level, r.Holds, r.PlacedByKey)).ToList(), hasChildren.Contains(area.Id));
 
         // The ambitions driving a capability in some goal's gap: the only ones whose stage is asked. A read where
         // none does sends no statement for them.
@@ -160,7 +165,7 @@ internal static class ReadinessReads
                 ? new ReadinessStopDto(
                     first, LevelName(ladder, first),
                     own.Where(r => !r.Holds && r.Capability.Level == first)
-                        .Select(r => new ReadinessBlockerDto(r.Capability.Id, r.Capability.ShortName, r.Capability.State))
+                        .Select(r => new ReadinessBlockerDto(r.Capability.Id, r.Capability.ShortName, r.Capability.State, r.Capability.Draft))
                         .ToList())
                 : null;
 
@@ -265,7 +270,7 @@ internal static class ReadinessReads
 
         return new ReadinessGoalDto(
             goal, LevelName(ladder, goal), area.GoalBy, met, pastDate,
-            !own.Any(r => r.Capability.Level >= goal), gap, board);
+            !own.Any(r => r.Capability.Level >= goal && !r.Capability.Draft), gap, board);
     }
 
     /// <summary>

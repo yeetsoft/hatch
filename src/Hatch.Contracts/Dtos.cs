@@ -3229,12 +3229,17 @@ public record MessageDeliverRequest(IReadOnlyList<long>? Ids = null);
 /// Whether this option goes on without a person. At most one per question,
 /// never the recommended one, and only where the recommended one needs a person.
 /// </param>
+/// <param name="Picture">
+/// The id of an image attachment that shows this option, or null. The comment route stores it as a lower-case id,
+/// whether it was sent as a bare id or an <c>/api/images/&lt;id&gt;</c> link.
+/// </param>
 public record QuestionOptionDto(
     string Label,
     string? Detail = null,
     bool Recommended = false,
     bool NeedsPerson = false,
-    bool GoesOn = false)
+    bool GoesOn = false,
+    string? Picture = null)
 {
     public const int MaxLabelLength = 120;
     public const int MaxDetailLength = 2_000;
@@ -3436,12 +3441,21 @@ public record QuestionPromoteDto(string AmbitionKey, string Principle);
 /// </param>
 public record BallotDto(IReadOnlyList<BallotNodeDto> Roots, IReadOnlyList<BallotQuestionDto> Questions);
 
+/// <summary>One picture a ticket links: an image its Specification or its description shows.</summary>
+/// <param name="Id">The image's id, lower-cased: <c>/api/images/{id}</c> serves it.</param>
+/// <param name="Name">The link's alt text, or <c>Picture 1</c>, <c>Picture 2</c> and so on where that is empty.</param>
+public record PictureDto(string Id, string Name);
+
 /// <summary>One waiting question on the ballot, with the work it holds.</summary>
 /// <param name="Question">The question, as the tree carries it.</param>
 /// <param name="Holds">
 /// The issue it is on and every issue beneath it that stands in neither a
 /// terminal nor a deferred column. A look-back on a closed issue with nothing
 /// open beneath it holds none.
+/// </param>
+/// <param name="Pictures">
+/// The pictures of the issue the question is on: those its Specification links, then those its description links,
+/// each once, at most 12. Empty when it links none.
 /// </param>
 /// <param name="WentAheadOn">
 /// A look-back's recommended option, by label: what the work went ahead on.
@@ -3460,6 +3474,7 @@ public record BallotDto(IReadOnlyList<BallotNodeDto> Roots, IReadOnlyList<Ballot
 public record BallotQuestionDto(
     QuestionDto Question,
     int Holds,
+    IReadOnlyList<PictureDto> Pictures,
     string? WentAheadOn = null,
     string? IssueStatus = null,
     DateTimeOffset? ClosedAt = null,
@@ -3590,6 +3605,10 @@ public static class WaitingClearers
 /// </param>
 /// <param name="Children">Oldest waiting question beneath each first.</param>
 /// <param name="Questions">The questions waiting on this issue itself, oldest first.</param>
+/// <param name="Pictures">
+/// The pictures of this issue: those its Specification links, then those its description links, each once, at
+/// most 12. Empty when it links none.
+/// </param>
 public record BallotNodeDto(
     string Key,
     string ProjectKey,
@@ -3598,7 +3617,8 @@ public record BallotNodeDto(
     string Excerpt,
     bool IsTerminal,
     IReadOnlyList<BallotNodeDto> Children,
-    IReadOnlyList<QuestionDto> Questions);
+    IReadOnlyList<QuestionDto> Questions,
+    IReadOnlyList<PictureDto> Pictures);
 
 /// <param name="Payload">
 /// <c>{ "from": …, "to": … }</c> for an edit, the source filename for an
@@ -5802,7 +5822,8 @@ public record ReadinessGapDto(long CapabilityId, string ShortName, int Level, st
 public record ReadinessStopDto(int Level, string LevelName, IReadOnlyList<ReadinessBlockerDto> Blockers);
 
 /// <summary>A capability that does not hold, and its state: <c>does_not_hold</c>, <c>cannot_tell</c> or <c>not_checked</c>.</summary>
-public record ReadinessBlockerDto(long CapabilityId, string ShortName, string State);
+/// <param name="Draft">As <see cref="ReadinessCapabilityDto"/>'s.</param>
+public record ReadinessBlockerDto(long CapabilityId, string ShortName, string State, bool Draft = false);
 
 /// <summary>An epic that serves a capability.</summary>
 public record ReadinessServedByDto(string Key, string Title);
@@ -5816,10 +5837,11 @@ public record ReadinessServedByDto(string Key, string Title);
 /// <param name="StoppedHoldingAt">The instant of the first verdict after its newest holding one; null where it holds, or never held.</param>
 /// <param name="AmbitionKey">The ambition that drives it, or null for a loose capability.</param>
 /// <param name="Name">The short name as written, or null where none was written and <c>ShortName</c> is the start of the statement.</param>
+/// <param name="Draft">True where a key was the last to place it, it sits above its area's goal or in an area with no goal, and it does not hold: nobody has agreed to it yet. Worked out on each read.</param>
 public record ReadinessCapabilityDto(
     long Id, string ShortName, string Statement, string HowToTell, int Level, string State, string Stage, bool WaitsOnPerson,
     CapabilityVerdictDto? NewestVerdict, DateTimeOffset? StoppedHoldingAt,
-    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy, string? Name = null);
+    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy, string? Name = null, bool Draft = false);
 
 /// <summary>Puts an ambition's capabilities in a new order: every id, once, in the wanted order.</summary>
 public record CapabilityOrderRequest(IReadOnlyList<long> Ids);

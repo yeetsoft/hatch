@@ -922,7 +922,7 @@ public sealed class WorkCommand(Runtime runtime)
         if (open.Count > 0)
         {
             runtime.Say.Complain("");
-            foreach (var line in Questions.Draw(open)) runtime.Say.Complain(line);
+            foreach (var line in Questions.Draw(open, runtime.Board.Client.Origin)) runtime.Say.Complain(line);
             runtime.Say.Complain($"  hatch answer {work.Issue.Key}");
             runtime.Say.Complain($"  {runtime.Board.Client.Origin}/issues/{work.Issue.Key}");
         }

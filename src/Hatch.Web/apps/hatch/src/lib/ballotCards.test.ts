@@ -16,6 +16,7 @@ const ask = (id: number): BallotQuestion => ({
     lookBack: false,
   },
   holds: 1,
+  pictures: [],
   wentAheadOn: null,
   issueStatus: null,
   closedAt: null,
@@ -34,6 +35,7 @@ const node = (key: string, children: BallotNode[] = []): BallotNode => ({
   isTerminal: false,
   children,
   questions: [],
+  pictures: [],
 });
 
 describe('cardQueue', () => {

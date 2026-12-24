@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { addComment, setQuestionLevel, stopQuestionClock } from '../api/client';
 import { LookBackPresses } from './LookBackPresses';
+import { PictureRow } from './PictureRow';
 import { QuestionLevelControl, QuestionOptions } from './OpenQuestions';
 import { questionEmptyWords } from '../lib/attention';
 import { cardQueue, holdsWords, optionsRecommendedFirst, outcomeWords, programAnswer, rootOf, settledWords, settleWords, thenWords } from '../lib/ballotCards';
@@ -162,6 +163,8 @@ function BallotCard({
         className="hatch-markdown hatch-question-body"
         dangerouslySetInnerHTML={{ __html: renderMarkdown(question.body) }}
       />
+
+      <PictureRow pictures={item.pictures} />
 
       <div className="hatch-ballot-card-pills">
         <span className="hatch-ballot-card-pill">{holdsWords(item.holds)}</span>

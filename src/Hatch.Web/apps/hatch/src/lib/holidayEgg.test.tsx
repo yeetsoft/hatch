@@ -2,10 +2,10 @@
    that standalone/topbar.ts draws the same shapes. No jsdom here, so the
    standalone half runs against a stubbed document. */
 import { renderToStaticMarkup } from 'react-dom/server';
-import { HatchMark } from '@hatch/ui';
+import { HatchMark, ThemeProvider, TopBar } from '@hatch/ui';
 import { HATCH_MARK_BODY, HATCH_MARK_CAP } from '../../../../packages/ui/src/brand/hatchMark';
 import { createTopBar } from '@hatch/ui/standalone/topbar';
-import { emblemOf, HolidayContext, lookIds } from '@hatch/ui/holiday';
+import { emblemOf, HolidayContext, lookIds, ornamentOf } from '@hatch/ui/holiday';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const worn = (holiday: string | null, gradient: boolean | 'bar' = 'bar') =>
@@ -53,7 +53,7 @@ const all = (node: Stub): Stub[] => [node, ...node.children.flatMap(all)];
 
 function standaloneMark(): Stub {
   const bar = createTopBar({ appName: 'x', theme: 'light' }) as unknown as Stub;
-  return all(bar).find((node) => node.tag === 'svg')!;
+  return all(bar).find((node) => node.attrs['class'] === 'hatch-mark--bar')!;
 }
 
 afterEach(() => {
@@ -142,5 +142,40 @@ describe('the standalone bar\'s egg', () => {
 
     expect(all(mark).flatMap((node) => (node.tag === 'path' ? [node.attrs['d']] : []))).toEqual([HATCH_MARK_CAP, HATCH_MARK_BODY]);
     expect(mark.attrs).not.toHaveProperty('style');
+  });
+});
+
+describe('the standalone bar\'s ornament', () => {
+  const boxes = (holiday: string | null) => {
+    stubDocument(holiday);
+    const bar = createTopBar({ appName: 'x', theme: 'light' }) as unknown as Stub;
+    return all(bar) as (Stub & { className?: string })[];
+  };
+  const named = (nodes: (Stub & { className?: string })[], name: string) => nodes.filter((node) => node.className === name);
+  const shapes = (node: Stub) => all(node).flatMap((one) => (one.tag === 'path' ? [one.attrs['d']] : []));
+
+  it.each(lookIds().filter((id) => ornamentOf(id)))('draws the shapes React draws for %s', (id) => {
+    const nodes = boxes(id);
+    const react = renderToStaticMarkup(
+      <ThemeProvider>
+        <HolidayContext.Provider value={id}>
+          <TopBar appName="x" />
+        </HolidayContext.Provider>
+      </ThemeProvider>,
+    );
+
+    const [layer] = named(nodes, 'hatch-topbar__ornament');
+    const [room] = named(nodes, 'hatch-topbar__room');
+    expect(layer.attrs['aria-hidden']).toBe('true');
+    expect(room.attrs['aria-hidden']).toBe('true');
+    const drawn = [...shapes(layer), ...shapes(room)];
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const d of drawn) expect(react).toContain(`d="${d}"`);
+  });
+
+  it('has neither box with no data-holiday', () => {
+    const nodes = boxes(null);
+    expect(named(nodes, 'hatch-topbar__ornament')).toEqual([]);
+    expect(named(nodes, 'hatch-topbar__room')).toEqual([]);
   });
 });

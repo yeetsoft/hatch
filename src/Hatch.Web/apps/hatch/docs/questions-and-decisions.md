@@ -41,6 +41,15 @@ undo* or *hard to undo* under the question and *needs a person* or *goes on
 without a person* beside an option, and the board reads them [when a question
 waits too long](#when-a-question-waits-too-long).
 
+An option can carry a picture, too. `--picture <image id or link>`, said straight
+after the `--option`, `--recommend` or `--fallback` it belongs to, ties an
+image attachment to that choice, so a decision about how something looks can be
+shown rather than described. The value is an image's id or its `/api/images/<id>`
+link. An option takes one picture, no two options share one, and the image has to
+be on this board and either stored under no project or under the ticket's own.
+`hatch questions` and `hatch answer` print `picture: <address>` under an option
+that has one.
+
 A fault of the runner's own machine is not a question either: a tool or a
 sign-in the runner lacks is not a choice between named things. The session is
 told to open its pull request with `hatch pr` anyway (the text waits on the
@@ -420,6 +429,21 @@ ambition's tree in a fifth:
 - Clicking the card behind the badge opens the peek with the same card drawn
   above the Description, answerable the same way. The badge clears on the
   board behind the dialog once it is.
+
+Where the ticket links pictures, a row of small ones sits under the question in
+each of those places that asks for an answer: the Ballot's card and its list by
+issue, the **Waiting on you** card and the peek. A ticket's pictures are the
+images its Specification links, then those its description links: each once, in
+order of first appearance, at most 12. A picture is a link to
+`/api/images/<id>`, relative or absolute, and its name is the link's alt text,
+or `Picture 1`, `Picture 2` and so on where that is empty. An attachment link is
+not one. A ticket with none shows no row.
+
+Pressing a picture opens it in a viewer over the page: the picture as large as
+the window allows, its name, **Previous**, **Next** and **Close**. The left and
+right arrow keys step too. Escape closes the viewer alone, so over the peek the
+peek stays open and the answer is as you left it. On a phone the viewer fills
+the screen.
 - A hold-level question anywhere on an ambition's tree also shows atop [the
   Ambitions page](ambitions#the-ambitions-page), in the **Waiting on you** tile
   above the rows, each line linking to the Ballot.
