@@ -88,6 +88,15 @@ public static class HatchModule
         // The requests running now, and the once-a-second look at them (HA-3893): a request that never ends is named while it runs.
         services.AddSingleton<RequestsInFlight>();
         services.AddSingleton<IRequestWatchCheck, LongRequestCheck>();
+
+        // The heap near its ceiling names the requests in flight (HA-3894). Looked at each beat, and after each full collection.
+        services.AddSingleton<IHeapReading, GcHeapReading>();
+        services.AddSingleton<IRequestWatchCheck>(sp =>
+        {
+            var check = ActivatorUtilities.CreateInstance<HeapPressureCheck>(sp);
+            check.ListenForCollections();
+            return check;
+        });
         services.AddHostedService<RequestWatch>();
 
         // Wakes a runner's waiting conversation-turns polls at once on this copy; another copy is seen at the next look.
