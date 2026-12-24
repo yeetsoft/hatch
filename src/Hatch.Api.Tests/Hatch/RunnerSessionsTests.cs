@@ -190,6 +190,21 @@ public class RunnerSessionsTests
     }
 
     [Fact]
+    public void Project_AnswersWhetherTheSessionTakesPasses_AndWhyNot()
+    {
+        var session = Session();
+        session.Passes = false;
+        session.PassesWhy = "no sandbox here";
+
+        var dto = With().Project(session, null, null, Now);
+
+        Assert.False(dto.Passes);
+        Assert.Equal("no sandbox here", dto.PassesWhy);
+        var bare = With().Project(Session(), null, null, Now);
+        Assert.Equal((null, null), (bare.Passes, bare.PassesWhy));
+    }
+
+    [Fact]
     public void Project_WithNoUsageSource_AnswersNulls()
     {
         var dto = With().Project(Session(), null, null, Now);

@@ -7319,6 +7319,13 @@ public class EfHatchRunnerSession
     [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
     public string? ConversationsWhy { get; set; }
 
+    /// <summary>Whether this session can take a pass of the board's part (HA-4005). Null where it never said.</summary>
+    public bool? Passes { get; set; }
+
+    /// <summary>Why it cannot, where <see cref="Passes"/> is false; null otherwise.</summary>
+    [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
+    public string? PassesWhy { get; set; }
+
     /// <summary>
     /// The takeover this session's loop has stood down for (<see cref="EfHatchRunnerTakeover"/>); null
     /// where it has not. No foreign key: deleting a conversation leaves it naming nothing, which the

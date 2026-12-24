@@ -9552,6 +9552,8 @@ public record RunnerStateStretchDto(
 /// <param name="ForgeUntil">Where <paramref name="Forge"/> is <c>limited</c>: when the forge lifts the limit, as the last beat said. Null otherwise.</param>
 /// <param name="Conversations">Whether this session can hold a conversation, as its last beat said. Null where it never said.</param>
 /// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false. Null otherwise.</param>
+/// <param name="Passes">Whether this session can take a pass of the board's part, as its last beat said. Null where it never said.</param>
+/// <param name="PassesWhy">Why it cannot, where <paramref name="Passes"/> is false. Null otherwise.</param>
 public record RunnerSessionDto(
     int Id,
     string? Where,
@@ -9618,6 +9620,8 @@ public record RunnerSessionDto(
     string? ForgeWhy = null,
     bool? Conversations = null,
     string? ConversationsWhy = null,
+    bool? Passes = null,
+    string? PassesWhy = null,
     DateTimeOffset? ForgeUntil = null)
 {
     public IReadOnlyList<string> Remotes { get; init; } = Remotes ?? [];
@@ -9900,6 +9904,10 @@ public enum RunnerBoardDrift
 /// Whether this session's loop can stand down for a takeover (HA-3605), whether or not it holds
 /// conversations. Absent leaves a stored answer alone.
 /// </param>
+/// <param name="Passes">
+/// Whether this session can take a pass of the board's part (HA-4005). Absent leaves a stored answer alone.
+/// </param>
+/// <param name="PassesWhy">Why it cannot, where <paramref name="Passes"/> is false: one line of at most 200 characters.</param>
 public record RunnerHeartbeatRequest(
     string? Kind = null,
     string? Line = null,
@@ -9967,6 +9975,8 @@ public record RunnerHeartbeatRequest(
     bool? Conversations = null,
     string? ConversationsWhy = null,
     bool? Takeovers = null,
+    bool? Passes = null,
+    string? PassesWhy = null,
     DateTimeOffset? ForgeUntil = null);
 
 /// <summary>
@@ -10039,6 +10049,10 @@ public record RunnerUsageWindowDto(
 /// launcher for this build at the top of its next pass, and one told something
 /// else holds for ten minutes first; a loop with no launcher only reads it.
 /// </param>
+/// <param name="Part">
+/// True where the calling key is the runner of the board's part; null for every
+/// other caller and while the part is off. Never false.
+/// </param>
 public record RunnerInstructionDto(
     string State,
     string? Under,
@@ -10056,7 +10070,8 @@ public record RunnerInstructionDto(
     IReadOnlyList<string>? RefusedModels = null,
     IReadOnlyList<string>? Hold = null,
     RunnerBoardBuildDto? BoardBuild = null,
-    IReadOnlyList<TrainRestartToldDto>? Restarts = null);
+    IReadOnlyList<TrainRestartToldDto>? Restarts = null,
+    bool? Part = null);
 
 /// <summary>
 /// A restart of a project's merge train that a loop holding a checkout has not yet said it heard.
@@ -10679,12 +10694,22 @@ public record ConversationEndRequest(
 /// <param name="LastPass">The newest pass that has ended, or null.</param>
 /// <param name="OpenPass">The pass that has not ended, or null.</param>
 /// <param name="LastLookAt">When the part last looked at the board, whether or not it made a pass; null before the first.</param>
+/// <param name="RunnerTakes">Whether the part's runner takes passes; null while the part is off.</param>
 /// <param name="State">Whether the part is on and whether it has stopped - see <see cref="PartStateDto"/>. Defaults to null so an older client still reads.</param>
 public record PartDto(
     string Name, string? Runner, string? GlanceModel, string? LookModel, int GapMinutes, int PassesPerDay,
     DateTimeOffset? AskedAt, string? AskedBy,
     PartPassRowDto? LastPass = null, PartPassRowDto? OpenPass = null, DateTimeOffset? LastLookAt = null,
-    PartStateDto? State = null);
+    PartStateDto? State = null,
+    PartRunnerDto? RunnerTakes = null);
+
+/// <summary>Whether the part's runner takes passes, read from its live sessions.</summary>
+/// <param name="State">
+/// <c>takes</c> where a live session can, <c>cannot</c> where none can and one says why,
+/// <c>too-old</c> where its live sessions never said, or <c>away</c> where it has none.
+/// </param>
+/// <param name="Why">Why it cannot, set only for <c>cannot</c>.</param>
+public record PartRunnerDto(string State, string? Why = null);
 
 /// <summary>
 /// The board's judgement of its part, made in one place: on, or stopped, and why.

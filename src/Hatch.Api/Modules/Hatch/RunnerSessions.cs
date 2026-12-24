@@ -257,7 +257,9 @@ public sealed class RunnerSessions(Runners runners)
             ForgeWhy: forge.Why,
             ForgeUntil: forge.Until,
             Conversations: session.Conversations,
-            ConversationsWhy: session.ConversationsWhy);
+            ConversationsWhy: session.ConversationsWhy,
+            Passes: session.Passes,
+            PassesWhy: session.PassesWhy);
     }
 
     /// <summary>

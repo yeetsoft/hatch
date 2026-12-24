@@ -5134,6 +5134,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool?>("Passes")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PassesWhy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("PauseStreak")
                         .HasColumnType("integer");
 
