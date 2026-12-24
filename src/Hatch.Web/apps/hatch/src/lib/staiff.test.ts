@@ -94,8 +94,46 @@ describe('staiffTop', () => {
     });
   });
 
+  it('says why the runner takes no passes where it cannot, and gave a reason', () => {
+    const top = staiffTop(part({ runnerTakes: { state: 'cannot', why: 'its agent runs with no tools' } }), NOW);
+    expect(top?.lines).toEqual([
+      'Runner main-runner',
+      'no passes: its agent runs with no tools',
+      'Last pass 30 minutes ago',
+      'Last look 2 minutes ago',
+    ]);
+  });
+
+  it('says nothing beside the runner where it cannot take passes but gave no reason', () => {
+    const top = staiffTop(part({ runnerTakes: { state: 'cannot', why: null } }), NOW);
+    expect(top?.lines).toEqual(['Runner main-runner', 'Last pass 30 minutes ago', 'Last look 2 minutes ago']);
+  });
+
+  it('says the runner-page sentence where it has never said whether it takes passes', () => {
+    const top = staiffTop(part({ runnerTakes: { state: 'too-old' } }), NOW);
+    expect(top?.lines).toEqual([
+      'Runner main-runner',
+      'named for the part, but too old to take a pass',
+      'Last pass 30 minutes ago',
+      'Last look 2 minutes ago',
+    ]);
+  });
+
+  it('says nothing beside the runner where it takes passes', () => {
+    const top = staiffTop(part({ runnerTakes: { state: 'takes' } }), NOW);
+    expect(top?.lines).toEqual(['Runner main-runner', 'Last pass 30 minutes ago', 'Last look 2 minutes ago']);
+  });
+
+  it('says nothing beside the runner where it is away', () => {
+    const top = staiffTop(part({ runnerTakes: { state: 'away' } }), NOW);
+    expect(top?.lines).toEqual(['Runner main-runner', 'Last pass 30 minutes ago', 'Last look 2 minutes ago']);
+  });
+
   it('names no runner where the board has none to name, as when its key is gone', () => {
-    const top = staiffTop(part({ runner: null }, { stopped: true, why: 'its runner is gone' }), NOW);
+    const top = staiffTop(
+      part({ runner: null, runnerTakes: { state: 'cannot', why: 'its agent runs with no tools' } }, { stopped: true, why: 'its runner is gone' }),
+      NOW,
+    );
     expect(top?.lines).toEqual(['Last pass 30 minutes ago', 'Last look 2 minutes ago']);
   });
 

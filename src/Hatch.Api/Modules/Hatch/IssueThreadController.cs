@@ -238,7 +238,8 @@ public class IssueThreadController(
                     .Select(i => new { i.ProjectId, i.Title }).FirstAsync(ct);
                 var content = QuestionChatContent.Build(
                     links, comment.Id, key, forChat.Title, comment.Body,
-                    Questions.ReadOptions(comment.Options), QuestionLevels.Normalise(comment.Level));
+                    Questions.ReadOptions(comment.Options), QuestionLevels.Normalise(comment.Level),
+                    settle: await QuestionSettleNotes.ReadAsync(db, now, comment.Id, ct));
                 await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{comment.Id}", forChat.ProjectId, content, ct);
             }
 

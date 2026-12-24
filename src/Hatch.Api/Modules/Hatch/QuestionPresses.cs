@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Hatch.Api.Modules.Hatch;
 
-/// <summary>Which way a press on a question's button went. Only <see cref="Answered"/> writes anything.</summary>
+/// <summary>Which way a press on a question's button went. Only <see cref="Answered"/> and <see cref="ClockStopped"/> write anything.</summary>
 public enum PressCase
 {
     /// <summary>Not a button this story draws, or not parseable. A later button is not an error, and gets no reply.</summary>
@@ -13,6 +13,9 @@ public enum PressCase
 
     /// <summary>The question was answered, as the linked person.</summary>
     Answered,
+
+    /// <summary>The question's clock is stopped, by this press or an earlier one. Gets no reply: the message says so.</summary>
+    ClockStopped,
 
     /// <summary>No confirmed link for the member in this workspace, or the link's person is gone.</summary>
     NoLink,
@@ -54,9 +57,10 @@ public sealed record PressOutcome(
     AnswerEffect Effect = AnswerEffect.None);
 
 /// <summary>
-/// Answers a question from a press on its button in chat, as the person whose
-/// confirmed link the press came from. Every refusal writes nothing and says
-/// which case it was; <see cref="QuestionPressHandler"/> hands the outcome on.
+/// Answers a question, or stops its clock, from a press on its button in chat,
+/// as the person whose confirmed link the press came from. Every refusal writes
+/// nothing and says which case it was; <see cref="QuestionPressHandler"/> and
+/// <see cref="QuestionClockPressHandler"/> hand the outcome on.
 /// </summary>
 /// <remarks>
 /// <para>The checks run in an order that matters. A press on a message Hatch did
@@ -78,7 +82,8 @@ public sealed record PressOutcome(
 /// outside this story.</para>
 /// </remarks>
 public sealed class QuestionPresses(
-    HatchContext db, ChatLinkRoster roster, QuestionAnswers answers, IOptions<AuthOptions> auth)
+    HatchContext db, ChatLinkRoster roster, QuestionAnswers answers, IOptions<AuthOptions> auth,
+    TimeProvider? time = null, ChatOutbox? chatOutbox = null, ChatLinks? links = null)
 {
     /// <summary>The first half of the advisory lock's key; the second is the question's id.</summary>
     private const int LockClass = 0x707265;
@@ -104,6 +109,64 @@ public sealed class QuestionPresses(
         if (ChatPressAction.Read(press.ActionId) is not { } target) return new PressOutcome(PressCase.Ignored);
         var questionId = target.QuestionId;
 
+        if (await LinkedAsync(workspaceId, press, ct) is not { } linked)
+            return new PressOutcome(PressCase.NoLink, QuestionId: questionId);
+
+        return await AnswerForAsync(
+            target, linked.PersonId, linked.Name, issueId => OursAsync(issueId, questionId, workspaceId, press, ct), ct);
+    }
+
+    /// <summary>
+    /// Stops a question's clock from a press on its <em>Stop the clock</em> button, as the linked person -
+    /// see <see cref="QuestionClockStop"/>, which writes the event and edits the message. The checks before it
+    /// only read, and open no transaction: the stop opens its own.
+    /// </summary>
+    public async Task<PressOutcome> StopClockAsync(int workspaceId, ChatPress press, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(press);
+
+        if (ChatClockAction.Read(press.ActionId) is not { } questionId) return new PressOutcome(PressCase.Ignored);
+
+        if (await LinkedAsync(workspaceId, press, ct) is not { } linked)
+            return new PressOutcome(PressCase.NoLink, QuestionId: questionId);
+
+        // Read past the query filters, on purpose: see the remarks.
+        var question = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(c => c.Id == questionId && c.Kind == EfHatchComment.Question)
+            .Select(c => new
+            {
+                c.IssueId,
+                c.Level,
+                ProjectId = c.Issue!.ProjectId,
+                ProjectKey = c.Issue!.Project!.Key,
+                c.Issue!.Number,
+                IsTerminal = c.Issue!.Status!.IsTerminal,
+            })
+            .FirstOrDefaultAsync(ct);
+        if (question is null || !await OursAsync(question.IssueId, questionId, workspaceId, press, ct))
+            return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
+
+        var issueKey = IssueKey.Format(question.ProjectKey, question.Number);
+        PressOutcome Outcome(PressCase which) => new(which, issueKey, questionId);
+
+        if (!await PersonScope.SeesAsync(db, auth, linked.PersonId, question.ProjectId, ct)) return Outcome(PressCase.CannotSee);
+
+        var stopped = await QuestionClockStop.StopAsync(
+            db, question.IssueId, questionId, linked.Name, (time ?? TimeProvider.System).GetUtcNow(), chatOutbox, links, ct);
+
+        return stopped switch
+        {
+            QuestionClockStopOutcome.Stopped or QuestionClockStopOutcome.AlreadyStopped => Outcome(PressCase.ClockStopped),
+            QuestionClockStopOutcome.Answered =>
+                await AlreadyAnsweredAsync(issueKey, questionId, question.Level, question.IsTerminal, ct) ?? Outcome(PressCase.NotOurs),
+            QuestionClockStopOutcome.Settled => Outcome(PressCase.WorkWentAhead),
+            _ => Outcome(PressCase.NotOurs),
+        };
+    }
+
+    /// <summary>The person the press came from, by their confirmed link, or null where there is none to name.</summary>
+    private async Task<(Guid PersonId, string Name)?> LinkedAsync(int workspaceId, ChatPress press, CancellationToken ct)
+    {
         // The workspace is the listener's, never the press's: a member id means
         // nothing outside the workspace it was read in.
         var link = await db.ChatLinks.AsNoTracking().Confirmed()
@@ -111,26 +174,45 @@ public sealed class QuestionPresses(
             .OrderBy(l => l.Id)
             .Select(l => new { l.PersonId })
             .FirstOrDefaultAsync(ct);
-        if (link is null) return new PressOutcome(PressCase.NoLink, QuestionId: questionId);
+        if (link is null) return null;
 
         // Not IActorDirectory.ResolveAsync: with no request it cannot find the local person.
         var names = await roster.NamesAsync([link.PersonId], ct);
-        if (!names.TryGetValue(link.PersonId, out var personName))
-            return new PressOutcome(PressCase.NoLink, QuestionId: questionId);
 
-        // A message Hatch sent: a queued row for this question matches the room and message, or the press is on the
-        // question's ticket's own direct message. A dropped row still counts: its message exists, and was sent.
-        async Task<bool> OursAsync(long issueId)
-        {
-            var subject = $"comment:{questionId}";
-            var kind = ChatOutbox.KindName(ChatMessageKind.Question);
-            return await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
-                m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
-                && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct)
-                || await InTicketMessageAsync(issueId, workspaceId, press, ct);
-        }
+        return names.TryGetValue(link.PersonId, out var name) ? (link.PersonId, name) : null;
+    }
 
-        return await AnswerForAsync(target, link.PersonId, personName, OursAsync, ct);
+    /// <summary>
+    /// Whether Hatch sent the message pressed: a queued row for this question matches the room and message, or
+    /// the press is on the question's ticket's own direct message. A dropped row still counts: its message
+    /// exists, and was sent.
+    /// </summary>
+    private async Task<bool> OursAsync(long issueId, long questionId, int workspaceId, ChatPress press, CancellationToken ct)
+    {
+        var subject = $"comment:{questionId}";
+        var kind = ChatOutbox.KindName(ChatMessageKind.Question);
+        return await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
+            m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
+            && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct)
+            || await InTicketMessageAsync(issueId, workspaceId, press, ct);
+    }
+
+    /// <summary>The refusal that says who answered, or null where nobody has.</summary>
+    private async Task<PressOutcome?> AlreadyAnsweredAsync(
+        string issueKey, long questionId, string? level, bool terminal, CancellationToken ct)
+    {
+        // Every answer, a key's included: not Questions.StandingAsync, which calls a key-answered question a look back.
+        var given = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(a => a.AnswersId == questionId)
+            .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
+            .Select(a => new { a.Author, a.AuthorKind, a.Body })
+            .ToListAsync(ct);
+        if (given.LastOrDefault() is not { } latest) return null;
+
+        // The rule the message is built with, so the reply words the answer the same way.
+        var lookBack = Questions.IsLookBack(level, terminal, given.Select(g => g.AuthorKind).ToList());
+        return new PressOutcome(
+            PressCase.AlreadyAnswered, issueKey, questionId, latest.Author, latest.AuthorKind, latest.Body, lookBack);
     }
 
     /// <summary>
@@ -187,19 +269,8 @@ public sealed class QuestionPresses(
 
         if (!await PersonScope.SeesAsync(db, auth, personId, question.ProjectId, ct)) return Outcome(PressCase.CannotSee);
 
-        // Every answer, a key's included: not Questions.StandingAsync, which calls a key-answered question a look back.
-        var given = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-            .Where(a => a.AnswersId == questionId)
-            .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
-            .Select(a => new { a.Author, a.AuthorKind, a.Body })
-            .ToListAsync(ct);
-        if (given.LastOrDefault() is { } latest)
-        {
-            // The rule the message is built with, so the reply words the answer the same way.
-            var lookBack = Questions.IsLookBack(question.Level, question.IsTerminal, given.Select(g => g.AuthorKind).ToList());
-            return new PressOutcome(
-                PressCase.AlreadyAnswered, issueKey, questionId, latest.Author, latest.AuthorKind, latest.Body, lookBack);
-        }
+        if (await AlreadyAnsweredAsync(issueKey, questionId, question.Level, question.IsTerminal, ct) is { } already)
+            return already;
 
         if (Questions.IsLookBack(question.Level, question.IsTerminal, [], question.SettledAt is not null)) return Outcome(PressCase.WorkWentAhead);
 

@@ -1482,7 +1482,8 @@ public class WorkController(
             if (chatOutbox is not null && links is not null)
             {
                 var content = QuestionChatContent.Build(
-                    links, question.Id, key, issue.Title, question.Body, null, QuestionLevels.Normalise(question.Level));
+                    links, question.Id, key, issue.Title, question.Body, null, QuestionLevels.Normalise(question.Level),
+                    settle: await QuestionSettleNotes.ReadAsync(db, now, question.Id, ct));
                 await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{question.Id}", issue.ProjectId, content, ct);
             }
         }
