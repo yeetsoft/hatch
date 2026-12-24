@@ -341,6 +341,10 @@ public class ChatSendJob(
         return db.ChatMessages
             .Where(m => m.DroppedAt == null && m.SentRevision < m.Revision)
             .Where(m => m.NextAttemptAt == null || m.NextAttemptAt <= now)
+            // A reply not yet sent waits for its parent to be sent. A parent given up on does not hold it: the
+            // reply is dropped when its turn comes, which is a decision for the send, not the read.
+            .Where(m => m.ParentId == null || m.ExternalId != null
+                || db.ChatMessages.Any(p => p.Id == m.ParentId && (p.ExternalId != null || p.DroppedAt != null)))
             .Where(m => db.ChatWorkspaces.Any(w => w.Id == m.WorkspaceId
                 && w.Provider == providerName
                 && (w.HoldUntil == null || w.HoldUntil <= now)));
@@ -405,6 +409,25 @@ public class ChatSendJob(
             return false;
         }
 
+        // A reply not yet sent goes in its parent's thread, and only once the parent is there to be replied to.
+        string? threadId = null;
+        if (row.ParentId is { } parentId && row.ExternalId is null)
+        {
+            var parent = await db.ChatMessages.AsNoTracking().FirstOrDefaultAsync(m => m.Id == parentId, ct);
+            threadId = parent?.ExternalId;
+            if (threadId is null)
+            {
+                if (parent is { DroppedAt: null }) return false;
+
+                row.DroppedAt = now;
+                row.LastRefusal = Short("the message it replies to was not sent");
+                await DropFilesOfAsync([row.Id], now, ct);
+                await SaveAsync(ct);
+                logger.LogWarning("Chat message {MessageId} replies to a message that was dropped; dropped", row.Id);
+                return false;
+            }
+        }
+
         // A type named in the title is an emoji of the workspace's choosing.
         content = ChatTypeEmoji.Apply(content, workspace.TypeEmoji);
 
@@ -430,9 +453,12 @@ public class ChatSendJob(
         }
         else
         {
-            result = row.ExternalId is null
-                ? await provider.PostAsync(token.Reveal(), destination, content, ct)
-                : await provider.UpdateAsync(token.Reveal(), destination, row.ExternalId, content, ct);
+            // An edit is always an update of the message itself: a reply's own id is enough, with no thread named.
+            result = row.ExternalId is not null
+                ? await provider.UpdateAsync(token.Reveal(), destination, row.ExternalId, content, ct)
+                : threadId is not null
+                    ? await provider.PostInThreadAsync(token.Reveal(), destination, threadId, content, ct)
+                    : await provider.PostAsync(token.Reveal(), destination, content, ct);
         }
 
         now = time.GetUtcNow();
