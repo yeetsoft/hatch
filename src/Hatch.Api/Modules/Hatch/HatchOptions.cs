@@ -56,15 +56,16 @@ public class HatchOptions
     public int RunnerGoneAfterSeconds { get; set; } = 90;
 
     /// <summary>
-    /// How long <c>GET /api/work/review</c> may hand one caller the answer it
-    /// built for another, in seconds. Callers with the same scope and the same
-    /// declared checkouts share an answer for at most this long, and only
-    /// while nothing the answer reads has been written (<see cref="BoardVersion"/>)
-    /// and no time window in it has run out. Zero turns sharing off: every call
-    /// reads the database, as it did before the share.
+    /// How long one read may hand a caller what it built for another, in seconds.
+    /// <c>GET /api/work/review</c> and <c>GET /api/trains</c> share an answer between callers with
+    /// the same scope; <c>GET /api/board</c>, <c>GET /api/board/health</c>, <c>GET /api/attention</c>
+    /// and <c>GET /api/work/queue</c> share one priority tree, and the last two one scan load
+    /// (<see cref="TreeShare"/>, <see cref="LoadShare"/>). Each is kept for at most this long, and
+    /// only while nothing it reads has been written (<see cref="BoardVersion"/>) and no time window
+    /// in it has run out. Zero turns all of it off: every call reads the database, as it did before.
     /// </summary>
     /// <remarks>
-    /// Read through <see cref="ReviewShare.Life"/> and nowhere else; a negative
+    /// Read through <see cref="AnswerShare{T}.Life"/> and nowhere else; a negative
     /// value reads as zero. With more than one replica a write through another
     /// is seen within this many seconds, so the default is the loop's own
     /// merge-train interval.
@@ -354,6 +355,19 @@ public class HatchOptions
     /// <see cref="RequestTable.SlowBound"/>.
     /// </remarks>
     public int SlowRequestMs { get; set; } = 1000;
+
+    /// <summary>
+    /// How many milliseconds a request may run before it writes one Warning line,
+    /// while it is still running, naming its route pattern, time so far,
+    /// statements and rows read - see <see cref="LongRequestCheck"/>. A route
+    /// that waits on purpose (<see cref="HeldOpenAttribute"/>) gets its wait on
+    /// top.
+    /// </summary>
+    /// <remarks>
+    /// Zero turns the line off. A negative falls back to the default. The guard
+    /// is <see cref="LongRequestCheck.Bound"/>.
+    /// </remarks>
+    public int LongRequestMs { get; set; } = 10000;
 
     /// <summary>
     /// Absolute base URL of this Hatch install as it should be *printed* -

@@ -802,8 +802,47 @@ and a meter for anything that reads numbers.
   and is what this story (HA-2797) exists to have stopped.
 
 - **Read the meter.** The same numbers are published on the `Hatch.Dispatch`
-  meter, for whatever exporter the installation runs. Hatch ships no exporter and
-  no `/metrics` route. To look at it by hand, install
+  meter. Hatch has no `/metrics` route. It can push them, with the heap, the
+  pools and request time, to a collector; it does so only when asked.
+
+  To turn that on, set `HATCH_OTLP_ENDPOINT` in your shell or the `.env` beside
+  `compose.yaml`, to a full address with a scheme, such as
+  `http://<collector>:4317`, and run `docker compose up -d`. Outside compose the
+  variable is `OTEL_EXPORTER_OTLP_ENDPOINT`. Empty or unset, the API sends
+  nothing and runs no exporter. Four meters are sent, and nothing else:
+
+  - `Microsoft.AspNetCore.Hosting`: `http.server.request.duration`, tagged with
+    the route pattern (`http.route`), the method and the status.
+  - `Npgsql`: the database pool, as `db.client.connection.count` and the wait
+    and pending-request figures beside it.
+  - `System.Runtime`: the .NET heap and the garbage collector, as
+    `dotnet.gc.collections`, `dotnet.gc.heap.total_allocated` and the rest.
+  - `Hatch.Dispatch`: the instruments listed below.
+
+  They arrive as service `hatch-api`, or as `OTEL_SERVICE_NAME` where that is
+  set. No API key's name is in any of them.
+
+  - A bad value does not stop the API; it falls back to `http://localhost:4317`.
+    Give the address in full.
+  - Inside the container, `localhost` is the container itself. Name the
+    collector by its host or its compose service name.
+  - The default protocol is gRPC. Prometheus's OTLP receiver speaks HTTP, so it
+    needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and an address ending
+    `/api/v1/otlp`.
+  - Compose passes only the address. Any other `OTEL_*` variable goes on `api` in
+    a `compose.override.yaml`:
+
+    ```yaml
+    services:
+      api:
+        environment:
+          OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    ```
+
+  - A collector that cannot be reached leaves nothing in the API's log. If
+    nothing arrives, check the address and protocol from the collector's side.
+
+  To look at the meter by hand instead, install
   [`dotnet-counters`](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-counters)
   where the API runs and point it at the process:
 
@@ -830,6 +869,18 @@ and a meter for anything that reads numbers.
   to anything it reads. If a row moved into merges or a build that passes is not
   acted on within a tick, set that to `0` and say so on the ticket: it turns the
   sharing off.
+- **Expect one tree for the board page.** The board, `GET /board/health`,
+  `GET /attention` and `GET /work/queue` each read every issue to build a
+  priority tree, and opening the board asks three of them together. They share
+  one tree, and the last two one scan load, for up to `Hatch__ReviewShareSeconds`
+  (5 by default), until a write to anything either reads. A second read inside
+  that time builds no tree, so a `TreeBuilds` count of 0 on one of them is
+  right; a count of 1 on every call means the share is off or a write keeps
+  ending it. A question, a dependency, a playbook, a limit or a runner's
+  bounds ends it; a runner's beat does not. A claim does not end it, so the
+  work-in-progress meter may trail one by that long, and a take is never
+  served from it. If a row you changed does not show at the next read, set the
+  setting to `0` and say so on the ticket.
 
 ### Asking Postgres
 
@@ -959,6 +1010,23 @@ CPU, memory, threads or database connections.
   It names the route pattern and never the path, it gives the status the
   request answered (a request that threw reads 500), and the bytes are those
   sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Find one that has not finished.** The line above is written when a request
+  ends, so a request that never ends writes none. One still running past
+  `Hatch__LongRequestMs` (default `10000`, `0` for none) writes one Warning
+  line while it runs, within about a second of passing it, and never a second:
+
+  ```
+  docker compose logs api | grep "Request still running"
+  ```
+
+  For example: *Request still running api/board: GET, 12040 ms so far, 3
+  statements, 48210 rows read*. It names the route pattern and never the path,
+  and the statements and rows are those read so far, so a count that is still
+  climbing when you look again is a request that is working, and one that is
+  not is waiting. A request that waits on purpose, a conversation's events or a
+  runner's turns or takeover poll, which wait up to 25 seconds, gets that wait
+  on top, so it writes no line until it has run past 25 seconds plus the bound.
+  The setting is in [what the API reads](deployment-overview#what-the-api-reads).
 - **Rows are counted as they are read.** `rows` is the rows the request's
   commands handed back, added as each is read and not when the reader closes,
   so a request that was cancelled or threw part-way shows the rows it read

@@ -139,18 +139,21 @@ public class DispatchReadCostTests
         // every load (measured: LegacyRunners x1, RunnerSessions x1; the key list and the configs
         // were already read). Constant, whatever the board or the fleet - and a peer read takes the
         // join from the load, so the other reads, which already made it, pay nothing more.
-        [(Queue, 100, 1)] = 44,
-        [(Queue, 100, 4)] = 44,
-        [(Queue, 1000, 1)] = 44,
-        [(Queue, 1000, 4)] = 44,
+        // Seven statements fewer since HA-3890: the rows' projection reads the load's own tree, with the
+        // caller's scope laid over it, where it built a second one (the issues, statuses, members, scopes,
+        // questions and omissions that read once for each tree).
+        [(Queue, 100, 1)] = 37,
+        [(Queue, 100, 4)] = 37,
+        [(Queue, 1000, 1)] = 37,
+        [(Queue, 1000, 4)] = 37,
 
-        // queue?takers=true: the queue (44), and every live runner's own fold
+        // queue?takers=true: the queue (37), and every live runner's own fold
         // from the one load - no further statement, whatever the fleet. Unchanged by HA-3456: it
         // made the runner join itself before, and now takes it from the load.
-        [(Takers, 100, 1)] = 44,
-        [(Takers, 100, 4)] = 44,
-        [(Takers, 1000, 1)] = 44,
-        [(Takers, 1000, 4)] = 44,
+        [(Takers, 100, 1)] = 37,
+        [(Takers, 100, 4)] = 37,
+        [(Takers, 1000, 1)] = 37,
+        [(Takers, 1000, 4)] = 37,
 
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting

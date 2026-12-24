@@ -1,3 +1,4 @@
+using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Jobs;
 using Hatch.Api.Tests.Hatch;
 using System.Net;
@@ -153,6 +154,7 @@ public class MinimalStartupTests
             using var client = await deadline.BoundAsync("starting the host", () => Task.Run(() => factory.CreateClient()));
 
             Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is StuckTriggerReset);
+            Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is RequestWatch);
 
             var health = await deadline.BoundAsync("serving /health/ready", () => client.GetAsync("/health/ready"));
             // Ready only once the migrate step has run: an unmigrated database

@@ -53,9 +53,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <summary>
     /// What this machine says about being signed in to its forge - <c>works</c> or <c>fails</c>, with a
     /// reason beside <c>fails</c> - read afresh at each read, as <see cref="Signing"/> is. Null is no
-    /// answer, and then no parameter is sent.
+    /// answer, and then no parameter is sent. <c>Until</c> is the end of a <c>limited</c>, which only the
+    /// beat sends.
     /// </summary>
-    public Func<(string State, string? Why)?> Forge { get; set; } = () => null;
+    public Func<(string State, string? Why, DateTimeOffset? Until)?> Forge { get; set; } = () => null;
 
     /// <summary>
     /// The agent this runner spawns, sent as <c>agent=</c> on every dispatch read
@@ -701,6 +702,9 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     {
         if (Forge() is not { } answer) yield break;
         yield return $"forge={Uri.EscapeDataString(answer.State)}";
+
+        // forgeUntil is deliberately not sent on a read: a dispatch is judged on the word alone, and the
+        // time is the beat's to carry.
         if (answer.State == "fails" && !string.IsNullOrWhiteSpace(answer.Why))
             yield return $"forgeWhy={Uri.EscapeDataString(answer.Why)}";
     }
