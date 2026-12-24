@@ -498,6 +498,15 @@ Two presses, on both Ballot views: the card, and the list by issue.
   refused overturn shows the server's sentence on the card and keeps what you
   chose and typed.
 
+**Keep all**, one button on the one message a person is sent on
+[return from being away](hatch-in-slack#while-you-are-away), does what Keep
+does, once each, for every look back that message listed and that is still
+open to it: in the person's own name, as their own answer. A decision
+somebody else already answered by the time of the press is left as it is -
+it is a person's answer already - and one overturned since the message was
+sent is left alone too. The message is edited afterward to say how many it
+kept; the rest still wait on the Ballot.
+
 The task goes under the issue the question was on, or under its nearest
 ancestor that can take a task where that issue cannot, since a task cannot
 hang under a task. It lands in the leftmost column when a person overturns and

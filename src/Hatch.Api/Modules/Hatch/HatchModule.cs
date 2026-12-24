@@ -82,6 +82,7 @@ public static class HatchModule
         services.AddScoped<StuckList>();
         services.AddScoped<AttentionRead>();
         services.AddScoped<Waiting>();
+        services.AddScoped<AwayReturnReader>();
         services.AddScoped<ChangelogMessages>();
 
         // Scoped, for the context it reads. The Assistant page and a chat handler both call it, each with its own person.
@@ -204,6 +205,7 @@ public static class HatchModule
         services.AddScoped<QuestionPresses>();
         services.AddScoped<IChatPressHandler, QuestionPressHandler>();
         services.AddScoped<IChatPressHandler, QuestionClockPressHandler>();
+        services.AddScoped<IChatPressHandler, AwayReturnPressHandler>();
         services.AddScoped<IChatPressHandler, ChatFixPressHandler>();
         services.AddScoped<IChatPressHandler, ChatSharePressHandler>();
         services.AddScoped<IChatPressHandler, ChatConversationPress>();
@@ -326,6 +328,9 @@ public static class HatchModule
 
         // Sends a question whose project's owners are all away to an approver who is there, once a minute.
         services.AddScoped<IAppJob, AwayQuestionJob>();
+
+        // Tells a person back from being away what they missed, once a minute.
+        services.AddScoped<IAppJob, AwayReturnJob>();
 
         // The part's own clock, set up as the goose's is.
         services.AddScoped<IAppJob, PartJob>();

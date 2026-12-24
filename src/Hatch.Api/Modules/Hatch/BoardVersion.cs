@@ -144,6 +144,9 @@ public sealed class BoardVersion
         // Away reaches a question's forecast time only, and it moves with the clock as much as with a write (a
         // time passing ends it), which no version can see. The settle job reads it fresh each sweep.
         typeof(EfHatchPersonAway),
+        // What a return message named: read by AwayReturnJob and AwayReturnPressHandler alone, neither a
+        // review answer nor the board's own tree or a scan's load.
+        typeof(EfHatchAwayReturnDecision),
         typeof(EfHatchPersonHome), typeof(EfHatchPersonClock), typeof(EfHatchPersonRounding), typeof(EfHatchPersonVisit), typeof(EfHatchWorkSession), typeof(EfHatchWorkSessionEntry),
         typeof(EfHatchProjectLogo), typeof(EfHatchProjectLadder), typeof(EfHatchLadderProposal), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchProjectEvent), typeof(EfHatchArea), typeof(EfHatchAreaLevel), typeof(EfHatchAreaNumber),
         typeof(EfHatchDream), typeof(EfHatchDreamThread), typeof(EfHatchDreamRemand),

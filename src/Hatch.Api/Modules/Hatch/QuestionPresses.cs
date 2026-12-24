@@ -85,8 +85,11 @@ public sealed class QuestionPresses(
     HatchContext db, ChatLinkRoster roster, QuestionAnswers answers, IOptions<AuthOptions> auth,
     TimeProvider? time = null, ChatOutbox? chatOutbox = null, ChatLinks? links = null)
 {
-    /// <summary>The first half of the advisory lock's key; the second is the question's id.</summary>
-    private const int LockClass = 0x707265;
+    /// <summary>
+    /// The first half of the advisory lock's key; the second is the question's id. Internal: <see cref="AwayReturnPressHandler"/>
+    /// takes the same lock before <em>Keep all</em> answers a question, so the two can never race each other.
+    /// </summary>
+    internal const int LockClass = 0x707265;
 
     /// <summary>
     /// Whether the press is on a direct message to the presser about <paramref name="subject"/>, which carries an

@@ -61,11 +61,20 @@ public class MeAwayController(
 
         var row = await db.PersonAways.FirstOrDefaultAsync(a => a.PersonId == principal.Id, ct);
         if (row is null)
-            db.PersonAways.Add(new EfHatchPersonAway { PersonId = principal.Id, Until = until, SetAt = now });
+        {
+            db.PersonAways.Add(new EfHatchPersonAway
+            {
+                PersonId = principal.Id, Until = until, SetAt = now, SpellStartedAt = now,
+            });
+        }
         else
         {
+            // Still away: the same stretch goes on, so its start is kept (null, for a row from before this
+            // column, stays null). Not away: a fresh stretch begins now.
+            if (row.Until <= now) row.SpellStartedAt = now;
             row.Until = until;
             row.SetAt = now;
+            row.ReturnToldAt = null;
         }
 
         await db.SaveChangesAsync(ct);
@@ -75,8 +84,10 @@ public class MeAwayController(
     }
 
     /// <summary>
-    /// Says the caller is back: removes the row. Answers what <c>GET /api/me</c>
-    /// would now say, and does the same when there was no row.
+    /// Says the caller is back: ends the row's stretch now rather than removing it, so
+    /// <see cref="AwayReturnJob"/> still has when it began. Answers what <c>GET /api/me</c> would now say -
+    /// nothing, since every read of <see cref="EfHatchPersonAway.Until"/> is strictly after now - and does
+    /// the same when there was no row.
     /// </summary>
     [HttpDelete("away")]
     [RequireRole(PersonRole.User)]
@@ -93,7 +104,7 @@ public class MeAwayController(
         var row = await db.PersonAways.FirstOrDefaultAsync(a => a.PersonId == principal.Id, ct);
         if (row is not null)
         {
-            db.PersonAways.Remove(row);
+            row.Until = time.GetUtcNow();
             await db.SaveChangesAsync(ct);
         }
 
