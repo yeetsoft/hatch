@@ -422,6 +422,47 @@ public class ChatWaitingRunStallTests
         Assert.Equal(w.Links.Ballot(), Assert.Single(last.Links).Url);
     }
 
+    [Fact]
+    public async Task AFiveMinuteRun_FinishesAQuestion_AStalledTicketAndAHumanWorkTicket_InOneThread_AndTheLastMessageSaysWhatWasFreed()
+    {
+        var w = await AnnAsync();
+        var asked = await w.AskAsync("Which?");
+        var stalled = await StalledAsync(w);
+        var human = await w.TicketAsync(w.InProgress);
+        human.HumanWork = true;
+        await w.Db.SaveChangesAsync();
+        w.List.Extra.Add(Stalled(w, stalled) with { Frees = 2 });
+        w.List.Extra.Add(RunWorld.Item(WaitingKinds.HumanWork, w.Key(human.Number), 1) with { Frees = 3 });
+        w.List.Stands = async item =>
+        {
+            var number = int.Parse(item.Key!.Split('-')[1]);
+            var row = await w.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == number);
+            return item.Kind == WaitingKinds.Stalled ? row.StalledAt != null || row.Held : row.StatusId != w.Done;
+        };
+
+        var said = await w.SayAsync("five minutes");
+        await w.PressAsync((await w.ItemsAsync())[0], "retry");
+        Assert.Equal(["Done", "Later"], w.Provider.ThreadPosts[1].Content.Actions!.Select(a => a.Label));
+        await w.PressAsync((await w.ItemsAsync())[1], "d0");
+        await w.PressAsync((await w.ItemsAsync())[2], "a0");
+
+        Assert.Equal(4, w.Provider.ThreadPosts.Count);
+        Assert.All(w.Provider.ThreadPosts, p => Assert.Equal(said.MessageId, p.ThreadId));
+        var items = await w.ItemsAsync();
+        Assert.Equal(3, items.Count);
+        Assert.All(items, i => Assert.Equal(EfHatchChatWaitingRunItem.Done, i.State));
+        Assert.Equal("Ann", (await w.Db.IssueEvents.SingleAsync(e => e.IssueId == stalled.Id && e.Kind == EfHatchIssueEvent.Resumed)).Actor);
+        Assert.Equal("Ann", (await w.Db.IssueEvents.SingleAsync(e => e.IssueId == human.Id && e.Kind == EfHatchIssueEvent.StatusChanged)).Actor);
+        Assert.Equal(w.Done, (await w.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == human.Id)).StatusId);
+        var answer = Assert.Single(await w.AnswersAsync());
+        Assert.Equal(("Ann", asked.Issue.Id), (answer.Author, answer.IssueId));
+        var run = Assert.Single(await w.RunsAsync());
+        Assert.Equal((3, 6), (run.DoneCount, run.FreedCount));
+        var last = w.Provider.ThreadPosts[^1].Content;
+        Assert.Equal("3 done, 6 tickets can move. Nothing else waits on you.", last.Title);
+        Assert.Equal(w.Links.Ballot(), Assert.Single(last.Links).Url);
+    }
+
     // ---- The same as the web page's write ----
 
     [Fact]
