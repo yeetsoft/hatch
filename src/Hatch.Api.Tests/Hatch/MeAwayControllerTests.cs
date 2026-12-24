@@ -53,7 +53,36 @@ public class MeAwayControllerTests
     }
 
     [Fact]
-    public async Task Clearing_RemovesTheRow_AndGetMeSaysNothing()
+    public async Task Setting_StartsASpell_AndASecondWriteWhileStillAway_KeepsItsStart()
+    {
+        var h = New();
+        await h.Controller.PutAway(new PutAwayRequest(Now.AddDays(3)), default);
+        Assert.Equal(Now, Assert.Single(await h.Db.PersonAways.ToListAsync()).SpellStartedAt);
+
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        await h.Controller.PutAway(new PutAwayRequest(Now.AddDays(10)), default);
+
+        var row = Assert.Single(await h.Db.PersonAways.ToListAsync());
+        Assert.Equal(Now, row.SpellStartedAt);
+        Assert.Null(row.ReturnToldAt);
+    }
+
+    [Fact]
+    public async Task SettingAgainAfterReturning_StartsAFreshSpell()
+    {
+        var h = New();
+        await h.Controller.PutAway(new PutAwayRequest(Now.AddDays(1)), default);
+        await h.Controller.DeleteAway(default);
+
+        h.Time.Advance(TimeSpan.FromDays(2));
+        var restarted = Now + TimeSpan.FromDays(2);
+        await h.Controller.PutAway(new PutAwayRequest(restarted.AddDays(1)), default);
+
+        Assert.Equal(restarted, Assert.Single(await h.Db.PersonAways.ToListAsync()).SpellStartedAt);
+    }
+
+    [Fact]
+    public async Task Clearing_EndsTheRowRatherThanRemovingIt_AndGetMeSaysNothing()
     {
         var h = New();
         await h.Controller.PutAway(new PutAwayRequest(Now.AddDays(3)), default);
@@ -61,7 +90,9 @@ public class MeAwayControllerTests
         var answer = Value(await h.Controller.DeleteAway(default));
 
         Assert.Null(answer.AwayUntil);
-        Assert.Empty(await h.Db.PersonAways.ToListAsync());
+        var row = Assert.Single(await h.Db.PersonAways.ToListAsync());
+        Assert.Equal(Now, row.Until);
+        Assert.Equal(Now, row.SpellStartedAt);
         Assert.Null(Value(await h.Me().GetMe(default)).AwayUntil);
     }
 

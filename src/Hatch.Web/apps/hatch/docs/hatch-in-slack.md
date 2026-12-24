@@ -2035,6 +2035,45 @@ within a minute.
 **What is held.** Hatch records each message it did not send because its person
 was away, once for each person and subject.
 
+**On return.** Once a minute Hatch looks for a stretch of being away that has
+ended: the time passed, or the person cleared it early. It sends one direct
+message to their oldest confirmed link, with three parts, each at most 20
+lines and then how many more with a link to the Ballot:
+
+- **Decided without you.** Each question on a project they own that settled by
+  the clock, or was answered by a session or by somebody else, while they were
+  away. Each line says what it went ahead on and who decided, and links to the
+  ticket.
+- **Landed.** Each ticket on those projects that reached a terminal column
+  through a merge or a landing on the trunk while they were away.
+- **Still waits.** Each question still holding, each stuck ticket, and each
+  failing runner of theirs that has not ended.
+
+```
+While you were away
+
+Decided without you
+DEMO-12 The export page will not load - went ahead on "Keep it", the question clock decided.
+
+Landed
+DEMO-9 Faster search landed.
+
+Still waits
+DEMO-14 Answer the question on DEMO-14.
+Fix the runner ada-laptop.
+
+[Keep all]
+```
+
+**Keep all** answers every listed decision that is still open to a press - a
+look back, not yet overturned - with what it went ahead on, in the person's
+own name, the way pressing Keep on one does. A decision somebody else already
+answered is listed but not kept; one overturned before the press is left
+alone. The message is edited afterward to say how many were kept.
+
+Nothing is sent where nothing happened while they were away, or where the
+person has no confirmed link.
+
 ### When Slack refuses a direct message
 
 A refusal is the member's, so it is written on the link and nowhere else: the

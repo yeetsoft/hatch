@@ -276,6 +276,12 @@ away date is the person's own, the same on every device, and it ends by itself
 when its time passes (`PUT /api/me/away`, `DELETE /api/me/away`; `GET /api/me`
 reads it as `awayUntil`).
 
+Clearing it, early or by the time passing, does not remove the record of the
+stretch: `DELETE /api/me/away` sets its until to now rather than deleting the
+row, so Hatch still knows when it began once it has ended. Setting a new away
+date afterward starts a fresh stretch; setting one while still away only
+moves the same stretch's end.
+
 - **Who sees it.** On a project's **Edit** dialog, the list of owners and approvers
   says *away until 2 January* beside the name of a person who is away, and nothing
   beside one who is not. It is shown to anyone who can read the dialog.
@@ -287,6 +293,9 @@ reads it as `awayUntil`).
   can wait. A stuck ticket goes to the blockers channel, which names them as away
   and does not tag them, and a failing runner of theirs is sent to nobody. Only
   emergency work with nobody else to send it to reaches them. See
+  [Hatch in Slack](hatch-in-slack#while-you-are-away).
+- **What happens on return.** Once the stretch has ended, one message says what
+  was decided without them, what landed and what still waits - see
   [Hatch in Slack](hatch-in-slack#while-you-are-away).
 - **A key cannot set it.** A key is refused with a `403`, the way choosing a home
   screen is: the date is a person's own, and a program does not go away. The card
