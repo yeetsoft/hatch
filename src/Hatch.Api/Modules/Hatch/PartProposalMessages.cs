@@ -69,7 +69,7 @@ public sealed class PartProposalMessages(
     {
         var action = PartActions.Find(row.Kind);
         var key = IssueKey.Format(row.Issue!.Project!.Key, row.Issue.Number);
-        var title = action?.Sentence(key, OneLine(row.Issue.Title)) ?? $"{row.Kind} on {key}";
+        var title = action?.Sentence(key, OneLine(row.Issue.Title), row.Args, row.Basis) ?? $"{row.Kind} on {key}";
         var url = links.Issue(key);
 
         var lines = new List<string>();

@@ -150,6 +150,60 @@ public class PartProposalsDatabaseTests
         Assert.Equal(EfHatchPartProposal.DoneAlone, (await after.PartProposals.SingleAsync()).State);
     }
 
+    /// <summary>A press the move itself refuses: the claim goes with the transaction, so the proposal is open again.</summary>
+    [SkippableFact(Timeout = 120_000)]
+    public async Task APressTheMoveRefuses_RollsItsClaimBack()
+    {
+        await using var h = await NewAsync();
+        await h.AmbitionAsync();
+        long id;
+        await using (var db = h.Connect())
+        {
+            await h.Proposals(db).PlanAsync(1, [new PartProposal(StartAmbition.Name, "AER-2", "ready")], Now, default);
+            id = (await db.PartProposals.SingleAsync()).Id;
+        }
+
+        await using (var db = h.Connect())
+        {
+            var pressed = await h.Proposals(db).PressAsync(id, h.Ann.Id, "Ann", PartProposals.Do, default);
+
+            Assert.Equal(PartPressCase.Refused, pressed.Case);
+            Assert.Equal(EfHatchPartProposal.Open, pressed.Proposal!.State);
+        }
+
+        await using var read = h.Connect();
+        var row = await read.PartProposals.SingleAsync();
+        Assert.Equal((EfHatchPartProposal.Open, null, null, null), (row.State, row.EndedAt, row.EndedBy, row.ActedForId));
+        Assert.Equal("to do", (await read.Issues.Include(i => i.Status).SingleAsync(i => i.Number == 2)).Status!.Name);
+    }
+
+    /// <summary>A move saves itself, inside the pass's own transaction, and its arguments and basis survive the database.</summary>
+    [SkippableFact(Timeout = 120_000)]
+    public async Task APassThatEnds_AtADoLevel_MovesACard_AndAnUndoPutsItBack()
+    {
+        await using var h = await NewAsync();
+        await h.AmbitionAsync();
+        await h.LevelAsync(EfHatchPartLevel.Do, ReorderCard.Name);
+        var pass = await h.TakenPassAsync();
+
+        await h.EndAsync(pass, """{"notebook":[],"say":[],"propose":[{"kind":"reorder-card","ticket":"AER-2","reason":"r","with":{"place":"top"}}],"read":[]}""");
+
+        long id;
+        await using (var read = h.Connect())
+        {
+            Assert.Equal([2, 1], await read.Issues.OrderBy(i => i.Rank).Select(i => i.Number).ToListAsync());
+            var row = await read.PartProposals.SingleAsync();
+            Assert.Equal(EfHatchPartProposal.DoneAlone, row.State);
+            id = row.Id;
+        }
+
+        await using (var db = h.Connect())
+            Assert.Equal(PartPressCase.Done, (await h.Proposals(db).UndoAsync(id, h.Ann.Id, "Ann", default)).Case);
+
+        await using var after = h.Connect();
+        Assert.Equal([1, 2], await after.Issues.OrderBy(i => i.Rank).Select(i => i.Number).ToListAsync());
+    }
+
     private static async Task<Harness> NewAsync()
     {
         Skip.IfNot(
@@ -221,10 +275,31 @@ public class PartProposalsDatabaseTests
             await db.SaveChangesAsync();
         }
 
-        public async Task LevelAsync(string level)
+        /// <summary>AER-2, a ready ambition under AER-1, and a column to start it into that asks for a pull request.</summary>
+        public async Task AmbitionAsync()
         {
             await using var db = Connect();
-            db.PartLevels.Add(new EfHatchPartLevel { Kind = Kind, Level = level, SetBy = Ada.Name, SetById = Ada.Id, SetAt = Now });
+            var first = await db.Issues.SingleAsync();
+            db.Statuses.Add(new EfHatchStatus { Name = "doing", SortOrder = 30, IsImplementation = true, MergesPullRequest = true });
+            var ambition = new EfHatchIssue
+            {
+                ProjectId = first.ProjectId, Number = 2, Type = "ambition", Title = "a quiet house", Description = "",
+                StatusId = first.StatusId, Rank = 2, CreatedBy = "Sam", CreatedAt = Now, UpdatedAt = Now,
+            };
+            db.Issues.Add(ambition);
+            await db.SaveChangesAsync();
+            db.Capabilities.Add(new EfHatchCapability
+            {
+                IssueId = ambition.Id, ProjectId = ambition.ProjectId, Position = 1, Statement = "it does", HowToTell = "look",
+                CreatedBy = "Sam", CreatedAt = Now, UpdatedAt = Now,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        public async Task LevelAsync(string level, string kind = Kind)
+        {
+            await using var db = Connect();
+            db.PartLevels.Add(new EfHatchPartLevel { Kind = kind, Level = level, SetBy = Ada.Name, SetById = Ada.Id, SetAt = Now });
             await db.SaveChangesAsync();
         }
 
