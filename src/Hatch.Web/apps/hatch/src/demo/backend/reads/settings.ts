@@ -1,7 +1,7 @@
 /* Settings, backups, the runner download and the other things an operator
    sets up. The demo has none of them set up, and says so. */
 
-import type { BackupStatus, HatchSettings, PeckState, RunnerDownloads, RunningWorkSession } from '../../../types';
+import type { BackupStatus, HatchSettings, Part, PeckState, RunnerDownloads, RunningWorkSession } from '../../../types';
 import { get, json, type Route } from '../router';
 
 export const routes: Route[] = [
@@ -53,4 +53,26 @@ export const routes: Route[] = [
   get('/api/goose/runs', () => json([])),
   get('/api/goose/findings', () => json([])),
   get('/api/goose/actions', () => json([])),
+  /* The Chief of Staiff is off on the demo: no runner is named, nothing has been watched or passed. */
+  get('/api/parts/board', () => {
+    const part: Part = {
+      name: 'board',
+      runner: null,
+      glanceModel: null,
+      lookModel: null,
+      gapMinutes: 15,
+      passesPerDay: 48,
+      askedAt: null,
+      askedBy: null,
+      lastPass: null,
+      openPass: null,
+      lastLookAt: null,
+      state: { on: false, stopped: false, why: null, lastLookAt: null, lastPassAt: null },
+    };
+    return json(part);
+  }),
+  get('/api/parts/board/passes', () => json([])),
+  get('/api/parts/board/looks', () => json([])),
+  get('/api/parts/board/threads', () => json([])),
+  get('/api/waiting', () => json({ items: [] })),
 ];
