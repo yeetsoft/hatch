@@ -55,7 +55,7 @@ public static class QuestionSettleNotes
     public static async Task<QuestionSettleNote?> ReadAsync(
         HatchContext db, DateTimeOffset now, long questionId, CancellationToken ct)
     {
-        if (await QuestionSettleRead.ReadAsync(db, questionId, ct) is not { } read) return null;
+        if (await QuestionSettleRead.ReadAsync(db, now, questionId, ct) is not { } read) return null;
 
         return QuestionSettling.Forecast(read.Facts, read.Clock) is { } forecast ? Open(forecast, now) : null;
     }

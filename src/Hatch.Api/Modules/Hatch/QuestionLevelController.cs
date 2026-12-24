@@ -116,7 +116,7 @@ public class QuestionLevelController(
             if (transaction is not null) await transaction.CommitAsync(ct);
         }
 
-        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct))[0];
+        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
     }
 
     /// <summary>

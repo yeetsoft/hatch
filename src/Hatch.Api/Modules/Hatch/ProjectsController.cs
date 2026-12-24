@@ -56,6 +56,7 @@ public class ProjectsController(
         var rowsByProject = memberRows.GroupBy(m => m.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
         var personById = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).ToDictionary(a => a.Id);
         var me = await actors.MeAsync(ct);
+        var awayUntil = await QuestionOwnersAway.UntilAsync(db, memberRows.Select(m => m.PersonId), time.GetUtcNow(), ct);
 
         // One query for every project's last-act issue key, rather than one
         // per project - the same reason reposByProject above is batched.
@@ -74,7 +75,7 @@ public class ProjectsController(
             var rows = rowsByProject.GetValueOrDefault(p.Id, []);
             var members = (IReadOnlyList<ProjectMemberDto>)rows
                 .Where(row => personById.ContainsKey(row.PersonId))
-                .Select(row => MemberOf(row, personById[row.PersonId].Name))
+                .Select(row => MemberOf(row, personById[row.PersonId].Name, awayUntil))
                 .ToList();
             var canAdminister = me is { Kind: ActorKind.Person } && rows.Any(row => row.PersonId == me.Id && row.Role == ProjectMemberRole.Owner);
             var canApprove = canAdminister || (me is { Kind: ActorKind.Person } && rows.Any(row => row.PersonId == me.Id && row.Role == ProjectMemberRole.Approver));
@@ -1338,7 +1339,9 @@ public class ProjectsController(
     /// hard question wait before the board settles them, and the level they settle
     /// to. Each wait is null or within <see cref="QuestionClock.MinMinutes"/> and
     /// <see cref="QuestionClock.MaxMinutes"/>; the level is <c>build</c> or
-    /// <c>merge</c>, and null only where both waits are. All three null clears it.
+    /// <c>merge</c>, and null only where every wait is. The away waits, which apply while
+    /// every owner is away, take the same bounds and count as waits. All five null clears it.
+    /// The request is the whole setting: leaving the away waits out clears them.
     /// Only an owner may call this, and never a key. Writing what the project
     /// already holds changes nothing, the audit columns included. Nothing acts on
     /// the setting yet.
@@ -1355,13 +1358,18 @@ public class ProjectsController(
         if (!await access.IsOwnerAsync(id, ct))
             return new ObjectResult($"only an owner of {project.Key} may change its question clock") { StatusCode = StatusCodes.Status403Forbidden };
 
-        foreach (var (name, minutes) in new[] { ("easyMinutes", request.EasyMinutes), ("hardMinutes", request.HardMinutes) })
+        foreach (var (name, minutes) in new[]
+        {
+            ("easyMinutes", request.EasyMinutes), ("hardMinutes", request.HardMinutes),
+            ("awayEasyMinutes", request.AwayEasyMinutes), ("awayHardMinutes", request.AwayHardMinutes),
+        })
         {
             if (minutes is { } m && (m < QuestionClock.MinMinutes || m > QuestionClock.MaxMinutes))
                 return BadRequest($"{name} is between {QuestionClock.MinMinutes} and {QuestionClock.MaxMinutes} minutes, or null for a grade that never settles");
         }
 
-        var anyWait = request.EasyMinutes is not null || request.HardMinutes is not null;
+        var anyWait = request.EasyMinutes is not null || request.HardMinutes is not null
+            || request.AwayEasyMinutes is not null || request.AwayHardMinutes is not null;
         if (request.Level is null)
         {
             if (anyWait)
@@ -1372,21 +1380,26 @@ public class ProjectsController(
             if (request.Level is not (QuestionLevels.BuildName or QuestionLevels.MergeName))
                 return BadRequest($"level is {QuestionLevels.BuildName} or {QuestionLevels.MergeName}; settling to {QuestionLevels.HoldName} settles nothing");
             if (!anyWait)
-                return BadRequest("a level needs at least one wait; to clear the question clock, send all three as null");
+                return BadRequest("a level needs at least one wait; to clear the question clock, send all five as null");
         }
 
         if (request.EasyMinutes != project.QuestionClockEasyMinutes
             || request.HardMinutes != project.QuestionClockHardMinutes
-            || request.Level != project.QuestionClockLevel)
+            || request.Level != project.QuestionClockLevel
+            || request.AwayEasyMinutes != project.QuestionClockAwayEasyMinutes
+            || request.AwayHardMinutes != project.QuestionClockAwayHardMinutes)
         {
             project.QuestionClockEasyMinutes = request.EasyMinutes;
             project.QuestionClockHardMinutes = request.HardMinutes;
+            project.QuestionClockAwayEasyMinutes = request.AwayEasyMinutes;
+            project.QuestionClockAwayHardMinutes = request.AwayHardMinutes;
             project.QuestionClockLevel = request.Level;
             project.QuestionClockBy = await caller.ActorNameAsync(ct);
             project.QuestionClockAt = time.GetUtcNow();
             await db.SaveChangesAsync(ct);
-            logger.LogInformation("Project {ProjectKey} question clock set to easy {EasyMinutes}, hard {HardMinutes}, level {Level} by {Actor}",
-                project.Key, project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes, project.QuestionClockLevel, project.QuestionClockBy);
+            logger.LogInformation("Project {ProjectKey} question clock set to easy {EasyMinutes}, hard {HardMinutes}, away easy {AwayEasyMinutes}, away hard {AwayHardMinutes}, level {Level} by {Actor}",
+                project.Key, project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes,
+                project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes, project.QuestionClockLevel, project.QuestionClockBy);
         }
 
         var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
@@ -1688,7 +1701,8 @@ public class ProjectsController(
             project.KeysPickModels, project.KeysPickModelsBy, project.KeysPickModelsAt,
             project.ScreensPitches,
             project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes, project.QuestionClockLevel,
-            project.QuestionClockBy, project.QuestionClockAt);
+            project.QuestionClockBy, project.QuestionClockAt,
+            project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique
@@ -1699,19 +1713,23 @@ public class ProjectsController(
         db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Key == key && p.Id != exceptId, ct);
 
     /// <summary>A member row as every client reads it back, forge account and switch included.</summary>
-    private static ProjectMemberDto MemberOf(EfHatchProjectMember row, string name) =>
+    private static ProjectMemberDto MemberOf(EfHatchProjectMember row, string name, IReadOnlyDictionary<Guid, DateTimeOffset> awayUntil) =>
         new(row.PersonId, name, row.Role, ForgeLogin: row.ForgeLogin, PreApprovesPullRequests: row.PreApprovesPullRequests,
-            PreApprovesPullRequestsBy: row.PreApprovesPullRequestsBy, PreApprovesPullRequestsAt: row.PreApprovesPullRequestsAt);
+            PreApprovesPullRequestsBy: row.PreApprovesPullRequestsBy, PreApprovesPullRequestsAt: row.PreApprovesPullRequestsAt,
+            AwayUntil: awayUntil.TryGetValue(row.PersonId, out var until) ? until : null);
 
     private async Task<List<ProjectMemberDto>> LiveMembersAsync(int projectId, CancellationToken ct)
     {
         var rows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == projectId).ToListAsync(ct);
 
+        // One read of who is away for every member, never one per member.
+        var awayUntil = await QuestionOwnersAway.UntilAsync(db, rows.Select(m => m.PersonId), time.GetUtcNow(), ct);
+
         var members = new List<ProjectMemberDto>(rows.Count);
         foreach (var row in rows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(MemberOf(row, person.Name));
+            members.Add(MemberOf(row, person.Name, awayUntil));
         }
 
         return members;
@@ -1728,11 +1746,14 @@ public class ProjectsController(
     {
         var rows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == projectId).ToListAsync(ct);
 
+        // One read of who is away for every member, never one per member.
+        var awayUntil = await QuestionOwnersAway.UntilAsync(db, rows.Select(m => m.PersonId), time.GetUtcNow(), ct);
+
         var members = new List<ProjectMemberDto>(rows.Count);
         foreach (var row in rows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(MemberOf(row, person.Name));
+            members.Add(MemberOf(row, person.Name, awayUntil));
         }
 
         var me = await actors.MeAsync(ct);

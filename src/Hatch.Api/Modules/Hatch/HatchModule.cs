@@ -231,6 +231,10 @@ public static class HatchModule
         services.AddScoped<IWaitingFinisher, CloseFinisher>();
         services.AddScoped<IWaitingFinisher, HumanWorkFinisher>();
         services.AddScoped<IWaitingFinisher, AmbitionFinisher>();
+        // A stalled ticket resumes or becomes human work, and a goose finding gets its bug: the writes the issue page makes.
+        services.AddScoped<FindingBugFiler>();
+        services.AddScoped<IWaitingFinisher, StalledFinisher>();
+        services.AddScoped<IWaitingFinisher, FindingFinisher>();
         services.AddScoped<ChatWaitingRun>();
         services.AddScoped<IChatMessageHandler, ChatWaitingRunStarter>();
         services.AddScoped<IChatPressHandler, ChatWaitingRunPress>();

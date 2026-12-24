@@ -179,6 +179,133 @@ public class ProjectQuestionClockTests
         Assert.Null(row.QuestionClockAt);
     }
 
+    // ---- The away pair ----
+
+    [Fact]
+    public async Task TheAwayPair_IsSaved_AndReadBackOnTheWriteAndTheList()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+
+        var written = Value(await h.Projects.PutQuestionClock(
+            created.Id, new ProjectQuestionClockWriteRequest(1440, 2880, QuestionLevels.BuildName, 60, 120), default));
+
+        Assert.Equal(60, written.QuestionClockAwayEasyMinutes);
+        Assert.Equal(120, written.QuestionClockAwayHardMinutes);
+        Assert.Equal(h.Nathan.Name, written.QuestionClockBy);
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.Equal(60, read.QuestionClockAwayEasyMinutes);
+        Assert.Equal(120, read.QuestionClockAwayHardMinutes);
+    }
+
+    [Fact]
+    public async Task ChangingOnlyTheAwayPair_IsStamped_AndRepeatingItIsNot()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+        await h.Projects.PutQuestionClock(created.Id, new ProjectQuestionClockWriteRequest(1440, 2880, QuestionLevels.BuildName, 60, 120), default);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        row.QuestionClockBy = "someone earlier";
+        row.QuestionClockAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        var same = Value(await h.Projects.PutQuestionClock(
+            created.Id, new ProjectQuestionClockWriteRequest(1440, 2880, QuestionLevels.BuildName, 60, 120), default));
+        Assert.Equal("someone earlier", same.QuestionClockBy);
+
+        var changed = Value(await h.Projects.PutQuestionClock(
+            created.Id, new ProjectQuestionClockWriteRequest(1440, 2880, QuestionLevels.BuildName, 61, 120), default));
+        Assert.Equal(h.Nathan.Name, changed.QuestionClockBy);
+        Assert.Equal(Now, changed.QuestionClockAt);
+    }
+
+    [Fact]
+    public async Task ARequestThatLeavesTheAwayPairOut_ClearsIt()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+        await h.Projects.PutQuestionClock(created.Id, new ProjectQuestionClockWriteRequest(1440, 2880, QuestionLevels.BuildName, 60, 120), default);
+
+        var written = Value(await h.Projects.PutQuestionClock(created.Id, Clock(1440, 2880, QuestionLevels.BuildName), default));
+
+        Assert.Null(written.QuestionClockAwayEasyMinutes);
+        Assert.Null(written.QuestionClockAwayHardMinutes);
+    }
+
+    [Fact]
+    public async Task AllFiveNull_ClearsTheWholeClock_AwayPairIncluded()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+        await h.Projects.PutQuestionClock(created.Id, new ProjectQuestionClockWriteRequest(1440, 2880, QuestionLevels.BuildName, 60, 120), default);
+
+        var written = Value(await h.Projects.PutQuestionClock(created.Id, Clock(null, null, null), default));
+
+        Assert.Null(written.QuestionClockEasyMinutes);
+        Assert.Null(written.QuestionClockAwayEasyMinutes);
+        Assert.Null(written.QuestionClockAwayHardMinutes);
+        Assert.Null(written.QuestionClockLevel);
+    }
+
+    [Fact]
+    public async Task AnAwayWaitAloneIsAWait_SoItNeedsALevel_AndWithOneItStands()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+
+        var refused = await h.Projects.PutQuestionClock(
+            created.Id, new ProjectQuestionClockWriteRequest(null, null, null, 60, null), default);
+        Assert.IsType<BadRequestObjectResult>(refused.Result);
+
+        var written = Value(await h.Projects.PutQuestionClock(
+            created.Id, new ProjectQuestionClockWriteRequest(null, null, QuestionLevels.MergeName, 60, null), default));
+        Assert.Equal(60, written.QuestionClockAwayEasyMinutes);
+        Assert.Equal(QuestionLevels.MergeName, written.QuestionClockLevel);
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(43201, null)]
+    [InlineData(null, 0)]
+    [InlineData(null, 43201)]
+    public async Task AnAwayWaitOutOfBounds_Is400NamingIt_AndWritesNothing(int? awayEasy, int? awayHard)
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+
+        var result = await h.Projects.PutQuestionClock(
+            created.Id, new ProjectQuestionClockWriteRequest(1440, 2880, QuestionLevels.BuildName, awayEasy, awayHard), default);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains(awayEasy is null ? "awayHardMinutes" : "awayEasyMinutes", bad.Value as string);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.Null(row.QuestionClockEasyMinutes);
+        Assert.Null(row.QuestionClockAwayEasyMinutes);
+        Assert.Null(row.QuestionClockAwayHardMinutes);
+    }
+
+    // ---- Members say when they are away ----
+
+    [Fact]
+    public async Task AMember_CarriesWhenTheyAreAwayUntil_AndNotOnceItHasPassed()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+        var other = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, other.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Db.PersonAways.Add(new EfHatchPersonAway { PersonId = h.Nathan.Id, Until = Now.AddDays(2), SetAt = Now });
+        h.Db.PersonAways.Add(new EfHatchPersonAway { PersonId = other.Id, Until = Now.AddMinutes(-1), SetAt = Now.AddDays(-3) });
+        await h.Db.SaveChangesAsync();
+
+        var members = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).Members;
+
+        Assert.Equal(Now.AddDays(2), members.Single(m => m.PersonId == h.Nathan.Id).AwayUntil);
+        Assert.Null(members.Single(m => m.PersonId == other.Id).AwayUntil);
+
+        var written = Value(await h.Projects.PutQuestionClock(created.Id, Clock(null, null, null), default));
+        Assert.Equal(Now.AddDays(2), written.Members.Single(m => m.PersonId == h.Nathan.Id).AwayUntil);
+    }
+
     [Fact]
     public async Task AKey_Is403_AndWritesNothing()
     {

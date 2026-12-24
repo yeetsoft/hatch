@@ -61,10 +61,21 @@ public class QuestionSettleJob(
         // Projects that have a clock. The smallest wait of each is the earliest a question of theirs can settle.
         var clocks = await db.Projects.AsNoTracking()
             .Where(p => p.QuestionClockLevel != null)
-            .Select(p => new { p.Id, p.QuestionClockEasyMinutes, p.QuestionClockHardMinutes })
+            .Select(p => new
+            {
+                p.Id, p.QuestionClockEasyMinutes, p.QuestionClockHardMinutes,
+                p.QuestionClockAwayEasyMinutes, p.QuestionClockAwayHardMinutes,
+            })
             .ToListAsync(ct);
+
+        // The least of all four waits, so a question waiting on the away pair is not filtered out early:
+        // each candidate is checked whole, against the pair in force, by ReadAsync.
         var shortest = clocks
-            .Select(c => (c.Id, Wait: new[] { c.QuestionClockEasyMinutes, c.QuestionClockHardMinutes }.Where(m => m is not null).Min()))
+            .Select(c => (c.Id, Wait: new[]
+            {
+                c.QuestionClockEasyMinutes, c.QuestionClockHardMinutes,
+                c.QuestionClockAwayEasyMinutes, c.QuestionClockAwayHardMinutes,
+            }.Where(m => m is not null).Min()))
             .Where(c => c.Wait is not null)
             .ToDictionary(c => c.Id, c => c.Wait!.Value);
         if (shortest.Count == 0) return;
@@ -97,7 +108,7 @@ public class QuestionSettleJob(
 
             try
             {
-                if (await QuestionSettleRead.ReadAsync(db, candidate.Id, ct) is { } read
+                if (await QuestionSettleRead.ReadAsync(db, now, candidate.Id, ct) is { } read
                     && QuestionSettling.Decide(read.Facts, read.Clock, now) is not null)
                 {
                     await SettleAsync(candidate.Id, ct);
@@ -131,7 +142,7 @@ public class QuestionSettleJob(
         }
 
         var now = time.GetUtcNow();
-        if (await QuestionSettleRead.ReadAsync(db, id, ct) is not { } read) return;
+        if (await QuestionSettleRead.ReadAsync(db, now, id, ct) is not { } read) return;
         if (QuestionSettling.Decide(read.Facts, read.Clock, now) is not { } settling) return;
 
         var row = await db.Comments.FirstAsync(c => c.Id == id, ct);

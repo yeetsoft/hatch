@@ -72,7 +72,8 @@ public class WaitingForPersonHostTests
             Assert.True(handlers.IndexOf(typeof(ChatWaitingRunStarter)) > handlers.IndexOf(typeof(ChatDirectMessageFiler)));
             Assert.Contains(typeof(ChatWaitingRunPress), scope.ServiceProvider.GetServices<IChatPressHandler>().Select(h => h.GetType()));
             Assert.Equal(
-                [typeof(QuestionFinisher), typeof(ReviewFinisher), typeof(CloseFinisher), typeof(HumanWorkFinisher), typeof(AmbitionFinisher)],
+                [typeof(QuestionFinisher), typeof(ReviewFinisher), typeof(CloseFinisher), typeof(HumanWorkFinisher), typeof(AmbitionFinisher),
+                 typeof(StalledFinisher), typeof(FindingFinisher)],
                 scope.ServiceProvider.GetServices<IWaitingFinisher>().Select(f => f.GetType()));
         }
         finally

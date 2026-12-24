@@ -12,10 +12,11 @@ public sealed record QuestionSettleRead(
     QuestionSettling.Facts Facts, QuestionSettling.Clock Clock)
 {
     /// <summary>
-    /// The question read afresh, or null where there is no such question. Untracked, so it can be called
-    /// again under a row lock and see what was written meanwhile.
+    /// The question read afresh against <paramref name="now"/>, or null where there is no such question.
+    /// Untracked, so it can be called again under a row lock and see what was written meanwhile.
     /// </summary>
-    public static async Task<QuestionSettleRead?> ReadAsync(HatchContext db, long id, CancellationToken ct)
+    public static async Task<QuestionSettleRead?> ReadAsync(
+        HatchContext db, DateTimeOffset now, long id, CancellationToken ct)
     {
         var q = await db.Comments.AsNoTracking()
             .Where(c => c.Id == id && c.Kind == EfHatchComment.Question)
@@ -39,6 +40,8 @@ public sealed record QuestionSettleRead(
                 IssueTitle = c.Issue.Title,
                 Easy = c.Issue.Project.QuestionClockEasyMinutes,
                 Hard = c.Issue.Project.QuestionClockHardMinutes,
+                AwayEasy = c.Issue.Project.QuestionClockAwayEasyMinutes,
+                AwayHard = c.Issue.Project.QuestionClockAwayHardMinutes,
                 ClockLevel = c.Issue.Project.QuestionClockLevel,
             })
             .FirstOrDefaultAsync(ct);
@@ -46,11 +49,15 @@ public sealed record QuestionSettleRead(
 
         var dangerous = (await QuestionDanger.AmongAsync(db, [q.IssueId], ct)).Contains(q.IssueId);
 
+        // Read against now each time, so the owners coming back changes the very next sweep and nothing is stored.
+        var ownersAway = (q.AwayEasy is not null || q.AwayHard is not null)
+            && (await QuestionOwnersAway.ProjectsAsync(db, [q.ProjectId], now, ct)).Contains(q.ProjectId);
+
         return new QuestionSettleRead(
             q.IssueId, q.ProjectId, q.ProjectKey, q.Number, q.IssueTitle, q.Body, q.Options,
             new QuestionSettling.Facts(
                 q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous,
                 q.ClockStoppedAt is not null, q.PersonLevelAt),
-            new QuestionSettling.Clock(q.Easy, q.Hard, q.ClockLevel));
+            QuestionSettling.ClockFor(q.Easy, q.Hard, q.AwayEasy, q.AwayHard, q.ClockLevel, ownersAway));
     }
 }

@@ -562,6 +562,19 @@ public class EfHatchProject
     public int? QuestionClockHardMinutes { get; set; }
 
     /// <summary>
+    /// How many minutes an easy question may wait while every owner of the project
+    /// is away, or null to use <see cref="QuestionClockEasyMinutes"/> then too. Same
+    /// bounds. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockAwayEasyMinutes { get; set; }
+
+    /// <summary>
+    /// The same for a hard question, beside <see cref="QuestionClockHardMinutes"/>.
+    /// Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockAwayHardMinutes { get; set; }
+
+    /// <summary>
     /// The level a question settles to when its wait runs out: <c>build</c> or
     /// <c>merge</c> (see <c>QuestionLevels</c>). Null only where both waits are
     /// null. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
@@ -1081,6 +1094,28 @@ public class EfHatchPersonClock
     public required bool ClockOn { get; set; }
 
     public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Until when one person is away. A person with no row is present, which is what
+/// makes the table safe to add to an installation that has people already. A time
+/// that has passed means the same as no row: away is read against now, never
+/// stored as a state.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonAways")]
+public class EfHatchPersonAway
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    public required DateTimeOffset Until { get; set; }
+
+    public required DateTimeOffset SetAt { get; set; }
 }
 
 /// <summary>

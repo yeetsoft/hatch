@@ -79,8 +79,7 @@ public class IssueHumanWorkController(
             }
         }
 
-        if (write && HumanWorkWrites.Stage(issue, value, await caller.ActorNameAsync(ct), now, local))
-            await db.SaveChangesAsync(ct);
+        if (write) await IssueHumanWork.SetAsync(db, issue, value, local, await caller.ActorNameAsync(ct), now, ct);
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);
     }

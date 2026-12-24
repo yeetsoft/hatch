@@ -404,6 +404,125 @@ public class QuestionSettleJobTests
         Assert.Equal(QuestionSettling.WhyCodes.Dangerous, read.Settle!.Why);
         Assert.Null(read.Settle.At);
     }
+
+    // ---- Away: while every owner is away, the project's second pair applies ----
+
+    [Fact]
+    public async Task WithTheOnlyOwnerAway_AnEasyQuestionSettlesAtTheAwayWait_AndWithThemBackItDoesNot()
+    {
+        var (w, job, time) = await NewAsync(easy: 1440, hard: 2880);
+        await w.SetAwayWaitsAsync(60, null);
+        var owner = await w.AddOwnerAsync(awayUntil: Now.AddDays(2));
+        var issue = await w.IssueAsync();
+        var away = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+
+        time.Advance(TimeSpan.FromMinutes(61));
+        await job.RunAsync(default);
+
+        Assert.Equal(QuestionLevels.BuildName, (await ReadAsync(w, away)).Level);
+        Assert.Equal(60, (await ReadAsync(w, away)).SettledWaitMinutes);
+
+        // Back: the row is cleared, and a question asked now waits the usual day.
+        await w.ClearAwayAsync(owner);
+        var back = await w.AskAsync(issue, QuestionUndo.Easy, time.GetUtcNow());
+        time.Advance(TimeSpan.FromMinutes(61));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, back)).SettledAt);
+    }
+
+    [Fact]
+    public async Task WhenTheAwayTimePasses_TheUsualWaitIsInForceAgain_WithNothingStoredToUndo()
+    {
+        var (w, job, time) = await NewAsync(easy: 1440, hard: 2880);
+        await w.SetAwayWaitsAsync(60, null);
+        await w.AddOwnerAsync(awayUntil: Now.AddMinutes(30));
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+
+        time.Advance(TimeSpan.FromMinutes(61));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task WithTwoOwnersAndOneAway_TheUsualPairApplies()
+    {
+        var (w, job, time) = await NewAsync(easy: 1440, hard: 2880);
+        await w.SetAwayWaitsAsync(60, null);
+        await w.AddOwnerAsync(awayUntil: Now.AddDays(2));
+        await w.AddOwnerAsync(awayUntil: null);
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+
+        time.Advance(TimeSpan.FromMinutes(61));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task WithNoOwner_TheUsualPairApplies()
+    {
+        var (w, job, time) = await NewAsync(easy: 1440, hard: 2880);
+        await w.SetAwayWaitsAsync(60, null);
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+
+        time.Advance(TimeSpan.FromMinutes(61));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task AnApproverAwayIsNotAnOwnerAway()
+    {
+        var (w, job, time) = await NewAsync(easy: 1440, hard: 2880);
+        await w.SetAwayWaitsAsync(60, null);
+        await w.AddOwnerAsync(awayUntil: null);
+        await w.AddOwnerAsync(awayUntil: Now.AddDays(2), role: ProjectMemberRole.Approver);
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+
+        time.Advance(TimeSpan.FromMinutes(61));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task AProjectWithOnlyAnAwayWait_StillSettlesWhenItsOwnersAreAway()
+    {
+        var (w, job, time) = await NewAsync(easy: null, hard: null);
+        await w.SetAwayWaitsAsync(60, null);
+        await w.AddOwnerAsync(awayUntil: Now.AddDays(2));
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+
+        time.Advance(TimeSpan.FromMinutes(61));
+        await job.RunAsync(default);
+
+        Assert.Equal(QuestionLevels.BuildName, (await ReadAsync(w, question)).Level);
+    }
+
+    [Fact]
+    public async Task TheForecast_ShowsTheAwayTime_WhileEveryOwnerIsAway_AndTheUsualOneAfter()
+    {
+        var (w, _, time) = await NewAsync(easy: 1440, hard: 2880);
+        await w.SetAwayWaitsAsync(60, null);
+        var owner = await w.AddOwnerAsync(awayUntil: Now.AddDays(2));
+        var issue = await w.IssueAsync();
+        await w.AskAsync(issue, QuestionUndo.Easy, Now);
+
+        var away = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default, time));
+        Assert.Equal(Now.AddMinutes(60), away.Settle!.At);
+
+        await w.ClearAwayAsync(owner);
+        var back = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default, time));
+        Assert.Equal(Now.AddMinutes(1440), back.Settle!.At);
+    }
 }
 
 /// <summary>A project, its columns and a clock on a context, and the questions a sweep reads - shared by the sweep's tests.</summary>
@@ -450,6 +569,32 @@ internal sealed class QuestionSettleWorld
         await db.SaveChangesAsync();
 
         return new QuestionSettleWorld { Db = db, ProjectId = project.Id, Open = open.Id, Done = done.Id, Deferred = deferred.Id };
+    }
+
+    /// <summary>Sets the project's away waits, which apply while every owner is away.</summary>
+    public async Task SetAwayWaitsAsync(int? easy, int? hard)
+    {
+        var project = await Db.Projects.SingleAsync(p => p.Id == ProjectId);
+        project.QuestionClockAwayEasyMinutes = easy;
+        project.QuestionClockAwayHardMinutes = hard;
+        await Db.SaveChangesAsync();
+    }
+
+    /// <summary>A new member of the project - an owner unless <paramref name="role"/> says otherwise - away until <paramref name="awayUntil"/>, or present where null.</summary>
+    public async Task<Guid> AddOwnerAsync(DateTimeOffset? awayUntil, string role = ProjectMemberRole.Owner)
+    {
+        var person = Guid.NewGuid();
+        Db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = ProjectId, PersonId = person, Role = role, CreatedAt = DateTimeOffset.UnixEpoch });
+        if (awayUntil is { } until) Db.PersonAways.Add(new EfHatchPersonAway { PersonId = person, Until = until, SetAt = DateTimeOffset.UnixEpoch });
+        await Db.SaveChangesAsync();
+        return person;
+    }
+
+    /// <summary>The person says they are back.</summary>
+    public async Task ClearAwayAsync(Guid person)
+    {
+        Db.PersonAways.RemoveRange(Db.PersonAways.Where(a => a.PersonId == person));
+        await Db.SaveChangesAsync();
     }
 
     public async Task<EfHatchIssue> IssueAsync(string type = "story", int? status = null, long? parentId = null, string? dangerous = null)

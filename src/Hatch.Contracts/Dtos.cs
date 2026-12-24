@@ -78,6 +78,8 @@ namespace Hatch.Contracts;
 /// <param name="QuestionClockLevel">The level a question settles to, <c>build</c> or <c>merge</c>, or null where both waits are null - see <see cref="EfHatchProject.QuestionClockLevel"/>.</param>
 /// <param name="QuestionClockBy">Who last changed the question clock, a clear included, or null until the first change - see <see cref="EfHatchProject.QuestionClockBy"/>.</param>
 /// <param name="QuestionClockAt">When the question clock was last changed, or null until the first change - see <see cref="EfHatchProject.QuestionClockAt"/>.</param>
+/// <param name="QuestionClockAwayEasyMinutes">How many minutes an easy question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayEasyMinutes"/>.</param>
+/// <param name="QuestionClockAwayHardMinutes">How many minutes a hard question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayHardMinutes"/>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -109,7 +111,8 @@ public record ProjectDto(
     bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null,
     bool ScreensPitches = true,
     int? QuestionClockEasyMinutes = null, int? QuestionClockHardMinutes = null, string? QuestionClockLevel = null,
-    string? QuestionClockBy = null, DateTimeOffset? QuestionClockAt = null)
+    string? QuestionClockBy = null, DateTimeOffset? QuestionClockAt = null,
+    int? QuestionClockAwayEasyMinutes = null, int? QuestionClockAwayHardMinutes = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -170,10 +173,12 @@ public record ProjectRepositoryWriteRequest(string Remote, string? BaseBranch, b
 /// <param name="PreApprovesPullRequests">On a project: whether this member's outside pull requests are approved in advance. Needs a forge account. False on a list.</param>
 /// <param name="PreApprovesPullRequestsBy">Who last changed the switch, or null until the first change.</param>
 /// <param name="PreApprovesPullRequestsAt">When the switch last changed, or null until the first change.</param>
+/// <param name="AwayUntil">On a project: when this member is away until, or null when they are not away or the time has passed. Null on a list.</param>
 public record ProjectMemberDto(
     Guid PersonId, string Name, string Role, string? Agent = null, Guid? AgentId = null,
     string? ForgeLogin = null, bool PreApprovesPullRequests = false,
-    string? PreApprovesPullRequestsBy = null, DateTimeOffset? PreApprovesPullRequestsAt = null);
+    string? PreApprovesPullRequestsBy = null, DateTimeOffset? PreApprovesPullRequestsAt = null,
+    DateTimeOffset? AwayUntil = null);
 
 /// <summary>
 /// A list, as its members read it back: a project of kind <see cref="ProjectKinds.List"/>.
@@ -581,9 +586,11 @@ public record ProjectDecisionsLimitWriteRequest(int? DecisionsLimit);
 /// A write to a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>. Each wait is
 /// null (that grade never settles) or within <see cref="QuestionClock.MinMinutes"/> and
 /// <see cref="QuestionClock.MaxMinutes"/>. The level is <c>build</c> or <c>merge</c>, and null only where both
-/// waits are. All three null clears the clock.
+/// waits are. All five null clears the clock. The away waits, which apply while every owner is away, take the
+/// same bounds; the request is the whole setting, so a caller that leaves them out clears them.
 /// </summary>
-public record ProjectQuestionClockWriteRequest(int? EasyMinutes, int? HardMinutes, string? Level);
+public record ProjectQuestionClockWriteRequest(
+    int? EasyMinutes, int? HardMinutes, string? Level, int? AwayEasyMinutes = null, int? AwayHardMinutes = null);
 
 /// <summary>The bounds of a question clock's waits, shared by the API, the board and the web.</summary>
 public static class QuestionClock
@@ -3452,6 +3459,11 @@ public record WaitingDto(IReadOnlyList<WaitingItemDto> Items);
 /// Where the item is several human work tickets of one project done in one sitting - the same <see cref="HumanNoteDto.With"/> -
 /// each of them, in board order; <paramref name="Key"/> is the first. Null for every other item.
 /// </param>
+/// <param name="FindingId">
+/// The goose finding the item is, set only on an item of kind <c>goose-finding</c>: a finding with no ticket has no
+/// <paramref name="Key"/>, so this is what names it. Null for every other item, including one where a finding is
+/// only another reason the ticket waits.
+/// </param>
 public record WaitingItemDto(
     string Kind,
     string? Key,
@@ -3465,7 +3477,8 @@ public record WaitingItemDto(
     int Frees,
     string ClearedBy,
     IReadOnlyList<WaitingReasonDto> Also,
-    IReadOnlyList<WaitingTicketDto>? Tickets = null);
+    IReadOnlyList<WaitingTicketDto>? Tickets = null,
+    long? FindingId = null);
 
 /// <summary>One ticket of a grouped waiting item - see <see cref="WaitingItemDto.Tickets"/>.</summary>
 /// <param name="Key">The ticket.</param>
@@ -10301,9 +10314,28 @@ public record CredentialDto(string ProtectedToken);
 /// there is no row. Absent from a server that predates it, which a client
 /// reads as on.
 /// </param>
+/// <param name="AwayUntil">
+/// When the caller is away until - a key reads its owner's. Null when they are
+/// not away, and once the time has passed.
+/// </param>
 public record MeDto(
     string Kind, string Name, string? Role, bool Configured, bool CanSignOut, bool CanSignIn,
-    string? Owner = null, MeScopeDto? Scope = null, string Home = "board", bool Clock = true);
+    string? Owner = null, MeScopeDto? Scope = null, string Home = "board", bool Clock = true,
+    DateTimeOffset? AwayUntil = null);
+
+/// <summary>The body of <c>PUT /api/me/away</c>.</summary>
+/// <param name="Until">
+/// The instant the caller is away until: after now, and no more than
+/// <see cref="PersonAway.MaxDays"/> days ahead. Anything else, or nothing, is a 400.
+/// </param>
+public record PutAwayRequest(DateTimeOffset? Until);
+
+/// <summary>The bounds of an away time, shared by the API and the web.</summary>
+public static class PersonAway
+{
+    /// <summary>The furthest ahead a person may say they are away until, in days.</summary>
+    public const int MaxDays = 60;
+}
 
 /// <summary>The body of <c>PUT /api/me/clock</c>.</summary>
 /// <param name="On">
