@@ -236,7 +236,11 @@ internal static class ReadinessReads
     /// <see cref="AreaSlotController"/> takes on exactly the capabilities this says are not.
     /// </summary>
     internal static bool HasWorkBehind(ReadinessCapabilityDto capability) =>
-        capability.AmbitionKey is not null || capability.Stage != CapabilityStage.NotStarted;
+        HasWorkBehind(capability.AmbitionKey is not null, capability.Stage);
+
+    /// <summary><see cref="HasWorkBehind(ReadinessCapabilityDto)"/> for a reader that holds no read DTO.</summary>
+    internal static bool HasWorkBehind(bool drivenByAmbition, string stage) =>
+        drivenByAmbition || stage != CapabilityStage.NotStarted;
 
     /// <summary>
     /// The area's goal and the gap to it, or null where it has none. Past its date is <c>By</c> before the read's UTC day
@@ -330,7 +334,7 @@ internal static class ReadinessReads
     }
 
     /// <summary>A project's areas as <see cref="AreaWrites.ReadAsync"/> orders them: each top-level area, then those under it.</summary>
-    private static IEnumerable<EfHatchArea> Ordered(IEnumerable<EfHatchArea> rows)
+    internal static IEnumerable<EfHatchArea> Ordered(IEnumerable<EfHatchArea> rows)
     {
         var all = rows.ToList();
         var children = all.Where(r => r.ParentId is not null).ToLookup(r => r.ParentId!.Value);

@@ -23,17 +23,29 @@ A winter look changes:
   and a present on each column that means shipped. On New Year's Eve and New
   Year's Day they are a clock, a rocket and a burst. With no look on, every
   column shows its dot.
+- The browser tab's icon, on the board and the sign-in page: the blue egg in the
+  same costume.
+- Your phone's status bar, which takes the top bar's colour.
 - The **New** button on the bar.
+- A texture under the whole bar: stars, a string of lights or confetti. New
+  Year's Day has none.
+- A picture just left of the bar's right-hand group: a sleigh, a tree and
+  presents, fireworks or a low sun. It shows only where the bar has free space,
+  so a phone does not draw it.
 - The paper: the page ground, the cards, the text, the muted text and the lines.
   Each takes a slight tint. Printing keeps the house paper.
+
+The icon files, the installed app's icon, [Peck](peck.md) and the API docs keep
+their own icon.
 
 A quiet look, for an observance, changes less:
 
 - The top bar: its two colours and its glow.
 - The egg in the bar, in a warm white, with a small emblem beside it.
+- Your phone's status bar, which takes the top bar's colour.
 - The **New** button on the bar.
 
-It has no costume and no paper tint. The paper stays as it was, whether that is
+It has no costume and no paper tint, so the browser tab keeps its own icon. The paper stays as it was, whether that is
 the house's or your own.
 
 ## What it never does

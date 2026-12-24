@@ -10,7 +10,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// What a session handed a shaping needs to know, in one read: the area it drafts for, the
 /// level the drafts start above, every capability the area holds, what each level above asks
-/// for and what has happened to the area lately.
+/// for, how the area is doing and what has happened to the area lately.
 /// </summary>
 /// <remarks>
 /// A read and nothing else - it writes no row and no event. A key may call it, since the
@@ -67,6 +67,9 @@ public class IssueShapingController(HatchContext db) : ControllerBase
                 c.PlacedByKey, c.CreatedBy, c.CreatedAt, c.UpdatedAt);
         }).ToList();
 
+        // The one place the figures are worked out; an area with none has no entry, so its list is empty.
+        var numbers = await AreaNumberReads.LatestAsync(db, [area.ProjectId], [area.Id], ct);
+
         var ladder = LadderWrites.Read(
             await db.ProjectLadders.AsNoTracking().FirstOrDefaultAsync(l => l.ProjectId == area.ProjectId, ct));
 
@@ -81,7 +84,8 @@ public class IssueShapingController(HatchContext db) : ControllerBase
             from,
             capabilities,
             levels,
-            await AreaWrites.EventsAsync(db, area.Id, Events, ct));
+            await AreaWrites.EventsAsync(db, area.Id, Events, ct),
+            numbers[area.Id].ToList());
     }
 
     /// <summary>The ladder's words for a level, or null where it says none of the four a shaping reads.</summary>

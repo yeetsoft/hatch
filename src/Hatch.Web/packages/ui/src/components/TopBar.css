@@ -46,6 +46,58 @@
   max-width: none;
 }
 
+/* ---- A holiday look's ornament ----
+
+   Two boxes, both there only in a look: a layer holding the texture under the whole bar, and the free space
+   between the two sides, holding the picture. holiday.css says at what room each look's picture shows.
+
+   The header and the inner box are positioned so that tree order puts the controls over the layer. Neither
+   takes a z-index, and the header takes no overflow: the menus hang out of the bar, and a stacking context
+   here would trap them under the page. With no look the bar is as it was. */
+.hatch-topbar:has(> .hatch-topbar__ornament),
+.hatch-topbar__ornament + .hatch-topbar__inner {
+  position: relative;
+}
+
+.hatch-topbar__ornament {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hatch-topbar__texture {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+}
+
+/* It grows into what `space-between` would have left empty. The margin takes back the one gap a third child
+   adds, so both sides sit where they did. */
+.hatch-topbar__room {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+  position: relative;
+  margin-inline-start: calc(-1 * var(--sp-4));
+  container: hatch-room / inline-size;
+  pointer-events: none;
+}
+
+.hatch-topbar__picture {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  display: none;
+}
+
+@media (forced-colors: active), print {
+  .hatch-topbar__ornament,
+  .hatch-topbar__room {
+    display: none;
+  }
+}
+
 .hatch-topbar__side {
   display: flex;
   align-items: center;

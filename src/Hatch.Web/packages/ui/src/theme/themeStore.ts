@@ -121,9 +121,23 @@ export function applyChoice(choice: ThemeChoice): void {
     root.setAttribute('data-theme', choice);
   }
   if (choice !== 'auto') applyThemeColor(choice);
-  /* Auto hands the status bar back to index.html's OS-keyed pair - unless a
-     palette is on, since that pair is the house chrome, not the derived one. */
-  else applyThemeColor(derived ? (prefersDark() ? 'dark' : 'light') : null);
+  else applyAutoThemeColor();
+}
+
+/* Auto hands the status bar back to index.html's OS-keyed pair - unless a
+   palette or a holiday look is on, since that pair is the house chrome. */
+function applyAutoThemeColor(): void {
+  applyThemeColor(derived || lookOn() ? (prefersDark() ? 'dark' : 'light') : null);
+}
+
+/* Whether <html> wears a holiday look. holiday/store.ts writes the attribute;
+   it is read here rather than imported, which would be a cycle. */
+function lookOn(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    typeof getComputedStyle === 'function' &&
+    document.documentElement.hasAttribute('data-holiday')
+  );
 }
 
 // --chrome, read off tokens.css rather than restated as a third literal
@@ -146,9 +160,16 @@ const CHROME: Record<ResolvedTheme, string> = {
 /** The two palettes the applied seed derived, or null for the house palette. */
 let derived: Record<ResolvedTheme, Palette> | null = null;
 
-/** The colour the status bar should carry when Hatch has resolved to `resolved`. */
+/**
+ * The colour the status bar should carry when Hatch has resolved to `resolved`.
+ *
+ * In a holiday look it is the page's own computed --chrome, which is the colour
+ * the bar is painting - holiday.css holds it, and it is not written twice. That
+ * reads the theme on screen, which is what every caller passes.
+ */
 export function themeColorFor(resolved: ResolvedTheme): string {
-  return derived?.[resolved]['--chrome'] ?? CHROME[resolved];
+  const worn = lookOn() ? getComputedStyle(document.documentElement).getPropertyValue('--chrome').trim() : '';
+  return worn || (derived?.[resolved]['--chrome'] ?? CHROME[resolved]);
 }
 
 const OVERRIDE_ATTR = 'data-theme-color-override';
@@ -205,10 +226,15 @@ export function applyPalette(seed: string | null): void {
     }
     style.textContent = paletteCss(decoded.params, BLOCKS);
   }
-  /* The status bar follows whichever choice is on <html> now. */
+  refreshThemeColor();
+}
+
+/** Writes the status bar's colour again, from whichever choice is on <html> now. For a change that moves --chrome. */
+export function refreshThemeColor(): void {
+  if (typeof document === 'undefined') return;
   const attr = document.documentElement.getAttribute('data-theme');
   if (attr === 'light' || attr === 'dark') applyThemeColor(attr);
-  else applyChoice('auto');
+  else applyAutoThemeColor();
 }
 
 /** Calls back when the OS preference flips. Returns the unsubscribe. */

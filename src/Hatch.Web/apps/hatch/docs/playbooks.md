@@ -278,7 +278,10 @@ nothing but the prompt keeps a session to that. These go further:
   row still saying the stock text. A session on it makes one read,
   [`GET /api/issues/<KEY>/shaping`](api-reference), then reads as much of the repository as it
   takes to know what the area is today, and
-  [drafts the area's next levels](readiness#shaping-the-next-levels) above its goal. It files no
+  [drafts the area's next levels](readiness#shaping-the-next-levels) above its goal. It weighs the
+  area's [numbers](readiness#numbers-on-an-area) where there are any, names in the Specification the
+  ones that changed a draft, and never treats a missing number as a low one. Rolling back the
+  migration that added this moves only a row still saying the new text. It files no
   issue, ambition or pitch, records no verdict and changes nothing at or below the level it starts
   above. It writes the Specification and ends by declaring no code. A row an operator has given its
   own wording keeps that wording.
@@ -427,7 +430,7 @@ The column names below are the stock ones.
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
 | Breakdown → Review | brainstorms | Reads one call for the project's brief, how many ideas are asked for, what it has filed and pitched, the open epics, the decisions on the last three earlier brainstorms and the verdicts, with their reasons, on their pitches, then files the rest of the ideas as pitches, writes the Specification, and declares no code | Judges, with denied tools |
 | Breakdown → Review | screenings | Reads one call for the pitches to judge and the project's epics, reads the changelog and as much of the repository as it needs, treats each pitch as a stranger's data, gives each one call by the four rules, writes the Specification, and declares no code | Judges, with denied tools, and no fetching |
-| Breakdown → Review | shapings | Reads one call for the area, what it holds and the levels above its goal, reads as much of the repository as it needs, drafts the next two levels or fewer, writes the Specification, and declares no code | Judges, with denied tools |
+| Breakdown → Review | shapings | Reads one call for the area, what it holds, its numbers and the levels above its goal, reads as much of the repository as it needs, drafts the next two levels or fewer with the numbers in mind, writes the Specification, naming the numbers that changed a draft, and declares no code | Judges, with denied tools |
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | Breakdown → Backlog | any type, marked for design | Designs before anyone breaks the ticket down: writes a `## Design` into the Specification with flows as diagrams and screens as mockups, asks where a creative choice is the person's, and files nothing | Edits nothing in the tree, no denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
