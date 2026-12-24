@@ -3209,6 +3209,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<DateTimeOffset?>("OnSince")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("PassesPerDay")
                         .HasColumnType("integer");
 
