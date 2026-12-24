@@ -38,6 +38,7 @@ import {
   setLocalModel,
   setTitleLevel,
   setHumanWork,
+  setHumanNote,
   setDesign,
   setTrunkFix,
   setPreApproval,
@@ -95,6 +96,7 @@ import { StatusPicker } from '../components/StatusPicker';
 import { StatusPill } from '../components/StatusPill';
 import { HumanWorkBelow } from '../components/HumanWorkBelow';
 import { IssueStatusBar } from '../components/IssueStatusBar';
+import { HumanNote } from '../components/HumanNote';
 import { ContributionBadge } from '../components/ContributionMark';
 import { ContributionMoveDialog } from '../components/ContributionMoveDialog';
 import { WipOverrideDialog } from '../components/WipOverrideDialog';
@@ -197,6 +199,7 @@ import type {
   AssigneeDirectory,
   AssigneeRequest,
   Capability,
+  HumanNote as HumanNoteValue,
   LooseCapability,
   ChangeEntry,
   ChangeOutcome,
@@ -331,6 +334,7 @@ export function IssuePage() {
   const [runnerTagsBusy, setRunnerTagsBusy] = useState(false);
   /* A dangerous-reason save is already out - the same shape as `runnerTagsBusy`. */
   const [dangerousBusy, setDangerousBusy] = useState(false);
+  const [humanNoteError, setHumanNoteError] = useState<string | null>(null);
   const [noCodeBusy, setNoCodeBusy] = useState(false);
   const [noCodeError, setNoCodeError] = useState<string | null>(null);
   /* A budget save is out, and the API's own refusal of the last one - drawn in
@@ -1264,6 +1268,19 @@ export function IssuePage() {
     [key, drawSaved],
   );
 
+  /* The human note save: the whole note, as the route replaces it. The API's own sentence is shown where it refuses. */
+  const saveHumanNote = useCallback(
+    async (note: HumanNoteValue) => {
+      setHumanNoteError(null);
+      try {
+        drawSaved(await setHumanNote(key, note));
+      } catch (err) {
+        setHumanNoteError(message(err));
+      }
+    },
+    [key, drawSaved],
+  );
+
   /* Lifting one of this issue's own omitted runners, the same shape saveDangerous is. */
   const liftOmission = useCallback(
     async (runner: string) => {
@@ -1663,6 +1680,13 @@ export function IssuePage() {
         onTrunkFix={(on) => void saveTrunkFix(on)}
         onTitleLevel={(level) => void saveTitleLevel(level)}
       />
+
+      {/* Under the status bar, where who works the ticket is set: what a person will do is a fact about the ticket
+          beside it. Drawn while the ticket is human work, or once it carries a note - a note stays when the ticket
+          stops being human work. */}
+      {(issue.humanWork === 'human' || issue.humanNote != null) && (
+        <HumanNote note={issue.humanNote} error={humanNoteError} onSave={(note) => void saveHumanNote(note)} />
+      )}
 
       <Card>
         <div className="hatch-section-head">

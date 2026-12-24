@@ -758,6 +758,26 @@ The card's peek lists the nearest open human work beneath it, five at most, with
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
+### The note on human work
+
+A ticket can carry a note saying what a person will do, three parts, each optional: **What to do** (one or two
+sentences, 300 characters), **Minutes** (a whole number from 1 to 480) and **Done with** (60 characters, shared by
+tickets a person would do in one sitting, such as "Letters asking for written leave"). A person or a key may write
+it: it is information and not permission, so it changes nothing about who works the ticket, and a key that may write
+it still cannot set or lift a person's `human`.
+
+On the issue page a **Human work note** card sits directly under the status bar while the ticket's human work is Human, or
+once it carries a note. It has three fields, one for each part, each saved when you leave it, keeping the other two
+as they stand. Where there is no sentence it says nobody has written what to do. Each change is a line in the
+history. At a phone's width the fields stand one to a row and are at least 44 pixels tall.
+
+Set with `PUT /issues/{key}/human-note`, with `hatch human-note`, or when filing as `humanNote` on `POST /issues`
+(born with the issue, with no history line). The waiting list shows a ticket's sentence and minutes. A ticket with no
+sentence shows its title, says nobody has written what to do, and counts 30 minutes unless the note gives minutes.
+Tickets of one project with the same **Done with** words, in any case, are one item that names each, adds their
+minutes and counts what any of them holds; the same words in two projects are two items. A ticket that stops being
+human work keeps its note and leaves the list.
+
 ## Design
 
 A mark a person puts on a ticket to say: this idea wants designing before it is

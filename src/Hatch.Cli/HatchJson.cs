@@ -127,6 +127,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(RunnerRefusedModelsWriteRequest))]
 [JsonSerializable(typeof(NoCodeRequest))]
 [JsonSerializable(typeof(StopgapRequest))]
+[JsonSerializable(typeof(HumanNoteDto))]
 [JsonSerializable(typeof(IssuePicksRequest))]
 [JsonSerializable(typeof(WaitingPullRequestRequest))]
 [JsonSerializable(typeof(ContributionRequest))]

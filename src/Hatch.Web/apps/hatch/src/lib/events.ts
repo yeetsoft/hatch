@@ -89,6 +89,10 @@ export function describe(event: IssueEvent): string {
      to here unless it is read first. */
   if (event.kind === 'wip_overridden') return overrideLine(event.payload) ?? '';
 
+  /* A human note changed: { from, to }, each a { do, minutes, with } or null. Without a line of its own it prints
+     [object Object]. */
+  if (event.kind === 'human_note_changed') return `${noteWords(from)} → ${noteWords(to)}`;
+
   /* An epic's own ceiling on how many stories run at once - see
      EfHatchIssue.WipLimit. An unset side reads as "no limit", the same way
      IssueCommands.ShowAsync prints it. */
@@ -303,6 +307,18 @@ export function describe(event: IssueEvent): string {
 
   if (from === undefined && to === undefined) return '';
   return `${short(from)} → ${short(to)}`;
+}
+
+/** A human note as one phrase, for the history: its sentence, its minutes and what it is done with, or none. */
+function noteWords(note: unknown): string {
+  if (note === null || typeof note !== 'object') return 'none';
+  const { do: doing, minutes, with: withWords } = note as { do?: unknown; minutes?: unknown; with?: unknown };
+  const parts = [
+    typeof doing === 'string' && doing !== '' ? short(doing) : null,
+    typeof minutes === 'number' ? `${minutes} min` : null,
+    typeof withWords === 'string' && withWords !== '' ? `with ${short(withWords)}` : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length === 0 ? 'none' : parts.join(', ');
 }
 
 export function short(value: unknown): string {

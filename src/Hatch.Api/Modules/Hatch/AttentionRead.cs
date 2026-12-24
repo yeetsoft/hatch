@@ -127,7 +127,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         var candidates = await db.Issues.AsNoTracking()
             .Where(i => listedIds.Contains(i.Id))
             .OrderBy(i => i.Status!.SortOrder).ThenBy(i => i.Rank).ThenBy(i => i.Id)
-            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Type, i.Title, i.StalledAt, i.StalledWhy, i.Held })
+            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Type, i.Title, i.StalledAt, i.StalledWhy, i.Held, i.HumanNoteDo, i.HumanNoteMinutes, i.HumanNoteWith })
             .ToListAsync(ct);
         var stalledCandidates = candidates.Where(i => i.StalledAt != null || i.Held).ToList();
         var marked = stalledCandidates.Where(i => i.StalledAt is not null).Select(i => i.Id).ToList();
@@ -147,7 +147,10 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
             var (_, _, fromKey) = tree.HumanWorkNames(c.Id);
             humanWork.Add(new HumanWorkRowDto(
                 IssueKey.Format(c.ProjectKey, c.Number), c.Title, c.Type,
-                reader.Disclose(c.Id).Key(DisclosedValues.HumanWork, fromKey)));
+                reader.Disclose(c.Id).Key(DisclosedValues.HumanWork, fromKey),
+                c.HumanNoteDo is null && c.HumanNoteMinutes is null && c.HumanNoteWith is null
+                    ? null
+                    : new HumanNoteDto(c.HumanNoteDo, c.HumanNoteMinutes, c.HumanNoteWith)));
         }
 
         // A board too short to have a review column has nothing in review, and

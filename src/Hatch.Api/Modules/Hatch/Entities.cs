@@ -2544,6 +2544,28 @@ public class EfHatchIssue
     public bool? HumanWorkLocal { get; set; }
 
     /// <summary>
+    /// What to do, on a ticket a person will do: one or two sentences, trimmed, up to
+    /// <see cref="HumanNoteDto.MaxDo"/> characters. Null where nobody wrote it. One of three
+    /// parts of the human note, written together by <c>HumanNoteWrites</c>. Information and not
+    /// permission: it changes nothing about who works the ticket, and the ticket keeps it when it
+    /// stops being human work.
+    /// </summary>
+    public string? HumanNoteDo { get; set; }
+
+    /// <summary>
+    /// About how long it takes a person, in minutes, <see cref="HumanNoteDto.MinMinutes"/> to
+    /// <see cref="HumanNoteDto.MaxMinutes"/>, or null where nobody said. Part of the human note.
+    /// </summary>
+    public int? HumanNoteMinutes { get; set; }
+
+    /// <summary>
+    /// What the ticket is done with, up to <see cref="HumanNoteDto.MaxWith"/> characters, or null:
+    /// tickets of one project with the same words, in any case, are done in one sitting. Part of
+    /// the human note.
+    /// </summary>
+    public string? HumanNoteWith { get; set; }
+
+    /// <summary>
     /// The sentence or two the changelog shows for this issue when it is
     /// finished, or null where nobody has written one. Markdown, stored as
     /// typed and trimmed. Written by a person at any time, or by a key under
@@ -5223,6 +5245,12 @@ public class EfHatchIssueEvent
     /// The payload is <c>{ from, to }</c>, either side null.
     /// </summary>
     public const string ReleaseNoteChanged = "release_note_changed";
+
+    /// <summary>
+    /// An issue's human note changed - see <see cref="EfHatchIssue.HumanNoteDo"/>. The payload is
+    /// <c>{ from, to }</c>, each a note (<c>{ do, minutes, with }</c>) or null.
+    /// </summary>
+    public const string HumanNoteChanged = "human_note_changed";
 
     /// <summary>An increment left this ticket where it found it - see <see cref="EfHatchIssue.StalledAt"/>.</summary>
     public const string Stalled = "stalled";

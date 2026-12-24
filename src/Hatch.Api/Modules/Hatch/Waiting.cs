@@ -18,7 +18,7 @@ public static class WaitingMinutes
     public const int Ambition = 5;
     public const int Proposal = 5;
 
-    /// <summary>Until each ticket carries its own estimate.</summary>
+    /// <summary>For a human work ticket whose note gives no minutes.</summary>
     public const int HumanWork = 30;
 
     public const int Attention = 5;
@@ -88,13 +88,16 @@ public sealed class Waiting(
     /// <summary>One reason something waits, as its source says it.</summary>
     private sealed record Row(
         string Kind, string? Key, string? ProjectKey, string? Title, string Do, string Why, DateTimeOffset? Since,
-        string ClearedBy, Guid? OnlyFor = null);
+        string ClearedBy, Guid? OnlyFor = null, int? Minutes = null, string? With = null);
 
     /// <summary>One item: the row that made it, and the other reasons its ticket waits.</summary>
     private sealed class Item(Row row, List<Row> also, long? id)
     {
         public Row Row { get; } = row;
-        public List<Row> Also { get; } = also;
+        public List<Row> Also { get; set; } = also;
+        public int Minutes { get; set; } = row.Minutes ?? WaitingMinutes.For(row.Kind);
+        public int Level { get; set; }
+        public List<WaitingTicketDto>? Tickets { get; set; }
         public long? Id { get; } = id;
         public string? ProjectKey { get; } = row.ProjectKey ?? (IssueKey.TryParse(row.Key, out var project, out _) ? project : null);
         public string Heading { get; set; } = row.Title ?? row.Key ?? "";
@@ -205,12 +208,19 @@ public sealed class Waiting(
         // in the list holds, so it is counted over the whole list and not the narrowed one: an item says the
         // same thing to everybody who sees it.
         var graph = await WaitingGraph.LoadAsync(db, ct);
+        foreach (var item in items.Where(i => i.Id is not null))
+            item.Held = graph.Held(item.Id!.Value, item.Row.Kind is WaitingKinds.QuestionOptions or WaitingKinds.QuestionProse);
+
+        foreach (var item in items) item.Level = item.Id is { } levelId ? tree.Effective(levelId).Level : PriorityLevels.Normal;
+
+        // Human work tickets of one project that carry the same Done with words are done in one sitting: one item,
+        // before what each holds is counted, so a ticket two of them hold is held once.
+        var boardOrder = (read.HumanWork ?? []).Select((h, at) => (h.Key, at)).ToDictionary(h => h.Key, h => h.at, StringComparer.Ordinal);
+        items = Grouped(items, boardOrder);
+
         var holders = new Dictionary<long, int>();
         foreach (var item in items.Where(i => i.Id is not null))
-        {
-            item.Held = graph.Held(item.Id!.Value, item.Row.Kind is WaitingKinds.QuestionOptions or WaitingKinds.QuestionProse);
             foreach (var held in item.Held) holders[held] = holders.GetValueOrDefault(held) + 1;
-        }
 
         foreach (var item in items) item.Frees = item.Held.Count(held => holders[held] == 1);
 
@@ -227,8 +237,8 @@ public sealed class Waiting(
         }
 
         // Most held for the least time first, then the stricter priority, the longer wait, and the key.
-        double Rate(Item i) => (double)i.Held.Count / WaitingMinutes.For(i.Row.Kind);
-        int Level(Item i) => i.Id is { } id ? tree.Effective(id).Level : PriorityLevels.Normal;
+        double Rate(Item i) => (double)i.Held.Count / i.Minutes;
+        int Level(Item i) => i.Level;
 
         var ordered = kept
             .OrderByDescending(Rate)
@@ -238,12 +248,66 @@ public sealed class Waiting(
             .ThenBy(i => i.Row.Kind, StringComparer.Ordinal)
             .ThenBy(i => i.Heading, StringComparer.Ordinal)
             .Select(i => new WaitingItemDto(
-                i.Row.Kind, i.Row.Key, i.ProjectKey, i.Heading, i.Row.Do, i.Row.Why, i.Since, WaitingMinutes.For(i.Row.Kind),
+                i.Row.Kind, i.Row.Key, i.ProjectKey, i.Heading, i.Row.Do, i.Row.Why, i.Since, i.Minutes,
                 i.Held.Count, i.Frees, i.Row.ClearedBy,
-                i.Also.Select(r => new WaitingReasonDto(r.Kind, r.Why)).ToList()))
+                i.Also.Select(r => new WaitingReasonDto(r.Kind, r.Why)).ToList(), i.Tickets))
             .ToList();
 
         return new WaitingDto(ordered);
+    }
+
+    /// <summary>
+    /// <paramref name="items"/> with the human work items of one project and the same <c>With</c> words, in any
+    /// case, made one. The group is first ticket in board order for its key, the words for its title, and a
+    /// sentence naming each ticket; what it holds is the union of what they hold, its minutes their sum, its wait
+    /// from the earliest and its priority the highest. An item of any other kind, and a human work item whose note
+    /// has no words, stays itself.
+    /// </summary>
+    private static List<Item> Grouped(List<Item> items, IReadOnlyDictionary<string, int> boardOrder)
+    {
+        int At(Item i) => boardOrder.GetValueOrDefault(i.Row.Key ?? "", int.MaxValue);
+
+        var result = new List<Item>(items.Count);
+        var groups = new Dictionary<string, List<Item>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+        {
+            if (item.Row is { Kind: WaitingKinds.HumanWork, With: { } with } && item.ProjectKey is { } project)
+            {
+                var id = $"{project}|{with}";
+                if (groups.TryGetValue(id, out var group)) { group.Add(item); continue; }
+
+                groups[id] = [item];
+            }
+
+            result.Add(item);
+        }
+
+        foreach (var group in groups.Values.Where(g => g.Count > 1))
+        {
+            var members = group.OrderBy(At).ThenBy(i => i.Row.Key, StringComparer.Ordinal).ToList();
+            var first = members[0];
+            var words = first.Row.With!;
+            var tickets = members
+                .Select(m => new WaitingTicketDto(m.Row.Key!, m.Heading, m.Row.Do, m.Minutes))
+                .ToList();
+
+            var row = first.Row with { Do = $"{words}: {string.Join(", ", tickets.Select(t => t.Key))}." };
+            var one = new Item(row, [], first.Id)
+            {
+                Heading = words,
+                Since = members.Min(m => m.Since),
+                Held = members.SelectMany(m => m.Held).ToHashSet(),
+                Level = members.Max(m => m.Level),
+                Minutes = members.Sum(m => m.Minutes),
+                Tickets = tickets,
+                Also = members.SelectMany(m => m.Also).DistinctBy(r => (r.Kind, r.Why)).ToList(),
+            };
+
+            result[result.IndexOf(first)] = one;
+            foreach (var other in members.Skip(1)) result.Remove(other);
+        }
+
+        return result;
     }
 
     private static readonly Dictionary<string, int> KindOrders =
@@ -329,8 +393,10 @@ public sealed class Waiting(
     {
         foreach (var h in read.HumanWork ?? [])
             yield return new Row(
-                WaitingKinds.HumanWork, h.Key, null, h.Title, $"Do the work on {h.Key}.",
-                "It is human work, so no runner takes it.", null, WaitingClearers.Person);
+                WaitingKinds.HumanWork, h.Key, null, h.Title,
+                h.Note?.Do is { Length: > 0 } doing ? doing : $"{h.Title} - nobody has written what to do.",
+                "It is human work, so no runner takes it.", null, WaitingClearers.Person,
+                Minutes: h.Note?.Minutes, With: h.Note?.With);
     }
 
     /// <summary>The goose's findings, the goose itself, the backups, a stopped train and a failing trunk.</summary>
