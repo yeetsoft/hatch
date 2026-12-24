@@ -254,6 +254,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Database__PoolWaitSeconds` | `5` | How long a request waits for a pooled connection before it is answered `503` ([sizing Postgres](#sizing-postgres)). Empty, zero or less falls back to the default. Left alone if the string already sets `Timeout`. |
 | **Everything else** | | |
 | `HATCH_MIGRATE` | unset | `1` makes the image run as the migration, which applies the schema and exits, instead of serving. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | A collector's address, with its scheme. Set, the API sends its metrics there over OTLP; unset or empty, it sends none and runs no exporter. The other `OTEL_*` variables (protocol, headers, `OTEL_SERVICE_NAME`) are read by the exporter itself. [Read the meter](troubleshooting#a-busy-database) says what is sent. |
 | `DOTNET_ENVIRONMENT` | | Any value but `Development` writes the log as JSON lines instead of the human-formatted default. |
 
 `Auth__SignInPath` cannot usefully move: the wall exempts the literal
