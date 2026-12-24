@@ -894,6 +894,11 @@ public class AdminSurfaceTests
         // IssueStopgapController.
         "IssueStopgapController.PutIssueStopgap",
 
+        // What a person will do on a human work ticket, and for how long: information
+        // and not permission, so open to a key with no claim to hold. It changes nothing
+        // about who works the ticket. IssueHumanNoteController.
+        "IssueHumanNoteController.PutIssueHumanNote",
+
         // That an issue's pull request is written and waiting to be opened -
         // the same kind of statement, and a key may write it. Taking it away is
         // a person's: see PersonOnly. IssueWaitingPullRequestController.
@@ -1454,6 +1459,7 @@ public class AdminSurfaceTests
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",
         "IssueStopgapController.PutIssueStopgap",
+        "IssueHumanNoteController.PutIssueHumanNote",
         // Open to a key, on a narrower rule than a person's: the project's owner
         // turns it on, and a key may only set or lower. See IssuePicksController.
         "IssuePicksController.PatchIssuePicks",

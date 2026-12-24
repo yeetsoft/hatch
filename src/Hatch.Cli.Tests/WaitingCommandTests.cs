@@ -46,6 +46,26 @@ public sealed class WaitingCommandTests
     }
 
     [Fact]
+    public async Task A_group_of_tickets_done_in_one_sitting_is_named_by_all_its_keys()
+    {
+        using var h = AHarness();
+        var group = AnItem(WaitingKinds.HumanWork, "HA-4", "Letters: HA-4, HA-7.", TimeSpan.FromDays(1), 35, 3, 3) with
+        {
+            Title = "Letters",
+            Tickets =
+            [
+                new WaitingTicketDto("HA-4", "Letter A", "Write to A.", 20),
+                new WaitingTicketDto("HA-7", "Letter B", "Write to B.", 15),
+            ],
+        };
+        Wire(h, group);
+
+        Assert.Equal(0, await Waiting(h));
+
+        Assert.Equal("1  HA-4+HA-7  human-work  Holds 3 tickets, frees 3  35m  1d  Letters: HA-4, HA-7.", h.Said);
+    }
+
+    [Fact]
     public async Task One_ticket_is_said_in_the_singular()
     {
         using var h = AHarness();

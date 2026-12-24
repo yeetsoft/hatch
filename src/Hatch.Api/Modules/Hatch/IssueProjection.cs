@@ -417,7 +417,8 @@ public static class IssueProjection
                 PlanningPickBy: issue.PlanningPickBy,
                 CodingModel: issue.CodingModel,
                 CodingEffort: issue.CodingEffort,
-                CodingPickBy: issue.CodingPickBy);
+                CodingPickBy: issue.CodingPickBy,
+                HumanNote: HumanNoteWrites.Of(issue));
         });
     }
 

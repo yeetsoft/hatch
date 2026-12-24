@@ -312,6 +312,7 @@ public class ScopeListMatrixTests
         "IssueDreamsController.PutIssueDreams",
         "IssueExpediteController.PutIssueExpedite",
         "IssueExpediteController.PutIssuePriority",
+        "IssueHumanNoteController.PutIssueHumanNote",
         "IssueHumanWorkController.PutIssueHumanWork",
         "IssueLocalModelController.PutIssueLocalModel",
         "IssueMessagesController.Deliver",

@@ -64,6 +64,7 @@ without the flag.
 | `one-pr` | No | Only with `on`, `off` or `inherit` |
 | `dangerous` | No | Only with a reason or `--clear` |
 | `stopgap` | No | Only with a reason, `--cause` or `--clear` |
+| `human-note` | No | Only with `--do`, `--minutes`, `--with` or `--clear` |
 | `pick` | No | Only with `--planning` or `--coding` |
 | `omit` | No | Only with a runner and reason, or `--lift` |
 | `recuse` | No | Yes: omits this runner's own name |
@@ -1552,6 +1553,9 @@ holds and frees, the minutes it takes a person, how long it has waited, and what
 3  backup  Holds 0 tickets, frees 0  5m  12m  Check the backup.
 ```
 
+A group of human work tickets done in one sitting is one line named by all its keys, joined by `+`:
+`3  PYC-2610+PYC-2611  human-work  Holds 2 tickets, frees 2  40m  1d  Letters asking for written leave: PYC-2610, PYC-2611.`
+
 `+2 more` is two further reasons the same ticket waits. An item that is about no ticket shows its kind
 where the ticket would be. `Holds` and `frees` are the route's own numbers and are not worked out again.
 The time waited is in the largest whole unit, `d`, `h` or `m`, by this machine's clock. An empty list
@@ -1712,6 +1716,26 @@ queue` says "a stopgap with no cause issue - a person approves the plan", and a
 person's own move of the ticket is untouched. `hatch show` prints a `stopgap:`
 line, with `(cause AER-6)` or `(no cause issue)` after the text, and nothing
 for an issue that is not marked.
+
+### human-note
+
+```
+hatch human-note AER-5 [--do "..."] [--minutes N] [--with "..."] | --clear
+```
+
+What a person will do on a human work ticket: the note beside it, read, set and cleared. With only the key it
+reads. With more it writes:
+
+- `--do` is what to do, one or two sentences, at most 300 characters.
+- `--minutes` is about how long it takes, a whole number from 1 to 480.
+- `--with` is at most 60 characters. Tickets of one project with the same words, in any case, are one item on the
+  waiting list, done in one sitting.
+- `--clear` removes the whole note. It stands alone.
+
+The route replaces the whole note, so the command lays the parts you name over the note the ticket holds and sends
+the whole: a part you leave out is kept, and a part given as `""` is emptied. Out of limits is refused by the board
+with a `400`, and nothing is written. Open to a key: the note is information and not permission, and a key that
+writes it still cannot set or lift a person's `human`. It prints the note after a write as after a read.
 
 ### pick
 

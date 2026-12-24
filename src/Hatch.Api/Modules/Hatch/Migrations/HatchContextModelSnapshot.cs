@@ -2330,6 +2330,15 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<bool>("Held")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("HumanNoteDo")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("HumanNoteMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("HumanNoteWith")
+                        .HasColumnType("text");
+
                     b.Property<bool?>("HumanWork")
                         .HasColumnType("boolean");
 

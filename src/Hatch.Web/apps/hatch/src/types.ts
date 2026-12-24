@@ -1027,6 +1027,9 @@ export interface Issue {
   codingEffort: string | null;
   /** Who last changed the coding pick, or null. */
   codingPickBy: string | null;
+  /** What to do, how long it takes and what it is done with, or null where nobody wrote a note. Information and not
+      permission - see IssueDto.HumanNote. */
+  humanNote?: HumanNote | null;
   /** Who owns it, or null for nobody. Readable by anybody a dispatch reaches
       and writable only by a person, through its own route - see
       AssigneeController. */
@@ -1733,6 +1736,7 @@ export type IssueEventKind =
   | 'runner_omitted'
   | 'runner_omission_lifted'
   | 'release_note_changed'
+  | 'human_note_changed'
   | 'wip_limit_changed'
   | 'dependency_added'
   | 'dependency_removed'
@@ -1767,6 +1771,13 @@ export type IssueEventKind =
   | 'asked'
   | 'answered'
   | 'imported';
+
+/** A ticket's note on its human work. Mirrors HumanNoteDto. */
+export interface HumanNote {
+  do: string | null;
+  minutes: number | null;
+  with: string | null;
+}
 
 export interface IssueEvent {
   id: number;
