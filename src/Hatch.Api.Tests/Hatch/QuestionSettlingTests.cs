@@ -24,7 +24,7 @@ public class QuestionSettlingTests
         string? level = null, string? undo = QuestionUndo.Easy, string? options = null, TimeSpan? age = null,
         bool answered = false, DateTimeOffset? settledAt = null, bool terminal = false, bool deferred = false,
         bool dangerous = false, DateTimeOffset? personLevelAt = null) =>
-        new(level, undo, options ?? Recommended, Now - (age ?? TimeSpan.FromMinutes(61)), answered, settledAt, terminal, deferred, dangerous, personLevelAt);
+        new(level, undo, options ?? Recommended, Now - (age ?? TimeSpan.FromMinutes(61)), answered, settledAt, terminal, deferred, dangerous, PersonLevelAt: personLevelAt);
 
     [Fact]
     public void AQuestionAPersonHasSetALevelOn_IsNeverSettled_AndOneNobodyTouchedStillIs()

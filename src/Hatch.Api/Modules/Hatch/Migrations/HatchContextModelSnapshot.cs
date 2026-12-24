@@ -1680,6 +1680,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("ClockStoppedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1731,6 +1734,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("SettledOn")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("SettledWaitMinutes")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Undo")
                         .HasMaxLength(8)

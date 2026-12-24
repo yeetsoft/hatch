@@ -1754,6 +1754,7 @@ export type IssueEventKind =
   | 'texts_split'
   | 'texts_put_back'
   | 'question_level_changed'
+  | 'question_clock_stopped'
   | 'principle_promoted'
   | 'one_pr_changed'
   | 'runner_tags_changed'
