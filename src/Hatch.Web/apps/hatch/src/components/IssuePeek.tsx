@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ticketPictures } from '../lib/ticketPictures';
 import { Button, Modal, ProjectMark } from '@hatch/ui';
 import { getIssue, getIssueQuestions, patchIssue, setPriority, setPreApproval } from '../api/client';
 import { AddDescription } from './AddDescription';
@@ -514,6 +515,7 @@ export function IssuePeek({
             <Waiting
               issueKey={card.key}
               questions={asked.questions.map(fromQuestion)}
+              pictures={asked.texts && ticketPictures(asked.texts.specification, asked.texts.description)}
               obviated={false}
               onAnswered={answered}
               onLeveled={answered}

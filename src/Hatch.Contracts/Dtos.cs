@@ -2019,18 +2019,20 @@ public record ScreeningEpicDto(string Key, string Title, string State);
 
 /// <summary>
 /// What a session handed a shaping reads in one call: the area, what it holds, the levels above
-/// <paramref name="From"/> and what has happened to it lately.
+/// <paramref name="From"/>, how it is doing and what has happened to it lately.
 /// </summary>
 /// <param name="From">The level the drafts start above: the higher of the area's goal and its own level, 0 for neither.</param>
 /// <param name="Capabilities">Every capability in the area, lowest level first.</param>
 /// <param name="Levels">Each level above <paramref name="From"/>, up to 9.</param>
 /// <param name="Events">The area's newest 50 events, newest first, as <c>GET /api/areas/{id}/events</c> answers them.</param>
+/// <param name="Numbers">The area's numbers, the same figures <c>GET /api/readiness</c> gives, by name; empty where nobody has posted any.</param>
 public record ShapingDto(
     ShapingAreaDto Area,
     int From,
     IReadOnlyList<ShapingCapabilityDto> Capabilities,
     IReadOnlyList<ShapingLevelDto> Levels,
-    IReadOnlyList<ProjectEventDto> Events);
+    IReadOnlyList<ProjectEventDto> Events,
+    IReadOnlyList<ReadinessNumberDto> Numbers);
 
 /// <summary>The area a shaping is for.</summary>
 /// <param name="ParentName">The area it sits under, or null for a top-level one.</param>
@@ -3453,12 +3455,21 @@ public record QuestionPromoteDto(string AmbitionKey, string Principle);
 /// </param>
 public record BallotDto(IReadOnlyList<BallotNodeDto> Roots, IReadOnlyList<BallotQuestionDto> Questions);
 
+/// <summary>One picture a ticket links: an image its Specification or its description shows.</summary>
+/// <param name="Id">The image's id, lower-cased: <c>/api/images/{id}</c> serves it.</param>
+/// <param name="Name">The link's alt text, or <c>Picture 1</c>, <c>Picture 2</c> and so on where that is empty.</param>
+public record PictureDto(string Id, string Name);
+
 /// <summary>One waiting question on the ballot, with the work it holds.</summary>
 /// <param name="Question">The question, as the tree carries it.</param>
 /// <param name="Holds">
 /// The issue it is on and every issue beneath it that stands in neither a
 /// terminal nor a deferred column. A look-back on a closed issue with nothing
 /// open beneath it holds none.
+/// </param>
+/// <param name="Pictures">
+/// The pictures of the issue the question is on: those its Specification links, then those its description links,
+/// each once, at most 12. Empty when it links none.
 /// </param>
 /// <param name="WentAheadOn">
 /// A look-back's recommended option, by label: what the work went ahead on.
@@ -3477,6 +3488,7 @@ public record BallotDto(IReadOnlyList<BallotNodeDto> Roots, IReadOnlyList<Ballot
 public record BallotQuestionDto(
     QuestionDto Question,
     int Holds,
+    IReadOnlyList<PictureDto> Pictures,
     string? WentAheadOn = null,
     string? IssueStatus = null,
     DateTimeOffset? ClosedAt = null,
@@ -3607,6 +3619,10 @@ public static class WaitingClearers
 /// </param>
 /// <param name="Children">Oldest waiting question beneath each first.</param>
 /// <param name="Questions">The questions waiting on this issue itself, oldest first.</param>
+/// <param name="Pictures">
+/// The pictures of this issue: those its Specification links, then those its description links, each once, at
+/// most 12. Empty when it links none.
+/// </param>
 public record BallotNodeDto(
     string Key,
     string ProjectKey,
@@ -3615,7 +3631,8 @@ public record BallotNodeDto(
     string Excerpt,
     bool IsTerminal,
     IReadOnlyList<BallotNodeDto> Children,
-    IReadOnlyList<QuestionDto> Questions);
+    IReadOnlyList<QuestionDto> Questions,
+    IReadOnlyList<PictureDto> Pictures);
 
 /// <param name="Payload">
 /// <c>{ "from": …, "to": … }</c> for an edit, the source filename for an

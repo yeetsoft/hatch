@@ -36,6 +36,8 @@ Whoever holds a number posts it, a person or an agent's key, one at a time or up
 
 **To free a slot sooner, remove a name.** `DELETE /api/projects/{id}/numbers/{name}` removes every value of that name in the project, on every area, and answers how many went. It cannot be undone, so Hatch records who did it on the project.
 
+**A shaping session reads them too.** [The shaping read](api-reference) carries the area's numbers, the same figures, so a session drafting the next levels can see how the product is doing.
+
 **The readiness read carries each area's latest numbers.** For each name, it gives the latest day the area has a value for, that value, and the values 7 and 28 days before that day. An earlier value is read on exactly its day. Where there is none, the read says so and does not take the nearest one before, which would make a trend out of a gap. An area's whole history can be read too.
 
 [`hatch numbers`](cli-reference#numbers) reads, posts and removes them from the command line.
@@ -278,6 +280,17 @@ Each write reads the page again, so the row, the lead line and History change at
 
 A climb is the stretch from a goal being set on an area to that goal being met, lowered or cleared. Only a project with a ladder has them. Setting a goal on an area with no climb opens one, and History reads *Climb started to TRL 6.* Raising the goal, or giving it a new day, keeps the same climb and adds nothing to History. Lowering the goal ends the climb, and so does clearing it: History reads *Climb ended: the goal was lowered.* or *...cleared.* A climb that ends because the goal was met reads *...met.* Lowering or clearing a goal opens no new climb and leaves every issue already filed alone. History also reads *TRL 3 filed as AER-9.* for each level of a climb that gets an issue of its own. A project with no ladder has no climbs, and its History says nothing of them.
 
+Hatch moves every open climb on once a minute.
+
+- **Places.** No more than three areas of a project climb at once. The others wait, in the order the page lists them, and take a place as climbs end. An area that has a place keeps it.
+- **Met.** A climb whose area now stands at its goal or above ends *met*, and nothing is filed for it.
+- **Which level.** A climb with a place gets one level filed: the lowest above the area's own, up to the goal, that the ladder says files anything. Where that level files an epic, Hatch files it. Where it files an ambition, nothing is filed and the climb waits.
+- **Standard capabilities.** Before filing, Hatch writes into the area the ladder's capabilities for each level above the area's own up to the one filed. One the area already has at that level, by short name or statement, ignoring case, is not written again. They are drafts, so writing them does not move the area's level.
+- **The epic.** It is named for the area and the level, such as *Billing to Proof of concept*, and lands in the column an epic starts in. Its text names the area, the level and the goal, then gives the area's summary, the level's meaning and brief, and the capabilities it serves: every one up to that level that does not hold, with no ambition driving it and no open epic serving it. It carries the design mark where the ladder says so. It is pre-approved only where the ladder says so and the person who raised the goal may approve in the project.
+- **A full column.** Where the column is at its work limit, nothing is written or filed, and Hatch tries again the next minute.
+
+A climb files one level. It files nothing more after that.
+
 A dot has one of five looks, and the first that is true decides.
 
 | Look | Word | When |
@@ -321,6 +334,7 @@ A session on one reads the area in one call, [`GET /api/issues/<KEY>/shaping`](a
 - **It drafts two levels, or fewer** where there is no honest case for more, with two to five capabilities a level, and never above 9.
 - **Each draft can be checked.** It has a short name, a statement and a how-to-tell line.
 - **It leaves out the ladder's standard capabilities.** Raising the goal writes those.
+- **It weighs the numbers** where the area has any: a name's value beside the ones 7 and 28 days before it says whether the product is growing, flat or falling. Where a number changed a draft, the session names it in the Specification with its value and day. A number that is missing, or has no earlier value, says nothing: it is never treated as a low one.
 - **It works on the drafts already there** rather than writing beside them, and leaves alone any whose words a person has changed.
 - **It stops where a write is refused** for being within the goal, since a person has raised the goal meanwhile.
 

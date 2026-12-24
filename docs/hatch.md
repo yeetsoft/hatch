@@ -5222,8 +5222,14 @@ A key is `403` on both, and a heading takes no goal and reads none.
   area. `PUT` and `DELETE /areas/{id}/goal` open, keep or end it in the same save as the goal, through
   `AreaWrites`, the raiser passed in as a `ClimbRaiser`: in a project whose `ProjectLadders` row is not
   empty, a goal set or raised on an area with no open climb opens one; a goal raised or given a new day
-  on a climbing area keeps it; a lowered goal ends it `lowered` and a cleared one `cleared`. Nothing
-  here ends one `met`, and a project with no ladder writes no row and no event.
+  on a climbing area keeps it; a lowered goal ends it `lowered` and a cleared one `cleared`, and a
+  project with no ladder writes no row and no event. `ClimbJob` moves the open climbs on every minute,
+  as the board: `ClimbVerdict` ends one `met` where the area is at its goal, gives at most three areas
+  of a project a place (`PlacedAt`), in Readiness order, and names the one level a placed climb that has
+  filed nothing is due, the lowest above the area's up to the goal whose ladder `files` is not `none`,
+  where that is `epic`. The job writes the ladder's standard capabilities up to that level as drafts,
+  then files the epic, its capability links, the `AreaClimbIssues` row and `level_filed` in one
+  transaction. A column at its work limit files nothing until it has room.
 - **Who may write.** A person writes areas and goals. A key posts numbers, reads every area, adds an
   area (at the top level or under a top-level area with no goal, last among its siblings, with no
   position) and renames one that has no goal, setting or clearing its summary too; `AreaWrites`

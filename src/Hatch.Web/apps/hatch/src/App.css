@@ -5568,6 +5568,13 @@ button.hatch-chip {
   width: auto;
 }
 
+/* The box has no .hatch-btn to inherit 44px from; Save beside it is 44px on touch, so it is too. */
+@media (pointer: coarse) {
+  .hatch-chat-replace--row input {
+    min-height: 44px;
+  }
+}
+
 /* The ticket column's select with its note beside it where there is room. */
 .hatch-chat-column__row {
   display: flex;
@@ -15524,6 +15531,96 @@ button.hatch-option.chosen {
 .hatch-question-body {
   max-width: 68ch;
   line-height: 1.6;
+}
+
+/* ---- A ticket's pictures (HA-4047) ----
+
+   A row of small ones under a question, and the viewer one of them opens. */
+.hatch-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+}
+
+.hatch-picture {
+  display: block;
+  width: 72px;
+  height: 56px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+
+.hatch-picture:hover {
+  background: var(--paper);
+  border-color: var(--primary);
+}
+
+.hatch-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The panel is as large as the window, so the picture is too: the Modal takes no class of its caller's, so
+   the panel is named by what is in it. */
+.hatch-modal__panel.hatch-modal__panel--framed:has(.hatch-picture-viewer) {
+  max-width: none;
+  height: calc(100dvh - var(--sp-8));
+}
+
+.hatch-modal__panel:has(.hatch-picture-viewer) .hatch-modal__head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-picture-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  height: 100%;
+}
+
+.hatch-picture-viewer-image {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+}
+
+.hatch-picture-viewer-presses {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+/* On a phone the viewer fills the screen rather than rising as a sheet. */
+@media (max-width: 40rem) {
+  .hatch-modal__overlay:has(.hatch-picture-viewer) {
+    padding: 0;
+  }
+
+  .hatch-modal__panel.hatch-modal__panel--framed:has(.hatch-picture-viewer) {
+    height: var(--hatch-modal-height, 100dvh);
+    max-height: var(--hatch-modal-height, 100dvh);
+    border-radius: 0;
+    padding-top: max(var(--sp-3), env(safe-area-inset-top));
+    padding-bottom: max(var(--sp-3), env(safe-area-inset-bottom));
+  }
+
+  .hatch-modal__panel:has(.hatch-picture-viewer) .hatch-modal__close,
+  .hatch-picture-viewer-presses button {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 /* ---- The Plan page ----

@@ -172,12 +172,31 @@ internal static class CapabilityWrites
                 return (new BadRequestObjectResult($"position {placed} is outside 1 to {rows.Count + 1} - {ambitionKey} holds {rows.Count}"), null);
         }
 
-        var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
         var byKey = await caller.IsProgramAsync(ct);
 
+        var added = await InsertAsync(
+            db, projectId, ambition, rows, placed, statement, howToTell, name, request.AreaId, request.Level,
+            actor, byKey, time.GetUtcNow(), ct);
+
+        return (null, added);
+    }
+
+    /// <summary>
+    /// The write <see cref="AddAsync"/> makes once its checks have passed, for a writer that is not a caller:
+    /// the row, its project event (and the ambition's), and the area's level history. The climb job calls this
+    /// with no ambition, so it has no rows and no position. It begins a transaction only where none is open, and
+    /// commits only its own.
+    /// </summary>
+    internal static async Task<EfHatchCapability> InsertAsync(
+        HatchContext db, int projectId, EfHatchIssue? ambition, IReadOnlyList<EfHatchCapability> rows, int? placed,
+        string statement, string howToTell, string? name, long? areaId, int? level,
+        string actor, bool byKey, DateTimeOffset now, CancellationToken ct)
+    {
         // The row first, so its id is there for the events: two saves, one transaction.
-        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
 
         foreach (var row in rows.Where(r => r.Position >= placed).OrderByDescending(r => r.Position))
         {
@@ -192,8 +211,8 @@ internal static class CapabilityWrites
             Statement = statement,
             HowToTell = howToTell,
             Name = name,
-            AreaId = request.AreaId,
-            Level = request.Level,
+            AreaId = areaId,
+            Level = level,
             PlacedByKey = byKey,
             CreatedBy = actor,
             CreatedAt = now,
@@ -218,7 +237,7 @@ internal static class CapabilityWrites
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
-        return (null, added);
+        return added;
     }
 
     /// <summary>

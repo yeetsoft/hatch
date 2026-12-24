@@ -9,14 +9,14 @@ namespace Hatch.Api.Tests;
 internal static class FirstFirings
 {
     /// <summary>
-    /// Everything ReflectionCadence, Feed, Screening, Shaping, Backup, Goose, ChatSend, ChatReport, ChatReadiness, ServingBuildsPrune,
+    /// Everything ReflectionCadence, Feed, Climbs, Screening, Shaping, Backup, Goose, ChatSend, ChatReport, ChatReadiness, ServingBuildsPrune,
     /// ChatFiledReplySync and
     /// ChatConversationRelay, QuestionSettle, AwayQuestion and AwayReturn are registered under - the jobs, and so the triggers, this group is left holding.
     /// </summary>
     internal const string JobGroup = "Hatch.Api";
 
     /// <summary>
-    /// ReflectionCadence's, Feed's, Screening's, Shaping's, Backup's, the goose's, ChatSend's, ChatReport's, ChatReadiness's, ServingBuildsPrune's,
+    /// ReflectionCadence's, Feed's, Climbs', Screening's, Shaping's, Backup's, the goose's, ChatSend's, ChatReport's, ChatReadiness's, ServingBuildsPrune's,
     /// ChatFiledReplySync's and
     /// ChatConversationRelay's, QuestionSettle's, AwayQuestion's and AwayReturn's triggers start now, so their first firings land inside the few hundred milliseconds
     /// between /health/ready answering and this host being disposed. Disposed
@@ -58,6 +58,7 @@ internal static class FirstFirings
         {
             new TriggerKey("ReflectionCadence_Trigger", JobGroup),
             new TriggerKey("Feed_Trigger", JobGroup),
+            new TriggerKey("Climbs_Trigger", JobGroup),
             new TriggerKey("Screening_Trigger", JobGroup),
             new TriggerKey("Shaping_Trigger", JobGroup),
             new TriggerKey("Backup_Trigger", JobGroup),

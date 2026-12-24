@@ -1,6 +1,8 @@
 /* The paper's tint: an OKLCH chroma and an absolute hue. holiday.css carries the figures it derives.
-   The cap lifts higher, and first light comes out of the crack. */
+   The cap lifts higher, and first light comes out of the crack. On the bar a low sun sits on the lower edge,
+   with no texture. */
 import { svgNode, type EggCostume } from '../egg';
+import type { HolidayOrnament } from '../ornament';
 import { clock, rocket, burst } from '../flowIcons';
 
 const gold = { fill: 'var(--holiday-gold)' };
@@ -24,4 +26,31 @@ const egg: EggCostume = {
   ],
 };
 
-export default { id: 'new-years-day', paper: { tint: 0.006, hue: 60 }, egg, icons: { waiting: clock, inFlight: rocket, delivered: burst } };
+const dawn = 'var(--holiday-dawn)';
+
+/** Nine rays over the sun, long and short by turns. */
+const rays = Array.from({ length: 9 }, (_, i) => {
+  const a = Math.PI + (i * Math.PI) / 8;
+  const at = (r: number) => `${(95 + r * Math.cos(a)).toFixed(1)} ${(48 + r * Math.sin(a)).toFixed(1)}`;
+  return `M${at(27)}L${at(i % 2 === 0 ? 40 : 34)}`;
+}).join('');
+
+const glow = (offset: string, opacity: string) => svgNode('stop', { offset, 'stop-opacity': opacity }, { 'stop-color': dawn });
+
+const ornament: HolidayOrnament = {
+  width: 190,
+  picture: [
+    svgNode('defs', {}, undefined, [
+      svgNode('radialGradient', { id: 'glow', cx: '95', cy: '48', r: '70', gradientUnits: 'userSpaceOnUse' }, undefined, [
+        glow('0', '.5'),
+        glow('1', '0'),
+      ]),
+    ]),
+    svgNode('rect', { width: '190', height: '48', fill: 'url(#glow)' }),
+    svgNode('circle', { cx: '95', cy: '48', r: '21' }, { fill: dawn }),
+    svgNode('circle', { cx: '95', cy: '48', r: '14' }, { fill: 'var(--holiday-cream)' }),
+    svgNode('path', { d: rays, fill: 'none', 'stroke-width': '2', 'stroke-linecap': 'round' }, { stroke: dawn }),
+  ],
+};
+
+export default { id: 'new-years-day', paper: { tint: 0.006, hue: 60 }, egg, ornament, icons: { waiting: clock, inFlight: rocket, delivered: burst } };

@@ -22,6 +22,7 @@ export {
   writePalette,
   themeColorFor,
   applyThemeColor,
+  refreshThemeColor,
 } from './theme/themeStore';
 export {
   LAST_PALETTE_STORAGE_KEY,
