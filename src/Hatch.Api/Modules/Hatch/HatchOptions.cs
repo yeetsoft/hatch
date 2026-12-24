@@ -370,6 +370,18 @@ public class HatchOptions
     public int LongRequestMs { get; set; } = 10000;
 
     /// <summary>
+    /// The share of its ceiling, in percent, at which the managed heap writes one
+    /// Warning line naming every request in flight - see
+    /// <see cref="HeapPressureCheck"/>. The ceiling is the limit the runtime holds
+    /// the heap to, which under a container memory limit is 75% of it by default.
+    /// </summary>
+    /// <remarks>
+    /// Zero turns the line off. A negative, or one over 100, falls back to the
+    /// default. The guard is <see cref="HeapPressureCheck.WarnPercent"/>.
+    /// </remarks>
+    public int HeapWarnPercent { get; set; } = 80;
+
+    /// <summary>
     /// Absolute base URL of this Hatch install as it should be *printed* -
     /// e.g. "https://home.example.com". Empty by default and supplied at
     /// deploy (compose.yaml passes <c>Hatch__PublicBaseUrl</c> from the
