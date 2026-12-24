@@ -265,6 +265,27 @@ siblings) boots the real server with the wall up and asks every Hatch route as a
 person or as a key, for a scope of `none` or `some`. A route added without being
 listed in it fails the build.
 
+## Away
+
+A person says when they are back on **Settings**, under **Away**: a date and time up
+to 60 days ahead, then **Save**. The card then reads *Away until 2 January* (the
+year is added when it is not this year), and **Clear** ends it early, after which
+it reads *You are here*. A past date, or one more than 60 days out, is refused in the
+server's own sentence beside the control, and what was typed stays in the box. The
+away date is the person's own, the same on every device, and it ends by itself
+when its time passes (`PUT /api/me/away`, `DELETE /api/me/away`; `GET /api/me`
+reads it as `awayUntil`).
+
+- **Who sees it.** On a project's **Edit** dialog, the list of owners and approvers
+  says *away until 2 January* beside the name of a person who is away, and nothing
+  beside one who is not. It is shown to anyone who can read the dialog.
+- **What it does.** Only one thing: when every owner of a project is away, the
+  project's away question waits apply in place of the usual ones. See
+  [questions and decisions](questions-and-decisions#when-a-question-waits-too-long).
+- **A key cannot set it.** A key is refused with a `403`, the way choosing a home
+  screen is: the date is a person's own, and a program does not go away. The card
+  is drawn for a person, and not for a key.
+
 ## Runners and their keys
 
 A runner is a key: the credential a program carries instead of a person,
@@ -319,7 +340,7 @@ name, that HA-1937 retires.
   browser specifically, not merely a signed-in session with no UI; a
   column's settings; a project's repositories, logo, report note, landing and
   auto-heal settings, playbook source and members; Hatch's own settings; a runner's
-  record; attachment delete; choosing a home screen; turning the Peck clock on or off; linking and unlinking a
+  record; attachment delete; choosing a home screen; setting or clearing an away date; turning the Peck clock on or off; linking and unlinking a
   Slack account, which only the person it speaks for may do; running a backup.
   Answering a question from a Slack button is a write only a person makes, too:
   it is made as the person whose confirmed Slack link the press came from, and

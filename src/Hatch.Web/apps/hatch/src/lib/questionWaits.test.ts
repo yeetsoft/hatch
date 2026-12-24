@@ -71,4 +71,25 @@ describe('questionWaitsSentence', () => {
     expect(questionWaitsSentence(null, null, null)).toBe('Questions wait for a person.');
     expect(questionWaitsSentence(undefined, undefined, undefined)).toBe('Questions wait for a person.');
   });
+
+  it('says nothing of the away pair where none is set', () => {
+    expect(questionWaitsSentence(60, 1440, 'build', null, null)).toBe(questionWaitsSentence(60, 1440, 'build'));
+  });
+
+  it('adds a sentence for the away pair', () => {
+    expect(questionWaitsSentence(60, 1440, 'build', 240, 4320)).toBe(
+      'An easy question waits 1 hour and a hard one 1 day, then the work is built. ' +
+        'While every owner is away, an easy question waits 4 hours and a hard one 3 days, then the work is built.',
+    );
+  });
+
+  it('says the other away kind keeps the usual wait', () => {
+    expect(questionWaitsSentence(60, 1440, 'merge', 30, null)).toBe(
+      'An easy question waits 1 hour and a hard one 1 day, then the work is built and merged. ' +
+        'While every owner is away, an easy question waits 30 minutes, then the work is built and merged. A hard one keeps the usual wait.',
+    );
+    expect(questionWaitsSentence(null, null, 'build', null, 1440)).toBe(
+      'Questions wait for a person. While every owner is away, a hard question waits 1 day, then the work is built. An easy one keeps the usual wait.',
+    );
+  });
 });

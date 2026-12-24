@@ -1843,6 +1843,12 @@ export interface WorkLogByPlaybookQuery {
 export const putMyHome = (home: 'board' | 'ambitions' | 'readiness') =>
   fetchJson<Me>('/api/me/home', { method: 'PUT', ...asJson({ home }) });
 
+/** A person's own away date: they are back at `until` (an ISO instant). A key is refused. Answers the fresh `/api/me`. */
+export const putMyAway = (until: string) => fetchJson<Me>('/api/me/away', { method: 'PUT', ...asJson({ until }) });
+
+/** Ends the person's away early; a key is refused. Answers the fresh `/api/me`. */
+export const clearMyAway = () => fetchJson<Me>('/api/me/away', { method: 'DELETE' });
+
 /** Records that the person opened the Ambitions page just now; a key is refused. */
 export const putAmbitionsVisit = () => fetchJson<PersonVisit>('/api/me/visits/ambitions', { method: 'PUT' });
 

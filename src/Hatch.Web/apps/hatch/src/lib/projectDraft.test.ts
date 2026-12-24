@@ -133,7 +133,7 @@ describe('openProjectDraft', () => {
       feedBrief: '',
       feedDailyLimit: 1,
       decisionsLimit: null,
-      questionClock: { easyMinutes: null, hardMinutes: null, level: null },
+      questionClock: { easyMinutes: null, hardMinutes: null, level: null, awayEasyMinutes: null, awayHardMinutes: null },
     });
     expect(draft.decisionsLimit).toBe('');
 
@@ -1689,26 +1689,41 @@ describe('projectQuestionClockDiff', () => {
   const opened = (fields: Partial<Project> = {}) => openProjectDraft({ ...bare, ...fields });
   const set = { questionClockEasyMinutes: 60, questionClockHardMinutes: 1440, questionClockLevel: 'build' as const };
 
+  const awayBlank = { awayEasy: { amount: '', unit: 'hours' as const }, awayHard: { amount: '', unit: 'days' as const } };
+  const noAway = { awayEasyMinutes: null, awayHardMinutes: null };
+
   it('opens blank where nothing is set, and as a number and unit where it is', () => {
     const none = opened();
     expect(none.questionWaits).toEqual({
       easy: { amount: '', unit: 'hours' },
       hard: { amount: '', unit: 'days' },
+      ...awayBlank,
       level: 'build',
     });
-    expect(none.known.questionClock).toEqual({ easyMinutes: null, hardMinutes: null, level: null });
+    expect(none.known.questionClock).toEqual({ easyMinutes: null, hardMinutes: null, level: null, ...noAway });
     const held = opened({ ...set, questionClockLevel: 'merge' });
     expect(held.questionWaits).toEqual({
       easy: { amount: '1', unit: 'hours' },
       hard: { amount: '1', unit: 'days' },
+      ...awayBlank,
       level: 'merge',
     });
-    expect(held.known.questionClock).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'merge' });
+    expect(held.known.questionClock).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'merge', ...noAway });
+  });
+
+  it('opens the away pair as a number and unit where it is set', () => {
+    const held = opened({ ...set, questionClockAwayEasyMinutes: 120, questionClockAwayHardMinutes: 2880 });
+    expect(held.questionWaits).toMatchObject({
+      awayEasy: { amount: '2', unit: 'hours' },
+      awayHard: { amount: '2', unit: 'days' },
+    });
+    expect(held.known.questionClock).toMatchObject({ awayEasyMinutes: 120, awayHardMinutes: 2880 });
   });
 
   it('is null while the waits stand as opened', () => {
     expect(projectQuestionClockDiff(opened())).toBeNull();
     expect(projectQuestionClockDiff(opened(set))).toBeNull();
+    expect(projectQuestionClockDiff(opened({ ...set, questionClockAwayEasyMinutes: 120 }))).toBeNull();
   });
 
   it('is null for a draft that has no waits', () => {
@@ -1717,33 +1732,72 @@ describe('projectQuestionClockDiff', () => {
 
   it('sends the minutes and the level when they are set', () => {
     const draft = opened();
-    draft.questionWaits = { easy: { amount: '1', unit: 'hours' }, hard: { amount: '1', unit: 'days' }, level: 'build' };
-    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'build' });
-    draft.questionWaits = { easy: { amount: '', unit: 'hours' }, hard: { amount: '2', unit: 'days' }, level: 'merge' };
-    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: null, hardMinutes: 2880, level: 'merge' });
+    draft.questionWaits = { easy: { amount: '1', unit: 'hours' }, hard: { amount: '1', unit: 'days' }, ...awayBlank, level: 'build' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'build', ...noAway });
+    draft.questionWaits = { easy: { amount: '', unit: 'hours' }, hard: { amount: '2', unit: 'days' }, ...awayBlank, level: 'merge' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: null, hardMinutes: 2880, level: 'merge', ...noAway });
   });
 
   it('sends a level change alone where a wait is held', () => {
     const draft = opened(set);
     draft.questionWaits = { ...draft.questionWaits!, level: 'merge' };
-    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'merge' });
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'merge', ...noAway });
   });
 
-  it('clears with all three null when both waits are blank', () => {
+  it('clears with all five null when every wait is blank', () => {
     const draft = opened(set);
-    draft.questionWaits = { easy: { amount: '', unit: 'hours' }, hard: { amount: ' ', unit: 'days' }, level: 'merge' };
-    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: null, hardMinutes: null, level: null });
+    draft.questionWaits = { easy: { amount: '', unit: 'hours' }, hard: { amount: ' ', unit: 'days' }, ...awayBlank, level: 'merge' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: null, hardMinutes: null, level: null, ...noAway });
   });
 
-  it('sends nothing for a level change where both waits are blank and none was set', () => {
+  it('clears a held away pair along with the rest when every wait is blank', () => {
+    const draft = opened({ ...set, questionClockAwayEasyMinutes: 120 });
+    draft.questionWaits = {
+      easy: { amount: '', unit: 'hours' },
+      hard: { amount: '', unit: 'days' },
+      ...awayBlank,
+      level: 'build',
+    };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: null, hardMinutes: null, level: null, ...noAway });
+  });
+
+  it('sends nothing for a level change where every wait is blank and none was set', () => {
     const draft = opened();
     draft.questionWaits = { ...draft.questionWaits!, level: 'merge' };
     expect(projectQuestionClockDiff(draft)).toBeNull();
   });
 
+  it('sends the away pair with the usual pair blank, and the level with it', () => {
+    const draft = opened();
+    draft.questionWaits = {
+      ...draft.questionWaits!,
+      awayEasy: { amount: '30', unit: 'minutes' },
+      awayHard: { amount: '1', unit: 'days' },
+    };
+    expect(projectQuestionClockDiff(draft)).toEqual({
+      easyMinutes: null,
+      hardMinutes: null,
+      level: 'build',
+      awayEasyMinutes: 30,
+      awayHardMinutes: 1440,
+    });
+  });
+
+  it('keeps a saved away pair when only the usual pair changes', () => {
+    const draft = opened({ ...set, questionClockAwayEasyMinutes: 120, questionClockAwayHardMinutes: 2880 });
+    draft.questionWaits = { ...draft.questionWaits!, easy: { amount: '2', unit: 'hours' } };
+    expect(projectQuestionClockDiff(draft)).toEqual({
+      easyMinutes: 120,
+      hardMinutes: 1440,
+      level: 'build',
+      awayEasyMinutes: 120,
+      awayHardMinutes: 2880,
+    });
+  });
+
   it('sends text that is no wait as 0 and a long one past the cap, for the server to refuse', () => {
     const draft = opened();
-    draft.questionWaits = { easy: { amount: 'soon', unit: 'hours' }, hard: { amount: '31', unit: 'days' }, level: 'build' };
-    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 0, hardMinutes: 43201, level: 'build' });
+    draft.questionWaits = { easy: { amount: 'soon', unit: 'hours' }, hard: { amount: '31', unit: 'days' }, ...awayBlank, level: 'build' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 0, hardMinutes: 43201, level: 'build', ...noAway });
   });
 });
