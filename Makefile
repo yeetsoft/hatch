@@ -58,8 +58,16 @@ E2E_TEST_CLAMP = --blame-hang-timeout 4m --blame-hang-dump-type mini
 # so `make test-e2e E2E_FILTER=E2e.Board` runs only the board classes.
 E2E_FILTER ?= E2e
 
+# What `make test-api` and `make test-api-db` narrow to: a fragment of the fully
+# qualified test name, so `make test-api API_FILTER=PartProposalsTests` runs only
+# that class. Empty means everything. A filter that matches nothing still exits 0 and
+# says "No test matches": read the `Passed:` count. A change runs the tests it needs; the pull request's
+# checks run the full suite.
+API_FILTER ?=
+API_FILTER_ARG = $(if $(API_FILTER),--filter "FullyQualifiedName~$(API_FILTER)")
+
 test-api:
-	dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP)
+	dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP) $(API_FILTER_ARG)
 
 # The CLI - `hatch`, which lives in src/Hatch.Cli. Its own target because it
 # is what somebody editing the loop runs, and because it needs neither a
@@ -163,7 +171,7 @@ publish-hatch:
 # it finds should have been told exactly what to find.
 test-api-db: db
 	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
-		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(E2E_TEST_CLAMP)
+		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(E2E_TEST_CLAMP) $(API_FILTER_ARG)
 
 # Runs the build the trunk is serving on the schema this branch would migrate it
 # to, and fails on the request that returned 5xx (HA-3516): the trunk's build
