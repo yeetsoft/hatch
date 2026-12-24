@@ -1653,7 +1653,8 @@ does not edit it.
 
 ### Who may press
 
-A button, in a room or in a [stuck ticket's direct message](#a-stuck-ticket),
+A button, in a room, in a [stuck ticket's direct message](#a-stuck-ticket) or in
+the message [about an away owner](#while-you-are-away),
 answers the question as the person who pressed it, so the person needs
 two things: a confirmed link between their Slack account and their Hatch
 account (see [Link your Slack account](#link-your-slack-account)), and a Hatch
@@ -1817,10 +1818,12 @@ A direct message goes to one person, through the Slack link they confirmed (see
 [Link your Slack account](#link-your-slack-account)). A link still waiting for
 its confirmation is sent nothing but its own confirmation message. A link that
 is removed, or whose workspace is, takes the messages queued for it with it.
-Two things are sent this way: a failing runner, and a ticket that has been
-stuck. Each has its own switch on the link, **Runner failures** and **Stuck
-tickets**, and a link with the second one off is not a place a stuck ticket is
-sent directly.
+Three things are sent this way: a failing runner, a ticket that has been
+stuck, and a question whose owners are all [away](#while-you-are-away). The link
+has two switches, **Runner failures** and **Stuck tickets**. A link with the
+second one off is not a place a stuck ticket or such a question is sent directly.
+While you are [away](#while-you-are-away), Hatch starts no direct message to you
+that can wait.
 
 ### A failing runner
 
@@ -1835,6 +1838,9 @@ about it with one of the person's own runners.
   confirmed link with the switch on is told of every runner's failures.
 - **Which failures.** The same five kinds as in a room, in the same words. See
   [Runner failure messages](#runner-failure-messages).
+- **A person who is away.** A failure that begins while the person is
+  [away](#while-you-are-away) is not sent to them, then or later. With sign-in on
+  that means nobody is told directly. The rooms hear it as usual.
 - **A person who is gone.** A link whose person Hatch no longer lists is removed
   the next time a failure meets it, with its messages.
 
@@ -1889,6 +1895,8 @@ in the board's first column is never told, since it is still being written.
   with the **Stuck tickets** switch on. A link with it off counts as no link
   at all. With two such links, the oldest is used, so one off and one on uses the
   one on. An approver does not count. The channel hears nothing of that ticket.
+  An only owner who is [away](#while-you-are-away) is not messaged: the ticket is
+  posted in the channel instead.
 - **The channel.** Every other ticket is posted in the project's
   [blockers channel](#set-up-a-blockers-channel): a project with several owners,
   none, or one who has not linked Slack or has turned **Stuck tickets** off on
@@ -1898,8 +1906,10 @@ in the board's first column is never told, since it is still being written.
   An owner who links later is not told
   directly of a ticket the channel has already heard.
 - **Who is named.** Every owner still in Hatch. One with a confirmed link in the
-  channel's workspace is tagged; any other is named in plain text. With no owner
-  the line is left out. Approvers are not named. More than ten owners show ten,
+  channel's workspace is tagged; any other is named in plain text. An owner who is
+  [away](#while-you-are-away) is named with the date, such as *Grace Hopper (away
+  until 2026-01-09 09:00 UTC)*, and is never tagged, since a tag notifies them.
+  With no owner the line is left out. Approvers are not named. More than ten owners show ten,
   then how many more.
 - **Once.** Each ticket is told once, ever, in one of the two places. It is not
   told again when it sticks again, for a second reason, or for a new owner.
@@ -1973,6 +1983,57 @@ as plain text, so `<@U123>`, `<!channel>` and `&` show as typed and ping nobody.
 A message sent before Hatch kept these current is left as it was, and its ticket
 is not told again. `Hatch__GooseStuckMinutes` at `0` sends nothing and edits
 nothing.
+
+### While you are away
+
+A person who has set an [away date](people-roles-and-keys#away) is sent nothing
+directly that can wait. A message already in their direct messages is still
+edited to stay true, and Slack makes no sound for an edit. A reply to something
+they did in Slack still reaches them.
+
+- **A stuck ticket** whose only owner is away is posted once in the blockers
+  channel, which names them as away and does not tag them. See
+  [A stuck ticket](#a-stuck-ticket). With no blockers channel, nothing is sent,
+  and a ticket still stuck when they are back is told to them then.
+- **A failing runner** of theirs is sent to nobody. See
+  [A failing runner](#a-failing-runner).
+- **A question** on a project whose owners are all away goes to somebody else, as
+  below.
+
+**The question message.** Once a minute Hatch looks for a question that still
+holds on a project whose owners are all away: unanswered, at `hold` or `build`,
+on a ticket that is not finished, set aside or paused. It sends each one once, as
+a direct message with its buttons, to one approver on the project. That is an
+approver who is not away, can see the project, and has a confirmed link with
+**Stuck tickets** on in a workspace the project is bound to. With several, the
+oldest link wins. A press answers in the name of the person who pressed.
+
+```
+❓ DEMO-12 The export page will not load
+Should the export keep the old column order?
+Grace Hopper is away until 2026-01-09 09:00 UTC, so this comes to you.
+⏸️ This ticket is paused until someone answers. · Answer in Hatch
+[Keep it (recommended)]  [Change it]
+```
+
+The message is edited when the question is answered or moves to another level,
+within a minute.
+
+- **A question the clock will settle** is [left to the
+  clock](questions-and-decisions#when-a-question-waits-too-long), unless its work
+  is at emergency priority.
+- **With no approver to send it to**, it waits on the Ballot, and Hatch looks
+  again each minute.
+- **Emergency work** with no approver to send it to goes to an away owner, once,
+  through a link with **Stuck tickets** on. This is the one thing that reaches a
+  person who is away:
+
+  ```
+  You are away until 2026-01-09 09:00 UTC. This holds emergency work and nobody else can be sent it.
+  ```
+
+**What is held.** Hatch records each message it did not send because its person
+was away, once for each person and subject.
 
 ### When Slack refuses a direct message
 

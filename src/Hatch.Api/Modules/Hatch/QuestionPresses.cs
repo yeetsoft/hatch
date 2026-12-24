@@ -89,12 +89,12 @@ public sealed class QuestionPresses(
     private const int LockClass = 0x707265;
 
     /// <summary>
-    /// Whether the press is on this ticket's own direct message to the presser, which carries its open question's
-    /// buttons. The link is the message's own, confirmed, and the press's channel is that person's conversation.
+    /// Whether the press is on a direct message to the presser about <paramref name="subject"/>, which carries an
+    /// open question's buttons: the ticket's own, or the question's message about an away owner. The link is the
+    /// message's own, confirmed, and the press's channel is that person's conversation.
     /// </summary>
-    private Task<bool> InTicketMessageAsync(long issueId, int workspaceId, ChatPress press, CancellationToken ct)
+    private Task<bool> InTicketMessageAsync(string subject, int workspaceId, ChatPress press, CancellationToken ct)
     {
-        var subject = StuckOwnerMessages.SubjectOf(issueId);
         var kind = ChatOutbox.KindName(ChatMessageKind.Direct);
 
         return db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
@@ -184,8 +184,8 @@ public sealed class QuestionPresses(
 
     /// <summary>
     /// Whether Hatch sent the message pressed: a queued row for this question matches the room and message, or
-    /// the press is on the question's ticket's own direct message. A dropped row still counts: its message
-    /// exists, and was sent.
+    /// the press is on a direct message to the presser that carries its buttons - the ticket's own, or the
+    /// question's about an away owner. A dropped row still counts: its message exists, and was sent.
     /// </summary>
     private async Task<bool> OursAsync(long issueId, long questionId, int workspaceId, ChatPress press, CancellationToken ct)
     {
@@ -194,7 +194,8 @@ public sealed class QuestionPresses(
         return await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
             m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
             && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct)
-            || await InTicketMessageAsync(issueId, workspaceId, press, ct);
+            || await InTicketMessageAsync(StuckOwnerMessages.SubjectOf(issueId), workspaceId, press, ct)
+            || await InTicketMessageAsync(AwayQuestionJob.SubjectOf(questionId), workspaceId, press, ct);
     }
 
     /// <summary>The refusal that says who answered, or null where nobody has.</summary>

@@ -321,6 +321,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>Things Hatch has announced to chat, heard by any room or none - see <see cref="EfHatchChatSubject"/>.</summary>
     public DbSet<EfHatchChatSubject> ChatSubjects => Set<EfHatchChatSubject>();
 
+    /// <summary>Direct messages not sent because their person was away - see <see cref="EfHatchChatHeldMessage"/>.</summary>
+    public DbSet<EfHatchChatHeldMessage> ChatHeldMessages => Set<EfHatchChatHeldMessage>();
+
     /// <summary>The threads a ticket was lately filed from - see <see cref="EfHatchChatFiledThread"/>.</summary>
     public DbSet<EfHatchChatFiledThread> ChatFiledThreads => Set<EfHatchChatFiledThread>();
 
@@ -1805,7 +1808,7 @@ public class HatchContext : DbContext, IModuleContext
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and
         // ChatRoomReadinessSchedules and ChatRoomReadinessPosts (ids and instants; a slot is a fact about the room) and
-        // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
+        // ChatSubjects and ChatHeldMessages and ChatMessageFiles and ChatProblems and ChatLinks and
         // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatWaitingRuns and ChatWaitingRunItems and ChatTakeoverMessages and ServingBuilds and
         // ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
