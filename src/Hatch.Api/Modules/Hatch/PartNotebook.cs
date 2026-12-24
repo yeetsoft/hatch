@@ -44,6 +44,30 @@ public sealed class PartNotebook(HatchContext db)
         : null;
 
     /// <summary>
+    /// The threads still open, the soonest to look at first, with their tickets:
+    /// the rows, and each as a pass is given it. A pass's text and what is kept
+    /// of the notebook after its answer are both read here.
+    /// </summary>
+    public static async Task<(List<EfHatchPartThread> Threads, List<PartNote> Notes)> ReadOpenAsync(
+        HatchContext db, long partId, CancellationToken ct)
+    {
+        var threads = await db.PartThreads.AsNoTracking()
+            .Include(t => t.Issue).ThenInclude(i => i!.Project)
+            .Where(t => t.PartId == partId && t.ClosedAt == null && t.DeletedAt == null)
+            .OrderBy(t => t.LookAt).ThenBy(t => t.Id)
+            .ToListAsync(ct);
+
+        var notes = threads
+            .Select(t => new PartNote(
+                t.Id,
+                t.Issue is { Project: { } p } issue ? IssueKey.Format(p.Key, issue.Number) : t.Thing ?? "",
+                t.Watching, t.Expects, t.LookAt, t.CorrectedAt is not null))
+            .ToList();
+
+        return (threads, notes);
+    }
+
+    /// <summary>
     /// Applies <paramref name="ops"/> in order. Returns a sentence saying why not, or
     /// null once they are staged.
     /// </summary>

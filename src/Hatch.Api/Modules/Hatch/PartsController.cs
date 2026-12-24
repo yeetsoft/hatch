@@ -75,13 +75,8 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
         // A pass made for one runner is not left for another, or for none.
         if (part.Id != 0 && (runner is null || runner.Id != part.ApiKeyId))
         {
-            var open = await db.PartPasses.Where(p => p.PartId == part.Id && p.EndedAt == null).ToListAsync(ct);
-            foreach (var pass in open)
-            {
-                pass.EndedAt = time.GetUtcNow();
-                pass.Outcome = EfHatchPartPass.Lost;
-                pass.Why = RunnerChangedWhy;
-            }
+            await PartPassEnds.LoseAsync(
+                db, db.PartPasses.Where(p => p.PartId == part.Id), time.GetUtcNow(), RunnerChangedWhy, ct);
         }
 
         part.ApiKeyId = runner?.Id;

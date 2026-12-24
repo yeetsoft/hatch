@@ -284,7 +284,7 @@ public class PartsControllerTests
         Assert.Equal([newer.Id, older.Id], all.Select(p => p.Id));
         Assert.Equal(newer.Id, Assert.Single(Value(await h.Controller().ListPasses(0, default))).Id);
 
-        var passes = new PartPassesController(h.Db);
+        var passes = PartPassesControllerTests.Reader(h.Db);
         var read = Value(await passes.GetPass(older.Id, default));
         Assert.Equal(("head\n", "head\ntext  \n\n", "[]"), (read.Head, read.GlanceText, read.NotebookBefore));
         Assert.Equal(["a b"], read.Seen);
@@ -364,7 +364,7 @@ public class PartsControllerTests
         Assert.IsType<NotFoundResult>(await controller.AskForLook(default));
         Assert.IsType<NotFoundResult>((await controller.ListPasses(null, default)).Result);
         Assert.IsType<NotFoundResult>((await controller.ListLooks(null, default)).Result);
-        Assert.IsType<NotFoundResult>((await new PartPassesController(bounded).GetPass(pass.Id, default)).Result);
+        Assert.IsType<NotFoundResult>((await PartPassesControllerTests.Reader(bounded).GetPass(pass.Id, default)).Result);
 
         var row = await h.Db.PartThreads.SingleAsync();
         Assert.Null(row.DeletedAt);

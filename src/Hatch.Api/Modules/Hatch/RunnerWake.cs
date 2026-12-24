@@ -10,6 +10,9 @@ public enum RunnerWaitKind
 
     /// <summary>A takeover changed: wakes <c>conversation-turns/takeover</c>.</summary>
     Takeover,
+
+    /// <summary>A part's pass is waiting to be taken: wakes <c>parts/passes/next</c>.</summary>
+    Passes,
 }
 
 /// <summary>
