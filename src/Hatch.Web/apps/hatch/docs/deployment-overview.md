@@ -384,7 +384,9 @@ quiet time.
   limit is what to raise. The API also writes one Warning line when the heap reaches
   `Hatch__HeapWarnPercent` of its ceiling, naming the requests in flight then:
   `grep "Heap at"` in its log, and [where the time
-  goes](troubleshooting#where-the-time-goes) reads one.
+  goes](troubleshooting#where-the-time-goes) reads one. For a copy that was
+  killed, see [a copy runs out of
+  memory](troubleshooting#a-copy-runs-out-of-memory).
 - **Threads.** `queued` that stays above zero across reads is work waiting for
   a thread. It usually follows one of the other two rather than causing them.
 - **The database pools.** A pool whose `inUse` sits at its `size` has no
