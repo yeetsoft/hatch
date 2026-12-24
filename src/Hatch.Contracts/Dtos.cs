@@ -3274,6 +3274,11 @@ public record CommentCreateRequest(
 /// When the board settled the question, moving it to its project's question-clock level after it
 /// waited too long, or null where it never did - see <see cref="EfHatchComment.SettledAt"/>.
 /// </param>
+/// <param name="SettledOn">
+/// The label of the option the board went ahead on, filled only while its settle stands:
+/// <paramref name="SettledAt"/> is set and the level is above <c>hold</c>. Null otherwise, and on a
+/// question settled before this was recorded, which was settled on the recommendation.
+/// </param>
 /// <param name="Settle">
 /// When and on which option the sweep will settle this question, or why it never will - see
 /// <see cref="QuestionSettling.Forecast"/>. Filled only for an unanswered question; null on one
@@ -3294,6 +3299,7 @@ public record QuestionDto(
     string? AmbitionKey = null,
     string? Undo = null,
     DateTimeOffset? SettledAt = null,
+    string? SettledOn = null,
     QuestionSettleDto? Settle = null);
 
 /// <summary>
@@ -3302,21 +3308,24 @@ public record QuestionDto(
 /// onto <see cref="QuestionDto.Settle"/>. The Ballot (HA-4000) and Slack (HA-4001) read this.
 /// </summary>
 /// <param name="At">When the sweep will settle it, or null where it never will.</param>
-/// <param name="Option">The label of the option it will settle on, or null where it never will.</param>
+/// <param name="Option">
+/// The label of the option it will settle on - the recommendation, or the fallback where that needs
+/// a person - or null where it never will.
+/// </param>
 /// <param name="NeedsPerson">
 /// Whether the recommended option needs a person to do something - true whether or not this
 /// settles, since a fallback may still carry the work on.
 /// </param>
 /// <param name="Why">
 /// Why it never settles, one of <c>stopped</c>, <c>level-set</c>, <c>no-wait</c>, <c>no-recommendation</c>,
-/// <c>needs-person</c>, <c>dangerous</c> or <c>no-grade</c> - or null where it will.
+/// <c>needs-person</c> (the recommendation needs a person and there is no fallback), <c>dangerous</c>
+/// or <c>no-grade</c> - or null where it will.
 /// </param>
 /// <param name="WhyText">The sentence for <paramref name="Why"/>, or null where it will settle.</param>
 /// <param name="StoppedAt">When a person stopped the clock, or null where nobody has.</param>
 /// <param name="WaitMinutes">
 /// On a settled question: the wait, in minutes, it actually settled on - null on one settled
-/// before this column existed. On an open one: the wait the forecast is reckoning from, or null
-/// where none applies.
+/// before this column existed, and on an open one.
 /// </param>
 public record QuestionSettleDto(
     DateTimeOffset? At,
@@ -9583,6 +9592,8 @@ public record RunnerStateStretchDto(
 /// <param name="ForgeUntil">Where <paramref name="Forge"/> is <c>limited</c>: when the forge lifts the limit, as the last beat said. Null otherwise.</param>
 /// <param name="Conversations">Whether this session can hold a conversation, as its last beat said. Null where it never said.</param>
 /// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false. Null otherwise.</param>
+/// <param name="Passes">Whether this session can take a pass of the board's part, as its last beat said. Null where it never said.</param>
+/// <param name="PassesWhy">Why it cannot, where <paramref name="Passes"/> is false. Null otherwise.</param>
 public record RunnerSessionDto(
     int Id,
     string? Where,
@@ -9649,6 +9660,8 @@ public record RunnerSessionDto(
     string? ForgeWhy = null,
     bool? Conversations = null,
     string? ConversationsWhy = null,
+    bool? Passes = null,
+    string? PassesWhy = null,
     DateTimeOffset? ForgeUntil = null)
 {
     public IReadOnlyList<string> Remotes { get; init; } = Remotes ?? [];
@@ -9931,6 +9944,10 @@ public enum RunnerBoardDrift
 /// Whether this session's loop can stand down for a takeover (HA-3605), whether or not it holds
 /// conversations. Absent leaves a stored answer alone.
 /// </param>
+/// <param name="Passes">
+/// Whether this session can take a pass of the board's part (HA-4005). Absent leaves a stored answer alone.
+/// </param>
+/// <param name="PassesWhy">Why it cannot, where <paramref name="Passes"/> is false: one line of at most 200 characters.</param>
 public record RunnerHeartbeatRequest(
     string? Kind = null,
     string? Line = null,
@@ -9998,6 +10015,8 @@ public record RunnerHeartbeatRequest(
     bool? Conversations = null,
     string? ConversationsWhy = null,
     bool? Takeovers = null,
+    bool? Passes = null,
+    string? PassesWhy = null,
     DateTimeOffset? ForgeUntil = null);
 
 /// <summary>
@@ -10070,6 +10089,10 @@ public record RunnerUsageWindowDto(
 /// launcher for this build at the top of its next pass, and one told something
 /// else holds for ten minutes first; a loop with no launcher only reads it.
 /// </param>
+/// <param name="Part">
+/// True where the calling key is the runner of the board's part; null for every
+/// other caller and while the part is off. Never false.
+/// </param>
 public record RunnerInstructionDto(
     string State,
     string? Under,
@@ -10087,7 +10110,8 @@ public record RunnerInstructionDto(
     IReadOnlyList<string>? RefusedModels = null,
     IReadOnlyList<string>? Hold = null,
     RunnerBoardBuildDto? BoardBuild = null,
-    IReadOnlyList<TrainRestartToldDto>? Restarts = null);
+    IReadOnlyList<TrainRestartToldDto>? Restarts = null,
+    bool? Part = null);
 
 /// <summary>
 /// A restart of a project's merge train that a loop holding a checkout has not yet said it heard.
@@ -10710,12 +10734,22 @@ public record ConversationEndRequest(
 /// <param name="LastPass">The newest pass that has ended, or null.</param>
 /// <param name="OpenPass">The pass that has not ended, or null.</param>
 /// <param name="LastLookAt">When the part last looked at the board, whether or not it made a pass; null before the first.</param>
+/// <param name="RunnerTakes">Whether the part's runner takes passes; null while the part is off.</param>
 /// <param name="State">Whether the part is on and whether it has stopped - see <see cref="PartStateDto"/>. Defaults to null so an older client still reads.</param>
 public record PartDto(
     string Name, string? Runner, string? GlanceModel, string? LookModel, int GapMinutes, int PassesPerDay,
     DateTimeOffset? AskedAt, string? AskedBy,
     PartPassRowDto? LastPass = null, PartPassRowDto? OpenPass = null, DateTimeOffset? LastLookAt = null,
-    PartStateDto? State = null);
+    PartStateDto? State = null,
+    PartRunnerDto? RunnerTakes = null);
+
+/// <summary>Whether the part's runner takes passes, read from its live sessions.</summary>
+/// <param name="State">
+/// <c>takes</c> where a live session can, <c>cannot</c> where none can and one says why,
+/// <c>too-old</c> where its live sessions never said, or <c>away</c> where it has none.
+/// </param>
+/// <param name="Why">Why it cannot, set only for <c>cannot</c>.</param>
+public record PartRunnerDto(string State, string? Why = null);
 
 /// <summary>
 /// The board's judgement of its part, made in one place: on, or stopped, and why.

@@ -198,6 +198,12 @@ import type {
   GooseFindingBugRequest,
   GooseRun,
   GooseRunDetail,
+  Part,
+  PartLook,
+  PartPassDetail,
+  PartPassRow,
+  PartThread,
+  WaitingItem,
   TrunkBuildBugRequest,
   TimeSplit,
   Utilization,
@@ -1359,6 +1365,27 @@ export const getGooseFindings = () => fetchJson<GooseFinding[]>('/api/goose/find
 /** What the board did by itself - pauses it set on runners, questions it asked
     about tickets - newest first, scoped to the caller by the server. */
 export const getGooseActions = () => fetchJson<GooseAction[]>('/api/goose/actions');
+
+// ---- The Chief of Staiff ----
+
+/** The board's part: how it is set, and the board's judgement of it. A caller
+    whose scope is narrower is answered `404`, so the page does not ask. */
+export const getStaiff = () => fetchJson<Part>('/api/parts/board');
+
+/** Passes newest first, without their texts. */
+export const getStaiffPasses = () => fetchJson<PartPassRow[]>('/api/parts/board/passes');
+
+/** One pass with the texts it was given, said and did. */
+export const getStaiffPass = (id: number) => fetchJson<PartPassDetail>(`/api/parts/passes/${id}`);
+
+/** The runs of looks that made no pass, newest first. */
+export const getStaiffLooks = () => fetchJson<PartLook[]>('/api/parts/board/looks');
+
+/** The threads the part is watching, soonest to look first. */
+export const getStaiffThreads = () => fetchJson<PartThread[]>('/api/parts/board/threads');
+
+/** What waits on the caller, the item that holds the most first. */
+export const getWaitingForMe = () => fetchJson<{ items: WaitingItem[] }>('/api/waiting?for=me');
 
 /** Files the bug a goose finding's *File a bug* button asks for, or answers the
     one already filed - see GooseFindingBugController. Person-only, as

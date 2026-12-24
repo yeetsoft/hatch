@@ -144,8 +144,22 @@ public class QuestionForecastTests
 
         Assert.Equal(QuestionSettling.WhyCodes.NeedsPerson, forecast!.Why);
         Assert.True(forecast.NeedsPerson);
-        Assert.Equal("by hand", forecast.Option);
+        Assert.Null(forecast.Option);
         Assert.Equal("The recommendation needs a person, so it waits for you.", QuestionSettling.Sentence(forecast.Why));
+    }
+
+    [Fact]
+    public void ARecommendationThatNeedsAPerson_WithAFallback_ForecastsTheFallback()
+    {
+        var withFallback = Questions.WriteOptions(
+            [new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true), new QuestionOptionDto("skip", GoesOn: true)]);
+
+        var forecast = QuestionSettling.Forecast(Facts(options: withFallback), Clock);
+
+        Assert.Null(forecast!.Why);
+        Assert.Equal(CreatedAt.AddMinutes(60), forecast.At);
+        Assert.Equal("skip", forecast.Option);
+        Assert.True(forecast.NeedsPerson);
     }
 
     [Fact]

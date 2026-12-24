@@ -40,7 +40,7 @@ public class PartsControllerTests
         var h = Harness.New();
 
         var made = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", " haiku ", "sonnet", 30, 10), default));
-        Assert.Equal(new PartDto("board", "runner-one", "haiku", "sonnet", 30, 10, null, null, State: new PartStateDto(true, false, null, null, null)), made);
+        Assert.Equal(new PartDto("board", "runner-one", "haiku", "sonnet", 30, 10, null, null, State: new PartStateDto(true, false, null, null, null), RunnerTakes: new("away")), made);
         Assert.Equal(Runner.Id, (await h.Db.Parts.SingleAsync()).ApiKeyId);
 
         var off = Value(await h.Controller().PutPart(new PartWriteRequest(), default));
@@ -118,6 +118,89 @@ public class PartsControllerTests
         var part = Value(await h.Controller().PutPart(new PartWriteRequest(null, "a", null, 20, null), default));
 
         Assert.Equal(new PartDto("board", null, "a", null, 20, 48, null, null, State: PartWatch.Off()), part);
+    }
+
+    // ---- runnerTakes ----
+
+    [Fact]
+    public async Task TheRunnerTakesPasses_WhereOneLiveSessionSaysItCan()
+    {
+        var h = Harness.New();
+        await h.SessionAsync(passes: false, why: "no sandbox here");
+        await h.SessionAsync(passes: true);
+        await h.SessionAsync(passes: null);
+
+        var made = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b"), default));
+
+        Assert.Equal(new PartRunnerDto("takes"), made.RunnerTakes);
+        Assert.Equal(new PartRunnerDto("takes"), Value(await h.Controller().GetPart(default)).RunnerTakes);
+    }
+
+    [Fact]
+    public async Task TheRunnerCannotTakePasses_WithTheFirstReasonGiven()
+    {
+        var h = Harness.New();
+        await h.SessionAsync(passes: null);
+        await h.SessionAsync(passes: false, why: "no sandbox here");
+        await h.SessionAsync(passes: false, why: "no agent installed");
+
+        var made = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b"), default));
+
+        Assert.Equal(new PartRunnerDto("cannot", "no sandbox here"), made.RunnerTakes);
+    }
+
+    [Fact]
+    public async Task TheRunnerIsTooOld_WhereItsLiveSessionsNeverSaid()
+    {
+        var h = Harness.New();
+        await h.SessionAsync(passes: null);
+
+        var made = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b"), default));
+
+        Assert.Equal(new PartRunnerDto("too-old"), made.RunnerTakes);
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("quiet")]
+    [InlineData("ended")]
+    [InlineData("another key's")]
+    public async Task TheRunnerIsAway_WhereItHasNoLiveSession(string session)
+    {
+        var h = Harness.New();
+        if (session == "quiet") await h.SessionAsync(passes: true, seen: Now.AddHours(-1));
+        if (session == "ended") await h.SessionAsync(passes: true, ended: Now);
+        if (session == "another key's") await h.SessionAsync(passes: true, keyId: Guid.NewGuid());
+
+        var made = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b"), default));
+
+        Assert.Equal(new PartRunnerDto("away"), made.RunnerTakes);
+    }
+
+    [Fact]
+    public async Task ARevokedRunner_IsAway_ThoughItsLastBeatIsFresh()
+    {
+        var h = Harness.New();
+        var key = Key("revoked-later");
+        h.Auth.Keys.Add(key);
+        await h.SessionAsync(passes: true, keyId: key.Id);
+        await h.Controller().PutPart(new PartWriteRequest("revoked-later", "a", "b"), default);
+
+        key.RevokedAt = Now;
+
+        Assert.Equal(new PartRunnerDto("away"), Value(await h.Controller().GetPart(default)).RunnerTakes);
+    }
+
+    [Fact]
+    public async Task WithNoRunner_NothingIsSaidAboutPasses()
+    {
+        var h = Harness.New();
+        await h.SessionAsync(passes: true);
+
+        var off = Value(await h.Controller().PutPart(new PartWriteRequest(null, "a", "b"), default));
+
+        Assert.Null(off.RunnerTakes);
+        Assert.Null(Value(await h.Controller().GetPart(default)).RunnerTakes);
     }
 
     // ---- GET .../threads ----
@@ -433,6 +516,11 @@ public class PartsControllerTests
         Assert.Equal("HA-1", Assert.Single(threads).Ticket);
     }
 
+    private static readonly RunnerSessions Sessions = new(new Runners(
+        Microsoft.Extensions.Options.Options.Create(new HatchOptions()),
+        Microsoft.Extensions.Options.Options.Create(new AuthOptions()),
+        new StubHatchRevision()));
+
     private static EfApiKey Key(string name) => new() { Id = Guid.NewGuid(), Name = name, Prefix = "hatch_ak_abc", Hash = [1], CreatedAt = Now };
 
     private static T Value<T>(ActionResult<T> result) => result.Value ?? Assert.IsAssignableFrom<T>(Assert.IsType<OkObjectResult>(result.Result).Value);
@@ -505,7 +593,19 @@ public class PartsControllerTests
 
         private GooseWatch? watch;
 
-        public PartsController Controller(HatchContext? db = null) => new(db ?? Db, Auth, new StubCaller("Sam"), Time, Watch);
+        public PartsController Controller(HatchContext? db = null) =>
+            new(db ?? Db, Auth, new StubCaller("Sam"), Time, Sessions, Watch);
+
+        public async Task SessionAsync(
+            bool? passes, string? why = null, DateTimeOffset? seen = null, DateTimeOffset? ended = null, Guid? keyId = null)
+        {
+            Db.RunnerSessions.Add(new EfHatchRunnerSession
+            {
+                ApiKeyId = keyId ?? Runner.Id, Kind = "loop", State = "running", StartedAt = Now,
+                LastSeenAt = seen ?? Now, EndedAt = ended, Passes = passes, PassesWhy = why,
+            });
+            await Db.SaveChangesAsync();
+        }
 
         public async Task<EfHatchPartThread> AddAsync(
             int? issue = null, string? thing = null, DateTimeOffset? lookAt = null, bool closed = false, bool deleted = false)

@@ -13,7 +13,7 @@ using NpgsqlTypes;
 namespace Hatch.Api.Modules.Hatch.Migrations
 {
     [DbContext(typeof(HatchContext))]
-    [Migration("20261224100646_AddQuestionClockStoppedAndSettledWaitMinutes")]
+    [Migration("20261224111933_AddQuestionClockStoppedAndSettledWaitMinutes")]
     partial class AddQuestionClockStoppedAndSettledWaitMinutes
     {
         /// <inheritdoc />
@@ -1718,6 +1718,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("Options")
                         .HasColumnType("jsonb");
 
+                    b.Property<DateTimeOffset?>("PersonLevelAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1727,6 +1730,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<DateTimeOffset?>("SettledAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SettledOn")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<int?>("SettledWaitMinutes")
                         .HasColumnType("integer");
@@ -3214,6 +3221,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset?>("OnSince")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("PassesPerDay")
                         .HasColumnType("integer");
@@ -5133,6 +5143,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("Os")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<bool?>("Passes")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PassesWhy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<int>("PauseStreak")
                         .HasColumnType("integer");

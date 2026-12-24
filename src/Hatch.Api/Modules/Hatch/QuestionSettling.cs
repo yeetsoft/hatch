@@ -8,11 +8,13 @@ namespace Hatch.Api.Modules.Hatch;
 /// show a question how and when it will settle without settling anything.
 /// </summary>
 /// <remarks>
-/// Settling asks nothing of a person: it applies only where the recommendation is one a session can
-/// act on alone, and never on dangerous work, nor on a question a person has set a level on
+/// Settling asks nothing of a person: it settles on the recommendation where a session can act on that
+/// alone, on the option that goes on without a person where it cannot, and on nothing where there is
+/// no such option. It never settles dangerous work, nor a question a person has set a level on
 /// (<see cref="EfHatchComment.PersonLevelAt"/>), nor once a person has stopped the clock. What it changes is
-/// <see cref="EfHatchComment.Level"/> and <see cref="EfHatchComment.SettledAt"/>. From then on the question is
-/// a look back (<see cref="Questions.IsLookBack"/>) that a person keeps or overturns.
+/// <see cref="EfHatchComment.Level"/>, <see cref="EfHatchComment.SettledAt"/>,
+/// <see cref="EfHatchComment.SettledWaitMinutes"/> and <see cref="EfHatchComment.SettledOn"/>. From then on
+/// the question is a look back (<see cref="Questions.IsLookBack"/>) that a person keeps or overturns.
 /// </remarks>
 public static class QuestionSettling
 {
@@ -36,8 +38,10 @@ public static class QuestionSettling
     /// <summary>The three values of a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
     public record Clock(int? EasyMinutes, int? HardMinutes, string? Level);
 
-    /// <summary>What settling does: the grade it waited as, how long that wait is, and the level it moves to.</summary>
-    public record Settling(string Grade, int WaitMinutes, string Level);
+    /// <summary>What settling does: the grade it waited as, how long that wait is, the level it moves to, and what it goes ahead on.</summary>
+    /// <param name="Option">The label of the option the board goes ahead on.</param>
+    /// <param name="NeededPerson">Whether the recommendation needed a person, so <paramref name="Option"/> is not it.</param>
+    public record Settling(string Grade, int WaitMinutes, string Level, string Option, bool NeededPerson);
 
     /// <summary>
     /// When a question will settle, and on what, or why it never will - see <see cref="Forecast"/>.
@@ -46,7 +50,7 @@ public static class QuestionSettling
     /// <param name="Grade">The undo grade it is waiting as, or null where <see cref="EfHatchComment.Undo"/> is not one of <see cref="QuestionUndo"/>.</param>
     /// <param name="WaitMinutes">The clock's wait for <paramref name="Grade"/>, or null where there is none.</param>
     /// <param name="Level">The level it will settle to, or null where the project's clock names none.</param>
-    /// <param name="Option">The recommended option's label, or null where there is no recommendation.</param>
+    /// <param name="Option">The label of the option the board would go ahead on - see <see cref="Taken"/> - or null where there is none.</param>
     /// <param name="NeedsPerson">Whether the recommended option needs a person - true whether or not this settles.</param>
     /// <param name="Why">
     /// Why it never settles - see <see cref="WhyCodes"/> - or null where <paramref name="At"/> is the answer instead.
@@ -92,8 +96,10 @@ public static class QuestionSettling
         if (QuestionLevels.Normalise(facts.Level) != QuestionLevels.HoldName) return null;
         if (facts.Terminal || facts.Deferred) return null;
 
-        var recommended = Questions.ReadOptions(facts.Options)?.FirstOrDefault(o => o.Recommended);
+        var options = Questions.ReadOptions(facts.Options);
+        var recommended = options?.FirstOrDefault(o => o.Recommended);
         var needsPerson = recommended?.NeedsPerson ?? false;
+        var taken = Taken(options);
         var level = clock.Level is QuestionLevels.BuildName or QuestionLevels.MergeName ? clock.Level : null;
         var grade = QuestionUndo.IsValid(facts.Undo) ? facts.Undo : null;
         var wait = grade switch
@@ -108,7 +114,7 @@ public static class QuestionSettling
             : facts.PersonLevelAt is not null ? WhyCodes.LevelSet
             : level is null ? WhyCodes.NoWait
             : recommended is null ? WhyCodes.NoRecommendation
-            : needsPerson ? WhyCodes.NeedsPerson
+            : taken is null ? WhyCodes.NeedsPerson
             : facts.Dangerous ? WhyCodes.Dangerous
             : grade is null ? WhyCodes.NoGrade
             : wait is null ? WhyCodes.NoWait
@@ -116,7 +122,19 @@ public static class QuestionSettling
 
         var at = why is null ? facts.CreatedAt + TimeSpan.FromMinutes(wait!.Value) : (DateTimeOffset?)null;
 
-        return new QuestionForecast(at, grade, wait, level, recommended?.Label, needsPerson, why);
+        return new QuestionForecast(at, grade, wait, level, taken?.Label, needsPerson, why);
+    }
+
+    /// <summary>
+    /// The option the board would go ahead on: the recommendation, or where that needs a person the
+    /// option that goes on without one. Null where nothing is recommended or there is no such option.
+    /// </summary>
+    public static QuestionOptionDto? Taken(IReadOnlyList<QuestionOptionDto>? options)
+    {
+        var recommended = options?.FirstOrDefault(o => o.Recommended);
+        if (recommended is null) return null;
+
+        return recommended.NeedsPerson ? options!.FirstOrDefault(o => o.GoesOn && !o.NeedsPerson) : recommended;
     }
 
     /// <summary>
@@ -126,8 +144,10 @@ public static class QuestionSettling
     /// </summary>
     public static Settling? Decide(Facts facts, Clock clock, DateTimeOffset now)
     {
-        if (Forecast(facts, clock) is not { Why: null, At: { } at, Grade: { } grade, WaitMinutes: { } wait, Level: { } level }) return null;
+        if (Forecast(facts, clock) is not
+            { Why: null, At: { } at, Grade: { } grade, WaitMinutes: { } wait, Level: { } level, Option: { } option } forecast)
+            return null;
 
-        return at <= now ? new Settling(grade, wait, level) : null;
+        return at <= now ? new Settling(grade, wait, level, option, forecast.NeedsPerson) : null;
     }
 }

@@ -91,6 +91,7 @@ export const ImportPage = lazy(() => import('./pages/ImportPage').then((m) => ({
 export const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m.DocsPage })));
 export const RunnerPage = lazy(() => import('./pages/RunnerPage').then((m) => ({ default: m.RunnerPage })));
 export const GoosePage = lazy(() => import('./pages/GoosePage').then((m) => ({ default: m.GoosePage })));
+export const StaiffPage = lazy(() => import('./pages/StaiffPage').then((m) => ({ default: m.StaiffPage })));
 export const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 export const ChatPage = lazy(() => import('./pages/ChatPage').then((m) => ({ default: m.ChatPage })));
 export const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));

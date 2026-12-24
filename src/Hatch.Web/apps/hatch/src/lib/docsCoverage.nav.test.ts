@@ -15,6 +15,7 @@ const SCREENS: Record<string, string> = {
   '/runners': 'watching-the-loop',
   '/leaderboard': 'watching-the-loop',
   '/goose': 'the-goose',
+  '/staiff': 'the-chief-of-staiff',
   '/chat': 'hatch-in-slack',
   '/history': 'watching-the-loop',
   '/playbooks': 'playbooks',

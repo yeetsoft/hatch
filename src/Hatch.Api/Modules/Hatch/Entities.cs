@@ -3188,6 +3188,15 @@ public class EfHatchComment
     public DateTimeOffset? SettledAt { get; set; }
 
     /// <summary>
+    /// The label of the option the board settled this question on: the recommended one, or where
+    /// that needs a person, the one that goes on without one. Written with <see cref="SettledAt"/> and
+    /// cleared with it. Null on every non-question, on one whose settle does not stand, and on one settled
+    /// before the column existed - those were settled on the recommendation.
+    /// </summary>
+    [MaxLength(QuestionOptionDto.MaxLabelLength)]
+    public string? SettledOn { get; set; }
+
+    /// <summary>
     /// When a person last changed this question's level, or null where none has. Written by
     /// <see cref="QuestionLevelController"/> only, together with a clear of <see cref="SettledAt"/>: a level a
     /// person set is theirs, so the board's settling no longer stands, and <see cref="QuestionSettleJob"/>
@@ -7331,6 +7340,13 @@ public class EfHatchRunnerSession
     /// <summary>Why it cannot, where <see cref="Conversations"/> is false; null otherwise.</summary>
     [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
     public string? ConversationsWhy { get; set; }
+
+    /// <summary>Whether this session can take a pass of the board's part (HA-4005). Null where it never said.</summary>
+    public bool? Passes { get; set; }
+
+    /// <summary>Why it cannot, where <see cref="Passes"/> is false; null otherwise.</summary>
+    [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
+    public string? PassesWhy { get; set; }
 
     /// <summary>
     /// The takeover this session's loop has stood down for (<see cref="EfHatchRunnerTakeover"/>); null

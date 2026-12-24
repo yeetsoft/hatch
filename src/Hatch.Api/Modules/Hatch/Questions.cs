@@ -183,7 +183,8 @@ public static class Questions
 
     /// <summary>
     /// What the work went ahead on for a look-back: the first line of the first answer a key
-    /// gave, or else the label of the option recommended. Null where neither is there.
+    /// gave, or else the option the board settled on, or else the label of the option
+    /// recommended. Null where none is there.
     /// <see cref="Ballot"/> and the Ambitions page's changes read both say it from here, so
     /// they cannot word one decision two ways.
     /// </summary>
@@ -192,7 +193,7 @@ public static class Questions
         var programAnswer = question.Answers.FirstOrDefault(a => a.AuthorKind == ActorKind.Key);
         return programAnswer is not null
             ? FirstLine(programAnswer.Body)
-            : question.Options?.FirstOrDefault(o => o.Recommended)?.Label;
+            : question.SettledOn ?? question.Options?.FirstOrDefault(o => o.Recommended)?.Label;
     }
 
     /// <summary>The first non-blank line of a comment body, trimmed. Empty where the body is all blank.</summary>
@@ -308,8 +309,8 @@ public static class Questions
             .OrderBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)
             .Select(c => new Row(
-                c.Id, c.Body, c.Author, c.Options, c.Level, c.Undo, c.SettledAt, c.ClockStoppedAt, c.SettledWaitMinutes, c.PersonLevelAt,
-                c.CreatedAt, c.IssueId, c.Issue!.ClosedAt, c.Issue!.Project!.Key, c.Issue!.Number, c.Issue!.Title,
+                c.Id, c.Body, c.Author, c.Options, c.Level, c.Undo, c.SettledAt, c.SettledOn, c.ClockStoppedAt, c.SettledWaitMinutes,
+                c.PersonLevelAt, c.CreatedAt, c.IssueId, c.Issue!.ClosedAt, c.Issue!.Project!.Key, c.Issue!.Number, c.Issue!.Title,
                 c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
                 c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel))
             .ToListAsync(ct);
@@ -347,13 +348,13 @@ public static class Questions
             .ToDictionary(g => g.Key, g => (IReadOnlyList<CommentDto>)g.ToList());
 
         // The danger walk is asked only for a question whose forecast would otherwise reach the
-        // dangerous check: unanswered, not yet settled, its clock running, no level set by a person, with a recommendation
-        // that needs no person. Anything else's forecast is decided before dangerous ever matters,
+        // dangerous check: unanswered, not yet settled, its clock running, no level set by a person, with an
+        // option the board could go ahead on. Anything else's forecast is decided before dangerous ever matters,
         // so it is left out of the walk and reads as not dangerous. No candidates, no statement.
         var dangerCandidates = rows
             .Where(r => !byQuestion.ContainsKey(r.Id) && r.SettledAt is null && r.ClockStoppedAt is null && r.PersonLevelAt is null)
             .Where(r => r.ClockLevel is QuestionLevels.BuildName or QuestionLevels.MergeName)
-            .Where(r => (ReadOptions(r.Options)?.FirstOrDefault(o => o.Recommended)) is { NeedsPerson: false })
+            .Where(r => QuestionSettling.Taken(ReadOptions(r.Options)) is not null)
             .Select(r => r.IssueId)
             .Distinct()
             .ToList();
@@ -380,6 +381,10 @@ public static class Questions
                 AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
                 Undo: r.Undo,
                 SettledAt: r.SettledAt,
+                // The board's settle stands only above hold: a level lowered since is a person's.
+                SettledOn: r.SettledAt is not null && QuestionLevels.Normalise(r.Level) != QuestionLevels.HoldName
+                    ? r.SettledOn
+                    : null,
                 Settle: answered.Count > 0 ? null : SettleDto(r, dangerousIssueIds.Contains(r.IssueId)));
         }).ToList();
     }
@@ -412,7 +417,7 @@ public static class Questions
     /// <summary>One question's row, with its issue and project's clock read alongside it.</summary>
     private sealed record Row(
         long Id, string Body, string Author, string? Options, string? Level, string? Undo,
-        DateTimeOffset? SettledAt, DateTimeOffset? ClockStoppedAt, int? SettledWaitMinutes, DateTimeOffset? PersonLevelAt,
+        DateTimeOffset? SettledAt, string? SettledOn, DateTimeOffset? ClockStoppedAt, int? SettledWaitMinutes, DateTimeOffset? PersonLevelAt,
         DateTimeOffset CreatedAt, long IssueId, DateTimeOffset? IssueClosedAt, string IssueProjectKey,
         int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
         int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel);

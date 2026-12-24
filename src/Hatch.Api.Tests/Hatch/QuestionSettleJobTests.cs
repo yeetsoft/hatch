@@ -58,6 +58,30 @@ public class QuestionSettleJobTests
         Assert.True(root.GetProperty("settled").GetBoolean());
         Assert.Equal("easy", root.GetProperty("grade").GetString());
         Assert.Equal(60, root.GetProperty("waitMinutes").GetInt32());
+        Assert.Equal("per-node", read.SettledOn);
+        Assert.Equal("per-node", root.GetProperty("option").GetString());
+        Assert.False(root.GetProperty("needsPerson").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ARecommendationThatNeedsAPerson_IsSettledOnTheFallback_AndSaysSo()
+    {
+        var (w, job, time) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddMinutes(-59), options: QuestionSettleWorld.Chore);
+
+        await job.RunAsync(default);
+        Assert.Null((await ReadAsync(w, question)).SettledOn);
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        await job.RunAsync(default);
+
+        var read = await ReadAsync(w, question);
+        Assert.Equal("skip", read.SettledOn);
+        Assert.Equal(QuestionLevels.BuildName, read.Level);
+        using var payload = JsonDocument.Parse(Assert.Single(await LevelEventsAsync(w)).Payload!);
+        Assert.Equal("skip", payload.RootElement.GetProperty("option").GetString());
+        Assert.True(payload.RootElement.GetProperty("needsPerson").GetBoolean());
     }
 
     [Fact]
@@ -304,9 +328,25 @@ public class QuestionSettleJobTests
         var after = await db.ChatMessages.SingleAsync();
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(2, after.Revision);
-        Assert.Contains(
-            "_🔨 Work goes ahead but won't merge until someone answers._",
-            SlackChatProvider.Format(ChatMessageContent.Read(after.Content)!));
+        var text = SlackChatProvider.Format(ChatMessageContent.Read(after.Content)!);
+        Assert.Contains("_🔨 Work goes ahead but won't merge until someone answers._", text);
+        Assert.Contains("The board went ahead on \"per-node\".", text);
+        Assert.DoesNotContain("needed a person", text);
+    }
+
+    [Fact]
+    public void TheMessageOfASettleOnTheFallback_NamesIt_AboveTheLevel()
+    {
+        var links = new ChatLinks(Options.Create(new HatchOptions()));
+
+        var text = SlackChatProvider.Format(QuestionChatContent.Build(
+            links, 1, "AER-1", "issue", "Which?", QuestionSettleWorld.Chore, QuestionLevels.BuildName,
+            settledOn: "skip", neededPerson: true));
+
+        var went = text.IndexOf("The board went ahead on \"skip\".", StringComparison.Ordinal);
+        var needed = text.IndexOf("The recommendation needed a person, and nobody was there.", StringComparison.Ordinal);
+        var level = text.IndexOf("Work goes ahead", StringComparison.Ordinal);
+        Assert.True(went >= 0 && went < needed && needed < level, text);
     }
 
     // ---- The forecast the sweep itself decides by ----
@@ -377,6 +417,10 @@ internal sealed class QuestionSettleWorld
 
     public static readonly IReadOnlyList<QuestionOptionDto> Recommended =
         [new("per-node", "Cheaper to run.", Recommended: true), new("global")];
+
+    /// <summary>A recommendation that is a chore, and the option that goes on without it.</summary>
+    public static readonly IReadOnlyList<QuestionOptionDto> Chore =
+        [new("by hand", "Run it yourself.", Recommended: true, NeedsPerson: true), new("skip", "Leave it out.", GoesOn: true)];
 
     /// <summary>A project (or <paramref name="existingProject"/>) with a question clock, and a live, a done and a deferred column.</summary>
     public static async Task<QuestionSettleWorld> SeedAsync(

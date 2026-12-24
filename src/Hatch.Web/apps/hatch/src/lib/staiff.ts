@@ -1,0 +1,359 @@
+/* What the Chief of Staiff's page says, and in what order.
+
+   Everything decidable lives here rather than in the components, as goose.ts
+   does: the words for the part's state, why a pass was made, how it ended, what
+   it cost, what it did, how a notebook changed between the start of a pass and
+   its end, and how a quiet stretch reads. Each is a pure function, pinned in
+   staiff.test.ts.
+
+   "Staiff" is spelled so on purpose, everywhere. */
+
+import { whySentence } from './attention';
+import { agoWords } from './goose';
+import type { Part, PartLook, PartPassDetail, PartPassRow, PartThread, WaitingItem } from '../types';
+
+const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+/** Says what the part is: shown alone while it is off, and under the state while it is on. */
+export const staiffWhatItIsWords = (): string =>
+  "The Chief of Staiff is the board's own part. It reads the board, keeps a notebook of what it is watching, and says what it sees and what it would propose. It does not act on anything yet.";
+
+/** Said where the part would be, to a caller who reaches only some of the projects. */
+export const staiffCoversWholeBoardWords = (): string =>
+  'The Chief of Staiff covers the whole board, so it is shown only to a caller who reaches all of it.';
+
+/** The state at the top of the page. `danger` draws it in the danger colour. */
+export interface StaiffTop {
+  /** `On`, `Off` or `Stopped`. */
+  headline: string;
+  /** Short lines under it: the runner, the last pass, the last look. Empty while the part is off. */
+  lines: string[];
+  danger: boolean;
+  /** A stopped part's reason, as the board said it. */
+  why: string | null;
+}
+
+/**
+ * The top of the page. `null` until the server has answered, or from one that
+ * predates the part's state, so nothing is claimed about a part nobody has asked after.
+ * A part with no runner named is off, and says only what the part is.
+ */
+export function staiffTop(part: Part | null | undefined, now: Date): StaiffTop | null {
+  const state = part?.state;
+  if (!part || !state) return null;
+  if (!state.on) return { headline: 'Off', lines: [], danger: false, why: null };
+
+  const lines: string[] = [];
+  // A part whose key is gone has no name to give: say nothing of the runner rather than that none is named.
+  if (part.runner) lines.push(`Runner ${part.runner}`);
+  lines.push(state.lastPassAt === null ? 'No pass yet' : `Last pass ${agoWords(state.lastPassAt, now)}`);
+  lines.push(state.lastLookAt === null ? 'No look yet' : `Last look ${agoWords(state.lastLookAt, now)}`);
+
+  if (state.stopped) {
+    const why = whySentence(state.why);
+    return { headline: 'Stopped', lines, danger: true, why: why === '' ? null : why };
+  }
+  return { headline: 'On', lines, danger: false, why: null };
+}
+
+/** What woke a pass: its reasons, one after another. */
+export function wakeWords(row: Pick<PartPassRow, 'wokeBy'>): string {
+  const sentences = row.wokeBy.map((w) => w.sentence.trim()).filter((s) => s !== '');
+  return sentences.length === 0 ? 'No reason was kept' : sentences.join('; ');
+}
+
+/** How a pass ended: `Done`, `Refused: why`, or that it is still open. */
+export function outcomeWords(row: Pick<PartPassRow, 'outcome' | 'why' | 'stage'>): string {
+  const why = row.why?.trim() ?? '';
+  switch (row.outcome) {
+    case null:
+      return row.stage === 'look' ? 'Open, taking a closer look' : 'Open';
+    case 'done':
+      return 'Done';
+    case 'refused':
+      return why === '' ? 'Refused' : `Refused: ${why}`;
+    case 'failed':
+      return why === '' ? 'Failed' : `Failed: ${why}`;
+    case 'lost':
+      return why === '' ? 'Lost' : `Lost: ${why}`;
+    default:
+      return why === '' ? row.outcome : `${row.outcome}: ${why}`;
+  }
+}
+
+/** Whole dollars and cents, or four places under a cent, so a cheap glance is not shown as nothing. */
+export function dollarWords(cost: number): string {
+  if (!Number.isFinite(cost) || cost <= 0) return '$0.00';
+  return cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`;
+}
+
+/** What a pass cost, the glance and the closer look together. */
+export const passCost = (row: Pick<PartPassRow, 'glanceCost' | 'lookCost'>): number =>
+  (row.glanceCost || 0) + (row.lookCost || 0);
+
+/** `$0.0042`, or `no cost` where nothing was spent. */
+export function costWords(row: Pick<PartPassRow, 'glanceCost' | 'lookCost' | 'glanceTokens' | 'lookTokens'>): string {
+  const cost = passCost(row);
+  const tokens = (row.glanceTokens || 0) + (row.lookTokens || 0);
+  if (cost <= 0 && tokens <= 0) return 'no cost';
+  return `${dollarWords(cost)}, ${count(tokens, 'token')}`;
+}
+
+/** One line on what a pass did, said from the row alone: the lists carry no texts. */
+export function didWords(row: Pick<PartPassRow, 'outcome' | 'stage'>): string {
+  if (row.outcome === null) return row.stage === 'look' ? 'Glanced, now reading tickets closer' : 'Glancing at the board';
+  if (row.outcome === 'done') return row.stage === 'look' ? 'Glanced, then read tickets closer' : 'Glanced at the board';
+  return row.stage === 'look' ? 'Glanced, then asked to read closer' : 'Glanced at the board';
+}
+
+/** The pieces of a pass's row, each a short phrase the component lays out. */
+export interface PassRowWords {
+  when: string;
+  woke: string;
+  outcome: string;
+  cost: string;
+  did: string;
+}
+
+export function passRowWords(row: PartPassRow, now: Date): PassRowWords {
+  return {
+    when: agoWords(row.createdAt, now),
+    woke: wakeWords(row),
+    outcome: outcomeWords(row),
+    cost: costWords(row),
+    did: didWords(row),
+  };
+}
+
+/** One quiet stretch: the looks that made no pass. */
+export const quietWords = (look: Pick<PartLook, 'looks'>): string =>
+  `Looked ${count(look.looks, 'time')}, nothing changed`;
+
+/** An entry of the passes' list: a pass, or a quiet stretch standing between two. */
+export type TimelineEntry =
+  | { kind: 'pass'; at: string; pass: PartPassRow }
+  | { kind: 'look'; at: string; look: PartLook };
+
+/**
+ * The passes and the quiet stretches in time order, newest first. A pass is
+ * placed by when it was made, a stretch by when its last look was.
+ */
+export function timeline(passes: PartPassRow[], looks: PartLook[]): TimelineEntry[] {
+  const entries: TimelineEntry[] = [
+    ...passes.map((pass): TimelineEntry => ({ kind: 'pass', at: pass.createdAt, pass })),
+    ...looks.map((look): TimelineEntry => ({ kind: 'look', at: look.lastAt, look })),
+  ];
+  const id = (e: TimelineEntry): number => (e.kind === 'pass' ? e.pass.id : e.look.id);
+  return entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.kind === b.kind ? id(b) - id(a) : a.kind === 'pass' ? -1 : 1));
+}
+
+// ---- What waits on a person ----
+
+/** How many of what waits on the caller the page lists. */
+export const WAITING_SHOWN = 5;
+
+export const noWaitingWords = (): string => 'Nothing waits on you.';
+
+/** The first five of the list, in the order the server gave. */
+export const waitingShown = (items: WaitingItem[]): WaitingItem[] => items.slice(0, WAITING_SHOWN);
+
+/** What an item holds and frees: `Holds 4 tickets, frees 2`. */
+export const holdsWords = (item: Pick<WaitingItem, 'holds' | 'frees'>): string =>
+  `Holds ${count(item.holds, 'ticket')}, frees ${item.frees}`;
+
+// ---- The notebook ----
+
+export const noNotebookWords = (): string => 'The notebook is empty. The Chief of Staiff is watching nothing.';
+export const noPassesWords = (): string => 'The Chief of Staiff has made no pass yet.';
+export const notebookNotKeptWords = (): string => 'The notebook was not kept.';
+
+/** What a thread is about: its ticket, or the free-standing thing. */
+export const threadSubject = (t: Pick<PartThread, 'ticket' | 'thing'>): string => t.ticket ?? t.thing ?? 'A thing with no name';
+
+/** `Looks again in 12 minutes`, or that it is due. */
+export function lookAtWords(at: string, now: Date): string {
+  const when = Date.parse(at);
+  if (Number.isNaN(when)) return 'Looks again at no time kept';
+  const minutes = Math.ceil((when - now.getTime()) / 60_000);
+  if (minutes <= 0) return 'Due to look again now';
+  if (minutes < 60) return `Looks again in ${count(minutes, 'minute')}`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Looks again in ${count(hours, 'hour')}`;
+  return `Looks again in ${count(Math.floor(hours / 24), 'day')}`;
+}
+
+/** `Corrected by Ada` where a person changed what a thread says, else null. */
+export const correctedWords = (t: Pick<PartThread, 'correctedBy'>): string | null =>
+  t.correctedBy ? `Corrected by ${t.correctedBy}` : null;
+
+/** One thread of a notebook as a pass kept it. */
+export interface NoteThread {
+  id: number;
+  subject: string;
+  watching: string;
+  expects: string;
+  lookAt: string;
+  corrected: boolean;
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+
+/**
+ * A notebook kept on a pass, read from its JSON. `null` where it was never kept:
+ * empty, malformed, or not a list of threads each with an id.
+ */
+export function parseNotebook(json: string | null | undefined): NoteThread[] | null {
+  if (json == null || json.trim() === '') return null;
+  try {
+    const value: unknown = JSON.parse(json);
+    if (!Array.isArray(value)) return null;
+    const threads: NoteThread[] = [];
+    for (const item of value) {
+      if (item === null || typeof item !== 'object') return null;
+      const o = item as Record<string, unknown>;
+      if (typeof o.id !== 'number') return null;
+      threads.push({
+        id: o.id,
+        subject: str(o.subject),
+        watching: str(o.watching),
+        expects: str(o.expects),
+        lookAt: str(o.lookAt),
+        corrected: o.corrected === true,
+      });
+    }
+    return threads;
+  } catch {
+    return null;
+  }
+}
+
+/** How a thread stands between the start and the end of a pass. */
+export type NoteChange = 'new' | 'changed' | 'gone' | 'same';
+
+export interface NoteDiffRow {
+  change: NoteChange;
+  thread: NoteThread;
+  /** What it said before, for a `changed` one. */
+  before: NoteThread | null;
+}
+
+const sameThread = (a: NoteThread, b: NoteThread): boolean =>
+  a.subject === b.subject &&
+  a.watching === b.watching &&
+  a.expects === b.expects &&
+  a.lookAt === b.lookAt &&
+  a.corrected === b.corrected;
+
+/**
+ * The notebook after a pass, each thread marked new, changed or the same, and
+ * after them those that are gone. Threads are matched between the two by `id`.
+ * `null` when either side was not kept, which the page says in
+ * `notebookNotKeptWords`.
+ */
+export function notebookDiff(beforeJson: string | null | undefined, afterJson: string | null | undefined): NoteDiffRow[] | null {
+  const before = parseNotebook(beforeJson);
+  const after = parseNotebook(afterJson);
+  if (before === null || after === null) return null;
+
+  const was = new Map(before.map((t) => [t.id, t]));
+  const rows: NoteDiffRow[] = after.map((thread) => {
+    const old = was.get(thread.id);
+    if (!old) return { change: 'new', thread, before: null };
+    return sameThread(old, thread) ? { change: 'same', thread, before: null } : { change: 'changed', thread, before: old };
+  });
+
+  const now = new Set(after.map((t) => t.id));
+  for (const thread of before) if (!now.has(thread.id)) rows.push({ change: 'gone', thread, before: null });
+  return rows;
+}
+
+/** What a mark says: the word drawn beside a changed thread. */
+export const changeWords = (c: NoteChange): string => (c === 'same' ? '' : c);
+
+// ---- What a pass said and did ----
+
+/** One thing the part said: its words, and the ticket it is about. */
+export interface SaidLine {
+  text: string;
+  ticket: string | null;
+}
+
+/** One thing the part proposed. */
+export interface ProposedLine {
+  kind: string;
+  ticket: string;
+  reason: string;
+}
+
+/** A stored JSON list read, or `null` where it is not one: the page then draws the raw string as text. */
+function parseList(json: string | null | undefined): unknown[] | null {
+  if (json == null || json.trim() === '') return null;
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What it said, or `null` where the stored text is not a list of sayings. */
+export function parseSay(json: string | null | undefined): SaidLine[] | null {
+  const list = parseList(json);
+  if (list === null) return null;
+  const lines: SaidLine[] = [];
+  for (const item of list) {
+    if (item === null || typeof item !== 'object') return null;
+    const o = item as Record<string, unknown>;
+    if (typeof o.text !== 'string') return null;
+    lines.push({ text: o.text, ticket: typeof o.ticket === 'string' && o.ticket !== '' ? o.ticket : null });
+  }
+  return lines;
+}
+
+/** What it proposed, or `null` where the stored text is not a list of proposals. */
+export function parseProposals(json: string | null | undefined): ProposedLine[] | null {
+  const list = parseList(json);
+  if (list === null) return null;
+  const lines: ProposedLine[] = [];
+  for (const item of list) {
+    if (item === null || typeof item !== 'object') return null;
+    const o = item as Record<string, unknown>;
+    lines.push({ kind: str(o.kind), ticket: str(o.ticket), reason: str(o.reason) });
+  }
+  return lines;
+}
+
+/** The tickets it asked to read, or `null` where the stored text is not a list of keys. */
+export function parseRead(json: string | null | undefined): string[] | null {
+  const list = parseList(json);
+  if (list === null || list.some((k) => typeof k !== 'string')) return null;
+  return list as string[];
+}
+
+/** The line that opens a pass's body about what it did: how many it said, proposed and read. */
+export function didDetailWords(d: Pick<PartPassDetail, 'say' | 'proposals' | 'read'>): string {
+  const blank = (json: string | null | undefined): boolean => json == null || json.trim() === '';
+  const say = parseSay(d.say);
+  const proposals = parseProposals(d.proposals);
+  const read = parseRead(d.read);
+  const parts: string[] = [];
+  parts.push(blank(d.say) ? 'said nothing' : say === null ? 'said something' : say.length === 0 ? 'said nothing' : `said ${count(say.length, 'thing')}`);
+  parts.push(
+    blank(d.proposals)
+      ? 'proposed nothing'
+      : proposals === null
+        ? 'proposed something'
+        : proposals.length === 0
+          ? 'proposed nothing'
+          : `proposed ${count(proposals.length, 'thing')}`,
+  );
+  if (read !== null && read.length > 0) parts.push(`read ${count(read.length, 'ticket')} in full`);
+  const line = parts.join(', ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+/** Said where the caller reads a pass that has not been read yet. */
+export const readingPassWords = (): string => 'Reading the pass.';
+
+/** Whether this caller may read the part: the page makes no calls otherwise. Read as `/goose`'s runs are. */
+export { runsCoverWholeBoard as staiffCoversWholeBoard } from './goose';
