@@ -312,12 +312,16 @@ public static class HatchModule
         // holds no state, only takes a connection of its own per sweep.
         services.AddScoped<IAppJob, GooseJob>();
         services.AddScoped<PartNotebook>();
+        services.AddScoped<PartProposals>();
         services.AddSingleton<IGooseLock, PostgresGooseLock>();
         services.AddSingleton<GooseWatch>();
 
         // Settles the questions that waited past their project's time, once a minute. Scoped like the goose:
         // it holds a database context, and its locking is the row's own, not a singleton's.
         services.AddScoped<IAppJob, QuestionSettleJob>();
+
+        // Sends a question whose project's owners are all away to an approver who is there, once a minute.
+        services.AddScoped<IAppJob, AwayQuestionJob>();
 
         // The part's own clock, set up as the goose's is.
         services.AddScoped<IAppJob, PartJob>();

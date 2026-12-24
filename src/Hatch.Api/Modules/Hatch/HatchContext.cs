@@ -248,6 +248,12 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The looks that made no pass - see <see cref="EfHatchPartLook"/>.</summary>
     public DbSet<EfHatchPartLook> PartLooks => Set<EfHatchPartLook>();
 
+    /// <summary>How far the part may go on its own with each kind of action - see <see cref="EfHatchPartLevel"/>.</summary>
+    public DbSet<EfHatchPartLevel> PartLevels => Set<EfHatchPartLevel>();
+
+    /// <summary>What the part proposed a person could do, and what came of it - see <see cref="EfHatchPartProposal"/>. Filtered by its ticket's project.</summary>
+    public DbSet<EfHatchPartProposal> PartProposals => Set<EfHatchPartProposal>();
+
     /// <summary>When a <see cref="FindingCheck"/>'s condition began, before it stands long enough to open a <see cref="GooseFindings"/> row.</summary>
     public DbSet<EfHatchGooseSighting> GooseSightings => Set<EfHatchGooseSighting>();
 
@@ -314,6 +320,9 @@ public class HatchContext : DbContext, IModuleContext
 
     /// <summary>Things Hatch has announced to chat, heard by any room or none - see <see cref="EfHatchChatSubject"/>.</summary>
     public DbSet<EfHatchChatSubject> ChatSubjects => Set<EfHatchChatSubject>();
+
+    /// <summary>Direct messages not sent because their person was away - see <see cref="EfHatchChatHeldMessage"/>.</summary>
+    public DbSet<EfHatchChatHeldMessage> ChatHeldMessages => Set<EfHatchChatHeldMessage>();
 
     /// <summary>The threads a ticket was lately filed from - see <see cref="EfHatchChatFiledThread"/>.</summary>
     public DbSet<EfHatchChatFiledThread> ChatFiledThreads => Set<EfHatchChatFiledThread>();
@@ -771,6 +780,12 @@ public class HatchContext : DbContext, IModuleContext
 
             e.HasIndex(p => p.PartId).IsUnique().HasFilter("\"EndedAt\" IS NULL");
         });
+
+        // A proposal goes with its ticket. Its pass is not a foreign key: passes are pruned by age.
+        modelBuilder.Entity<EfHatchPartProposal>().HasOne(p => p.Issue)
+            .WithMany()
+            .HasForeignKey(p => p.IssueId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<EfHatchPartLook>().HasOne(l => l.Part)
             .WithMany()
@@ -1793,7 +1808,7 @@ public class HatchContext : DbContext, IModuleContext
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and
         // ChatRoomReadinessSchedules and ChatRoomReadinessPosts (ids and instants; a slot is a fact about the room) and
-        // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
+        // ChatSubjects and ChatHeldMessages and ChatMessageFiles and ChatProblems and ChatLinks and
         // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatWaitingRuns and ChatWaitingRunItems and ChatTakeoverMessages and ServingBuilds and
         // ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
@@ -1941,6 +1956,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && (Lists.Contains(e.Issue!.ProjectId) || HeldTodos.Contains(e.IssueId))));
         modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchPartProposal>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchPartThread>().HasQueryFilter(e =>

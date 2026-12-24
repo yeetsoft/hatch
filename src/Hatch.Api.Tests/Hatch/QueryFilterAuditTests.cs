@@ -397,12 +397,40 @@ public class QueryFilterAuditTests
             + "the same change would reach different rooms by who made it. What leaves is a room id and its "
             + "workspace id, which become the queued row's."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
-        ["StuckOwnerMessages.PlanAsync"] = (3, ListRule.LeftOut,
+        ["StuckOwnerMessages.PlanAsync"] = (2, ListRule.LeftOut,
             "Who owns a project, which workspaces carry it and the title of a ticket the goose has watched past its "
             + "bound, read in a sweep with no request and no caller scope at all. A project's owner is told by one "
             + "rule whoever the sweep runs as, so a scoped read would pick different people. What leaves is a person's "
             + "id, a workspace id and one title, which become one queued direct message to the owner of that very ticket."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["StuckOwnerMessages.LiveOwnersAsync"] = (1, ListRule.Reads,
+            "Who owns each of the projects asked about, read with no request and no caller scope at all by a sweep and by the "
+            + "part's pass alike, so a project's owner is found by one rule whoever the job runs as. What leaves is a person's "
+            + "id and name. List: a membership belongs to a project, board or list, and the read names the projects it is given, "
+            + "which the callers took from board tickets only."),
+        ["PartProposals.PlanAsync"] = (3, ListRule.LeftOut,
+            "A pass of the part proposes on tickets of every project, and who may press is decided afterwards by the person's own "
+            + "scope, so the ticket, and the proposals open or refused on it, are read with no request behind them. What is "
+            + "kept is the proposal's own row; nothing is returned to the caller but a sentence naming what was dropped."
+            + " List: the ticket read is narrowed to boards, so a list's issue never leaves it."),
+        ["PartProposals.TrackedAsync"] = (1, ListRule.LeftOut,
+            "The ticket a proposal is about, read to change it for a person whose own scope is asked by the action before "
+            + "it is changed, the presser's project scope being the person's and not the request's. What leaves is the change "
+            + "in that person's name."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["PartProposals.ReadAsync"] = (1, ListRule.Reads,
+            "A proposal and its ticket, read for the person who pressed it, whose project scope the press asks before it "
+            + "changes anything. What leaves is the proposal as it now stands, its ticket's key and title included. "
+            + "List: proposals are made only on board tickets, and the route that returns one answers not found to a caller "
+            + "whose scope is not every project, so a list's ticket is never named."),
+        ["PartProposals.ExpireAsync"] = (1, ListRule.Reads,
+            "The open proposals and their tickets, read in the part's own look with no request and no caller scope, so each "
+            + "ends by one rule whoever the job runs as. Nothing leaves: a row is ended in place. "
+            + "List: proposals are made only on board tickets, and nothing about a list's ticket is returned."),
+        ["PartProposals.ClaimAsync"] = (2, ListRule.Reads,
+            "The one conditional update that moves a proposal out of a state, by its id: it is a press, an undo or the part's "
+            + "own end, and who may do it was asked before. Nothing but whether it did so leaves. "
+            + "List: the row names a board ticket only, and nothing of a list's ticket is read or returned."),
         ["StuckOwnerMessages.RoomsAsync"] = (3, ListRule.LeftOut,
             "A project's key and name, the rooms of the workspaces it is bound to and the projects each room has chosen, "
             + "read in a sweep with no request and no caller scope at all. The blockers channel is chosen by one rule "
@@ -484,8 +512,8 @@ public class QueryFilterAuditTests
             + "nothing from it anyway."
             + " List: the read is narrowed to boards, so no row about a list's issue is counted."),
         ["QuestionPresses.InTicketMessageAsync"] = (1, ListRule.LeftOut,
-            "The queued row that proves a press is on a ticket's own direct message, matched to the presser's own link, "
-            + "conversation and message. It is a press's ownership check outside a room, read past the "
+            "The queued row that proves a press is on a direct message to the presser carrying a question's buttons - a "
+            + "ticket's own, or the one about an away owner - matched to the presser's own link, conversation and message. It is a press's ownership check outside a room, read past the "
             + "filters for the same reason. What leaves is a yes or a no."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["FindingMessages.LinksAsync"] = (1, ListRule.LeftOut,

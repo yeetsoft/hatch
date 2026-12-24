@@ -53,7 +53,7 @@ export const project: Project = {
   ],
   members: [
     { personId: 'person-ada', name: 'Ada Quasar', role: 'owner' },
-    { personId: 'person-bo', name: 'Bo Perigee', role: 'approver' },
+    { personId: 'person-bo', name: 'Bo Perigee', role: 'approver', awayUntil: ahead('5d') },
     { personId: 'person-cass', name: 'Cass Nebula', role: 'member' },
     { personId: 'person-dev', name: 'Dev Apogee', role: 'member' },
   ],
@@ -101,6 +101,8 @@ export const project: Project = {
   questionClockEasyMinutes: 60,
   questionClockHardMinutes: 1440,
   questionClockLevel: 'build',
+  questionClockAwayEasyMinutes: 240,
+  questionClockAwayHardMinutes: 4320,
   questionClockBy: 'Ada Quasar',
   questionClockAt: ago('6d'),
   onePullRequestPolicy: 'optional',

@@ -44,17 +44,30 @@ function words(minutes: number): string {
   return `${amount} ${one ? unit.slice(0, -1) : unit}`;
 }
 
-/** What the project's waits come to, said once, for a reader who has no control. */
+/** What the project's waits come to, said once, for a reader who has no control. The away pair, when one is set, adds a sentence of its own. */
 export function questionWaitsSentence(
   easyMinutes: number | null | undefined,
   hardMinutes: number | null | undefined,
   level: QuestionLevel | null | undefined,
+  awayEasyMinutes?: number | null,
+  awayHardMinutes?: number | null,
 ): string {
   const then = level === 'merge' ? 'then the work is built and merged' : 'then the work is built';
   const easy = easyMinutes ?? null;
   const hard = hardMinutes ?? null;
-  if (easy !== null && hard !== null) return `An easy question waits ${words(easy)} and a hard one ${words(hard)}, ${then}.`;
-  if (easy !== null) return `An easy question waits ${words(easy)}, ${then}. A hard one waits for a person.`;
-  if (hard !== null) return `A hard question waits ${words(hard)}, ${then}. An easy one waits for a person.`;
-  return 'Questions wait for a person.';
+  const awayEasy = awayEasyMinutes ?? null;
+  const awayHard = awayHardMinutes ?? null;
+  let usual: string;
+  if (easy !== null && hard !== null) usual = `An easy question waits ${words(easy)} and a hard one ${words(hard)}, ${then}.`;
+  else if (easy !== null) usual = `An easy question waits ${words(easy)}, ${then}. A hard one waits for a person.`;
+  else if (hard !== null) usual = `A hard question waits ${words(hard)}, ${then}. An easy one waits for a person.`;
+  else usual = 'Questions wait for a person.';
+  if (awayEasy === null && awayHard === null) return usual;
+  const away =
+    awayEasy !== null && awayHard !== null
+      ? `While every owner is away, an easy question waits ${words(awayEasy)} and a hard one ${words(awayHard)}, ${then}.`
+      : awayEasy !== null
+        ? `While every owner is away, an easy question waits ${words(awayEasy)}, ${then}. A hard one keeps the usual wait.`
+        : `While every owner is away, a hard question waits ${words(awayHard as number)}, ${then}. An easy one keeps the usual wait.`;
+  return `${usual} ${away}`;
 }

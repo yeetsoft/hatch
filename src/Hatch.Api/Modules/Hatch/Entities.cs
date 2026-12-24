@@ -8202,6 +8202,31 @@ public class EfHatchChatSubject
 }
 
 /// <summary>
+/// A direct message the board did not send because its person was away: one row for each person and
+/// subject, written by <see cref="ChatOutbox.HoldAsync"/>.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason <see cref="EfHatchPersonAway.PersonId"/>
+/// is one. The row names no project, so it has no query filter: a reader that shows what the subject names
+/// decides there whether the person may see it.
+/// </remarks>
+[Table("ChatHeldMessages")]
+[Index(nameof(PersonId), nameof(Subject), IsUnique = true)]
+public class EfHatchChatHeldMessage
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>The subject the message would have been remembered under - see <see cref="EfHatchChatSubject.Subject"/>.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    public DateTimeOffset HeldAt { get; set; }
+}
+
+/// <summary>
 /// The last ticket a member filed by mentioning the app in one thread, kept so that a reply they
 /// post just after can be appended to its description (<see cref="ChatMentionFiler"/>). Ids
 /// alone: no message's text is stored here.
@@ -9246,4 +9271,113 @@ public class EfHatchPartLook
 
     /// <summary>How many looks the row stands for.</summary>
     public int Looks { get; set; }
+}
+
+/// <summary>
+/// How far the part may go on its own with one kind of action: <c>say</c>, <c>propose</c>,
+/// <c>do-and-report</c> or <c>do</c>. Only an admin sets it. A kind with no row reads as
+/// <c>propose</c>. See <see cref="PartActions"/>.
+/// </summary>
+[Table("PartLevels")]
+[Index(nameof(Kind), IsUnique = true)]
+public class EfHatchPartLevel
+{
+    public const int MaxKindLength = 40;
+    public const int MaxLevelLength = 16;
+
+    public const string Say = "say";
+    public const string Propose = "propose";
+    public const string DoAndReport = "do-and-report";
+    public const string Do = "do";
+
+    /// <summary>The levels, from the least the part does to the most.</summary>
+    public static readonly IReadOnlyList<string> All = [Say, Propose, DoAndReport, Do];
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    [MaxLength(MaxKindLength)]
+    public required string Kind { get; set; }
+
+    [MaxLength(MaxLevelLength)]
+    public required string Level { get; set; }
+
+    /// <summary>The admin's name when they set it, kept as written.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string SetBy { get; set; }
+
+    /// <summary>The admin, by id, or null where the local person set it. No foreign key: people live in the core schema.</summary>
+    public Guid? SetById { get; set; }
+
+    public DateTimeOffset SetAt { get; set; }
+}
+
+/// <summary>
+/// One thing a pass proposed that a person could do - or, at a level that lets it, did. It ends in
+/// exactly one stored state, and a press is the one conditional <c>UPDATE</c> that leaves
+/// <see cref="Open"/>. See <see cref="PartProposals"/>.
+/// </summary>
+/// <remarks>
+/// Goes with its ticket, and reads by the ticket's project as a thread does. <see cref="PassId"/> is
+/// not a foreign key: a pass is pruned with the passes' own age, and a proposal outlives it.
+/// </remarks>
+[Table("PartProposals")]
+[Index(nameof(State), nameof(CreatedAt))]
+[Index(nameof(IssueId), nameof(Kind))]
+[Index(nameof(PassId))]
+public class EfHatchPartProposal
+{
+    public const int MaxStateLength = 16;
+
+    public const string Open = "open";
+    public const string Pressed = "pressed";
+    public const string Declined = "declined";
+    public const string Expired = "expired";
+    public const string Stale = "stale";
+    public const string DoneAlone = "done-alone";
+    public const string Undone = "undone";
+
+    /// <summary>How long an open proposal waits for an answer.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromDays(3);
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The pass that proposed it.</summary>
+    public long PassId { get; set; }
+
+    [MaxLength(EfHatchPartLevel.MaxKindLength)]
+    public required string Kind { get; set; }
+
+    public long IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>The part's own words for why.</summary>
+    public required string Reason { get; set; }
+
+    /// <summary>The person it was meant for, or null where it is for anybody who may do it.</summary>
+    public Guid? ForPersonId { get; set; }
+
+    [MaxLength(MaxStateLength)]
+    public string State { get; set; } = Open;
+
+    /// <summary>The ticket's column when it was proposed. A press after the ticket moved does nothing.</summary>
+    public long StatusIdAtProposal { get; set; }
+
+    /// <summary>What the action needs to tell whether it still fits and to put it back, as JSON: for human work, the value the ticket held.</summary>
+    [Column(TypeName = "jsonb")]
+    public string Basis { get; set; } = "{}";
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>Who ended it: a person's name, or the part's own for an end it came to by itself.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? EndedBy { get; set; }
+
+    public string? EndedWhy { get; set; }
+
+    /// <summary>The admin whose level let the part act alone, or the person who pressed, by id.</summary>
+    public Guid? ActedForId { get; set; }
 }

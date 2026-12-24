@@ -10902,3 +10902,55 @@ public record PartPassEndDto(string? Outcome, string? Why, bool LongerLook);
 /// <param name="LastAt">The last one.</param>
 /// <param name="Looks">How many there were.</param>
 public record PartLookDto(long Id, DateTimeOffset FirstAt, DateTimeOffset LastAt, int Looks);
+
+/// <summary>What the part did with one kind of action in the last 30 days.</summary>
+/// <param name="Pressed">Proposals a person pressed <c>Do</c> on.</param>
+/// <param name="Refused">Proposals a person answered <c>No</c> to.</param>
+/// <param name="RanOut">Proposals that ended unanswered after three days.</param>
+/// <param name="DoneAlone">Actions the part took by itself, at a level that lets it.</param>
+/// <param name="Undone">Actions a person put back.</param>
+public record PartActionCountsDto(int Pressed, int Refused, int RanOut, int DoneAlone, int Undone);
+
+/// <summary>One kind of action the part may propose, and how far it may go on its own.</summary>
+/// <param name="Kind">The name a pass proposes it by, for example <c>set-human-work</c>.</param>
+/// <param name="Words">What the button says.</param>
+/// <param name="Undoable">Whether a person can put it back in one press. An action that cannot be undone stays at <c>propose</c>.</param>
+/// <param name="Level"><c>say</c>, <c>propose</c>, <c>do-and-report</c> or <c>do</c>. A kind with no level set reads <c>propose</c>.</param>
+/// <param name="SetBy">The admin who set the level, or null where none has.</param>
+/// <param name="SetAt">When they did.</param>
+/// <param name="Last30Days">What came of it in the last 30 days.</param>
+public record PartActionDto(
+    string Kind, string Words, bool Undoable, string Level, string? SetBy, DateTimeOffset? SetAt, PartActionCountsDto Last30Days);
+
+/// <summary>The level an admin sets for one kind of action.</summary>
+/// <param name="Level"><c>say</c>, <c>propose</c>, <c>do-and-report</c> or <c>do</c>.</param>
+public record PartLevelRequest(string? Level);
+
+/// <summary>One thing the part proposed that a person could do.</summary>
+/// <param name="Id">The proposal's id.</param>
+/// <param name="Kind">The kind of action.</param>
+/// <param name="Words">What the button says.</param>
+/// <param name="Ticket">The ticket's key.</param>
+/// <param name="Title">The ticket's title.</param>
+/// <param name="Sentence">What it would do, starting with the thing to do.</param>
+/// <param name="Reason">Why the part proposed it.</param>
+/// <param name="ForPerson">The person it is meant for, or null where it is for anybody who may do it.</param>
+/// <param name="State"><c>open</c>, <c>pressed</c>, <c>declined</c>, <c>expired</c>, <c>stale</c>, <c>done-alone</c> or <c>undone</c>.</param>
+/// <param name="CreatedAt">When it was proposed.</param>
+/// <param name="ExpiresAt">When an open one runs out.</param>
+/// <param name="EndedAt">When it left <c>open</c>.</param>
+/// <param name="EndedBy">Who pressed it, refused it or put it back.</param>
+/// <param name="EndedWhy">Why it ended, where a person did not end it.</param>
+public record PartProposalDto(
+    long Id, string Kind, string Words, string Ticket, string Title, string Sentence, string Reason, Guid? ForPerson, string State,
+    DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? EndedAt, string? EndedBy, string? EndedWhy);
+
+/// <summary>A person's answer to a proposal.</summary>
+/// <param name="Choice"><c>do</c> or <c>no</c>.</param>
+public record PartProposalPressRequest(string? Choice);
+
+/// <summary>How a proposal stands after a press.</summary>
+/// <param name="Done">Whether this press did what was proposed.</param>
+/// <param name="Why">Why it did nothing, or what a refusal means.</param>
+/// <param name="Proposal">The proposal as it now stands.</param>
+public record PartProposalPressDto(bool Done, string? Why, PartProposalDto Proposal);

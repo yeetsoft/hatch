@@ -143,8 +143,18 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     /// </summary>
     /// <param name="kind">Only <see cref="ChatMessageKind.Direct"/>.</param>
     /// <param name="linkIds">Read on the first call for the subject only.</param>
+    /// <param name="cannotWait">
+    /// Whether the message reaches a person who is away. Read on the first call for the subject only.
+    /// </param>
+    /// <remarks>
+    /// <para>The first call drops every link whose person is away (<see cref="AwayRule"/>) and holds each
+    /// one (<see cref="HoldAsync"/>), so no sender can start a message to an away person by forgetting to
+    /// ask. Where every link was dropped, the subject is not remembered: nothing was announced. A change
+    /// drops nobody, since editing a message makes no sound.</para>
+    /// </remarks>
     public async Task QueueToLinksAsync(
-        ChatMessageKind kind, string subject, IReadOnlyCollection<int> linkIds, ChatMessageContent content, CancellationToken ct)
+        ChatMessageKind kind, string subject, IReadOnlyCollection<int> linkIds, ChatMessageContent content, CancellationToken ct,
+        bool cannotWait = false)
     {
         ArgumentNullException.ThrowIfNull(linkIds);
         if (kind != ChatMessageKind.Direct)
@@ -161,6 +171,14 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             var links = ids.Length == 0
                 ? []
                 : await db.ChatLinks.Where(l => ids.Contains(l.Id)).OrderBy(l => l.Id).ToListAsync(ct);
+
+            var away = await QuestionOwnersAway.UntilAsync(db, links.Select(l => l.PersonId), now, ct);
+            var held = links
+                .Where(l => !AwayRule.MayReach(away.TryGetValue(l.PersonId, out var until) ? until : null, now, cannotWait))
+                .ToList();
+            foreach (var person in held.Select(l => l.PersonId).Distinct()) await HoldAsync(person, subject, ct);
+            if (held.Count > 0 && held.Count == links.Count) return;
+            links = links.Except(held).ToList();
 
             db.ChatSubjects.Add(new EfHatchChatSubject { Kind = kindName, Subject = subject, CreatedAt = now });
 
@@ -185,6 +203,19 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
         }
 
         await ChangeAsync(kindName, subject, json, now, ct);
+    }
+
+    /// <summary>
+    /// Records that the message about <paramref name="subject"/> was not sent to this person because they
+    /// are away: once for each person and subject. Adds a row; saves nothing.
+    /// </summary>
+    public async Task HoldAsync(Guid personId, string subject, CancellationToken ct)
+    {
+        if (db.ChatHeldMessages.Local.Any(h => h.PersonId == personId && h.Subject == subject)
+            || await db.ChatHeldMessages.AnyAsync(h => h.PersonId == personId && h.Subject == subject, ct))
+            return;
+
+        db.ChatHeldMessages.Add(new EfHatchChatHeldMessage { PersonId = personId, Subject = subject, HeldAt = time.GetUtcNow() });
     }
 
     /// <summary>

@@ -23,6 +23,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// chosen projects must have this one chosen. Hatch makes no room: with none, nothing is queued and nothing is
 /// remembered, so a room added later is told on the next sweep if the ticket is still stuck. The post names the live
 /// owners, tagging each with a confirmed link in the room's workspace.</para>
+/// <para><b>Away.</b> An only owner who is away (<see cref="AwayRule"/>) is not messaged: the ticket goes to the channel,
+/// and the message is held for them. A post names an away owner with the date and never tags them, since a tag
+/// reaches them.</para>
 /// <para><b>Once, ever.</b> <c>ChatSubjects</c> remembers, keyed by the issue's
 /// id, and only <see cref="ChatOutbox"/> writes it. A ticket already there, as a direct message or a post, is never told
 /// again - not when it sticks again, not for a second reason, not for a new owner. A ticket remembered as
@@ -48,13 +51,19 @@ public class StuckOwnerMessages(
     /// <summary>A ticket with somebody to tell: the one link, chosen.</summary>
     public sealed record Planned(long IssueId, string Key, string Title, string Reason, DateTimeOffset Since, int LinkId);
 
-    /// <summary>An owner as the channel post names them: tagged where <paramref name="MemberId"/> is set, named otherwise.</summary>
-    public sealed record PlannedOwner(string Name, string? MemberId);
+    /// <summary>
+    /// An owner as the channel post names them: tagged where <paramref name="MemberId"/> is set, named otherwise, with
+    /// <paramref name="AwayUntil"/> said where they are away.
+    /// </summary>
+    public sealed record PlannedOwner(string Name, string? MemberId, DateTimeOffset? AwayUntil = null);
 
     /// <summary>A ticket to be told to its project's blockers channel: the room, chosen, and the owners to name.</summary>
     public sealed record PlannedRoom(
         long IssueId, string Key, string Title, string Reason, DateTimeOffset Since, int RoomId, int ProjectId,
         IReadOnlyList<PlannedOwner> Owners);
+
+    /// <summary>A direct message not sent because its person is away.</summary>
+    public sealed record HeldFor(Guid PersonId, long IssueId);
 
     /// <summary>
     /// What <see cref="PlanAsync"/> decided. <paramref name="NowhereToGo"/> counts tickets not yet told with neither
@@ -62,6 +71,9 @@ public class StuckOwnerMessages(
     /// </summary>
     public sealed record Plan(IReadOnlyList<Planned> Send, int NowhereToGo, IReadOnlyList<PlannedRoom>? Channel = null)
     {
+        /// <summary>The messages to record as held.</summary>
+        public IReadOnlyList<HeldFor> Held { get; init; } = [];
+
         public static Plan Empty { get; } = new([], 0);
 
         /// <summary>The tickets told to a channel.</summary>
@@ -75,6 +87,30 @@ public class StuckOwnerMessages(
 
     /// <summary>The subject of a ticket told before its message was kept current. Still told, never edited.</summary>
     internal static string OldSubjectOf(long issueId) => $"stuck:{issueId}";
+
+    /// <summary>
+    /// The live owners of each of <paramref name="projects"/>, in the order they are named, and every live owner's name.
+    /// The query filter is for a request's own scope, which a background sweep has none of, so it is passed.
+    /// </summary>
+    internal static async Task<(Dictionary<int, List<Guid>> Owners, Dictionary<Guid, string> Names)> LiveOwnersAsync(
+        HatchContext db, ChatLinkRoster roster, IReadOnlyCollection<int> projects, CancellationToken ct)
+    {
+        var owners = (await db.ProjectMembers.IgnoreQueryFilters()
+            .Where(m => m.Role == ProjectMemberRole.Owner && projects.Contains(m.ProjectId))
+            .Select(m => new { m.ProjectId, m.PersonId })
+            .ToListAsync(ct)).GroupBy(m => m.ProjectId).ToDictionary(g => g.Key, g => g.Select(m => m.PersonId).Distinct().ToList());
+
+        var everyone = owners.Values.SelectMany(p => p).Distinct().ToList();
+        var live = await roster.LiveAsync(everyone, ct);
+        var names = await roster.NamesAsync(everyone.Where(live.Contains).ToList(), ct);
+        var liveOwners = owners.ToDictionary(
+            o => o.Key,
+            o => o.Value.Where(live.Contains)
+                .OrderBy(id => names.GetValueOrDefault(id, ""), StringComparer.Ordinal).ThenBy(id => id)
+                .ToList());
+
+        return (liveOwners, names);
+    }
 
     /// <summary>The most owners the channel post names before it says how many more.</summary>
     internal const int MostOwners = 10;
@@ -98,22 +134,9 @@ public class StuckOwnerMessages(
         var fresh = over.Where(t => !told.Contains(SubjectOf(t.IssueId)) && !told.Contains(OldSubjectOf(t.IssueId))).ToList();
         if (fresh.Count == 0) return Plan.Empty;
 
-        // 2. The live owners of each project. The query filter is for a request's
-        // own scope, which a background sweep has none of.
+        // 2. The live owners of each project.
         var projects = fresh.Select(t => t.ProjectId).Distinct().ToList();
-        var owners = (await db.ProjectMembers.IgnoreQueryFilters()
-            .Where(m => m.Role == ProjectMemberRole.Owner && projects.Contains(m.ProjectId))
-            .Select(m => new { m.ProjectId, m.PersonId })
-            .ToListAsync(ct)).GroupBy(m => m.ProjectId).ToDictionary(g => g.Key, g => g.Select(m => m.PersonId).Distinct().ToList());
-
-        var everyone = owners.Values.SelectMany(p => p).Distinct().ToList();
-        var live = await roster.LiveAsync(everyone, ct);
-        var names = await roster.NamesAsync(everyone.Where(live.Contains).ToList(), ct);
-        var liveOwners = owners.ToDictionary(
-            o => o.Key,
-            o => o.Value.Where(live.Contains)
-                .OrderBy(id => names.GetValueOrDefault(id, ""), StringComparer.Ordinal).ThenBy(id => id)
-                .ToList());
+        var (liveOwners, names) = await LiveOwnersAsync(db, roster, projects, ct);
 
         // 3. The workspaces each project is bound to, and each one's confirmed links. Each
         // workspace is read once per sweep: ConfirmedAsync is the one read for who may be written to.
@@ -132,12 +155,21 @@ public class StuckOwnerMessages(
                 .OrderBy(l => l.ConfirmedAt).ThenBy(l => l.Id)
                 .FirstOrDefault();
 
-        // A project with exactly one live owner who has a link is told directly.
+        var now = time.GetUtcNow();
+        var away = await QuestionOwnersAway.UntilAsync(db, liveOwners.Values.SelectMany(p => p), now, ct);
+        DateTimeOffset? AwayUntil(Guid person) => away.TryGetValue(person, out var until) ? until : null;
+
+        // A project with exactly one live owner who has a link is told directly, unless they are away: then
+        // the channel is told, and the message is held for them.
         var linkOf = new Dictionary<int, int>();
+        var awayOwnerOf = new Dictionary<int, Guid>();
         foreach (var (projectId, people) in liveOwners)
         {
             if (people.Count != 1 || !bindings.TryGetValue(projectId, out var workspaces)) continue;
-            if (OldestLink(people[0], workspaces) is { } chosen) linkOf[projectId] = chosen.Id;
+            if (OldestLink(people[0], workspaces) is not { } chosen) continue;
+
+            if (AwayRule.MayReach(AwayUntil(people[0]), now)) linkOf[projectId] = chosen.Id;
+            else awayOwnerOf[projectId] = people[0];
         }
 
         // 4. Every other project's blockers channel, where there is one.
@@ -154,6 +186,11 @@ public class StuckOwnerMessages(
 
         string TitleOf(StuckTicket t) => t.Title ?? titles.GetValueOrDefault(t.IssueId, t.Key);
 
+        // Held whether or not there is a channel to post to instead.
+        var held = fresh.Where(t => awayOwnerOf.ContainsKey(t.ProjectId))
+            .Select(t => new HeldFor(awayOwnerOf[t.ProjectId], t.IssueId))
+            .ToList();
+
         var send = new List<Planned>();
         var post = new List<PlannedRoom>();
         foreach (var t in tellable)
@@ -169,13 +206,17 @@ public class StuckOwnerMessages(
             var named = people
                 .Where(names.ContainsKey)
                 .Select(id => new PlannedOwner(
-                    names[id], confirmed.GetValueOrDefault(room.WorkspaceId, []).Where(l => l.PersonId == id)
-                        .OrderBy(l => l.ConfirmedAt).ThenBy(l => l.Id).FirstOrDefault()?.MemberId))
+                    names[id],
+                    AwayRule.MayReach(AwayUntil(id), now)
+                        ? confirmed.GetValueOrDefault(room.WorkspaceId, []).Where(l => l.PersonId == id)
+                            .OrderBy(l => l.ConfirmedAt).ThenBy(l => l.Id).FirstOrDefault()?.MemberId
+                        : null,
+                    AwayUntil(id)))
                 .ToList();
             post.Add(new PlannedRoom(t.IssueId, t.Key, TitleOf(t), t.Reason, t.Since, room.Id, t.ProjectId, named));
         }
 
-        return new Plan(send, fresh.Count - tellable.Count, post);
+        return new Plan(send, fresh.Count - tellable.Count, post) { Held = held };
     }
 
     /// <summary>
@@ -239,6 +280,9 @@ public class StuckOwnerMessages(
     /// </summary>
     public async Task<int> QueueAsync(Plan plan, TicketWaits waits, CancellationToken ct)
     {
+        foreach (var held in plan.Held)
+            await outbox.HoldAsync(held.PersonId, SubjectOf(held.IssueId), ct);
+
         var queued = 0;
         foreach (var ticket in plan.Send)
         {
@@ -383,6 +427,7 @@ public class StuckOwnerMessages(
                 if (i > 0) spans.Add(new ChatSpan(", "));
                 var owner = ticket.Owners[i];
                 spans.Add(owner.MemberId is { } id ? new ChatSpan($"@{OneLine(owner.Name)}", MemberId: id) : new ChatSpan(OneLine(owner.Name)));
+                if (owner.AwayUntil is { } until) spans.Add(new ChatSpan($" (away until {ChatText.When(until)})"));
             }
 
             if (ticket.Owners.Count > MostOwners) spans.Add(new ChatSpan($" and {ticket.Owners.Count - MostOwners} more"));
