@@ -100,6 +100,9 @@ export interface Project {
   /** How many shaping tickets this project may file a day, 1 to 100. Absent from a server that
       predates it, which reads as 5. See ProjectDto.ShapingDailyLimit. */
   shapingDailyLimit?: number;
+  /** How many of this project's areas climb at once, 1 to 100. Absent from a server that predates it,
+      which reads as 3. See ProjectDto.AreasClimbingAtOnce. */
+  areasClimbingAtOnce?: number;
   /** How many decisions this project may owe a person at once, or null for no limit. Absent from a
       server that predates it. See ProjectDto.DecisionsLimit. */
   decisionsLimit?: number | null;
@@ -2221,6 +2224,11 @@ export interface ProjectDecisionsLimitWriteRequest {
 /** A write to a project's shaping daily limit, 1 to 100. See ProjectShapingWriteRequest (Hatch.Contracts). */
 export interface ProjectShapingWriteRequest {
   dailyLimit: number;
+}
+
+/** A write to how many of a project's areas climb at once, 1 to 100. See ProjectClimbsWriteRequest (Hatch.Contracts). */
+export interface ProjectClimbsWriteRequest {
+  atOnce: number;
 }
 
 /** A write to a project's question clock; all three null clears it. See ProjectQuestionClockWriteRequest (Hatch.Contracts). */

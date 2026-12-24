@@ -911,6 +911,31 @@ describe('ProjectEditDialog', () => {
     expect(render(project({ canAdminister: false }))).toContain('Files up to 5 shaping tickets a day.');
   });
 
+  it('shows an owner the areas climbing at once, 3 until changed, under Climbs', () => {
+    const held = render(project({ canAdminister: true, areasClimbingAtOnce: 7 }));
+    expect(held).toContain('<h2 class="hatch-section-title">Climbs</h2>');
+    expect(held).toMatch(/Areas climbing at once <input[^>]*type="number"[^>]*min="1"[^>]*max="100"[^>]*value="7"/);
+
+    expect(render(project({ canAdminister: true }))).toMatch(/Areas climbing at once <input[^>]*value="3"/);
+  });
+
+  it('shows anyone else the areas climbing at once as a sentence, and no box', () => {
+    const held = render(project({ canAdminister: false, areasClimbingAtOnce: 7 }));
+    expect(held).toContain('Up to 7 areas climb at once.');
+    expect(held).not.toContain('Areas climbing at once');
+
+    expect(render(project({ canAdminister: false }))).toContain('Up to 3 areas climb at once.');
+  });
+
+  it('says nothing of climbs on a list', () => {
+    for (const canAdminister of [true, false]) {
+      const html = render(project({ kind: 'list', canAdminister, areasClimbingAtOnce: 7 }));
+      expect(html).not.toContain('>Climbs<');
+      expect(html).not.toContain('Areas climbing at once');
+      expect(html).not.toContain('climb at once');
+    }
+  });
+
   it('reads a member\'s account and switch as text to a person who is not an owner', () => {
     const html = render(
       project({

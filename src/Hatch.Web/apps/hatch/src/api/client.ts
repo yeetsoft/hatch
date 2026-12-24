@@ -157,6 +157,7 @@ import type {
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
   ProjectShapingWriteRequest,
+  ProjectClimbsWriteRequest,
   ProjectQuestionClockWriteRequest,
   ProjectFeedStanding,
   ProjectScreeningStanding,
@@ -387,6 +388,9 @@ export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLi
 /** Sets how many shaping tickets a project may file a day. */
 export const putProjectShaping = (id: number, request: ProjectShapingWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/shaping`, { method: 'PUT', ...asJson(request) });
+/** Sets how many of a project's areas climb at once. */
+export const putProjectClimbs = (id: number, request: ProjectClimbsWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/climbs`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with all three null clears, how long a project's questions wait before the board settles them. */
 export const putProjectQuestionClock = (id: number, request: ProjectQuestionClockWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/question-clock`, { method: 'PUT', ...asJson(request) });

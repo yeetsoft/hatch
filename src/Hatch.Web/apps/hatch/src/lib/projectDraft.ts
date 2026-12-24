@@ -22,6 +22,7 @@ import type {
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
   ProjectShapingWriteRequest,
+  ProjectClimbsWriteRequest,
   ProjectQuestionClockWriteRequest,
   ProjectFeedWriteRequest,
   ProjectOnePrPolicyWriteRequest,
@@ -72,6 +73,8 @@ export interface ProjectDraft {
     decisionsLimit?: number | null;
     /** Absent reads as 5 - see Project.shapingDailyLimit. */
     shapingDailyLimit?: number;
+    /** Absent reads as 3 - see Project.areasClimbingAtOnce. */
+    areasClimbingAtOnce?: number;
     /** Absent reads as nothing set - see Project.questionClockEasyMinutes. */
     questionClock?: ProjectQuestionClockWriteRequest;
     /** Absent reads as off - see Project.feedFloor. */
@@ -117,6 +120,8 @@ export interface ProjectDraft {
   decisionsLimit?: string;
   /** Held as text, so what was typed stays through a refusal. Absent reads as 5. */
   shapingDailyLimit?: string;
+  /** Held as text, so what was typed stays through a refusal. Absent reads as not edited. */
+  areasClimbingAtOnce?: string;
   /** How long each kind of question waits, as typed. Absent reads as nothing set. */
   questionWaits?: { easy: Wait; hard: Wait; awayEasy: Wait; awayHard: Wait; level: QuestionLevel };
   /** Held as text, so a blank box reads as no feed. */
@@ -181,6 +186,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
       reflectionCadenceDays: project.reflectionCadenceDays,
       decisionsLimit: project.decisionsLimit ?? null,
       shapingDailyLimit: project.shapingDailyLimit ?? DEFAULT_SHAPING_DAILY_LIMIT,
+      areasClimbingAtOnce: project.areasClimbingAtOnce ?? DEFAULT_AREAS_CLIMBING_AT_ONCE,
       questionClock: {
         easyMinutes: project.questionClockEasyMinutes ?? null,
         hardMinutes: project.questionClockHardMinutes ?? null,
@@ -224,6 +230,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
     reflectionCadenceDays: project.reflectionCadenceDays === null ? '' : String(project.reflectionCadenceDays),
     decisionsLimit: project.decisionsLimit == null ? '' : String(project.decisionsLimit),
     shapingDailyLimit: String(project.shapingDailyLimit ?? DEFAULT_SHAPING_DAILY_LIMIT),
+    areasClimbingAtOnce: String(project.areasClimbingAtOnce ?? DEFAULT_AREAS_CLIMBING_AT_ONCE),
     questionWaits: {
       easy: waitFromMinutes(project.questionClockEasyMinutes, 'hours'),
       hard: waitFromMinutes(project.questionClockHardMinutes, 'days'),
@@ -377,6 +384,18 @@ export function projectShapingDiff(draft: ProjectDraft): ProjectShapingWriteRequ
   const parsed = Number(trimmed);
   const dailyLimit = Number.isInteger(parsed) ? parsed : 0;
   return dailyLimit === (draft.known.shapingDailyLimit ?? DEFAULT_SHAPING_DAILY_LIMIT) ? null : { dailyLimit };
+}
+
+/** How many areas climb at once until an owner sets it; a server that predates the field reads as this. */
+export const DEFAULT_AREAS_CLIMBING_AT_ONCE = 3;
+
+/** How many areas climb at once, or null when it was not changed. Text that is
+    no whole number, a blank box included, is sent as 0, which the server
+    refuses in its own sentence (areas climbing at once is 1 to 100). */
+export function projectClimbsDiff(draft: ProjectDraft): ProjectClimbsWriteRequest | null {
+  if (draft.areasClimbingAtOnce === undefined) return null;
+  const atOnce = wholeNumber(draft.areasClimbingAtOnce.trim());
+  return atOnce === (draft.known.areasClimbingAtOnce ?? DEFAULT_AREAS_CLIMBING_AT_ONCE) ? null : { atOnce };
 }
 
 /** The question waits, or null when they were not changed. Its own route and

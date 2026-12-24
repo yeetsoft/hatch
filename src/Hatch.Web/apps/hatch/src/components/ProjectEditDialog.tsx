@@ -21,6 +21,7 @@ import {
   putProjectKeysPickModels,
   putProjectDecisionsLimit,
   putProjectShaping,
+  putProjectClimbs,
   putProjectQuestionClock,
   putProjectFeed,
   putProjectScreening,
@@ -55,6 +56,8 @@ import {
   projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
   projectShapingDiff,
+  projectClimbsDiff,
+  DEFAULT_AREAS_CLIMBING_AT_ONCE,
   projectQuestionClockDiff,
   projectFeedDiff,
   projectScreeningDiff,
@@ -71,7 +74,7 @@ import {
   projectRunnerTagsDiff,
   type ProjectDraft,
 } from '../lib/projectDraft';
-import { ladderDirty } from '../lib/ladderEditor';
+import { hasLadder, ladderDirty } from '../lib/ladderEditor';
 import { useLadderEditor } from '../lib/useLadderEditor';
 import { levelAfterPress } from '../lib/projectLevel';
 import { runnerTagsSentence } from '../lib/runnerTags';
@@ -108,6 +111,7 @@ import { PriorityControl } from './PriorityControl';
 import { ProjectIconPicker } from './ProjectIconPicker';
 import { ProjectKeyField } from './ProjectKeyField';
 import { ProjectLadderSection } from './ProjectLadderSection';
+import { ProjectClimbsControls } from './ProjectClimbsControls';
 import { ProjectLogoField, type LogoPending } from './ProjectLogoField';
 import { RunnerTagsField } from './RunnerTagsField';
 
@@ -145,6 +149,8 @@ export function ProjectEditDialog({
   const [error, setError] = useState<string | null>(null);
   // The server's own sentence for a refused question wait, drawn beside the waits.
   const [clockError, setClockError] = useState<string | null>(null);
+  // The same, for a refused number of areas climbing at once.
+  const [climbsError, setClimbsError] = useState<string | null>(null);
   const landingName = useId();
   const policyName = useId();
   const clockLevelName = useId();
@@ -182,6 +188,7 @@ export function ProjectEditDialog({
     setError(null);
     setReflectError(null);
     setClockError(null);
+    setClimbsError(null);
   }
 
   if (!project || !draft || !membersDraft) return <Modal open={false} onClose={onClose} title="" />;
@@ -289,6 +296,7 @@ export function ProjectEditDialog({
     const feedDiff = projectFeedDiff(draft!);
     const screeningDiff = projectScreeningDiff(draft!);
     const shapingDiff = projectShapingDiff(draft!);
+    const climbsDiff = projectClimbsDiff(draft!);
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
@@ -314,6 +322,7 @@ export function ProjectEditDialog({
       feedDiff === null &&
       screeningDiff === null &&
       shapingDiff === null &&
+      climbsDiff === null &&
       runnerTagsDiff === null &&
       levelDiff === null &&
       logoPending === null &&
@@ -326,6 +335,7 @@ export function ProjectEditDialog({
 
     setSaving(true);
     setClockError(null);
+    setClimbsError(null);
     try {
       // The ladder goes first: a refusal of it writes nothing else, and its box keeps what was typed.
       if (ladderChanged && !(await ladderEditor.save())) {
@@ -339,6 +349,16 @@ export function ProjectEditDialog({
         } catch (err) {
           setClockError(message(err));
           setError('The question waits were not saved. See beside them.');
+          return;
+        }
+      }
+      // A refusal here stops the rest too, so later settings are not left half saved.
+      if (climbsDiff !== null) {
+        try {
+          await putProjectClimbs(project!.id, climbsDiff);
+        } catch (err) {
+          setClimbsError(message(err));
+          setError('The areas climbing at once was not saved. See beside it.');
           return;
         }
       }
@@ -1229,6 +1249,20 @@ export function ProjectEditDialog({
             ) : (
               <p>{{ expedited: 'Expedited.', low: 'Low priority.', normal: '', paused: 'Paused.' }[project.priority]}</p>
             )}
+          </>
+        )}
+
+        {project.kind !== 'list' && (
+          <>
+            <h2 className="hatch-section-title">Climbs</h2>
+            <ProjectClimbsControls
+              value={draft.areasClimbingAtOnce ?? ''}
+              saved={project.areasClimbingAtOnce ?? DEFAULT_AREAS_CLIMBING_AT_ONCE}
+              canEdit={project.canAdminister}
+              noLadder={ladderEditor.ladder !== null && !hasLadder(ladderEditor.ladder)}
+              error={climbsError}
+              onChange={(value) => setDraft((d) => d && { ...d, areasClimbingAtOnce: value })}
+            />
           </>
         )}
 
