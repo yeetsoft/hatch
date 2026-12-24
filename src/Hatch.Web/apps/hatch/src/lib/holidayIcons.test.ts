@@ -1,22 +1,30 @@
-/* The flow icons every winter look wears on its column heads: three each, and nothing in them but the column's own
+/* The flow icons every dressed look wears on its column heads: three each, and nothing in them but the column's own
    colour. A hex or a token here would paint a column in a colour that is not its own. */
 import { LOOKS, iconsOf, type SvgNode } from '@hatch/ui/holiday';
 import { describe, expect, it } from 'vitest';
 
 const ROLES = ['waiting', 'inFlight', 'delivered'] as const;
-const WINTER = ['christmas-eve', 'christmas-day', 'new-years-eve', 'new-years-day'] as const;
+const DRESSED = [
+  'christmas-eve',
+  'christmas-day',
+  'new-years-eve',
+  'new-years-day',
+  'independence-day',
+  'halloween',
+  'thanksgiving',
+] as const;
 
 const walk = (nodes: SvgNode[]): SvgNode[] => nodes.flatMap((node) => [node, ...walk(node.children ?? [])]);
 
 describe('the flow icons', () => {
-  it.each(WINTER)('%s has three non-empty icons', (id) => {
+  it.each(DRESSED)('%s has three non-empty icons', (id) => {
     const icons = iconsOf(id);
 
     expect(icons).toBeDefined();
     for (const role of ROLES) expect(icons?.[role].length).toBeGreaterThan(0);
   });
 
-  it.each(WINTER)('%s paints nothing but currentColor or none', (id) => {
+  it.each(DRESSED)('%s paints nothing but currentColor or none', (id) => {
     const icons = iconsOf(id)!;
     for (const role of ROLES) {
       for (const node of walk(icons[role])) {
@@ -35,8 +43,16 @@ describe('the flow icons', () => {
     expect(iconsOf('christmas-eve')?.inFlight).not.toBe(iconsOf('new-years-eve')?.inFlight);
   });
 
+  it('wears a set of its own on July 4, Halloween and Thanksgiving, with the rocket and the burst reused on July 4', () => {
+    const sets = ['independence-day', 'halloween', 'thanksgiving'].map((id) => iconsOf(id)!);
+    expect(sets[0].inFlight).toEqual(iconsOf('new-years-eve')?.inFlight);
+    expect(sets[0].delivered).toEqual(iconsOf('new-years-eve')?.delivered);
+    expect(sets[0].waiting).not.toEqual(iconsOf('new-years-eve')?.waiting);
+    for (const role of ROLES) expect(new Set([sets[1][role], sets[2][role]].map((icon) => JSON.stringify(icon))).size).toBe(2);
+  });
+
   it('is nothing for a quiet look, which keeps the column dots', () => {
-    for (const look of LOOKS.filter((l) => !WINTER.includes(l.id as (typeof WINTER)[number]))) expect(iconsOf(look.id)).toBeUndefined();
+    for (const look of LOOKS.filter((l) => !DRESSED.includes(l.id as (typeof DRESSED)[number]))) expect(iconsOf(look.id)).toBeUndefined();
   });
 
   it('is nothing for an id with no look', () => {

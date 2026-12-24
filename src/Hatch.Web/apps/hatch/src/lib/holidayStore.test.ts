@@ -16,6 +16,8 @@ const NEW_YEARS_EVE = new Date(2026, 11, 31, 9);
 const EASTER = new Date(2026, 3, 5, 9); // a celebration with no look file yet
 const MEMORIAL = new Date(2026, 4, 25, 9); // an observance
 const ORDINARY = new Date(2026, 2, 3, 9);
+const THANKSGIVING_2026 = new Date(2026, 10, 26, 9);
+const THANKSGIVING_2027 = new Date(2027, 10, 25, 9);
 
 function storage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -55,6 +57,21 @@ describe('currentLook', () => {
   it('gives the look of a celebration that has one, with nothing stored', () => {
     expect(currentLook(CHRISTMAS, env())).toBe('christmas-day');
     expect(currentLook(NEW_YEARS_EVE, env())).toBe('new-years-eve');
+  });
+
+  it('dresses July 4, Halloween and Thanksgiving with nothing stored', () => {
+    expect(currentLook(new Date(2027, 6, 4, 9), env())).toBe('independence-day');
+    expect(currentLook(new Date(2027, 9, 31, 9), env())).toBe('halloween');
+    expect(currentLook(THANKSGIVING_2026, env())).toBe('thanksgiving');
+  });
+
+  it('dresses Thanksgiving on the fourth Thursday of each year, and not the day before or after', () => {
+    for (const [year, day] of [[2026, 26], [2027, 25]]) {
+      expect(currentLook(new Date(year, 10, day, 9), env()), `${year}-11-${day}`).toBe('thanksgiving');
+      expect(currentLook(new Date(year, 10, day - 1, 9), env()), `${year}-11-${day - 1}`).toBeNull();
+      expect(currentLook(new Date(year, 10, day + 1, 9), env()), `${year}-11-${day + 1}`).toBeNull();
+    }
+    expect(currentLook(THANKSGIVING_2027, env())).toBe('thanksgiving');
   });
 
   it('gives none on a day in no holiday, and none for a holiday with no look file', () => {
@@ -200,7 +217,10 @@ describe('holidayLine', () => {
   });
 
   it('says what comes next on an ordinary day', () => {
-    expect(holidayLine(ORDINARY, env())).toMatchObject({ drawn: true, on: true, trying: false, text: "Next: Christmas Eve, Dec 24" });
+    expect(holidayLine(ORDINARY, env())).toMatchObject({ drawn: true, on: true, trying: false, text: 'Next: Independence Day, Jul 4' });
+    expect(holidayLine(new Date(2026, 6, 5, 9), env()).text).toBe('Next: Halloween, Oct 31');
+    expect(holidayLine(new Date(2026, 10, 1, 9), env()).text).toBe('Next: Thanksgiving, Nov 26');
+    expect(holidayLine(new Date(2026, 10, 27, 9), env()).text).toBe('Next: Christmas Eve, Dec 24');
     expect(holidayLine(new Date(2026, 11, 26, 9), env()).text).toBe("Next: New Year's Eve, Dec 31");
   });
 
@@ -237,7 +257,7 @@ describe('holidayLine', () => {
   });
 
   it('rolls into next year', () => {
-    expect(holidayLine(new Date(2027, 0, 2, 9), env()).text).toBe('Next: Christmas Eve, Dec 24');
+    expect(holidayLine(new Date(2027, 0, 2, 9), env()).text).toBe('Next: Independence Day, Jul 4');
     expect(holidayLine(new Date(2026, 11, 31, 9), env()).text).toBe("New Year's Eve today");
   });
 });

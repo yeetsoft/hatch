@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { HatchMark, ThemeProvider, TopBar } from '@hatch/ui';
 import { HATCH_MARK_BODY, HATCH_MARK_CAP } from '../../../../packages/ui/src/brand/hatchMark';
 import { createTopBar } from '@hatch/ui/standalone/topbar';
-import { emblemOf, HolidayContext, lookIds, ornamentOf } from '@hatch/ui/holiday';
+import { eggOf, emblemOf, HolidayContext, lookIds, ornamentOf } from '@hatch/ui/holiday';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const worn = (holiday: string | null, gradient: boolean | 'bar' = 'bar') =>
@@ -76,8 +76,10 @@ describe('the egg in costume', () => {
   it('draws a different costume for each winter look, past its own box', () => {
     const drawn = costumed.map((id) => {
       const html = worn(id);
-      expect(html).toContain('stop-color:var(--holiday-egg-from)');
-      expect(html).toContain('stop-color:var(--holiday-egg-to)');
+      // A costume with a shell of its own paints the shell in it; the rest take the holiday's warm white.
+      const [from, to] = eggOf(id)!.shell ?? ['var(--holiday-egg-from)', 'var(--holiday-egg-to)'];
+      expect(html).toContain(`stop-color:${from}`);
+      expect(html).toContain(`stop-color:${to}`);
       expect(html).toContain('overflow:visible');
       expect(html).toContain('class="hatch-mark--bar"');
       expect(html).not.toContain('--hatch-mark-');
@@ -87,6 +89,22 @@ describe('the egg in costume', () => {
     });
 
     expect(new Set([...drawn, paths(plain).join()]).size).toBe(drawn.length + 1);
+  });
+
+  it('gives July 4 and Halloween a shell of their own, and the rest none', () => {
+    expect(eggOf('independence-day')!.shell).toEqual(['var(--holiday-egg-from)', 'var(--holiday-egg-to)']);
+    expect(eggOf('halloween')!.shell).toEqual(['var(--holiday-pumpkin)', 'var(--holiday-pumpkin-deep)']);
+    expect(worn('halloween')).toContain('stop-color:var(--holiday-pumpkin)');
+    expect(worn('halloween')).not.toContain('stop-color:var(--holiday-egg-from)');
+    for (const id of lookIds().filter((one) => !['independence-day', 'halloween'].includes(one))) expect(eggOf(id)!.shell, id).toBeUndefined();
+  });
+
+  it('draws Thanksgiving\'s feathers behind the egg, six, turned between -50 and 50 degrees', () => {
+    const { under } = eggOf('thanksgiving')!;
+    expect(under).toHaveLength(6);
+    expect(under!.map((node) => node.attrs['transform'])).toEqual(
+      [-50, -30, -10, 10, 30, 50].map((turn) => `rotate(${turn} 50 62)`),
+    );
   });
 
   it('gives the cap and body no fill of their own, so they take the svg\'s', () => {

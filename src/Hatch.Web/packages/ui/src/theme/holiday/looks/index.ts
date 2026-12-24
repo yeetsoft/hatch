@@ -3,6 +3,8 @@ import type { EggCostume, SvgNode } from '../egg';
 import type { HolidayOrnament } from '../ornament';
 import christmasDay from './christmas-day';
 import christmasEve from './christmas-eve';
+import halloween from './halloween';
+import independenceDay from './independence-day';
 import juneteenth from './juneteenth';
 import laborDay from './labor-day';
 import memorialDay from './memorial-day';
@@ -11,6 +13,7 @@ import newYearsDay from './new-years-day';
 import newYearsEve from './new-years-eve';
 import presidentsDay from './presidents-day';
 import secondMondayOfOctober from './second-monday-of-october';
+import thanksgiving from './thanksgiving';
 import veteransDay from './veterans-day';
 
 /** What a column head means by its place on the board: just left of where code gets written, where it gets written, and shipped. */
@@ -30,12 +33,15 @@ export interface HolidayLook {
   icons?: Record<FlowRole, SvgNode[]>;
 }
 
-/** The winter looks, then the quiet ones in the order a year runs. */
+/** The winter looks, then the other celebrations, then the quiet ones in the order a year runs. */
 export const LOOKS: readonly HolidayLook[] = [
   christmasEve,
   christmasDay,
   newYearsEve,
   newYearsDay,
+  independenceDay,
+  halloween,
+  thanksgiving,
   mlkDay,
   presidentsDay,
   memorialDay,

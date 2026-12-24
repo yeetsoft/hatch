@@ -29,6 +29,9 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
 
     private static readonly string[] Looks = ["christmas-eve", "christmas-day", "new-years-eve", "new-years-day"];
 
+    /// <summary>HA-4046's three: each has a picture and a texture of its own, and Thanksgiving's egg has a fan past its box.</summary>
+    private static readonly string[] OtherLooks = ["independence-day", "halloween", "thanksgiving"];
+
     /// <summary>1920 down to 320px by 40, and the common phones, tablets and laptops, widest first.</summary>
     private static readonly int[] SweptWidths =
         Enumerable.Range(0, 41).Select(i => 320 + 40 * i).Concat([375, 393, 768, 820, 1024, 1180]).Distinct().OrderDescending().ToArray();
@@ -59,6 +62,32 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
               const r = c.getBoundingClientRect();
               return Math.max(p.left - r.right, r.left - p.right);
             })) : null,
+          };
+        }
+        """;
+
+    /// <summary>
+    /// The egg's drawn shapes, and every control of the bar other than the one the egg is in. The costume stands past
+    /// the egg's own box, so each shape's own bounds are what is compared, not the egg's.
+    /// </summary>
+    private const string EggReachScript = """
+        () => {
+          const egg = document.querySelector('header.hatch-topbar svg.hatch-mark--bar');
+          const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+          const shapes = [...egg.querySelectorAll('path, circle, ellipse, rect')]
+            .filter((e) => !e.closest('defs, clipPath'))
+            .map(box);
+          const controls = [...document.querySelectorAll('header.hatch-topbar :is(a[href], button, input)')]
+            .filter((e) => !e.contains(egg) && !e.closest('.hatch-menu__panel, .hatch-attention-panel'))
+            .filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden')
+            .map((e) => ({ name: e.getAttribute('aria-label') || e.textContent.trim() || e.className, ...box(e) }));
+          return {
+            shapes: shapes.length,
+            left: Math.min(...shapes.map((r) => r.left)),
+            right: Math.max(...shapes.map((r) => r.right)),
+            touching: controls
+              .filter((c) => shapes.some((r) => r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom))
+              .map((c) => c.name),
           };
         }
         """;
@@ -129,13 +158,18 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
         """;
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task EachLook_ShowsItsTextureAndPicture_AtTheDesktop() => RunAsync("HolidayOrnamentDesktop", async (harness, deadline, baseUrl) =>
+    public Task EachLook_ShowsItsTextureAndPicture_AtTheDesktop() => DesktopAsync("HolidayOrnamentDesktop", Looks);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task July4Halloween_AndThanksgiving_ShowTheirTextureAndPicture_AtTheDesktop() => DesktopAsync("HolidayOrnamentDesktopOther", OtherLooks);
+
+    private Task DesktopAsync(string name, string[] ids) => RunAsync(name, async (harness, deadline, baseUrl) =>
     {
         await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
         await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true);
         await harness.SetViewportAsync(deadline, 1440, 800);
 
-        foreach (var (id, scheme) in LooksAndSchemes())
+        foreach (var (id, scheme) in LooksAndSchemes(ids))
         {
             await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
             await GoToBoardAsync(harness, deadline, $"/?holiday={id}", id);
@@ -154,7 +188,7 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, Swagger, reducedMotion: true);
             await harness.SetViewportAsync(deadline, 1440, 800);
 
-            foreach (var (id, scheme) in LooksAndSchemes())
+            foreach (var (id, scheme) in LooksAndSchemes(Looks))
             {
                 await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
                 await harness.GoToAsync(deadline, $"{Swagger}?holiday={id}");
@@ -170,12 +204,17 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task APhone_DrawsTheTexture_AndNoPicture() => RunAsync("HolidayOrnamentPhone", async (harness, deadline, baseUrl) =>
+    public Task APhone_DrawsTheTexture_AndNoPicture() => PhoneAsync("HolidayOrnamentPhone", Looks);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task APhone_DrawsTheTexture_AndNoPicture_OnJuly4Halloween_AndThanksgiving() => PhoneAsync("HolidayOrnamentPhoneOther", OtherLooks);
+
+    private Task PhoneAsync(string name, string[] ids) => RunAsync(name, async (harness, deadline, baseUrl) =>
     {
         await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
         await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true);
 
-        foreach (var (id, scheme) in LooksAndSchemes())
+        foreach (var (id, scheme) in LooksAndSchemes(ids))
         {
             await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
             await GoToBoardAsync(harness, deadline, $"/?holiday={id}", id);
@@ -189,7 +228,12 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
     }, DeviceProfile.IPhone14Pro);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task TheBar_FoldsAndLaysOutAsWithNoLook_AtEveryWidth() => RunAsync("HolidayOrnamentFold", async (harness, deadline, baseUrl) =>
+    public Task TheBar_FoldsAndLaysOutAsWithNoLook_AtEveryWidth() => FoldAsync("HolidayOrnamentFold", Looks);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheBar_FoldsAndLaysOutAsWithNoLook_AtEveryWidth_OnJuly4Halloween_AndThanksgiving() => FoldAsync("HolidayOrnamentFoldOther", OtherLooks);
+
+    private Task FoldAsync(string name, string[] ids) => RunAsync(name, async (harness, deadline, baseUrl) =>
     {
         const string Scope = "scope=ALP,BET,GAM";
         await deadline.BoundAsync("filing an issue", () => BarFitsPhoneTests.FileAnIssueAsync(baseUrl));
@@ -216,7 +260,7 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
         var house = await SweepAsync($"/?{Scope}", null);
         Assert.All(house, one => Assert.False(one.Ornament.Layer || one.Ornament.Room is not null, "a plain load draws an ornament"));
 
-        foreach (var id in Looks)
+        foreach (var id in ids)
         {
             var dressed = await SweepAsync($"/?holiday={id}&{Scope}", id);
             var (shown, narrow) = (0, 0);
@@ -251,12 +295,17 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
     });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task EveryMenuOpensOverThePage_AndEveryControlTakesItsClick() => RunAsync("HolidayOrnamentMenus", async (harness, deadline, baseUrl) =>
+    public Task EveryMenuOpensOverThePage_AndEveryControlTakesItsClick() => MenusAsync("HolidayOrnamentMenus", Looks);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task EveryMenuOpensOverThePage_AndEveryControlTakesItsClick_OnJuly4Halloween_AndThanksgiving() => MenusAsync("HolidayOrnamentMenusOther", OtherLooks);
+
+    private Task MenusAsync(string name, string[] ids) => RunAsync(name, async (harness, deadline, baseUrl) =>
     {
         await deadline.BoundAsync("filing an issue", () => BarFitsPhoneTests.FileAnIssueAsync(baseUrl));
         await harness.OpenAsync(deadline, baseUrl, "/", BarFitsPhoneTests.StubTheFullestBar, reducedMotion: true);
 
-        foreach (var id in Looks)
+        foreach (var id in ids)
         {
             // Wide enough for every menu to stand in the bar, then a phone, where they fold into one.
             foreach (var width in new[] { 1920, 393 })
@@ -268,6 +317,26 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
                 Assert.Empty(await CoveredAsync(harness, deadline));
                 await AssertMenusOpenOverThePageAsync(harness, deadline, $"{id} at {width}px");
             }
+        }
+    });
+
+    /// <summary>The fan stands past the egg's box. It must stand clear of the control beside the egg, and stay on the page.</summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheTurkeysFeathers_TouchNoControl_AtTheDesktopAndThePhone() => RunAsync("HolidayTurkeyReach", async (harness, deadline, baseUrl) =>
+    {
+        await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
+        await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true);
+
+        foreach (var width in new[] { 1280, 393 })
+        {
+            await harness.SetViewportAsync(deadline, width, 800);
+            await GoToBoardAsync(harness, deadline, "/?holiday=thanksgiving", "thanksgiving");
+            await SettleAsync(harness, deadline);
+            var reach = await ReadAsync<EggReach>(harness, deadline, "reading the egg's reach", EggReachScript);
+            output.WriteLine($"{width}px: {reach.Shapes} shapes from {reach.Left} to {reach.Right}; touching {string.Join(", ", reach.Touching)}");
+            Assert.True(reach.Shapes > 8, $"at {width}px: the turkey drew {reach.Shapes} shapes");
+            Assert.True(reach.Left >= 0, $"at {width}px: the fan is cut off at the page's left edge ({reach.Left})");
+            Assert.Empty(reach.Touching);
         }
     });
 
@@ -359,8 +428,8 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
         }
     }
 
-    private static IEnumerable<(string Id, ColorScheme Scheme)> LooksAndSchemes() =>
-        Looks.SelectMany(id => new[] { (id, ColorScheme.Light), (id, ColorScheme.Dark) });
+    private static IEnumerable<(string Id, ColorScheme Scheme)> LooksAndSchemes(string[] ids) =>
+        ids.SelectMany(id => new[] { (id, ColorScheme.Light), (id, ColorScheme.Dark) });
 
     private static string Theme(ColorScheme scheme) => scheme.ToString().ToLowerInvariant();
 
@@ -413,6 +482,8 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
     }
 
     private sealed record Ornament(bool Layer, string? Events, bool Texture, double? Room, double Width, bool Shown, double? Clearance);
+
+    private sealed record EggReach(int Shapes, double Left, double Right, string[] Touching);
 
     private sealed record Element(string Name, double[] Box);
 

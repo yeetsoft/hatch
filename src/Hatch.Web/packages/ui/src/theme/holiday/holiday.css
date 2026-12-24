@@ -1,7 +1,7 @@
-/* The holiday looks: four winter days, then the seven quiet ones.
+/* The holiday looks: four winter days, July 4, Halloween and Thanksgiving, then the seven quiet ones.
    ---------------------------------------------------------------------------
    Nothing here applies until <html data-holiday="..."> is set (see store.ts).
-   A winter look is two things:
+   A winter look, and each of those three, is two things:
 
    - the bar: --chrome, --chrome-end and --chrome-glow, authored for light and
      dark. The selectors carry the weight of tokens.css's own palette blocks
@@ -48,6 +48,14 @@
   --holiday-lime: #4ad17d;
   --holiday-champagne: #f6dc9a;
   --holiday-dawn: #ffe2a0;
+  /* July 4, Halloween and Thanksgiving: each reads at 3:1 or better on its own bar. */
+  --holiday-flag-blue: #5b86e8;
+  --holiday-pumpkin: #ffa94a;
+  --holiday-pumpkin-deep: #e2660c;
+  --holiday-face: #2a1206;
+  --holiday-stem: #6fae3c;
+  --holiday-coral: #ff6f61;
+  --holiday-amber: #e67e22;
 }
 
 /* Christmas Eve: The night flight. */
@@ -289,6 +297,186 @@
 
 @container hatch-room (min-width: 206px) {
   :root[data-holiday='new-years-day'] .hatch-topbar__picture {
+    display: block;
+  }
+}
+
+/* Independence Day: Stars and stripes. */
+:root[data-holiday='independence-day'] {
+    --chrome: #0f2a6b;
+    --chrome-end: #7a1228;
+    --chrome-glow: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='independence-day']:not([data-theme='light']) {
+    --chrome: #0a1c47;
+    --chrome-end: #520c1b;
+    --chrome-glow: #ffffff;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='independence-day'] {
+    --chrome: #0a1c47;
+    --chrome-end: #520c1b;
+    --chrome-glow: #ffffff;
+}
+
+@media screen {
+  :root:where([data-holiday='independence-day']) {
+    --bg: #f3f5f9;
+    --card: #ffffff;
+    --ink: #191a1c;
+    --muted: #656669;
+    --line: #dee0e4;
+    --line-strong: #ced0d3;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:where([data-holiday='independence-day']):not([data-theme='light']) {
+    --bg: #191a1c;
+    --card: #2c2d30;
+    --ink: #f3f5f9;
+    --muted: #98999c;
+    --line: #3f4043;
+    --line-strong: #4c4d50;
+  }
+}
+
+@media screen {
+  :root:where([data-holiday='independence-day'])[data-theme='dark'] {
+    --bg: #191a1c;
+    --card: #2c2d30;
+    --ink: #f3f5f9;
+    --muted: #98999c;
+    --line: #3f4043;
+    --line-strong: #4c4d50;
+  }
+}
+
+/* Halloween: Lantern night. */
+:root[data-holiday='halloween'] {
+    --chrome: #17131c;
+    --chrome-end: #4a1f6b;
+    --chrome-glow: #ff9a3c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='halloween']:not([data-theme='light']) {
+    --chrome: #0e0b12;
+    --chrome-end: #32154a;
+    --chrome-glow: #ff9a3c;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='halloween'] {
+    --chrome: #0e0b12;
+    --chrome-end: #32154a;
+    --chrome-glow: #ff9a3c;
+}
+
+@media screen {
+  :root:where([data-holiday='halloween']) {
+    --bg: #f5f4f8;
+    --card: #ffffff;
+    --ink: #1a1a1c;
+    --muted: #666569;
+    --line: #e0dfe3;
+    --line-strong: #d0cfd3;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:where([data-holiday='halloween']):not([data-theme='light']) {
+    --bg: #1a1a1c;
+    --card: #2d2d2f;
+    --ink: #f5f4f8;
+    --muted: #99989c;
+    --line: #403f42;
+    --line-strong: #4d4c4f;
+  }
+}
+
+@media screen {
+  :root:where([data-holiday='halloween'])[data-theme='dark'] {
+    --bg: #1a1a1c;
+    --card: #2d2d2f;
+    --ink: #f5f4f8;
+    --muted: #99989c;
+    --line: #403f42;
+    --line-strong: #4d4c4f;
+  }
+}
+
+/* Thanksgiving: The harvest table. */
+:root[data-holiday='thanksgiving'] {
+    --chrome: #6a1f1f;
+    --chrome-end: #5e3410;
+    --chrome-glow: #ffc85a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='thanksgiving']:not([data-theme='light']) {
+    --chrome: #451414;
+    --chrome-end: #3d220a;
+    --chrome-glow: #ffc85a;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='thanksgiving'] {
+    --chrome: #451414;
+    --chrome-end: #3d220a;
+    --chrome-glow: #ffc85a;
+}
+
+@media screen {
+  :root:where([data-holiday='thanksgiving']) {
+    --bg: #f9f4f1;
+    --card: #ffffff;
+    --ink: #1c1917;
+    --muted: #696563;
+    --line: #e3dfdc;
+    --line-strong: #d3cfcc;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:where([data-holiday='thanksgiving']):not([data-theme='light']) {
+    --bg: #1c1917;
+    --card: #302c2a;
+    --ink: #f9f4f1;
+    --muted: #9c9896;
+    --line: #433f3d;
+    --line-strong: #504c4a;
+  }
+}
+
+@media screen {
+  :root:where([data-holiday='thanksgiving'])[data-theme='dark'] {
+    --bg: #1c1917;
+    --card: #302c2a;
+    --ink: #f9f4f1;
+    --muted: #9c9896;
+    --line: #433f3d;
+    --line-strong: #504c4a;
+  }
+}
+
+@container hatch-room (min-width: 186px) {
+  :root[data-holiday='independence-day'] .hatch-topbar__picture {
+    display: block;
+  }
+}
+
+@container hatch-room (min-width: 176px) {
+  :root[data-holiday='halloween'] .hatch-topbar__picture {
+    display: block;
+  }
+}
+
+@container hatch-room (min-width: 186px) {
+  :root[data-holiday='thanksgiving'] .hatch-topbar__picture {
     display: block;
   }
 }
