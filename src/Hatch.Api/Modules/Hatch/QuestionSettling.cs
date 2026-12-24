@@ -9,9 +9,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// Settling asks nothing of a person: it applies only where the recommendation is one a session can
-/// act on alone, and never on dangerous work, and never once a person has stopped the clock. What it
-/// changes is <see cref="EfHatchComment.Level"/> and <see cref="EfHatchComment.SettledAt"/>. From then
-/// on the question is a look back (<see cref="Questions.IsLookBack"/>) that a person keeps or overturns.
+/// act on alone, and never on dangerous work, nor on a question a person has set a level on
+/// (<see cref="EfHatchComment.PersonLevelAt"/>), nor once a person has stopped the clock. What it changes is
+/// <see cref="EfHatchComment.Level"/> and <see cref="EfHatchComment.SettledAt"/>. From then on the question is
+/// a look back (<see cref="Questions.IsLookBack"/>) that a person keeps or overturns.
 /// </remarks>
 public static class QuestionSettling
 {
@@ -26,9 +27,11 @@ public static class QuestionSettling
     /// <param name="Deferred">Whether its issue stands in a deferred column.</param>
     /// <param name="Dangerous">Whether the issue or an ancestor is flagged dangerous.</param>
     /// <param name="ClockStopped">Whether a person has stopped this question's clock - see <see cref="EfHatchComment.ClockStoppedAt"/>.</param>
+    /// <param name="PersonLevelAt">When a person last set its level, or null. Where set, the board leaves it alone.</param>
     public record Facts(
         string? Level, string? Undo, string? Options, DateTimeOffset CreatedAt, bool Answered,
-        DateTimeOffset? SettledAt, bool Terminal, bool Deferred, bool Dangerous, bool ClockStopped = false);
+        DateTimeOffset? SettledAt, bool Terminal, bool Deferred, bool Dangerous, bool ClockStopped = false,
+        DateTimeOffset? PersonLevelAt = null);
 
     /// <summary>The three values of a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
     public record Clock(int? EasyMinutes, int? HardMinutes, string? Level);
@@ -55,6 +58,7 @@ public static class QuestionSettling
     public static class WhyCodes
     {
         public const string Stopped = "stopped";
+        public const string LevelSet = "level-set";
         public const string NoWait = "no-wait";
         public const string NoRecommendation = "no-recommendation";
         public const string NeedsPerson = "needs-person";
@@ -66,6 +70,7 @@ public static class QuestionSettling
     public static string Sentence(string why) => why switch
     {
         WhyCodes.Stopped => "The clock is stopped. It waits for you.",
+        WhyCodes.LevelSet => "A person set its level, so it waits for you.",
         WhyCodes.NoWait => "No wait is set, so it waits for you.",
         WhyCodes.NoRecommendation => "Nothing is recommended, so it waits for you.",
         WhyCodes.NeedsPerson => "The recommendation needs a person, so it waits for you.",
@@ -100,6 +105,7 @@ public static class QuestionSettling
 
         var why =
             facts.ClockStopped ? WhyCodes.Stopped
+            : facts.PersonLevelAt is not null ? WhyCodes.LevelSet
             : level is null ? WhyCodes.NoWait
             : recommended is null ? WhyCodes.NoRecommendation
             : needsPerson ? WhyCodes.NeedsPerson

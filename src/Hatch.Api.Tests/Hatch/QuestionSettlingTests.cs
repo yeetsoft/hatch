@@ -19,8 +19,15 @@ public class QuestionSettlingTests
     private static QuestionSettling.Facts Facts(
         string? level = null, string? undo = QuestionUndo.Easy, string? options = null, TimeSpan? age = null,
         bool answered = false, DateTimeOffset? settledAt = null, bool terminal = false, bool deferred = false,
-        bool dangerous = false) =>
-        new(level, undo, options ?? Recommended, Now - (age ?? TimeSpan.FromMinutes(61)), answered, settledAt, terminal, deferred, dangerous);
+        bool dangerous = false, DateTimeOffset? personLevelAt = null) =>
+        new(level, undo, options ?? Recommended, Now - (age ?? TimeSpan.FromMinutes(61)), answered, settledAt, terminal, deferred, dangerous, PersonLevelAt: personLevelAt);
+
+    [Fact]
+    public void AQuestionAPersonHasSetALevelOn_IsNeverSettled_AndOneNobodyTouchedStillIs()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(personLevelAt: Now.AddHours(-1)), Clock, Now));
+        Assert.NotNull(QuestionSettling.Decide(Facts(), Clock, Now));
+    }
 
     [Fact]
     public void AnEasyQuestion_SettlesToTheClocksLevel_AfterTheEasyWait()

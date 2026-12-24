@@ -308,7 +308,7 @@ public static class Questions
             .OrderBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)
             .Select(c => new Row(
-                c.Id, c.Body, c.Author, c.Options, c.Level, c.Undo, c.SettledAt, c.ClockStoppedAt, c.SettledWaitMinutes,
+                c.Id, c.Body, c.Author, c.Options, c.Level, c.Undo, c.SettledAt, c.ClockStoppedAt, c.SettledWaitMinutes, c.PersonLevelAt,
                 c.CreatedAt, c.IssueId, c.Issue!.ClosedAt, c.Issue!.Project!.Key, c.Issue!.Number, c.Issue!.Title,
                 c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
                 c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel))
@@ -347,11 +347,11 @@ public static class Questions
             .ToDictionary(g => g.Key, g => (IReadOnlyList<CommentDto>)g.ToList());
 
         // The danger walk is asked only for a question whose forecast would otherwise reach the
-        // dangerous check: unanswered, not yet settled, its clock running, with a recommendation
+        // dangerous check: unanswered, not yet settled, its clock running, no level set by a person, with a recommendation
         // that needs no person. Anything else's forecast is decided before dangerous ever matters,
         // so it is left out of the walk and reads as not dangerous. No candidates, no statement.
         var dangerCandidates = rows
-            .Where(r => !byQuestion.ContainsKey(r.Id) && r.SettledAt is null && r.ClockStoppedAt is null)
+            .Where(r => !byQuestion.ContainsKey(r.Id) && r.SettledAt is null && r.ClockStoppedAt is null && r.PersonLevelAt is null)
             .Where(r => r.ClockLevel is QuestionLevels.BuildName or QuestionLevels.MergeName)
             .Where(r => (ReadOptions(r.Options)?.FirstOrDefault(o => o.Recommended)) is { NeedsPerson: false })
             .Select(r => r.IssueId)
@@ -400,7 +400,7 @@ public static class Questions
         var forecast = QuestionSettling.Forecast(
             new QuestionSettling.Facts(
                 r.Level, r.Undo, r.Options, r.CreatedAt, Answered: false, r.SettledAt, r.IssueIsTerminal, r.IssueIsDeferred,
-                dangerous, r.ClockStoppedAt is not null),
+                dangerous, r.ClockStoppedAt is not null, r.PersonLevelAt),
             new QuestionSettling.Clock(r.ClockEasyMinutes, r.ClockHardMinutes, r.ClockLevel));
         if (forecast is null) return null;
 
@@ -412,7 +412,7 @@ public static class Questions
     /// <summary>One question's row, with its issue and project's clock read alongside it.</summary>
     private sealed record Row(
         long Id, string Body, string Author, string? Options, string? Level, string? Undo,
-        DateTimeOffset? SettledAt, DateTimeOffset? ClockStoppedAt, int? SettledWaitMinutes,
+        DateTimeOffset? SettledAt, DateTimeOffset? ClockStoppedAt, int? SettledWaitMinutes, DateTimeOffset? PersonLevelAt,
         DateTimeOffset CreatedAt, long IssueId, DateTimeOffset? IssueClosedAt, string IssueProjectKey,
         int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
         int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel);

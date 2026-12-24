@@ -1685,7 +1685,7 @@ and an optional `Settle`, the forecast the sweep itself decides by
 ([when a question waits too long](questions-and-decisions#when-a-question-waits-too-long)) -
 null on an answered question, since there is nothing left to forecast. `QuestionSettleDto` is
 `At` and `Option`, where it will settle; `Why` and `WhyText`, a sentence, where it never will
-(`stopped`, `no-wait`, `no-recommendation`, `needs-person`, `dangerous` or `no-grade`); `StoppedAt`,
+(`stopped`, `level-set`, `no-wait`, `no-recommendation`, `needs-person`, `dangerous` or `no-grade`); `StoppedAt`,
 when a person stopped the clock, null where nobody has; `NeedsPerson`, the recommended option's
 flag, true whether or not this settles; and `WaitMinutes`, the wait it is reckoning from while
 open, or the wait it actually settled on once settled (null on one settled before the column

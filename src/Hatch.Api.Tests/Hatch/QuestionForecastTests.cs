@@ -18,8 +18,8 @@ public class QuestionForecastTests
     private static QuestionSettling.Facts Facts(
         string? level = null, string? undo = QuestionUndo.Easy, string? options = null,
         bool answered = false, DateTimeOffset? settledAt = null, bool terminal = false, bool deferred = false,
-        bool dangerous = false, bool clockStopped = false) =>
-        new(level, undo, options ?? Recommended, CreatedAt, answered, settledAt, terminal, deferred, dangerous, clockStopped);
+        bool dangerous = false, bool clockStopped = false, DateTimeOffset? personLevelAt = null) =>
+        new(level, undo, options ?? Recommended, CreatedAt, answered, settledAt, terminal, deferred, dangerous, clockStopped, personLevelAt);
 
     // ---- Null: nothing left to forecast ----
 
@@ -77,6 +77,18 @@ public class QuestionForecastTests
     }
 
     // ---- Why, first match wins ----
+
+    [Fact]
+    public void ALevelAPersonSet_ReadsLevelSet_AndNeverSettles()
+    {
+        var forecast = QuestionSettling.Forecast(Facts(personLevelAt: CreatedAt.AddMinutes(5)), Clock);
+
+        Assert.NotNull(forecast);
+        Assert.Null(forecast.At);
+        Assert.Equal(QuestionSettling.WhyCodes.LevelSet, forecast.Why);
+        Assert.Equal("A person set its level, so it waits for you.", QuestionSettling.Sentence(forecast.Why!));
+        Assert.Null(QuestionSettling.Decide(Facts(personLevelAt: CreatedAt.AddMinutes(5)), Clock, CreatedAt.AddDays(2)));
+    }
 
     [Fact]
     public void AStoppedClock_ReadsStopped_EvenWhenEverythingElseWouldSettle()

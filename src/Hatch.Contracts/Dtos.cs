@@ -3308,7 +3308,7 @@ public record QuestionDto(
 /// settles, since a fallback may still carry the work on.
 /// </param>
 /// <param name="Why">
-/// Why it never settles, one of <c>stopped</c>, <c>no-wait</c>, <c>no-recommendation</c>,
+/// Why it never settles, one of <c>stopped</c>, <c>level-set</c>, <c>no-wait</c>, <c>no-recommendation</c>,
 /// <c>needs-person</c>, <c>dangerous</c> or <c>no-grade</c> - or null where it will.
 /// </param>
 /// <param name="WhyText">The sentence for <paramref name="Why"/>, or null where it will settle.</param>

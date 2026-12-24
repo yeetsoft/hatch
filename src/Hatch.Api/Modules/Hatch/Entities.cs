@@ -3188,6 +3188,14 @@ public class EfHatchComment
     public DateTimeOffset? SettledAt { get; set; }
 
     /// <summary>
+    /// When a person last changed this question's level, or null where none has. Written by
+    /// <see cref="QuestionLevelController"/> only, together with a clear of <see cref="SettledAt"/>: a level a
+    /// person set is theirs, so the board's settling no longer stands, and <see cref="QuestionSettleJob"/>
+    /// never settles a question that has this. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? PersonLevelAt { get; set; }
+
+    /// <summary>
     /// When a person stopped this question's clock - see
     /// <see cref="QuestionClockController"/> and <see cref="QuestionClockStop"/>. Null while
     /// running. A stopped clock never settles (<see cref="QuestionSettling.Forecast"/>) and is

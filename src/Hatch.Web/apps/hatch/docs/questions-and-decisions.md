@@ -211,7 +211,8 @@ all read it, and `hatch questions` shows it beside who asked.
   merged.
 - `merge` - the work merges, and the answer is looked over after.
 
-Every question reads `hold` until a person sets another level. Whoever may answer
+Every question reads `hold` until a person sets another level, or the board settles
+it (see [when a question waits too long](#when-a-question-waits-too-long)). Whoever may answer
 a question may set its level, with `PUT /api/issues/{key}/questions/{id}/level`;
 no owner or approver role is needed, because it only loosens what that same person
 could end by answering. A key cannot: asking with a level is refused, and so is the
@@ -236,7 +237,8 @@ sends the question's chat message again at the new level. The board settles a
 question only when all of this holds:
 
 - It is unanswered and at `hold`. A level a person set, `build` or `merge`, is
-  left as it is, and so is a question already settled once.
+  left as it is, and so is a question already settled once, and so is a question a
+  person has set a level on since, settled or not.
 - The project's wait for its grade has passed since it was asked, counted in plain
   elapsed time. The grade is the question's `undo`: an easy question waits the easy
   time, a hard one the hard time. A grade with no time set never settles, and a
@@ -250,7 +252,9 @@ Nothing else changes about how work is sent. The dispatcher already reads a
 question's stored level, so what a level lets go ahead is what it always was: at
 `build` the work is built and stands in review, and its merge stays held until a
 person presses; at `merge` it merges too. A question a person lowers back to
-`hold` afterwards stays there.
+`hold` afterwards stays there. It is then no longer a look back, and the board does
+not list it as its decision: a level a person sets is theirs, whatever level it is
+set to next.
 
 The event's actor is the board, not a person, and its payload is
 `{ questionId, from: "hold", to, settled: true, grade, waitMinutes }`. A person
@@ -265,7 +269,7 @@ Every open question's own read carries the forecast the sweep itself decides by,
 `settle`: where it will settle, `at` and `option`; where it never will, `why`, a
 sentence (`whyText`) saying so, and `stoppedAt` where a person stopped the clock. Either
 way it carries `needsPerson`, the recommended option's own flag, true whether or not this
-settles. `why` is one of `stopped` (a person has stopped the clock), `no-wait` (the
+settles. `why` is one of `stopped` (a person has stopped the clock), `level-set` (a person set its level), `no-wait` (the
 project has no clock, or none for this grade), `no-recommendation`, `needs-person`,
 `dangerous` (the ticket or an ancestor is flagged) or `no-grade` (nobody said how hard the
 recommendation is to undo) - the first of these that applies. A question already settled
