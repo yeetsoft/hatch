@@ -28,6 +28,7 @@ internal sealed class DirectConversationWorld
     private IOptions<AuthOptions> auth = null!;
     private SecretProtector protector = null!;
     private ChatLinks chatLinks = null!;
+    private Runners runnerList = null!;
     private int sources;
     private readonly List<Guid> keyIds = [];
 
@@ -77,6 +78,7 @@ internal sealed class DirectConversationWorld
         w.auth = Options.Create(new AuthOptions { Enabled = wall });
         w.Keys = new AuthService(w.AppDb, w.auth, w.Time, NullLogger<AuthService>.Instance);
         var runners = new Runners(Options.Create(new HatchOptions()), w.auth, new StubHatchRevision());
+        w.runnerList = runners;
         w.Conversations = new ConversationService(w.Db, w.auth, w.Keys, new RunnerSessions(runners), w.Time, runners, TestClaims.With());
 
         // Unique in the scratch database, which every test of a class shares.
@@ -108,6 +110,13 @@ internal sealed class DirectConversationWorld
 
         return w;
     }
+
+    /// <summary>
+    /// The conversation service over a context of the test's own, as a second request would have: its keys and runners are read
+    /// on <paramref name="db"/> and <paramref name="appDb"/>, so two copies handled at once never share one context.
+    /// </summary>
+    public ConversationService ConversationsFor(HatchContext db, AppDbContext appDb) =>
+        new(db, auth, new AuthService(appDb, auth, Time, NullLogger<AuthService>.Instance), new RunnerSessions(runnerList), Time, runnerList, TestClaims.With());
 
     /// <summary>A message filer on a context of the test's own, as a second request would have: nothing is shared with <see cref="Filer"/> but the database.</summary>
     public ChatMentionFiler FilerFor(HatchContext db, AppDbContext appDb) =>
