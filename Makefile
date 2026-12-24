@@ -229,12 +229,23 @@ browsers:
 # clamp for e2e cases. Node comes from nvm when nvm is the sourced shell function, else
 # whatever is on PATH, which must be 22+ (src/Hatch.Web/.nvmrc) - nvm-windows
 # is an nvm.exe and no function, and `nvm use` there is not wanted.
+#
+# The cases with Phone in their name run in a second pass, one class at a time.
+# One WebKit case runs at a time (SharedBrowsers.WebKit), so classes running
+# together queue for it, each spending its own budget on the wait, and a phone
+# case fails with nothing wrong in it. Each pass prints its own count, both run
+# even when the first fails, and either one failing fails the target.
 test-e2e: db
 	bash -c 'export NVM_DIR="$$HOME/.nvm"; [ -s "$$NVM_DIR/nvm.sh" ] && \. "$$NVM_DIR/nvm.sh"; \
 	set -e; \
 	(cd ./src/Hatch.Web && if [ "$$(type -t nvm)" = function ]; then nvm use; fi && npm ci && npm run build -w apps/hatch && npm run build -w apps/chrome && npm run build -w apps/peck); \
-	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
-		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(E2E_TEST_CLAMP) --filter "FullyQualifiedName~$(E2E_FILTER)"'
+	export HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password"; \
+	failed=0; \
+	dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(E2E_TEST_CLAMP) \
+		--filter "(FullyQualifiedName~$(E2E_FILTER))&FullyQualifiedName!~Phone" || failed=1; \
+	dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(E2E_TEST_CLAMP) \
+		--filter "(FullyQualifiedName~$(E2E_FILTER))&FullyQualifiedName~Phone" -- xUnit.MaxParallelThreads=1 || failed=1; \
+	exit $$failed'
 
 # Builds the static demo under /hatch/demo/ and serves it for a local look
 # (HA-3202). DEMO_BASE and DEMO_OUT_DIR override the path and the folder.
