@@ -2392,6 +2392,10 @@ public class WorkController(
         var verifies = issue.Type == "epic" && children.Count > 0 && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
         var serving = verifies ? await ServingAsync(issue, ct) : null;
+        // The area and level a climb filed the issue for. Not on a hop: no session is spawned for one.
+        var climb = !hopped && issueDto.ClimbLevel is { } climbLevel
+            ? await IssueClimbLevels.ForWorkAsync(db, climbLevel, issue.ProjectId, ct)
+            : null;
         var releaseNoteFor = await ReleaseNoteForAsync(issue.Id, ct);
         var offersNoCode = rowTo is null ? (bool?)null : rowTo.IsTerminal || rowTo.IsDeferred || Columns.AtOrPastReview(statuses, rowTo.Id);
 
@@ -2500,7 +2504,8 @@ public class WorkController(
             !hopped && issue.ChatProvider is { } chatProvider
                 ? new WorkChatOriginDto(chatProvider, issue.ChatChannelName)
                 : null,
-            issue.Project!.KeysPickModels);
+            issue.Project!.KeysPickModels,
+            climb);
     }
 
     /// <summary>

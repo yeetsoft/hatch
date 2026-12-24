@@ -921,7 +921,8 @@ hatch show AER-12 --brief
 The brief, its edges and where it is, followed by every comment on it. A ticket
 that was filed from another says so on a `filed from:` line, and one with
 tickets filed from it lists them on a `filed:` line; both are provenance only,
-and absent where they do not apply. A ticket with todos tied to it in the lists
+and absent where they do not apply. A ticket a [climb](readiness) filed names what
+it is for on a `filed for:` line: `filed for: <area name>, TRL <n> (<level name>)`. A ticket with todos tied to it in the lists
 you are in lists them on a `todos:` line, each key with how it is tied in
 brackets (`todos:    LLL-3 (pulled in), LLL-4 (filed, waits)`); a todo's own
 read never prints one, and neither does a ticket none of your lists reach. The

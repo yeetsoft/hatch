@@ -124,4 +124,36 @@ public sealed class DtosTests
         Assert.NotNull(strict);
         Assert.False(strict.AllowsUnsignedCommits);
     }
+
+    [Fact]
+    public void IssueDto_carries_a_ClimbLevel_and_reads_an_absent_one_as_null()
+    {
+        var climb = new IssueClimbLevelDto(3, "Alerts", 2, "Proved");
+        var json = JsonSerializer.Serialize(Fixtures.Issue("AER-1") with { ClimbLevel = climb }, HatchClient.Json);
+
+        Assert.Equal(climb, JsonSerializer.Deserialize<IssueDto>(json, HatchClient.Json)?.ClimbLevel);
+
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        Assert.True(node.Remove("climbLevel"));
+
+        var older = JsonSerializer.Deserialize<IssueDto>(node.ToJsonString(), HatchClient.Json);
+        Assert.NotNull(older);
+        Assert.Null(older.ClimbLevel);
+    }
+
+    [Fact]
+    public void WorkDto_carries_a_Climb_and_reads_an_absent_one_as_null()
+    {
+        var climb = new WorkClimbLevelDto(3, "Alerts", 2, "Proved", "It is shown.", "Send one.");
+        var json = JsonSerializer.Serialize(Fixtures.Work("AER-1", climb: climb), HatchClient.Json);
+
+        Assert.Equal(climb, JsonSerializer.Deserialize<WorkDto>(json, HatchClient.Json)?.Climb);
+
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        Assert.True(node.Remove("climb"));
+
+        var older = JsonSerializer.Deserialize<WorkDto>(node.ToJsonString(), HatchClient.Json);
+        Assert.NotNull(older);
+        Assert.Null(older.Climb);
+    }
 }
