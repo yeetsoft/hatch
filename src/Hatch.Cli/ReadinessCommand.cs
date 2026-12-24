@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Hatch.Cli;
 
 /// <summary>
-/// <c>hatch readiness</c>: the TRL each area stands at, and what stops it reaching the next level.
+/// <c>hatch readiness</c>: the level each area stands at, and what stops it reaching the next one.
 /// </summary>
 /// <remarks>
 /// Read only. The server works the levels out from the capabilities' verdicts; this only draws them.
@@ -23,6 +23,8 @@ public sealed class ReadinessCommand(Cli cli)
         "",
         "  An area with a goal set shows it under the next level: the goal, its day and whether it",
         "  is met or past its date, then each capability that does not hold between the area and it.",
+        "",
+        "  A project with a ladder shows its own level names, and says Level where the others say TRL.",
     ];
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
@@ -85,6 +87,7 @@ public sealed class ReadinessCommand(Cli cli)
         foreach (var project in projects)
         {
             if (project.Areas.Count == 0) lines.Add($"{project.Key} has no areas");
+            var label = project.Ladder is null ? "TRL" : "Level";
 
             foreach (var area in project.Areas)
             {
@@ -96,9 +99,9 @@ public sealed class ReadinessCommand(Cli cli)
                 }
 
                 var from = since && area.MovedAt is not null && area.LevelThen is { } then ? $"  from {then}" : "";
-                lines.Add($"{indent}{project.Key} {Folded(area.Name)}  TRL {level}  {area.LevelName}{from}");
-                lines.Add($"{indent}  {Next(level, area.Stops)}");
-                if (area.Goal is { } goal) lines.AddRange(Goal(goal, indent));
+                lines.Add($"{indent}{project.Key} {Folded(area.Name)}  {label} {level}  {area.LevelName}{from}");
+                lines.Add($"{indent}  {Next(level, area.Stops, label)}");
+                if (area.Goal is { } goal) lines.AddRange(Goal(goal, indent, label));
 
                 // A heading keeps any note it had and does not print it.
                 if (area.Note is { } note && area.NoteAt is { } noteAt)
@@ -113,25 +116,25 @@ public sealed class ReadinessCommand(Cli cli)
     /// The goal line, then each capability still between the area and it, then - where nothing is written at the
     /// goal's level or above - the line that says so. <c>met</c> or <c>past its date</c> ends the first line.
     /// </summary>
-    private static IEnumerable<string> Goal(ReadinessGoalDto goal, string indent)
+    private static IEnumerable<string> Goal(ReadinessGoalDto goal, string indent, string label)
     {
         var by = goal.By is { } day ? $"  by {day:yyyy-MM-dd}" : "";
         var state = goal.Met ? "  met" : goal.PastDate ? "  past its date" : "";
-        yield return $"{indent}  goal TRL {goal.Level}  {goal.LevelName}{by}{state}";
+        yield return $"{indent}  goal {label} {goal.Level}  {goal.LevelName}{by}{state}";
 
         foreach (var gap in goal.Gap)
-            yield return $"{indent}    TRL {gap.Level}  #{gap.CapabilityId} {gap.State} {gap.Stage}  {Folded(gap.ShortName)}";
+            yield return $"{indent}    {label} {gap.Level}  #{gap.CapabilityId} {gap.State} {gap.Stage}  {Folded(gap.ShortName)}";
 
         if (goal.NothingWritten)
-            yield return $"{indent}    nothing is written at TRL {goal.Level} or above, so the goal cannot be met";
+            yield return $"{indent}    nothing is written at {label} {goal.Level} or above, so the goal cannot be met";
     }
 
-    private static string Next(int level, ReadinessStopDto? stops)
+    private static string Next(int level, ReadinessStopDto? stops, string label)
     {
-        if (stops is null) return level == 9 ? "at TRL 9" : $"nothing is written above TRL {level}";
+        if (stops is null) return level == 9 ? $"at {label} 9" : $"nothing is written above {label} {level}";
 
         var blockers = stops.Blockers.Select(b => $"#{b.CapabilityId} {b.State} {Folded(b.ShortName)}");
-        return $"next TRL {stops.Level}  {stops.LevelName}: {string.Join("; ", blockers)}";
+        return $"next {label} {stops.Level}  {stops.LevelName}: {string.Join("; ", blockers)}";
     }
 
     /// <summary>The day a note was saved, in UTC so the same read prints the same on every machine: <c>13 Dec 2026</c>.</summary>

@@ -1074,6 +1074,11 @@ Email intake rose from 5 to 6 on 12 Jan
 Open Readiness
 ```
 
+A project with a [ladder](readiness#a-projects-ladder) says *Level* where the
+others say *TRL*, and its stage is the ladder's word for it. Each area's line
+also names its level, as *Level 3 Shipped · Ideas*, and the line of totals reads
+*on the 1 to 9 scale*.
+
 The movement is counted from the room's last scheduled readiness post that was
 sent. With none, it is counted over the 1, 2 or 4 weeks the request asks for. A
 message too long for Slack drops the team's sentences first, then area lines,

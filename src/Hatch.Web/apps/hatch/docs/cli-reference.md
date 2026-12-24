@@ -1396,6 +1396,8 @@ indented two spaces beneath the one above it. A heading prints its name alone. A
 note prints it last, as `<who>, <day>: <note>` (`ada, 13 Dec 2026: Invite-only for now.`), the
 day read in UTC so a read prints the same on every machine; a heading's note, if it kept one,
 is not printed.
+A project with a [ladder](readiness#a-projects-ladder) shows its own level names, and says `Level`
+where the lines above say `TRL`, as in `PYC Pages  Level 3  Shipped`.
 A project with no area says `<key> has no areas`, and a key that can see none
 says `this key can see no project`.
 

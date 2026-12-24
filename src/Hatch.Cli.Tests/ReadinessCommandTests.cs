@@ -135,6 +135,37 @@ public sealed class ReadinessCommandTests : RepoFixture
     }
 
     [Fact]
+    public void A_laddered_project_says_Level_and_a_plain_one_in_the_same_draw_says_TRL()
+    {
+        var goal = AGoal(5, "Featured", nothing: true, gap: [new ReadinessGapDto(12, "Rate limits", 4, "does_not_hold", "building")]);
+        var laddered = new ReadinessProjectDto(4, "PYC", "Pages",
+        [
+            AnArea(1, null, "Posts", 3, "Shipped", new ReadinessStopDto(4, "Listed",
+                [new ReadinessBlockerDto(12, "Rate limits", "does_not_hold")])) with { Goal = goal },
+            AnArea(2, null, "Feed", 9, "Proven in operation"),
+            AnArea(3, null, "Search", 3, "Shipped"),
+        ], new ReadinessLadderDto(1, [], []));
+        var plain = Hatch with { Areas = [AnArea(1, null, "Alerts", 9, "Proven in operation") with { Goal = AGoal(9, "Proven in operation", met: true) }] };
+
+        Assert.Equal(
+            """
+            PYC Posts  Level 3  Shipped
+              next Level 4  Listed: #12 does_not_hold Rate limits
+              goal Level 5  Featured
+                Level 4  #12 does_not_hold building  Rate limits
+                nothing is written at Level 5 or above, so the goal cannot be met
+            PYC Feed  Level 9  Proven in operation
+              at Level 9
+            PYC Search  Level 3  Shipped
+              nothing is written above Level 3
+            HA Alerts  TRL 9  Proven in operation
+              at TRL 9
+              goal TRL 9  Proven in operation  met
+            """.ReplaceLineEndings("\n"),
+            string.Join("\n", ReadinessCommand.Draw([laddered, plain])));
+    }
+
+    [Fact]
     public async Task With_no_flag_every_project_is_printed_in_the_order_read()
     {
         using var h = new CliHarness();

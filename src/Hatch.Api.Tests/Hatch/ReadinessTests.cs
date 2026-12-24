@@ -577,6 +577,101 @@ public class ReadinessTests
         Assert.Null(read.Area(heading).Goal);
     }
 
+    // ---- A project's ladder ----
+
+    [Fact]
+    public async Task ALadder_NamesItsProjectsLevelsAndStages_AndTheHouseWordsStandWhereItIsBlank()
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.A, new LadderDto(
+            new Dictionary<string, string> { [LadderStages.Concept] = "Ideas" },
+            new Dictionary<string, LadderLevelDto>
+            {
+                ["3"] = new(Name: "Shipped", Files: LadderFiles.Epic, PreApproved: true, Brief: "not on the read"),
+                ["4"] = new(Meaning: "Featured on the front page.", Design: true),
+            }));
+
+        var at3 = await h.AreaAsync("Alerts");
+        await h.CapabilityAsync(at3, 3, EfHatchCapabilityVerdict.Holds);
+        var stopped = await h.AreaAsync("Email");
+        await h.CapabilityAsync(stopped, 3);
+        await h.GoalAsync(stopped, 3, null);
+        var at4 = await h.AreaAsync("Pages");
+        await h.CapabilityAsync(at4, 4, EfHatchCapabilityVerdict.Holds);
+        var heading = await h.AreaAsync("Platform");
+        await h.AreaAsync("Child", heading);
+
+        var read = await h.ReadAsync();
+
+        Assert.Equal((3, "Shipped", "Concept", "Ideas"),
+            (read.Area(at3).Level, read.Area(at3).LevelName, read.Area(at3).LevelStage, read.Area(at3).StageName));
+        Assert.Equal((2, "Concept", "Ideas"), (read.Area(stopped).Level, read.Area(stopped).LevelName, read.Area(stopped).StageName));
+        Assert.Equal("Shipped", read.Area(stopped).Stops!.LevelName);
+        Assert.Equal("Shipped", read.Area(stopped).Goal!.LevelName);
+        Assert.Equal(("Works in the lab", "Prototype", "Prototype"),
+            (read.Area(at4).LevelName, read.Area(at4).LevelStage, read.Area(at4).StageName));
+        Assert.Null(read.Area(heading).StageName);
+
+        var ladder = read.Projects.Single(p => p.Id == h.A).Ladder!;
+        Assert.Equal(1, ladder.Version);
+        Assert.Equal(
+            [new("Concept", "Ideas"), new("Prototype", "Prototype"), new("Beta", "Beta"), new ReadinessLadderStageDto("Live", "Live")],
+            ladder.Stages);
+        Assert.Equal(Enumerable.Range(1, 9), ladder.Levels.Select(l => l.Level));
+        Assert.Equal(
+            new ReadinessLadderLevelDto(3, "Shipped", ReadinessScale.Levels[3].Meaning, true, false, LadderFiles.Epic, false, true),
+            ladder.Levels[2]);
+        Assert.Equal(
+            new ReadinessLadderLevelDto(4, "Works in the lab", "Featured on the front page.", false, true, LadderFiles.None, true, false),
+            ladder.Levels[3]);
+
+        // The scale beside the projects is the house one.
+        Assert.Equal(ReadinessScale.Levels, read.Levels);
+        Assert.Equal(ReadinessScale.Stages, read.Stages);
+    }
+
+    [Fact]
+    public async Task AProjectWithNoLadder_OrAClearedOne_ReadsTheHouseWords_AndCarriesNoLadder()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.Holds);
+
+        void AssertHouse(ReadinessDto read)
+        {
+            Assert.All(read.Projects, p => Assert.Null(p.Ladder));
+            Assert.Equal(("Proof of concept", "Concept", "Concept"),
+                (read.Area(area).LevelName, read.Area(area).LevelStage, read.Area(area).StageName));
+        }
+
+        AssertHouse(await h.ReadAsync());
+
+        await h.LadderAsync(h.A, new LadderDto(
+            new Dictionary<string, string>(), new Dictionary<string, LadderLevelDto> { ["3"] = new(Name: "Shipped") }));
+        await h.LadderAsync(h.A, new LadderDto(new Dictionary<string, string>(), new Dictionary<string, LadderLevelDto>()), basedOn: 1);
+
+        AssertHouse(await h.ReadAsync());
+    }
+
+    [Fact]
+    public async Task AReadAcrossTwoProjects_GivesEachItsOwnNames()
+    {
+        var h = await NewAsync();
+        var first = await h.AreaAsync("Alerts");
+        await h.CapabilityAsync(first, 3, EfHatchCapabilityVerdict.Holds);
+        var second = await h.AreaAsync("Pages", project: h.B);
+        await h.CapabilityAsync(second, 3, EfHatchCapabilityVerdict.Holds);
+        foreach (var (project, name) in new[] { (h.A, "Shipped"), (h.B, "Launched") })
+            await h.LadderAsync(project, new LadderDto(
+                new Dictionary<string, string>(), new Dictionary<string, LadderLevelDto> { ["3"] = new(Name: name) }));
+
+        var read = await h.ReadAsync();
+
+        Assert.Equal("Shipped", read.Area(first).LevelName);
+        Assert.Equal("Launched", read.Area(second).LevelName);
+        Assert.Equal(["Shipped", "Launched"], read.Projects.Select(p => p.Ladder!.Levels[2].Name));
+    }
+
     // ---- The harness ----
 
     [Fact]
@@ -628,6 +723,13 @@ public class ReadinessTests
 
         public async Task<ReadinessDto> ReadAsync() =>
             (await new ReadinessController(Db, new StubActorDirectory(), new StubCallerIdentity(), Time).Get(null, null, default)).Value!;
+
+        /// <summary>Writes a project's ladder the way an owner's write does.</summary>
+        public async Task LadderAsync(int project, LadderDto ladder, int basedOn = 0)
+        {
+            var row = await Db.Projects.SingleAsync(p => p.Id == project);
+            Assert.True(await LadderWrites.WriteAsync(Db, row, ladder, basedOn, "operator", Start, null, default));
+        }
 
         public async Task<long> AreaAsync(string name, long? parent = null, int? project = null)
         {

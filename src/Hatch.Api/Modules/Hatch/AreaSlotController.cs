@@ -58,8 +58,9 @@ public class AreaSlotController(
         if (carry.Count == 0)
             return BadRequest($"every capability in the gap to TRL {goal.Level} already has work behind it - there is nothing to put on the board");
 
+        // The house name, not the read's: the ambition says TRL, so the name beside it is the house scale's.
         var specification = GoalSlot.Specification(
-            area.Name, goal.Level, goal.LevelName, goal.By,
+            area.Name, goal.Level, ReadinessScale.Levels[goal.Level].Name, goal.By,
             lines.Select(l => new GoalSlot.Line(l.Gap.Level, l.Gap.ShortName, l.Behind)).ToList());
 
         var actor = await caller.ActorNameAsync(ct);

@@ -6227,7 +6227,33 @@ export interface ReadinessCapability {
   servedBy: ReadinessServedBy[];
 }
 
-/** One area, read on its own. Level and its two words are null for a heading. Mirrors ReadinessAreaDto. */
+/** One stage as a project names it; `stage` is the house word. Mirrors ReadinessLadderStageDto. */
+export interface ReadinessLadderStage {
+  stage: string;
+  name: string;
+}
+
+/** One level as a project's ladder says it, the house words standing where it is blank. Mirrors ReadinessLadderLevelDto. */
+export interface ReadinessLadderLevel {
+  level: number;
+  name: string;
+  meaning: string;
+  nameFromLadder: boolean;
+  meaningFromLadder: boolean;
+  /** none, epic or ambition. */
+  files: string;
+  design: boolean;
+  preApproved: boolean;
+}
+
+/** A project's ladder as the readiness read carries it: all four stages and levels 1 to 9. Mirrors ReadinessLadderDto. */
+export interface ReadinessLadder {
+  version: number;
+  stages: ReadinessLadderStage[];
+  levels: ReadinessLadderLevel[];
+}
+
+/** One area, read on its own. Level and its words are null for a heading. Mirrors ReadinessAreaDto. */
 export interface ReadinessArea {
   id: number;
   projectId: number;
@@ -6237,6 +6263,8 @@ export interface ReadinessArea {
   level: number | null;
   levelName: string | null;
   levelStage: string | null;
+  /** The stage as the project's ladder names it, else `levelStage`; null for a heading. */
+  stageName?: string | null;
   stops: ReadinessStop | null;
   capabilities: ReadinessCapability[];
   /** The level the area stood at on `since`; null for a heading. */
@@ -6299,6 +6327,8 @@ export interface ReadinessProject {
   key: string;
   name: string;
   areas: ReadinessArea[];
+  /** The project's ladder; null where it has none or a cleared one. */
+  ladder?: ReadinessLadder | null;
 }
 
 /** One thing that happened to an area or a capability of its project, as `GET /api/areas/{id}/events`
