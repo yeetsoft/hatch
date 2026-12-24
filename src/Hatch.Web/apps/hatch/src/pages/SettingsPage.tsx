@@ -2,7 +2,17 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Card, Field, PageHeader } from '@hatch/ui';
-import { confirmChatLink, getBackup, getHatchSettings, getMyChat, putHatchSettings, putMyHome, runBackup } from '../api/client';
+import {
+  clearMyAway,
+  confirmChatLink,
+  getBackup,
+  getHatchSettings,
+  getMyChat,
+  putHatchSettings,
+  putMyAway,
+  putMyHome,
+  runBackup,
+} from '../api/client';
 import { ChatAccountsCard } from '../components/ChatAccountsCard';
 import { Command } from '../components/Command';
 import { backupState, canRunNow, errorWords, folderWords, keptWords, lastSuccessWords, OFF_WORDS } from '../lib/backup';
@@ -33,6 +43,7 @@ import {
   UNREADABLE_WORDS,
 } from '../lib/hatchSettings';
 import type { CredentialField, DefaultTokenField } from '../lib/hatchSettings';
+import { awayInstant, awayLine, awayMax, awayMin, endAway, saveAway } from '../lib/awayUntil';
 import { chooseHome, homeCardApplies, homeOf, HOME_CHOICES } from '../lib/homeScreen';
 import type { Home } from '../lib/homeScreen';
 import { announceLocalPersonChanged } from '../lib/localPerson';
@@ -248,6 +259,37 @@ export function SettingsPage() {
     setHomeBusy(false);
   }
 
+  const [awaySaved, setAwaySaved] = useState<string | null | undefined>(undefined);
+  const [awayValue, setAwayValue] = useState('');
+  const [awayBusy, setAwayBusy] = useState(false);
+  const [awayError, setAwayError] = useState<string | null>(null);
+
+  async function onSaveAway() {
+    setAwayBusy(true);
+    const result = await saveAway(awayValue, { put: putMyAway, announce: announceLocalPersonChanged });
+    if ('saved' in result) {
+      setAwaySaved(result.saved.awayUntil ?? null);
+      setAwayError(null);
+    } else {
+      // A refusal keeps what was typed, beside the server's own sentence.
+      setAwayError(result.error);
+    }
+    setAwayBusy(false);
+  }
+
+  async function onClearAway() {
+    setAwayBusy(true);
+    const result = await endAway({ clear: clearMyAway, announce: announceLocalPersonChanged });
+    if ('saved' in result) {
+      setAwaySaved(result.saved.awayUntil ?? null);
+      setAwayValue('');
+      setAwayError(null);
+    } else {
+      setAwayError(result.error);
+    }
+    setAwayBusy(false);
+  }
+
   async function backUpNow() {
     setBackupRunning(true);
     try {
@@ -415,6 +457,18 @@ export function SettingsPage() {
           busy={homeBusy}
           error={homeError}
           onChoose={(home) => void onChooseHome(home)}
+        />
+      )}
+
+      {homeCardApplies(me) && (
+        <AwayCard
+          awayUntil={awaySaved === undefined ? (me?.awayUntil ?? null) : awaySaved}
+          value={awayValue}
+          busy={awayBusy}
+          error={awayError}
+          onChange={setAwayValue}
+          onSave={() => void onSaveAway()}
+          onClear={() => void onClearAway()}
         />
       )}
 
@@ -712,6 +766,62 @@ export function HomeScreenCard({
           ))}
         </fieldset>
       </Field>
+      {error && <p className="text-danger">{error}</p>}
+    </Card>
+  );
+}
+
+/**
+ * Where a person says when they are back. While it holds, a question that waits
+ * on every owner uses the project's away waits. A key cannot set it, so the
+ * card is drawn where the home card is: for a person, not a program.
+ */
+export function AwayCard({
+  awayUntil,
+  value,
+  busy,
+  error,
+  onChange,
+  onSave,
+  onClear,
+}: {
+  awayUntil: string | null;
+  value: string;
+  busy: boolean;
+  error: string | null;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onClear: () => void;
+}) {
+  const now = new Date();
+  const away = awayLine(awayUntil, now) !== 'You are here';
+  return (
+    <Card className="hatch-away-card">
+      <h2 className="hatch-section-title">Away</h2>
+      <p className="hatch-away-line">{awayLine(awayUntil, now)}</p>
+      <Field
+        label="Back on"
+        hint="Your date and time, up to 60 days ahead. While every owner of a project is away, its questions use the project's away waits. You are back when the time comes, or when you clear it."
+      >
+        <input
+          type="datetime-local"
+          value={value}
+          min={awayMin(now)}
+          max={awayMax(now)}
+          disabled={busy}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Field>
+      <div className="hatch-inline-form hatch-away-actions">
+        <Button disabled={busy || awayInstant(value) === null} onClick={onSave}>
+          Save
+        </Button>
+        {away && (
+          <Button disabled={busy} onClick={onClear}>
+            Clear
+          </Button>
+        )}
+      </div>
       {error && <p className="text-danger">{error}</p>}
     </Card>
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { CredentialCard, HeavyRowCard, HomeScreenCard, PeckCard, TokenBudgetCard } from './SettingsPage';
+import { AwayCard, CredentialCard, HeavyRowCard, HomeScreenCard, PeckCard, TokenBudgetCard } from './SettingsPage';
 import { defaultTokensOf, UNREADABLE_WORDS } from '../lib/hatchSettings';
 import type { DefaultTokenField } from '../lib/hatchSettings';
 import type { Home } from '../lib/homeScreen';
@@ -374,5 +374,49 @@ describe('HomeScreenCard', () => {
     expect(html).toContain('root address');
     expect(html).toContain('every device');
     expect(html).toContain('Board is the default');
+  });
+});
+
+describe('AwayCard', () => {
+  const noop = () => {};
+  const renderAway = (over: { awayUntil?: string | null; value?: string; busy?: boolean; error?: string | null } = {}): string =>
+    renderToStaticMarkup(
+      <AwayCard
+        awayUntil={over.awayUntil ?? null}
+        value={over.value ?? ''}
+        busy={over.busy ?? false}
+        error={over.error ?? null}
+        onChange={noop}
+        onSave={noop}
+        onClear={noop}
+      />,
+    );
+  const later = new Date(Date.now() + 5 * 86_400_000).toISOString();
+
+  it('says the person is here, with a disabled Save and no Clear, when no date is held', () => {
+    const html = renderAway();
+    expect(html).toContain('You are here');
+    expect(html).toContain('type="datetime-local"');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Save/);
+    expect(html).not.toContain('Clear');
+  });
+
+  it('bounds the input between now and sixty days ahead', () => {
+    const html = renderAway();
+    expect(html).toMatch(/min="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"/);
+    expect(html).toMatch(/max="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"/);
+  });
+
+  it('reads Away until a date, and offers Clear, when a date is held', () => {
+    const html = renderAway({ awayUntil: later });
+    expect(html).toContain('Away until ');
+    expect(html).toContain('Clear');
+  });
+
+  it('enables Save once a time is typed, and keeps the typed value beside a refusal', () => {
+    const html = renderAway({ value: '2030-01-02T09:00', error: 'That time has passed.' });
+    expect(html).toContain('value="2030-01-02T09:00"');
+    expect(html).toContain('That time has passed.');
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Save/);
   });
 });
