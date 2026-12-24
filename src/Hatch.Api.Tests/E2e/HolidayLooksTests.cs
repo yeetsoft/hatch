@@ -11,7 +11,7 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-4037's holiday looks on the real pages: which colours each day moves and which it leaves, the change at
 /// local midnight, <c>?holiday=</c>, the pages that wear none, and that the bar keeps its controls. HA-4039's flow icons
-/// stand on three column heads each winter day, and the heads keep their height and their words. The days are
+/// stand on three column heads each full day, and the heads keep their height and their words. The days are
 /// set on the browser's clock, in UTC. The pictures are for a person to look at.
 ///
 /// <para>HA-4041's share is here too: the tab icon in costume, and the status bar in the look's colour.</para>
@@ -42,6 +42,9 @@ public class HolidayLooksTests(ITestOutputHelper output)
         ("christmas-day", Utc(2026, 12, 25, 12, 0)),
         ("new-years-eve", Utc(2026, 12, 31, 12, 0)),
         ("new-years-day", Utc(2027, 1, 1, 12, 0)),
+        ("valentines-day", Utc(2027, 2, 14, 12, 0)),
+        ("st-patricks-day", Utc(2027, 3, 17, 12, 0)),
+        ("easter", Utc(2027, 3, 28, 12, 0)),
     ];
 
     /// <summary>The observances' days, whose quiet looks are off until switched on.</summary>
@@ -56,7 +59,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
         ("veterans-day", Utc(2027, 11, 11, 12, 0)),
     ];
 
-    private static readonly DateTime OrdinaryDay = Utc(2026, 3, 3, 12, 0);
+    private static readonly DateTime OrdinaryDay = Utc(2026, 12, 1, 12, 0);
 
     private static readonly string[] BarTokens = ["--chrome", "--chrome-end", "--chrome-glow"];
     private static readonly string[] PaperTokens = ["--bg", "--card", "--ink", "--muted", "--line", "--line-strong"];
@@ -175,6 +178,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
 
         // A person's own palette keeps its paper and accents under a look; the bar is the day's.
         await harness.EvaluateAsync<bool>(deadline, "storing a palette", "(seed) => { localStorage.setItem('hatch.palette', seed); return true; }", Seed);
+        await deadline.BoundAsync("moving the clock to new-years-day", () => harness.Page!.Context.Clock.SetFixedTimeAsync(Days.Single(day => day.Id == "new-years-day").Noon));
         await ReloadAsync(harness, deadline);
         await WaitForLookAsync(harness, deadline, "new-years-day");
         await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
@@ -225,7 +229,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
 
         Assert.Equal(Days.Length, icons.Distinct().Count());
 
-        // The four icons at a tab's two sizes, on a light tab strip and a dark one. The picture is for a person.
+        // The icons at a tab's two sizes, on a light tab strip and a dark one. The picture is for a person.
         var rows = string.Concat(new[] { "#ffffff", "#202124" }.Select(ground =>
             $"<div style=\"display:flex;gap:24px;align-items:center;padding:16px;background:{ground}\">"
             + string.Concat(icons.Select(src => $"<img width=\"16\" height=\"16\" src=\"{src}\"><img width=\"32\" height=\"32\" src=\"{src}\">"))
