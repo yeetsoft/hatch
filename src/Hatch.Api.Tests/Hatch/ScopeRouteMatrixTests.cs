@@ -101,6 +101,13 @@ public class ScopeRouteMatrixTests
         // is everything - pinned in GooseControllerTests.
         ("GooseController.ListRuns", "a run names no project; a bounded caller is answered empty"),
         ("GooseController.GetRun", "a run names no project; a bounded caller is answered not found"),
+        // The part and its notebook belong to no project and are read as a whole: every route
+        // answers not found unless the caller's scope is everything - pinned in PartsControllerTests.
+        ("PartsController.GetPart", "the part names no project; a bounded caller is answered not found"),
+        ("PartsController.PutPart", "the part names no project; a bounded caller is answered not found"),
+        ("PartsController.ListThreads", "a thread is read as the part's whole notebook; a bounded caller is answered not found"),
+        ("PartsController.PatchThread", "a thread is read as the part's whole notebook; a bounded caller is answered not found"),
+        ("PartsController.DeleteThread", "a thread is read as the part's whole notebook; a bounded caller is answered not found"),
         ("AttachmentsController.DeleteAttachment", Ha2388),
         ("AttachmentsController.GetAttachment", Ha2388),
         ("AttachmentsController.GetAttachments", Ha2388),

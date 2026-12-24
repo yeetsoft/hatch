@@ -4480,6 +4480,24 @@ see, and for an unknown `priority` or `preApproval`; `403` for `preapproved`
 from someone who is not an owner or approver of the project; and the ordinary
 column refusals for `statusId`. A closed finding is filed like an open one.
 
+### Parts
+
+The board's part: one standing helper that looks at the board on a clock and keeps a
+small notebook of what it is watching. These routes set it and let a person read,
+correct and delete from its notebook. Nothing here runs a pass.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/parts/board` | The part's settings as `{ name, runner, glanceModel, lookModel, gapMinutes, passesPerDay, askedAt, askedBy }`. `runner` is the name of the key that works it, or `null` when it is off. Where nothing has been set it reads as the defaults, off: `gapMinutes` 15 and `passesPerDay` 48. `askedAt` and `askedBy` say when it last asked a person something, and whom. Open to a key. `404` for a caller whose scope is not every project |
+| PUT | `/parts/board` | Replaces the settings whole and makes the row the first time; body `{ runner, glanceModel, lookModel, gapMinutes, passesPerDay }`, answered as `GET` is. `runner` is the name of a live key, or `null` for off; a number left out is its default. An admin's alone, and no key's. `400` with one sentence for an unknown or revoked runner, for a runner without both models, for a model name over 100 characters, for `gapMinutes` outside 1 to 1440 and for `passesPerDay` outside 1 to 1000. `404` for a caller whose scope is not every project |
+| GET | `/parts/board/threads` | What the part is watching, soonest `lookAt` first, as `[{ id, ticket, thing, watching, expects, lookAt, correctedBy, correctedAt, closedAt }]`. Exactly one of `ticket` (a board ticket's key) and `thing` is set. Open threads only; `?all=true` adds closed ones, after the open. A deleted thread is never listed. Open to a key. `404` for a caller whose scope is not every project |
+| PATCH | `/parts/board/threads/{id}` | A person's correction; body `{ watching, expects, lookAt }`, each optional, and answers the thread. It records who corrected it and when, and from then on the part cannot reword the thread: it may only close it or move `lookAt`. `lookAt` must be after now and at most 14 days on. A person's alone: a key is refused with `403` `key_not_accepted`. `400` for an empty or over-long text (`watching` and `expects` are at most 500 characters) or a `lookAt` out of bounds, `404` for a thread that is missing or deleted, `409` for a closed one |
+| DELETE | `/parts/board/threads/{id}` | A person deletes a thread, open or closed, and answers `204`. The row is kept, marked deleted, so the part is not let open the same thing again at once: a ticket stays shut until it next changes column, and a free-standing thing for 14 days. A person's alone: a key is refused with `403` `key_not_accepted`. `404` for a thread that is missing or already deleted |
+
+**Refusals.** `404` as above for every route; `403` `key_not_accepted` for a key on a route that is a person's or an admin's.
+
+The notebook holds at most 30 open threads. A pass that would leave more is refused whole, and one that closes some as it opens others is judged on the total.
+
 ## Who may call what
 
 A key reaches every route of the board's own API (everything under `/api` except sign-in, `people`, `ui-logs` and the routes that take a **person only**). A key that calls one of those gets a

@@ -1,0 +1,336 @@
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// <c>/api/parts/board</c>: the settings an admin writes, the notebook a person
+/// corrects and deletes from, and the 404 every route gives a caller whose scope
+/// is narrower than everything.
+/// </summary>
+public class PartsControllerTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+    private static readonly EfApiKey Runner = Key("runner-one");
+
+    // ---- GET /api/parts/board ----
+
+    [Fact]
+    public async Task ThePart_WithNoRow_ReadsAsTheDefaults_AndOff()
+    {
+        var h = Harness.New();
+
+        var part = Value(await h.Controller().GetPart(default));
+
+        Assert.Equal(new PartDto("board", null, null, null, 15, 48, null, null), part);
+    }
+
+    // ---- PUT /api/parts/board ----
+
+    [Fact]
+    public async Task APut_CreatesTheRow_ThenReplacesItWhole()
+    {
+        var h = Harness.New();
+
+        var made = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", " haiku ", "sonnet", 30, 10), default));
+        Assert.Equal(new PartDto("board", "runner-one", "haiku", "sonnet", 30, 10, null, null), made);
+        Assert.Equal(Runner.Id, (await h.Db.Parts.SingleAsync()).ApiKeyId);
+
+        var off = Value(await h.Controller().PutPart(new PartWriteRequest(), default));
+        Assert.Equal(new PartDto("board", null, null, null, 15, 48, null, null), off);
+        Assert.Single(await h.Db.Parts.ToListAsync());
+        Assert.Equal(off, Value(await h.Controller().GetPart(default)));
+    }
+
+    [Fact]
+    public async Task APut_OfAnUnknownOrRevokedRunner_Is400WithASentence()
+    {
+        var h = Harness.New();
+        h.Auth.Keys.Add(new EfApiKey
+        {
+            Id = Guid.NewGuid(), Name = "gone", Prefix = "hatch_ak_xxx", Hash = [1], CreatedAt = Now, RevokedAt = Now.AddDays(-1),
+        });
+
+        Assert.Contains("no runner called nobody", Bad(await h.Controller().PutPart(new PartWriteRequest("nobody", "a", "b"), default)));
+        Assert.Contains("no runner called gone", Bad(await h.Controller().PutPart(new PartWriteRequest("gone", "a", "b"), default)));
+        Assert.Empty(await h.Db.Parts.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(null, "b")]
+    [InlineData("a", null)]
+    [InlineData("  ", "b")]
+    [InlineData(null, null)]
+    public async Task APut_OfARunnerWithoutBothModels_Is400(string? glance, string? look)
+    {
+        var h = Harness.New();
+
+        Assert.Contains("both", Bad(await h.Controller().PutPart(new PartWriteRequest("runner-one", glance, look), default)));
+        Assert.Empty(await h.Db.Parts.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(1441, null)]
+    [InlineData(-5, null)]
+    [InlineData(null, 0)]
+    [InlineData(null, 1001)]
+    public async Task APut_WithANumberOutOfRange_Is400(int? gap, int? passes)
+    {
+        var h = Harness.New();
+
+        Assert.NotEmpty(Bad(await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b", gap, passes), default)));
+        Assert.Empty(await h.Db.Parts.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1440, 1000)]
+    public async Task APut_AtTheEdgesOfTheRange_Is200(int gap, int passes)
+    {
+        var h = Harness.New();
+
+        var part = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", "a", "b", gap, passes), default));
+
+        Assert.Equal((gap, passes), (part.GapMinutes, part.PassesPerDay));
+    }
+
+    [Fact]
+    public async Task APut_OfAModelNameOverAHundredCharacters_Is400()
+    {
+        var h = Harness.New();
+
+        Assert.Contains("100", Bad(await h.Controller().PutPart(new PartWriteRequest("runner-one", new string('x', 101), "b"), default)));
+    }
+
+    [Fact]
+    public async Task APut_WithNoRunner_KeepsTheModelsAndNumbers_ButIsOff()
+    {
+        var h = Harness.New();
+
+        var part = Value(await h.Controller().PutPart(new PartWriteRequest(null, "a", null, 20, null), default));
+
+        Assert.Equal(new PartDto("board", null, "a", null, 20, 48, null, null), part);
+    }
+
+    // ---- GET .../threads ----
+
+    [Fact]
+    public async Task TheThreads_AreOpenOnes_SoonestFirst_NeverADeletedOne_AndClosedOnesOnlyOnAsk()
+    {
+        var h = await Harness.SeededAsync();
+        await h.AddAsync(thing: "later", lookAt: Now.AddDays(3));
+        await h.AddAsync(issue: 1, lookAt: Now.AddHours(1));
+        await h.AddAsync(thing: "gone", lookAt: Now.AddMinutes(5), deleted: true);
+        await h.AddAsync(thing: "done", lookAt: Now.AddMinutes(1), closed: true);
+
+        var open = Value(await h.Controller().ListThreads(null, default));
+        Assert.Equal(["HA-1", "later"], open.Select(t => t.Ticket ?? t.Thing));
+
+        // Closed ones come after the open ones.
+        var all = Value(await h.Controller().ListThreads(true, default));
+        Assert.Equal(["HA-1", "later", "done"], all.Select(t => t.Ticket ?? t.Thing));
+        Assert.DoesNotContain(all, t => t.Thing == "gone");
+        Assert.NotNull(all.Single(t => t.Thing == "done").ClosedAt);
+    }
+
+    // ---- PATCH .../threads/{id} ----
+
+    [Fact]
+    public async Task APatch_ChangesWhatWasSent_AndSignsIt()
+    {
+        var h = await Harness.SeededAsync();
+        var thread = await h.AddAsync(issue: 1);
+
+        var patched = Value(await h.Controller().PatchThread(thread.Id, new PartThreadPatchRequest(" new words ", null, Now.AddDays(2)), default));
+
+        Assert.Equal("new words", patched.Watching);
+        Assert.Equal("e", patched.Expects);
+        Assert.Equal(Now.AddDays(2), patched.LookAt);
+        Assert.Equal("Sam", patched.CorrectedBy);
+        Assert.Equal(Now, patched.CorrectedAt);
+        Assert.Equal("Sam", (await h.Db.PartThreads.SingleAsync()).CorrectedBy);
+    }
+
+    [Fact]
+    public async Task APatch_OfAClosedThread_Is409()
+    {
+        var h = await Harness.SeededAsync();
+        var thread = await h.AddAsync(thing: "x", closed: true);
+
+        Assert.IsType<ConflictObjectResult>((await h.Controller().PatchThread(thread.Id, new PartThreadPatchRequest("w2"), default)).Result);
+        Assert.Null((await h.Db.PartThreads.SingleAsync()).CorrectedBy);
+    }
+
+    [Fact]
+    public async Task APatch_OfADeletedOrMissingThread_Is404()
+    {
+        var h = await Harness.SeededAsync();
+        var gone = await h.AddAsync(thing: "x", deleted: true);
+
+        Assert.IsType<NotFoundResult>((await h.Controller().PatchThread(gone.Id, new PartThreadPatchRequest("w2"), default)).Result);
+        Assert.IsType<NotFoundResult>((await h.Controller().PatchThread(999, new PartThreadPatchRequest("w2"), default)).Result);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(15 * 24)]
+    public async Task APatch_WithALookAtOutOfBounds_Is400(int hoursFromNow)
+    {
+        var h = await Harness.SeededAsync();
+        var thread = await h.AddAsync(thing: "x");
+
+        Assert.NotEmpty(Bad(await h.Controller().PatchThread(thread.Id, new PartThreadPatchRequest(LookAt: Now.AddHours(hoursFromNow)), default)));
+        Assert.Null((await h.Db.PartThreads.SingleAsync()).CorrectedAt);
+    }
+
+    [Fact]
+    public async Task APatch_WithAnEmptyText_Is400()
+    {
+        var h = await Harness.SeededAsync();
+        var thread = await h.AddAsync(thing: "x");
+
+        Assert.NotEmpty(Bad(await h.Controller().PatchThread(thread.Id, new PartThreadPatchRequest("  "), default)));
+        Assert.NotEmpty(Bad(await h.Controller().PatchThread(thread.Id, new PartThreadPatchRequest(Expects: new string('x', 501)), default)));
+    }
+
+    // ---- DELETE .../threads/{id} ----
+
+    [Fact]
+    public async Task ADelete_IsSoft_AndTakesAnOpenOrAClosedThread()
+    {
+        var h = await Harness.SeededAsync();
+        var open = await h.AddAsync(thing: "a");
+        var closed = await h.AddAsync(thing: "b", closed: true);
+
+        Assert.IsType<NoContentResult>(await h.Controller().DeleteThread(open.Id, default));
+        Assert.IsType<NoContentResult>(await h.Controller().DeleteThread(closed.Id, default));
+
+        var rows = await h.Db.PartThreads.ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal((Now, "Sam"), (r.DeletedAt, r.DeletedBy)));
+        Assert.Empty(Value(await h.Controller().ListThreads(true, default)));
+    }
+
+    [Fact]
+    public async Task ADelete_OfADeletedOrMissingThread_Is404()
+    {
+        var h = await Harness.SeededAsync();
+        var gone = await h.AddAsync(thing: "x", deleted: true);
+
+        Assert.IsType<NotFoundResult>(await h.Controller().DeleteThread(gone.Id, default));
+        Assert.IsType<NotFoundResult>(await h.Controller().DeleteThread(999, default));
+    }
+
+    // ---- a caller whose scope is narrower ----
+
+    [Fact]
+    public async Task ABoundedCaller_IsAnsweredNotFound_ByEveryRoute()
+    {
+        var h = await Harness.SeededAsync();
+        var thread = await h.AddAsync(thing: "x");
+        await using var bounded = ScopeSeed.Request(h.Options, ScopeSeed.Only(1));
+        var controller = h.Controller(bounded);
+
+        Assert.IsType<NotFoundResult>((await controller.GetPart(default)).Result);
+        Assert.IsType<NotFoundResult>((await controller.PutPart(new PartWriteRequest(), default)).Result);
+        Assert.IsType<NotFoundResult>((await controller.ListThreads(null, default)).Result);
+        Assert.IsType<NotFoundResult>((await controller.PatchThread(thread.Id, new PartThreadPatchRequest("w2"), default)).Result);
+        Assert.IsType<NotFoundResult>(await controller.DeleteThread(thread.Id, default));
+
+        var row = await h.Db.PartThreads.SingleAsync();
+        Assert.Null(row.DeletedAt);
+        Assert.Null(row.CorrectedBy);
+        Assert.Equal(15, (await h.Db.Parts.SingleAsync()).GapMinutes);
+    }
+
+    [Fact]
+    public async Task AnUnboundedCaller_WithAScopeThatReadsEverything_ReadsTheNotebook()
+    {
+        var h = await Harness.SeededAsync();
+        await h.AddAsync(issue: 1);
+        await using var everything = ScopeSeed.Request(h.Options, VisibleProjects.Everything);
+
+        var threads = Value(await h.Controller(everything).ListThreads(null, default));
+
+        Assert.Equal("HA-1", Assert.Single(threads).Ticket);
+    }
+
+    private static EfApiKey Key(string name) => new() { Id = Guid.NewGuid(), Name = name, Prefix = "hatch_ak_abc", Hash = [1], CreatedAt = Now };
+
+    private static T Value<T>(ActionResult<T> result) => result.Value ?? Assert.IsAssignableFrom<T>(Assert.IsType<OkObjectResult>(result.Result).Value);
+
+    private static string Bad<T>(ActionResult<T> result) => Assert.IsType<string>(Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+
+    private sealed class Harness
+    {
+        public required DbContextOptions<HatchContext> Options { get; init; }
+        public required HatchContext Db { get; init; }
+        public required StubAuthService Auth { get; init; }
+        public FakeTimeProvider Time { get; } = new(Now);
+
+        private EfHatchPart? part;
+        private EfHatchIssue? issue;
+
+        public static Harness New()
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+            var auth = new StubAuthService();
+            auth.Keys.Add(Runner);
+            return new Harness { Options = options, Db = new HatchContext(options), Auth = auth };
+        }
+
+        public static async Task<Harness> SeededAsync()
+        {
+            var h = New();
+            var project = new EfHatchProject { Key = "HA", Name = "Hatch", CreatedAt = Now };
+            var status = new EfHatchStatus { Name = "todo", SortOrder = 10 };
+            h.part = new EfHatchPart { Name = EfHatchPart.Board };
+            h.Db.AddRange(project, status, h.part);
+            await h.Db.SaveChangesAsync();
+
+            h.issue = new EfHatchIssue
+            {
+                ProjectId = project.Id, Number = 1, Type = "task", Title = "t", Description = "", StatusId = status.Id,
+                Rank = 1024, CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+            };
+            h.Db.Issues.Add(h.issue);
+            await h.Db.SaveChangesAsync();
+            return h;
+        }
+
+        public PartsController Controller(HatchContext? db = null) => new(db ?? Db, Auth, new StubCaller("Sam"), Time);
+
+        public async Task<EfHatchPartThread> AddAsync(
+            int? issue = null, string? thing = null, DateTimeOffset? lookAt = null, bool closed = false, bool deleted = false)
+        {
+            var row = new EfHatchPartThread
+            {
+                PartId = part!.Id, IssueId = issue is null ? null : this.issue!.Id, Thing = thing, Watching = "w", Expects = "e",
+                LookAt = lookAt ?? Now.AddHours(1), CreatedAt = Now.AddDays(-1), UpdatedAt = Now.AddDays(-1),
+                ClosedAt = closed ? Now.AddHours(-1) : null, DeletedAt = deleted ? Now.AddHours(-1) : null,
+            };
+            Db.PartThreads.Add(row);
+            await Db.SaveChangesAsync();
+            return row;
+        }
+    }
+
+    private sealed class StubCaller(string name) : ICallerIdentity
+    {
+        public Task<EfAuthGrant?> GrantAsync(CancellationToken ct) => Task.FromResult<EfAuthGrant?>(null);
+        public Task<Guid?> PersonIdAsync(CancellationToken ct) => Task.FromResult<Guid?>(null);
+        public Task<EfPerson?> PersonAsync(CancellationToken ct) => Task.FromResult<EfPerson?>(null);
+        public Task<EfApiKey?> ApiKeyAsync(CancellationToken ct) => Task.FromResult<EfApiKey?>(null);
+        public Task<Actor?> LocalAsync(CancellationToken ct) => Task.FromResult<Actor?>(null);
+        public Task<bool> IsProgramAsync(CancellationToken ct) => Task.FromResult(false);
+        public Task<string> ActorNameAsync(CancellationToken ct) => Task.FromResult(name);
+    }
+}
