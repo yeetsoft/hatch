@@ -102,6 +102,8 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 i.BudgetUsd,
                 i.Description,
                 i.Specification,
+                i.CreatedBy,
+                i.StartedAt,
             })
             .ToListAsync(ct);
         if (ambitions.Count == 0) return Array.Empty<AmbitionRowDto>();
@@ -156,7 +158,8 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 statusById[a.StatusId], statuses, own.Count, held,
                 shapingStatus?.Id,
                 budgetSpent: budget.Spent,
-                passFold: a.StatusId == implementationId ? family?.PassFold(a.Id, a.WipLimit, statuses, now, shapingStatus)?.Sentence : null);
+                passFold: a.StatusId == implementationId ? family?.PassFold(a.Id, a.WipLimit, statuses, now, shapingStatus)?.Sentence : null,
+                nothingToShape: Dispatch.NothingToShape(a.CreatedBy, a.StartedAt));
 
             rows.Add(new AmbitionRowDto(
                 IssueKey.Format(a.ProjectKey, a.Number),

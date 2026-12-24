@@ -13,6 +13,7 @@ import type {
   ActivityReport,
   Area,
   AreaCreateRequest,
+  AreaShapeOutcome,
   AreaOrderRequest,
   AreaGoalRequest,
   AreaSlot,
@@ -155,6 +156,7 @@ import type {
   ProjectAllowsUnsignedCommitsWriteRequest,
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectShapingWriteRequest,
   ProjectQuestionClockWriteRequest,
   ProjectFeedStanding,
   ProjectScreeningStanding,
@@ -382,6 +384,9 @@ export const putProjectKeysPickModels = (id: number, request: ProjectKeysPickMod
 /** Sets, or with null clears, how many decisions a project may owe at once. */
 export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
+/** Sets how many shaping tickets a project may file a day. */
+export const putProjectShaping = (id: number, request: ProjectShapingWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/shaping`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with all three null clears, how long a project's questions wait before the board settles them. */
 export const putProjectQuestionClock = (id: number, request: ProjectQuestionClockWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/question-clock`, { method: 'PUT', ...asJson(request) });
@@ -980,6 +985,12 @@ export const orderAreas = (projectId: number, request: AreaOrderRequest) =>
   fetchJson<Area[]>(`/api/projects/${projectId}/areas/order`, { method: 'PUT', ...asJson(request) });
 /** Removes an area that holds no capability and has none under it; the server refuses otherwise, in words. */
 export const removeArea = (id: number) => fetchJson<void>(`/api/areas/${id}`, { method: 'DELETE' });
+/** Asks for the next levels of these areas, all of one project: an answer for each, in the order sent. A person's
+    call, refused whole for a key and for a project with no shaping playbook row, in words. */
+export const postAreaShape = (projectId: number, areaIds: number[]) =>
+  fetchJson<AreaShapeOutcome[]>(`/api/projects/${projectId}/areas/shape`, { method: 'POST', ...asJson({ areaIds }) });
+/** Withdraws an area's waiting ask. The server refuses one whose ticket is already filed, naming the ticket. */
+export const deleteAreaShape = (areaId: number) => fetchJson<void>(`/api/areas/${areaId}/shape`, { method: 'DELETE' });
 /** Sets or changes an area's goal: a level above its own, and a day or null. Answers the area. */
 export const setAreaGoal = (id: number, request: AreaGoalRequest) =>
   fetchJson<Area>(`/api/areas/${id}/goal`, { method: 'PUT', ...asJson(request) });

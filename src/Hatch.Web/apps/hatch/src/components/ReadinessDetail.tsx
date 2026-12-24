@@ -9,6 +9,7 @@ import { getAreaEvents } from '../api/client';
 import { areaEventWords, byLevelDescending, missingAbove, verdictWords } from '../lib/readinessDetail';
 import type { LevelLabel, ScaleLevel } from '../lib/readinessLadder';
 import { lookOf } from '../lib/readiness';
+import { askability, inFlightWords, lowerGoalNote, writeWithdraw } from '../lib/readinessShapingAsk';
 import { LOOK_WORDS } from '../lib/trl';
 import { scopedPath } from '../lib/scope';
 import { useLoaded } from '../lib/useLoaded';
@@ -160,6 +161,91 @@ function DetailCapability({
 interface Shape {
   project: ReadinessProject;
   onChanged: () => Promise<void> | void;
+  /** Opens the Shape the next levels dialog with this area ticked. */
+  onShapeNext?: (areaId: number) => void;
+}
+
+/** Where the area's next levels stand. An ask on its way says so to any reader, with Withdraw for a waiting one where
+    the person may shape the areas; with none on its way, that person gets the press instead. An area with nothing to
+    say and no press draws nothing. */
+function NextLevelsPart({
+  area,
+  label,
+  scopeKeys,
+  shape,
+}: {
+  area: ReadinessArea;
+  label: LevelLabel;
+  scopeKeys: string[];
+  shape?: Shape;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  /* Set by a withdrawal, so the press drawn in Withdraw's place takes the focus it had. */
+  const [withdrawn, setWithdrawn] = useState(false);
+
+  const inFlight = area.shaping ? inFlightWords(area.shaping) : null;
+  const press = shape?.onShapeNext !== undefined && askability(area, label).kind === 'askable';
+  if (inFlight === null && !press) return null;
+
+  const note = lowerGoalNote(area, label);
+
+  async function withdraw() {
+    if (!shape || busy) return;
+    setBusy(true);
+    setRefusal(null);
+    const refused = await writeWithdraw(area.id);
+    if (refused !== null) setRefusal(refused);
+    else {
+      setWithdrawn(true);
+      await shape.onChanged();
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="hatch-readiness-next">
+      <h3 className="hatch-readiness-detail__heading">Next levels</h3>
+      {inFlight && (
+        <p>
+          {inFlight.issueKey && (
+            <>
+              <Link className="hatch-readiness-next__key" to={scopedPath(`/issues/${inFlight.issueKey}`, scopeKeys)}>
+                {inFlight.issueKey}
+              </Link>{' '}
+            </>
+          )}
+          {inFlight.words}
+        </p>
+      )}
+      {note && <p className="text-muted">{note}</p>}
+      {shape && area.shaping?.state === 'waiting' && (
+        <Button
+          className="hatch-readiness-cap-press"
+          aria-label={`Withdraw: ${area.name}`}
+          aria-disabled={busy || undefined}
+          onClick={() => void withdraw()}
+        >
+          Withdraw
+        </Button>
+      )}
+      {press && (
+        <Button
+          className="hatch-readiness-cap-press"
+          aria-label={`Shape the next levels: ${area.name}`}
+          autoFocus={withdrawn}
+          onClick={() => shape?.onShapeNext?.(area.id)}
+        >
+          Shape the next levels
+        </Button>
+      )}
+      {refusal && (
+        <p className="text-danger" role="alert">
+          {refusal}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** An area's capabilities, grouped by level, highest first, under each level's number and name. On screen it is the
@@ -261,6 +347,7 @@ export function ReadinessDetail({
         {area.level !== null && (
           <ReadinessGoal area={area} levels={levels} label={label} scopeKeys={scopeKeys} now={now} onChanged={shape?.onChanged} projectKey={shape?.project.key} />
         )}
+        {area.level !== null && <NextLevelsPart area={area} label={label} scopeKeys={scopeKeys} shape={shape} />}
         <div className="hatch-readiness-detail__history">
           <h3 className="hatch-readiness-detail__heading">History</h3>
           <History area={area} now={now} offsetMinutes={offsetMinutes} label={label} />

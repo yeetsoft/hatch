@@ -100,7 +100,7 @@ export function ReadinessRow({
   /** The reader's clock, minutes east of UTC. */
   offsetMinutes: number;
   /** Passed where a person may shape the areas; see ReadinessDetail. */
-  shape?: { project: ReadinessProject; onChanged: () => Promise<void> | void };
+  shape?: { project: ReadinessProject; onChanged: () => Promise<void> | void; onShapeNext?: (areaId: number) => void };
   /** Drawn for paper, written for the client or for the team. */
   paper?: 'client' | 'team';
 }) {

@@ -59,6 +59,8 @@ internal static class ReadinessReads
                 AmbitionId = c.IssueId,
                 AmbitionProjectId = (int?)c.Issue!.ProjectId,
                 AmbitionStatusId = (int?)c.Issue!.StatusId,
+                AmbitionCreatedBy = c.Issue!.CreatedBy,
+                AmbitionStartedAt = c.Issue!.StartedAt,
             })
             .ToListAsync(ct);
         capabilities = capabilities.Where(c => ReadinessScale.IsWritable(c.Level)).ToList();
@@ -127,7 +129,8 @@ internal static class ReadinessReads
             var own = shapings.Where(s => s.ProjectId == id).ToList();
             var waiting = own.Count(s => s.IssueId is null);
             var verdict = ShapingVerdict.Judge(key, dailyLimit, own.Where(s => s.FiledAt is not null).Select(s => s.FiledAt!.Value).ToList(), waiting, readAt);
-            return new ReadinessProjectShapingDto(dailyLimit, waiting, verdict.NextMayFileAt);
+            var filedInDay = own.Count(s => s.FiledAt is { } at && at > dayAgo);
+            return new ReadinessProjectShapingDto(dailyLimit, waiting, verdict.NextMayFileAt, filedInDay);
         }
 
         // Waiting on a person is asked of the open epics serving a capability that does not hold, so the
@@ -157,7 +160,8 @@ internal static class ReadinessReads
                     && open.All(e => AmbitionReads.WaitingWhy(tree, e.Id, e.Held) is not null);
 
                 var ambition = c.AmbitionId is { } ambitionId && c.AmbitionNumber is { } number
-                    ? new AmbitionRef(ambitionId, c.AmbitionProjectId!.Value, c.AmbitionStatusId!.Value, number)
+                    ? new AmbitionRef(ambitionId, c.AmbitionProjectId!.Value, c.AmbitionStatusId!.Value, number,
+                        Dispatch.NothingToShape(c.AmbitionCreatedBy!, c.AmbitionStartedAt))
                     : null;
 
                 // A draft is worked out on each read and stored nowhere: a key placed it, above its area's goal
@@ -282,7 +286,7 @@ internal static class ReadinessReads
         ladder?.Stages.First(s => s.Stage == stage).Name ?? stage;
 
     /// <summary>One ambition driving a capability: what its stage needs of the row.</summary>
-    private sealed record AmbitionRef(long Id, int ProjectId, int StatusId, int Number);
+    private sealed record AmbitionRef(long Id, int ProjectId, int StatusId, int Number, bool NothingToShape);
 
     /// <summary>
     /// The area's own capabilities that do not hold, above its level and up to the goal, in the order
@@ -370,7 +374,7 @@ internal static class ReadinessReads
                 return AmbitionStage.Of(
                     byId[a.StatusId], statuses, mine.Count, holds,
                     shaping is null ? null : byId.GetValueOrDefault(shaping.FromStatusId)?.Id,
-                    budgetSpent: false, passFold: null).Stage;
+                    budgetSpent: false, passFold: null, nothingToShape: a.NothingToShape).Stage;
             });
     }
 

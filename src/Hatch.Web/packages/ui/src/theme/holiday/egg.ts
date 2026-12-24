@@ -18,6 +18,9 @@ export interface EggCostume {
   over: SvgNode[];
   /** Moves the cap, and the shell clip with it. */
   capTransform?: string;
+  /** The shell's own two colours, top left to bottom right. A costume that has them keeps them in the tab icon too,
+      where the shell would otherwise be the house blue. */
+  shell?: readonly [string, string];
 }
 
 /** The party hat's cone, here because the clip and the costume both draw it. */
@@ -39,13 +42,14 @@ function scoped(node: SvgNode, uid: string): SvgNode {
 
 /** Everything inside a costumed egg's <svg>, whose fill is `url(#uid)`: the cap and body name none, so they inherit it
     and the forced-colours rule on the <svg> still reaches them.
-    `gradient` paints the shell in literal colours instead of the costume's own egg tokens. */
+    The costume's own `shell` wins; else `gradient` paints the shell in literal colours instead of the costume's
+   own egg tokens. */
 export function costumeNodes(costume: EggCostume, uid: string, gradient?: readonly [string, string]): SvgNode[] {
   const { x1, y1, x2, y2 } = HATCH_MARK_BOUNDS;
   const cap = svgNode('path', { d: HATCH_MARK_CAP, ...(costume.capTransform ? { transform: costume.capTransform } : {}) });
   const body = svgNode('path', { d: HATCH_MARK_BODY });
   const stop = (offset: string, colour: string) => svgNode('stop', { offset }, { 'stop-color': colour });
-  const [from, to] = gradient ?? ['var(--holiday-egg-from)', 'var(--holiday-egg-to)'];
+  const [from, to] = costume.shell ?? gradient ?? ['var(--holiday-egg-from)', 'var(--holiday-egg-to)'];
 
   const defs = svgNode('defs', {}, undefined, [
     svgNode(

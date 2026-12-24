@@ -83,14 +83,27 @@ public class ReadinessTests
 
         // A ticket already in review still counts against the day it was filed in.
         await h.ShapingAsync(filed, column: h.Review, filedAt: Start.AddHours(-1));
-        Assert.Equal(new ReadinessProjectShapingDto(1, 0, null), (await h.ReadAsync()).Project(h.A).Shaping);
+        Assert.Equal(new ReadinessProjectShapingDto(1, 0, null, 1), (await h.ReadAsync()).Project(h.A).Shaping);
 
         await h.ShapingAsync(waiting);
         await h.ShapingAsync(spare);
 
         var read = await h.ReadAsync();
-        Assert.Equal(new ReadinessProjectShapingDto(1, 2, Start.AddHours(23)), read.Project(h.A).Shaping);
+        Assert.Equal(new ReadinessProjectShapingDto(1, 2, Start.AddHours(23), 1), read.Project(h.A).Shaping);
         Assert.Equal(new ReadinessProjectShapingDto(5, 0, null), read.Project(h.B).Shaping);
+    }
+
+    [Fact]
+    public async Task AProject_CountsWhatWasFiledInTheDay_AndNothingOlder()
+    {
+        var h = await NewAsync();
+
+        // Both tickets are still open, so both are read; only one was filed inside the day.
+        await h.ShapingAsync(await h.AreaAsync("Today"), column: h.Doing, filedAt: Start.AddHours(-23));
+        await h.ShapingAsync(await h.AreaAsync("Before"), column: h.Doing, filedAt: Start.AddHours(-25));
+
+        Assert.Equal(1, (await h.ReadAsync()).Project(h.A).Shaping!.FiledInDay);
+        Assert.Equal(0, (await h.ReadAsync()).Project(h.B).Shaping!.FiledInDay);
     }
 
     [Fact]

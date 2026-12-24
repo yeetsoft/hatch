@@ -9636,6 +9636,20 @@ button.hatch-readiness-since-item[aria-current='true'] {
   white-space: nowrap;
 }
 
+/* On a desk the presses wrap onto a second row before they squeeze the title's description into a ribbon. */
+@media (min-width: 40.0625rem) {
+  .hatch-readiness-page .hatch-page-header__titles {
+    flex: 1 0 20rem;
+  }
+
+  .hatch-readiness-page .hatch-page-header__actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+}
+
 /* Where the header's actions drop under the title (PageHeader.css), the press stands at the left, so its menu opens
    rightward, and the note takes a line of its own under the presses. */
 @media (max-width: 40rem) {
@@ -10051,6 +10065,66 @@ button.hatch-readiness-since-item[aria-current='true'] {
 
 .hatch-readiness-download__area--under {
   margin-left: var(--sp-5);
+}
+
+/* Shape the next levels: each area's tick box, then its name over what a press would draft, or why it may not be asked
+   for. The list scrolls inside the dialog's body and the foot stays. */
+.hatch-readiness-shape-next__area {
+  align-items: flex-start;
+}
+
+.hatch-readiness-shape-next__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hatch-readiness-shape-next__line {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-readiness-shape-next__foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.hatch-readiness-shape-next__foot > p {
+  margin: 0;
+}
+
+.hatch-readiness-shape-next__key,
+.hatch-readiness-next__key {
+  color: var(--primary);
+}
+
+.hatch-readiness-shape-next__result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  overflow-wrap: anywhere;
+}
+
+.hatch-readiness-shape-next__result p,
+.hatch-readiness-shape-next__result ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* An open area's Next levels part, between Goal and History. */
+.hatch-readiness-next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-readiness-next > p,
+.hatch-readiness-next > h3 {
+  margin: 0;
 }
 
 /* A room's readiness fields: one Areas fieldset for each project the room carries, stacked, and each tick box and its name at
@@ -10561,12 +10635,20 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-cap-form .hatch-btn,
   .hatch-readiness-cap-remove .hatch-btn,
   .hatch-readiness-add,
+  .hatch-readiness-shape-press,
+  .hatch-readiness-shape-next__key,
+  .hatch-readiness-next__key,
   .hatch-readiness-download,
   .hatch-readiness-post,
   .hatch-readiness-download__area {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+
+  /* The tick box stays with the area's name, above its lines. */
+  .hatch-readiness-shape-next__area {
+    align-items: flex-start;
   }
 
   .hatch-readiness-cap-form__apart {
@@ -10662,6 +10744,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-scale__toggle,
   .hatch-readiness-dot::after,
   .hatch-readiness-add,
+  .hatch-readiness-shape-press,
   .hatch-readiness-download,
   .hatch-readiness-post,
   .hatch-readiness-since,

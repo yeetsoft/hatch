@@ -8,8 +8,8 @@ summary: The days when the bar dresses up, the quiet looks for observances, who 
 On some days of the year Hatch wears a holiday look. It comes on and goes off
 by itself, with nothing to reload.
 
-Seven days are on out of the box: four in winter, then Valentine's Day, St. Patrick's Day and Easter. Seven observances, the days of
-remembrance among them, have a quiet look that is **off until switched on**.
+Ten days are on out of the box: four in winter, then Valentine's Day, St. Patrick's Day, Easter, July 4, Halloween and
+Thanksgiving. Seven observances, the days of remembrance among them, have a quiet look that is **off until switched on**.
 
 ## What a look changes
 
@@ -22,17 +22,20 @@ A full look changes:
   on the column just left of where code gets written, a sleigh on that column,
   and a present on each column that means shipped. On New Year's Eve and New
   Year's Day they are a clock, a rocket and a burst. On Valentine's Day they are an envelope, an arrow and a heart. On St. Patrick's Day they are a
-  shamrock, a rainbow and a pot of gold. On Easter they are a basket, a rabbit and a chick. With no look on, every
-  column shows its dot.
+  shamrock, a rainbow and a pot of gold. On Easter they are a basket, a rabbit and a chick. On July 4 they are a
+  sparkler, a rocket and a burst. On Halloween they are a cauldron, a broomstick and a sweet. On Thanksgiving they
+  are an acorn, a falling leaf and a pie. With no look on, every column shows its dot.
 - The browser tab's icon, on the board and the sign-in page: the blue egg in the
-  same costume.
+  same costume. July 4 and Halloween keep their own shell in the tab, because a
+  flag on a blue egg and a pumpkin on a blue egg do not read.
 - Your phone's status bar, which takes the top bar's colour.
 - The **New** button on the bar.
-- A texture under the whole bar: stars, a string of lights, confetti, hearts and small letters, shamrocks, or grass and tiny eggs. New
-  Year's Day has none.
+- A texture under the whole bar: stars, a string of lights, confetti, hearts and small letters, shamrocks, grass and tiny eggs, white
+  stars on July 4, small bats on Halloween or falling leaves on Thanksgiving. New Year's Day has none.
 - A picture just left of the bar's right-hand group: a sleigh, a tree and
-  presents, fireworks, a low sun, an arrow through a heart beside a sealed letter, a rainbow coming down to a pot of gold, or painted eggs in the grass. It shows only where the bar has free space,
-  so a phone does not draw it.
+  presents, fireworks, a low sun, an arrow through a heart beside a sealed letter, a rainbow coming down to a pot of gold,
+  painted eggs in the grass, a string of bunting, a moon and bats, or pumpkins and leaves. It shows only where the bar
+  has free space, so a phone does not draw it.
 - The paper: the page ground, the cards, the text, the muted text and the lines.
   Each takes a slight tint. Printing keeps the house paper.
 
@@ -69,6 +72,17 @@ The day is the local date in your browser, and a look changes at your midnight.
 | Valentine's Day | February 14 | `valentines-day` |
 | St. Patrick's Day | March 17 | `st-patricks-day` |
 | Easter | Easter Sunday | `easter` |
+| Independence Day | July 4 | `independence-day` |
+| Halloween | October 31 | `halloween` |
+| Thanksgiving | Fourth Thursday of November | `thanksgiving` |
+
+The egg's costume on each of the three:
+
+| Look | The egg |
+| --- | --- |
+| Independence Day | Stars on a blue cap, stripes on the shell. |
+| Halloween | An orange jack-o'-lantern. The crack is its lid. |
+| Thanksgiving | A turkey's face, in front of a fan of six feathers. |
 
 ## Who chooses
 

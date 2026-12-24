@@ -4855,13 +4855,23 @@ public sealed class Dispatch(
     /// Null here reads as "waits for a person to start it" in
     /// <see cref="Blocked"/>. Any other issue keeps <paramref name="matched"/>.
     /// The one rule the scan, a named dispatch and the hop write all apply.
+    /// A draft with <see cref="NothingToShape"/> takes none.
     /// </summary>
     public static EfHatchPlaybook? DraftRow(
         EfHatchPlaybook? matched, List<EfHatchPlaybook> playbooks, EfHatchIssue issue,
         EfHatchStatus from, int to, List<EfHatchStatus> statuses, bool isParent) =>
-        ShapeStands(issue, from, statuses)
-            ? MatchShaping(playbooks, from.Id, to, issue.Type, isParent, issue.ProjectId)
-            : matched;
+        !ShapeStands(issue, from, statuses) ? matched
+        : NothingToShape(issue.CreatedBy, issue.StartedAt) ? null
+        : MatchShaping(playbooks, from.Id, to, issue.Type, isParent, issue.ProjectId);
+
+    /// <summary>
+    /// Whether an ambition is one a climb filed and nobody has started yet. The board files it with its
+    /// capabilities already on it, so no shaping row is aimed at it, even where it stands in the column that
+    /// shapes. That is where a marked one waits once it is designed. Once it has been started it is shaped
+    /// again like any other. Only a climb files an ambition as <see cref="ReflectionCadenceJob.Actor"/>.
+    /// </summary>
+    public static bool NothingToShape(string createdBy, DateTimeOffset? startedAt) =>
+        createdBy == ReflectionCadenceJob.Actor && startedAt is null;
 
     /// <summary>
     /// The row a marked, undesigned issue takes in the design column, where
@@ -4902,6 +4912,7 @@ public sealed class Dispatch(
         List<EfHatchStatus> statuses, bool isParent, CancellationToken ct)
     {
         if (to is null || !ShapeStands(issue, from, statuses)) return (matched, false);
+        if (NothingToShape(issue.CreatedBy, issue.StartedAt)) return (null, false);
         var shapingMatch = await MatchShapingAsync(from.Id, to.Id, issue.Type, isParent, issue.ProjectId, ct);
         return (shapingMatch, shapingMatch?.Playbook is not null);
     }

@@ -497,7 +497,8 @@ An open question on the draft holds it the way it holds any ticket, with the
 question's own sentence.
 
 **Starting it.** Starting an ambition is a person's move into the implementation
-column, offered as **Start it** on a `ready` row's Ambitions line and on its own
+column, save for one a [climb](readiness#climbs) files on a level the ladder
+pre-approves, which the board starts. The press is offered as **Start it** on a `ready` row's Ambitions line and on its own
 page header. Unlike Shape it, the press asks first: it names how many
 capabilities a pass will check, how many epics run at once, the budget or that
 none is set, and the pre-approval level, each read fresh when the press is made.
@@ -505,6 +506,11 @@ Confirming is the same plain move a drag already makes, and the row then reads
 `running`. From there [a pass](#passes) runs exactly as it does for any ambition.
 A person who moves a shaped draft back into the from-column gets it shaped
 again.
+
+**A climb's ambition is not shaped before it starts.** The board files it with
+its capabilities already on it, so no session is aimed at it for shaping, even
+where it stands in the from-column of the row that shapes, and it reads `ready`
+there. Once it has been started it is shaped again like any other.
 
 **Both presses are a person's.** Neither is a new route or a new permission -
 each is the ordinary move route, gated the way a drag into that column already

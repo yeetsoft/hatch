@@ -37,6 +37,17 @@ internal static class GoalSlot
         if (Due(by) is { } day) text.Append(" by ").Append(day);
         text.Append(".\n\n");
 
+        AppendGap(text, gap);
+
+        return text.ToString().TrimEnd() + "\n";
+    }
+
+    /// <summary>
+    /// The gap, one line to a capability by level, then which of them the ambition takes on and which it leaves.
+    /// A climb's ambition says it in these words too.
+    /// </summary>
+    internal static void AppendGap(StringBuilder text, IReadOnlyList<Line> gap)
+    {
         text.Append("The gap, by level:\n");
         foreach (var line in gap.OrderBy(l => l.Level))
         {
@@ -58,7 +69,5 @@ internal static class GoalSlot
         {
             text.Append('\n');
         }
-
-        return text.ToString().TrimEnd() + "\n";
     }
 }

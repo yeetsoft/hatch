@@ -811,8 +811,10 @@ The shaping pace is one more field on the project: `ShapingDailyLimit` (default 
 written only through `PUT /projects/{id}/shaping` (`ProjectsController.PutShaping`, body
 `ProjectShapingWriteRequest(DailyLimit)`), guarded as `PutFeed` is: `[RequireRole(User)]`, `NotAPerson`, then
 an owner check answering `403` naming the key. A limit outside 1 to 100 is `400` and writes nothing; a body equal
-to what is stored writes and logs nothing; the answer is the project, as `PutFeed`'s is. `ProjectDto` does not
-carry it: the readiness read does.
+to what is stored writes and logs nothing; the answer is the project, as `PutFeed`'s is. `ProjectDto` carries it
+as `ShapingDailyLimit`, because the project dialog reads and sets it without the whole readiness read (which
+carries it too). The dialog's owner-only field is **Shaping tickets filed a day**; anyone else reads *Files up to N
+shaping tickets a day.*
 
 `ShapingJob` (every fifteen minutes, `FeedJob`'s shell) and the route that asks share one filing path,
 `ShapingFiler.FileDueAsync`, so they cannot disagree. The job's one read is the projects with an
@@ -831,6 +833,12 @@ who asked and when - never an email - and in the same save sets the row's `Issue
 `shaping_filed`. `FiledAt` is a concurrency token: a second filing of one row fails its
 `UPDATE ... WHERE FiledAt IS NULL`, the ticket rolls back with it, and the filer moves on. With no row to run a
 shaping, nothing is filed and the asks wait.
+
+The ask, the job and the withdrawal take turns for each project: each locks the project's row
+(`ShapingFiler.TakeTurnAsync`, `FOR NO KEY UPDATE`) before reading what it decides on, and holds it to the end.
+So two filings at once do not pass the day's limit, two asks for one area make one row (the other answers
+`already`), and a withdrawal that meets a filing answers `409` naming the ticket. The ask holds one turn from its
+check through its filing, so a filing that throws rolls the ask back with it.
 
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)

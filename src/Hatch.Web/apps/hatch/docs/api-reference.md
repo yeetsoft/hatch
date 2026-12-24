@@ -175,7 +175,8 @@ only the reflection job does. The feed PUT body is
 answers with `feedFloor`, `feedBatchSize`, `feedColumnIds`, `feedBrief` and
 `feedDailyLimit`. The screening PUT body is `ProjectScreeningWriteRequest(On)` - `true` lets runners
 read the project's pitches from outside, `false` stops them, and the project answers with
-`screensPitches`, which is true for every project until an owner turns it off. `POST .../reflect` takes no body, and answers
+`screensPitches`, which is true for every project until an owner turns it off. The shaping PUT body is
+`ProjectShapingWriteRequest(DailyLimit)`, and every project read - `GET /api/projects`, and the project a write answers - carries `shapingDailyLimit`: 1 to 100, 5 until an owner sets it. `POST .../reflect` takes no body, and answers
 an `IssueDto` - the reflection it just filed, or, pressed again while that
 one is still open, the same issue with nothing filed; it never writes
 `reflectionLastPeriodStart` either, only the job does. The runner-tags PUT body is
@@ -2819,9 +2820,9 @@ heading included. `State` is `waiting` for an ask with no ticket, with `Place` i
 project's filing order, 1 first, or `under_way` for one whose ticket has not reached the review column,
 with `IssueKey` the ticket. Where an area has both, the waiting one is given. `AskedBy` is the name of
 who asked, or `a person` where the name is an email. Each project carries
-`Shaping`, a `ReadinessProjectShapingDto(DailyLimit, Waiting, NextMayFileAt)`: the daily limit, how many
-asks wait, and, where asks wait and the day's limit is filed, the earliest instant another may be filed,
-else `null`. Shaping adds one statement to the read, however many areas there are.
+`Shaping`, a `ReadinessProjectShapingDto(DailyLimit, Waiting, NextMayFileAt, FiledInDay)`: the daily
+limit, how many asks wait, where asks wait and the day's limit is filed the earliest instant another may
+be filed (else `null`), and how many shaping tickets the board filed in the last 24 hours. Shaping adds one statement to the read, however many areas there are.
 
 An area with a goal carries `Goal`, a `ReadinessGoalDto(Level, LevelName, By, Met, PastDate,
 NothingWritten, Gap)`, and `null` otherwise. `Met` is true where the area's level is at or

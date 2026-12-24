@@ -47,6 +47,17 @@ public class HolidayLooksTests(ITestOutputHelper output)
         ("easter", Utc(2027, 3, 28, 12, 0)),
     ];
 
+    /// <summary>HA-4046's three celebrations, each as dressed as Christmas: July 4, Halloween and the fourth Thursday of November.</summary>
+    private static readonly (string Id, DateTime Noon)[] OtherDays =
+    [
+        ("independence-day", Utc(2027, 7, 4, 12, 0)),
+        ("halloween", Utc(2027, 10, 31, 12, 0)),
+        ("thanksgiving", Utc(2026, 11, 26, 12, 0)),
+    ];
+
+    /// <summary>Every day whose look is a costume, an ornament and three icons.</summary>
+    private static readonly (string Id, DateTime Noon)[] DressedDays = [.. Days, .. OtherDays];
+
     /// <summary>The observances' days, whose quiet looks are off until switched on.</summary>
     private static readonly (string Id, DateTime Noon)[] QuietDays =
     [
@@ -59,6 +70,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
         ("veterans-day", Utc(2027, 11, 11, 12, 0)),
     ];
 
+    /// <summary>After Thanksgiving, so the next day named is Christmas Eve.</summary>
     private static readonly DateTime OrdinaryDay = Utc(2026, 12, 1, 12, 0);
 
     private static readonly string[] BarTokens = ["--chrome", "--chrome-end", "--chrome-glow"];
@@ -153,7 +165,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
         var css = await StylesheetAsync(deadline);
         await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
 
-        foreach (var (id, noon) in Days)
+        foreach (var (id, noon) in DressedDays)
         {
             await deadline.BoundAsync($"moving the clock to {id}", () => harness.Page!.Context.Clock.SetFixedTimeAsync(noon));
             await ReloadAsync(harness, deadline);
@@ -194,7 +206,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
         await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
         var icons = new List<string>();
 
-        foreach (var (id, noon) in Days)
+        foreach (var (id, noon) in DressedDays)
         {
             await deadline.BoundAsync($"moving the clock to {id}", () => harness.Page!.Context.Clock.SetFixedTimeAsync(noon));
             var light = Block(css, $":root[data-holiday='{id}']")["--chrome"];
@@ -227,14 +239,14 @@ public class HolidayLooksTests(ITestOutputHelper output)
             icons.Add(href);
         }
 
-        Assert.Equal(Days.Length, icons.Distinct().Count());
+        Assert.Equal(DressedDays.Length, icons.Distinct().Count());
 
-        // The icons at a tab's two sizes, on a light tab strip and a dark one. The picture is for a person.
+        // The icons at a tab's two sizes and at four times the smaller, on a light tab strip and a dark one. The picture is for a person.
         var rows = string.Concat(new[] { "#ffffff", "#202124" }.Select(ground =>
             $"<div style=\"display:flex;gap:24px;align-items:center;padding:16px;background:{ground}\">"
-            + string.Concat(icons.Select(src => $"<img width=\"16\" height=\"16\" src=\"{src}\"><img width=\"32\" height=\"32\" src=\"{src}\">"))
+            + string.Concat(icons.Select(src => $"<img width=\"16\" height=\"16\" src=\"{src}\"><img width=\"32\" height=\"32\" src=\"{src}\"><img width=\"64\" height=\"64\" src=\"{src}\">"))
             + "</div>"));
-        await harness.SetViewportAsync(deadline, 440, 128);
+        await harness.SetViewportAsync(deadline, 1500, 220);
         await deadline.BoundAsync("laying the icons out", () => harness.Page!.SetContentAsync($"<body style=\"margin:0\">{rows}</body>"));
         output.WriteLine(await harness.ScreenshotAsync(deadline, "tab-icons"));
     });
@@ -264,7 +276,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
     });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task EachWinterDay_PutsThreeIconsOnTheColumnHeads_WithoutMovingTheHeadOrItsWords() => RunAsync("HolidayFlowIcons", async (harness, deadline, baseUrl) =>
+    public Task EachDressedDay_PutsThreeIconsOnTheColumnHeads_WithoutMovingTheHeadOrItsWords() => RunAsync("HolidayFlowIcons", async (harness, deadline, baseUrl) =>
     {
         await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
         await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
@@ -289,7 +301,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
 
         await harness.EvaluateAsync<bool>(deadline, "removing the switch", "() => { localStorage.removeItem('hatch.holidays'); return true; }");
 
-        foreach (var (id, noon) in Days)
+        foreach (var (id, noon) in DressedDays)
         {
             await deadline.BoundAsync($"moving the clock to {id}", () => harness.Page!.Context.Clock.SetFixedTimeAsync(noon));
             await ReloadAsync(harness, deadline);
@@ -401,10 +413,16 @@ public class HolidayLooksTests(ITestOutputHelper output)
     });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task TheBar_HasTheSameControls_AtEveryWidth() => RunAsync("HolidayBar", async (harness, deadline, baseUrl) =>
+    public Task TheBar_HasTheSameControls_AtEveryWidth() => BarAsync("HolidayBar", [Days[0]]);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheBar_HasTheSameControls_AtEveryWidth_OnJuly4Halloween_AndThanksgiving() => BarAsync("HolidayBarOther", OtherDays);
+
+    /// <summary>The bar's controls at four widths with the switch off, and again on each day, which must not move one.</summary>
+    private Task BarAsync(string name, (string Id, DateTime Noon)[] days) => RunAsync(name, async (harness, deadline, baseUrl) =>
     {
         await deadline.BoundAsync("seeding two projects", () => SeedAsync(baseUrl));
-        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
+        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(days[0].Noon));
         int[] widths = [1280, 393, 359, 310];
 
         async Task<List<JsonElement[]>> MeasureAsync(string? expected, string? stored)
@@ -429,16 +447,21 @@ public class HolidayLooksTests(ITestOutputHelper output)
         }
 
         var house = await MeasureAsync(null, "off");
-        var dressed = await MeasureAsync("christmas-eve", null);
 
-        for (var w = 0; w < widths.Length; w++)
+        foreach (var (id, noon) in days)
         {
-            output.WriteLine($"{widths[w]}: {string.Join(", ", house[w].Select(c => c.GetProperty("name").GetString()))}");
-            Assert.NotEmpty(house[w]);
-            Assert.Equal(house[w].Select(c => c.GetProperty("name").GetString()), dressed[w].Select(c => c.GetProperty("name").GetString()));
-            foreach (var (a, b) in house[w].Zip(dressed[w]))
-                foreach (var side in new[] { "x", "y", "width", "height" })
-                    Assert.True(Math.Abs(a.GetProperty(side).GetDouble() - b.GetProperty(side).GetDouble()) <= 0.5, $"at {widths[w]} px: {a} became {b}");
+            await deadline.BoundAsync($"moving the clock to {id}", () => harness.Page!.Context.Clock.SetFixedTimeAsync(noon));
+            var dressed = await MeasureAsync(id, null);
+
+            for (var w = 0; w < widths.Length; w++)
+            {
+                output.WriteLine($"{id} {widths[w]}: {string.Join(", ", house[w].Select(c => c.GetProperty("name").GetString()))}");
+                Assert.NotEmpty(house[w]);
+                Assert.Equal(house[w].Select(c => c.GetProperty("name").GetString()), dressed[w].Select(c => c.GetProperty("name").GetString()));
+                foreach (var (a, b) in house[w].Zip(dressed[w]))
+                    foreach (var side in new[] { "x", "y", "width", "height" })
+                        Assert.True(Math.Abs(a.GetProperty(side).GetDouble() - b.GetProperty(side).GetDouble()) <= 0.5, $"{id} at {widths[w]} px: {a} became {b}");
+            }
         }
     });
 
@@ -787,6 +810,112 @@ public class HolidayLooksTests(ITestOutputHelper output)
             }
         }
     }, DeviceProfile.IPhone14Pro);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Pictures_OfJuly4Halloween_AndThanksgiving_AtTheDesktop() => RunAsync("HolidayOtherDesktop", async (harness, deadline, baseUrl) =>
+    {
+        await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
+        await OpenAsync(harness, deadline, baseUrl, "/", holidays: false);
+        var docs = File.Exists(E2eHarness.ChromeBundle());
+
+        foreach (var (id, _) in OtherDays)
+        {
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                var theme = scheme.ToString().ToLowerInvariant();
+                await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                await harness.GoToAsync(deadline, $"/?holiday={id}");
+                await PictureBoardAsync(harness, deadline, id, $"board-desktop-{theme}-{id}");
+
+                if (!docs) continue;
+                await harness.GoToAsync(deadline, $"{Swagger}?holiday={id}");
+                await harness.WaitForTopBarAsync(deadline);
+                await harness.WaitForVisibleAsync(deadline, ".swagger-ui .opblock-tag");
+                await WaitForLookAsync(harness, deadline, id);
+                output.WriteLine(await harness.ScreenshotAsync(deadline, $"api-docs-{theme}-{id}"));
+            }
+        }
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Pictures_OfJuly4Halloween_AndThanksgiving_AtThePhone() => RunAsync("HolidayOtherPhone", async (harness, deadline, baseUrl) =>
+    {
+        await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
+        await OpenAsync(harness, deadline, baseUrl, "/", holidays: false);
+
+        foreach (var (id, _) in OtherDays)
+        {
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                await harness.GoToAsync(deadline, $"/?holiday={id}");
+                await PictureBoardAsync(harness, deadline, id, $"board-phone-{scheme.ToString().ToLowerInvariant()}-{id}");
+            }
+        }
+    }, DeviceProfile.IPhone14Pro);
+
+    /// <summary>The bar's egg alone at four times its size, with a margin for what stands past its box: Thanksgiving's fan.</summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Pictures_OfTheEggs_OfJuly4Halloween_AndThanksgiving_AtFourTimes() => RunAsync("HolidayOtherEggs", async (harness, deadline, baseUrl) =>
+    {
+        await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true, deviceScaleFactor: 4, timezoneId: "UTC", holidays: false);
+
+        foreach (var (id, _) in OtherDays)
+        {
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                await harness.GoToAsync(deadline, $"/?holiday={id}");
+                await harness.WaitForTopBarAsync(deadline);
+                await WaitForLookAsync(harness, deadline, id);
+                await WaitForCostumeAsync(harness, deadline);
+                var box = await deadline.BoundAsync("finding the egg", () => harness.Page!.Locator(BarEgg).BoundingBoxAsync());
+                var path = Path.Combine(
+                    Path.GetDirectoryName(await harness.ScreenshotAsync(deadline, $"page-{scheme}-{id}"))!,
+                    $"egg-{scheme.ToString().ToLowerInvariant()}-{id}.png");
+                await deadline.BoundAsync("taking the egg", () => harness.Page!.ScreenshotAsync(new()
+                {
+                    Path = path,
+                    Clip = new() { X = box!.X - 14, Y = box.Y - 12, Width = box.Width + 28, Height = box.Height + 20 },
+                }));
+                output.WriteLine(path);
+            }
+        }
+    });
+
+    /// <summary>The three column-head icons of each day at four times their size, on the head's own ground.</summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Pictures_OfTheIcons_OfJuly4Halloween_AndThanksgiving_AtFourTimes() => RunAsync("HolidayOtherIcons", async (harness, deadline, baseUrl) =>
+    {
+        await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
+        await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true, deviceScaleFactor: 4, timezoneId: "UTC", holidays: false);
+
+        foreach (var (id, _) in OtherDays)
+        {
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                await harness.GoToAsync(deadline, $"/?holiday={id}");
+                await WaitForBoardAsync(harness, deadline);
+                await WaitForLookAsync(harness, deadline, id);
+                var icons = harness.Page!.Locator(".hatch-board .hatch-column-head .hatch-flow-icon");
+                Assert.Equal(3, await deadline.BoundAsync("counting the icons", () => icons.CountAsync()));
+                var folder = Path.GetDirectoryName(await harness.ScreenshotAsync(deadline, $"page-{scheme}-{id}"))!;
+
+                for (var i = 0; i < 3; i++)
+                {
+                    var box = await deadline.BoundAsync("finding an icon", () => icons.Nth(i).BoundingBoxAsync());
+                    var path = Path.Combine(folder, $"icon-{scheme.ToString().ToLowerInvariant()}-{id}-{i + 1}.png");
+                    await deadline.BoundAsync("taking the icon", () => harness.Page!.ScreenshotAsync(new()
+                    {
+                        Path = path,
+                        Clip = new() { X = box!.X - 4, Y = box.Y - 4, Width = box.Width + 8, Height = box.Height + 8 },
+                    }));
+                    output.WriteLine(path);
+                }
+            }
+        }
+    });
 
     /// <summary>
     /// The sign-in page needs a walled host and the auth bundle. A build without the bundle takes no picture and

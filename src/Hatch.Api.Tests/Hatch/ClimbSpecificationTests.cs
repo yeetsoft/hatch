@@ -3,7 +3,7 @@ using Hatch.Contracts;
 
 namespace Hatch.Api.Tests.Hatch;
 
-/// <summary>The title and Specification of the epic a climb files.</summary>
+/// <summary>The title and Specification of what a climb files.</summary>
 public class ClimbSpecificationTests
 {
     private static LadderDto Ladder(int level, LadderLevelDto own) =>
@@ -54,6 +54,30 @@ public class ClimbSpecificationTests
         Assert.Equal(
             "Bring Alerts to TRL 3 (Proof of concept), on the way to its goal of TRL 4 (Works in the lab).\n"
             + $"\nWhat the level means: {ReadinessScale.Levels[3].Meaning}\n",
+            text);
+    }
+
+    [Fact]
+    public void AnAmbitions_GivesTheGapAndWhatHasWorkBehindIt_InPlaceOfTheList()
+    {
+        var ladder = Ladder(2, new(Name: "Proved", Meaning: "It is written down.", Brief: "Start with a note."));
+
+        var text = ClimbSpecification.Specification(
+            "Alerts", "Who is told what.", 2, 6, ladder, [new(2, "Routing", "An alert reaches its owner.")],
+            [new(2, "Routing", null), new(1, "Need", "served by AER-4"), new(2, "Digest", "driven by AER-2")]);
+
+        Assert.Equal(
+            "Bring Alerts to TRL 2 (Proved), on the way to its goal of TRL 6 (Shown in a relevant setting).\n"
+            + "\nThe area: Who is told what.\n"
+            + "\nWhat the level means: It is written down.\n"
+            + "\nStart with a note.\n"
+            + "\nThe gap, by level:\n"
+            + "- TRL 1: Need (served by AER-4)\n"
+            + "- TRL 2: Routing\n"
+            + "- TRL 2: Digest (driven by AER-2)\n"
+            + "\nThis ambition takes on 1 of the 3: the ones with nothing behind them. The rest stay where they are:\n"
+            + "- Need: served by AER-4\n"
+            + "- Digest: driven by AER-2\n",
             text);
     }
 }
