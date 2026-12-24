@@ -4492,13 +4492,29 @@ column refusals for `statusId`. A closed finding is filed like an open one.
 ### Parts
 
 The board's part: one standing helper that looks at the board on a clock and keeps a
-small notebook of what it is watching. These routes set it and let a person read,
-correct and delete from its notebook. Nothing here runs a pass.
+small notebook of what it is watching. These routes set it, let a person ask it to
+look, correct and delete from its notebook, and read back what it has done. No route
+here takes a pass or ends one.
+
+Once a minute, while a runner is named, the board decides with code alone whether the
+part is due to think: a person asked, a time in its notebook has come, or something it
+watches has changed (the waiting list, a goose finding, an event on a ticket an open
+thread names). When it is due it writes a **pass**, holding the text a model is to be
+given. When it is not, the look is counted, a run of them in one row. At most one pass
+is open, none is made within `gapMinutes` of the last unless a person asked, and no
+more than `passesPerDay` in any 24 hours. A pass nobody finishes in 15 minutes ends
+`lost`, and what woke it wakes the next. Passes and looks are kept as long as the
+goose's runs are (`Hatch__GooseKeepDays`), and the newest `done` or `refused` pass
+however old.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/parts/board` | The part's settings as `{ name, runner, glanceModel, lookModel, gapMinutes, passesPerDay, askedAt, askedBy }`. `runner` is the name of the key that works it, or `null` when it is off. Where nothing has been set it reads as the defaults, off: `gapMinutes` 15 and `passesPerDay` 48. `askedAt` and `askedBy` say when it last asked a person something, and whom. Open to a key. `404` for a caller whose scope is not every project |
-| PUT | `/parts/board` | Replaces the settings whole and makes the row the first time; body `{ runner, glanceModel, lookModel, gapMinutes, passesPerDay }`, answered as `GET` is. `runner` is the name of a live key, or `null` for off; a number left out is its default. An admin's alone, and no key's. `400` with one sentence for an unknown or revoked runner, for a runner without both models, for a model name over 100 characters, for `gapMinutes` outside 1 to 1440 and for `passesPerDay` outside 1 to 1000. `404` for a caller whose scope is not every project |
+| GET | `/parts/board` | The part's settings as `{ name, runner, glanceModel, lookModel, gapMinutes, passesPerDay, askedAt, askedBy }`. `runner` is the name of the key that works it, or `null` when it is off. Where nothing has been set it reads as the defaults, off: `gapMinutes` 15 and `passesPerDay` 48. `askedAt` and `askedBy` say when a person asked for a look that no pass has taken yet, and who. It also carries `lastPass` (the newest ended pass) and `openPass`, each as a row of `/parts/board/passes` or `null`, and `lastLookAt`. Open to a key. `404` for a caller whose scope is not every project |
+| PUT | `/parts/board` | Replaces the settings whole and makes the row the first time; body `{ runner, glanceModel, lookModel, gapMinutes, passesPerDay }`, answered as `GET` is. `runner` is the name of a live key, or `null` for off; a number left out is its default. An admin's alone, and no key's. `400` with one sentence for an unknown or revoked runner, for a runner without both models, for a model name over 100 characters, for `gapMinutes` outside 1 to 1440 and for `passesPerDay` outside 1 to 1000. Naming no runner, or a different one, ends an open pass as `lost`. `404` for a caller whose scope is not every project |
+| POST | `/parts/board/look` | A person asks the part to look, and answers `202`. The next look makes a pass, without waiting out the gap; where a pass is open it waits for that one to end. A person's alone: a key is refused with `403` `key_not_accepted`. `409` with one sentence when the part is off or the day's passes are used. `404` for a caller whose scope is not every project |
+| GET | `/parts/board/passes` | The passes, newest first, without their texts, as `[{ id, createdAt, wokeBy: [{ kind, sentence }], stage, takenAt, endedAt, outcome, why, glanceModel, glanceTokens, glanceCost, lookModel, lookTokens, lookCost }]`. `kind` is `change`, `time` or `person`; `stage` is `glance` or `look`; `outcome` is `done`, `refused`, `failed`, `lost`, or `null` while open. `?limit=` is 50 unless given, at most 200. Open to a key. `404` for a caller whose scope is not every project |
+| GET | `/parts/board/looks` | The runs of looks that made no pass, newest first, as `[{ id, firstAt, lastAt, looks }]`. `?limit=` as for passes. Open to a key. `404` for a caller whose scope is not every project |
+| GET | `/parts/passes/{id}` | One pass whole: `{ pass, head, glanceText, glanceAnswer, lookText, lookAnswer, notebookBefore, notebookAfter, say, proposals, read, seen, seenEventId }`, `pass` being its row from the list. The texts are exactly as stored; `glanceText` is `head` followed by the notebook it was given. Open to a key. `404` for a pass that does not exist, and for a caller whose scope is not every project |
 | GET | `/parts/board/threads` | What the part is watching, soonest `lookAt` first, as `[{ id, ticket, thing, watching, expects, lookAt, correctedBy, correctedAt, closedAt }]`. Exactly one of `ticket` (a board ticket's key) and `thing` is set. Open threads only; `?all=true` adds closed ones, after the open. A deleted thread is never listed. Open to a key. `404` for a caller whose scope is not every project |
 | PATCH | `/parts/board/threads/{id}` | A person's correction; body `{ watching, expects, lookAt }`, each optional, and answers the thread. It records who corrected it and when, and from then on the part cannot reword the thread: it may only close it or move `lookAt`. `lookAt` must be after now and at most 14 days on. A person's alone: a key is refused with `403` `key_not_accepted`. `400` for an empty or over-long text (`watching` and `expects` are at most 500 characters) or a `lookAt` out of bounds, `404` for a thread that is missing or deleted, `409` for a closed one |
 | DELETE | `/parts/board/threads/{id}` | A person deletes a thread, open or closed, and answers `204`. The row is kept, marked deleted, so the part is not let open the same thing again at once: a ticket stays shut until it next changes column, and a free-standing thing for 14 days. A person's alone: a key is refused with `403` `key_not_accepted`. `404` for a thread that is missing or already deleted |

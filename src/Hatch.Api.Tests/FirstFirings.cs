@@ -61,6 +61,7 @@ internal static class FirstFirings
             new TriggerKey("Screening_Trigger", JobGroup),
             new TriggerKey("Backup_Trigger", JobGroup),
             new TriggerKey("Goose_Trigger", JobGroup),
+            new TriggerKey("Part_Trigger", JobGroup),
             new TriggerKey("ChatSend_Trigger", JobGroup),
             new TriggerKey("ChatReport_Trigger", JobGroup),
             new TriggerKey("ChatReadiness_Trigger", JobGroup),

@@ -8,15 +8,22 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// The board's part: how it is set, and the notebook of what it is watching -
-/// see <see cref="EfHatchPart"/> and <see cref="PartNotebook"/>. A part reads
-/// every project, so a caller whose scope is narrower is told there is nothing
-/// here. Only an admin sets it; only a person writes to its notebook.
+/// The board's part: how it is set, the notebook of what it is watching, and
+/// the record of its looks and passes - see <see cref="EfHatchPart"/>,
+/// <see cref="PartNotebook"/> and <see cref="PartJob"/>. A part reads every
+/// project, so a caller whose scope is narrower is told there is nothing here.
+/// Only an admin sets it; only a person asks it to look or writes to its notebook.
 /// </summary>
 [ApiController]
 [Route("api/parts/board")]
 public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity caller, TimeProvider time) : ControllerBase
 {
+    public const int DefaultLimit = 50;
+    public const int MaxLimit = 200;
+
+    /// <summary>Why a pass that was open when the runner was changed ended.</summary>
+    public const string RunnerChangedWhy = "the part's runner was changed";
+
     [HttpGet]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<ActionResult<PartDto>> GetPart(CancellationToken ct)
@@ -27,7 +34,7 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
         if (part is null) return Ok(Map(null, null));
 
         var runner = part.ApiKeyId is { } id ? (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => k.Id == id)?.Name : null;
-        return Ok(Map(part, runner));
+        return Ok(await WithRecordAsync(Map(part, runner), part.Id, ct));
     }
 
     /// <summary>Replaces the settings, and makes the row the first time.</summary>
@@ -65,6 +72,18 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
             db.Parts.Add(part);
         }
 
+        // A pass made for one runner is not left for another, or for none.
+        if (part.Id != 0 && (runner is null || runner.Id != part.ApiKeyId))
+        {
+            var open = await db.PartPasses.Where(p => p.PartId == part.Id && p.EndedAt == null).ToListAsync(ct);
+            foreach (var pass in open)
+            {
+                pass.EndedAt = time.GetUtcNow();
+                pass.Outcome = EfHatchPartPass.Lost;
+                pass.Why = RunnerChangedWhy;
+            }
+        }
+
         part.ApiKeyId = runner?.Id;
         part.GlanceModel = glance;
         part.LookModel = look;
@@ -72,7 +91,62 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
         part.PassesPerDay = passes;
         await db.SaveChangesAsync(ct);
 
-        return Ok(Map(part, runner?.Name));
+        return Ok(await WithRecordAsync(Map(part, runner?.Name), part.Id, ct));
+    }
+
+    /// <summary>A person asks for a look. The part's next one makes a pass, the gap notwithstanding.</summary>
+    [HttpPost("look")]
+    [RequireRole(PersonRole.User)]
+    public async Task<IActionResult> AskForLook(CancellationToken ct)
+    {
+        if (!db.ScopeUnbounded) return NotFound();
+
+        var part = await db.Parts.FirstOrDefaultAsync(p => p.Name == EfHatchPart.Board, ct);
+        if (part?.ApiKeyId is null) return Conflict("the part is off: an admin names its runner first");
+
+        var now = time.GetUtcNow();
+        var dayAgo = now.AddDays(-1);
+        if (await db.PartPasses.CountAsync(p => p.PartId == part.Id && p.CreatedAt > dayAgo, ct) >= part.PassesPerDay)
+            return Conflict($"the part has made all {part.PassesPerDay} of its passes in the last 24 hours");
+
+        part.AskedAt = now;
+        part.AskedBy = await caller.ActorNameAsync(ct);
+        await db.SaveChangesAsync(ct);
+
+        return Accepted();
+    }
+
+    /// <summary>Passes newest first, without their texts - those are at <c>api/parts/passes/{id}</c>.</summary>
+    [HttpGet("passes")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    public async Task<ActionResult<IReadOnlyList<PartPassRowDto>>> ListPasses([FromQuery] int? limit, CancellationToken ct)
+    {
+        if (!db.ScopeUnbounded) return NotFound();
+
+        var rows = await PartPassRows.Of(db.PartPasses.AsNoTracking()
+                .Where(p => p.Part!.Name == EfHatchPart.Board)
+                .OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id)
+                .Take(Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit)))
+            .ToListAsync(ct);
+
+        return Ok(rows.Select(PartPassRows.Map).ToList());
+    }
+
+    /// <summary>The runs of looks that made no pass, newest first.</summary>
+    [HttpGet("looks")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    public async Task<ActionResult<IReadOnlyList<PartLookDto>>> ListLooks([FromQuery] int? limit, CancellationToken ct)
+    {
+        if (!db.ScopeUnbounded) return NotFound();
+
+        var rows = await db.PartLooks.AsNoTracking()
+            .Where(l => l.Part!.Name == EfHatchPart.Board)
+            .OrderByDescending(l => l.LastAt).ThenByDescending(l => l.Id)
+            .Take(Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit))
+            .Select(l => new PartLookDto(l.Id, l.FirstAt, l.LastAt, l.Looks))
+            .ToListAsync(ct);
+
+        return Ok(rows);
     }
 
     /// <summary>Open threads, soonest to look first; <paramref name="all"/> adds closed ones. Never a deleted one.</summary>
@@ -142,6 +216,28 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
         await db.SaveChangesAsync(ct);
 
         return NoContent();
+    }
+
+    /// <summary>The settings with what the part has done: its last pass, its open one and when it last looked.</summary>
+    private async Task<PartDto> WithRecordAsync(PartDto dto, long partId, CancellationToken ct)
+    {
+        var passes = db.PartPasses.AsNoTracking().Where(p => p.PartId == partId);
+
+        var last = await PartPassRows.Of(passes.Where(p => p.EndedAt != null)
+                .OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id))
+            .FirstOrDefaultAsync(ct);
+        var open = await PartPassRows.Of(passes.Where(p => p.EndedAt == null)).FirstOrDefaultAsync(ct);
+
+        // A look that made a pass is in no row, so the newest pass counts too.
+        var looked = await db.PartLooks.Where(l => l.PartId == partId).MaxAsync(l => (DateTimeOffset?)l.LastAt, ct);
+        var made = await passes.MaxAsync(p => (DateTimeOffset?)p.CreatedAt, ct);
+
+        return dto with
+        {
+            LastPass = last is null ? null : PartPassRows.Map(last),
+            OpenPass = open is null ? null : PartPassRows.Map(open),
+            LastLookAt = looked > made || made is null ? looked : made,
+        };
     }
 
     private static string? Trimmed(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
