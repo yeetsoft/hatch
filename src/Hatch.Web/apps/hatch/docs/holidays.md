@@ -79,3 +79,29 @@ address. It lasts as long as the tab, on any day. An id that is in neither table
 changes nothing.
 
 Print pages and the theme tuner never wear a look.
+
+## Switching looks off
+
+If you would rather Hatch stayed plain, open the gear and switch off
+**Holidays**. It is the line under Random. The page loses its look at once, with
+no reload, and switching it on puts the look back.
+
+The note at the far end of the line says where things stand:
+
+| The note says | When |
+| --- | --- |
+| **Christmas Eve** today | The switch is on and today has a look. The name is in bold. |
+| Next: New Year's Eve, Dec 31 | The switch is on and today is an ordinary day. It names the next day that has a look. |
+| Off in this browser | The switch is off. |
+| Trying on **New Year's Eve** | A look is being tried (see above). A **Take it off** button comes with it. |
+
+**Take it off** ends the try-on at once and shows what today really is. The
+switch keeps whatever answer it had.
+
+The switch is kept in this browser, and every Hatch page at the same address
+shares it: switch it off on the board and the API docs open plain. A tab already
+open follows on its next load. It is never sent to the server, so it is yours
+alone, and clearing the browser's site data puts it back on.
+
+A holiday with no look is never named. Where no holiday that has a look is kept,
+and no look is being tried, the line is not drawn at all.

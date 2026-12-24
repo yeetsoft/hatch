@@ -336,7 +336,7 @@ public class ProjectLadderControllerTests
 
         Value(await h.PutAsync(Fields(0, Full)));
 
-        var events = Value(await new AreasController(h.Db, h.Caller, h.Time).GetEvents(area.Id, default));
+        var events = Value(await new AreasController(h.Db, new StubActorDirectory(), h.Caller, h.Time).GetEvents(area.Id, default));
         Assert.Equal([EfHatchProjectEvent.AreaAdded], events.Select(e => e.Kind));
     }
 

@@ -73,7 +73,8 @@ function capabilityWords(event: ProjectEvent, capsById: ReadonlyMap<number, Read
 }
 
 /** One line saying what an area event did - area_added, area_renamed, area_moved, area_removed, capability_added,
-    capability_edited, capability_named, capability_removed, capability_judged, capability_placed, level_changed, goal_set, goal_cleared. An
+    capability_edited, capability_named, capability_removed, capability_judged, capability_placed, level_changed, goal_set, goal_cleared,
+    goal_slotted, climb_started, level_filed, climb_ended. An
     unknown kind prints its own name, as `kindBadge` does for an issue's. A level change names its day, on the clock
     `offsetMinutes` east of UTC, with the year where it is not `now`'s. */
 export function areaEventWords(
@@ -154,6 +155,17 @@ export function areaEventWords(
     }
     case 'goal_slotted':
       return `Goal put on the board as ${payload.ambition}.`;
+    case 'climb_started':
+      return typeof payload.goal === 'number' ? `Climb started to ${label} ${payload.goal}.` : 'Climb started.';
+    case 'level_filed': {
+      const level = typeof payload.level === 'number' ? `${label} ${payload.level}` : typeof payload.level === 'string' ? payload.level : null;
+      return level !== null && typeof payload.issueKey === 'string' ? `${level} filed as ${payload.issueKey}.` : 'A level was filed.';
+    }
+    case 'climb_ended':
+      if (payload.why === 'lowered') return 'Climb ended: the goal was lowered.';
+      if (payload.why === 'cleared') return 'Climb ended: the goal was cleared.';
+      if (payload.why === 'met') return 'Climb ended: the goal was met.';
+      return 'Climb ended.';
     default:
       return event.kind;
   }

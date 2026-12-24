@@ -22,7 +22,7 @@ const DAYS: Record<string, Date> = {
 
 const env = (local: Record<string, string> = {}): HolidayEnv => ({
   matchMedia: null,
-  localStorage: { getItem: (key) => local[key] ?? null },
+  localStorage: { getItem: (key) => local[key] ?? null, setItem: () => undefined, removeItem: () => undefined },
   sessionStorage: null,
 });
 
