@@ -1615,7 +1615,7 @@ a `WaitingDto` of `WaitingItemDto`s. A ticket is one item. Where it waits for se
 of its `Kind` in the order below is the item and the others are on it as `Also`, each a
 `WaitingReasonDto` (`Kind` and `Why`). Each item carries `Kind`, `Key` (the ticket, or null where the
 thing is no ticket's: a backup, a runner, a trunk), `ProjectKey`, `Title`, `Do` (one sentence), `Why`,
-`Since`, `Minutes`, `Holds`, `Frees`, `ClearedBy`, `Also` and `Tickets`. The kinds, in order, each with its minutes: `question-options`
+`Since`, `Minutes`, `Holds`, `Frees`, `ClearedBy`, `Also`, `Tickets` and `FindingId`. The kinds, in order, each with its minutes: `question-options`
 (1), `question-prose` (3), `close` (1), `stalled` (3), `review` (10), `ambition` (5), `proposal` (5),
 `human-work` (30, unless the ticket's note gives minutes), `goose-finding`, `runner-failing`, `goose-stopped`,
 `backup`, `train-stalled` and `trunk-failing` (5 each), and `stuck` (5, any stuck ticket with no other reason
@@ -1630,7 +1630,7 @@ that is no longer human work stays on the ticket and the ticket leaves the list.
 the same `with` words, in any case, are one item: `Key` is the first of them in board order, `Title` the words, `Do`
 the words and then each key, `Minutes` their sum, `Since` the earliest, `Holds` every ticket any of them holds, once,
 and `Also` their other reasons without repeats. `Tickets` lists each of them as a `WaitingTicketDto` (`Key`, `Title`,
-`Do`, `Minutes`), and is null on every other item. The same words in two projects are two items, and a human work
+`Do`, `Minutes`), and is null on every other item. `FindingId` is the goose finding of a `goose-finding` item, which has no ticket to name it where the finding names none, and is null on every other item, including a ticket where a finding is only one of its other reasons. The same words in two projects are two items, and a human work
 ticket that also has a question is its own item and joins no group.
 
 `Holds` is the open tickets that cannot move until the item clears: its own ticket, the open ones beneath

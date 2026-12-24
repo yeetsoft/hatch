@@ -52,7 +52,7 @@ internal sealed class RunWorld
     /// <param name="database">Postgres, where a lock holds; skips where there is none.</param>
     /// <param name="wall">Whether the wall is up: a person's scope then narrows what they may answer.</param>
     /// <param name="appToken">Whether the workspace has an app-level token, which a press needs to arrive at all.</param>
-    /// <param name="moves">Whether the four finishers that move a ticket stand in place of the stub, over a board of the columns above.</param>
+    /// <param name="moves">Whether the four finishers that move a ticket, and the stalled and finding finishers, stand in place of the stub, over a board of the columns above.</param>
     public static async Task<RunWorld> NewAsync(
         bool database = false, bool wall = false, bool appToken = true, bool moves = false, [CallerFilePath] string owner = "")
     {
@@ -104,6 +104,9 @@ internal sealed class RunWorld
         [
             new ReviewFinisher(db, issueMoves, roster, auth), new CloseFinisher(db, issueMoves, roster, auth),
             new HumanWorkFinisher(db, issueMoves, roster, auth), new AmbitionFinisher(db, issueMoves, roster, auth),
+            new StalledFinisher(db, roster, auth, W.Time),
+            new FindingFinisher(db, new FindingBugFiler(
+                db, new RankService(db), new StubActorDirectory(), TestClaims.With(), W.Time, Options.Create(new HatchOptions())), roster, auth),
         ];
     }
 
@@ -223,6 +226,9 @@ internal sealed class RunWorld
         /// <summary>Items that are no question's, ahead of the questions.</summary>
         public List<WaitingItemDto> Extra { get; } = [];
 
+        /// <summary>Whether an extra item still stands, asked at each read, as the real list drops what was cleared. Null keeps them all.</summary>
+        public Func<WaitingItemDto, Task<bool>>? Stands { get; set; }
+
         public int Reads { get; private set; }
 
         public async Task<WaitingDto> ReadAsync(Guid personId, CancellationToken ct)
@@ -244,7 +250,11 @@ internal sealed class RunWorld
                     first.Body, first.CreatedAt, 1, 1, 1, WaitingClearers.Person, []);
             });
 
-            return new WaitingDto([.. Extra, .. items]);
+            var extra = new List<WaitingItemDto>();
+            foreach (var item in Extra)
+                if (Stands is null || await Stands(item)) extra.Add(item);
+
+            return new WaitingDto([.. extra, .. items]);
         }
     }
 

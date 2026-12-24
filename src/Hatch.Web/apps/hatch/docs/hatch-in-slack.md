@@ -1629,6 +1629,17 @@ A message sent before its workspace held an app-level token has no buttons.
 Setting the token sends nothing again. The message gains its buttons the next
 time it is edited, which a change of its question's level does.
 
+Here is a stalled ticket:
+
+```
+Resume HA-14, or take it off the board.
+It waits for a person.
+Holds 2 tickets, about 3 minutes
+HA-14 is stalled: The merge conflicts with main.
+HA-14
+[Try again]  [Make it human work]  [Later]
+```
+
 ### When a press is refused
 
 A press on a button that answers the question gets no reply. A press that
@@ -1647,6 +1658,8 @@ one, stands. If you see no reply, answer from the ticket or the
   account in **Settings**, as in [Link your Slack account](#link-your-slack-account),
   then press the button again. The reply links to Settings where Hatch has a
   public address, and names it where it has none.
+- **You may not do this.** **Try again**, **Make it human work** and **File a bug** need the User
+  role, and yours has changed since the item was sent.
 - **Your Hatch account cannot see this project.** Ask an admin to add you to it,
   then press the button again. The reply names no ticket, project or question,
   because you cannot see them.
@@ -1964,7 +1977,7 @@ The next item is the highest in your own list that fits the time left and that a
 button can finish. Your own list is what you can clear, in the projects you can
 see: the same as the waiting list with `for=me`, kept to your projects.
 
-A run gives out five kinds of item. Every other kind of waiting is not given out
+A run gives out eight kinds of item. Every other kind of waiting is not given out
 yet, and is counted in the last message.
 
 | What waits | Buttons | What a press does |
@@ -1974,6 +1987,8 @@ yet, and is counted in the last message.
 | A finished ticket | **Close** | Moves the ticket into the done column to its right |
 | Human work | **Done**, or one **Done** for each ticket where several are done in one sitting | Moves the ticket into the done column, as **Close** does |
 | An ambition | **Start it** | Moves the ticket into the implementation column |
+| A stalled ticket | **Try again**, and **Make it human work** | **Try again** resumes the ticket, as **Resume now** does on its page. **Make it human work** sets its human work to `human`; the stall mark stays |
+| A goose finding | **File a bug** | Files a bug for the finding, in its project, as **File a bug** does on the attention panel |
 
 A button's label is cut to fit, so the options of a question are written out in
 full above the buttons. A ticket with a second question gives it as the next item.
@@ -1982,6 +1997,12 @@ A press does what the page does, as you: the answer is on the ticket in your
 name, marked as given in Slack, and Hatch checks what the page would check. Then
 the item's message is edited to say what was done, and the next item is sent. An
 item somebody else cleared first says so, and the next one follows.
+
+**Try again**, **Make it human work** and **File a bug** each run the write the page makes, as you, and need the
+role the page needs: User or above. Anybody below it is given none of the three. A stalled ticket somebody
+resumed first, or a finding somebody filed a bug for first, is cleared with a line saying so, and the next item
+follows. A finding that names no project is not given out, since a button cannot ask which project the bug is for:
+file it from the attention panel. A finding with no ticket is given and filed the same way.
 
 A button that moves a ticket runs the same move as dragging the card on the
 board, as you, with the same refusals: a column that is full refuses it, and
@@ -2073,6 +2094,8 @@ person who pressed can see it. Nothing changes.
 - **This one is already done.** The item was finished, or passed over. Two
   presses on one button do the thing once.
 - **These buttons have expired.** An item's buttons work for a day.
+- **You may not do this.** **Try again**, **Make it human work** and **File a bug** need the User
+  role, and yours has changed since the item was sent.
 - **Your Hatch account cannot see this project.** You may have lost access
   since the item was sent. Ask an admin to add you to it.
 

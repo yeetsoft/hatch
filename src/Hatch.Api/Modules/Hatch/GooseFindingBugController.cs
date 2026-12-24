@@ -26,8 +26,8 @@ public class GooseFindingBugController(
     HatchContext db, RankService ranks, IActorDirectory actors, IssueClaims claims, ICallerIdentity caller,
     TimeProvider time, IOptions<HatchOptions> options) : ControllerBase
 {
-    /// <summary>The first of the two keys the finding's advisory lock is taken on - arbitrary but fixed. Goose's own sweep lock is one bigint key, so the two key spaces never meet.</summary>
-    private const int LockClass = 0x676F6F;
+    /// <summary>The body a press in a chat run files by too, so the two cannot disagree.</summary>
+    private readonly FindingBugFiler filer = new(db, ranks, actors, claims, time, options);
 
     /// <summary>
     /// Files the bug, or - if this finding already has one - answers that bug
@@ -83,65 +83,13 @@ public class GooseFindingBugController(
             && await IssuePreApprovalController.LevelRefusalAsync(db, access, project, null, preApproval, ct) is { } forbidden)
             return forbidden;
 
-        // Two calls at once would both see no bug and file two. The lock is
-        // Postgres's, on a connection held for the whole route, and not a
-        // transaction: CreateIssueAsync retries a number collision after a
-        // failed save, which an aborted transaction cannot. The in-memory
-        // provider has no such thing to take.
-        var locked = db.Database.IsNpgsql();
-        if (locked)
+        var outcome = await filer.FileAsync(id, caller, project, priority, preApproval, request?.StatusId, ControllerContext, ct);
+        return outcome switch
         {
-            await db.Database.OpenConnectionAsync(ct);
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock({LockClass}, {unchecked((int)id)})", ct);
-        }
-
-        try
-        {
-            // Read afresh: the call that held the lock before this one may have
-            // stored its bug after this route's first read.
-            var filedId = await db.GooseFindings.AsNoTracking()
-                .Where(f => f.Id == id).Select(f => f.BugIssueId).FirstOrDefaultAsync(ct);
-            if (filedId is { } filed)
-            {
-                var existing = await db.Issues.AsNoTracking().Include(i => i.Project).FirstOrDefaultAsync(i => i.Id == filed, ct);
-                if (existing is null) return NotFound();
-                return await IssueProjection.ToDtoAsync(db, actors, existing, claims, time.GetUtcNow(), ct);
-            }
-
-            var issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext };
-            var created = await issues.CreateIssueAsync(
-                new IssueCreateRequest(
-                    project.Id, "bug", FindingBugs.Title(finding), null, null, null, null,
-                    Specification: FindingBugs.Description(finding, options.Value)),
-                priority, ct,
-                preApproval: preApproval,
-                statusId: request?.StatusId, boardWrote: true, titleStandIn: true);
-
-            if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
-
-            // CreateIssueAsync clears the change tracker when it retries a
-            // number collision, so the finding is read again before it is written.
-            IssueKey.TryParse(dto.Key, out var dtoProjectKey, out var number);
-            var bugId = await db.Issues.WithKey(dtoProjectKey, number).Select(i => i.Id).SingleAsync(ct);
-            var stored = await db.GooseFindings.SingleAsync(f => f.Id == id, ct);
-            stored.BugIssueId = bugId;
-            await db.SaveChangesAsync(ct);
-
-            return dto;
-        }
-        finally
-        {
-            if (locked)
-            {
-                try
-                {
-                    await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock({LockClass}, {unchecked((int)id)})", CancellationToken.None);
-                }
-                finally
-                {
-                    await db.Database.CloseConnectionAsync();
-                }
-            }
-        }
+            FindingBug.Filed filed => filed.Bug,
+            FindingBug.Existing existing => existing.Bug,
+            FindingBug.Refused refused => refused.Result,
+            _ => throw new InvalidOperationException("an outcome this route does not know"),
+        };
     }
 }

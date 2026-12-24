@@ -4130,6 +4130,8 @@ export interface WaitingItem {
   frees: number;
   clearedBy: string;
   also: { kind: string; why: string }[];
+  /** The goose finding a goose-finding item is, which has no ticket to name it; null for every other item. */
+  findingId: number | null;
 }
 
 /** The goose's own state. Mirrors AttentionGooseDto. */
