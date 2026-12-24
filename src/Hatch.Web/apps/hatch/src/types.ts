@@ -202,7 +202,7 @@ export interface Project {
   allowsUnsignedCommitsBy: string | null;
   /** When allowsUnsignedCommits was last changed on this project, or null until the first write. */
   allowsUnsignedCommitsAt: string | null;
-  /** Whether an API key may set an issue's picks here, only where there is none or lower. Off until an owner says otherwise. */
+  /** Whether an API key may set an issue's picks here, only where there is none or lower. On by default, and an owner can turn it off. */
   keysPickModels: boolean;
   /** Who last changed keysPickModels, or null until the first write. */
   keysPickModelsBy: string | null;

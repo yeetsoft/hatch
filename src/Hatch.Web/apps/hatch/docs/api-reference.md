@@ -201,7 +201,7 @@ and off, the default, the project is left alone; resending the value a project a
 owner says otherwise, every dispatch carries the value in `WorkDto.AllowsUnsignedCommits`, and resending the value a
 project already holds writes nothing, the audit fields included (`allowsUnsignedCommitsBy`, `allowsUnsignedCommitsAt`
 on the `ProjectDto`). The keys-pick-models PUT body is
-`ProjectKeysPickModelsWriteRequest(KeysPickModels)`, owner only; it is off until an owner turns it on, and on, an API
+`ProjectKeysPickModelsWriteRequest(KeysPickModels)`, owner only; it is on by default and an owner can turn it off, and on, an API
 key may set an [issue's picks](#a-tickets-own-fields) where there is none or lower them. Resending the value a project already holds
 writes nothing, the audit fields included (`keysPickModelsBy`, `keysPickModelsAt` on the `ProjectDto`). The
 decisions-limit PUT body is
@@ -3458,9 +3458,10 @@ these three, and `PATCH /issues/{key}/playbook` and `PATCH /issues/{key}/picks`,
 key and no `Sec-Fetch-Mode` header, so a bare `curl` or `hatch api` call is
 refused the same as a key.
 
-The picks route is the one of these a key may reach. A project's owner turns
-`keysPickModels` on, and a key may then set a pick where there is none or lower
-one, on this route and on `POST /issues`. It can never raise or clear one.
+The picks route is the one of these a key may reach. A project's
+`keysPickModels` is on by default, and an owner can turn it off. While it is on,
+a key may set a pick where there is none or lower one, on this route and on
+`POST /issues`. It can never raise or clear one.
 
 `/playbook-files` is not that same edge, despite sitting beside it: it is
 not the matrix above, it is a cache of what a runner's poll actually found

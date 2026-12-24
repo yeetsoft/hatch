@@ -12,8 +12,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// A person may set, raise, lower or clear a pick. A key may only set a pick where
-/// there is none or lower one, and only where the project's owner turned that on:
-/// a session that could raise its own budget would be a loop with no end.
+/// there is none or lower one. A project allows that by default, and an owner can
+/// turn it off. A key never raises: a session that could raise its own budget
+/// would be a loop with no end.
 /// </remarks>
 internal static class PickWrites
 {
