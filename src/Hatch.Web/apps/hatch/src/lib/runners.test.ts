@@ -29,6 +29,7 @@ import {
   orderSentence,
   isControllable,
   liveLoopSessions,
+  sessionPassesLine,
   runnerActionable,
   sessionControllable,
   sessionOrder,
@@ -70,7 +71,7 @@ import {
   TOKEN_WARN_PERCENT,
   ACTIVITY_TONES,
 } from './runners';
-import type { Runner, RunnerFailure, RunnerSession, RunnerTakenOver, Status } from '../types';
+import type { Part, Runner, RunnerFailure, RunnerSession, RunnerTakenOver, Status } from '../types';
 import { resetClockWords } from './attention';
 import type { RunnerBounds } from './runners';
 import { agoPhrase } from './claim';
@@ -1981,5 +1982,40 @@ describe('a taken-over runner', () => {
     const r = runner({ sessions: [session({ id: 1 })], takenOver: held({ since: 'lately' }) });
 
     expect(rowSecondLine(r, NOW)).toBe('Taken over by Ada since a while ago');
+  });
+});
+
+describe('sessionPassesLine', () => {
+  const r = runner({ name: 'Quill' });
+  const named: Part = { name: 'board', runner: 'Quill' };
+
+  it('says why a session cannot take a pass', () => {
+    expect(sessionPassesLine(session({ passes: false, passesWhy: 'no sandbox here' }), r, named)).toBe(
+      'no passes: no sandbox here',
+    );
+  });
+
+  it('says nothing of a session that cannot and gives no reason', () => {
+    expect(sessionPassesLine(session({ passes: false, passesWhy: null }), r, named)).toBeNull();
+  });
+
+  it('says a session that never said is too old', () => {
+    expect(sessionPassesLine(session({ passes: null }), r, named)).toBe(
+      'named for the part, but too old to take a pass',
+    );
+    expect(sessionPassesLine(session(), r, named)).toBe('named for the part, but too old to take a pass');
+  });
+
+  it('says nothing of a session that takes passes', () => {
+    expect(sessionPassesLine(session({ passes: true }), r, named)).toBeNull();
+  });
+
+  it('says nothing where the part names another runner, none, or is not read', () => {
+    const cannot = session({ passes: false, passesWhy: 'no sandbox here' });
+
+    expect(sessionPassesLine(cannot, r, { name: 'board', runner: 'Other' })).toBeNull();
+    expect(sessionPassesLine(cannot, r, { name: 'board', runner: null })).toBeNull();
+    expect(sessionPassesLine(cannot, r, null)).toBeNull();
+    expect(sessionPassesLine(session({ passes: null }), r, null)).toBeNull();
   });
 });

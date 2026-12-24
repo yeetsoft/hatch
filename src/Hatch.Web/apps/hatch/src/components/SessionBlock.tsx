@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Text } from '@hatch/ui';
 import { agoPhrase } from '../lib/claim';
-import { sessionActivity, sessionParts } from '../lib/runners';
+import { sessionActivity, sessionParts, sessionPassesLine } from '../lib/runners';
 import type { SessionActions } from '../lib/sessionActions';
 import { moneyPhrase } from '../lib/workLog';
 import { EffectiveBounds } from './EffectiveBounds';
@@ -9,7 +9,7 @@ import { MachineDetails } from './MachineDetails';
 import { RunnerGlyph } from './RunnerGlyph';
 import { SessionControls } from './SessionControls';
 import { TokenBudget } from './TokenBudget';
-import type { Runner, RunnerSession } from '../types';
+import type { Part, Runner, RunnerSession } from '../types';
 
 /**
  * One live session, as a `<li>` under its runner - the caller owns the
@@ -22,6 +22,7 @@ export function SessionBlock({
   session,
   runner,
   runners,
+  part,
   now,
   actions,
   onRefusal,
@@ -29,10 +30,13 @@ export function SessionBlock({
   session: RunnerSession;
   runner: Runner;
   runners?: readonly Runner[];
+  /** The part, where the page could read it: the line names a pass the part's runner cannot take. */
+  part?: Part | null;
   now: Date;
   actions: SessionActions;
   onRefusal: (refusal: string | null) => void;
 }) {
+  const passesLine = sessionPassesLine(session, runner, part);
   const activity = sessionActivity(session, runner, now);
   const { words, claimKey } = sessionParts(session, runner, now);
 
@@ -45,6 +49,7 @@ export function SessionBlock({
       {session.conversations === false && session.conversationsWhy && (
         <Text tone="muted">{`no conversations: ${session.conversationsWhy}`}</Text>
       )}
+      {passesLine && <Text tone="muted">{passesLine}</Text>}
       <Text tone="muted">{agoPhrase(session.lastSeenAt, now)}</Text>
 
       {claimKey ? (

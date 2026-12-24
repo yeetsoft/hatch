@@ -4,7 +4,7 @@ import { Button, EmptyState, PageHeader } from '@hatch/ui';
 import { CreateRunnerDialog } from './CreateRunnerDialog';
 import { LocalModelsCard } from './LocalModelsCard';
 import { RunnerList } from './RunnerList';
-import { getStatuses } from '../api/client';
+import { getPart, getStatuses } from '../api/client';
 import { useLoaded } from '../lib/useLoaded';
 import { useRunner, useRunners } from '../lib/useRunners';
 import { useMe } from '../lib/useMe';
@@ -13,7 +13,7 @@ import { useAttentionContext } from '../lib/useAttentionContext';
 import { waitingOnARunnerLines } from '../lib/attention';
 import { usePhone } from '../lib/viewport';
 import type { RunnerSecret } from '../lib/runnerKey';
-import type { Runner, Status } from '../types';
+import type { Part, Runner, Status } from '../types';
 
 export type { RunnerSecret } from '../lib/runnerKey';
 
@@ -26,6 +26,8 @@ export interface RunnersOutlet {
   picked: Runner | null;
   /** The board's columns, for the settings card's column list. Null until read, and after a failed read. */
   statuses: Status[] | null;
+  /** The board's part, for the line that says whether its runner takes passes. Null until read, and after a failed or refused read. */
+  part: Part | null;
   secret: RunnerSecret | null;
   setSecret: (secret: RunnerSecret | null) => void;
   /** Ask both reads again now - a save asks, so the card draws what is true. */
@@ -56,6 +58,8 @@ export function RunnersLayout() {
     await Promise.all([reloadList(), reloadPicked()]);
   }, [reloadList, reloadPicked]);
   const { data: statuses } = useLoaded(getStatuses);
+  // Read once: who the part's runner is changes rarely. A person who cannot see the part gets a 404, which draws nothing.
+  const { data: part } = useLoaded(getPart);
   const { me, isAdmin } = useMe();
   const { attention } = useAttentionContext();
   const canCreate = canCreateRunner(me);
@@ -65,7 +69,7 @@ export function RunnersLayout() {
   const navigate = useNavigate();
   const [secret, setSecret] = useState<RunnerSecret | null>(null);
   const [creating, setCreating] = useState(false);
-  const outlet = { runners, picked, statuses, secret, setSecret, reload };
+  const outlet = { runners, picked, statuses, part, secret, setSecret, reload };
 
   function onCreated(created: RunnerSecret) {
     setCreating(false);

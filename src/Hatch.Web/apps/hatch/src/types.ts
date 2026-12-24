@@ -5115,6 +5115,23 @@ export interface RunnerFailures {
   earlier: RunnerFailure[];
 }
 
+/** Whether the part's runner takes passes. Mirrors PartRunnerDto. */
+export interface PartRunner {
+  /** takes, cannot, too-old or away. */
+  state: string;
+  /** Why it cannot, set only for cannot. */
+  why?: string | null;
+}
+
+/** The board's part, as far as the Runners page reads it. Mirrors PartDto. */
+export interface Part {
+  name: string;
+  /** The name of the runner's key that works the part; null while it is off. */
+  runner: string | null;
+  /** Null while the part is off. */
+  runnerTakes?: PartRunner | null;
+}
+
 /** One session beneath a runner: one `go-to-work` loop, so two checkouts
     reporting under one name are one runner with two of these. Only the fields
     the page reads; mirrors RunnerSessionDto. */
@@ -5157,6 +5174,9 @@ export interface RunnerSession {
   /** Whether this session can hold a conversation, and why not where false. Mirrors RunnerSessionDto.Conversations. */
   conversations?: boolean | null;
   conversationsWhy?: string | null;
+  /** Whether this session can take a pass, and why not where false. Null: it never said. Mirrors RunnerSessionDto.Passes and PassesWhy. */
+  passes?: boolean | null;
+  passesWhy?: string | null;
   projects?: string[];
   refusesDangerous?: boolean | null;
   orderKind?: string | null;

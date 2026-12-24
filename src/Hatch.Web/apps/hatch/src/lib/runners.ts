@@ -21,6 +21,7 @@ import { sameColumnIds, workableColumns } from './runnerColumns';
 import { runnerTagsDraft, runnerTagsRequest, sameTags } from './runnerTags';
 import { compactTokens, parseTokenCount, thousands, TOKEN_FIELD_HINT } from './workLog';
 import type {
+  Part,
   Runner,
   RunnerFailure,
   RunnerPatchRequest,
@@ -521,6 +522,29 @@ export function sessionOrder(session: RunnerSession): NonNullable<Runner['order'
     session reads no instruction. */
 export const liveLoopSessions = (live: readonly RunnerSession[]): RunnerSession[] =>
   live.filter((session) => session.kind === 'loop');
+
+/** What a session reads where the part names its runner and it never said whether it takes passes. */
+export const PASSES_TOO_OLD = 'named for the part, but too old to take a pass';
+
+/** The line before the reason a session gives for taking no passes. */
+export const NO_PASSES = 'no passes';
+
+/**
+ * The line a session draws about passes, or null for none. Only where the part
+ * names this session's runner: a session that cannot take a pass says why, and
+ * one that never said reads as too old. A session that takes them draws nothing,
+ * and a cannot with no reason draws nothing, as the conversations line does.
+ */
+export function sessionPassesLine(
+  session: RunnerSession,
+  runner: Runner,
+  part: Part | null | undefined,
+): string | null {
+  if (part?.runner == null || part.runner !== runner.name) return null;
+  if (session.passes == null) return PASSES_TOO_OLD;
+  if (session.passes) return null;
+  return session.passesWhy ? `${NO_PASSES}: ${session.passesWhy}` : null;
+}
 
 /** The one line a session's own report gives for refusing conversations, or null where one does not. */
 export function sessionsRefuse(live: readonly RunnerSession[]): string | null {

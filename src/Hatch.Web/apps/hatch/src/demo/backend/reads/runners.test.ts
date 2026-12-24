@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Runner } from '../../../types';
+import type { Part, Runner } from '../../../types';
 import { resolveSample } from '../../sample';
 import { runners as sampleRunners } from '../../sample/runners';
 import { blankState, HOUR, NOW, readFrom } from './smallState';
@@ -30,6 +30,15 @@ describe('GET /api/runners', () => {
   it('lists every session without the flag', async () => {
     const { body } = await readFrom<Runner[]>(state, '/api/runners?live=true');
     expect(body[0].sessions?.map((session) => session.id)).toEqual([live.id, ended.id]);
+  });
+});
+
+describe('GET /api/parts/board', () => {
+  it('names the demo runner whose session takes no passes', async () => {
+    const { body } = await readFrom<Part>(state, '/api/parts/board');
+    expect(body.runner).toBe('Nimbus');
+    expect(live.passes).toBe(false);
+    expect(live.passesWhy).toBeTruthy();
   });
 });
 
