@@ -513,6 +513,7 @@ public class ScopeRouteMatrixTests
         {
             numbers = new[] { new { areaId = t.AreaId, name = "visits", day = $"{DateTime.UtcNow:yyyy-MM-dd}", value = 1 } },
         }))),
+        ("AreaNumbersController.DeleteNumbers", Lookup(t => Delete($"/api/projects/{t.ProjectId}/numbers/visits")) with { Destructive = true }),
         ("IssuePassesController.GetPasses", Lookup(t => Get($"/api/issues/{t.Key}/passes"))),
         ("IssueChangesController.GetChanges", Lookup(t => Get($"/api/issues/{t.Key}/changes"))),
         ("IssueChangesController.PostOutcome", Lookup(t => Post($"/api/issues/{t.Key}/changes/1/outcomes", new { epicKey = OtherIssue, outcome = "carries_on", why = "x" }))),

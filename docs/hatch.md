@@ -5175,7 +5175,10 @@ A key is `403` on both, and a heading takes no goal and reads none.
   `Value`, `PostedBy`, `PostedAt`) holds one value for each area, name and day, unique on
   `AreaId, Name, Day`. `PUT /areas/{id}/numbers/{name}/{day}` posts one and
   `POST /projects/{id}/numbers` up to 1,000, all or none; both are `AreaNumbersController`, open to
-  a key and to a person, and write no event. A name is 1 to 40 lower-case letters, digits and
+  a key and to a person, and write no event. `DELETE /projects/{id}/numbers/{name}` removes every
+  value of a name in the project and answers `{ removed }`; where any went it writes one
+  `numbers_removed` project event, and `AreaNumbersPruneJob` drops each value more than 400 days old
+  once a day (on start, then daily, reading past the query filter). A name is 1 to 40 lower-case letters, digits and
   hyphens starting with a letter, a day runs from 400 days before today to tomorrow in UTC, and a
   value is `numeric(19,4)`. A project holds at most ten different names over every row it holds: no
   index can hold that, so `AreaNumberWrites` locks the project's row `FOR NO KEY UPDATE` and reads
@@ -5429,6 +5432,10 @@ on `ProjectId`.
   `UpdatedAt`, `UpdatedBy`; one a project, kept when the ladder is cleared).
   `before` and `after` are the whole ladder, or null where there was none. It names
   no area and no capability, so neither history reads it.
+- **`numbers_removed`** - `{ name, removed }`, written by
+  `DELETE /api/projects/{id}/numbers/{name}` in the same transaction as the delete, only where at
+  least one value went. It names no area and no capability, so neither history reads it, and
+  nothing draws it yet.
 - **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
   `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
   [issue event](#issue-event)'s shape with the project, area and capability.
@@ -6361,6 +6368,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
 | `/areas/{id}/numbers/{name}/{day}` | PUT | Post [one number](#area) on an area, replacing what was there. Open to a key |
 | `/projects/{id}/numbers` | POST | Post 1 to 1,000 numbers on a project's areas, all or none. Open to a key |
+| `/projects/{id}/numbers/{name}` | DELETE | Remove every value of one name in the project, on every area; answers `{ removed }` and writes one `numbers_removed` project event where any went. Open to a key |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
 | `/issues/{key}/picks` | PATCH | A person, as `/playbook`, or a key where the project's `keysPickModels` is on - `[RequireRole(User, AcceptKey)]`; a call with no key and no `Sec-Fetch-Mode` is refused. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A key may only set an empty field or lower one; a raise or a clear is `403`. A pick lowers the model or effort of the moves on its side of the board, and never raises either |

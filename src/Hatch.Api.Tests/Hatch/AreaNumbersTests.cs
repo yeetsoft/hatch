@@ -174,6 +174,150 @@ public class AreaNumbersTests
         Assert.Empty(await h.RowsAsync());
     }
 
+    // ---- removing a name ----
+
+    [Fact]
+    public async Task RemovingAName_TakesItsValuesOnEveryAreaOfTheProject_AndNothingElse()
+    {
+        var h = await NewAsync();
+        await h.PostAsync(
+            Entry(h.Pricing, null, "visits", Day, "1"),
+            Entry(h.Pricing, null, "visits", "2026-12-16", "2"),
+            Entry(h.Billing, null, "visits", Day, "3"),
+            Entry(h.Pricing, null, "signups", Day, "4"));
+        await h.Numbers.PostNumbers(h.B, h.Batch(Entry(h.Elsewhere, null, "visits", Day, "5")), default);
+
+        var answer = await h.Numbers.DeleteNumbers(h.A, "visits", default);
+
+        Assert.Equal(new AreaNumbersRemovedDto(3), answer.Value);
+        var left = await h.RowsAsync();
+        Assert.Equal(["signups:" + h.A, "visits:" + h.B], left.Select(n => $"{n.Name}:{n.ProjectId}").Order().ToArray());
+
+        var ev = await h.Db.ProjectEvents.SingleAsync();
+        Assert.Equal(h.A, ev.ProjectId);
+        Assert.Equal(EfHatchProjectEvent.NumbersRemoved, ev.Kind);
+        Assert.Null(ev.AreaId);
+        Assert.Null(ev.CapabilityId);
+        Assert.Equal("a person", ev.Actor);
+        Assert.Equal(Now, ev.At);
+        using var payload = JsonDocument.Parse(ev.Payload!);
+        Assert.Equal("visits", payload.RootElement.GetProperty("name").GetString());
+        Assert.Equal(3, payload.RootElement.GetProperty("removed").GetInt32());
+    }
+
+    [Fact]
+    public async Task RemovingANameTheProjectDoesNotHold_AnswersZero_AndWritesNoEvent()
+    {
+        var h = await NewAsync();
+        await h.PostAsync(Entry(h.Pricing, null, "visits", Day, "1"));
+
+        Assert.Equal(new AreaNumbersRemovedDto(0), (await h.Numbers.DeleteNumbers(h.A, "signups", default)).Value);
+        Assert.Equal(new AreaNumbersRemovedDto(0), (await h.Numbers.DeleteNumbers(h.A, "Not A Name!", default)).Value);
+
+        Assert.Single(await h.RowsAsync());
+        Assert.Empty(await h.Db.ProjectEvents.ToListAsync());
+    }
+
+    [Fact]
+    public async Task RemovingAName_FreesItsSlot_ForAnEleventh()
+    {
+        var h = await NewAsync();
+        var ten = Enumerable.Range(0, 10).Select(i => $"n{i}").ToArray();
+        await h.PostAsync(ten.Select(n => Entry(h.Pricing, null, n, Day, "1")).ToArray());
+        Assert.IsType<BadRequestObjectResult>((await h.PutAsync(h.Pricing, "eleventh", Day, "1")).Result);
+
+        Assert.Equal(1, (await h.Numbers.DeleteNumbers(h.A, "n3", default)).Value!.Removed);
+
+        Assert.NotNull((await h.PutAsync(h.Pricing, "eleventh", Day, "1")).Value);
+    }
+
+    [Fact]
+    public async Task AKeyMayRemoveAName_AndTheEventNamesTheKey()
+    {
+        var h = await NewAsync();
+        await h.PostAsync(Entry(h.Pricing, null, "visits", Day, "1"));
+        h.ActAsKey();
+
+        Assert.Equal(1, (await h.Numbers.DeleteNumbers(h.A, "visits", default)).Value!.Removed);
+
+        Assert.Equal("hatch", (await h.Db.ProjectEvents.SingleAsync()).Actor);
+    }
+
+    [Fact]
+    public async Task AProjectTheCallerCannotSee_AnswersNotFound_ForARemoval()
+    {
+        var h = await NewAsync();
+        await h.PostAsync(Entry(h.Pricing, null, "visits", Day, "1"));
+
+        Assert.IsType<NotFoundResult>((await h.ScopedTo(h.B).DeleteNumbers(h.A, "visits", default)).Result);
+        Assert.IsType<NotFoundResult>((await h.Numbers.DeleteNumbers(999_999, "visits", default)).Result);
+
+        Assert.Single(await h.RowsAsync());
+        Assert.Empty(await h.Db.ProjectEvents.ToListAsync());
+    }
+
+    // ---- the daily prune ----
+
+    [Fact]
+    public async Task ThePrune_RemovesValues401DaysOld_AndKeepsThoseExactly400DaysOld()
+    {
+        var h = await NewAsync();
+        var logger = new CountingLogger<AreaNumbersPruneJob>();
+        await h.StoreAsync(h.A, h.Pricing, "visits", Today.AddDays(-401));
+        await h.StoreAsync(h.A, h.Pricing, "visits", Today.AddDays(-400));
+        await h.StoreAsync(h.A, h.Pricing, "visits", Today.AddDays(-1));
+        await h.StoreAsync(h.B, h.Elsewhere, "visits", Today.AddDays(-401));
+
+        await new AreaNumbersPruneJob(h.Db, h.Time, logger).RunAsync(default);
+
+        Assert.Equal([Today.AddDays(-400), Today.AddDays(-1)], (await h.RowsAsync()).Select(n => n.Day).Order().ToArray());
+        Assert.Equal(1, logger.Infos);
+        Assert.Empty(await h.Db.ProjectEvents.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ThePrune_WithNothingToRemove_WritesAndLogsNothing()
+    {
+        var h = await NewAsync();
+        var logger = new CountingLogger<AreaNumbersPruneJob>();
+        await h.StoreAsync(h.A, h.Pricing, "visits", Today.AddDays(-400));
+        await h.StoreAsync(h.A, h.Pricing, "visits", Today);
+
+        await new AreaNumbersPruneJob(h.Db, h.Time, logger).RunAsync(default);
+
+        Assert.Equal(2, (await h.RowsAsync()).Count);
+        Assert.Equal(0, logger.Infos + logger.Others);
+    }
+
+    [Fact]
+    public async Task ThePrune_FreesTheSlotOfAName_WhoseLastValueWent()
+    {
+        var h = await NewAsync();
+        var ten = Enumerable.Range(0, 10).Select(i => $"n{i}").ToArray();
+        foreach (var n in ten) await h.StoreAsync(h.A, h.Pricing, n, n == "n0" ? Today.AddDays(-401) : Today);
+
+        await new AreaNumbersPruneJob(h.Db, h.Time, new CountingLogger<AreaNumbersPruneJob>()).RunAsync(default);
+
+        Assert.NotNull((await h.PutAsync(h.Pricing, "eleventh", Day, "1")).Value);
+    }
+
+    private sealed class CountingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public int Infos { get; private set; }
+        public int Others { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Information) Infos++;
+            else Others++;
+        }
+    }
+
     // ---- who may ----
 
     [Fact]
@@ -321,7 +465,7 @@ public class AreaNumbersTests
         await h.PostAsync(ten.Select(n => Entry(h.Pricing, null, n, Day, "1")).ToArray());
 
         const string refusal =
-            "a project holds at most 10 names: this one holds n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, and this would add eleventh";
+            "a project holds at most 10 names: this one holds n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, and this would add eleventh; remove one with DELETE /api/projects/{id}/numbers/{name}";
         Assert.Equal(refusal, Refusal(await h.PutAsync(h.Pricing, "eleventh", Day, "1")));
 
         // A batch is refused whole, the entry it could have taken included.
@@ -349,7 +493,7 @@ public class AreaNumbersTests
 
         Assert.Equal(
             "a project holds at most 10 names: this one holds none, and this would add "
-            + "n10, n11, n12, n13, n14, n15, n16, n17, n18, n19, n20",
+            + "n10, n11, n12, n13, n14, n15, n16, n17, n18, n19, n20; remove one with DELETE /api/projects/{id}/numbers/{name}",
             refusal);
         Assert.Empty(await h.RowsAsync());
     }
@@ -443,6 +587,16 @@ public class AreaNumbersTests
         /// <summary>Posts a batch on project <see cref="A"/>.</summary>
         public Task<ActionResult<AreaNumberBatchDto>> PostAsync(params AreaNumberEntry?[] entries) =>
             Numbers.PostNumbers(A, Batch(entries), default);
+
+        /// <summary>Stores a value on a day directly: a post refuses a day this old.</summary>
+        public async Task StoreAsync(int project, long area, string name, DateOnly day)
+        {
+            Db.AreaNumbers.Add(new EfHatchAreaNumber
+            {
+                ProjectId = project, AreaId = area, Name = name, Day = day, Value = 1, PostedBy = "a person", PostedAt = Now,
+            });
+            await Db.SaveChangesAsync();
+        }
 
         public Task<List<EfHatchAreaNumber>> RowsAsync() => Db.AreaNumbers.AsNoTracking().ToListAsync();
     }
