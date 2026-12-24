@@ -2144,10 +2144,11 @@ HA-12
 ### Replying in a run
 
 You can answer in words. Reply in the run's thread about the item it just sent, and
-Hatch quotes your words back in one message with the ticket's key and one button,
-**Send as my answer**. Nothing is written to the ticket until you press it. A
-question with no options is given out this way: it has no buttons of its own, only
-the line "Reply in this thread with your answer."
+Hatch quotes your words back in one message with the ticket's key and a button,
+**Send as my answer**. Where one of your runners can answer, there is a second,
+**Ask about it** ([Asking about an item](#asking-about-an-item)). Nothing is written to the
+ticket until you press one. A question with no options is given out this way: it has no
+buttons of its own, only the line "Reply in this thread with your answer."
 
 The reply is about the last item the run sent that can still be pressed. What the
 button does depends on that item:
@@ -2175,6 +2176,45 @@ work grouped over several tickets, since a reply cannot say which one it is for;
 item that names no ticket; and a reply longer than one comment holds, which is
 100,000 characters. Say those on the ticket in Hatch. Hatch asks no model about a
 reply: code reads it, and it is yours until you press.
+
+#### Asking about an item
+
+Sometimes the item is not something you can answer yet. **Ask about it** puts the
+item to your own runner instead, without leaving the thread. It is there only where
+you have a runner that can answer. Where you have none, the offer has **Send as my
+answer** alone and a line saying why: the same words as [a direct message with no
+runner](#in-a-direct-message).
+
+Pressing it starts one conversation on your runner, in the run's thread. The runner is
+given the item's words, then what you typed. The item's own message, its buttons and
+its state do not change, and the offer is edited to say who is being asked. Where
+several of your runners can answer and none is chosen, Hatch tells you to choose one in
+Settings and changes nothing. A run has no runner picker. An item sent before Hatch kept its
+words is asked about with your words alone.
+
+The runner's answer comes back in the thread, and a reply in the thread carries on with
+the same runner. No second offer appears while it is open. A comment the runner writes on
+a ticket reads *Nimbus, for Ada*: the runner, and you.
+
+Say `next` to move on. It passes the item over as **Later** does, ends the conversation's
+hold on the thread, and sends the next item, which can be asked about in turn. `next` said
+before anyone asked is an ordinary reply, and is offered back as one. A **Done** or
+**Later** press, or a reply sent as your answer, also lets the conversation go. A turn still
+running goes on writing its comments, stamped as before, but is no longer shown in Slack.
+
+```
+You:     Which approach, the first or the second?
+Hatch:   Send this on HA-12?
+         > Which approach, the first or the second?
+         [Send as my answer]  [Ask about it]
+You:     (presses Ask about it)
+Hatch:   Asking Nimbus.
+Nimbus:  The first keeps the old name, which three tickets still use...
+You:     And what does the second cost?
+Nimbus:  About a day, and it renames the field...
+You:     next
+Hatch:   (the next item)
+```
 
 ### Ending a run
 

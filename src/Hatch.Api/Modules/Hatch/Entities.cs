@@ -8534,6 +8534,13 @@ public class EfHatchChatWaitingRunItem
     [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
     public string? OfferMessageId { get; set; }
 
+    /// <summary>The words of the item's message as it was sent, kept so a person can ask about it later. Null for an item sent before this was kept.</summary>
+    [MaxLength(MaxToldLength)]
+    public string? Told { get; set; }
+
+    /// <summary>The most of an item's words kept: <c>ChatConversationRouter.Told</c> caps at 2000 and adds an ellipsis.</summary>
+    public const int MaxToldLength = 2048;
+
     /// <summary>The service's id for the last reply that was taken, so the same reply sent twice is offered once.</summary>
     [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
     public string? ReplyMessageId { get; set; }

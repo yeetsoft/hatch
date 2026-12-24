@@ -27,6 +27,9 @@ public sealed class ChatWaitingRunStarter(ChatConversationRouter router, ChatWai
             case ChatConversationRoute.RunStop:
                 await run.StopAsync(workspaceId, decision, ct);
                 break;
+            case ChatConversationRoute.RunNext:
+                await run.NextAsync(workspaceId, decision, message, ct);
+                break;
             case ChatConversationRoute.RunReply:
                 await reply.OfferAsync(workspaceId, decision, message, ct);
                 break;

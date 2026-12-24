@@ -23,7 +23,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// logged and dropped, with the type of the failure alone: the reply address is a credential.</para>
 /// </remarks>
 public sealed class ChatWaitingRunPress(
-    HatchContext db, IEnumerable<IWaitingFinisher> finishers, ChatWaitingRun run, ChatMentionFiler filer, RunTypedWords typed,
+    HatchContext db, IEnumerable<IWaitingFinisher> finishers, ChatWaitingRun run, ChatMentionFiler filer, RunTypedWords typed, RunAsk ask,
     IChatProvider provider, ChatLinks links, TimeProvider time, ILogger<ChatWaitingRunPress> logger) : IChatPressHandler
 {
     /// <summary>The first half of the advisory lock's key; the second is the item's id.</summary>
@@ -41,6 +41,9 @@ public sealed class ChatWaitingRunPress(
 
         /// <summary>A reply sent as the person's words: the offer's message is edited, and the item's too where it was settled.</summary>
         public sealed record Typed(EfHatchChatWaitingRun Run, EfHatchChatWaitingRunItem Item, TypedOutcome.Written Written) : Pressed;
+
+        /// <summary>A conversation was started about the item: only the offer's message is edited, and the run does not go on.</summary>
+        public sealed record Asked(EfHatchChatWaitingRun Run, string Runner, string? Key) : Pressed;
     }
 
     public async Task HandleAsync(int workspaceId, ChatPress press, CancellationToken ct)
@@ -58,6 +61,12 @@ public sealed class ChatWaitingRunPress(
 
                 await run.SettleMessageAsync(opened.Token, settled.Run, settled.Item.MessageId!, settled.Edit, ct);
                 await run.AdvanceAsync(opened.Token, settled.Run, settled.Finished ? settled.Item : null, ct);
+                break;
+
+            case Pressed.Asked asked:
+                if (await filer.OpenAsync(workspaceId, ct) is not { } asking) return;
+
+                await run.SettleMessageAsync(asking.Token, asked.Run, press.MessageId, ChatWaitingRunContent.Asking(links, asked.Key, asked.Runner), ct);
                 break;
 
             case Pressed.Typed sent:
@@ -84,8 +93,8 @@ public sealed class ChatWaitingRunPress(
         }
 
         var item = await db.ChatWaitingRunItems.Include(i => i.Run).FirstOrDefaultAsync(i => i.Id == target.ItemId, ct);
-        // The button that sends a reply is on the offer's message, which is not the item's own.
-        var carries = target.Verb == ChatRunAction.Send ? item?.OfferMessageId : item?.MessageId;
+        // The buttons that send a reply or ask about it are on the offer's message, which is not the item's own.
+        var carries = target.Verb is ChatRunAction.Send or ChatRunAction.Ask ? item?.OfferMessageId : item?.MessageId;
         if (item?.Run is not { } thread || thread.WorkspaceId != workspaceId || thread.ChannelId != press.ChannelId
             || carries is null || carries != press.MessageId)
             return new Pressed.Ignored();
@@ -138,6 +147,22 @@ public sealed class ChatWaitingRunPress(
                     return new Pressed.Typed(thread, item, written);
 
                 case TypedOutcome.Refused refused:
+                    return new Pressed.Reply(refused.Reply);
+
+                default:
+                    return new Pressed.Ignored();
+            }
+        }
+
+        if (target.Verb == ChatRunAction.Ask)
+        {
+            switch (await ask.AskAsync(item, thread, link, press, ct))
+            {
+                case AskOutcome.Started started:
+                    if (transaction is not null) await transaction.CommitAsync(ct);
+                    return new Pressed.Asked(thread, started.Runner, key);
+
+                case AskOutcome.Refused refused:
                     return new Pressed.Reply(refused.Reply);
 
                 default:

@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// Offers a reply in an open run's thread back to the person: their words quoted, the ticket's key, and one button,
-/// <em>Send as my answer</em>. Nothing is written to the ticket here; the press does that
-/// (<see cref="RunTypedWords"/>). No model is called.
+/// Offers a reply in an open run's thread back to the person: their words quoted, the ticket's key, and the button
+/// <em>Send as my answer</em> and, where a runner of theirs can answer, <em>Ask about it</em>. Nothing is written to the
+/// ticket here; the press does that (<see cref="RunTypedWords"/> for Send, <see cref="RunAsk"/> for Ask). No model is called.
 /// </summary>
 /// <remarks>
 /// <para>The message's id is claimed on the item's row first, in one statement where the database has them, so two
@@ -18,7 +18,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para>A message that cannot be posted or edited is logged by the run with the type of the failure alone, and
 /// dropped: the person can say it again.</para>
 /// </remarks>
-public sealed class ChatWaitingRunReply(HatchContext db, ChatWaitingRun run, ChatMentionFiler filer, ChatLinks links)
+public sealed class ChatWaitingRunReply(
+    HatchContext db, ChatWaitingRun run, ChatMentionFiler filer, ChatLinks links, TimeProvider time)
 {
     /// <summary>The most a reply may hold: what one comment does.</summary>
     private const int MaxWords = EfHatchComment.MaxBodyLength;
@@ -48,7 +49,10 @@ public sealed class ChatWaitingRunReply(HatchContext db, ChatWaitingRun run, Cha
         item.OfferText = words;
         await db.SaveChangesAsync(ct);
 
-        var content = ChatWaitingRunContent.Offer(links, key, words, item.Id);
+        // A conversation already about the item is the thread's, so a further reply joins it and never reaches here.
+        var canAsk = decision.Candidates.Count > 0;
+        var why = canAsk ? null : NoRunnerWhy(decision);
+        var content = ChatWaitingRunContent.Offer(links, key, words, item.Id, canAsk, why);
         if (hadOffer)
         {
             await run.SettleMessageAsync(opened.Token, run0, item.OfferMessageId!, content, ct);
@@ -67,6 +71,16 @@ public sealed class ChatWaitingRunReply(HatchContext db, ChatWaitingRun run, Cha
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// The words <see cref="AssistantNoticeWords.NoneRunning"/> says where no runner can answer, as lines for the offer: its
+    /// title in bold first, since an offer has a title of its own, then each runner and how to start one.
+    /// </summary>
+    private IReadOnlyList<IReadOnlyList<ChatSpan>> NoRunnerWhy(ChatConversationDecision decision)
+    {
+        var said = AssistantNoticeWords.NoneRunning(decision.Runners, time.GetUtcNow(), links.Runner);
+        return [[new ChatSpan(said.Title, Bold: true)], .. said.Rich ?? []];
     }
 
     /// <summary>Why a reply cannot be sent for this item, or null where it can.</summary>

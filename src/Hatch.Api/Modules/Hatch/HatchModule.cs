@@ -240,6 +240,7 @@ public static class HatchModule
         services.AddScoped<ChatWaitingRun>();
         services.AddScoped<ChatWaitingRunReply>();
         services.AddScoped<RunTypedWords>();
+        services.AddScoped<RunAsk>();
         services.AddScoped<IChatMessageHandler, ChatWaitingRunStarter>();
         services.AddScoped<IChatPressHandler, ChatWaitingRunPress>();
         services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
