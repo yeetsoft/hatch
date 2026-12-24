@@ -120,10 +120,12 @@ public class DispatchReadCostTests
         // keeps the whole-board tree and pays nothing more.
         // One statement more since HA-3816: the dependencies whose far end the reader's scope does not
         // return, read once for the batch, for the one beyond-scope line. Every read that projects rises by it.
-        [(Next, 100, 1)] = 73,
-        [(Next, 100, 4)] = 73,
-        [(Next, 1000, 1)] = 73,
-        [(Next, 1000, 4)] = 73,
+        // One statement more since HA-4066: whether a climb filed the one issue it answers with. The queue,
+        // whose cards never carry it, pays nothing.
+        [(Next, 100, 1)] = 74,
+        [(Next, 100, 4)] = 74,
+        [(Next, 1000, 1)] = 74,
+        [(Next, 1000, 4)] = 74,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
