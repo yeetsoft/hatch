@@ -61,6 +61,7 @@ import type {
   HumanWork,
   ImportRequest,
   ImportResult,
+  HumanNote,
   Issue,
   List,
   LocalModel,
@@ -731,6 +732,14 @@ export const setReleaseNote = (key: string, note: string) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/release-note`, {
     method: 'PUT',
     ...asJson({ note }),
+  });
+
+/** A ticket's note on its human work, replaced whole: all three parts empty clears it. Open to an API key, since it is
+    information and not permission - see IssueHumanNoteController. */
+export const setHumanNote = (key: string, note: HumanNote) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/human-note`, {
+    method: 'PUT',
+    ...asJson(note),
   });
 
 /** The approve press given in advance. Its own route rather than a field on

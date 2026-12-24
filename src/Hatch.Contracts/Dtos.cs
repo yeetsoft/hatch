@@ -1566,7 +1566,8 @@ public record IssueDto(
     string? PlanningPickBy = null,
     string? CodingModel = null,
     string? CodingEffort = null,
-    string? CodingPickBy = null)
+    string? CodingPickBy = null,
+    HumanNoteDto? HumanNote = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -2741,6 +2742,11 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// <param name="PlanningEffort">The planning pick's effort - low, medium, high, xhigh or max - like <paramref name="PlanningModel"/>.</param>
 /// <param name="CodingModel">The coding pick's model tier, like <paramref name="PlanningModel"/>.</param>
 /// <param name="CodingEffort">The coding pick's effort, like <paramref name="PlanningEffort"/>.</param>
+/// <param name="HumanNote">
+/// The ticket's note on its human work - see <see cref="HumanNoteDto"/>. Absent (or null) is none. Judged by the
+/// limits of <c>PUT .../human-note</c>, a 400 where it is out of them, and born in the one save with no
+/// <c>human_note_changed</c> event, as <paramref name="HumanWork"/> is.
+/// </param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -2762,7 +2768,8 @@ public record IssueCreateRequest(
     string? PlanningModel = null,
     string? PlanningEffort = null,
     string? CodingModel = null,
-    string? CodingEffort = null);
+    string? CodingEffort = null,
+    HumanNoteDto? HumanNote = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which
@@ -3382,6 +3389,10 @@ public record WaitingDto(IReadOnlyList<WaitingItemDto> Items);
 /// <param name="Frees">How many of those no other item in the list also holds: what clearing it alone sets going.</param>
 /// <param name="ClearedBy">One of <see cref="WaitingClearers.All"/>: who can clear it.</param>
 /// <param name="Also">The other reasons the same ticket waits, each with its kind.</param>
+/// <param name="Tickets">
+/// Where the item is several human work tickets of one project done in one sitting - the same <see cref="HumanNoteDto.With"/> -
+/// each of them, in board order; <paramref name="Key"/> is the first. Null for every other item.
+/// </param>
 public record WaitingItemDto(
     string Kind,
     string? Key,
@@ -3394,7 +3405,15 @@ public record WaitingItemDto(
     int Holds,
     int Frees,
     string ClearedBy,
-    IReadOnlyList<WaitingReasonDto> Also);
+    IReadOnlyList<WaitingReasonDto> Also,
+    IReadOnlyList<WaitingTicketDto>? Tickets = null);
+
+/// <summary>One ticket of a grouped waiting item - see <see cref="WaitingItemDto.Tickets"/>.</summary>
+/// <param name="Key">The ticket.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="Do">What to do on it: its own sentence, or its title and that nobody has written one.</param>
+/// <param name="Minutes">About how long it takes: its own, else the kind's.</param>
+public record WaitingTicketDto(string Key, string Title, string Do, int Minutes);
 
 /// <summary>One more reason a ticket waits, beside the one that made it an item.</summary>
 /// <param name="Kind">One of <see cref="WaitingKinds.All"/>.</param>
@@ -4056,7 +4075,8 @@ public record ProjectLineHeldDto(string Key, string Title, string Type, string P
 /// issue's own. Null too where that ancestor is outside the reader's scope: it is
 /// never named.
 /// </param>
-public record HumanWorkRowDto(string Key, string Title, string Type, string? From);
+/// <param name="Note">What the ticket says about doing it, or null where nobody has written a note.</param>
+public record HumanWorkRowDto(string Key, string Title, string Type, string? From, HumanNoteDto? Note = null);
 
 /// <summary>
 /// A project whose merge train passed its driver over - see
@@ -5037,6 +5057,30 @@ public record QuestionLevelRequest(string Level);
 /// <c>"inherit"</c> - see <see cref="EfHatchIssue.HumanWork"/>.
 /// </summary>
 public record HumanWorkRequest(string Value);
+
+/// <summary>
+/// A ticket's note on its human work, what a person looking at the waiting list reads before they start. Each part
+/// is optional. It is information and not permission: it changes nothing about who works the ticket. It is the body
+/// of <c>PUT .../human-note</c>, which replaces the whole note - all three parts blank clears it - and what
+/// <see cref="IssueDto.HumanNote"/> answers, null where there is none.
+/// </summary>
+/// <param name="Do">What to do, in one or two sentences. Trimmed, with runs of space and newlines made one space.</param>
+/// <param name="Minutes">About how long it takes a person, a whole number from <see cref="MinMinutes"/> to <see cref="MaxMinutes"/>.</param>
+/// <param name="With">
+/// What it is done with: tickets of one project that carry the same words, in any case, are done in one sitting
+/// and are one item of the waiting list.
+/// </param>
+public record HumanNoteDto(string? Do, int? Minutes, string? With)
+{
+    /// <summary>The longest <see cref="Do"/>, after trimming.</summary>
+    public const int MaxDo = 300;
+
+    /// <summary>The longest <see cref="With"/>, after trimming.</summary>
+    public const int MaxWith = 60;
+
+    public const int MinMinutes = 1;
+    public const int MaxMinutes = 480;
+}
 
 /// <summary>
 /// The sentence an increment leaves behind it, saying why it left this ticket

@@ -21537,6 +21537,18 @@ button.hatch-assistant-hint__link:hover {
   }
 }
 
+/* The human note under the status bar: three fields, one per part. At a phone's width each is a row of its
+   own, tall enough to press. */
+.hatch-human-note .hatch-issue-controls > .hatch-field:first-child {
+  flex: 1 1 24rem;
+}
+
+@media (max-width: 40rem) {
+  .hatch-human-note input {
+    min-height: 44px;
+  }
+}
+
 /* ---- Design gallery ---- */
 
 /* The gallery's own chrome and the frames its specimens sit in.

@@ -1067,6 +1067,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<IssueDto?> SetNoCodeAsync(string key, string reason, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/no-code", new NoCodeRequest(reason), ct);
 
+    /// <summary>Replaces the issue's human note whole; a note with all three parts empty clears it.</summary>
+    public Task<IssueDto?> SetHumanNoteAsync(string key, HumanNoteDto note, CancellationToken ct) =>
+        Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/human-note", note, ct);
+
     /// <summary>Marks the issue a stopgap with the reason and, where given, the issue that fixes the cause; an empty reason clears both.</summary>
     public Task<IssueDto?> SetStopgapAsync(string key, string reason, string? causeKey, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/stopgap", new StopgapRequest(reason, causeKey), ct);

@@ -195,6 +195,19 @@ describe('describe', () => {
     ).toBe('stories at once: 3 → no limit');
   });
 
+  it('names a human note set, changed and cleared, and never prints [object Object]', () => {
+    const note = { do: 'Write the letter.', minutes: 20, with: 'Letters' };
+    expect(describeEvent(event({ kind: 'human_note_changed', payload: { from: null, to: note } }))).toBe(
+      'none → Write the letter., 20 min, with Letters',
+    );
+    expect(
+      describeEvent(event({ kind: 'human_note_changed', payload: { from: note, to: { do: null, minutes: 5, with: null } } })),
+    ).toBe('Write the letter., 20 min, with Letters → 5 min');
+    expect(describeEvent(event({ kind: 'human_note_changed', payload: { from: note, to: null } }))).toBe(
+      'Write the letter., 20 min, with Letters → none',
+    );
+  });
+
   it('names the runner that stopped answering and when, for a lapsed takeover', () => {
     expect(
       describeEvent(

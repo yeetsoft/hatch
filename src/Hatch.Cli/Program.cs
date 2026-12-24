@@ -599,6 +599,7 @@ try
         "one-pr" => await new OnePrCommand(cli).RunAsync(rest, cancelling.Token),
         "dangerous" => await new DangerousCommand(cli).RunAsync(rest, cancelling.Token),
         "stopgap" => await new StopgapCommand(cli).RunAsync(rest, cancelling.Token),
+        "human-note" => await new HumanNoteCommand(cli).RunAsync(rest, cancelling.Token),
         "pick" => await new PickCommand(cli).RunAsync(rest, cancelling.Token),
         "omit" => await new OmitCommand(cli).RunAsync(rest, cancelling.Token),
         "recuse" => await new RecuseCommand(cli).RunAsync(rest, cancelling.Token),
@@ -745,7 +746,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "area", "readiness", "ladder", "numbers", "waiting", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "takeover", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "area", "readiness", "ladder", "numbers", "waiting", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "human-note", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "takeover", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -852,6 +853,8 @@ internal partial class Program
         "  hatch dangerous AER-12 --clear  ...clear the flag",
         "  hatch stopgap AER-12 \"what it is\" --cause AER-13  mark a plan that only buys time, with the issue that fixes the cause",
         "  hatch stopgap AER-12 --clear  ...remove the mark (no argument reads it)",
+        "  hatch human-note AER-12 --do \"...\" --minutes 20 --with \"...\"  say what a person will do, how long it takes, and what it is done with",
+        "  hatch human-note AER-12       ...read the note (--clear removes it)",
         "  hatch pick AER-12 --planning sonnet --coding sonnet:low  the model and effort picked for its moves",
         "  hatch pick AER-12             ...read both picks",
         "  hatch omit AER-12              the runners omitted from it, and where each came from",
