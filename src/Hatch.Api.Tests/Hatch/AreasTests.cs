@@ -386,7 +386,7 @@ public class AreasTests
     // ---- Acceptance 4: who may write ----
 
     [Fact]
-    public async Task AKeyReadsEveryArea_AndIsRefusedEachWrite_AndLeavesNoEvent()
+    public async Task AKeyReadsEveryArea_AndIsRefusedWhatIsAPersonsCall_AndLeavesNoEvent()
     {
         var h = await NewAsync();
         var alerts = await h.AddAreaAsync(h.A, "Alerts");
@@ -399,8 +399,7 @@ public class AreasTests
         Assert.Equal(2, (await h.Areas.GetAreas(h.A, default)).Value!.Length);
         Assert.NotEmpty((await h.Areas.GetEvents(alerts.Id, default)).Value!);
 
-        Assert.Equal(403, Status(await h.Areas.PostArea(h.A, new AreaCreateRequest("Reports"), default)));
-        Assert.Equal(403, Status(await h.Areas.PatchArea(alerts.Id, new AreaPatchRequest(Name: "Renamed"), default)));
+        Assert.Equal(403, Status(await h.Areas.PostArea(h.A, new AreaCreateRequest("Reports", Position: 1), default)));
         Assert.Equal(403, Status(await h.Areas.PatchArea(alerts.Id, h.Parent(billing.Id), default)));
         Assert.Equal(403, Status(await h.Areas.PutOrder(h.A, new AreaOrderRequest(null, [billing.Id, alerts.Id]), default)));
         Assert.Equal(403, Status(await h.Areas.DeleteArea(billing.Id, default)));
@@ -416,6 +415,132 @@ public class AreasTests
         Assert.Equal(["Alerts", "Billing"], (await h.ListAreasAsync(h.A)).Select(a => a.Name));
         Assert.Null((await h.ListAsync(h.A)).Single().AreaId);
         Assert.Single(await h.Db.Capabilities.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AKeyAddsAnArea_AtTheTopLevelAndUnderOneWithNoGoal_LastAmongItsSiblings_AndTheEventNamesTheKey()
+    {
+        var h = await NewAsync();
+        await h.AddAreaAsync(h.A, "Alerts");
+        var billing = await h.AddAreaAsync(h.A, "Billing");
+        h.ActAsKey();
+
+        var top = Assert.IsType<CreatedAtActionResult>((await h.Areas.PostArea(h.A, new AreaCreateRequest("Reports", "what it is"), default)).Result);
+        var reports = (AreaDto)top.Value!;
+        var under = (AreaDto)Assert.IsType<CreatedAtActionResult>(
+            (await h.Areas.PostArea(h.A, new AreaCreateRequest("Invoices", null, billing.Id), default)).Result).Value!;
+        var second = (AreaDto)Assert.IsType<CreatedAtActionResult>(
+            (await h.Areas.PostArea(h.A, new AreaCreateRequest("Refunds", null, billing.Id), default)).Result).Value!;
+
+        Assert.Equal((3, "what it is", null), (reports.Position, reports.Summary, reports.GoalLevel));
+        Assert.Equal((billing.Id, 1, 2), (under.ParentId, under.Position, second.Position));
+        Assert.Equal("hatch", (await h.AreaEventsAsync(reports.Id)).Single(e => e.Kind == EfHatchProjectEvent.AreaAdded).Actor);
+        Assert.Equal("hatch", (await h.AreaEventsAsync(under.Id)).Single(e => e.Kind == EfHatchProjectEvent.AreaAdded).Actor);
+    }
+
+    [Fact]
+    public async Task AKeyIsRefusedAnAreaWithAPosition_OrUnderOneWithAGoal_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        await h.PlaceAsync((await h.AddLooseAsync(h.A, "it works", "run it")).Id, alerts.Id, 3);
+        await h.Areas.PutGoal(alerts.Id, new AreaGoalRequest(7), default);
+        var areas = await h.Db.Areas.CountAsync();
+        var events = await h.Db.ProjectEvents.CountAsync();
+        h.ActAsKey();
+
+        var positioned = Assert.IsType<ObjectResult>((await h.Areas.PostArea(h.A, new AreaCreateRequest("Reports", Position: 1), default)).Result);
+        var underGoal = Assert.IsType<ObjectResult>((await h.Areas.PostArea(h.A, new AreaCreateRequest("Reports", null, alerts.Id), default)).Result);
+
+        Assert.Equal(403, positioned.StatusCode);
+        Assert.Contains("no position", (string)positioned.Value!);
+        Assert.Equal(403, underGoal.StatusCode);
+        Assert.Contains("Alerts has a goal", (string)underGoal.Value!);
+        Assert.Equal(areas, await h.Db.Areas.CountAsync());
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task AKeyAddingAnArea_KeepsTheNameRules()
+    {
+        var h = await NewAsync();
+        await h.AddAreaAsync(h.A, "Alerts");
+        h.ActAsKey();
+
+        Assert.Equal(400, Status(await h.Areas.PostArea(h.A, new AreaCreateRequest("alerts"), default)));
+        Assert.Equal(400, Status(await h.Areas.PostArea(h.A, new AreaCreateRequest(new string('x', 61)), default)));
+        Assert.Equal(400, Status(await h.Areas.PostArea(h.A, new AreaCreateRequest("two\nlines"), default)));
+    }
+
+    [Fact]
+    public async Task AKeyRenamesAnAreaWithNoGoal_SetsAndClearsItsSummary_AndTheEventNamesTheKey()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        h.ActAsKey();
+
+        var renamed = (await h.Areas.PatchArea(alerts.Id, new AreaPatchRequest(Name: "Paging", Summary: "who gets woken"), default)).Value!;
+        Assert.Equal(("Paging", "who gets woken"), (renamed.Name, renamed.Summary));
+
+        var cleared = (await h.Areas.PatchArea(alerts.Id, new AreaPatchRequest(Summary: ""), default)).Value!;
+        Assert.Equal(("Paging", null), (cleared.Name, cleared.Summary));
+
+        var events = (await h.AreaEventsAsync(alerts.Id)).Where(e => e.Kind == EfHatchProjectEvent.AreaRenamed).ToList();
+        Assert.Equal(2, events.Count);
+        Assert.All(events, e => Assert.Equal("hatch", e.Actor));
+    }
+
+    [Fact]
+    public async Task AKeyIsRefusedARenameOfAnAreaWithAGoal_ButAPersonIsNot_AndAPersonAddsUnderIt()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        await h.PlaceAsync((await h.AddLooseAsync(h.A, "it works", "run it")).Id, alerts.Id, 3);
+        await h.Areas.PutGoal(alerts.Id, new AreaGoalRequest(7), default);
+        var events = await h.Db.ProjectEvents.CountAsync();
+        h.ActAsKey();
+
+        var name = Assert.IsType<ObjectResult>((await h.Areas.PatchArea(alerts.Id, new AreaPatchRequest(Name: "Paging"), default)).Result);
+        var summary = Assert.IsType<ObjectResult>((await h.Areas.PatchArea(alerts.Id, new AreaPatchRequest(Summary: "x"), default)).Result);
+
+        Assert.Equal((403, 403), (name.StatusCode, summary.StatusCode));
+        Assert.Contains("has a goal", (string)name.Value!);
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+
+        h.ActAsPerson();
+        Assert.Equal("Paging", (await h.Areas.PatchArea(alerts.Id, new AreaPatchRequest(Name: "Paging"), default)).Value!.Name);
+        Assert.Equal(alerts.Id, (await h.AddAreaAsync(h.A, "Email", alerts.Id)).ParentId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AKeyIsRefusedAPatchWholeThatAlsoSendsAParent_NullOrNot(bool withParent)
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var billing = await h.AddAreaAsync(h.A, "Billing");
+        var events = await h.Db.ProjectEvents.CountAsync();
+        h.ActAsKey();
+
+        var patch = new AreaPatchRequest(Name: "Renamed") { ParentId = withParent ? billing.Id : null };
+
+        var refused = Assert.IsType<ObjectResult>((await h.Areas.PatchArea(alerts.Id, patch, default)).Result);
+
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+        h.ActAsPerson();
+        Assert.Equal(["Alerts", "Billing"], (await h.ListAreasAsync(h.A)).Select(a => a.Name));
+    }
+
+    [Fact]
+    public async Task AKeyAddingUnderAnAreaOfAnotherProject_Is400()
+    {
+        var h = await NewAsync();
+        var other = await h.AddAreaAsync(h.B, "Elsewhere");
+        h.ActAsKey();
+
+        Assert.Equal(400, Status(await h.Areas.PostArea(h.A, new AreaCreateRequest("Reports", null, other.Id), default)));
     }
 
     [Fact]

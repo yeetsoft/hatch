@@ -16,8 +16,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// no unique index (Postgres checks one per statement, so a renumber inside one save
 /// would trip it). A name is unique in its project however it is cased and wherever the
 /// area sits; <see cref="EfHatchArea.Position"/> runs 1 to n among siblings; an area goes
-/// one level deep. Each write leaves an event on the project, naming the area. Whether a
-/// caller may write at all is the controller's to ask: a key may not.
+/// one level deep. Each write leaves an event on the project, naming the area. A key adds an
+/// area and renames one, where no goal is in the way; every other write is a person's, and the
+/// controller refuses a key there before it asks anything of this class. A key's refusals in
+/// <see cref="AddAsync"/> and <see cref="EditAsync"/> come before any check or write, so a
+/// refused call writes nothing.
 /// </remarks>
 internal static class AreaWrites
 {
@@ -27,8 +30,7 @@ internal static class AreaWrites
     internal static string FullName(string? parentName, string name) =>
         parentName is null ? name : parentName + Separator + name;
 
-    internal static ObjectResult Forbidden() =>
-        CapabilityWrites.Forbidden("writing an area is a person's call, not an agent's");
+    internal static ObjectResult Forbidden(string why) => CapabilityWrites.Forbidden(why);
 
     // ---- the rules ----
 
@@ -97,10 +99,24 @@ internal static class AreaWrites
 
     // ---- the writes ----
 
-    /// <summary>Adds an area under <c>ParentId</c> (the top level where null), at <c>Position</c> among its siblings or last.</summary>
+    /// <summary>
+    /// Adds an area under <c>ParentId</c> (the top level where null), at <c>Position</c> among its siblings or last.
+    /// A key sends no position, and adds under no area that has a goal: it refuses both, 403, before anything else.
+    /// </summary>
     internal static async Task<(ObjectResult? Refusal, EfHatchArea? Row)> AddAsync(
-        HatchContext db, ICallerIdentity caller, TimeProvider time, int projectId, AreaCreateRequest request, CancellationToken ct)
+        HatchContext db, ICallerIdentity caller, TimeProvider time, int projectId, AreaCreateRequest request, bool byKey, CancellationToken ct)
     {
+        if (byKey)
+        {
+            if (request.Position is not null)
+                return (Forbidden("an agent adds an area last among its siblings, so it sends no position"), null);
+
+            if (request.ParentId is { } under
+                && await db.Areas.AsNoTracking().Where(a => a.Id == under && a.ProjectId == projectId && a.GoalLevel != null)
+                    .Select(a => a.Name).FirstOrDefaultAsync(ct) is { } goalName)
+                return (Forbidden($"{goalName} has a goal, so an agent adds no area under it"), null);
+        }
+
         if (CheckName(request.Name, out var name) is { } badName) return (badName, null);
         if (CheckSummary(request.Summary, out var summary) is { } badSummary) return (badSummary, null);
         if (await NameFreeAsync(db, projectId, name, 0, ct) is { } taken) return (taken, null);
@@ -154,11 +170,20 @@ internal static class AreaWrites
 
     /// <summary>
     /// Renames an area, changes its summary, or moves it under another (or to the top level),
-    /// last among its new siblings. A request that changes nothing writes nothing.
+    /// last among its new siblings. A request that changes nothing writes nothing. A key moves nothing, and
+    /// edits nothing on an area that has a goal: it refuses both, 403, before anything else.
     /// </summary>
     internal static async Task<(ObjectResult? Refusal, bool Changed)> EditAsync(
-        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaPatchRequest request, CancellationToken ct)
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaPatchRequest request, bool byKey, CancellationToken ct)
     {
+        if (byKey)
+        {
+            if (request.ParentSent)
+                return (Forbidden("moving an area is a person's call, not an agent's"), false);
+            if (area.GoalLevel is not null)
+                return (Forbidden($"{area.Name} has a goal, and its name and summary are part of what the goal ordered"), false);
+        }
+
         var name = area.Name;
         if (request.Name is not null && CheckName(request.Name, out name) is { } badName) return (badName, false);
 

@@ -1352,9 +1352,11 @@ this.
 
 ```
 hatch area list [--project HA]
+hatch area add "<name>" [--project HA] [--under <id>] [--summary "..."]
+hatch area edit <id> [--name "..."] [--summary "..."]
 ```
 
-A project's areas, read only. `list` prints `<key> areas`, then each area as
+A project's areas. `list` prints `<key> areas`, then each area as
 `<name>  #<id>`, with `  (no capabilities)` after it where it holds none of its
 own. Under an area, indented two spaces, goes each capability placed in it,
 by level and then id: `level <n>  #<id>  <state>  <short name>`. An area under
@@ -1365,8 +1367,17 @@ area says `<key> has no areas`.
 project the key can see, and where there are several it refuses and says to pass
 `--project`.
 
-Area writes are a person's, in the browser. A key is refused them, and `add`,
-`rename`, `move`, `remove` and `order` are not verbs of this command.
+`add` makes an area, last among its siblings and with no goal, and prints
+`<key>: added area <full name>  #<id>`. `--under` takes the id `list` prints, of a
+top-level area; the server refuses a position, so the command has no flag for one.
+`edit` renames an area, sets its summary, or both, and prints
+`edited area <full name>  #<id>`; `--summary ""` clears the summary, and an edit
+with neither flag is refused. `edit` never sends a parent, so it cannot move an area.
+
+A key may add an area and rename one. It is refused, with a sentence from the server,
+adding under an area that has a goal and renaming one that has a goal. Removing, moving,
+ordering, notes and goals are a person's, in the browser, and `remove`, `move`,
+`order` and `rename` are not verbs of this command.
 
 ### readiness
 
