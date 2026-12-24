@@ -88,6 +88,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/allows-unsigned-commits` | **person** | Sets `allowsUnsignedCommits` |
 | PUT | `/projects/{id}/keys-pick-models` | **person** | Sets `keysPickModels`, whether a key may set or lower an issue's picks |
 | PUT | `/projects/{id}/decisions-limit` | **person** | Sets or clears `decisionsLimit`, how many decisions the project may owe a person at once |
+| PUT | `/projects/{id}/question-clock` | **person** | Sets or clears the question clock: `easyMinutes`, `hardMinutes` and `level`, how long an easy and a hard question wait before the board settles them, and to what level |
 | PUT | `/projects/{id}/one-pr-policy` | **person** | Sets `onePullRequestPolicy`, returning overrides nothing has started under to inherit on a tightening |
 | PUT | `/projects/{id}/priority` | **person** | Sets `priority` to `paused`, `low`, `normal` or `expedited`; each change writes one `priority_changed` project event, and a paused project's issues stop aging |
 | GET | `/projects/{id}/ladder` | key | The project's [ladder](readiness#a-projects-ladder): `{ version, stages, levels, yaml, updatedAt, updatedBy }`, empty at `version` 0 where none was ever written |
@@ -209,7 +210,13 @@ below one is a `400`), owner only; a change, a clear included, stamps `decisions
 `ProjectDto`, and resending the value a project already holds writes nothing. Nothing is held by the limit yet: `GET /projects`
 carries `decisionsOwed` (null unless the project has a limit), and `GET /board` carries `wip.projects`, one
 `{ projectKey, owed, limit, questions, pullRequests }` row for each limited project the reader may see, even where no column
-is flagged WIP. The one-pr-policy PUT body is
+is flagged WIP. The question-clock PUT body is
+`ProjectQuestionClockWriteRequest(EasyMinutes, HardMinutes, Level)`: each wait is `null` (that grade never settles) or
+between 1 and 43200 minutes (30 days), and `level` is `build` or `merge`, `null` only where both waits are. To clear the
+clock send all three as `null`. Anything else is a `400` with a sentence, `hold` included, since settling to hold
+settles nothing. Owner only; a change, a clear included, stamps `questionClockBy` and `questionClockAt` on the
+`ProjectDto`, and resending what a project already holds writes nothing. Every project starts with nothing set, and
+nothing acts on it yet. The one-pr-policy PUT body is
 `ProjectOnePrPolicyWriteRequest(Policy)`, `optional` or `enforced` and nothing else (a `400` names
 the bad value), owner only, and resending the value a project already holds writes nothing, the audit
 fields included. The priority PUT body is
@@ -258,7 +265,7 @@ caller is not an owner, and 400s naming the Playbooks page the same way if no
 playbook row covers it. The
 runner-tags PUT 403s if the caller is not an owner, and 400s on a tag that
 breaks its format rule or a list over the count limit. The binds-tracker PUT 403s if the caller is not
-an owner, and 400s if the project binds no repository.  The stories-on-epics PUT 403s if the caller is not an owner.  The check-approves-merge PUT 403s if the caller is not an owner.  The no-code-closes PUT 403s if the caller is not an owner. The runners-work-contributions PUT 403s if the caller is not an owner. The files-contributions PUT 403s if the caller is not an owner. The allows-unsigned-commits PUT 403s if the caller is not an owner, a key included. The keys-pick-models PUT 403s if the caller is not an owner, a key included, and 404s on an unknown project.  The decisions-limit PUT 403s if the caller is not an owner, a key included, and 404s on an unknown project and 400s on a limit below one. The one-pr-policy PUT 403s if the caller is not an owner, and 400s on anything but `optional` or `enforced`. The priority PUT 403s if the caller is not an owner, and 400s on anything but `paused`, `low`, `normal` or `expedited`.
+an owner, and 400s if the project binds no repository.  The stories-on-epics PUT 403s if the caller is not an owner.  The check-approves-merge PUT 403s if the caller is not an owner.  The no-code-closes PUT 403s if the caller is not an owner. The runners-work-contributions PUT 403s if the caller is not an owner. The files-contributions PUT 403s if the caller is not an owner. The allows-unsigned-commits PUT 403s if the caller is not an owner, a key included. The keys-pick-models PUT 403s if the caller is not an owner, a key included, and 404s on an unknown project.  The decisions-limit PUT 403s if the caller is not an owner, a key included, and 404s on an unknown project and 400s on a limit below one. The question-clock PUT 403s if the caller is not an owner, a key included, 404s on an unknown project, and 400s on a wait outside 1 to 43200 minutes, a level that is not `build` or `merge`, or a level and waits that do not go together. The one-pr-policy PUT 403s if the caller is not an owner, and 400s on anything but `optional` or `enforced`. The priority PUT 403s if the caller is not an owner, and 400s on anything but `paused`, `low`, `normal` or `expedited`.
 
 ## Scopes
 
@@ -1638,16 +1645,26 @@ the column existed, or by the board itself).
 `CommentCreateRequest` is `Body`, an optional `Kind` (omitted means an ordinary
 note), an optional `AnswersId`, an optional `Options`, and a `Level` that it
 only carries so it can be refused: a comment sent with one is a `400`, since a
-level is set by a person after the question is asked. `QuestionOptionDto` is `Label`, an
-optional `Detail`, `Recommended` - at most eight options per question, at
-most one recommended, labels unique case-insensitively. `QuestionDto` is
+level is set by a person after the question is asked. It also takes an optional
+`Undo`, on a question only: `easy` or `hard`, trimmed and lower-cased, how hard the
+recommendation is to undo (blank is nothing said). Any other word, or an `Undo` on
+a kind that is not a question, is a `400` and nothing is written. `QuestionOptionDto`
+is `Label`, an
+optional `Detail`, `Recommended`, `NeedsPerson` (taking it needs a person to do
+something) and `GoesOn` (it goes on without a person) - at most eight options per
+question, at most one recommended, labels unique case-insensitively. At most one
+option has `GoesOn`; it is never the recommended one and never has `NeedsPerson`,
+and it is only allowed where the recommended option has `NeedsPerson`. Each
+break is a `400` with its sentence. Both marks default to false, and a question
+stored before they existed reads false. `QuestionDto` is
 `Id`, `IssueKey`, `IssueTitle`, `Body`, `AskedBy`, `AskedAt`, an optional
 `Options`, `Answers` (oldest first - an empty list is what "open" means, no
 second flag), `Obviated` (the issue stands in a terminal or deferred column), `Level` (never null: `hold` unless a person set another), and
 `LookBack` - true for an open `merge` question whose issue has reached a
 terminal column, derived when read - and an optional `AmbitionKey`, the key of the
 ambition above the question's issue at any depth, null where none stands above it,
-derived when read. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
+derived when read. It ends with an optional `Undo`, `easy` or `hard`, null where
+the asker said nothing. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
 optional `Payload`, `At`, an optional `ArrivedAt` and an optional `For`, the name of the person whose conversation wrote it. `MessageDeliverRequest` is an optional `Ids` - exact
 ids, or null for every unread one; ids that are not unread messages on the
 issue are ignored rather than refused.
@@ -4513,6 +4530,7 @@ PUT    /projects/{id}/files-contributions
 PUT    /projects/{id}/allows-unsigned-commits
 PUT    /projects/{id}/keys-pick-models
 PUT    /projects/{id}/decisions-limit
+PUT    /projects/{id}/question-clock
 PUT    /projects/{id}/one-pr-policy
 PUT    /projects/{id}/priority
 GET    /projects/{id}/ladder

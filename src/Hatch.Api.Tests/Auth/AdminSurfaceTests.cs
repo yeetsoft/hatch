@@ -1002,6 +1002,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutAllowsUnsignedCommits",
         "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
+        "ProjectsController.PutQuestionClock",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 
@@ -1322,6 +1323,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutAllowsUnsignedCommits",
         "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
+        "ProjectsController.PutQuestionClock",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
         "ProjectLadderController.PutLadder",

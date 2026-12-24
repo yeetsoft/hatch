@@ -1608,6 +1608,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
 
+                    b.Property<string>("Undo")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AnswersId");
@@ -3891,6 +3895,23 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("PriorityBy")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
+
+                    b.Property<DateTimeOffset?>("QuestionClockAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("QuestionClockBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<int?>("QuestionClockEasyMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("QuestionClockHardMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("QuestionClockLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<long?>("ReflectNowIssueId")
                         .HasColumnType("bigint");

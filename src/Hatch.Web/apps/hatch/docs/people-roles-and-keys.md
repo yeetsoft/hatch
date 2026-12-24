@@ -145,6 +145,12 @@ project rather than globally.
   lower one, so a breakdown session can mark small work as small. A key can never
   raise or clear a pick, and a person can always do either. See
   [`hatch pick`](cli-reference#pick).
+- **The question clock.** Also an owner's alone: how many minutes an easy and a
+  hard [question](questions-and-decisions) may wait before the board settles it,
+  and the level it settles to (`build` or `merge`), written with
+  `PUT /api/projects/{id}/question-clock`. Every project starts with nothing set.
+  Anyone else reads it on the project; a key can never write it, since a session
+  must not widen how far its own question may go.
 - **Keys never count.** A program — an API key — is refused a Protected move
   regardless of membership. With the wall off, the one local person is a real
   person rather than a program, and may move work into a Protected column

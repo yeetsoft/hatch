@@ -298,6 +298,7 @@ public static class Questions
                 c.Author,
                 c.Options,
                 c.Level,
+                c.Undo,
                 c.CreatedAt,
                 c.IssueId,
                 IssueClosedAt = c.Issue!.ClosedAt,
@@ -355,7 +356,8 @@ public static class Questions
             LookBack: IsLookBack(
                 r.Level, r.IssueIsTerminal,
                 byQuestion.TryGetValue(r.Id, out var ownAnswers) ? ownAnswers.Select(a => a.AuthorKind).ToList() : []),
-            AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null)).ToList();
+            AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
+            Undo: r.Undo)).ToList();
     }
 }
 
