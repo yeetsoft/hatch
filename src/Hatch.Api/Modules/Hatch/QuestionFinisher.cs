@@ -86,7 +86,7 @@ public sealed class QuestionFinisher(
 
         // The run has checked the message is its own: the row is the proof.
         var outcome = await presses.AnswerForAsync(
-            new ChatPressTarget(questionId, place), personId, name, () => Task.FromResult(true), ct);
+            new ChatPressTarget(questionId, place), personId, name, _ => Task.FromResult(true), ct);
         var key = row.IssueKey ?? outcome.IssueKey ?? "the ticket";
 
         switch (outcome.Case)

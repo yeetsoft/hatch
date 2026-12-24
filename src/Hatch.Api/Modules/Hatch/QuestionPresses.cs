@@ -26,7 +26,7 @@ public enum PressCase
     /// <summary>A look back with no answer: the issue has closed and an answer now would be an overturn.</summary>
     WorkWentAhead,
 
-    /// <summary>The message is not one Hatch sent: no queued row for this question matches the room and message.</summary>
+    /// <summary>The message is not one Hatch sent: no queued row for this question, or for its ticket to this person, matches it.</summary>
     NotOurs,
 
     /// <summary>The option is not on the question, or accept recommended was pressed on one that recommends nothing.</summary>
@@ -83,6 +83,20 @@ public sealed class QuestionPresses(
     /// <summary>The first half of the advisory lock's key; the second is the question's id.</summary>
     private const int LockClass = 0x707265;
 
+    /// <summary>
+    /// Whether the press is on this ticket's own direct message to the presser, which carries its open question's
+    /// buttons. The link is the message's own, confirmed, and the press's channel is that person's conversation.
+    /// </summary>
+    private Task<bool> InTicketMessageAsync(long issueId, int workspaceId, ChatPress press, CancellationToken ct)
+    {
+        var subject = StuckOwnerMessages.SubjectOf(issueId);
+        var kind = ChatOutbox.KindName(ChatMessageKind.Direct);
+
+        return db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
+            m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId && m.ExternalId == press.MessageId
+            && m.Link!.ConfirmedAt != null && m.Link!.MemberId == press.MemberId && m.Link!.ConversationId == press.ChannelId, ct);
+    }
+
     public async Task<PressOutcome> AnswerAsync(int workspaceId, ChatPress press, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(press);
@@ -104,15 +118,16 @@ public sealed class QuestionPresses(
         if (!names.TryGetValue(link.PersonId, out var personName))
             return new PressOutcome(PressCase.NoLink, QuestionId: questionId);
 
-        // A message Hatch sent: a queued row for this question matches the room and message. A dropped row still
-        // counts: its message exists, and was sent.
-        async Task<bool> OursAsync()
+        // A message Hatch sent: a queued row for this question matches the room and message, or the press is on the
+        // question's ticket's own direct message. A dropped row still counts: its message exists, and was sent.
+        async Task<bool> OursAsync(long issueId)
         {
             var subject = $"comment:{questionId}";
             var kind = ChatOutbox.KindName(ChatMessageKind.Question);
             return await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
                 m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
-                && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct);
+                && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct)
+                || await InTicketMessageAsync(issueId, workspaceId, press, ct);
         }
 
         return await AnswerForAsync(target, link.PersonId, personName, OursAsync, ct);
@@ -121,16 +136,16 @@ public sealed class QuestionPresses(
     /// <summary>
     /// The answer, from the transaction down: the checks in their order and then the one shared write. The caller
     /// has found the linked person and named them, and says whether the message the press came from is Hatch's -
-    /// <paramref name="ours"/> is asked where a press on a message Hatch did not send is turned away, before
-    /// anything says more about the question. A run in a direct message passes one that says yes, having checked
-    /// its own row.
+    /// <paramref name="ours"/> is asked, with the question's issue id, where a press on a message Hatch did not send
+    /// is turned away, before anything says more about the question. A run in a direct message passes one that says
+    /// yes, having checked its own row.
     /// </summary>
     /// <remarks>
     /// Opens a transaction, and commits it, only where none is open: a press of a run already holds one, taken for
     /// its own lock, and commits it itself.
     /// </remarks>
     public async Task<PressOutcome> AnswerForAsync(
-        ChatPressTarget target, Guid personId, string personName, Func<Task<bool>> ours, CancellationToken ct)
+        ChatPressTarget target, Guid personId, string personName, Func<long, Task<bool>> ours, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(ours);
@@ -164,7 +179,7 @@ public sealed class QuestionPresses(
             .FirstOrDefaultAsync(ct);
         if (question is null) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
 
-        if (!await ours()) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
+        if (!await ours(question.IssueId)) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
 
         var issueKey = IssueKey.Format(question.ProjectKey, question.Number);
         PressOutcome Outcome(PressCase which) => new(which, issueKey, questionId);

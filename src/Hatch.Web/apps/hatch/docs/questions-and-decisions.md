@@ -222,6 +222,11 @@ session would have nothing to build on. A person may always lower an open questi
 back to `hold`, and an answered question's level cannot be changed at all. A change is on the
 ticket's trail as `question_level_changed`, with both levels and the person's name.
 
+A project's owner may also set a question clock: how many minutes an easy and a
+hard question wait before the board settles them, and whether they settle to
+`build` or `merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`)
+and nothing acts on it yet; HA-3997, under HA-3978, makes the board read it.
+
 ## What a session may answer
 
 An ambition standing in the implementation column can be sent to answer one open
