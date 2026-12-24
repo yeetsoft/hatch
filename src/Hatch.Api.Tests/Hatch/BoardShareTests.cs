@@ -809,7 +809,7 @@ public class BoardShareTests
         var allowed = new[]
         {
             "BoardController.cs", "BoardHealthController.cs", "AttentionController.cs", "WorkController.cs", "Dispatch.cs",
-            "ReviewShare.cs", "HatchModule.cs", "HatchOptions.cs", "TrainsRead.cs", "IssueProjection.cs",
+            "ReviewShare.cs", "HatchModule.cs", "HatchOptions.cs", "TrainsRead.cs", "IssueProjection.cs", "Waiting.cs",
         };
 
         var users = Directory.EnumerateFiles(folder, "*.cs")
@@ -821,7 +821,7 @@ public class BoardShareTests
             })
             .Select(Path.GetFileName)
             .ToList();
-        Assert.True(users.Count == 0, $"these read the shared tree or load, which only the board, the health strip, the attention panel and the queue may: {string.Join(", ", users)}");
+        Assert.True(users.Count == 0, $"these read the shared tree or load, which only the board, the health strip, the attention panel, the queue and the waiting list may (five): {string.Join(", ", users)}");
 
         // Inside the two controllers that take the queue and the claim, the shared load is the queue's alone.
         var work = File.ReadAllText(Path.Combine(folder, "WorkController.cs"));

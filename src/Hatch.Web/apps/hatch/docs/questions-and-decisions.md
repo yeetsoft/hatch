@@ -253,7 +253,10 @@ ambition's tree in a fifth:
   from the **Waiting on you** tile on the Ambitions page, and with **Go to Ballot** in
   the console. It shows one question at a time,
   the one holding the most work first, as a card: the issue it is on, what it
-  holds and its level, its options with the recommended one first, and **Say
+  holds and its level - the open tickets on it and beneath it, and every open ticket that
+  waits on any of those by `hatch depends`, followed to the end, counted the way the
+  [waiting list](api-reference#the-thread) counts them, so a ticket you cannot see can add to the
+  number but is never named, its options with the recommended one first, and **Say
   something else** for the rest. A question the loop decided without you is
   drawn differently: see [looking back](#looking-back). **Skip** moves to the next without writing
   anything, and a skipped question comes round again after the last. A switch

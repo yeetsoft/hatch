@@ -1559,12 +1559,13 @@ one; `404` for no such key.
 | GET | `/questions` | key | Every question in the house, oldest first |
 | GET | `/issues/{key}/questions` | key | The same, for one issue |
 | GET | `/ballot` | key | Every waiting question, each under the chain of issues that encloses it |
+| GET | `/waiting` | key | Everything that waits on a person as one ranked list: what each holds, what it frees, and who can clear it. `?for=me` keeps what the caller can clear; `?projectId=` narrows it |
 | POST | `/issues/{key}/messages/deliver` | key | Marks messages read; answers with the ones this call marked |
 | PUT | `/issues/{key}/questions/{id}/level` | **person** | Sets an open question's level, `{ "level": "build" }` |
 | POST | `/issues/{key}/questions/{id}/overturn` | key | Answers a look-back question against the loop and files the rework, `{ "answer": "..." }` |
 | POST | `/issues/{key}/questions/{id}/promote` | **person** | Turns an answered question's answer into a principle of the ambition above it, `{ "principle": "..." }` |
 
-Eight of the ten are a key's; the level and the promote are a person's. Both question routes take `?open=` (default `true`):
+Nine of the eleven are a key's; the level and the promote are a person's. Both question routes take `?open=` (default `true`):
 open is unanswered and either not terminal or asked at `merge`, which stays
 open on a closed issue until it is answered; a deferred column leaves out every
 question, at every level, until the issue moves back out; `open=false` is every question,
@@ -1587,15 +1588,42 @@ waiting `merge` question is on; any other waiting question's issue never does), 
 them, narrowed by `?projectId=` as `roots` is. Each `BallotQuestionDto` is
 `Question` (a `QuestionDto`), `Holds`, and five look-back fields, null on a
 question that is not a look-back. `Holds` is the issue the question is on and
-every issue beneath it outside a terminal or deferred column, so a question on
-an open leaf holds one and a look-back on a closed issue with nothing open
-beneath it holds none. The order is the questions that are not look-backs
+every issue beneath it outside a terminal or deferred column, and then every open issue
+that waits on any of those by `depends`, with the open issues beneath it, followed to the end - the same
+count `GET /waiting` makes. A question on an open leaf with nothing waiting on it holds one, and a
+look-back on a closed issue with nothing open beneath it holds none. It is read across the whole house, so a
+reader whose scope is narrowed has the issues they cannot see counted, as a number and never a name. The order is the questions that are not look-backs
 first, by `Holds` descending, then by level with `hold` before `build` before
 `merge`, then oldest asked first; look-backs follow, oldest first. A look-back
 also carries `WentAheadOn` (the recommended option's label, null when none is
 marked), `IssueStatus` (the issue's column name), `ClosedAt`, `Merged` (whether
 a status change marked `merged` is on its trail) and `Landings` (each a
 `BallotLandingDto`: `Canonical` and `Sha`, empty when none is recorded).
+
+`GET /waiting` answers one ranked list of what waits on a person: `{ items: [...] }`,
+a `WaitingDto` of `WaitingItemDto`s. A ticket is one item. Where it waits for several reasons, the first
+of its `Kind` in the order below is the item and the others are on it as `Also`, each a
+`WaitingReasonDto` (`Kind` and `Why`). Each item carries `Kind`, `Key` (the ticket, or null where the
+thing is no ticket's: a backup, a runner, a trunk), `ProjectKey`, `Title`, `Do` (one sentence), `Why`,
+`Since`, `Minutes`, `Holds`, `Frees`, `ClearedBy` and `Also`. The kinds, in order, each with its minutes: `question-options`
+(1), `question-prose` (3), `close` (1), `stalled` (3), `review` (10), `ambition` (5), `proposal` (5),
+`human-work` (30, until each ticket carries its own), `goose-finding`, `runner-failing`, `goose-stopped`,
+`backup`, `train-stalled` and `trunk-failing` (5 each), and `stuck` (5, any stuck ticket with no other reason
+of its own). A look-back, a paused ticket or project, a ticket in the board's first column and a ticket marked
+local are left out, and so is everything the attention read lists that the loop clears by itself.
+
+`Holds` is the open tickets that cannot move until the item clears: its own ticket, the open ones beneath
+it, and every open ticket that waits on any of those by `depends`, followed to the end, with the open
+tickets beneath it. A question holds what its level reaches and no more, so one on an ambition holds the
+ambition. `Frees` is the held tickets that no other item in the list also holds. The list runs by `Holds`
+divided by `Minutes`, highest first, then by effective priority, then the longest wait, then the key.
+`ClearedBy` is `person` (anybody who can see it), `approver` (an owner or approver of the ticket's project: `review`,
+`close` and `ambition` move a ticket into a protected column) or `admin` (a stopped goose, a runner nobody owns, a playbook proposal
+with no ticket, and a stopped merge train, which its project's owner may also restart). A runner that has an owner is its
+owner's to fix. `?for=me` keeps the items the caller
+can clear, and for a key that is its owner; a caller who is nobody known gets an empty list. `?projectId=`
+narrows the list to the projects named, repeated as `/ballot`'s is, and drops what names no project. The count is read across the whole house, so a narrowed reader sees
+a `Holds` that includes tickets they cannot see, and never a key of one.
 
 `CommentDto` is `Id`, `Author`, `Body`, `Kind` (`""`, `question`, `answer` or
 `message`), an optional `AnswersId`, an optional `Options`, `CreatedAt`, an
