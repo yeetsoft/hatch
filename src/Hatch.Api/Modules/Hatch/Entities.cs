@@ -9456,6 +9456,10 @@ public class EfHatchPartProposal
     /// <summary>The ticket's column when it was proposed. A press after the ticket moved does nothing.</summary>
     public long StatusIdAtProposal { get; set; }
 
+    /// <summary>The kind's arguments as the pass gave them, a JSON object; empty where the kind takes none.</summary>
+    [Column(TypeName = "jsonb")]
+    public string Args { get; set; } = "{}";
+
     /// <summary>What the action needs to tell whether it still fits and to put it back, as JSON: for human work, the value the ticket held.</summary>
     [Column(TypeName = "jsonb")]
     public string Basis { get; set; } = "{}";

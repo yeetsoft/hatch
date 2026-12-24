@@ -8,7 +8,10 @@ namespace Hatch.Api.Modules.Hatch;
 public record PartSay(string Text, string? Ticket = null);
 
 /// <summary>Something a pass says a person could do.</summary>
-public record PartProposal(string Kind, string Ticket, string Reason);
+/// <param name="With">The kind's arguments, a JSON object, where it takes any. <see cref="PartAction.CheckWith"/> reads it.</param>
+public record PartProposal(
+    string Kind, string Ticket, string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? With = null);
 
 /// <summary>
 /// What a model answered a pass with: one JSON object holding exactly four
@@ -79,8 +82,9 @@ public record PartAnswer(
                 ?? Required("propose.reason", proposal.Reason);
             if (refusal is not null) return refusal;
 
-            if (PartActions.Find(proposal.Kind) is null)
+            if (PartActions.Find(proposal.Kind) is not { } action)
                 return $"propose.kind is one of {string.Join(", ", PartActions.All.Select(k => k.Kind))}";
+            if (action.CheckWith(proposal.With) is { } with) return $"propose.with: {with}";
         }
 
         foreach (var op in answer.Notebook)
