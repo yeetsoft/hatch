@@ -202,6 +202,10 @@ public class AreasController(HatchContext db, IActorDirectory actors, ICallerIde
         if (Dispatch.MatchAreaShaping(playbooks, id) is null)
             return BadRequest($"{project.Key} has no shaping playbook row - add one on the Playbooks page first");
 
+        // Held from before the read of what is in flight until the answer is read, so no other ask adds a
+        // row for the same area and no filer takes one of these and leaves the answer saying it waits.
+        await using var transaction = await ShapingFiler.TakeTurnAsync(db, id, ct);
+
         var areas = await db.Areas.Where(a => a.ProjectId == id).ToListAsync(ct);
         var inFlight = await ShapingStanding.InFlightAreaIdsAsync(db, id, ct);
 
@@ -247,14 +251,11 @@ public class AreasController(HatchContext db, IActorDirectory actors, ICallerIde
 
         if (asked.Count > 0)
         {
-            await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-
             // The rows first, so their ids are there for the events.
             await db.SaveChangesAsync(ct);
             foreach (var (area, row) in asked)
                 AreaWrites.Record(db, area, actor, EfHatchProjectEvent.ShapingAsked, new { shapingId = row.Id, by = actor }, now);
             await db.SaveChangesAsync(ct);
-            if (transaction is not null) await transaction.CommitAsync(ct);
 
             var shapingIds = asked.ToDictionary(a => a.Row.Id, a => a.Area.Id);
             var filings = await ShapingFiler.FileDueAsync(db, ranks, project, now, ct);
@@ -272,6 +273,7 @@ public class AreasController(HatchContext db, IActorDirectory actors, ICallerIde
             }
         }
 
+        if (transaction is not null) await transaction.CommitAsync(ct);
         return areaIds.Select(a => answers[a]).ToArray();
     }
 
@@ -284,6 +286,9 @@ public class AreasController(HatchContext db, IActorDirectory actors, ICallerIde
     {
         if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
         if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden("withdrawing a request for next levels is a person's call, not an agent's");
+
+        // A filing under way finishes first, so the ask it took reads as filed.
+        await using var transaction = await ShapingFiler.TakeTurnAsync(db, area.ProjectId, ct);
 
         var waiting = await db.AreaShapings.FirstOrDefaultAsync(s => s.AreaId == id && s.IssueId == null, ct);
         if (waiting is null)
@@ -304,6 +309,7 @@ public class AreasController(HatchContext db, IActorDirectory actors, ICallerIde
             new { shapingId = waiting.Id, why = "person" }, time.GetUtcNow());
         db.AreaShapings.Remove(waiting);
         await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
 
         return NoContent();
     }
