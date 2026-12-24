@@ -225,14 +225,16 @@ export function IdentityCard({
   actions,
   refusal,
   ownerEditable,
+  now = new Date(),
 }: {
   runner: Runner;
   actions?: ReactNode;
   refusal?: string | null;
   ownerEditable?: boolean;
+  now?: Date;
 }) {
   const signing = signingWords(runner);
-  const forge = forgeWords(runner);
+  const forge = forgeWords(runner, now);
   return (
     <Card>
       <h2 className="hatch-section-title">Identity and key</h2>
@@ -337,7 +339,7 @@ export function RunnerDetail() {
         {secretPanel}
         <RunnerFailures runner={runner} />
         <RunnerTakeoverCard runner={runner} reload={reload} />
-        <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} />
+        <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} now={now} />
         <RunnerConfigCards runner={runner} live={live} statuses={statuses} reload={reload} />
         <RunnerConversationsCard runner={runner} live={live} reload={reload} />
         <SessionsCards runner={runner} runners={runners} live={live} now={now} reload={reload} />
@@ -351,7 +353,7 @@ export function RunnerDetail() {
       {secretPanel}
       <RunnerFailures runner={runner} />
       <RunnerTakeoverCard runner={runner} reload={reload} />
-      <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} />
+      <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} now={now} />
       <RunnerConfigCards runner={runner} live={live} statuses={statuses} reload={reload} />
       <RunnerConversationsCard runner={runner} live={live} reload={reload} />
       <SessionsCards runner={runner} runners={runners} live={live} now={now} reload={reload} />

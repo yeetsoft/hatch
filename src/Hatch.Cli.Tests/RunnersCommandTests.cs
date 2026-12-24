@@ -22,7 +22,7 @@ public sealed class RunnersCommandTests
         int? acceleratorDeviceCount = null, string? acceleratorBackend = null,
         string statusMode = RunnerStatusMode.All, IReadOnlyList<int>? statusIds = null,
         string? signing = null, string? signingWhy = null, bool preferred = false,
-        string? forge = null, string? forgeWhy = null, IReadOnlyList<RunnerFailureDto>? failures = null,
+        string? forge = null, string? forgeWhy = null, DateTimeOffset? forgeUntil = null, IReadOnlyList<RunnerFailureDto>? failures = null,
         string? revision = null, int? sequence = null, RunnerBoardDrift boardDrift = RunnerBoardDrift.Unknown,
         RunnerTakenOverDto? takenOver = null) =>
         new(
@@ -38,7 +38,7 @@ public sealed class RunnersCommandTests
             AcceleratorDeviceCount: acceleratorDeviceCount, AcceleratorBackend: acceleratorBackend,
             StatusMode: statusMode, StatusIds: statusIds ?? [], Signing: signing, SigningWhy: signingWhy, Preferred: preferred,
             Forge: forge, ForgeWhy: forgeWhy, Failures: failures,
-            Revision: revision, Sequence: sequence, BoardDrift: boardDrift, TakenOver: takenOver);
+            Revision: revision, Sequence: sequence, BoardDrift: boardDrift, TakenOver: takenOver, ForgeUntil: forgeUntil);
 
     private static RunnerSessionDto ASession(
         string where = "Fry:/code/hatch", string? agent = "claude", string? os = "Darwin 23.6.0",
@@ -382,6 +382,9 @@ public sealed class RunnersCommandTests
             ARunner(name: "in", forge: "works"),
             ARunner(name: "locked", forge: "fails", forgeWhy: "token expired"),
             ARunner(name: "unexplained", forge: "fails"),
+            ARunner(name: "held", forge: "limited", forgeUntil: new DateTimeOffset(2026, 12, 23, 21, 15, 0, TimeSpan.Zero)),
+            ARunner(name: "timeless", forge: "limited"),
+            ARunner(name: "stale", forge: "works", forgeUntil: new DateTimeOffset(2026, 12, 23, 21, 15, 0, TimeSpan.Zero)),
             ARunner(name: "unknown", forge: "maybe"),
             ARunner(name: "silent"),
             ARunner(name: "all", projects: ["HA"], acceleratorBackend: "cuda", signing: "works", forge: "works"),
@@ -395,6 +398,10 @@ public sealed class RunnersCommandTests
         Assert.EndsWith("  signed in to its forge", Row("in"));
         Assert.EndsWith("  forge sign-in fails: token expired", Row("locked"));
         Assert.EndsWith("  forge sign-in fails", Row("unexplained"));
+        Assert.EndsWith("  forge limited until 21:15 UTC", Row("held"));
+        Assert.EndsWith("  forge limited", Row("timeless"));
+        Assert.EndsWith("  signed in to its forge", Row("stale"));
+        Assert.DoesNotContain("21:15", Row("stale"));
         Assert.DoesNotContain("forge", Row("unknown"));
         Assert.DoesNotContain("forge", Row("silent"));
         Assert.EndsWith("  accelerator cuda  signs its commits  signed in to its forge  projects HA", Row("all"));
