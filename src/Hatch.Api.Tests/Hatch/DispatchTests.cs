@@ -2920,6 +2920,38 @@ public class DispatchTests
         Assert.Null(Dispatch.Match(rows, 10, 20, "screening", isParent: false, projectId: 1));
     }
 
+    [Fact]
+    public void Match_FindsTheReviewEdgeRowForAShaping_OnlyWhereItsTypesNameIt()
+    {
+        var rows = new List<EfHatchPlaybook>
+        {
+            DesignsRow(1, "shaping", designs: false, fromSort: 10, toSort: 40),
+            DesignsRow(2, "screening", designs: false, fromSort: 10, toSort: 40),
+        };
+
+        var row = Dispatch.Match(rows, 10, 40, "shaping", isParent: false, projectId: 1);
+        Assert.Equal(1, row!.Id);
+        Assert.True(Dispatch.RunsToReview(row, "shaping"));
+        Assert.False(Dispatch.RunsToReview(row, "screening"));
+
+        var open = Dispatch.Match([DesignsRow(3, "", designs: false, fromSort: 10, toSort: 40)], 10, 40, "shaping", isParent: false, projectId: 1);
+        Assert.False(Dispatch.RunsToReview(open, "shaping"));
+    }
+
+    [Fact]
+    public void MatchAreaShaping_TakesTheRowThatCoversAShaping_TheProjectsOwnFirst_AndNeverTheAmbitionShapingRow()
+    {
+        var ambition = DesignsRow(1, "", designs: false, fromSort: 10, toSort: 40);
+        ambition.ShapesAmbition = true;
+        var global = DesignsRow(2, "shaping", designs: false, fromSort: 10, toSort: 40);
+        var own = DesignsRow(3, "shaping", designs: false, fromSort: 10, toSort: 40, projectId: 1);
+        var other = DesignsRow(4, "screening", designs: false, fromSort: 10, toSort: 40, projectId: 1);
+
+        Assert.Equal(3, Dispatch.MatchAreaShaping([ambition, global, own, other], 1)!.Id);
+        Assert.Equal(2, Dispatch.MatchAreaShaping([ambition, global, own, other], 2)!.Id);
+        Assert.Null(Dispatch.MatchAreaShaping([ambition, other], 1));
+    }
+
     // ---- A row that designs is never matched by the ordinary matches ----
 
     private static EfHatchPlaybook DesignsRow(int id, string types, bool designs, int fromSort = 30, int? toSort = null, int? projectId = null, string shape = EfHatchPlaybook.AnyShape) => new()

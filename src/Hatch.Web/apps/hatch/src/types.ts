@@ -4141,7 +4141,8 @@ export interface PartProposal {
   id: number;
   kind: string;
   words: string;
-  ticket: string;
+  /** The ticket's key, or `null` for a proposal about a project, a runner or a finding: the sentence says what it is about. */
+  ticket: string | null;
   title: string;
   sentence: string;
   reason: string;

@@ -44,6 +44,18 @@ public class HolidayLooksTests(ITestOutputHelper output)
         ("new-years-day", Utc(2027, 1, 1, 12, 0)),
     ];
 
+    /// <summary>The observances' days, whose quiet looks are off until switched on.</summary>
+    private static readonly (string Id, DateTime Noon)[] QuietDays =
+    [
+        ("mlk-day", Utc(2027, 1, 18, 12, 0)),
+        ("presidents-day", Utc(2027, 2, 15, 12, 0)),
+        ("memorial-day", Utc(2027, 5, 31, 12, 0)),
+        ("juneteenth", Utc(2027, 6, 19, 12, 0)),
+        ("labor-day", Utc(2027, 9, 6, 12, 0)),
+        ("second-monday-of-october", Utc(2027, 10, 11, 12, 0)),
+        ("veterans-day", Utc(2027, 11, 11, 12, 0)),
+    ];
+
     private static readonly DateTime OrdinaryDay = Utc(2026, 3, 3, 12, 0);
 
     private static readonly string[] BarTokens = ["--chrome", "--chrome-end", "--chrome-glow"];
@@ -720,6 +732,104 @@ public class HolidayLooksTests(ITestOutputHelper output)
                 output.WriteLine(await harness.ScreenshotAsync(deadline, $"sign-in-{id}"));
             }
         }, walled: true);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task EachQuietDay_IsPlainUntilSwitchedOn_AndPaintsTheBarAlone() => RunAsync("HolidayQuietDays", async (harness, deadline, baseUrl) =>
+    {
+        const string IconScript = "() => document.querySelector('link[rel~=\"icon\"]')?.getAttribute('href') ?? ''";
+        var css = await StylesheetAsync(deadline);
+        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(QuietDays[0].Noon));
+
+        foreach (var (id, noon) in QuietDays)
+        {
+            await deadline.BoundAsync($"moving the clock to {id}", () => harness.Page!.Context.Clock.SetFixedTimeAsync(noon));
+            await harness.EvaluateAsync<bool>(deadline, "keeping nothing", "() => { localStorage.removeItem('hatch.holidays.kept'); return true; }");
+            await ReloadAsync(harness, deadline);
+            await WaitForBoardAsync(harness, deadline);
+            Assert.Null(await LookAsync(harness, deadline));
+            Assert.Equal(0, await deadline.BoundAsync("counting costumes", () => harness.Page!.Locator(CostumedEgg).CountAsync()));
+            var icon = await harness.EvaluateAsync<string>(deadline, "reading the tab icon", IconScript);
+
+            await harness.EvaluateAsync<bool>(deadline, "switching the day on",
+                "(id) => { localStorage.setItem('hatch.holidays.kept', JSON.stringify([id])); return true; }", id);
+            await ReloadAsync(harness, deadline);
+            await WaitForLookAsync(harness, deadline, id);
+            await WaitForCostumeAsync(harness, deadline);
+            Assert.Equal(icon, await harness.EvaluateAsync<string>(deadline, "reading the tab icon", IconScript));
+
+            foreach (var (theme, scheme, dark) in Modes)
+            {
+                await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                var (on, off) = await ReadAsync(harness, deadline, theme, [.. BarTokens, .. PaperTokens, .. MeaningTokens]);
+                var mode = $"{id}, theme {theme ?? "auto"}, system {scheme}";
+
+                var bar = Block(css, dark ? $":root[data-theme='dark'][data-holiday='{id}']" : $":root[data-holiday='{id}']");
+                foreach (var name in BarTokens) Assert.True(Colour(bar[name]) == Colour(on[name]), $"{mode}: {name} is {on[name]}, not {bar[name]}");
+                foreach (var name in PaperTokens.Concat(MeaningTokens)) Assert.True(off[name] == on[name], $"{mode}: {name} moved from {off[name]} to {on[name]}");
+                Assert.True(off["gradient"] == on["gradient"], $"{mode}: the gradient button moved from {off["gradient"]} to {on["gradient"]}");
+                Assert.NotEqual(Colour(off["--chrome"]), Colour(on["--chrome"]));
+            }
+        }
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Pictures_OfTheQuietLooks_AtTheDesktop() => RunAsync("HolidayQuietDesktop", async (harness, deadline, baseUrl) =>
+    {
+        await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
+        await OpenAsync(harness, deadline, baseUrl, "/", holidays: false);
+        await PictureQuietBoardsAsync(harness, deadline, "desktop");
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Pictures_OfTheQuietLooks_AtThePhone() => RunAsync("HolidayQuietPhone", async (harness, deadline, baseUrl) =>
+    {
+        await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
+        await OpenAsync(harness, deadline, baseUrl, "/", holidays: false);
+        await PictureQuietBoardsAsync(harness, deadline, "phone");
+    }, DeviceProfile.IPhone14Pro);
+
+    /// <summary>The bar's egg and emblem alone, at four times their size. The emblem stands past the egg's box, so
+    /// the picture takes a margin round it.</summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Pictures_OfTheQuietEggs_AtFourTimes() => RunAsync("HolidayQuietEggs", async (harness, deadline, baseUrl) =>
+    {
+        await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true, deviceScaleFactor: 4, timezoneId: "UTC", holidays: false);
+
+        foreach (var (id, _) in QuietDays)
+        {
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                await harness.GoToAsync(deadline, $"/?holiday={id}");
+                await harness.WaitForTopBarAsync(deadline);
+                await WaitForLookAsync(harness, deadline, id);
+                await WaitForCostumeAsync(harness, deadline);
+                var box = await deadline.BoundAsync("finding the egg", () => harness.Page!.Locator(BarEgg).BoundingBoxAsync());
+                var path = Path.Combine(
+                    Path.GetDirectoryName(await harness.ScreenshotAsync(deadline, $"page-{scheme}-{id}"))!,
+                    $"egg-{scheme.ToString().ToLowerInvariant()}-{id}.png");
+                await deadline.BoundAsync("taking the egg", () => harness.Page!.ScreenshotAsync(new()
+                {
+                    Path = path,
+                    Clip = new() { X = box!.X - 6, Y = box.Y - 4, Width = box.Width + 12, Height = box.Height + 8 },
+                }));
+                output.WriteLine(path);
+            }
+        }
+    });
+
+    private static async Task PictureQuietBoardsAsync(E2eHarness harness, Deadline deadline, string size)
+    {
+        foreach (var (id, _) in QuietDays)
+        {
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                await harness.GoToAsync(deadline, $"/?holiday={id}");
+                await PictureBoardAsync(harness, deadline, id, $"board-{size}-{scheme.ToString().ToLowerInvariant()}-{id}");
+            }
+        }
     }
 
     private async Task RunAsync(

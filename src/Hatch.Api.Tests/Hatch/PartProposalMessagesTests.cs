@@ -590,6 +590,101 @@ public class PartProposalMessagesTests
         Assert.Single(w.Provider.ThreadPosts);
     }
 
+    // ---- a proposal about no ticket ----
+
+    /// <summary>A proposal made about something that is not a ticket, as the pass stores it, for the person it is for.</summary>
+    private static async Task<EfHatchPartProposal> SubjectProposalAsync(
+        PartChatWorld w, string kind, string subject, string basis, string args = "{}", Guid? forPerson = null)
+    {
+        var row = new EfHatchPartProposal
+        {
+            PassId = 7, Kind = kind, Subject = subject, Reason = "because", CreatedAt = w.Time.GetUtcNow(), Args = args, Basis = basis,
+            ForPersonId = forPerson,
+        };
+        w.Db.PartProposals.Add(row);
+        await w.Db.SaveChangesAsync();
+        return row;
+    }
+
+    [Fact]
+    public async Task AProjectProposal_IsATopLevelMessageToTheOwner_WithNoTicketToLinkTo()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var proposal = await SubjectProposalAsync(
+            w, SetProjectPriority.Name, "project:AER", """{"level":"normal","by":null,"at":null,"name":"Aer"}""",
+            """{"level":"paused"}""", forPerson: w.Ann.Id);
+
+        await w.SweepAsync();
+
+        var row = Assert.Single(await w.RowsAsync());
+        Assert.Equal(($"proposal:{proposal.Id}", w.AnnLink, null), (row.Subject, row.LinkId, row.ParentId));
+        var content = PartChatWorld.ContentOf(row);
+        Assert.Equal("Pause project AER, \"Aer\"", content.Title);
+        Assert.Null(content.TitleLink);
+        Assert.Equal(["because"], content.Lines);
+        Assert.Equal(
+            [(PartChatWorld.Button(proposal.Id, ChatProposalVerb.Do), "Set the project's level"), (PartChatWorld.Button(proposal.Id, ChatProposalVerb.No), "No")],
+            content.Actions!.Select(a => (a.Id, a.Label)));
+        Assert.Equal("Do it from Hatch", Assert.Single(Assert.Single(content.InPlaceOfActions!)).Text);
+    }
+
+    [Fact]
+    public async Task ARunnerProposal_LinksToTheRunner_AndAFindingProposalToTheGoose()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var runner = await SubjectProposalAsync(w, LiftRunnerPause.Name, "runner:runner a:12", "{}");
+        var finding = await SubjectProposalAsync(
+            w, FileBug.Name, "finding:5", """{"title":"Merge train standing behind AER-9","project":"AER"}""", forPerson: w.Ann.Id);
+
+        await w.SweepAsync();
+
+        // A runner has no project, so nobody is its person: it is built for the page, and no message is queued.
+        var rows = await w.RowsAsync();
+        Assert.DoesNotContain(rows, r => r.Subject == $"proposal:{runner.Id}");
+        var runnerContent = w.Messages.Build(await w.Db.PartProposals.AsNoTracking().Include(p => p.Issue).SingleAsync(p => p.Id == runner.Id));
+        Assert.Equal("Lift the board's pause on runner a, session 12", runnerContent.Title);
+        Assert.Equal($"{PartChatWorld.Origin}/runners/runner%20a", runnerContent.TitleLink!.Url);
+        Assert.Contains(Assert.Single(runnerContent.InPlaceOfActions!), s => s.Url == $"{PartChatWorld.Origin}/runners/runner%20a");
+
+        var bugContent = PartChatWorld.ContentOf(Assert.Single(rows, r => r.Subject == $"proposal:{finding.Id}"));
+        Assert.Equal("File a bug for \"Merge train standing behind AER-9\" in AER", bugContent.Title);
+        Assert.Equal($"{PartChatWorld.Origin}/goose", bugContent.TitleLink!.Url);
+        Assert.Equal("File a bug", bugContent.Actions![0].Label);
+    }
+
+    [Fact]
+    public async Task AProposalAboutNoTicket_IsEditedAsItEnds_AndTheUndoOfOneWithNoUndoSaysWhyAndNamesNoTicket()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var made = new EfHatchGooseFinding
+        {
+            Check = "train-ready", Subject = "AER", Token = "AER-9", ProjectId = w.Project.Id,
+            BeganAt = PartChatWorld.Now.AddHours(-2), OpenedAt = PartChatWorld.Now.AddHours(-1), Sentence = "stood ready",
+        };
+        w.Db.GooseFindings.Add(made);
+        await w.Db.SaveChangesAsync();
+        var proposal = await SubjectProposalAsync(
+            w, FileBug.Name, $"finding:{made.Id}", """{"title":"A finding","project":"AER"}""", forPerson: w.Ann.Id);
+        await w.SweepAsync();
+        await w.SendAsync();
+
+        await w.Proposals.PressAsync(proposal.Id, w.Ann.Id, "Ann", PartProposals.No, default);
+        await w.SweepAsync();
+        await w.SendAsync();
+
+        var edit = w.Provider.Sends.Last();
+        Assert.Equal("update", edit.Kind);
+        var ended = (await w.ReloadAsync(proposal));
+        Assert.Equal(EfHatchPartProposal.Declined, ended.State);
+        var content = w.Messages.Build(await w.Db.PartProposals.AsNoTracking().Include(p => p.Issue).SingleAsync(p => p.Id == proposal.Id));
+        Assert.Null(content.Actions);
+        Assert.Equal(["because", "Ann said no at " + ChatText.When(ended.EndedAt!.Value) + "."], content.Lines);
+
+        var notUndone = w.Messages.BuildNotUndone(ended, "it cannot be undone");
+        Assert.Contains("Not put back: it cannot be undone.", notUndone.Lines);
+        Assert.Equal($"{PartChatWorld.Origin}/goose", Assert.Single(notUndone.InPlaceOfActions!).Single(s => s.Url is not null).Url);
+    }
+
     [Fact]
     public void TheButtonsOfAProposal_AreReadFromTheirIds_AndNothingElseIsRead()
     {

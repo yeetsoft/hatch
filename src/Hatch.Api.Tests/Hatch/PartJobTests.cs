@@ -307,7 +307,9 @@ public class PartJobTests
 
         var pass = (await b.PassesAsync())[1];
         Assert.Equal("1 goose finding changed", Assert.Single(PartWake.Read(pass.WokeBy)).Sentence);
-        Assert.Contains("finding closed (a-check): it cleared", pass.GlanceText);
+        // Its id is what a proposal to file a bug for it names, and a finding with no project says so.
+        var id = (await b.H.Db.GooseFindings.SingleAsync()).Id;
+        Assert.Contains($"finding {id} closed (a-check), naming no project: it cleared", pass.GlanceText);
     }
 
     [Fact]
