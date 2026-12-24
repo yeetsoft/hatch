@@ -5400,6 +5400,12 @@ on `ProjectId`.
   still left out whole. A change *to* paused is not read; the stretch it opens is
   closed by the next event, or is the one the project holds now. Older rows
   carry none.
+- **`ladder_changed`** - `{ before, after, version, proposalId, proposalAuthor }`, one
+  for each change to the project's ladder, written in the same save as the
+  `ProjectLadders` row (`ProjectId`, `Stages` and `Levels` as `jsonb`, `Version`,
+  `UpdatedAt`, `UpdatedBy`; one a project, kept when the ladder is cleared).
+  `before` and `after` are the whole ladder, or null where there was none. It names
+  no area and no capability, so neither history reads it.
 - **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
   `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
   [issue event](#issue-event)'s shape with the project, area and capability.

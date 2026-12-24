@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hatch.Contracts;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -48,7 +49,8 @@ public static class LadderChecks
 
     private static void CheckLevel(string key, LadderLevelDto level, List<EfHatchPlaybook> rows, EfHatchProject project, List<string> faults)
     {
-        if (!int.TryParse(key, out var number) || number is < 1 or > 9)
+        // Spelled one way only, so "3" and "03" cannot both say something about level 3.
+        if (!int.TryParse(key, out var number) || number is < 1 or > 9 || key != number.ToString(CultureInfo.InvariantCulture))
         {
             faults.Add($"\"{key}\" is not a level - levels are numbered 1 to 9");
             return;

@@ -73,6 +73,61 @@ Four **stages** group the nine levels into words a client already knows. A stage
 | 8 | Complete and qualified | Hardened and open to everyone it is for: security review, recovery drills, monitoring and documentation complete, acceptance passed. | Verification results and a formal sign-off. |
 | 9 | Proven in operation | Has run at scale over time, with support in place and a track record behind it. | A record of successful operation over time. |
 
+## A project's ladder
+
+The scale above is the same for every project. A project's **ladder** says what each step means for that one product. It names and explains the nine levels. It never adds a level or takes one away, and it never reorders them.
+
+A ladder has two parts, both optional:
+
+- **`stages`** renames any of the four stages, `concept`, `prototype`, `beta` and `live`, in up to 40 characters each. The levels each stage covers stay as they are.
+- **`levels`** says something about any of the levels `1` to `9`.
+
+Each level takes these fields, all optional.
+
+| Field | What it holds | What the board does with it |
+| --- | --- | --- |
+| `name` | The project's own word for the level, one line, up to 40 characters. | Stores it and hands it on. |
+| `meaning` | What the level means here, up to 300 characters. | Stores it and hands it on. |
+| `files` | What reaching for the level files: `none` (the default), `epic` or `ambition`. | An instruction to the board. A write is refused where no [playbook](playbooks) row could work what is named. |
+| `design` | `true` where work towards the level is designed first. | An instruction to the board. A write is refused where no playbook row designs. |
+| `preApproved` | `true` where work towards the level is approved in advance. | An instruction to the board. |
+| `brief` | Markdown for whoever works towards the level, up to 8,000 characters. | Stores it and hands it on. |
+| `capabilities` | Up to 20 standard capabilities, each a `statement` with an optional `name` and `howToTell`. | Stores them and hands them on. |
+
+The board never reads the words of a ladder to decide anything. `files`, `design` and `preApproved` are the only instructions in one. Nothing files work from a ladder yet, so today they are checked and kept.
+
+As YAML, a ladder that renames a stage and describes three levels reads:
+
+```yaml
+stages:
+  concept: Ideas
+levels:
+  3:
+    name: Shipped
+    meaning: A minimal working page, live at its own address.
+    files: epic
+    preApproved: true
+    brief: |
+      What a page needs before it ships.
+    capabilities:
+      - name: Loads at its address
+        statement: The page loads at its own address and draws without errors.
+        howToTell: The address answers 200 and the browser console is clean.
+  4:
+    name: Featured
+    files: epic
+    design: true
+    preApproved: true
+  5:
+    files: ambition
+```
+
+A project with no ladder reads the house scale, the level names and stages above. The Readiness page shows the house words for every project for now.
+
+An owner of the project writes its ladder, whole, with `PUT /api/projects/{id}/ladder`, as fields or as YAML. Anyone who can see the project reads it, and so does a key. A key may not write one. A faulty ladder is refused with every fault at once and nothing is written. A write says which version it was made from, so it cannot overwrite a change its writer has not read. An empty ladder clears it. Each change is kept, with the ladder before and after it. [The API reference](api-reference#projects) names the routes.
+
+Proposing a change to a ladder, and an editor for it, are not built yet.
+
 ## The Readiness page
 
 The Readiness page, at `/readiness`, is the second row of the Track menu on the nav bar, after Ambitions, and sits under Track behind the **Menu** button on a phone or a narrow window. It draws every area of the projects in the tab's scope as one chart on the scale above, with what stops each one. The one thing stored for it is when you last opened it. The rest is read each time from `GET /api/readiness`, as [the API reference](api-reference#areas-and-placement) lists it.
