@@ -55,6 +55,7 @@ public sealed class CliReferenceDocsTests
         ["area"] = AreaCommands.AreaUsage,
         ["readiness"] = ReadinessCommand.ReadinessUsage,
         ["ladder"] = LadderCommand.LadderUsage,
+        ["numbers"] = NumbersCommand.NumbersUsage,
         ["known-failure"] = KnownFailureCommand.KnownFailureUsage,
         ["trunk"] = TrunkCommand.TrunkUsage,
         ["ask"] = QuestionCommands.AskUsage,
