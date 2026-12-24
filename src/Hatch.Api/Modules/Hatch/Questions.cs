@@ -18,7 +18,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// read first and leaves a question out at every level, and a terminal issue a
 /// person moved there leaves its look backs out too (<see cref="PersonClosed"/>).
 /// <see cref="BoardController"/>, <see cref="Rollup"/>,
-/// <see cref="AttentionController"/> and <see cref="QuestionsController"/>
+/// <see cref="AttentionRead"/> and <see cref="QuestionsController"/>
 /// all read Waiting now; <see cref="BuildCheckController"/> still reads
 /// Open, on purpose, for the reason it names where it calls in. They share
 /// this file so none of them can come to a different answer than the others

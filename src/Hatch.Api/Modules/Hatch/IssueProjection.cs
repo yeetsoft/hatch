@@ -88,7 +88,7 @@ public static class IssueProjection
             .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge, p.RunnerTags), ct);
 
         // What the merges column is, so the judgement below is only asked of a
-        // row actually sitting there - the same column AttentionController
+        // row actually sitting there - the same column AttentionRead
         // measures off the board's shape.
         var statuses = await db.Statuses.AsNoTracking()
             .OrderBy(s => s.SortOrder)

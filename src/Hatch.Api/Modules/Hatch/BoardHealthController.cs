@@ -16,7 +16,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// The last bar's waiting-on-you is the attention panel's own count - this reads
 /// <see cref="AttentionReviews"/> and <see cref="Questions.WaitingAsync"/> exactly as
-/// <see cref="AttentionController"/> does - and the bands are the cumulative
+/// <see cref="AttentionRead"/> does - and the bands are the cumulative
 /// flow's, so the three reads agree. The answer names the issues in flight now, and only those: the
 /// route is open to a caller who may see them, `db.Issues` carries the caller's project filter, and
 /// `project` narrows the list as it narrows every count. Titles are read for the listed ids alone.

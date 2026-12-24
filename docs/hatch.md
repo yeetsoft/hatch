@@ -7601,7 +7601,7 @@ newest.
 back to 7. Both options are guarded in `GooseSettings`.
 
 **The stopped goose.** `GET /api/attention` carries `goose`, `{ lastSweepAt,
-intervalSeconds, stopped }`, beside the open findings. `AttentionController`
+intervalSeconds, stopped }`, beside the open findings. `AttentionRead`
 judges `stopped` on its own clock, `TimeProvider`'s: true when the newest
 `LastRanAt` is more than three intervals old - strictly more, so exactly three
 is still running - or, with no run stored, when `GooseWatch.StartedAt`, a
@@ -7982,7 +7982,7 @@ issue's key and the token is `<column id>:<newest claim_taken event id>`, so a
 column change or any claim - even one taken and released between two sweeps -
 is a new condition that restarts the clock and closes the finding, and a
 candidate that drops out loses its sighting. One finding opens per issue, in the
-issue's own project, so `AttentionController.FindingsAsync` reads the subject,
+issue's own project, so `AttentionRead.FindingsAsync` reads the subject,
 not the token, for its `IssueKey`.
 
 The sentence is `<key> has stood in <column> with nothing set to move it`. The
@@ -10708,7 +10708,7 @@ verdict names a playbook path (HA-431) or, checked next, a dependency path
 other item above - the pushback, the update, every pending, and the holds
 already in the list - is unaffected by either flag. `MergeWork.Judge` takes
 an optional trailing `fleetLacks`, appended as `" - {fleetLacks}"` onto the
-dependency sentence alone; only `AttentionController` supplies one, from
+dependency sentence alone; only `AttentionReviews` supplies one, from
 `Dispatch.FleetLacksAsync` against the branch's own parsed declaration, so
 the merges column and `hatch queue` always show the base sentence with no
 clause.

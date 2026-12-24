@@ -41,7 +41,7 @@ namespace Hatch.Api.Modules.Hatch;
 public sealed class StandingStillCheck(HatchContext db, ReadyWork work, IOptions<HatchOptions> options, TimeProvider time, FindingMessages? messages = null)
     : FindingCheck(db, time, messages)
 {
-    /// <summary>The check's name, which also marks a finding whose subject is an issue's key - see <see cref="AttentionController"/>.</summary>
+    /// <summary>The check's name, which also marks a finding whose subject is an issue's key - see <see cref="AttentionRead"/>.</summary>
     public const string CheckName = "standing-still";
 
     public override string Name => CheckName;
