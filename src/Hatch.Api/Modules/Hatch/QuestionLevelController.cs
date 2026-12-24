@@ -24,7 +24,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// answering.</para>
 ///
 /// <para>A person's change is theirs over the board's: it clears
-/// <see cref="EfHatchComment.SettledAt"/> and stamps <see cref="EfHatchComment.PersonLevelAt"/>, so the question
+/// <see cref="EfHatchComment.SettledAt"/> and <see cref="EfHatchComment.SettledOn"/> and stamps <see cref="EfHatchComment.PersonLevelAt"/>, so the question
 /// stops reading as a look back and the settling sweep never settles it again.</para>
 ///
 /// <para>Reading is open: every question route carries the level in
@@ -95,6 +95,7 @@ public class QuestionLevelController(
 
             row.Level = to;
             row.SettledAt = null;
+            row.SettledOn = null;
             row.PersonLevelAt = time.GetUtcNow();
 
             if (chatOutbox is not null && links is not null)

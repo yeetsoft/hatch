@@ -222,7 +222,8 @@ public static class Prompt
 
         // Open questions the session may build past, from this ticket and the
         // ones above it. The recommendation is the decision until a person
-        // answers, so the session builds on it and neither answers nor asks.
+        // answers, or the option the board settled on where the recommendation
+        // needed a person, so the session builds on it and neither answers nor asks.
         if (work.BuildPast is { Count: > 0 } past)
         {
             lines.Add("## Open questions you may build past");
@@ -247,7 +248,21 @@ public static class Prompt
                     ? $"**Recommended:** {recommended.Label} - {detail}"
                     : $"**Recommended:** {recommended?.Label}");
                 lines.Add("");
-                lines.Add($"**Level:** {past[i].Level}. {BuildPastLevel(past[i].Level)}");
+
+                // Where the board went ahead on another option, that is the one to build on.
+                var settledOn = past[i].SettledOn;
+                if (settledOn is null || settledOn == recommended?.Label)
+                {
+                    lines.Add($"**Level:** {past[i].Level}. Build on the recommendation. {AfterBuilding(past[i].Level)}");
+                    continue;
+                }
+
+                var taken = past[i].Options?.FirstOrDefault(o => o.Label == settledOn);
+                lines.Add(taken?.Detail is { Length: > 0 } takenDetail
+                    ? $"**Going ahead on:** {settledOn} - {takenDetail}"
+                    : $"**Going ahead on:** {settledOn}");
+                lines.Add("");
+                lines.Add($"**Level:** {past[i].Level}. Build on \"{settledOn}\". The recommendation needed a person, and nobody was there. {AfterBuilding(past[i].Level)}");
             }
 
             lines.Add("");
@@ -324,16 +339,16 @@ public static class Prompt
     };
 
     /// <summary>
-    /// What a question's level means for the session building past it - the
-    /// one place the two sentences are written.
+    /// What a question's level means for the session building past it, once it
+    /// knows what to build on - the one place the two sentences are written.
     /// </summary>
-    private static string BuildPastLevel(string level) => level == QuestionLevels.MergeName
-        ? "Build on the recommendation. It merges, and a person looks over the answer after."
-        : "Build on the recommendation. Your pull request waits in review until a person answers.";
+    private static string AfterBuilding(string level) => level == QuestionLevels.MergeName
+        ? "It merges, and a person looks over the answer after."
+        : "Your pull request waits in review until a person answers.";
 
     /// <summary>
     /// What the two levels mean for the session answering a question - the one
-    /// place the two sentences are written, as <see cref="BuildPastLevel"/> is
+    /// place the two sentences are written, as <see cref="AfterBuilding"/> is
     /// for the session building past one.
     /// </summary>
     private static string AnsweringLevel(string level) => level == QuestionLevels.MergeName
@@ -1487,7 +1502,7 @@ public static class Prompt
         ..(releaseNoteFor is null ? Array.Empty<string>() : ReleaseNoteFor(key, releaseNoteFor)),
         ..(buildsPast ? new[]
         {
-            "Name each question you built past, by its key and its recommended option, in your",
+            "Name each question you built past, by its key and the option you built on, in your",
             "comment on the ticket and in the work-log summary, so the look back has something",
             "to read.",
             "",

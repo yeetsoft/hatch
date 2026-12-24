@@ -455,6 +455,25 @@ describe('describe, title level events', () => {
   });
 });
 
+describe('describe, a question the board settled', () => {
+  const settled = (payload: Record<string, unknown>) =>
+    describeEvent(event({ kind: 'question_level_changed', payload: { from: 'hold', to: 'build', ...payload } }));
+
+  it('names what the board went ahead on', () => {
+    expect(settled({ option: 'per-node', needsPerson: false })).toBe('hold → build, went ahead on per-node');
+  });
+
+  it('says where the recommendation needed a person', () => {
+    expect(settled({ option: 'skip', needsPerson: true })).toBe(
+      'hold → build, went ahead on skip: the recommendation needed a person',
+    );
+  });
+
+  it('says only the two levels where no option is recorded', () => {
+    expect(settled({})).toBe('hold → build');
+  });
+});
+
 describe('describe, a split of the two texts', () => {
   const split = (from: object | undefined, to: object | undefined) =>
     describeEvent(event({ kind: 'texts_split', payload: { from, to } }));

@@ -1326,6 +1326,9 @@ export interface Question {
   /** When the board settled this question after it waited too long, or null
       where it never did. A settled question with no answer is a look back. */
   settledAt?: string | null;
+  /** The option the board went ahead on, only while its settle stands: the
+      recommended one, or where that needed a person, the one that does not. */
+  settledOn?: string | null;
 }
 
 /** What overturning a look-back question answers with: the question, now

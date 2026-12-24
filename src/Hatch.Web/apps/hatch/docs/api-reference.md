@@ -1603,8 +1603,9 @@ look-back on a closed issue with nothing open beneath it holds none. It is read 
 reader whose scope is narrowed has the issues they cannot see counted, as a number and never a name. The order is the questions that are not look-backs
 first, by `Holds` descending, then by level with `hold` before `build` before
 `merge`, then oldest asked first; look-backs follow, oldest first. A look-back
-also carries `WentAheadOn` (the recommended option's label, null when none is
-marked), `IssueStatus` (the issue's column name), `ClosedAt`, `Merged` (whether
+also carries `WentAheadOn` (the first line of a key's answer, else the option the
+board settled on, else the recommended option's label, null when there is none of
+these), `IssueStatus` (the issue's column name), `ClosedAt`, `Merged` (whether
 a status change marked `merged` is on its trail) and `Landings` (each a
 `BallotLandingDto`: `Canonical` and `Sha`, empty when none is recorded).
 
@@ -1679,7 +1680,10 @@ at `build` or `merge` with no answer - and an optional `AmbitionKey`, the key of
 ambition above the question's issue at any depth, null where none stands above it,
 derived when read. It ends with an optional `Undo`, `easy` or `hard`, null where
 the asker said nothing, and an optional `SettledAt`, when the board settled the question
-after it waited past its project's [question clock](#projects), null where it never did. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
+after it waited past its project's [question clock](#projects), null where it never did, and an
+optional `SettledOn`, the label of the option the board went ahead on, filled only while that
+settle stands (`SettledAt` set and `Level` above `hold`) and null on a question settled before it
+was recorded. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
 optional `Payload`, `At`, an optional `ArrivedAt` and an optional `For`, the name of the person whose conversation wrote it. `MessageDeliverRequest` is an optional `Ids` - exact
 ids, or null for every unread one; ids that are not unread messages on the
 issue are ignored rather than refused.
@@ -1696,8 +1700,10 @@ Sending the level the question already holds is a `200` that writes nothing. A c
 writes a `question_level_changed` event, payload `{ questionId, from, to }`, with the
 person as actor. The board writes the same event when it settles a question that waited
 too long, with the board (`Hatch`) as actor and the payload
-`{ questionId, from: "hold", to, settled: true, grade, waitMinutes }`: `to` is the project's
-clock level, `grade` is `easy` or `hard`, and `waitMinutes` is the wait that had passed.
+`{ questionId, from: "hold", to, settled: true, grade, waitMinutes, option, needsPerson }`: `to` is
+the project's clock level, `grade` is `easy` or `hard`, `waitMinutes` is the wait that had passed,
+`option` is the label the board went ahead on, and `needsPerson` is true where the recommendation
+needed a person, so `option` is the fallback.
 
 `POST /issues/{key}/questions/{id}/overturn` takes a `QuestionOverturnRequest`, one `Answer`:
 an option's label, or a sentence in prose. It is for a look back, accepted in either of two
