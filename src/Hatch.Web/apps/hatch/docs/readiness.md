@@ -144,7 +144,13 @@ levels:
     files: ambition
 ```
 
-A project with no ladder reads the house scale, the level names and stages above. The Readiness page shows the house words for every project for now.
+A project with no ladder, or a cleared one, reads the house scale, the level names and stages above. Where a project has a ladder, its level names and stage names are read in its areas, and the house words stand wherever it is blank:
+
+- **The API.** [`GET /readiness`](api-reference#areas-and-placement) gives each area the ladder's names, and carries the ladder beside the project's areas, without its briefs and standard capabilities.
+- **The Slack post** and **[`hatch readiness`](cli-reference#readiness).** Both say *Level* where a project without a ladder says *TRL*, even where the ladder renames nothing. A laddered area's line in Slack reads *Level 3 Shipped · Ideas*.
+- **The Readiness page and the [readiness file](#the-readiness-file).** The ladder's level name shows in an area's goal, where both print a level's name, as *TRL 3 Shipped*. Both still say *TRL*, and use the house stages and the house text under **About TRL**.
+
+What [putting a gap on the board](#goals) files keeps the house words.
 
 An owner of the project writes its ladder, whole, with `PUT /api/projects/{id}/ladder`, as fields or as YAML. Anyone who can see the project reads it, and so does a key. A key may not write one. A faulty ladder is refused with every fault at once and nothing is written. A write says which version it was made from, so it cannot overwrite a change its writer has not read. An empty ladder clears it. Each change is kept, with the ladder before and after it. [The API reference](api-reference#projects) names the routes.
 

@@ -5675,15 +5675,40 @@ public record ReadinessDto(
     IReadOnlyList<ReadinessProjectDto> Projects);
 
 /// <summary>One project's areas, each top-level area followed by those under it.</summary>
-public record ReadinessProjectDto(int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas);
+/// <param name="Ladder">The project's ladder, or null where it has none or a cleared one.</param>
+public record ReadinessProjectDto(
+    int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas, ReadinessLadderDto? Ladder = null);
+
+/// <summary>A project's ladder as the readiness read carries it: its words, without its briefs and standard capabilities.</summary>
+/// <param name="Version">The ladder's version, as <c>GET /api/projects/{id}/ladder</c> answers it.</param>
+/// <param name="Stages">The four stages, in order.</param>
+/// <param name="Levels">Levels 1 to 9, in order.</param>
+public record ReadinessLadderDto(int Version, IReadOnlyList<ReadinessLadderStageDto> Stages, IReadOnlyList<ReadinessLadderLevelDto> Levels);
+
+/// <summary>One stage as a project names it.</summary>
+/// <param name="Stage">The house word, such as <c>Concept</c>.</param>
+/// <param name="Name">The ladder's word for it, or the house word where the ladder is blank.</param>
+public record ReadinessLadderStageDto(string Stage, string Name);
+
+/// <summary>One level as a project's ladder says it, the house words standing where the ladder is blank.</summary>
+/// <param name="Level">1 to 9.</param>
+/// <param name="Name">The ladder's name for the level, or the house name.</param>
+/// <param name="Meaning">The ladder's meaning for the level, or the house meaning.</param>
+/// <param name="NameFromLadder">True where <paramref name="Name"/> is the ladder's.</param>
+/// <param name="MeaningFromLadder">True where <paramref name="Meaning"/> is the ladder's.</param>
+/// <param name="Files">What reaching for the level files: <c>none</c>, <c>epic</c> or <c>ambition</c>.</param>
+/// <param name="Design">True where work towards the level is designed first.</param>
+/// <param name="PreApproved">True where work towards the level is approved in advance.</param>
+public record ReadinessLadderLevelDto(
+    int Level, string Name, string Meaning, bool NameFromLadder, bool MeaningFromLadder, string Files, bool Design, bool PreApproved);
 
 /// <summary>
 /// One area read on its own: nothing rolls up from the areas under it. <paramref name="Level"/> and its two
 /// words are null for a heading - an area with areas under it and no capability of its own.
 /// </summary>
 /// <param name="Level">0 to 9, or null for a heading.</param>
-/// <param name="LevelName">The level's name, or null with <paramref name="Level"/>.</param>
-/// <param name="LevelStage">The level's stage, or null with <paramref name="Level"/>.</param>
+/// <param name="LevelName">The level's name, the project's ladder's where it names the level, or null with <paramref name="Level"/>.</param>
+/// <param name="LevelStage">The level's stage in the house words, or null with <paramref name="Level"/>.</param>
 /// <param name="Stops">What stops the next level, or null where nothing does: a heading, an area at 9, or one with nothing written above its level.</param>
 /// <param name="Capabilities">The area's own capabilities, by level then id.</param>
 /// <param name="LevelThen">The level the area stood at on <c>Since</c>, from its level history; null for a heading.</param>
@@ -5694,13 +5719,14 @@ public record ReadinessProjectDto(int Id, string Key, string Name, IReadOnlyList
 /// <param name="NoteStale">True where the note was saved before the area's level last changed.</param>
 /// <param name="Goal">The person's goal for the area and the gap to it, or null where there is none and for a heading.</param>
 /// <param name="Numbers">The latest value of each name posted on the area, by name; empty where it has none. A heading may carry some.</param>
+/// <param name="StageName">The level's stage as the project's ladder names it, else as <paramref name="LevelStage"/>; null for a heading.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
     ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities,
     int? LevelThen = null, DateTimeOffset? MovedAt = null, ReadinessGoalDto? Goal = null,
     string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false,
-    IReadOnlyList<ReadinessNumberDto>? Numbers = null);
+    IReadOnlyList<ReadinessNumberDto>? Numbers = null, string? StageName = null);
 
 /// <summary>One name's latest value on an area, beside what it read a week and four weeks before that day.</summary>
 /// <param name="Day">The latest day the area has a value for the name.</param>
@@ -5710,7 +5736,7 @@ public record ReadinessNumberDto(string Name, DateOnly Day, decimal Value, decim
 
 /// <summary>An area's goal, and how far the area is from it on the day of the read.</summary>
 /// <param name="Level">The level aimed at, 1 to 9.</param>
-/// <param name="LevelName">The goal level's name.</param>
+/// <param name="LevelName">The goal level's name, the project's ladder's where it names the level.</param>
 /// <param name="By">The day the goal is for, or null.</param>
 /// <param name="Met">True where the area's level is at or above the goal.</param>
 /// <param name="PastDate">True where the goal is not met and <c>By</c> is before the read's UTC day. The day itself is not past.</param>

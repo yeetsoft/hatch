@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
@@ -13,7 +14,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// A fixed number of statements however many areas and capabilities there are: the projects, their
 /// areas, their newest numbers, the capabilities placed in them, the newest verdicts, when each capability
-/// that does not hold stopped holding, the epics serving them, and the columns. Scope is carried by the query filters
+/// that does not hold stopped holding, the epics serving them, the columns, every area's level history and the
+/// projects' ladders. Scope is carried by the query filters
 /// on each table, so none is applied here. A capability is read in the <em>area's</em> project: its
 /// own project column is null on a row an older build wrote.
 /// </remarks>
@@ -117,6 +119,8 @@ internal static class ReadinessReads
                 .ToListAsync(ct))
             .ToLookup(l => l.AreaId);
 
+        var ladders = await LaddersAsync(db, projectIds, ct);
+
         var hasChildren = areas.Where(a => a.ParentId is not null).Select(a => a.ParentId!.Value).ToHashSet();
 
         int? LevelOf(EfHatchArea area) =>
@@ -135,6 +139,7 @@ internal static class ReadinessReads
 
         ReadinessAreaDto Map(EfHatchArea area)
         {
+            var ladder = ladders.GetValueOrDefault(area.ProjectId);
             var own = read[area.Id].ToList();
             var capabilitiesOf = own.Select(r => r.Capability).ToList();
             var standing = own.Select(r => (r.Capability.Level, r.Holds)).ToList();
@@ -152,22 +157,62 @@ internal static class ReadinessReads
 
             var stops = stoppedAt is { } first
                 ? new ReadinessStopDto(
-                    first, ReadinessScale.Levels[first].Name,
+                    first, LevelName(ladder, first),
                     own.Where(r => !r.Holds && r.Capability.Level == first)
                         .Select(r => new ReadinessBlockerDto(r.Capability.Id, r.Capability.ShortName, r.Capability.State))
                         .ToList())
                 : null;
 
+            var stage = ReadinessScale.StageOf(level);
+
             return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary,
-                level, ReadinessScale.Levels[level].Name, ReadinessScale.Levels[level].Stage, stops, capabilitiesOf,
-                then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds, r.Ambition)).ToList(), readAt, stages),
-                area.Note, area.NoteBy, area.NoteAt, noteStale, numbers[area.Id].ToList());
+                level, LevelName(ladder, level), stage, stops, capabilitiesOf,
+                then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds, r.Ambition)).ToList(), readAt, stages, ladder),
+                area.Note, area.NoteBy, area.NoteAt, noteStale, numbers[area.Id].ToList(), StageName(ladder, stage));
         }
 
-        var dtos = projects.Select(p => new ReadinessProjectDto(p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList())).ToList();
+        var dtos = projects.Select(p => new ReadinessProjectDto(
+            p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList(), ladders.GetValueOrDefault(p.Id))).ToList();
 
         return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
     }
+
+    /// <summary>The ladder of each project given that has one with something in it, by project id. One statement.</summary>
+    private static async Task<Dictionary<int, ReadinessLadderDto>> LaddersAsync(HatchContext db, List<int> projectIds, CancellationToken ct)
+    {
+        var rows = await db.ProjectLadders.AsNoTracking().Where(l => projectIds.Contains(l.ProjectId)).ToListAsync(ct);
+
+        return rows
+            .Select(row => (row.ProjectId, row.Version, Ladder: LadderWrites.Read(row)))
+            .Where(r => !LadderDto.IsEmpty(r.Ladder))
+            .ToDictionary(r => r.ProjectId, r => LadderOf(r.Version, r.Ladder));
+    }
+
+    /// <summary>A normalised ladder with every stage and level filled: the house words stand where it is blank.</summary>
+    private static ReadinessLadderDto LadderOf(int version, LadderDto ladder) =>
+        new(
+            version,
+            ReadinessScale.Stages
+                .Select(s => new ReadinessLadderStageDto(s.Name, ladder.Stages.GetValueOrDefault(s.Name.ToLowerInvariant()) ?? s.Name))
+                .ToList(),
+            ReadinessScale.Levels
+                .Where(l => ReadinessScale.IsWritable(l.Level))
+                .Select(l =>
+                {
+                    var own = ladder.Levels.GetValueOrDefault(l.Level.ToString(CultureInfo.InvariantCulture));
+                    return new ReadinessLadderLevelDto(
+                        l.Level, own?.Name ?? l.Name, own?.Meaning ?? l.Meaning, own?.Name is not null, own?.Meaning is not null,
+                        own?.Files ?? LadderFiles.None, own?.Design == true, own?.PreApproved == true);
+                })
+                .ToList());
+
+    /// <summary>A level's name in a project: its ladder's, else the house name. Level 0 is no ladder's to name.</summary>
+    private static string LevelName(ReadinessLadderDto? ladder, int level) =>
+        ladder?.Levels.FirstOrDefault(l => l.Level == level)?.Name ?? ReadinessScale.Levels[level].Name;
+
+    /// <summary>A house stage's name in a project: its ladder's, else the house word.</summary>
+    private static string StageName(ReadinessLadderDto? ladder, string stage) =>
+        ladder?.Stages.First(s => s.Stage == stage).Name ?? stage;
 
     /// <summary>One ambition driving a capability: what its stage needs of the row.</summary>
     private sealed record AmbitionRef(long Id, int ProjectId, int StatusId, int Number);
@@ -195,7 +240,7 @@ internal static class ReadinessReads
     /// <param name="stages">The stage of each ambition driving a capability in some gap, by id.</param>
     private static ReadinessGoalDto? GoalOf(
         EfHatchArea area, int level, IReadOnlyList<(ReadinessCapabilityDto Capability, bool Holds, AmbitionRef? Ambition)> own,
-        DateTimeOffset readAt, IReadOnlyDictionary<long, string> stages)
+        DateTimeOffset readAt, IReadOnlyDictionary<long, string> stages, ReadinessLadderDto? ladder)
     {
         if (area.GoalLevel is not { } goal) return null;
 
@@ -218,7 +263,7 @@ internal static class ReadinessReads
             .FirstOrDefault();
 
         return new ReadinessGoalDto(
-            goal, ReadinessScale.Levels[goal].Name, area.GoalBy, met, pastDate,
+            goal, LevelName(ladder, goal), area.GoalBy, met, pastDate,
             !own.Any(r => r.Capability.Level >= goal), gap, board);
     }
 

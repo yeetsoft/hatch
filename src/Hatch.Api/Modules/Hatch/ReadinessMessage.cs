@@ -17,6 +17,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// <c>nothingWrittenSentence</c> in <c>readinessGoal.ts</c>; what moved is <c>movedLines</c> in
 /// <c>readinessPrint.ts</c>. <c>readinessWords.fixture.json</c> is read by the tests of both ends, so
 /// the two cannot drift apart. The days are the reader's, from one offset.</para>
+///
+/// <para>A project with a ladder says <c>Level</c> where the others say <c>TRL</c>, and its rows add the
+/// level's name, which the ladder may have given.</para>
 /// </remarks>
 public static class ReadinessMessage
 {
@@ -78,17 +81,19 @@ public static class ReadinessMessage
         var offset = ReportMessage.OffsetAt(zone, read.ReadAt);
         var today = AmbitionProgress.DayOf(read.ReadAt, offset);
         var byId = areas.ToDictionary(a => a.Id);
+        var laddered = project.Ladder is not null;
+        var label = laddered ? "Level" : "TRL";
 
         var title = $"{project.Name} readiness · {today.ToString("d MMMM", CultureInfo.InvariantCulture)}";
 
         IReadOnlyList<ChatLink> links = url is null ? [] : [new ChatLink(OpenLabel, url)];
         IReadOnlyList<ChatAction>? actions = url is null ? null : [new ChatAction(OpenId, OpenLabel, Primary: true, Url: url)];
 
-        var lead = LeadParts(areas, read.Since, offset, today);
+        var lead = LeadParts(areas, read.Since, offset, today, laddered);
         var body = lead.Count == 0 ? null : string.Join(" · ", lead);
 
-        var rows = areas.Select(a => Row(a, team)).ToList();
-        var goals = areas.Where(a => a.Goal is not null).Select(a => GoalLine(a, byId, team)).ToList();
+        var rows = areas.Select(a => Row(a, team, laddered, label)).ToList();
+        var goals = areas.Where(a => a.Goal is not null).Select(a => GoalLine(a, byId, team, label)).ToList();
         var moved = MovedLines(areas, byId, offset, today);
         var sinceDate = AmbitionProgress.DayOf(read.Since, offset);
         var sinceWords = sinceDate.ToString(sinceDate.Year == today.Year ? "d MMMM" : "d MMMM yyyy", CultureInfo.InvariantCulture);
@@ -172,20 +177,21 @@ public static class ReadinessMessage
     /// <summary>
     /// The lead line's parts, as <c>leadParts</c> says them without when the read was taken: <c>11 areas on
     /// the 1 to 9 TRL scale</c>, <c>median TRL 5.5</c>, <c>3 goals, 1 past its date</c>, <c>1 moved up and 1 fell
-    /// since 7 Dec</c>. A part that would count nothing is left out.
+    /// since 7 Dec</c>. A part that would count nothing is left out. A laddered project reads <c>on the 1 to 9
+    /// scale</c> and <c>median Level 5.5</c>.
     /// </summary>
-    private static List<string> LeadParts(IReadOnlyList<ReadinessAreaDto> areas, DateTimeOffset since, int offset, DateOnly today)
+    private static List<string> LeadParts(IReadOnlyList<ReadinessAreaDto> areas, DateTimeOffset since, int offset, DateOnly today, bool laddered)
     {
         var levels = areas.Where(a => a.Level is not null).Select(a => a.Level!.Value).Order().ToList();
         var parts = new List<string>();
 
-        if (levels.Count > 0) parts.Add($"{levels.Count} {Noun(levels.Count, "area")} on the 1 to {TopLevel} TRL scale");
+        if (levels.Count > 0) parts.Add($"{levels.Count} {Noun(levels.Count, "area")} on the 1 to {TopLevel} {(laddered ? "scale" : "TRL scale")}");
 
         if (levels.Count > 0)
         {
             var mid = levels.Count / 2;
             var median = levels.Count % 2 == 1 ? levels[mid] : (levels[mid - 1] + levels[mid]) / 2.0;
-            parts.Add($"median TRL {(median % 1 == 0 ? ((int)median).ToString(CultureInfo.InvariantCulture) : median.ToString("F1", CultureInfo.InvariantCulture))}");
+            parts.Add($"median {(laddered ? "Level" : "TRL")} {(median % 1 == 0 ? ((int)median).ToString(CultureInfo.InvariantCulture) : median.ToString("F1", CultureInfo.InvariantCulture))}");
         }
 
         var set = areas.Count(a => a.Goal is not null);
@@ -204,14 +210,15 @@ public static class ReadinessMessage
     private static (bool Up, int From)? MovementOf(ReadinessAreaDto area) =>
         area.Level is { } level && area.LevelThen is { } then && area.MovedAt is not null && level != then ? (level > then, then) : null;
 
-    private static AreaRow Row(ReadinessAreaDto area, bool team)
+    private static AreaRow Row(ReadinessAreaDto area, bool team, bool laddered, string label)
     {
         var indent = area.ParentId is null ? "" : Indent;
 
         if (area.Level is not { } level) return new AreaRow(indent + area.Name, null, Heading: true, Counted: false);
 
-        var parts = new List<string> { $"{Bar(level)} {area.Name}", $"TRL {level}" };
-        if (area.LevelStage is { Length: > 0 } stage) parts.Add(stage);
+        var name = laddered && area.LevelName is { Length: > 0 } own ? $" {own}" : "";
+        var parts = new List<string> { $"{Bar(level)} {area.Name}", $"{label} {level}{name}" };
+        if ((area.StageName ?? area.LevelStage) is { Length: > 0 } stage) parts.Add(stage);
 
         if (area.Goal is { } goal)
         {
@@ -222,7 +229,7 @@ public static class ReadinessMessage
 
         if (MovementOf(area) is { } moved) parts.Add($"{(moved.Up ? "▲" : "▼")} from {moved.From}");
 
-        return new AreaRow(indent + string.Join(" · ", parts), team ? indent + Indent + Sentence(area) : null, Heading: false, Counted: true);
+        return new AreaRow(indent + string.Join(" · ", parts), team ? indent + Indent + Sentence(area, label) : null, Heading: false, Counted: true);
     }
 
     /// <summary>Nine characters, one filled for each level the area stands at.</summary>
@@ -240,21 +247,21 @@ public static class ReadinessMessage
     /// The sentence under an area's row, as <c>sentenceOf</c> writes it: what stops the next level, naming
     /// two capabilities, or the first and a count of the rest.
     /// </summary>
-    private static string Sentence(ReadinessAreaDto area)
+    private static string Sentence(ReadinessAreaDto area, string label)
     {
         var level = area.Level!.Value;
 
         if (area.Stops is not { } stops)
         {
             if (area.Capabilities.Count == 0) return "Nothing is written yet.";
-            return level >= TopLevel ? "Nothing is left to prove." : $"Nothing is written above TRL {level}.";
+            return level >= TopLevel ? "Nothing is left to prove." : $"Nothing is written above {label} {level}.";
         }
 
         var byId = area.Capabilities.ToDictionary(c => c.Id);
         var blockers = stops.Blockers;
         var named = blockers.Count > Named ? blockers.Take(1) : blockers;
 
-        var text = $"To TRL {stops.Level}: " + string.Join(
+        var text = $"To {label} {stops.Level}: " + string.Join(
             "; ", named.Select(b => $"{b.ShortName} {Phrase(b, byId.GetValueOrDefault(b.CapabilityId))}"));
 
         if (blockers.Count > Named) text += $", and {blockers.Count - 1} more";
@@ -292,19 +299,19 @@ public static class ReadinessMessage
     /// One goal on one line: <c>Alerts › Email alerts to TRL 8: 3 capabilities in the gap, 2 with work
     /// behind them</c>. The team's adds the keys of the work behind them.
     /// </summary>
-    private static string GoalLine(ReadinessAreaDto area, IReadOnlyDictionary<long, ReadinessAreaDto> byId, bool team)
+    private static string GoalLine(ReadinessAreaDto area, IReadOnlyDictionary<long, ReadinessAreaDto> byId, bool team, string label)
     {
         var goal = area.Goal!;
-        var head = $"{FullName(area, byId)} to TRL {goal.Level}: ";
+        var head = $"{FullName(area, byId)} to {label} {goal.Level}: ";
 
         if (goal.Met) return head + "met";
 
         if (goal.Gap.Count == 0)
         {
             if (goal.NothingWritten)
-                return head + $"Nothing is written at TRL {goal.Level}{(goal.Level >= TopLevel ? "" : " or above")}. A goal cannot be met until something is.";
+                return head + $"Nothing is written at {label} {goal.Level}{(goal.Level >= TopLevel ? "" : " or above")}. A goal cannot be met until something is.";
 
-            return head + $"No capability between TRL {area.Level} and {goal.Level} is waiting to hold.";
+            return head + $"No capability between {label} {area.Level} and {goal.Level} is waiting to hold.";
         }
 
         var covered = goal.Gap.Where(g => g.Covered).ToList();
