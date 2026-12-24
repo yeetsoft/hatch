@@ -154,7 +154,8 @@ public class PartsController(
                 a.Kind, a.Words, a.Undoable, level?.Level ?? EfHatchPartLevel.Propose, level?.SetBy, level?.SetAt,
                 new PartActionCountsDto(
                     Of(a.Kind, EfHatchPartProposal.Pressed), Of(a.Kind, EfHatchPartProposal.Declined),
-                    Of(a.Kind, EfHatchPartProposal.Expired), Of(a.Kind, EfHatchPartProposal.DoneAlone),
+                    Of(a.Kind, EfHatchPartProposal.Expired) + Of(a.Kind, EfHatchPartProposal.Stale),
+                    Of(a.Kind, EfHatchPartProposal.DoneAlone),
                     Of(a.Kind, EfHatchPartProposal.Undone)));
         }).ToList();
     }
