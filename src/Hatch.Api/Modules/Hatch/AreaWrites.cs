@@ -453,7 +453,7 @@ internal static class AreaWrites
     /// The area's level now, worked out as <see cref="AreaLevelLedger"/> does: its own capabilities with a level, the
     /// newest verdict of each, and whether it has areas under it. Null for a heading.
     /// </summary>
-    private static async Task<int?> StandingAsync(HatchContext db, long areaId, CancellationToken ct)
+    internal static async Task<int?> StandingAsync(HatchContext db, long areaId, CancellationToken ct)
     {
         var hasChildren = await db.Areas.AsNoTracking().AnyAsync(a => a.ParentId == areaId, ct);
         var own = await db.Capabilities.AsNoTracking()
@@ -478,6 +478,35 @@ internal static class AreaWrites
         });
 
     // ---- the reads ----
+
+    /// <summary>
+    /// What happened to the area, newest first: its events, and one <c>level_changed</c> for each row of its
+    /// level history. <paramref name="take"/> keeps the newest that many of the two together; null keeps all.
+    /// </summary>
+    internal static async Task<ProjectEventDto[]> EventsAsync(HatchContext db, long areaId, int? take, CancellationToken ct)
+    {
+        var rows = db.ProjectEvents.AsNoTracking()
+            .Where(e => e.AreaId == areaId)
+            .OrderByDescending(e => e.At).ThenByDescending(e => e.Id);
+        var events = await (take is { } most ? rows.Take(most) : rows).ToListAsync(ct);
+
+        // Every level row, however few are wanted: what a row was from is what the row before it says.
+        var levels = await db.AreaLevels.AsNoTracking()
+            .Where(l => l.AreaId == areaId)
+            .OrderBy(l => l.At).ThenBy(l => l.Id)
+            .ToListAsync(ct);
+
+        // Each row says what the level was from it, and the row before says what it was before: the first has no before.
+        var changed = levels.Select((l, i) => new ProjectEventDto(
+            -l.Id, l.ProjectId, l.AreaId, l.CapabilityId, "board", EfHatchProjectEvent.LevelChanged,
+            IssueEventPayload.Parse(JsonSerializer.Serialize(new { from = i == 0 ? (int?)null : levels[i - 1].Level, to = l.Level, cause = l.Cause })),
+            l.At));
+
+        var merged = events.Select(CapabilityWrites.MapEvent).Concat(changed)
+            .OrderByDescending(e => e.At).ThenByDescending(e => Math.Abs(e.Id)); // a level row's id is negated, so by size, not sign
+
+        return (take is { } newest ? merged.Take(newest) : merged).ToArray();
+    }
 
     /// <summary>
     /// A project's areas in order: each top-level area, then the areas under it, each

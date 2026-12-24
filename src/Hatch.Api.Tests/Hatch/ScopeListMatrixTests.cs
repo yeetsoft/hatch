@@ -345,6 +345,7 @@ public class ScopeListMatrixTests
         "IssueRunnerOmissionsController.PutOmittedRunner",
         "IssueRunnerTagsController.PutIssueRunnerTags",
         "IssueScreeningController.GetScreening",
+        "IssueShapingController.GetShaping",
         "IssueServesController.GetServes",
         "IssueServesController.PutServes",
         "IssueStallController.PutHold",

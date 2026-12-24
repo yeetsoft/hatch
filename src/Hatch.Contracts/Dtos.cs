@@ -2006,6 +2006,43 @@ public record ScreeningPitchDto(long Id, string Source, int Asked, string Title,
 public record ScreeningEpicDto(string Key, string Title, string State);
 
 /// <summary>
+/// What a session handed a shaping reads in one call: the area, what it holds, the levels above
+/// <paramref name="From"/> and what has happened to it lately.
+/// </summary>
+/// <param name="From">The level the drafts start above: the higher of the area's goal and its own level, 0 for neither.</param>
+/// <param name="Capabilities">Every capability in the area, lowest level first.</param>
+/// <param name="Levels">Each level above <paramref name="From"/>, up to 9.</param>
+/// <param name="Events">The area's newest 50 events, newest first, as <c>GET /api/areas/{id}/events</c> answers them.</param>
+public record ShapingDto(
+    ShapingAreaDto Area,
+    int From,
+    IReadOnlyList<ShapingCapabilityDto> Capabilities,
+    IReadOnlyList<ShapingLevelDto> Levels,
+    IReadOnlyList<ProjectEventDto> Events);
+
+/// <summary>The area a shaping is for.</summary>
+/// <param name="ParentName">The area it sits under, or null for a top-level one.</param>
+/// <param name="Level">The level it stands at, or null for a heading.</param>
+public record ShapingAreaDto(
+    long Id, int ProjectId, string Name, string? ParentName, string? Summary, string? Note,
+    int? Level, int? GoalLevel, DateOnly? GoalBy);
+
+/// <summary>One capability of the area a shaping is for.</summary>
+/// <param name="State">The newest verdict's word, or <c>not_checked</c>.</param>
+/// <param name="Draft">True where a key was the last to place it.</param>
+/// <param name="UpdatedAt">Later than <paramref name="CreatedAt"/> where it has been changed since it was added.</param>
+public record ShapingCapabilityDto(
+    long Id, int Level, string ShortName, string Statement, string HowToTell,
+    string State, CapabilityVerdictDto? NewestVerdict, bool Draft,
+    string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+/// <summary>One level above <see cref="ShapingDto.From"/>: the house's words, and the project's where its ladder says any.</summary>
+public record ShapingLevelDto(int Level, string Name, string Meaning, string Proof, ShapingLadderLevelDto? Ladder);
+
+/// <summary>What the project's ladder says of one level. Any field it leaves unsaid is null.</summary>
+public record ShapingLadderLevelDto(string? Name, string? Meaning, string? Brief, IReadOnlyList<LadderCapabilityDto>? Capabilities);
+
+/// <summary>
 /// The three levels an issue's pre-approval can sit at - see
 /// <see cref="EfHatchIssue.PreApproval"/>.
 /// </summary>

@@ -4957,6 +4957,22 @@ public sealed class Dispatch(
             .FirstOrDefault();
 
     /// <summary>
+    /// The playbook that would run a shaping for this project - the row a
+    /// shaping is filed under. The same body as <see cref="MatchBrainstorm"/>
+    /// with the shaping type in its place. Null when nothing covers it. Not
+    /// <see cref="MatchShapingAsync"/>, which finds the row that shapes an ambition.
+    /// </summary>
+    public static EfHatchPlaybook? MatchAreaShaping(List<EfHatchPlaybook> playbooks, int projectId) =>
+        playbooks
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
+                        && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("shaping"))
+                        && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
     /// The playbook a weave press files its epic into the column of: the row
     /// covering <c>epic</c> whose from-column sits leftmost on the board, since
     /// that is where an epic is born. Ties on the column break as

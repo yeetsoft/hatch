@@ -299,6 +299,21 @@ Three other sentences stand where no capability is named: *Nothing is written ab
 
 On a phone the bands are two by two, the column heads and the dots go, each row stacks its name, level, a thin bar, a line for what moved where something did, and its sentence, and the scale lists one block to a level. Nothing scrolls sideways. In the dark theme the stage colours invert, so a higher level is brighter on a dark ground.
 
+## Shaping the next levels
+
+A **shaping** is a ticket that asks a session to say what one area's next levels should be. It drafts capabilities above the area's goal for a person to read. Hatch does not yet file a shaping by itself, and a shaping filed by hand names no area, so there is nothing for its session to read.
+
+A session on one reads the area in one call, [`GET /api/issues/<KEY>/shaping`](api-reference), and as much of the repository as it takes to know what the area is today. Then:
+
+- **It starts above the higher of the goal and the level.** It changes nothing at or below that.
+- **It drafts two levels, or fewer** where there is no honest case for more, with two to five capabilities a level, and never above 9.
+- **Each draft can be checked.** It has a short name, a statement and a how-to-tell line.
+- **It leaves out the ladder's standard capabilities.** Raising the goal writes those.
+- **It works on the drafts already there** rather than writing beside them, and leaves alone any whose words a person has changed.
+- **It stops where a write is refused** for being within the goal, since a person has raised the goal meanwhile.
+
+A draft is a key's placement, so it never lifts the area's level while it does not hold. The session files nothing and judges nothing. It writes on the ticket each draft and why, what it left out, and what the area would need from a person first.
+
 ## The readiness file
 
 The readiness file is one project's readiness laid out on Letter paper, in the light theme whatever theme the screen was on. It is written for one of two readers: the **Client** file, which says where each area stands and nothing of how the team works, and the **Team** file, which adds the dots, the sentences and the capabilities behind them. The page that draws it is at `/readiness/print`. It has no menu and nothing to press.

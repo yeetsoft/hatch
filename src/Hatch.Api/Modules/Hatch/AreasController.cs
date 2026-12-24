@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -157,27 +156,11 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
     [HttpGet("api/areas/{id:long}/events")]
     public async Task<ActionResult<ProjectEventDto[]>> GetEvents(long id, CancellationToken ct)
     {
-        var events = await db.ProjectEvents.AsNoTracking()
-            .Where(e => e.AreaId == id)
-            .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
-            .ToListAsync(ct);
+        var events = await AreaWrites.EventsAsync(db, id, null, ct);
 
-        var levels = await db.AreaLevels.AsNoTracking()
-            .Where(l => l.AreaId == id)
-            .OrderBy(l => l.At).ThenBy(l => l.Id)
-            .ToListAsync(ct);
+        if (events.Length == 0 && !await db.Areas.AnyAsync(a => a.Id == id, ct)) return NotFound();
 
-        if (events.Count == 0 && levels.Count == 0 && !await db.Areas.AnyAsync(a => a.Id == id, ct)) return NotFound();
-
-        // Each row says what the level was from it, and the row before says what it was before: the first has no before.
-        var changed = levels.Select((l, i) => new ProjectEventDto(
-            -l.Id, l.ProjectId, l.AreaId, l.CapabilityId, "board", EfHatchProjectEvent.LevelChanged,
-            IssueEventPayload.Parse(JsonSerializer.Serialize(new { from = i == 0 ? (int?)null : levels[i - 1].Level, to = l.Level, cause = l.Cause })),
-            l.At));
-
-        return events.Select(CapabilityWrites.MapEvent).Concat(changed)
-            .OrderByDescending(e => e.At).ThenByDescending(e => Math.Abs(e.Id)) // a level row's id is negated, so by size, not sign
-            .ToArray();
+        return events;
     }
 
     private Task<bool> IsVisibleBoardAsync(int id, CancellationToken ct) =>
