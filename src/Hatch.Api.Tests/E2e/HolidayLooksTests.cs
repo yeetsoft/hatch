@@ -967,9 +967,9 @@ public class HolidayLooksTests(ITestOutputHelper output)
             Assert.Null(await LookAsync(harness, deadline));
             Assert.Equal(0, await deadline.BoundAsync("counting costumes", () => harness.Page!.Locator(CostumedEgg).CountAsync()));
             var icon = await harness.EvaluateAsync<string>(deadline, "reading the tab icon", IconScript);
+            Assert.Equal(HouseIcon, icon);
 
-            await harness.EvaluateAsync<bool>(deadline, "switching the day on",
-                "(id) => { localStorage.setItem('hatch.holidays.kept', JSON.stringify({ enabled: true, choices: { [id]: true } })); return true; }", id);
+            await PatchHolidaysAsync(deadline, baseUrl, $$$"""{"choices":{"{{{id}}}":true}}""");
             await ReloadAsync(harness, deadline);
             await WaitForLookAsync(harness, deadline, id);
             await WaitForCostumeAsync(harness, deadline);

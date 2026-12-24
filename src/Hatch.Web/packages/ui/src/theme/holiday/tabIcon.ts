@@ -50,7 +50,9 @@ function dressIcon(look: string | null): void {
   if (!link) return;
 
   const house = link.getAttribute(HOUSE_ATTR);
-  const costume = look === null ? undefined : eggOf(look);
+  const egg = look === null ? undefined : eggOf(look);
+  // A quiet look's egg is bare, so the tab keeps the house icon.
+  const costume = egg?.over.length ? egg : undefined;
   if (!costume) {
     if (house !== null) link.setAttribute('href', house);
     return;

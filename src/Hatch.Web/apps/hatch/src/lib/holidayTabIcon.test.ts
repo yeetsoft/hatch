@@ -126,6 +126,37 @@ describe('the tab, as the look goes on and off', () => {
     expect(page.themeColor()).toBe('#0b1d4d');
   });
 
+  const quiet = LOOKS.filter((look) => look.emblem).map((look) => look.id);
+
+  it('has the seven quiet looks to try', () => expect(quiet).toHaveLength(7));
+
+  it.each(quiet)('keeps the house icon for %s, and still colours the status bar', (id) => {
+    const page = stubPage();
+
+    applyLook(id);
+
+    expect(page.href()).toBe(HOUSE);
+    expect(page.attributes()).toEqual(['href']);
+    expect(page.themeColor()).toBe('#0b1d4d');
+  });
+
+  it("puts the page's own icon back when a dressed tab turns quiet", () => {
+    const page = stubPage();
+
+    applyLook('christmas-eve');
+    applyLook('mlk-day');
+
+    expect(page.href()).toBe(HOUSE);
+  });
+
+  it.each(LOOKS.filter((look) => !look.emblem).map((look) => look.id))('dresses the icon for %s', (id) => {
+    const page = stubPage();
+
+    applyLook(id);
+
+    expect(page.href().startsWith('data:image/svg+xml,')).toBe(true);
+  });
+
   it('does nothing to the icon where the page has no link', () => {
     const page = stubPage({ icon: false });
 
