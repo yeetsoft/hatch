@@ -209,7 +209,8 @@ public class PartJob(
         if (events.Count > 0) wakes.Add(new(PartWake.Change, "a watched ticket changed"));
         if (wakes.Count == 0) return false;
 
-        var (head, text) = PartTexts.Glance(new PartGlance(now, wakes, joined, left, findings, events, list.Items, notes));
+        var (head, text) = PartTexts.Glance(new PartGlance(
+            now, wakes, joined, left, findings, events, list.Items, notes, await StatesAsync(threads, events, now, ct)));
 
         db.PartPasses.Add(new EfHatchPartPass
         {
@@ -262,6 +263,27 @@ public class PartJob(
             .ToListAsync(ct);
 
         return rows.Select(e => new PartEventNote(keys[e.IssueId], e.Kind, e.Actor, e.At)).ToList();
+    }
+
+    /// <summary>Where the tickets the events name stand now, so a text can say a ticket is paused or waits on an answer.</summary>
+    private async Task<Dictionary<string, PartTicketState>> StatesAsync(
+        List<EfHatchPartThread> threads, List<PartEventNote> events, DateTimeOffset now, CancellationToken ct)
+    {
+        var named = events.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        var states = new Dictionary<string, PartTicketState>(StringComparer.Ordinal);
+
+        foreach (var thread in threads.Where(t => t.Issue is { Project: not null }).DistinctBy(t => t.IssueId))
+        {
+            var issue = thread.Issue!;
+            var key = IssueKey.Format(issue.Project!.Key, issue.Number);
+            if (!named.Contains(key)) continue;
+
+            states[key] = new PartTicketState(
+                PriorityLevels.OwnName(issue.Priority),
+                (await QuestionAsks.OpenAskedAtAsync(db, issue.Id, ct)).Select(at => now - at).ToList());
+        }
+
+        return states;
     }
 
     private async Task CountAsync(EfHatchPart part, DateTimeOffset? newestAt, DateTimeOffset now, CancellationToken ct)

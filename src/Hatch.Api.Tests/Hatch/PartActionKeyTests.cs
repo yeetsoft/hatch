@@ -65,6 +65,32 @@ public class PartActionKeyTests
                 (refused.Status, refused.Words));
             Assert.NotEqual(target.Id, (await p.IssueAsync()).StatusId);
         },
+
+        // A key's question comment is accepted there today. The part never sends one: only a person's press reaches DoAsync.
+        [AskQuestion.Name] = async p =>
+        {
+            var gate = typeof(IssueThreadController).GetMethod(nameof(IssueThreadController.AddComment))!;
+            Assert.True(gate.DeclaringType!.GetCustomAttribute<RequireRoleAttribute>()!.AcceptKey);
+
+            var answer = await p.Thread.AddComment(
+                p.Key, new CommentCreateRequest("which?", EfHatchComment.Question, Options: [new QuestionOptionDto("a"), new QuestionOptionDto("b")]), default);
+
+            var asked = Assert.IsType<CommentDto>(answer.Value);
+            Assert.Equal((EfHatchComment.Question, ActorKind.Key), (asked.Kind, asked.AuthorKind));
+            Assert.Equal("the-part", Assert.Single(await p.Db.Comments.AsNoTracking().ToListAsync()).Author);
+        },
+
+        // The route takes no key: the gate refuses it before the action runs, so nothing is written.
+        [SetPriority.Name] = async p =>
+        {
+            var gate = typeof(IssueExpediteController).GetMethod(nameof(IssueExpediteController.PutIssuePriority))!
+                .GetCustomAttributes<RequireRoleAttribute>(inherit: false).Single();
+
+            Assert.False(gate.AcceptKey);
+            Assert.Null((await p.IssueAsync()).Priority);
+            Assert.Empty(await p.Db.IssueEvents.AsNoTracking().Where(e => e.Kind == EfHatchIssueEvent.PriorityChanged).ToListAsync());
+            await Task.CompletedTask;
+        },
     };
 
     public static TheoryData<string> Kinds => new(PartActions.All.Select(a => a.Kind));
@@ -123,6 +149,7 @@ public class PartActionKeyTests
         public required HatchContext Db { get; init; }
         public required IssueHumanWorkController HumanWork { get; init; }
         public required IssueMoves Moves { get; init; }
+        public required IssueThreadController Thread { get; init; }
         public string Key => "AER-1";
 
         public Task<EfHatchIssue> IssueAsync(bool tracked = false) =>
@@ -149,6 +176,7 @@ public class PartActionKeyTests
                 Db = db,
                 HumanWork = new IssueHumanWorkController(db, new StubActorDirectory(), TestClaims.With(), caller, new FakeTimeProvider(Now)),
                 Moves = PartTestWorld.Moves(db, new FakeTimeProvider(Now)),
+                Thread = new IssueThreadController(db, caller, new FakeTimeProvider(Now)),
             };
         }
     }
