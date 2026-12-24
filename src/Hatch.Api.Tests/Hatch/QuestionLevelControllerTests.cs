@@ -45,6 +45,51 @@ public class QuestionLevelControllerTests
     }
 
     [Fact]
+    public async Task ASettledQuestion_ARaisedLoweredAndRaisedAgain_IsTheirsAndNoLongerALookBack()
+    {
+        var h = await NewAsync();
+        var key = await h.FileAsync();
+        var id = await h.AskAsync(key, Recommended);
+        var settled = Now.AddHours(-2);
+        var row = await h.Db.Comments.SingleAsync(c => c.Id == id);
+        row.Level = QuestionLevels.BuildName;
+        row.SettledAt = settled;
+        await h.Db.SaveChangesAsync();
+        Assert.True(Value(await h.Questions.GetIssueQuestions(key, true, default)).Single().LookBack);
+
+        await h.SetAsync(key, id, QuestionLevels.HoldName);
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        var last = await h.SetAsync(key, id, QuestionLevels.BuildName);
+
+        Assert.Equal(QuestionLevels.BuildName, last.Level);
+        Assert.Null(last.SettledAt);
+        Assert.False(last.LookBack);
+        Assert.False(Questions.HoldsMerge(last));
+        var stored = await h.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == id);
+        Assert.Null(stored.SettledAt);
+        Assert.Equal(Now.AddMinutes(5), stored.PersonLevelAt);
+    }
+
+    [Fact]
+    public async Task SettingTheLevelAlreadyHeld_WritesNeitherTheSettlingNorTheStamp()
+    {
+        var h = await NewAsync();
+        var key = await h.FileAsync();
+        var id = await h.AskAsync(key, Recommended);
+        var settled = Now.AddHours(-2);
+        var row = await h.Db.Comments.SingleAsync(c => c.Id == id);
+        row.Level = QuestionLevels.BuildName;
+        row.SettledAt = settled;
+        await h.Db.SaveChangesAsync();
+
+        await h.SetAsync(key, id, QuestionLevels.BuildName);
+
+        var stored = await h.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == id);
+        Assert.Equal(settled, stored.SettledAt);
+        Assert.Null(stored.PersonLevelAt);
+    }
+
+    [Fact]
     public async Task AQuestion_ReadsHoldUntilSomebodySaysSo()
     {
         var h = await NewAsync();

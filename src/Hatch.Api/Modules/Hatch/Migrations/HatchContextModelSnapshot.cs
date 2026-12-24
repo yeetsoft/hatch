@@ -1712,6 +1712,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("Options")
                         .HasColumnType("jsonb");
 
+                    b.Property<DateTimeOffset?>("PersonLevelAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3205,6 +3208,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset?>("OnSince")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("PassesPerDay")
                         .HasColumnType("integer");

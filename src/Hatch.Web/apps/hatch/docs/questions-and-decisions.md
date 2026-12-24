@@ -36,10 +36,10 @@ without a person. There is at most one, it is never the recommended option, and
 it is only allowed beside a recommendation that needs a person. Each is a
 refusal with a sentence and nothing written when it breaks those rules. A question
 asked with none of them is accepted as it always was, and reads as nothing said;
-the board will treat that as never settling on its own. These marks are only
-recorded and shown for now: *easy to undo* or *hard to undo* under the question,
-and *needs a person* or *goes on without a person* beside an option. Nothing acts
-on them yet.
+the board will treat that as never settling on its own. The marks are shown:
+*easy to undo* or *hard to undo* under the question, and *needs a person* or
+*goes on without a person* beside an option. The board reads them too, when it
+settles a question that has waited too long ([below](#when-a-question-waits-too-long)).
 
 A fault of the runner's own machine is not a question either: a tool or a
 sign-in the runner lacks is not a choice between named things. The session is
@@ -211,7 +211,8 @@ all read it, and `hatch questions` shows it beside who asked.
   merged.
 - `merge` - the work merges, and the answer is looked over after.
 
-Every question reads `hold` until a person sets another level. Whoever may answer
+Every question reads `hold` until a person sets another level, or the board settles
+it (see [when a question waits too long](#when-a-question-waits-too-long)). Whoever may answer
 a question may set its level, with `PUT /api/issues/{key}/questions/{id}/level`;
 no owner or approver role is needed, because it only loosens what that same person
 could end by answering. A key cannot: asking with a level is refused, and so is the
@@ -226,8 +227,18 @@ ticket's trail as `question_level_changed`, with both levels and the person's na
 
 A project's owner may set a question clock: how many minutes an easy and a hard
 question wait before the board settles them, and whether they settle to `build` or
-`merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`). A
-project with no clock never settles anything, however long a question waits.
+`merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`).
+A project with no clock never settles anything, however long a question waits.
+
+An owner sets it on Manage → Projects, under **Edit**, in **Question waits**: a
+wait for questions that are easy to undo, one for hard ones, each a number of
+minutes, hours or days, and whether the work is then built or also merged. An
+empty wait means that kind of question is never settled, and clearing both
+waits clears the clock. Nothing changes until **Save**. A wait the server
+refuses, such as one over 30 days, is shown in the server's own words beside
+the waits, and the dialog stays open with what was typed. Anyone else reads the
+waits and who set them there, with no control, or *Questions wait for a person*
+where none is set.
 
 Once a minute the board sweeps for questions that have waited past their project's
 time and settles each one. It moves the question to the clock's level, stamps when it
@@ -236,7 +247,8 @@ sends the question's chat message again at the new level. The board settles a
 question only when all of this holds:
 
 - It is unanswered and at `hold`. A level a person set, `build` or `merge`, is
-  left as it is, and so is a question already settled once.
+  left as it is, and so is a question already settled once, and so is a question a
+  person has set a level on since, settled or not.
 - The project's wait for its grade has passed since it was asked, counted in plain
   elapsed time. The grade is the question's `undo`: an easy question waits the easy
   time, a hard one the hard time. A grade with no time set never settles, and a
@@ -250,7 +262,9 @@ Nothing else changes about how work is sent. The dispatcher already reads a
 question's stored level, so what a level lets go ahead is what it always was: at
 `build` the work is built and stands in review, and its merge stays held until a
 person presses; at `merge` it merges too. A question a person lowers back to
-`hold` afterwards stays there.
+`hold` afterwards stays there. It is then no longer a look back, and the board does
+not list it as its decision: a level a person sets is theirs, whatever level it is
+set to next.
 
 The event's actor is the board, not a person, and its payload is
 `{ questionId, from: "hold", to, settled: true, grade, waitMinutes }`. A person

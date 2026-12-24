@@ -3188,6 +3188,14 @@ public class EfHatchComment
     public DateTimeOffset? SettledAt { get; set; }
 
     /// <summary>
+    /// When a person last changed this question's level, or null where none has. Written by
+    /// <see cref="QuestionLevelController"/> only, together with a clear of <see cref="SettledAt"/>: a level a
+    /// person set is theirs, so the board's settling no longer stands, and <see cref="QuestionSettleJob"/>
+    /// never settles a question that has this. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? PersonLevelAt { get; set; }
+
+    /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while
     /// it has not been. Written once, by a conditional <c>UPDATE</c> whose
     /// <c>WHERE</c> repeats "and still null" - see
@@ -8949,6 +8957,9 @@ public class EfHatchPart
 
     /// <summary>The runner's key, by id. Null is off. No foreign key: keys live in the core schema, which a module does not point across.</summary>
     public Guid? ApiKeyId { get; set; }
+
+    /// <summary>When the part was last switched on for its current runner: set when the runner changes from none or another to one, kept while the same runner is saved again, cleared when there is none. Null reads as no floor: a part already on before this column.</summary>
+    public DateTimeOffset? OnSince { get; set; }
 
     /// <summary>The model for the cheap look at the board.</summary>
     [MaxLength(MaxModelLength)]
