@@ -60,6 +60,20 @@ public class ShapingJobDatabaseTests
         Assert.Equal(1, await read.AreaShapings.CountAsync(s => s.IssueId != null));
     }
 
+    [SkippableFact]
+    public async Task WithNothingAsked_TheJobSendsOneStatement()
+    {
+        var connection = await PrepareAsync();
+        await using var seedDb = Open(connection);
+        await SeedAsync(seedDb, areas: 0, limit: 5);
+
+        var time = new FakeTimeProvider(Start);
+        var measured = await ReadCounter.MeasureAsync(
+            connection, db => new ShapingJob(db, new RankService(db), time, NullLogger<ShapingJob>.Instance).RunAsync(CancellationToken.None));
+
+        Assert.Equal(1, measured.Cost.Statements);
+    }
+
     private static async Task<List<string>> Shapings(HatchContext db) =>
         await db.Issues.Where(i => i.Type == "shaping").OrderBy(i => i.Number).Select(i => i.Title).ToListAsync();
 

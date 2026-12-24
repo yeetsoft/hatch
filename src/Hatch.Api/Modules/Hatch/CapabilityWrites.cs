@@ -241,6 +241,25 @@ internal static class CapabilityWrites
     }
 
     /// <summary>
+    /// Puts loose capabilities on an ambition that has none, in the order given, with one issue event each. The
+    /// ambition is tracked and saved already; the caller saves. Putting a gap on the board and a climb filing an
+    /// ambition both write this.
+    /// </summary>
+    internal static void Join(EfHatchIssue ambition, IReadOnlyList<EfHatchCapability> rows, string actor, DateTimeOffset now)
+    {
+        var position = 1;
+        foreach (var row in rows)
+        {
+            row.IssueId = ambition.Id;
+            row.Position = position++;
+            row.UpdatedAt = now;
+            ambition.Events.Add(IssueEvent(actor, EfHatchIssueEvent.CapabilityAdded,
+                new { id = row.Id, position = row.Position, statement = row.Statement, howToTell = row.HowToTell, name = row.Name }, now));
+        }
+        ambition.UpdatedAt = now;
+    }
+
+    /// <summary>
     /// Edits a capability's words or its name. <c>Changed</c> is false where the
     /// request changes nothing: that writes no event and moves no <c>UpdatedAt</c>.
     /// </summary>

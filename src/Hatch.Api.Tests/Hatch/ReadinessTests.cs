@@ -19,6 +19,102 @@ public class ReadinessTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
 
+    // ---- Where shaping stands (HA-4063) ----
+
+    [Fact]
+    public async Task AWaitingAsk_HasItsPlaceInFilingOrder_TheOldestFirst_ThenAsTheAreasStandOnTheChart()
+    {
+        var h = await NewAsync();
+        var first = await h.AreaAsync("First");
+        var second = await h.AreaAsync("Second");
+        var under = await h.AreaAsync("Under the first", first);
+        var other = await h.AreaAsync("Another project's", project: h.B);
+        var heading = await h.AreaAsync("Heading");
+        await h.CapabilityAsync(await h.AreaAsync("Child", heading), 1);
+
+        // Written against the chart's order, so no id stands in for it.
+        await h.ShapingAsync(under, askedAt: Start.AddMinutes(-5));
+        await h.ShapingAsync(first, askedAt: Start.AddMinutes(-5));
+        await h.ShapingAsync(second, askedAt: Start.AddMinutes(-10));
+        await h.ShapingAsync(heading, by: "Grace", askedAt: Start.AddMinutes(-1));
+        await h.ShapingAsync(other);
+
+        var read = await h.ReadAsync();
+
+        Assert.Equal([1, 2, 3, 4], new[] { second, first, under, heading }.Select(id => read.Area(id).Shaping!.Place!.Value));
+        Assert.Equal(new ReadinessShapingDto("waiting", 4, null, "Grace", Start.AddMinutes(-1)), read.Area(heading).Shaping);
+        Assert.Equal(1, read.Area(other).Shaping!.Place);
+    }
+
+    [Fact]
+    public async Task AFiledAsk_IsUnderWayWithItsKey_UntilItsTicketReachesReview()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+
+        // Filed long ago: an open ticket keeps it in the read however old it is.
+        var ticket = await h.ShapingAsync(area, askedAt: Start.AddDays(-40), column: h.Doing, filedAt: Start.AddDays(-30));
+
+        Assert.Equal(
+            new ReadinessShapingDto("under_way", null, $"AER-{ticket!.Number}", "Ada", Start.AddDays(-40)),
+            (await h.ReadAsync()).Area(area).Shaping);
+
+        // A second ask waiting beside it shows instead, since withdrawing acts on it first.
+        var again = await h.AreaAsync("Again");
+        await h.ShapingAsync(again, column: h.Doing, filedAt: Start.AddHours(-2));
+        await h.ShapingAsync(again);
+        Assert.Equal("waiting", (await h.ReadAsync()).Area(again).Shaping!.State);
+
+        foreach (var column in new[] { h.Review, h.Done })
+        {
+            ticket.StatusId = column;
+            await h.Db.SaveChangesAsync();
+            Assert.Null((await h.ReadAsync()).Area(area).Shaping);
+        }
+    }
+
+    [Fact]
+    public async Task AProject_SaysItsDailyLimit_HowManyWait_AndWhenTheNextMayBeFiled()
+    {
+        var h = await NewAsync();
+        var (filed, waiting, spare) = (await h.AreaAsync("Filed"), await h.AreaAsync("Waiting"), await h.AreaAsync("Spare"));
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.A)).ShapingDailyLimit = 1;
+        await h.Db.SaveChangesAsync();
+
+        // A ticket already in review still counts against the day it was filed in.
+        await h.ShapingAsync(filed, column: h.Review, filedAt: Start.AddHours(-1));
+        Assert.Equal(new ReadinessProjectShapingDto(1, 0, null), (await h.ReadAsync()).Project(h.A).Shaping);
+
+        await h.ShapingAsync(waiting);
+        await h.ShapingAsync(spare);
+
+        var read = await h.ReadAsync();
+        Assert.Equal(new ReadinessProjectShapingDto(1, 2, Start.AddHours(23)), read.Project(h.A).Shaping);
+        Assert.Equal(new ReadinessProjectShapingDto(5, 0, null), read.Project(h.B).Shaping);
+    }
+
+    [Fact]
+    public async Task WithNothingAsked_TheLimitIsTheDefault_NoneWait_AndNoAreaSaysAnything()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+
+        var read = await h.ReadAsync();
+
+        Assert.Equal(new ReadinessProjectShapingDto(5, 0, null), read.Project(h.A).Shaping);
+        Assert.Null(read.Area(area).Shaping);
+    }
+
+    [Fact]
+    public async Task AnEmailIsNeverNamed_InWhoAsked()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        await h.ShapingAsync(area, by: "ada@example.com");
+
+        Assert.Equal("a person", (await h.ReadAsync()).Area(area).Shaping!.AskedBy);
+    }
+
     // ---- Acceptance 1: the story's table ----
 
     [Fact]
@@ -905,6 +1001,21 @@ public class ReadinessTests
             await Db.SaveChangesAsync();
         }
 
+        /// <summary>An ask for an area's next levels: waiting, or filed at an instant into a column, whose ticket is returned.</summary>
+        public async Task<EfHatchIssue?> ShapingAsync(
+            long area, string by = "Ada", DateTimeOffset? askedAt = null, int? column = null, DateTimeOffset? filedAt = null)
+        {
+            var project = await Db.Areas.Where(a => a.Id == area).Select(a => a.ProjectId).SingleAsync();
+            var ticket = column is { } status ? await EpicAsync("next levels", status, "shaping") : null;
+
+            Db.Add(new EfHatchAreaShaping
+            {
+                ProjectId = project, AreaId = area, RequestedBy = by, RequestedAt = askedAt ?? Start, Issue = ticket, FiledAt = filedAt,
+            });
+            await Db.SaveChangesAsync();
+            return ticket;
+        }
+
         public async Task GoalAsync(long area, int level, DateOnly? by)
         {
             var row = await Db.Areas.SingleAsync(a => a.Id == area);
@@ -999,6 +1110,8 @@ internal static class ReadinessReadExtensions
 {
     public static ReadinessAreaDto Area(this ReadinessDto read, long id) =>
         read.Projects.SelectMany(p => p.Areas).Single(a => a.Id == id);
+
+    public static ReadinessProjectDto Project(this ReadinessDto read, int id) => read.Projects.Single(p => p.Id == id);
 
     public static ReadinessCapabilityDto Capability(this ReadinessDto read, long id) =>
         read.Projects.SelectMany(p => p.Areas).SelectMany(a => a.Capabilities).Single(c => c.Id == id);

@@ -475,7 +475,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
             .OrderBy(i => i.Status!.SortOrder)
             .ThenBy(i => i.Rank)
             .ThenBy(i => i.Id)
-            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.Specification, i.StatusId })
+            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.Specification, i.StatusId, i.CreatedBy, i.StartedAt })
             .ToListAsync(ct);
         if (candidates.Count == 0) return [];
 
@@ -495,7 +495,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
             var (stage, _) = AmbitionStage.Of(
                 statusById[c.StatusId], statuses, capabilities, holds: 0,
                 shaping is null ? null : statusById.GetValueOrDefault(shaping.FromStatusId)?.Id,
-                budgetSpent: false, passFold: null);
+                budgetSpent: false, passFold: null, nothingToShape: Dispatch.NothingToShape(c.CreatedBy, c.StartedAt));
             if (stage is not (AmbitionStage.Ready or AmbitionStage.Shaping)) continue;
 
             staged.Add(new StagedAmbition(c.Id, c.ProjectId, c.ProjectKey, c.Number, c.Title, c.Description, c.Specification, stage, capabilities));
@@ -583,6 +583,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
                 i.CreatedAt,
                 i.ClosedAt,
                 i.BudgetUsd,
+                i.CreatedBy,
             })
             .ToListAsync(ct);
 
@@ -630,7 +631,8 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
                 status, statuses, counts.Total, counts.Holds,
                 shaping is null ? null : statusById.GetValueOrDefault(shaping.FromStatusId)?.Id,
                 budgetSpent: budget.Spent,
-                passFold: null);
+                passFold: null,
+                nothingToShape: Dispatch.NothingToShape(a.CreatedBy, a.StartedAt));
 
             rows.Add(new AmbitionReportRowDto(
                 progress,

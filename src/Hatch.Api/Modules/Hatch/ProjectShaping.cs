@@ -8,7 +8,7 @@ namespace Hatch.Api.Modules.Hatch;
 public static class ProjectShaping
 {
     /// <summary>How many shapings the board files for a project in a day, until an owner says otherwise.</summary>
-    public const int DefaultDailyLimit = 5;
+    public const int DefaultDailyLimit = Contracts.ReadinessProjectShapingDto.DefaultDailyLimit;
 
     /// <summary>The fewest a day may be set to.</summary>
     public const int MinDailyLimit = 1;

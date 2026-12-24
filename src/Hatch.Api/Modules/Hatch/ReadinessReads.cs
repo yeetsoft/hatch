@@ -14,7 +14,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// A fixed number of statements however many areas and capabilities there are: the projects, their
 /// areas, their newest numbers, the capabilities placed in them, the newest verdicts, when each capability
-/// that does not hold stopped holding, the epics serving them, the columns, every area's level history and the
+/// that does not hold stopped holding, the epics serving them, the columns, the shaping asks still waiting,
+/// filed in the last day or with a ticket still open, every area's level history and the
 /// projects' ladders. Scope is carried by the query filters
 /// on each table, so none is applied here. A capability is read in the <em>area's</em> project: its
 /// own project column is null on a row an older build wrote.
@@ -33,7 +34,7 @@ internal static class ReadinessReads
         var projects = await db.Projects.AsNoTracking().BoardsOnly()
             .Where(p => projectId == null || p.Id == projectId)
             .OrderBy(p => p.Key)
-            .Select(p => new { p.Id, p.Key, p.Name })
+            .Select(p => new { p.Id, p.Key, p.Name, p.ShapingDailyLimit })
             .ToListAsync(ct);
         var projectIds = projects.Select(p => p.Id).ToList();
 
@@ -58,6 +59,8 @@ internal static class ReadinessReads
                 AmbitionId = c.IssueId,
                 AmbitionProjectId = (int?)c.Issue!.ProjectId,
                 AmbitionStatusId = (int?)c.Issue!.StatusId,
+                AmbitionCreatedBy = c.Issue!.CreatedBy,
+                AmbitionStartedAt = c.Issue!.StartedAt,
             })
             .ToListAsync(ct);
         capabilities = capabilities.Where(c => ReadinessScale.IsWritable(c.Level)).ToList();
@@ -70,6 +73,64 @@ internal static class ReadinessReads
         var stoppedHolding = await StoppedHoldingAsync(db, ids.Where(id => !Holds(id)).ToList(), ct);
         var serving = await ServingAsync(db, ids, ct);
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
+
+        // Only the asks that can still say something: waiting, filed inside the day the limit counts, or with a
+        // ticket still open. So the rows read do not grow with every shaping ever filed.
+        var openColumns = ShapingStanding.OpenColumnIds(statuses);
+        var dayAgo = readAt - FeedVerdict.Day;
+        var shapings = await db.AreaShapings.AsNoTracking()
+            .Where(s => projectIds.Contains(s.ProjectId)
+                && (s.IssueId == null || s.FiledAt > dayAgo || openColumns.Contains(s.Issue!.StatusId)))
+            .Select(s => new
+            {
+                s.Id,
+                s.ProjectId,
+                s.AreaId,
+                s.RequestedBy,
+                s.RequestedAt,
+                s.IssueId,
+                s.FiledAt,
+                StatusId = (int?)s.Issue!.StatusId,
+                Number = (int?)s.Issue!.Number,
+                ProjectKey = s.Issue!.Project!.Key,
+            })
+            .ToListAsync(ct);
+
+        // Each waiting ask's place in its project's filing order, 1 first.
+        var places = shapings
+            .Where(s => s.IssueId is null)
+            .GroupBy(s => s.ProjectId)
+            .SelectMany(g => ShapingFiler
+                .FilingOrder(g.Select(s => (s.Id, s.AreaId, s.RequestedAt)), areas.Where(a => a.ProjectId == g.Key))
+                .Select((id, at) => (Id: id, Place: at + 1)))
+            .ToDictionary(p => p.Id, p => p.Place);
+        var shapingsOf = shapings.ToLookup(s => s.AreaId);
+
+        // A waiting ask shows over one under way, because withdrawing acts on it first.
+        ReadinessShapingDto? ShapingOf(long areaId)
+        {
+            var waiting = shapingsOf[areaId].Where(s => s.IssueId is null).OrderBy(s => places[s.Id]).FirstOrDefault();
+            if (waiting is not null)
+                return new ReadinessShapingDto("waiting", places[waiting.Id], null, ShapingFiler.AskedBy(waiting.RequestedBy), waiting.RequestedAt);
+
+            var filed = shapingsOf[areaId]
+                .Where(s => s.StatusId is { } status && openColumns.Contains(status))
+                .OrderByDescending(s => s.FiledAt).ThenByDescending(s => s.Id)
+                .FirstOrDefault();
+
+            return filed is null
+                ? null
+                : new ReadinessShapingDto(
+                    "under_way", null, IssueKey.Format(filed.ProjectKey, filed.Number!.Value), ShapingFiler.AskedBy(filed.RequestedBy), filed.RequestedAt);
+        }
+
+        ReadinessProjectShapingDto PaceOf(int id, string key, int dailyLimit)
+        {
+            var own = shapings.Where(s => s.ProjectId == id).ToList();
+            var waiting = own.Count(s => s.IssueId is null);
+            var verdict = ShapingVerdict.Judge(key, dailyLimit, own.Where(s => s.FiledAt is not null).Select(s => s.FiledAt!.Value).ToList(), waiting, readAt);
+            return new ReadinessProjectShapingDto(dailyLimit, waiting, verdict.NextMayFileAt);
+        }
 
         // Waiting on a person is asked of the open epics serving a capability that does not hold, so the
         // priority tree is read only when there is such an epic: a read with nothing to ask sends no more
@@ -98,7 +159,8 @@ internal static class ReadinessReads
                     && open.All(e => AmbitionReads.WaitingWhy(tree, e.Id, e.Held) is not null);
 
                 var ambition = c.AmbitionId is { } ambitionId && c.AmbitionNumber is { } number
-                    ? new AmbitionRef(ambitionId, c.AmbitionProjectId!.Value, c.AmbitionStatusId!.Value, number)
+                    ? new AmbitionRef(ambitionId, c.AmbitionProjectId!.Value, c.AmbitionStatusId!.Value, number,
+                        Dispatch.NothingToShape(c.AmbitionCreatedBy!, c.AmbitionStartedAt))
                     : null;
 
                 // A draft is worked out on each read and stored nowhere: a key placed it, above its area's goal
@@ -156,7 +218,8 @@ internal static class ReadinessReads
             // An area with areas under it and nothing of its own is a heading: it has no level.
             if (LevelOf(area) is not { } level)
                 return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary, null, null, null, null, capabilitiesOf,
-                    Note: area.Note, NoteBy: area.NoteBy, NoteAt: area.NoteAt, NoteStale: noteStale, Numbers: numbers[area.Id].ToList());
+                    Note: area.Note, NoteBy: area.NoteBy, NoteAt: area.NoteAt, NoteStale: noteStale, Numbers: numbers[area.Id].ToList(),
+                    Shaping: ShapingOf(area.Id));
 
             var stoppedAt = AreaLevel.StoppedAt(standing);
             var (then, movedAt) = Moved(history[area.Id].Select(h => (h.Level, h.At)).ToList(), level, since);
@@ -174,11 +237,12 @@ internal static class ReadinessReads
             return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary,
                 level, LevelName(ladder, level), stage, stops, capabilitiesOf,
                 then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds, r.Ambition)).ToList(), readAt, stages, ladder),
-                area.Note, area.NoteBy, area.NoteAt, noteStale, numbers[area.Id].ToList(), StageName(ladder, stage));
+                area.Note, area.NoteBy, area.NoteAt, noteStale, numbers[area.Id].ToList(), StageName(ladder, stage), ShapingOf(area.Id));
         }
 
         var dtos = projects.Select(p => new ReadinessProjectDto(
-            p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList(), ladders.GetValueOrDefault(p.Id))).ToList();
+            p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList(), ladders.GetValueOrDefault(p.Id),
+            PaceOf(p.Id, p.Key, p.ShapingDailyLimit))).ToList();
 
         return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
     }
@@ -221,7 +285,7 @@ internal static class ReadinessReads
         ladder?.Stages.First(s => s.Stage == stage).Name ?? stage;
 
     /// <summary>One ambition driving a capability: what its stage needs of the row.</summary>
-    private sealed record AmbitionRef(long Id, int ProjectId, int StatusId, int Number);
+    private sealed record AmbitionRef(long Id, int ProjectId, int StatusId, int Number, bool NothingToShape);
 
     /// <summary>
     /// The area's own capabilities that do not hold, above its level and up to the goal, in the order
@@ -309,7 +373,7 @@ internal static class ReadinessReads
                 return AmbitionStage.Of(
                     byId[a.StatusId], statuses, mine.Count, holds,
                     shaping is null ? null : byId.GetValueOrDefault(shaping.FromStatusId)?.Id,
-                    budgetSpent: false, passFold: null).Stage;
+                    budgetSpent: false, passFold: null, nothingToShape: a.NothingToShape).Stage;
             });
     }
 

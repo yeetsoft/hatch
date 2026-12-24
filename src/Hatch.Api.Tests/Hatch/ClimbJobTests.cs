@@ -471,18 +471,261 @@ public class ClimbJobTests
         Assert.Equal("met", JsonDocument.Parse(ended.Payload!).RootElement.GetProperty("why").GetString());
     }
 
-    [Fact]
-    public async Task ALevelThatFilesAnAmbition_FilesNothing_AndTheClimbKeepsItsPlace()
+    /// <summary>
+    /// The stock shape around the board's own columns: a leftmost draft column, a column that shapes (and designs, where
+    /// <paramref name="designRow"/>) ahead of the one that feeds implementation, and the implementation column.
+    /// </summary>
+    private static async Task<(Board Board, int Draft, int Breakdown, int Doing)> AmbitionBoardAsync(
+        bool design = false, bool preApproved = false, bool approver = false, bool designRow = true,
+        DbContextOptions<HatchContext>? options = null, params LadderCapabilityDto[] capabilities)
     {
-        var board = await NewBoardAsync(Two(Files(LadderFiles.Ambition, capabilities: new LadderCapabilityDto(null, "Standard.", null))));
+        var board = await NewBoardAsync(
+            Two(Files(LadderFiles.Ambition, name: "Proved", design: design, preApproved: preApproved,
+                capabilities: capabilities.Length == 0 ? [Standard()] : capabilities)),
+            approver: approver, options: options);
+
+        var draft = new EfHatchStatus { Name = "climb draft", SortOrder = 1 };
+        var breakdown = new EfHatchStatus { Name = "climb breakdown", SortOrder = 5 };
+        board.Db.AddRange(draft, breakdown);
+        var doing = await board.Db.Statuses.SingleAsync(s => s.Name == "climb doing");
+        doing.IsImplementation = true;
+
+        await board.Db.SaveChangesAsync();
+
+        EfHatchPlaybook Row(bool shapes, bool designs) => new()
+        {
+            FromStatusId = breakdown.Id, ToStatusId = board.Todo, Types = shapes ? "ambition" : "", Shape = EfHatchPlaybook.AnyShape,
+            ShapesAmbition = shapes, Designs = designs, Model = "sonnet", Effort = "medium", CreatedAt = Start, UpdatedAt = Start,
+        };
+        board.Db.Playbooks.Add(Row(shapes: true, designs: false));
+        if (designRow) board.Db.Playbooks.Add(Row(shapes: false, designs: true));
+        await board.Db.SaveChangesAsync();
+
+        return (board, draft.Id, breakdown.Id, doing.Id);
+    }
+
+    private static Task<EfHatchIssue> AmbitionAsync(Board board) =>
+        board.Db.Issues.AsNoTracking().Include(i => i.Events).SingleAsync(i => i.Type == "ambition");
+
+    private static async Task DesignedAsync(Board board)
+    {
+        var issue = await board.Db.Issues.SingleAsync(i => i.Type == "ambition");
+        issue.DesignDoneAt = board.Clock.GetUtcNow();
+        await board.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AnAmbitionLevel_FilesADraft_ThatTakesOnWhatHasNothingBehindIt_OnceHoweverOftenTheJobRuns()
+    {
+        var (board, draft, _, _) = await AmbitionBoardAsync(capabilities: [new LadderCapabilityDto("Routing", "An alert reaches its owner.", null)]);
+        var area = await board.AreaAsync("Alerts", 4, summary: "Who is told what.");
+        await board.CapabilityAsync(area, 1, "The need is written.", holds: true);
+        var loose = await board.CapabilityAsync(area, 1, "A loose one below.", name: "Loose");
+        var served = await board.CapabilityAsync(area, 2, "An epic has it.", name: "Served");
+        var other = new EfHatchIssue
+        {
+            ProjectId = board.ProjectId, Number = 100, Type = "epic", Title = "Earlier", StatusId = board.Todo, Rank = 1,
+            CreatedBy = "a person", CreatedAt = Start, UpdatedAt = Start,
+        };
+        board.Db.Issues.Add(other);
+        await board.Db.SaveChangesAsync();
+        board.Db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = served, IssueId = other.Id, Actor = "a person", At = Start });
+        await board.Db.SaveChangesAsync();
+
+        await board.RunAsync();
+        await board.RunAsync();
+
+        var ambition = await AmbitionAsync(board);
+        Assert.Equal(("Alerts to Proved", draft, ReflectionCadenceJob.Actor), (ambition.Title, ambition.StatusId, ambition.CreatedBy));
+        Assert.False(ambition.Design);
+        Assert.Null(ambition.PreApproval);
+        Assert.Null(ambition.StartedAt);
+        Assert.Contains("Who is told what.", ambition.Specification);
+        Assert.Contains("- TRL 1: Loose\n- TRL 2: Served (served by AER-100)\n- TRL 2: Routing\n", ambition.Specification);
+        Assert.Contains("takes on 2 of the 3", ambition.Specification);
+        Assert.Equal(
+            [EfHatchIssueEvent.Created, EfHatchIssueEvent.CapabilityAdded, EfHatchIssueEvent.CapabilityAdded],
+            ambition.Events.OrderBy(e => e.Id).Select(e => e.Kind));
+
+        var joined = await board.Db.Capabilities.AsNoTracking().Where(c => c.IssueId == ambition.Id).OrderBy(c => c.Position).ToListAsync();
+        Assert.Equal([loose, joined[1].Id], joined.Select(c => c.Id));
+        Assert.Equal([1, 2], joined.Select(c => c.Position!.Value));
+        Assert.Equal("An alert reaches its owner.", joined[1].Statement);
+        Assert.Equal(1, await board.Db.CapabilityLinks.CountAsync());
+        Assert.Equal((ambition.Id, 2), await board.Db.AreaClimbIssues.AsNoTracking().Select(f => ValueTuple.Create(f.IssueId, f.Level)).SingleAsync());
+    }
+
+    [Fact]
+    public async Task AnAmbition_IsFiledWithNoRowForAnEpic()
+    {
+        var (board, _, _, _) = await AmbitionBoardAsync();
+        board.Db.Playbooks.Remove(await board.Db.Playbooks.SingleAsync(p => p.Types == "epic"));
+        await board.Db.SaveChangesAsync();
         await board.AreaAsync("Alerts", 2);
 
         await board.RunAsync();
 
-        Assert.Empty(await board.Db.ProjectEvents.Where(e => e.Kind == EfHatchProjectEvent.ClimbWaiting).ToListAsync());
-        Assert.Empty(await board.Db.Issues.ToListAsync());
-        Assert.Empty(await board.Db.Capabilities.ToListAsync());
-        Assert.NotNull((await board.Db.AreaClimbs.AsNoTracking().SingleAsync()).PlacedAt);
+        Assert.Equal("Alerts to Proved", (await AmbitionAsync(board)).Title);
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public async Task APreApprovedAmbition_IsFiledRunning_OnlyForARaiserWhoMayApprove(bool approver, bool keyRaised, bool runs)
+    {
+        var (board, draft, _, doing) = await AmbitionBoardAsync(preApproved: true, approver: approver);
+        await board.AreaAsync("Alerts", 2, keyRaised: keyRaised);
+
+        await board.RunAsync();
+
+        var ambition = await AmbitionAsync(board);
+        Assert.Equal(runs ? doing : draft, ambition.StatusId);
+        Assert.Equal(runs ? PreApprovalLevels.PreApproved : (int?)null, ambition.PreApproval);
+        Assert.Equal(runs ? board.PersonId : (Guid?)null, ambition.StartedBy);
+        Assert.Equal(runs ? Start : (DateTimeOffset?)null, ambition.StartedAt);
+    }
+
+    [Fact]
+    public async Task APreApprovedDesignedAmbition_WaitsAsADraft_AndTheBoardStartsItOnceDesigned_AfterItsClimbEnded()
+    {
+        var (board, _, breakdown, doing) = await AmbitionBoardAsync(design: true, preApproved: true, approver: true);
+        var area = await board.AreaAsync("Alerts", 2);
+
+        await board.RunAsync();
+        await board.RunAsync();
+
+        var waiting = await AmbitionAsync(board);
+        Assert.Equal((breakdown, true, (DateTimeOffset?)Start, (DateTimeOffset?)null), (waiting.StatusId, waiting.Design, waiting.DesignedAt, waiting.StartedAt));
+        Assert.Equal(PreApprovalLevels.PreApproved, waiting.PreApproval);
+
+        var climb = await board.Db.AreaClimbs.SingleAsync();
+        climb.EndedAt = Start;
+        await board.Db.SaveChangesAsync();
+        await DesignedAsync(board);
+        board.Clock.Advance(TimeSpan.FromMinutes(1));
+        await board.RunAsync();
+
+        var started = await AmbitionAsync(board);
+        Assert.Equal((doing, (Guid?)board.PersonId, (DateTimeOffset?)board.Clock.GetUtcNow()), (started.StatusId, started.StartedBy, started.StartedAt));
+        var moved = Assert.Single(started.Events, e => e.Kind == EfHatchIssueEvent.StatusChanged);
+        Assert.Equal(ReflectionCadenceJob.Actor, moved.Actor);
+        Assert.Equal(area, (await board.Db.AreaClimbIssues.AsNoTracking().SingleAsync()).AreaId);
+
+        // A person who moves it back is not overruled.
+        var issue = await board.Db.Issues.SingleAsync();
+        issue.StatusId = breakdown;
+        await board.Db.SaveChangesAsync();
+        await board.RunAsync();
+
+        Assert.Equal(breakdown, (await AmbitionAsync(board)).StatusId);
+    }
+
+    [Theory]
+    [InlineData("not pre-approved")]
+    [InlineData("role taken away")]
+    [InlineData("held by a session")]
+    public async Task ADesignedAmbition_IsNotStarted(string why)
+    {
+        var (board, _, breakdown, _) = await AmbitionBoardAsync(design: true, preApproved: why != "not pre-approved", approver: true);
+        await board.AreaAsync("Alerts", 2);
+        await board.RunAsync();
+        await DesignedAsync(board);
+
+        if (why == "role taken away") board.Db.ProjectMembers.Remove(await board.Db.ProjectMembers.SingleAsync());
+        if (why == "held by a session")
+        {
+            var held = await board.Db.Issues.SingleAsync();
+            (held.ClaimToken, held.ClaimedBy, held.ClaimRunner, held.ClaimedAt, held.ClaimHeartbeatAt) =
+                (Guid.NewGuid(), "a runner", "a machine", Start, Start);
+        }
+        await board.Db.SaveChangesAsync();
+
+        await board.RunAsync();
+
+        var ambition = await board.Db.Issues.AsNoTracking().SingleAsync(i => i.CreatedBy == ReflectionCadenceJob.Actor);
+        Assert.Equal((breakdown, (DateTimeOffset?)null), (ambition.StatusId, ambition.StartedAt));
+    }
+
+    [Fact]
+    public async Task WhereNoRowDesigns_AMarkedAmbitionWaitsInTheLeftmostColumn()
+    {
+        var (board, draft, _, _) = await AmbitionBoardAsync(design: true, preApproved: true, approver: true, designRow: false);
+        await board.AreaAsync("Alerts", 2);
+
+        await board.RunAsync();
+
+        var ambition = await AmbitionAsync(board);
+        Assert.Equal((draft, true, (DateTimeOffset?)null), (ambition.StatusId, ambition.Design, ambition.StartedAt));
+    }
+
+    [Fact]
+    public async Task ADesignedAmbitionOfAClimb_IsNotShaped_AndReadsReady_UntilItHasBeenStarted()
+    {
+        var (board, _, breakdown, _) = await AmbitionBoardAsync(design: true);
+        await board.AreaAsync("Alerts", 2);
+        await board.RunAsync();
+        await DesignedAsync(board);
+
+        var ambition = await AmbitionAsync(board);
+        var statuses = await board.Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ToListAsync();
+        var from = statuses.Single(s => s.Id == breakdown);
+        var playbooks = await board.Db.Playbooks.AsNoTracking().ToListAsync();
+        EfHatchPlaybook? Drafts() => Dispatch.DraftRow(null, playbooks, ambition, from, board.Todo, statuses, isParent: false);
+        string Stage() => AmbitionStage.Of(
+            from, statuses, capabilities: 1, holds: 0, breakdown, budgetSpent: false, passFold: null,
+            nothingToShape: Dispatch.NothingToShape(ambition.CreatedBy, ambition.StartedAt)).Stage;
+
+        Assert.Null(Drafts());
+        Assert.Equal(AmbitionStage.Ready, Stage());
+
+        ambition.StartedAt = Start;
+
+        Assert.True(Drafts()!.ShapesAmbition);
+        Assert.Equal(AmbitionStage.Shaping, Stage());
+    }
+
+    [Fact]
+    public async Task AnAmbitionWithNothingToTakeOn_IsNotFiled_AndTheClimbKeepsItsPlace()
+    {
+        var (board, _, _, _) = await AmbitionBoardAsync();
+        var area = await board.AreaAsync("Alerts", 2);
+        var served = await board.CapabilityAsync(area, 2, "Standard.");
+        var other = new EfHatchIssue
+        {
+            ProjectId = board.ProjectId, Number = 100, Type = "epic", Title = "Earlier", StatusId = board.Todo, Rank = 1,
+            CreatedBy = "a person", CreatedAt = Start, UpdatedAt = Start,
+        };
+        board.Db.Issues.Add(other);
+        await board.Db.SaveChangesAsync();
+        board.Db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = served, IssueId = other.Id, Actor = "a person", At = Start });
+        await board.Db.SaveChangesAsync();
+
+        await board.RunAsync();
+
+        Assert.Equal("Earlier", (await board.Db.Issues.AsNoTracking().SingleAsync()).Title);
+        Assert.NotNull((await board.ClimbAsync(area)).PlacedAt);
+    }
+
+    [Fact]
+    public async Task TheClimbGoesOn_WhenTheLevelHolds_ThoughTheAmbitionIsStillOpen()
+    {
+        var board = await NewBoardAsync(new()
+        {
+            ["2"] = Files(LadderFiles.Ambition, capabilities: Standard("Second.")),
+            ["3"] = Files(capabilities: Standard("Third.")),
+        });
+        var area = await board.AreaAsync("Alerts", 3);
+        await board.CapabilityAsync(area, 1, "The need is written.", holds: true);
+        await board.RunAsync();
+
+        await board.HoldsAsync((await board.Db.Capabilities.AsNoTracking().SingleAsync(c => c.Level == 2)).Id);
+        await board.RunAsync();
+
+        Assert.Equal("Alerts to TRL 3", Assert.Single(await board.Epics()).Title);
+        var ambition = await AmbitionAsync(board);
+        Assert.Null(ambition.ClosedAt);
+        Assert.Equal(board.Todo, ambition.StatusId);
     }
 
     [Theory]
@@ -530,7 +773,8 @@ public class ClimbJobTests
     [InlineData(ProjectMemberRole.Owner, true, false)]
     public async Task PreApproval_OfTheLocalPersonsClimb_WhichAJobsDirectoryDoesNotList(string? role, bool anyPerson, bool expected)
     {
-        var board = await NewBoardAsync(Two(Files(preApproved: true)));
+        // With nothing written at the level and no standard for it, the climb would wait to be shaped instead of filing.
+        var board = await NewBoardAsync(Two(Files(preApproved: true, capabilities: Standard())));
         board.AnyPerson = anyPerson;
         if (role is not null)
         {
@@ -550,6 +794,28 @@ public class ClimbJobTests
         Assert.Equal(expected ? LocalCaller.PersonId : (Guid?)null, epic.PreApprovalSetBy);
     }
 
+
+    [SkippableFact]
+    public async Task AnAmbition_AgainstTheDatabase_IsFiledThenStartedOnceDesigned()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the queries are the database's to translate. Run `make test-api-db`.");
+
+        var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(await HatchDatabase.PrepareAsync()).Options;
+        var (board, _, breakdown, doing) = await AmbitionBoardAsync(design: true, preApproved: true, approver: true, options: options);
+        await board.AreaAsync("Alerts", 2);
+
+        await board.RunAsync();
+        var filed = await AmbitionAsync(board);
+        Assert.Equal(breakdown, filed.StatusId);
+        Assert.Equal(filed.Id, (await board.Db.Capabilities.AsNoTracking().SingleAsync()).IssueId);
+
+        await DesignedAsync(board);
+        await board.RunAsync();
+
+        Assert.Equal((doing, (Guid?)board.PersonId), ((await AmbitionAsync(board)).StatusId, (await AmbitionAsync(board)).StartedBy));
+    }
 
     [SkippableFact]
     public async Task TwoFiringsAtOnce_AgainstTheDatabase_FileTheLevelOnce()
