@@ -6356,7 +6356,7 @@ export interface ReadinessArea {
   noteAt: string | null;
   /** True where the note was saved before the area's level last changed. */
   noteStale: boolean;
-  /** Where a shaping of the area stands, or null with none waiting or under way. The page does not draw it. */
+  /** Where a shaping of the area stands, or null with none waiting or under way. An open area's detail says it. */
   shaping?: ReadinessShaping | null;
 }
 
@@ -6377,6 +6377,17 @@ export interface ReadinessProjectShaping {
   dailyLimit: number;
   waiting: number;
   nextMayFileAt: string | null;
+  /** The shaping tickets the board filed in the last 24 hours, which the limit counts. */
+  filedInDay: number;
+}
+
+/** What became of one area asked for: `filed` has its `issueKey`; `waiting`, `already` and `refused` have the
+    server's `sentence`. Mirrors AreaShapeOutcomeDto. */
+export interface AreaShapeOutcome {
+  areaId: number;
+  outcome: 'filed' | 'waiting' | 'already' | 'refused';
+  issueKey?: string | null;
+  sentence?: string | null;
 }
 
 /** One capability between an area's level and its goal that does not hold yet. Mirrors ReadinessGapDto. */

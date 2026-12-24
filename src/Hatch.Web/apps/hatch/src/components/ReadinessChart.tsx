@@ -18,6 +18,7 @@ const EMPTY: ReadonlySet<number> = new Set();
 /** What a person who may shape the areas is given to do it with. */
 interface Shaping {
   onChanged: () => Promise<void> | void;
+  onShapeNext?: (areaId: number) => void;
 }
 
 /** The four stage bands over the nine level columns, each with the count of areas standing in it. They count the whole
@@ -137,7 +138,7 @@ function ProjectRows({
               scopeKeys={scopeKeys}
               now={now}
               offsetMinutes={offsetMinutes}
-              shape={shaping && { project, onChanged: shaping.onChanged }}
+              shape={shaping && { project, onChanged: shaping.onChanged, onShapeNext: shaping.onShapeNext }}
               paper={paper}
             />
           ))}
@@ -160,6 +161,7 @@ export function ReadinessChart({
   offsetMinutes,
   canShape = false,
   onChanged,
+  onShapeNext,
   paper,
 }: {
   projects: ReadinessProject[];
@@ -178,10 +180,12 @@ export function ReadinessChart({
   /** Reads the page again once a write has gone through. The chart stays mounted across it, so what is open stays
       open: nothing a write changes may key it. */
   onChanged?: () => Promise<void> | void;
+  /** Opens the Shape the next levels dialog from an open area, that area ticked. */
+  onShapeNext?: (areaId: number) => void;
   /** Drawn for paper, written for the client or for the team: nothing to press, no tooltip and no open detail. */
   paper?: 'client' | 'team';
 }) {
-  const shaping: Shaping | undefined = canShape && onChanged ? { onChanged } : undefined;
+  const shaping: Shaping | undefined = canShape && onChanged ? { onChanged, onShapeNext } : undefined;
   /* The shared parts - the bands and the column heads - follow a ladder only where exactly one project is shown. */
   const ladder = projects.length === 1 ? projects[0].ladder : null;
   const [open, setOpen] = useState<Set<number>>(new Set());

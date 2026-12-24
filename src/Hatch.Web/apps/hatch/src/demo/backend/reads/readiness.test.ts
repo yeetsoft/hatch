@@ -15,6 +15,15 @@ describe('GET /api/readiness', () => {
     expect(body.projects[0].areas.length).toBeGreaterThanOrEqual(8);
   });
 
+  it('gives the project its shaping pace, with one area waiting', async () => {
+    const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const [project] = body.projects;
+    const waiting = project.areas.filter((a) => a.shaping?.state === 'waiting');
+
+    expect(waiting.map((a) => a.name)).toEqual(['Menus']);
+    expect(project.shaping).toEqual({ dailyLimit: 5, filedInDay: 0, waiting: waiting.length, nextMayFileAt: null });
+  });
+
   it('carries no ladder, and names each area\'s stage in the house word, a heading\'s not at all', async () => {
     const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
     expect(body.projects[0].ladder).toBeNull();
