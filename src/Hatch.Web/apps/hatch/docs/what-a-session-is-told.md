@@ -260,6 +260,23 @@ The origin is `chatOrigin` on the `GET /work/{key}` answer. It is kept on the
 ticket when it is filed, with the channel's name as it read then. A ticket filed
 before Hatch kept it has no section.
 
+### The area and level this ticket was filed for
+
+On any dispatch that spawns a session, when a [climb](readiness) filed the ticket
+for a level of an area. A ticket no climb filed has no section, and a hop carries
+none. It stands after *Where this ticket came from* where there is one, and ahead
+of *How long the brief may be*.
+
+It names the area and the level, then says what the level means and gives the
+level's brief, as the project's ladder reads now. A level the ladder says nothing
+of has the house's meaning and no brief. Where the ticket's Specification still
+holds the brief word for word, the section does not repeat it, and says the brief
+is in the Specification. The brief is otherwise quoted, line by line.
+
+It is `climb` on the `GET /work/{key}` answer, read when the dispatch is built.
+Nothing is copied onto the ticket, so a renamed area is named as it reads now, and
+lowering or clearing the area's goal changes nothing.
+
 ### Repositories
 
 When the dispatch has any. A line for each repository the ticket's project

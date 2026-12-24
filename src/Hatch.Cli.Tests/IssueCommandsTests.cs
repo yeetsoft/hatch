@@ -236,6 +236,19 @@ public sealed class IssueCommandsTests
     }
 
     [Fact]
+    public async Task Show_prints_the_area_and_level_a_climb_filed_the_issue_for()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { ClimbLevel = new IssueClimbLevelDto(3, "Alerts", 2, "Proved") });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
+
+        Assert.Contains("filed for: Alerts, TRL 2 (Proved)\n", h.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Show_prints_a_landing_without_a_confirmed_trunk_tip()
     {
         using var h = new CliHarness();
