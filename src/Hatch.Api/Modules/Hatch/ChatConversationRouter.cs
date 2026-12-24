@@ -36,6 +36,9 @@ public enum ChatConversationRoute
 
     /// <summary>Any other reply in an open run's thread, about the item it last sent: offered back as the person's answer or comment, and written only by a press.</summary>
     RunReply,
+
+    /// <summary>"Next", said in an open run's thread while its item is being asked about: passes the item over as Later does and sends the next.</summary>
+    RunNext,
 }
 
 /// <summary>What <see cref="ChatConversationRouter"/> decided, with what the one that acts on it needs.</summary>
@@ -51,16 +54,16 @@ public sealed record ChatConversationDecision(ChatConversationRoute Route)
     /// <summary>The linked person, or null where the wall is off and they have no row of their own.</summary>
     public EfPerson? Person { get; init; }
 
-    /// <summary>The thread's row, for a join or a question waiting.</summary>
+    /// <summary>The thread's row, for a join or a question waiting, or the row of the conversation a run item is being asked about in.</summary>
     public EfHatchChatConversation? Row { get; init; }
 
     /// <summary>For <see cref="ChatConversationRoute.Run"/>: how long the person has, in minutes.</summary>
     public int Minutes { get; init; }
 
-    /// <summary>For <see cref="ChatConversationRoute.RunStop"/>: the open run the message ends. For <see cref="ChatConversationRoute.RunReply"/>: the run it is said in.</summary>
+    /// <summary>For <see cref="ChatConversationRoute.RunStop"/>: the open run the message ends. For <see cref="ChatConversationRoute.RunReply"/> and <see cref="ChatConversationRoute.RunNext"/>: the run it is said in.</summary>
     public EfHatchChatWaitingRun? OpenRun { get; init; }
 
-    /// <summary>For <see cref="ChatConversationRoute.RunReply"/>: the item the reply is about, the last one the run sent that can still be pressed.</summary>
+    /// <summary>For <see cref="ChatConversationRoute.RunReply"/> and <see cref="ChatConversationRoute.RunNext"/>: the item the reply is about, the last one the run sent that can still be pressed.</summary>
     public EfHatchChatWaitingRunItem? Item { get; init; }
 
     /// <summary>A row of this thread that has run out, to be deleted before a new one is made. 0 for none.</summary>
@@ -124,6 +127,7 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
 
         // A run needs no runner, so it is decided before the thread's row and the person's runners are read.
         if (await RunAsync(workspaceId, message, link, person, reply, ct) is { } run) return run;
+        if (reply && await NextAsync(workspaceId, message, link, person, ct) is { } next) return next;
         if (reply && await ReplyAsync(workspaceId, message, link, person, ct) is { } inRun) return inRun;
 
         var text = message.Text;
@@ -164,17 +168,30 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
         var runners = await conversations.RunnersOfAsync(person, ct);
         if (runners.Count == 0) return ChatConversationDecision.Not;
 
-        var usable = runners.Where(r => r.Live && r.State != "off").ToList();
+        var (usable, chosen, candidates) = Pick(runners, link);
         var common = new ChatConversationDecision(ChatConversationRoute.NoneUsable)
         {
             Link = link, Person = person, Text = text, StaleRowId = stale, Runners = runners,
         };
         if (usable.Count == 0) return common;
 
-        var chosen = usable.FirstOrDefault(r => r.KeyId == link.AssistantRunnerKeyId) ?? (usable.Count == 1 ? usable[0] : null);
-        if (chosen is null) return common with { Route = ChatConversationRoute.Ask, Candidates = usable };
+        if (chosen is null) return common with { Route = ChatConversationRoute.Ask, Candidates = candidates };
 
-        return common with { Route = ChatConversationRoute.Start, Candidates = [chosen, .. usable.Where(r => r != chosen)], Chosen = chosen };
+        return common with { Route = ChatConversationRoute.Start, Candidates = candidates, Chosen = chosen };
+    }
+
+    /// <summary>
+    /// Which of a person's runners can answer, which one they chose (or the only one that can), and the ones to try
+    /// in order, the chosen one first. The one place that splits them, so a message and a run's button agree.
+    /// </summary>
+    internal static (IReadOnlyList<ConversationRunnerView> Usable, ConversationRunnerView? Chosen, IReadOnlyList<ConversationRunnerView> Candidates) Pick(
+        IReadOnlyList<ConversationRunnerView> runners, EfHatchChatLink link)
+    {
+        var usable = runners.Where(r => r.Live && r.State != "off").ToList();
+        var chosen = usable.FirstOrDefault(r => r.KeyId == link.AssistantRunnerKeyId) ?? (usable.Count == 1 ? usable[0] : null);
+
+        IReadOnlyList<ConversationRunnerView> candidates = chosen is null ? usable : [chosen, .. usable.Where(r => r != chosen)];
+        return (usable, chosen, candidates);
     }
 
     /// <summary>
@@ -219,6 +236,11 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
                 && r.EndedAt == null && r.LinkId == link.Id, ct);
         if (open is null) return null;
 
+        // The same message again: a "next" Slack sent twice finds its row gone, and a reply sent twice finds its offer made.
+        var repeated = await db.ChatWaitingRunItems.AsNoTracking().AnyAsync(
+            i => i.RunId == open.Id && i.ReplyMessageId == message.MessageId, ct);
+        if (repeated) return new ChatConversationDecision(ChatConversationRoute.Handled) { Link = link, Person = person, OpenRun = open };
+
         var conversed = await db.ChatConversations.AsNoTracking().AnyAsync(
             r => r.WorkspaceId == workspaceId && r.ChannelId == message.ChannelId && r.ThreadId == message.ThreadId, ct);
         if (conversed) return null;
@@ -230,8 +252,48 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
             .FirstOrDefaultAsync(ct);
         if (item is null) return null;
 
-        var route = item.ReplyMessageId == message.MessageId ? ChatConversationRoute.Handled : ChatConversationRoute.RunReply;
-        return new ChatConversationDecision(route) { Link = link, Person = person, OpenRun = open, Item = item };
+        // Where the item can be asked about: the runners that can answer, and the one chosen.
+        var runners = await conversations.RunnersOfAsync(person, ct);
+        var (_, chosen, candidates) = Pick(runners, link);
+
+        return new ChatConversationDecision(ChatConversationRoute.RunReply)
+        {
+            Link = link, Person = person, OpenRun = open, Item = item,
+            Runners = runners, Candidates = candidates, Chosen = chosen,
+        };
+    }
+
+    /// <summary>
+    /// "Next" in an open run's thread, said while the thread carries a conversation about the item the run last sent:
+    /// passes the item over. Said before anyone asked, it is an ordinary reply. Null in every other case.
+    /// </summary>
+    private async Task<ChatConversationDecision?> NextAsync(
+        int workspaceId, ChatMessagePosted message, EfHatchChatLink link, EfPerson? person, CancellationToken ct)
+    {
+        if (!ChatMinutesReader.IsNext(message.Text)) return null;
+
+        var open = await db.ChatWaitingRuns.AsNoTracking().FirstOrDefaultAsync(
+            r => r.WorkspaceId == workspaceId && r.ChannelId == message.ChannelId && r.ThreadId == message.ThreadId
+                && r.EndedAt == null && r.LinkId == link.Id, ct);
+        if (open is null) return null;
+
+        var row = await db.ChatConversations.AsNoTracking().FirstOrDefaultAsync(
+            r => r.WorkspaceId == workspaceId && r.ChannelId == message.ChannelId && r.ThreadId == message.ThreadId
+                && r.ConversationId != null, ct);
+        if (row is null) return null;
+
+        var now = time.GetUtcNow();
+        var item = await db.ChatWaitingRunItems.AsNoTracking()
+            .Where(i => i.RunId == open.Id && i.State == EfHatchChatWaitingRunItem.Sent && i.ExpiresAt > now)
+            .OrderByDescending(i => i.Id)
+            .FirstOrDefaultAsync(ct);
+        if (item is null) return null;
+
+        // Said twice: the first already claimed the item with this message's id.
+        if (item.ReplyMessageId == message.MessageId)
+            return new ChatConversationDecision(ChatConversationRoute.Handled) { Link = link, Person = person, OpenRun = open };
+
+        return new ChatConversationDecision(ChatConversationRoute.RunNext) { Link = link, Person = person, OpenRun = open, Item = item, Row = row };
     }
 
     private static ChatConversationDecision Taken(

@@ -37,11 +37,34 @@ public static class ChatWaitingRunContent
     /// <summary>The most of a reply's words the offer quotes; what is sent is the whole reply.</summary>
     public const int MaxQuoted = 600;
 
-    /// <summary>A reply quoted back, with the ticket it would go on and one button: nothing is written until it is pressed.</summary>
-    public static ChatMessageContent Offer(ChatLinks links, string key, string words, long itemId) =>
-        new($"Send this on {key}?", "Nothing is written until you press the button. Your words go in as written.",
+    /// <summary>
+    /// A reply quoted back, with the ticket it would go on: nothing is written until a button is pressed. Where the person
+    /// has a runner that can answer, a second button asks it about the item instead; where not, <paramref name="why"/> says
+    /// why there is only the one.
+    /// </summary>
+    /// <param name="canAsk">Whether a runner can answer, so <em>Ask about it</em> is offered.</param>
+    /// <param name="why">The words for no second button, shown where <paramref name="canAsk"/> is false. Null for none.</param>
+    public static ChatMessageContent Offer(
+        ChatLinks links, string key, string words, long itemId, bool canAsk, IReadOnlyList<IReadOnlyList<ChatSpan>>? why = null)
+    {
+        var send = new ChatAction(ChatRunAction.Write(itemId, ChatRunAction.Send), "Send as my answer", Primary: true);
+        if (!canAsk)
+        {
+            return new ChatMessageContent(
+                $"Send this on {key}?", "Nothing is written until you press the button. Your words go in as written.",
+                [Quote(words)], TicketLinks(links, key), [send], Rich: why);
+        }
+
+        return new ChatMessageContent(
+            $"Send this on {key}?",
+            "Nothing is written until you press a button. Send puts your words on the ticket as written; Ask about it puts them to your runner instead.",
             [Quote(words)], TicketLinks(links, key),
-            [new ChatAction(ChatRunAction.Write(itemId, ChatRunAction.Send), "Send as my answer", Primary: true)]);
+            [send, new ChatAction(ChatRunAction.Write(itemId, ChatRunAction.Ask), "Ask about it")]);
+    }
+
+    /// <summary>What the offer's message becomes once the item is being asked about: who is asked, and no buttons.</summary>
+    public static ChatMessageContent Asking(ChatLinks links, string? key, string runner) =>
+        new($"Asking {runner}.", "Your runner has the item and your words. Its answer comes in this thread. Say next to move on.", [], TicketLinks(links, key));
 
     /// <summary>What is said in place of an offer where a reply cannot be sent from here: the reason, and no button.</summary>
     public static ChatMessageContent NoOffer(string reason) => new("There is no button for this reply", reason, [], []);

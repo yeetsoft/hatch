@@ -240,6 +240,7 @@ public static class HatchModule
         services.AddScoped<ChatWaitingRun>();
         services.AddScoped<ChatWaitingRunReply>();
         services.AddScoped<RunTypedWords>();
+        services.AddScoped<RunAsk>();
         services.AddScoped<IChatMessageHandler, ChatWaitingRunStarter>();
         services.AddScoped<IChatPressHandler, ChatWaitingRunPress>();
         // A part's proposal told in chat: what it says and who gets it, and the press of its buttons.

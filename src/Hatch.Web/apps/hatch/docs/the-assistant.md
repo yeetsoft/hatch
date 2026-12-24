@@ -95,7 +95,9 @@ checkout, and writes the board in five ways only: it files a ticket, writes a
 Specification, comments, asks and moves. It changes nothing in the checkout,
 unless the conversation has [taken the runner over](#taking-over-a-runner).
 Each event a turn writes is stamped with the conversation, so a ticket's
-history reads *Nimbus, for Ada*: the runner, and the person who asked. See
+history reads *Nimbus, for Ada*: the runner, and the person who asked. A conversation
+started from a run's thread, with **Ask about it** in Slack, is stamped the same as an
+ordinary one. See
 [Conversations](the-runner.md#conversations) on the runner's page for how a
 runner takes a turn and how to switch conversations off on a machine.
 

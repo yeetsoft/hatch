@@ -90,11 +90,14 @@ internal sealed class RunWorld
         IWaitingFinisher[] finishers = moves ? [question, prose, .. MoveFinishers(db, roster)] : [question, prose, Stub];
         Finishers ??= finishers;
         var run = new ChatWaitingRun(db, list, finishers, filer, W.Provider, Links, W.Time, NullLogger<ChatWaitingRun>.Instance);
-        var router = new ChatConversationRouter(db, appDb, W.Conversations, W.Time);
+        var conversations = W.ConversationsFor(db, appDb);
+        var router = new ChatConversationRouter(db, appDb, conversations, W.Time);
         var auth = Options.Create(new AuthOptions { Enabled = wall });
         var typed = new RunTypedWords(db, answers, roster, auth, Links, W.Time);
-        return (run, new ChatWaitingRunStarter(router, run, new ChatWaitingRunReply(db, run, filer, Links)), new ChatWaitingRunPress(
-            db, finishers, run, filer, typed, W.Provider, Links, W.Time, NullLogger<ChatWaitingRunPress>.Instance));
+        var starter = new ChatConversationStarter(db, conversations, W.Time);
+        var ask = new RunAsk(db, appDb, conversations, starter, Links, W.Time);
+        return (run, new ChatWaitingRunStarter(router, run, new ChatWaitingRunReply(db, run, filer, Links, W.Time)), new ChatWaitingRunPress(
+            db, finishers, run, filer, typed, ask, W.Provider, Links, W.Time, NullLogger<ChatWaitingRunPress>.Instance));
     }
 
     /// <summary>The finishers that move a ticket, over one context, as a request's scope would make them.</summary>

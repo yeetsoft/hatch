@@ -91,6 +91,9 @@ public sealed class ChatWaitingRun(
     /// <param name="finished">The item that was just finished by its own button, or null.</param>
     public async Task AdvanceAsync(string token, EfHatchChatWaitingRun run, EfHatchChatWaitingRunItem? finished, CancellationToken ct)
     {
+        // The run moves past an item, so a conversation held about it lets go of the thread: the next item can be asked about.
+        await ReleaseThreadAsync(run, ct);
+
         await db.Entry(run).ReloadAsync(ct);
         if (run.EndedAt is not null) return;
 
@@ -140,6 +143,78 @@ public sealed class ChatWaitingRun(
             token, run, waiting.Items.Count == 0 ? EfHatchChatWaitingRun.Empty : EfHatchChatWaitingRun.NothingFits, waiting, true, ct);
     }
 
+    /// <summary>
+    /// "Next" said while the thread's conversation is open: passes the item over as Later does, edits its message, lets
+    /// the conversation go and sends the next item. The item is claimed once, by the one that moves it from sent to
+    /// passed, so a "next" Slack sent twice passes one item. A turn still running goes on writing, stamped, and is not
+    /// relayed to Slack.
+    /// </summary>
+    public async Task NextAsync(int workspaceId, ChatConversationDecision decision, ChatMessagePosted message, CancellationToken ct)
+    {
+        if (decision.OpenRun is not { } open || decision.Item is not { } seen) return;
+        if (await filer.OpenAsync(workspaceId, ct) is not { } opened) return;
+
+        var run = await db.ChatWaitingRuns.FirstOrDefaultAsync(r => r.Id == open.Id && r.EndedAt == null, ct);
+        if (run is null) return;
+
+        if (!await ClaimPassedAsync(seen.Id, message.MessageId, ct)) return;
+
+        var item = await db.ChatWaitingRunItems.AsNoTracking().FirstAsync(i => i.Id == seen.Id, ct);
+        if (item.MessageId is { } itemMessage)
+            await SettleMessageAsync(opened.Token, run, itemMessage, ChatWaitingRunContent.Settled(links, "⏭️", "Left for later.", item.IssueKey), ct);
+
+        await AdvanceAsync(opened.Token, run, null, ct);
+    }
+
+    /// <summary>
+    /// Passes the item over once and takes the message's id as its last reply, in one statement where the database has
+    /// them. False where it was not sent any more: another copy of the same "next" got here first.
+    /// </summary>
+    private async Task<bool> ClaimPassedAsync(long itemId, string messageId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+
+        if (db.Database.IsRelational())
+        {
+            var claimed = await db.ChatWaitingRunItems
+                .Where(i => i.Id == itemId && i.State == EfHatchChatWaitingRunItem.Sent)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(i => i.State, EfHatchChatWaitingRunItem.Passed)
+                    .SetProperty(i => i.FinishedAt, now)
+                    .SetProperty(i => i.ReplyMessageId, messageId), ct);
+            return claimed > 0;
+        }
+
+        var row = await db.ChatWaitingRunItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
+        if (row is null || row.State != EfHatchChatWaitingRunItem.Sent) return false;
+
+        (row.State, row.FinishedAt, row.ReplyMessageId) = (EfHatchChatWaitingRunItem.Passed, now, messageId);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>Deletes the row of the run thread's conversation, where it has one; its answers go with it.</summary>
+    private async Task ReleaseThreadAsync(EfHatchChatWaitingRun run, CancellationToken ct)
+    {
+        if (db.Database.IsRelational())
+        {
+            await db.ChatConversations
+                .Where(r => r.WorkspaceId == run.WorkspaceId && r.ChannelId == run.ChannelId && r.ThreadId == run.ThreadId
+                    && r.ConversationId != null)
+                .ExecuteDeleteAsync(ct);
+            return;
+        }
+
+        var rows = await db.ChatConversations
+            .Where(r => r.WorkspaceId == run.WorkspaceId && r.ChannelId == run.ChannelId && r.ThreadId == run.ThreadId
+                && r.ConversationId != null)
+            .ToListAsync(ct);
+        if (rows.Count == 0) return;
+
+        db.ChatConversations.RemoveRange(rows);
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task SendAsync(
         string token, EfHatchChatWaitingRun run, WaitingItemDto item, WaitingOffer offer, WaitingDto waiting, DateTimeOffset now,
         CancellationToken ct)
@@ -153,10 +228,13 @@ public sealed class ChatWaitingRun(
         db.ChatWaitingRunItems.Add(row);
         await db.SaveChangesAsync(ct);
 
-        var posted = await PostAsync(token, run, ChatWaitingRunContent.Item(links, item, offer, row.Id), ct);
+        var content = ChatWaitingRunContent.Item(links, item, offer, row.Id);
+        var posted = await PostAsync(token, run, content, ct);
         if (posted?.Outcome == ChatSendOutcome.Sent)
         {
             row.MessageId = posted.MessageId;
+            // Kept so a person can ask about the item later; the words are what the message said.
+            row.Told = ChatConversationRouter.Told(content);
             await db.SaveChangesAsync(ct);
             return;
         }
