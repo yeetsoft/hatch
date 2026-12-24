@@ -1754,6 +1754,7 @@ export type IssueEventKind =
   | 'texts_split'
   | 'texts_put_back'
   | 'question_level_changed'
+  | 'question_clock_stopped'
   | 'principle_promoted'
   | 'one_pr_changed'
   | 'runner_tags_changed'
@@ -4073,6 +4074,8 @@ export interface Part {
   openPass: PartPassRow | null;
   lastLookAt: string | null;
   state: PartState | null;
+  /** Null while the part is off. */
+  runnerTakes?: PartRunner | null;
 }
 
 /** One thing the part is watching. Mirrors PartThreadDto. */
@@ -5240,6 +5243,14 @@ export interface RunnerFailures {
   earlier: RunnerFailure[];
 }
 
+/** Whether the part's runner takes passes. Mirrors PartRunnerDto. */
+export interface PartRunner {
+  /** takes, cannot, too-old or away. */
+  state: string;
+  /** Why it cannot, set only for cannot. */
+  why?: string | null;
+}
+
 /** One session beneath a runner: one `go-to-work` loop, so two checkouts
     reporting under one name are one runner with two of these. Only the fields
     the page reads; mirrors RunnerSessionDto. */
@@ -5282,6 +5293,9 @@ export interface RunnerSession {
   /** Whether this session can hold a conversation, and why not where false. Mirrors RunnerSessionDto.Conversations. */
   conversations?: boolean | null;
   conversationsWhy?: string | null;
+  /** Whether this session can take a pass, and why not where false. Null: it never said. Mirrors RunnerSessionDto.Passes and PassesWhy. */
+  passes?: boolean | null;
+  passesWhy?: string | null;
   projects?: string[];
   refusesDangerous?: boolean | null;
   orderKind?: string | null;

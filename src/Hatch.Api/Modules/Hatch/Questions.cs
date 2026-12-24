@@ -308,26 +308,11 @@ public static class Questions
         var rows = await questions
             .OrderBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)
-            .Select(c => new
-            {
-                c.Id,
-                c.Body,
-                c.Author,
-                c.Options,
-                c.Level,
-                c.Undo,
-                c.SettledAt,
-                c.OverturnedAt,
-                c.SettledOn,
-                c.CreatedAt,
-                c.IssueId,
-                IssueClosedAt = c.Issue!.ClosedAt,
-                IssueProjectKey = c.Issue!.Project!.Key,
-                IssueNumber = c.Issue!.Number,
-                IssueTitle = c.Issue!.Title,
-                IssueIsTerminal = c.Issue!.Status!.IsTerminal,
-                IssueIsDeferred = c.Issue!.Status!.IsDeferred,
-            })
+            .Select(c => new Row(
+                c.Id, c.Body, c.Author, c.Options, c.Level, c.Undo, c.SettledAt, c.OverturnedAt, c.SettledOn, c.ClockStoppedAt, c.SettledWaitMinutes,
+                c.PersonLevelAt, c.CreatedAt, c.IssueId, c.Issue!.ClosedAt, c.Issue!.Project!.Key, c.Issue!.Number, c.Issue!.Title,
+                c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
+                c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel))
             .ToListAsync(ct);
 
         if (rows.Count == 0) return [];
@@ -362,30 +347,81 @@ public static class Questions
             .GroupBy(a => a.AnswersId!.Value)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<CommentDto>)g.ToList());
 
-        return rows.Select(r => new QuestionDto(
-            r.Id,
-            IssueKey.Format(r.IssueProjectKey, r.IssueNumber),
-            r.IssueTitle,
-            r.Body,
-            r.Author,
-            r.CreatedAt,
-            ReadOptions(r.Options),
-            byQuestion.TryGetValue(r.Id, out var found) ? found : [],
-            r.IssueIsTerminal || r.IssueIsDeferred,
-            QuestionLevels.Normalise(r.Level),
-            LookBack: IsLookBack(
-                r.Level, r.IssueIsTerminal,
-                byQuestion.TryGetValue(r.Id, out var ownAnswers) ? ownAnswers.Select(a => a.AuthorKind).ToList() : [],
-                r.SettledAt is not null),
-            AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
-            Undo: r.Undo,
-            SettledAt: r.SettledAt,
-            // The board's settle stands only above hold: a level lowered since is a person's.
-            SettledOn: r.SettledAt is not null && QuestionLevels.Normalise(r.Level) != QuestionLevels.HoldName
-                ? r.SettledOn
-                : null,
-            OverturnedAt: r.OverturnedAt)).ToList();
+        // The danger walk is asked only for a question whose forecast would otherwise reach the
+        // dangerous check: unanswered, not yet settled, its clock running, no level set by a person, with an
+        // option the board could go ahead on. Anything else's forecast is decided before dangerous ever matters,
+        // so it is left out of the walk and reads as not dangerous. No candidates, no statement.
+        var dangerCandidates = rows
+            .Where(r => !byQuestion.ContainsKey(r.Id) && r.SettledAt is null && r.ClockStoppedAt is null && r.PersonLevelAt is null)
+            .Where(r => r.ClockLevel is QuestionLevels.BuildName or QuestionLevels.MergeName)
+            .Where(r => QuestionSettling.Taken(ReadOptions(r.Options)) is not null)
+            .Select(r => r.IssueId)
+            .Distinct()
+            .ToList();
+        var dangerousIssueIds = dangerCandidates.Count > 0
+            ? await QuestionDanger.AmongAsync(db, dangerCandidates, ct)
+            : new HashSet<long>();
+
+        return rows.Select(r =>
+        {
+            var answered = byQuestion.TryGetValue(r.Id, out var found) ? found : [];
+
+            return new QuestionDto(
+                r.Id,
+                IssueKey.Format(r.IssueProjectKey, r.IssueNumber),
+                r.IssueTitle,
+                r.Body,
+                r.Author,
+                r.CreatedAt,
+                ReadOptions(r.Options),
+                answered,
+                r.IssueIsTerminal || r.IssueIsDeferred,
+                QuestionLevels.Normalise(r.Level),
+                LookBack: IsLookBack(r.Level, r.IssueIsTerminal, answered.Select(a => a.AuthorKind).ToList(), r.SettledAt is not null),
+                AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
+                Undo: r.Undo,
+                SettledAt: r.SettledAt,
+                // The board's settle stands only above hold: a level lowered since is a person's.
+                SettledOn: r.SettledAt is not null && QuestionLevels.Normalise(r.Level) != QuestionLevels.HoldName
+                    ? r.SettledOn
+                    : null,
+                OverturnedAt: r.OverturnedAt,
+                Settle: answered.Count > 0 ? null : SettleDto(r, dangerousIssueIds.Contains(r.IssueId)));
+        }).ToList();
     }
+
+    /// <summary>
+    /// What <see cref="QuestionDto.Settle"/> reads for one unanswered question - see
+    /// <see cref="QuestionSettling.Forecast"/>. Null where the question has already settled with
+    /// no column to say its wait, or where it is obviated: in either case there is nothing to say.
+    /// </summary>
+    private static QuestionSettleDto? SettleDto(Row r, bool dangerous)
+    {
+        var recommended = ReadOptions(r.Options)?.FirstOrDefault(o => o.Recommended);
+        var needsPerson = recommended?.NeedsPerson ?? false;
+
+        if (r.SettledAt is not null)
+            return new QuestionSettleDto(null, null, needsPerson, null, null, null, r.SettledWaitMinutes);
+
+        var forecast = QuestionSettling.Forecast(
+            new QuestionSettling.Facts(
+                r.Level, r.Undo, r.Options, r.CreatedAt, Answered: false, r.SettledAt, r.IssueIsTerminal, r.IssueIsDeferred,
+                dangerous, r.ClockStoppedAt is not null, r.PersonLevelAt),
+            new QuestionSettling.Clock(r.ClockEasyMinutes, r.ClockHardMinutes, r.ClockLevel));
+        if (forecast is null) return null;
+
+        return forecast.Why is null
+            ? new QuestionSettleDto(forecast.At, forecast.Option, needsPerson, null, null, null, null)
+            : new QuestionSettleDto(null, null, needsPerson, forecast.Why, QuestionSettling.Sentence(forecast.Why), r.ClockStoppedAt, null);
+    }
+
+    /// <summary>One question's row, with its issue and project's clock read alongside it.</summary>
+    private sealed record Row(
+        long Id, string Body, string Author, string? Options, string? Level, string? Undo,
+        DateTimeOffset? SettledAt, DateTimeOffset? OverturnedAt, string? SettledOn, DateTimeOffset? ClockStoppedAt, int? SettledWaitMinutes, DateTimeOffset? PersonLevelAt,
+        DateTimeOffset CreatedAt, long IssueId, DateTimeOffset? IssueClosedAt, string IssueProjectKey,
+        int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
+        int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel);
 }
 
 /// <summary>Where a question stands: nobody has answered it, somebody has, or the work went ahead on it and what is left is a look back.</summary>

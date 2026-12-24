@@ -288,6 +288,27 @@ Overturning a question stamps it (`overturnedAt` on the question). The
 [decisions owed report](watching-the-loop.md) counts, of the questions settled in
 its window, the ones that carry that mark.
 
+Every open question's own read carries the forecast the sweep itself decides by, in
+`settle`: where it will settle, `at` and `option` (the recommendation, or the fallback where
+the recommendation needs a person); where it never will, `why`, a
+sentence (`whyText`) saying so, and `stoppedAt` where a person stopped the clock. Either
+way it carries `needsPerson`, the recommended option's own flag, true whether or not this
+settles. `why` is one of `stopped` (a person has stopped the clock), `level-set` (a person set its level), `no-wait` (the
+project has no clock, or none for this grade), `no-recommendation`, `needs-person` (the
+recommendation needs a person and there is no fallback),
+`dangerous` (the ticket or an ancestor is flagged) or `no-grade` (nobody said how hard the
+recommendation is to undo) - the first of these that applies. A question already settled
+carries only the wait it settled on and `needsPerson`; an answered question carries none
+of this, since there is nothing left to forecast.
+
+A person can stop a question's clock, with `PUT
+/api/issues/{key}/questions/{id}/clock`, `{ "stopped": true }`; a key cannot. A stopped
+clock never settles - its forecast reads `stopped` - and is never restarted: the only way
+past it is an answer. Stopping an already-stopped clock writes nothing a second time. The
+event is `question_clock_stopped`, payload `{ questionId }`, with the person as actor, and
+it requeues the question's chat message at its current level, the same as a level change
+does.
+
 ## What a session may answer
 
 An ambition standing in the implementation column can be sent to answer one open
