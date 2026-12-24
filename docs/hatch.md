@@ -489,7 +489,7 @@ nobody on the board knows as a task in review; off, the default, the project is 
 that are not signed), with `AllowsUnsignedCommitsBy` and `AllowsUnsignedCommitsAt`
 beside it - who changed it last and when, a name and an instant, null until the
 first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
-`KeysPickModels` (`bool`, default `false` - whether an API key may set an issue's
+`KeysPickModels` (`bool`, default `true` - whether an API key may set an issue's
 picks, and then only where there is none or lower), with `KeysPickModelsBy` and
 `KeysPickModelsAt` beside it, a name and an instant, null until the first change.
 `ScreensPitches` (`bool`, default `true` - whether runners may read the project's
@@ -643,8 +643,10 @@ a sentence, only where the project allows only signed commits.
 
 `KeysPickModels` is written through its own route, `PUT
 /projects/{id}/keys-pick-models` (`ProjectsController.PutKeysPickModels`),
-guarded the same way, owner only, stamped and idempotent the same way. It is off
-on every project, old and new. What it opens is under
+guarded the same way, owner only, stamped and idempotent the same way. It is on
+by default, and an owner can turn it off. The migration that made it so turned on
+every project nobody had written the setting on, and left the written ones as they
+were. What it opens is under
 [The one edge that is deliberately cut](#the-one-edge-that-is-deliberately-cut).
 
 `DecisionsLimit` is written through its own route, `PUT
@@ -6112,9 +6114,9 @@ know what it is being spent on, and both fields ride `IssueDto`.
 **An issue's picks bend this edge, downward only.** `PATCH /api/issues/{key}/picks` sets a
 planning pick and a coding pick - a model tier and an effort each - on its own
 controller (`IssuePicksController`). A person at the browser may write any value.
-A key may write only where the project's owner turned `KeysPickModels` on, and
-then only field by field: set a pick where there is none, or lower one. A raise
-or a clear is `403`, `fable` or a pinned id is the `400` everyone gets, and a
+A key may write where `KeysPickModels` is on, as it is by default until an owner
+turns it off, and then only field by field: set a pick where there is none, or
+lower one. A raise or a clear is `403`, `fable` or a pinned id is the `400` everyone gets, and a
 refused request writes nothing. `POST /api/issues` takes the same four fields
 under the same rule. A call with neither a key nor `Sec-Fetch-Mode` is still
 refused by the `PlaybookWrites` guard, or a keyless script could raise a pick.
@@ -6325,7 +6327,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. A project that owes as many decisions as its limit holds its own stories and bugs out of the WIP section ([a project's limit on decisions owed](#a-projects-limit-on-decisions-owed)). This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/screening` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ on }` — whether runners may read the project's pitches from outside, on until an owner says otherwise; the answer is the `ProjectDto`, with `screensPitches`. `403` with a sentence from a key or from anybody but an owner, `400` on a body without `on`, `404` on an unknown project. Re-sending what it already holds writes nothing |
-| `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, off until an owner says otherwise; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, on by default, and an owner can turn it off; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |
 | `/projects/{id}/members/{personId}` | PUT | **Person only** — plain `[RequireRole(User)]`, and only an owner of the project may call it. `{ role }` — `"owner"` or `"approver"`. `403` from anybody else, `400` on an unknown person or role, `409` where it would leave the project with no owner |

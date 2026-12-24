@@ -12,11 +12,17 @@ import { whySentence } from './attention';
 import { agoWords } from './goose';
 import { NO_PASSES, PASSES_TOO_OLD } from './runners';
 import { toInputs } from './schedule';
+import { message } from './errors';
 import type {
   Part,
+  PartAction,
+  PartActionCounts,
+  PartLevel,
   PartLook,
   PartPassDetail,
   PartPassRow,
+  PartProposal,
+  PartProposalPress,
   PartThread,
   PartThreadPatchRequest,
   PartWriteRequest,
@@ -564,4 +570,127 @@ export function openWaitsWords(items: WaitingItem[], now: Date): string {
   const whose = tickets === 1 ? '1 ticket on the waiting list is' : `${tickets} tickets on the waiting list are`;
   const theyAre = tickets === 1 ? 'It is' : 'They are';
   return `${whose} still waiting, ${waitedHoursWords(hours)} so far. ${theyAre} not in the chart.`;
+}
+
+// ---- What it may do: levels, proposals and their results ----
+
+/** The four levels, least to most. */
+export const PART_LEVELS: PartLevel[] = ['say', 'propose', 'do-and-report', 'do'];
+
+/** What a level lets the part do, as a sentence. */
+export function levelWords(level: string): string {
+  switch (level) {
+    case 'say':
+      return 'Only says what it sees. It proposes nothing.';
+    case 'propose':
+      return 'Proposes it and waits for a person to press.';
+    case 'do-and-report':
+      return 'Does it alone and says so, where a person can undo it.';
+    case 'do':
+      return 'Does it alone, where a person can undo it.';
+    default:
+      return level;
+  }
+}
+
+/** The last 30 days of one kind, as the server counted them: `Pressed 3, refused 1, ran out 0, done alone 2, undone 0`. */
+export const countsWords = (c: PartActionCounts): string =>
+  `Pressed ${c.pressed}, refused ${c.refused}, ran out ${c.ranOut}, done alone ${c.doneAlone}, undone ${c.undone}`;
+
+/** Who set a level and when, or that none has been set and what it reads as. */
+export const levelSetWords = (a: Pick<PartAction, 'setBy' | 'setAt' | 'level'>, now: Date): string =>
+  a.setBy && a.setAt ? `Set by ${a.setBy} ${agoWords(a.setAt, now)}` : `Not set, so it reads ${a.level}`;
+
+/**
+ * The levels an admin may choose for a kind. A kind with no undo is offered nothing above `propose`: the server
+ * refuses it too. The level it stands at is always in the list, so the control never shows a level it is not at.
+ */
+export function levelChoices(action: Pick<PartAction, 'undoable' | 'level'>): PartLevel[] {
+  const choices = PART_LEVELS.filter((l) => action.undoable || (l !== 'do-and-report' && l !== 'do'));
+  return choices.includes(action.level) ? choices : [...choices, action.level];
+}
+
+/** Why a kind offers nothing above `propose`, or null where it has an undo. */
+export const noUndoWords = (action: Pick<PartAction, 'undoable' | 'words'>): string | null =>
+  action.undoable ? null : `${action.words} has no undo, so it stays at propose or below.`;
+
+/** When an open proposal runs out: `Runs out in 2 days`, or that it has. */
+export function expiresWords(at: string | null, now: Date): string {
+  if (at === null) return 'Does not run out';
+  const when = Date.parse(at);
+  if (Number.isNaN(when)) return 'Runs out at no time kept';
+  const minutes = Math.ceil((when - now.getTime()) / 60_000);
+  if (minutes <= 0) return 'Has run out';
+  if (minutes < 60) return `Runs out in ${count(minutes, 'minute')}`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Runs out in ${count(hours, 'hour')}`;
+  return `Runs out in ${count(Math.floor(hours / 24), 'day')}`;
+}
+
+export const noKindsWords = (): string => 'The part has no kind of action yet.';
+export const noProposalsWords = (): string => 'No proposal waits for a press.';
+export const noDoneAloneWords = (): string => 'The part did nothing alone in the last 30 days.';
+
+/** How a proposal reads once it has left `open`. */
+export function endedWords(p: Pick<PartProposal, 'state' | 'endedBy' | 'endedWhy'>): string {
+  const by = p.endedBy ? ` by ${p.endedBy}` : '';
+  switch (p.state) {
+    case 'pressed':
+      return `Done${by}.`;
+    case 'declined':
+      return `Said no${by}.`;
+    case 'undone':
+      return `Put back${by}.`;
+    case 'expired':
+      return p.endedWhy ?? 'It ran out.';
+    case 'stale':
+      return p.endedWhy ?? 'The ticket changed, so this no longer applies.';
+    case 'done-alone':
+      return `Done by the part${p.endedWhy ? `. ${p.endedWhy}` : ''}.`;
+    default:
+      return p.state;
+  }
+}
+
+/** A refused press or undo, read: the sentence to show on the row, and the proposal as the server now holds it. */
+export interface PressRefusal {
+  sentence: string;
+  /** The proposal as the server answered it, or null where the error carried none. */
+  proposal: PartProposal | null;
+}
+
+const isPress = (body: unknown): body is PartProposalPress =>
+  typeof body === 'object' &&
+  body !== null &&
+  typeof (body as { proposal?: unknown }).proposal === 'object' &&
+  (body as { proposal: unknown }).proposal !== null &&
+  typeof (body as { proposal: { state?: unknown } }).proposal.state === 'string';
+
+/**
+ * What a refused press says. A `403` or `409` answers `{ done, why, proposal }`, but the error's own message is
+ * only a status line: the sentence is in the body. Where the body is not that shape (a `404`, a failed network)
+ * the error's message stands and the proposal is unknown.
+ */
+export function pressRefusal(err: unknown): PressRefusal {
+  const body = typeof err === 'object' && err !== null ? (err as { body?: unknown }).body : undefined;
+  if (isPress(body)) {
+    const why = typeof body.why === 'string' && body.why.trim() !== '' ? body.why : null;
+    return { sentence: why ?? message(err), proposal: body.proposal };
+  }
+  return { sentence: message(err), proposal: null };
+}
+
+/** Whether a refusal ended the row: only where the server says the proposal has left the state the row was in. */
+export const refusalEnded = (r: PressRefusal, from: 'open' | 'done-alone'): boolean =>
+  r.proposal !== null && r.proposal.state !== from;
+
+/** What a pass dropped, one line each, from the pass's `why`; empty where the `why` is not a dropped list. */
+export function droppedLines(why: string | null | undefined): string[] {
+  const prefix = 'dropped: ';
+  if (!why || !why.startsWith(prefix)) return [];
+  return why
+    .slice(prefix.length)
+    .split('; ')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
 }

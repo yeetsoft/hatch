@@ -243,6 +243,31 @@ public class PartProposalsTests
     }
 
     [Fact]
+    public async Task TheList_TakesAStateOfOpenOrDoneAlone_AndRefusesAnyOther()
+    {
+        var w = await World.NewAsync();
+        var first = await w.IssueAsync();
+        var second = await w.IssueAsync();
+        await w.PlanAsync((Kind, first.Key));
+        await w.SetLevelAsync(Kind, EfHatchPartLevel.Do);
+        await w.PlanAsync((Kind, second.Key));
+
+        var open = Assert.IsType<OkObjectResult>((await w.Route(w.Ann).List(null, default)).Result);
+        Assert.Equal(["open"], Assert.IsAssignableFrom<IReadOnlyList<PartProposalDto>>(open.Value).Select(d => d.State));
+        var alone = Assert.IsType<OkObjectResult>((await w.Route(w.Ann).List("done-alone", default)).Result);
+        var dto = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PartProposalDto>>(alone.Value));
+        Assert.Equal((second.Key, "done-alone"), (dto.Ticket, dto.State));
+        Assert.NotNull(dto.EndedAt);
+
+        Assert.IsType<BadRequestObjectResult>((await w.Route(w.Ann).List("pressed", default)).Result);
+
+        // Past 30 days it is no longer listed.
+        w.Time.Advance(TimeSpan.FromDays(31));
+        var later = Assert.IsType<OkObjectResult>((await w.Route(w.Ann).List("done-alone", default)).Result);
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<PartProposalDto>>(later.Value));
+    }
+
+    [Fact]
     public async Task ThePressRoute_AnswersWhatHappened()
     {
         var w = await World.NewAsync();
@@ -250,7 +275,7 @@ public class PartProposalsTests
         await w.PlanAsync((Kind, issue.Key));
         var id = (await w.RowsAsync()).Single().Id;
 
-        var listed = Assert.IsType<OkObjectResult>((await w.Route(w.Ann).List(default)).Result);
+        var listed = Assert.IsType<OkObjectResult>((await w.Route(w.Ann).List(null, default)).Result);
         var dto = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PartProposalDto>>(listed.Value));
         Assert.Equal((id, "AER-1", "Set as human work", "open"), (dto.Id, dto.Ticket, dto.Words, dto.State));
         Assert.StartsWith("Set AER-1", dto.Sentence);

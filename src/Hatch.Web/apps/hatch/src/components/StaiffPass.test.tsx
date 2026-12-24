@@ -96,4 +96,22 @@ describe('a pass drawn as text', () => {
     expect(out).toContain('href="/issues/HA-2"');
     expect(out).toContain('href="/issues/HA-3"');
   });
+
+  it('draws what a pass dropped under Did, apart from what it proposed, one line each, as text', () => {
+    const why = `dropped: set-human-work on HA-5: already proposed; set-human-work on HA-6: ${BAD}`;
+    const out = draw(<StaiffPassDetail detail={detail({ pass: row({ why }) })} />);
+
+    expect(out).toContain('>Dropped</h5>');
+    expect(out).toContain('set-human-work on HA-5: already proposed');
+    expect(out).toContain('set-human-work on HA-6: &lt;img src=x onerror=alert(1)&gt;');
+    expect(out).not.toContain('dropped: ');
+    expect(out).not.toContain('<img');
+    expect(out.indexOf('>Dropped</h5>')).toBeGreaterThan(out.indexOf('>Did</h4>'));
+    expect(out.indexOf('>Dropped</h5>')).toBeLessThan(out.indexOf('>Cost</h4>'));
+  });
+
+  it('draws nothing new where the why is a refused or failed pass’s reason', () => {
+    expect(draw(<StaiffPassDetail detail={detail({ pass: row({ why: 'it broke a rule' }) })} />)).not.toContain('Dropped');
+    expect(draw(<StaiffPassDetail detail={detail({ pass: row({ why: null }) })} />)).not.toContain('Dropped');
+  });
 });

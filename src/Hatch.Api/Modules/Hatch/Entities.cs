@@ -494,11 +494,11 @@ public class EfHatchProject
 
     /// <summary>
     /// Whether an API key may set an issue's picks in this project, and then
-    /// only where there is none or lower than the one held. Off by default.
-    /// The rule is <see cref="PickWrites"/>. Written only by
-    /// <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// only where there is none or lower than the one held. On by default, and
+    /// an owner can turn it off. The rule is <see cref="PickWrites"/>. Written
+    /// only by <see cref="ProjectsController.PutKeysPickModels"/>.
     /// </summary>
-    public bool KeysPickModels { get; set; }
+    public bool KeysPickModels { get; set; } = true;
 
     /// <summary>
     /// Who last changed <see cref="KeysPickModels"/>, as a name rather than a
@@ -8445,7 +8445,10 @@ public class EfHatchChatWaitingRun
 
     public DateTimeOffset StartedAt { get; set; }
 
-    /// <summary>When the time given is up. Judged when an item would be given out, never by a sweep.</summary>
+    /// <summary>
+    /// When the time given is up. Judged when an item would be given out, never by a sweep. It moves later by the time
+    /// a person waited on their runner after asking about an item, added when the conversation is let go.
+    /// </summary>
     public DateTimeOffset EndsAt { get; set; }
 
     /// <summary>When the run ended, or null while it is open.</summary>

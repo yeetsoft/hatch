@@ -4,8 +4,8 @@ namespace Hatch.Cli;
 /// An issue's planning pick and coding pick: read and set.
 /// </summary>
 /// <remarks>
-/// A key is allowed here only where the project's owner turned it on, and then
-/// only to set a pick where there is none or to lower one - see
+/// A project allows a key here by default, and an owner can turn it off. A key
+/// only sets a pick where there is none or lowers one - see
 /// <c>IssuePicksController</c>. There is no clear, since a key cannot. The
 /// values are judged by the server, so the rule is written in one place.
 /// </remarks>
@@ -21,7 +21,7 @@ public sealed class PickCommand(Cli cli)
         "  hatch pick AER-5 --coding :low            the effort alone",
         "",
         "  A model is haiku, sonnet or opus; an effort is low, medium, high, xhigh or max.",
-        "  A key may set picks only where the project's owner turned that on, and may only set",
+        "  A key may set picks by default; a project's owner can turn that off. It may only set",
         "  one where there is none or lower one. A person clears a pick at the browser.",
     ];
 

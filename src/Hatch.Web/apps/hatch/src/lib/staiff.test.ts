@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   askedWords,
+  countsWords,
+  droppedLines,
+  endedWords,
+  expiresWords,
+  levelChoices,
+  levelSetWords,
+  levelWords,
+  noUndoWords,
+  pressRefusal,
+  refusalEnded,
   correctedWords,
   costWords,
   didDetailWords,
@@ -456,5 +466,94 @@ describe('hours waited, week by week', () => {
       '1 ticket on the waiting list is still waiting, 2 h so far. It is not in the chart.',
     );
     expect(openWaitsWords([], now)).toBe('No ticket is on the waiting list now.');
+  });
+});
+
+describe('what it may do', () => {
+  const NOW = new Date('2026-12-24T12:00:00Z');
+  const proposal = (over: Record<string, unknown> = {}) => ({
+    id: 1, kind: 'set-human-work', words: 'Set as human work', ticket: 'HA-1', title: 'T', sentence: 'Set HA-1 as human work',
+    reason: 'because', forPerson: null, state: 'open', createdAt: '2026-12-24T11:00:00Z', expiresAt: null, endedAt: null,
+    endedBy: null, endedWhy: null, ...over,
+  });
+
+  it('says what each level lets the part do', () => {
+    for (const level of ['say', 'propose', 'do-and-report', 'do']) expect(levelWords(level)).not.toBe(level);
+    expect(levelWords('odd')).toBe('odd');
+  });
+
+  it('reads the server’s counts out as they came', () => {
+    expect(countsWords({ pressed: 3, refused: 1, ranOut: 0, doneAlone: 2, undone: 4 })).toBe(
+      'Pressed 3, refused 1, ran out 0, done alone 2, undone 4',
+    );
+  });
+
+  it('says who set a level and when, or that none was set', () => {
+    expect(levelSetWords({ setBy: 'Ada', setAt: '2026-12-24T09:00:00Z', level: 'do' }, NOW)).toBe('Set by Ada 3 hours ago');
+    expect(levelSetWords({ setBy: null, setAt: null, level: 'propose' }, NOW)).toBe('Not set, so it reads propose');
+  });
+
+  it('offers a kind with an undo every level, and one with none nothing above propose', () => {
+    expect(levelChoices({ undoable: true, level: 'propose' })).toEqual(['say', 'propose', 'do-and-report', 'do']);
+    expect(levelChoices({ undoable: false, level: 'propose' })).toEqual(['say', 'propose']);
+    // A level it already stands at is never dropped from the list.
+    expect(levelChoices({ undoable: false, level: 'do' })).toEqual(['say', 'propose', 'do']);
+  });
+
+  it('says why a kind with no undo stops at propose, and nothing for one that has an undo', () => {
+    expect(noUndoWords({ undoable: false, words: 'Close it' })).toBe('Close it has no undo, so it stays at propose or below.');
+    expect(noUndoWords({ undoable: true, words: 'Close it' })).toBeNull();
+  });
+
+  it('says when an open proposal runs out', () => {
+    expect(expiresWords(null, NOW)).toBe('Does not run out');
+    expect(expiresWords('2026-12-24T12:20:00Z', NOW)).toBe('Runs out in 20 minutes');
+    expect(expiresWords('2026-12-24T17:00:00Z', NOW)).toBe('Runs out in 5 hours');
+    expect(expiresWords('2026-12-27T12:00:00Z', NOW)).toBe('Runs out in 3 days');
+    expect(expiresWords('2026-12-24T11:00:00Z', NOW)).toBe('Has run out');
+  });
+
+  it('says how a proposal ended', () => {
+    expect(endedWords(proposal({ state: 'pressed', endedBy: 'Ann' }))).toBe('Done by Ann.');
+    expect(endedWords(proposal({ state: 'declined', endedBy: 'Ann' }))).toBe('Said no by Ann.');
+    expect(endedWords(proposal({ state: 'undone', endedBy: 'Ann' }))).toBe('Put back by Ann.');
+    expect(endedWords(proposal({ state: 'stale', endedWhy: 'the ticket moved' }))).toBe('the ticket moved');
+    expect(endedWords(proposal({ state: 'expired' }))).toBe('It ran out.');
+  });
+
+  it('reads the sentence and the state of a refused press from the error’s body', () => {
+    const stale = Object.assign(new Error('POST failed: 409'), {
+      status: 409,
+      body: { done: false, why: 'the ticket has moved', proposal: proposal({ state: 'stale' }) },
+    });
+    const refusal = pressRefusal(stale);
+    expect(refusal.sentence).toBe('the ticket has moved');
+    expect(refusal.proposal?.state).toBe('stale');
+    expect(refusalEnded(refusal, 'open')).toBe(true);
+
+    const forbidden = Object.assign(new Error('POST failed: 403'), {
+      body: { done: false, why: 'you may not do this', proposal: proposal() },
+    });
+    expect(pressRefusal(forbidden).sentence).toBe('you may not do this');
+    expect(refusalEnded(pressRefusal(forbidden), 'open')).toBe(false);
+  });
+
+  it('falls back to the error’s message where the body is not a press', () => {
+    for (const body of [undefined, 'nope', { why: 'x' }, { proposal: null }]) {
+      const r = pressRefusal(Object.assign(new Error('no such proposal'), { body }));
+      expect(r).toEqual({ sentence: 'no such proposal', proposal: null });
+      expect(refusalEnded(r, 'open')).toBe(false);
+    }
+    expect(pressRefusal('plain').sentence).toBe('plain');
+  });
+
+  it('reads a pass’s dropped list one line each, and nothing from any other reason', () => {
+    expect(droppedLines('dropped: a on HA-1: already proposed; b on HA-2: no such ticket')).toEqual([
+      'a on HA-1: already proposed',
+      'b on HA-2: no such ticket',
+    ]);
+    expect(droppedLines('it broke a rule')).toEqual([]);
+    expect(droppedLines(null)).toEqual([]);
+    expect(droppedLines('dropped: ')).toEqual([]);
   });
 });
