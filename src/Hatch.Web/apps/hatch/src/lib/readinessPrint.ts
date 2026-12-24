@@ -3,6 +3,7 @@
 
 import { goalDay } from './readiness';
 import { goalCaption, goalState } from './readinessGoal';
+import type { LevelLabel } from './readinessLadder';
 import { movementOf } from './readinessSince';
 import type { ReadinessArea, ReadinessGoal } from '../types';
 
@@ -17,8 +18,8 @@ export function fullName(area: Pick<ReadinessArea, 'name' | 'parentId'>, byId: R
 export const areasById = (areas: readonly ReadinessArea[]): Map<number, ReadinessArea> => new Map(areas.map((a) => [a.id, a]));
 
 /** A goal in one line: `TRL 8 Complete and qualified by 15 Jan 2027`, with no day where none is set. */
-export function goalLine(goal: Pick<ReadinessGoal, 'level' | 'levelName' | 'by'>): string {
-  return `TRL ${goal.level} ${goal.levelName}${goal.by === null ? '' : ` by ${goalDay(goal.by, true)}`}`;
+export function goalLine(goal: Pick<ReadinessGoal, 'level' | 'levelName' | 'by'>, label: LevelLabel = 'TRL'): string {
+  return `${label} ${goal.level} ${goal.levelName}${goal.by === null ? '' : ` by ${goalDay(goal.by, true)}`}`;
 }
 
 /** What a goal says in words where it is not still to reach: `met` or `past its date`, else null. */

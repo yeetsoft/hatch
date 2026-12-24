@@ -288,3 +288,18 @@ interface WordsCase {
     });
   }
 });
+
+describe('the lead line for a project with a ladder', () => {
+  const now = new Date('2026-12-18T11:30:00Z');
+  const read = '2026-12-18T10:42:00Z';
+
+  it('says Level where it says TRL, and drops TRL from the scale', () => {
+    expect(leadLine([area(5)], read, now, 0, undefined, false, 'Level')).toBe(
+      '1 area on the 1 to 9 scale · median Level 5 · read today at 10:42',
+    );
+  });
+
+  it('keeps the house words with no label given', () => {
+    expect(leadLine([area(5)], read, now, 0)).toContain('on the 1 to 9 TRL scale · median TRL 5');
+  });
+});

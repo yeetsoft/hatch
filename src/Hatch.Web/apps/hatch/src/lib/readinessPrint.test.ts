@@ -137,3 +137,9 @@ describe('the print words shared with the chat message', () => {
     });
   }
 });
+
+describe('goalLine for a project with a ladder', () => {
+  it('says Level and the ladder\'s name for the level', () => {
+    expect(goalLine({ level: 3, levelName: 'Sketched', by: '2027-01-15' }, 'Level')).toBe('Level 3 Sketched by 15 Jan 2027');
+  });
+});

@@ -5,9 +5,10 @@
    Every write answers null on success or the server's own refusal sentence, never throwing. */
 
 import { clearAreaGoal, setAreaGoal, slotAreaGoal } from '../api/client';
-import type { ReadinessArea, ReadinessGap, ReadinessGoal, ReadinessLevel } from '../types';
+import type { ReadinessArea, ReadinessGap, ReadinessGoal } from '../types';
 import { message } from './errors';
 import { goalDay } from './readiness';
+import type { LevelLabel, ScaleLevel } from './readinessLadder';
 import { TOP_LEVEL } from './trl';
 
 export { goalCounts, goalDay } from './readiness';
@@ -26,7 +27,7 @@ export function goalCaption(goal: Pick<ReadinessGoal, 'by'>): string {
 }
 
 /** The levels a goal may be set at: every one above the area's own, up to 9. */
-export function goalLevels(levels: readonly ReadinessLevel[], area: Pick<ReadinessArea, 'level'>): ReadinessLevel[] {
+export function goalLevels(levels: readonly ScaleLevel[], area: Pick<ReadinessArea, 'level'>): ScaleLevel[] {
   return levels.filter((level) => level.level > (area.level ?? 0) && level.level <= TOP_LEVEL);
 }
 
@@ -39,24 +40,24 @@ export function nextGoalLevel(area: Pick<ReadinessArea, 'level'>): number | null
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The line over the gap: "The gap: 3 capabilities between TRL 5 and 7 that do not hold yet." */
-export function gapSentence(level: number, goal: Pick<ReadinessGoal, 'level' | 'gap'>): string {
-  if (goal.gap.length === 0) return `No capability between TRL ${level} and ${goal.level} is waiting to hold.`;
+export function gapSentence(level: number, goal: Pick<ReadinessGoal, 'level' | 'gap'>, label: LevelLabel = 'TRL'): string {
+  if (goal.gap.length === 0) return `No capability between ${label} ${level} and ${goal.level} is waiting to hold.`;
 
-  return `The gap: ${plural(goal.gap.length, 'capability', 'capabilities')} between TRL ${level} and ${goal.level} that ${
+  return `The gap: ${plural(goal.gap.length, 'capability', 'capabilities')} between ${label} ${level} and ${goal.level} that ${
     goal.gap.length === 1 ? 'does' : 'do'
   } not hold yet.`;
 }
 
 /** The line under an unmet goal where nothing is written at its level: it could never be met as things stand. */
-export function nothingWrittenSentence(goal: Pick<ReadinessGoal, 'level'>): string {
+export function nothingWrittenSentence(goal: Pick<ReadinessGoal, 'level'>, label: LevelLabel = 'TRL'): string {
   const above = goal.level >= TOP_LEVEL ? '' : ' or above';
 
-  return `Nothing is written at TRL ${goal.level}${above}. A goal cannot be met until something is.`;
+  return `Nothing is written at ${label} ${goal.level}${above}. A goal cannot be met until something is.`;
 }
 
 /** The line where an area has no goal: "No goal is set. Billing stands at TRL 4." */
-export function noGoalSentence(area: Pick<ReadinessArea, 'name' | 'level'>): string {
-  return `No goal is set. ${area.name} stands at TRL ${area.level}.`;
+export function noGoalSentence(area: Pick<ReadinessArea, 'name' | 'level'>, label: LevelLabel = 'TRL'): string {
+  return `No goal is set. ${area.name} stands at ${label} ${area.level}.`;
 }
 
 /** Sets or changes an area's goal. A blank day is no day. Answers null on success or the refusal. */

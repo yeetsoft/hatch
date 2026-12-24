@@ -9,6 +9,7 @@ import { CapabilityHereForm, MoveToLevelForm } from '../components/ReadinessCapa
 import { GoalForm, SlotBody } from '../components/ReadinessGoal';
 import { ReadinessDetail } from '../components/ReadinessDetail';
 import { FIRST_VISIT_NOTE } from '../lib/ambitionChanges';
+import { levelsOf } from '../lib/readinessLadder';
 import type { SinceChoice } from '../lib/readinessSince';
 import type {
   CapabilityVerdict,
@@ -17,6 +18,7 @@ import type {
   ReadinessCapability,
   ReadinessGap,
   ReadinessGoal,
+  ReadinessLadder,
   ReadinessLevel,
   ReadinessProject,
   ReadinessRead,
@@ -248,7 +250,7 @@ describe('the parts around the chart', () => {
 
   it('draws the column heads with each level\'s meaning as its title', () => {
     expect(html).toContain('title="What TRL 4 means."');
-    expect(html).toContain('hatch-readiness-heads__name">Works in the lab<');
+    expect(html).toContain('hatch-readiness-heads__name">Works in a relevant setting<');
   });
 
   it('draws a legend of the five looks', () => {
@@ -1140,6 +1142,175 @@ describe('an area\'s goal', () => {
       expect(html).toContain('<option value="5" selected="">');
       expect(html).not.toContain('<option value="4">');
       expect(html).not.toContain('2027');
+    });
+  });
+});
+
+
+describe('a project with a ladder', () => {
+  /** Level 3 has a name and meaning of its own, level 4 a name only, and Concept is Ideas. */
+  const ladderOf = (rename = true): ReadinessLadder => ({
+    version: 3,
+    stages: [
+      { stage: 'Concept', name: rename ? 'Ideas' : 'Concept' },
+      { stage: 'Prototype', name: 'Prototype' },
+      { stage: 'Beta', name: 'Beta' },
+      { stage: 'Live', name: 'Live' },
+    ],
+    levels: Array.from({ length: 9 }, (_, i) => {
+      const n = i + 1;
+      return {
+        level: n,
+        name: rename && n === 3 ? 'Sketched' : rename && n === 4 ? 'Clickable' : NAMES[n],
+        meaning: rename && n === 3 ? 'Drawn on paper.' : `What TRL ${n} means.`,
+        nameFromLadder: rename && (n === 3 || n === 4),
+        meaningFromLadder: rename && n === 3,
+        files: 'none',
+        design: false,
+        preApproved: false,
+      };
+    }),
+  });
+
+  /** A project's areas, each with the stage name the server puts on a row. */
+  const named = (project: ReadinessProject, ladder: ReadinessLadder | null): ReadinessProject => ({
+    ...project,
+    ladder,
+    areas: project.areas.map((a) => ({
+      ...a,
+      stageName: ladder && a.levelStage ? (a.levelStage === 'Concept' ? 'Ideas' : a.levelStage) : undefined,
+    })),
+  });
+
+  const laddered = named(projectA, ladderOf());
+  const one = page(read(laddered));
+
+  it('says Level in the heading, the lead line and the column heads, and gives the heads the ladder\'s names', () => {
+    expect(one).toContain('this project’s nine levels');
+    expect(one).toContain('How the levels work');
+    expect(one).not.toContain('How TRL works');
+    expect(one).toContain('on the 1 to 9 scale');
+    expect(one).toContain('median <strong>Level 5</strong>');
+    expect(one).toContain('hatch-readiness-heads__trl">Level<');
+    expect(one).toContain('hatch-readiness-heads__name">Sketched<');
+    expect(one).toContain('hatch-readiness-heads__name">Clickable<');
+  });
+
+  it('gives a head its meaning on hover, the house\'s where the ladder left it', () => {
+    expect(one).toContain('title="Drawn on paper."');
+    expect(one).toContain('title="What TRL 5 means."');
+  });
+
+  it('names the stage bands and each row\'s stage with the ladder, in the house colours', () => {
+    expect(one).toContain('hatch-trl-band hatch-trl-band--concept');
+    expect(one).toContain('hatch-trl-band__word">Ideas<');
+    expect(one).toContain('hatch-trl-band__range">Level 1 to 3<');
+    expect(one).toContain('hatch-readiness-row__stage hatch-readiness-row__stage--concept">Ideas<');
+    expect(one).toContain('hatch-readiness-row__stage hatch-readiness-row__stage--prototype">Prototype<');
+  });
+
+  it('reads the house words for a stage or level the ladder leaves', () => {
+    expect(one).toContain('hatch-trl-band__word">Beta<');
+    expect(one).toContain('hatch-readiness-heads__name">Works in a relevant setting<');
+  });
+
+  it('says the sentence under a row with Level', () => {
+    expect(one).toContain('To Level 6:');
+    expect(one).not.toContain('To TRL 6:');
+  });
+
+  it('writes About as the project\'s own, with how many levels it renames', () => {
+    expect(one).toContain('About Aerial’s levels.');
+    expect(one).toContain('These are Aerial’s own levels, 1 to 9. It renames 2 of the nine.');
+    expect(one).not.toContain('About TRL');
+    expect(one).toContain('<th scope="col">Level</th>');
+    expect(one).toContain('<th scope="col">What it means</th>');
+    expect(one).toContain('<strong>Level 0, Not yet at level 1.</strong>');
+  });
+
+  it('leaves the proof cell empty where the meaning is the ladder\'s, and keeps it where only the name changed', () => {
+    const rows = one.split('<tr>').filter((r) => r.includes('hatch-readiness-scale__number'));
+    const three = rows.find((r) => r.includes('>Sketched<')) ?? '';
+    const four = rows.find((r) => r.includes('>Clickable<')) ?? '';
+
+    expect(three).toContain('hatch-readiness-scale__proof"></td>');
+    expect(four).toContain('hatch-readiness-scale__proof">What proves TRL 4.</td>');
+  });
+
+  it('says none of the nine for a ladder that renames nothing, and still says Level', () => {
+    const html = page(read(named(projectA, ladderOf(false))));
+
+    expect(html).toContain('It renames none of the nine.');
+    expect(html).toContain('hatch-readiness-heads__trl">Level<');
+    expect(html).toContain('hatch-trl-band__word">Concept<');
+  });
+
+  describe('beside another project', () => {
+    const two = page(read(laddered, projectB));
+
+    it('reads the shared parts as the house scale', () => {
+      expect(two).toContain('on the 1 to 9 TRL scale');
+      expect(two).toContain('hatch-readiness-heads__trl">TRL<');
+      expect(two).toContain('hatch-trl-band__word">Concept<');
+      expect(two).not.toContain('hatch-trl-band__word">Ideas<');
+      expect(two).toContain('About TRL.');
+      expect(two).toContain('How TRL works');
+      expect(two).not.toContain('hatch-readiness-heads__name">Sketched<');
+    });
+
+    it('reads each area as its own project does', () => {
+      expect(two).toContain('hatch-readiness-row__stage hatch-readiness-row__stage--concept">Ideas<');
+      expect(two).toContain('To Level 6:');
+      // Bayside has no ladder: its Reports row, at 7, reads Live as it always did.
+      expect(two).toContain('hatch-readiness-row__stage hatch-readiness-row__stage--live">Live<');
+    });
+  });
+
+  describe('an open area', () => {
+    const levelsHere = levelsOf(levels, laddered.ladder);
+    const open = area('Partner API', 5, {
+      stageName: 'Prototype',
+      capabilities: [cap({ id: 401, shortName: 'Mockups', level: 3 })],
+      goal: { level: 7, levelName: 'Shown in operation', by: null, met: false, pastDate: false, nothingWritten: false, gap: [] },
+    });
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessDetail area={open} levels={levelsHere} label="Level" scopeKeys={[]} now={NOW} offsetMinutes={0} id="d" />
+      </MemoryRouter>,
+    );
+
+    it('heads each level with the ladder\'s name', () => {
+      expect(html).toContain('>3 Sketched<');
+    });
+
+    it('says Level in the goal and its gap', () => {
+      expect(html).toContain('hatch-readiness-goal__level">Level 7<');
+      expect(html).toContain('between Level 5 and 7');
+    });
+
+    const picker = (n: number) =>
+      renderToStaticMarkup(
+        <MoveToLevelForm
+          area={area('Partner API', 5, { capabilities: [cap({ id: 402, level: n })] })}
+          levels={levelsHere}
+          capability={cap({ id: 402, shortName: 'Mockups', level: n })}
+          onChanged={noop}
+          onClose={noop}
+        />,
+      );
+
+    it('names each level in the picker and says what the chosen one means, with Level', () => {
+      const html3 = picker(3);
+
+      expect(html3).toContain('3 · Sketched');
+      expect(html3).toContain('Level 3, Ideas.');
+      expect(html3).toContain('Drawn on paper.');
+    });
+
+    it('leaves out What proves it where the meaning is the ladder\'s, and keeps it where only the name changed', () => {
+      expect(picker(3)).not.toContain('What proves it:');
+      expect(picker(4)).toContain('What proves it:');
+      expect(picker(4)).toContain('Level 4, Prototype.');
     });
   });
 });

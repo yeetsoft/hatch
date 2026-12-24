@@ -13,6 +13,7 @@ import { HttpError } from '../lib/errors';
 import { readInjected, type PrintedReadiness, type ReadinessWritten } from '../lib/printedReadiness';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { areasOf, levelCounts } from '../lib/readiness';
+import { labelOf, levelsOf } from '../lib/readinessLadder';
 import { narrowRead } from '../lib/readinessNarrow';
 import { areasById, fullName, movedLines } from '../lib/readinessPrint';
 import { sinceDay } from '../lib/readinessSince';
@@ -163,6 +164,10 @@ export function PrintedReadinessSheet({ data }: { data: PrintedReadiness }) {
   const withGoal = areas.filter((area) => area.goal);
   const moved = movedLines(areas, now, offsetMinutes);
   const since = sinceDay(read.since, now, offsetMinutes);
+  /* The sheet is one project's: its ladder, where it has one, gives the lead, the goals, the capabilities and About their words. */
+  const ladder = read.projects[0]?.ladder ?? null;
+  const label = labelOf(ladder);
+  const levels = levelsOf(read.levels, ladder);
 
   return (
     <article
@@ -173,7 +178,7 @@ export function PrintedReadinessSheet({ data }: { data: PrintedReadiness }) {
     >
       <div className="hatch-paper__page">
         <ReadinessMasthead project={project} readAt={read.readAt} offsetMinutes={offsetMinutes} />
-        <ReadinessLead areas={areas} readAt={read.readAt} now={now} offsetMinutes={offsetMinutes} since={read.since} onPaper />
+        <ReadinessLead areas={areas} readAt={read.readAt} now={now} offsetMinutes={offsetMinutes} since={read.since} onPaper label={label} />
         <ReadinessChart
           projects={read.projects}
           levels={read.levels}
@@ -195,7 +200,8 @@ export function PrintedReadinessSheet({ data }: { data: PrintedReadiness }) {
               <ReadinessGoal
                 key={area.id}
                 area={area}
-                levels={read.levels}
+                levels={levels}
+                label={label}
                 scopeKeys={[]}
                 now={now}
                 paper={paper}
@@ -230,14 +236,20 @@ export function PrintedReadinessSheet({ data }: { data: PrintedReadiness }) {
               .map((area) => (
                 <div key={area.id} className="hatch-readiness-sheet__area">
                   <h3 className="hatch-readiness-sheet__area-name">{fullName(area, byId)}</h3>
-                  <ReadinessCapabilities area={area} levels={read.levels} now={now} offsetMinutes={offsetMinutes} paper />
+                  <ReadinessCapabilities area={area} levels={levels} now={now} offsetMinutes={offsetMinutes} paper />
                 </div>
               ))}
           </section>
         )}
       </div>
       <div className="hatch-paper__page hatch-paper__page--next">
-        <ReadinessScale levels={read.levels} stages={read.stages} counts={levelCounts(areas)} paper />
+        <ReadinessScale
+          levels={read.levels}
+          stages={read.stages}
+          counts={levelCounts(areas)}
+          paper
+          project={read.projects[0] ? { name: read.projects[0].name, ladder } : undefined}
+        />
       </div>
     </article>
   );

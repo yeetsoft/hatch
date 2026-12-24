@@ -260,3 +260,24 @@ describe('reveal', () => {
     expect(reveal(new Set([2]), 1, 5).open).toEqual(new Set([2, 1]));
   });
 });
+
+describe('an area\'s history for a project with a ladder', () => {
+  const event = (kind: string, payload: ProjectEvent['payload']): ProjectEvent => ({
+    id: 1,
+    projectId: 1,
+    areaId: 1,
+    capabilityId: null,
+    actor: 'maya',
+    kind,
+    payload,
+    at: '2026-12-18T10:00:00Z',
+  });
+  const words = (e: ProjectEvent) => areaEventWords(e, new Map(), 0, new Date('2026-12-18T12:00:00Z'), 'Level');
+
+  it('says Level in each goal line', () => {
+    expect(words(event('goal_set', { from: { level: 5, by: null }, to: { level: 7, by: null } }))).toBe('Goal changed from Level 5 to Level 7.');
+    expect(words(event('goal_set', { to: { level: 7, by: null } }))).toBe('Goal set to Level 7.');
+    expect(words(event('goal_set', { from: { level: 7, by: null }, to: { level: 7, by: '2027-01-15' } }))).toBe('Goal Level 7 moved to 15 Jan 2027.');
+    expect(words(event('goal_cleared', { from: { level: 7 } }))).toBe('Goal Level 7 cleared.');
+  });
+});
