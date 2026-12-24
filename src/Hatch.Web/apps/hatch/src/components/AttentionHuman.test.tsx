@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AttentionHuman } from './AttentionHuman';
-import { findingWords, gooseStoppedWords, approvedHeldEmptyWords, ballotRowWords, contributionsHeldEmptyWords, deadlockedEmptyWords, heldAtProjectLineEmptyWords, humanWorkEmptyWords, humanWorkFromWords, landingHeldEmptyWords, noCodeHeldEmptyWords, questionEmptyWords, reviewEmptyWords, runnerCapacityEmptyWords, runnerCapacityWords, stalledEmptyWords, trainStalledReasonWords, trainStalledWords, trunkBuildEmptyWords, unelectedDriverActWords, unelectedDriverWords, waitingOnARunnerEmptyWords } from '../lib/attention';
+import { findingWords, gooseStoppedWords, staiffStoppedWords, approvedHeldEmptyWords, ballotRowWords, contributionsHeldEmptyWords, deadlockedEmptyWords, heldAtProjectLineEmptyWords, humanWorkEmptyWords, humanWorkFromWords, landingHeldEmptyWords, noCodeHeldEmptyWords, questionEmptyWords, reviewEmptyWords, runnerCapacityEmptyWords, runnerCapacityWords, stalledEmptyWords, trainStalledReasonWords, trainStalledWords, trunkBuildEmptyWords, unelectedDriverActWords, unelectedDriverWords, waitingOnARunnerEmptyWords } from '../lib/attention';
 import type { Attention, AttentionFinding, AttentionGoose, ApprovedHeld, ContributionHeld, Deadlocked, HumanWorkRow, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 /* No DOM here, so this is structural - react-dom/server, the way
@@ -1024,6 +1024,22 @@ describe('AttentionHuman findings', () => {
     expect(html).not.toContain('href="/docs/the-goose"');
     expect(html).toContain(gooseStoppedWords(g, new Date()));
     expect(html.indexOf(gooseStoppedWords(g, new Date()))).toBeLessThan(html.indexOf(finding().sentence));
+  });
+
+  it('draws a stopped Chief of Staiff first-class, linked to its page, with the board’s reason', () => {
+    const part = { on: true, stopped: true, why: 'Its runner is gone.', lastLookAt: null, lastPassAt: null };
+    const html = draw(attention({ part }));
+
+    expect(html).toContain('href="/staiff"');
+    expect(html).toContain('The Chief of Staiff</span>');
+    expect(html).toContain(staiffStoppedWords(part));
+  });
+
+  it('draws nothing for a part that is running, off or absent', () => {
+    for (const part of [null, undefined, { on: true, stopped: false, why: null, lastLookAt: null, lastPassAt: null }, { on: false, stopped: false, why: null, lastLookAt: null, lastPassAt: null }]) {
+      const html = draw(attention({ part }));
+      expect(html).not.toContain('href="/staiff"');
+    }
   });
 
   it('draws the stopped row alone when nothing was found', () => {

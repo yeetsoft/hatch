@@ -60,6 +60,7 @@ import {
   DocsPage,
   RunnerPage,
   GoosePage,
+  StaiffPage,
   UsersPage,
   ChatPage,
   SettingsPage,
@@ -303,6 +304,7 @@ function AppShell() {
                         <Route path=":name" element={<RunnerDetail />} />
                       </Route>
                       <Route path="/goose" element={<GoosePage />} />
+                      <Route path="/staiff" element={<StaiffPage />} />
                       <Route path="/changelog" element={<Navigate to="/reports/changelog" replace />} />
                       <Route path="/history" element={<HistoryPage />} />
                       <Route path="/issues/:key" element={<IssueRoute />} />

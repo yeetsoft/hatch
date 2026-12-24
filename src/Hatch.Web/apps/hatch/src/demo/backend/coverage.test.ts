@@ -11,6 +11,7 @@ import { installDemoBackend } from './install';
 /** Reads of one thing by id where the sample holds nothing to look up. They stay refused. */
 const REFUSED = [
   '/api/goose/runs/x',
+  '/api/parts/passes/x',
   '/api/me/chat/workspaces/x/suggestion',
   '/api/me/chat/workspaces/x/members',
   '/api/chat/rooms/x/report-schedule/next',
