@@ -2813,6 +2813,16 @@ ladder is blank and `Files` being `none` where it says nothing. It carries no br
 standard capability. The top-level `Levels` and `Stages` are the house scale whatever any ladder
 says. The ladders add one statement to the read, however many projects it covers.
 
+Each area carries `Shaping`, where its [next levels](readiness#shaping-the-next-levels) have been
+asked for: `ReadinessShapingDto(State, Place, IssueKey, AskedBy, AskedAt)`, and `null` otherwise, a
+heading included. `State` is `waiting` for an ask with no ticket, with `Place` its place in the
+project's filing order, 1 first, or `under_way` for one whose ticket has not reached the review column,
+with `IssueKey` the ticket. Where an area has both, the waiting one is given. `AskedBy` is the name of
+who asked, or `a person` where the name is an email. Each project carries
+`Shaping`, a `ReadinessProjectShapingDto(DailyLimit, Waiting, NextMayFileAt)`: the daily limit, how many
+asks wait, and, where asks wait and the day's limit is filed, the earliest instant another may be filed,
+else `null`. Shaping adds one statement to the read, however many areas there are.
+
 An area with a goal carries `Goal`, a `ReadinessGoalDto(Level, LevelName, By, Met, PastDate,
 NothingWritten, Gap)`, and `null` otherwise. `Met` is true where the area's level is at or
 above the goal. `PastDate` is true where it is not met and `By` is before the read's UTC day:

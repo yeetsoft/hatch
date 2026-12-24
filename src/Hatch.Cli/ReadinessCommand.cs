@@ -28,6 +28,10 @@ public sealed class ReadinessCommand(Cli cli)
         "  is met or past its date, then each capability that does not hold between the area and it.",
         "",
         "  A project with a ladder shows its own level names, and says Level where the others say TRL.",
+        "",
+        "  An area asked for its next levels says so: waiting, with its place in line, or under way,",
+        "  with its ticket, then who asked and the day. A project where asks wait, or whose daily",
+        "  limit is not the usual one, starts with a line for the limit and the count.",
     ];
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
@@ -80,7 +84,9 @@ public sealed class ReadinessCommand(Cli cli)
     /// Each project's areas as the server ordered them: the area's level, then what stops the
     /// next one. An area under another is indented two spaces. A heading has no level, so it
     /// is its name alone. Where <paramref name="since"/> was asked for, an area that moved after it
-    /// says what it stood at: <c>from 4</c>. An area with a note prints it last: who, the day (UTC), the text.
+    /// says what it stood at: <c>from 4</c>. An area being shaped says where that stands after its goal. An area
+    /// with a note prints it last: who, the day (UTC), the text. A project's block starts with its shaping pace
+    /// where asks wait or the daily limit is not the default.
     /// </summary>
     public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects, bool since = false)
     {
@@ -89,6 +95,8 @@ public sealed class ReadinessCommand(Cli cli)
         var lines = new List<string>();
         foreach (var project in projects)
         {
+            if (project.Shaping is { } pace && (pace.Waiting > 0 || pace.DailyLimit != ReadinessProjectShapingDto.DefaultDailyLimit))
+                lines.Add(Pace(project.Key, pace));
             if (project.Areas.Count == 0) lines.Add($"{project.Key} has no areas");
             var label = project.Ladder is null ? "TRL" : "Level";
 
@@ -98,6 +106,7 @@ public sealed class ReadinessCommand(Cli cli)
                 if (area.Level is not { } level)
                 {
                     lines.Add($"{indent}{Folded(area.Name)}");
+                    if (area.Shaping is { } headingShaping) lines.Add($"{indent}  {Shaping(headingShaping)}");
                     continue;
                 }
 
@@ -106,6 +115,7 @@ public sealed class ReadinessCommand(Cli cli)
                 lines.Add($"{indent}  {Next(level, area.Stops, label)}");
                 if (Drafts(area.Capabilities, label) is { } drafts) lines.Add($"{indent}  {drafts}");
                 if (area.Goal is { } goal) lines.AddRange(Goal(goal, indent, label));
+                if (area.Shaping is { } shaping) lines.Add($"{indent}  {Shaping(shaping)}");
 
                 // A heading keeps any note it had and does not print it.
                 if (area.Note is { } note && area.NoteAt is { } noteAt)
@@ -131,6 +141,24 @@ public sealed class ReadinessCommand(Cli cli)
 
         if (goal.NothingWritten)
             yield return $"{indent}    nothing is written at {label} {goal.Level} or above, so the goal cannot be met";
+    }
+
+    /// <summary>Where one area's shaping stands: its place in line or its ticket, then who asked and the day.</summary>
+    private static string Shaping(ReadinessShapingDto shaping)
+    {
+        var where = shaping.State == "under_way"
+            ? $"under way  {shaping.IssueKey}"
+            : shaping.Place is { } place ? $"waiting, {Increment.Ordinal(place)}" : "waiting";
+        return $"shaping  {where}  asked by {Folded(shaping.AskedBy)} {Day(shaping.AskedAt)}";
+    }
+
+    /// <summary>A project's shaping pace, and when the next ask may be filed where the day's limit is filed.</summary>
+    private static string Pace(string key, ReadinessProjectShapingDto pace)
+    {
+        var next = pace.NextMayFileAt is { } at
+            ? $"  next may be filed after {at.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC"
+            : "";
+        return $"{key} shaping  limit {pace.DailyLimit} a day  {pace.Waiting} waiting{next}";
     }
 
     /// <summary>The area's drafts on one line, by level then id, or null where it has none.</summary>
