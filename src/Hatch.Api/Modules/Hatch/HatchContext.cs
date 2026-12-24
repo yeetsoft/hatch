@@ -218,6 +218,8 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchArea> Areas => Set<EfHatchArea>();
     public DbSet<EfHatchAreaLevel> AreaLevels => Set<EfHatchAreaLevel>();
     public DbSet<EfHatchAreaNumber> AreaNumbers => Set<EfHatchAreaNumber>();
+    public DbSet<EfHatchAreaClimb> AreaClimbs => Set<EfHatchAreaClimb>();
+    public DbSet<EfHatchAreaClimbIssue> AreaClimbIssues => Set<EfHatchAreaClimbIssue>();
     public DbSet<EfHatchCapability> Capabilities => Set<EfHatchCapability>();
     public DbSet<EfHatchCapabilityLink> CapabilityLinks => Set<EfHatchCapabilityLink>();
     public DbSet<EfHatchCapabilityVerdict> CapabilityVerdicts => Set<EfHatchCapabilityVerdict>();
@@ -1733,6 +1735,29 @@ public class HatchContext : DbContext, IModuleContext
             e.HasIndex(n => new { n.ProjectId, n.Name });
         });
 
+        // An area's climbs go with the area. One is open at a time: the filtered unique index holds that.
+        // ProjectId is a plain id, as on the level history.
+        modelBuilder.Entity<EfHatchAreaClimb>(e =>
+        {
+            e.HasOne(c => c.Area)
+                .WithMany()
+                .HasForeignKey(c => c.AreaId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasIndex(c => c.AreaId).IsUnique().HasFilter("\"EndedAt\" IS NULL");
+        });
+
+        // The issues a climb filed go with the climb. The issue is a plain id: its own life is its own.
+        modelBuilder.Entity<EfHatchAreaClimbIssue>(e =>
+        {
+            e.HasOne(i => i.Climb)
+                .WithMany()
+                .HasForeignKey(i => i.ClimbId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasIndex(i => new { i.ClimbId, i.Level }).IsUnique();
+        });
+
         // History goes with its project, and with nothing narrower: the capability
         // and the area it names are plain ids, so a removed capability's trail stays.
         modelBuilder.Entity<EfHatchProjectEvent>(e =>
@@ -1894,6 +1919,14 @@ public class HatchContext : DbContext, IModuleContext
                 && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
                     || (p.Kind == List && Lists.Contains(p.Id)))));
         modelBuilder.Entity<EfHatchAreaNumber>().HasQueryFilter(e =>
+            Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
+        modelBuilder.Entity<EfHatchAreaClimb>().HasQueryFilter(e =>
+            Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
+        modelBuilder.Entity<EfHatchAreaClimbIssue>().HasQueryFilter(e =>
             Projects.Any(p => p.Id == e.ProjectId
                 && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
                     || (p.Kind == List && Lists.Contains(p.Id)))));

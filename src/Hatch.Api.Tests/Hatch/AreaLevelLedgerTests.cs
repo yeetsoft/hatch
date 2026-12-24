@@ -330,7 +330,7 @@ public class AreaLevelLedgerTests
         h.Time.Advance(TimeSpan.FromHours(1));
         await h.JudgeAsync(capability, EfHatchCapabilityVerdict.Holds);
 
-        var events = (await new AreasController(h.Db, h.Caller, h.Time).GetEvents(area, default)).Value!;
+        var events = (await new AreasController(h.Db, new StubActorDirectory(), h.Caller, h.Time).GetEvents(area, default)).Value!;
 
         var changes = events.Where(e => e.Kind == EfHatchProjectEvent.LevelChanged).ToList();
         Assert.Equal(3, changes.Count); // added at 0, placed (a capability at 3 not yet holding: 2), judged (3)

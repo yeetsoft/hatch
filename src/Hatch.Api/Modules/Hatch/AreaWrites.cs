@@ -366,10 +366,12 @@ internal static class AreaWrites
     /// Sets the area's goal: a level above the one it stands at, and the day it is for, if any. Refuses with a 400 a
     /// level outside 1 to 9, a heading, an area already at 9, or a level at or below the area's own. The level rule
     /// applies to every call, so a met goal can be neither re-sent nor given a new date alone. The same goal again
-    /// writes nothing.
+    /// writes nothing. In the same save, a project with a ladder has the area's climb opened where a goal is set or
+    /// raised on an area with none open, kept where raised on one that is climbing, and ended <c>lowered</c> where
+    /// the level goes down: see <see cref="EfHatchAreaClimb"/>.
     /// </summary>
     internal static async Task<ObjectResult?> SetGoalAsync(
-        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaGoalRequest request, CancellationToken ct)
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaGoalRequest request, ClimbRaiser raiser, CancellationToken ct)
     {
         if (!ReadinessScale.IsWritable(request.Level))
             return new BadRequestObjectResult($"a goal is a level from {ReadinessScale.MinLevel} to {ReadinessScale.MaxLevel}");
@@ -393,6 +395,7 @@ internal static class AreaWrites
             from = area.GoalLevel is { } was ? new { level = was, by = area.GoalBy } : null,
             to = new { level = (int?)request.Level, by = request.By },
         }, now);
+        await KeepClimbAsync(db, area, actor, request.Level, raiser, now, ct);
         area.GoalLevel = request.Level;
         area.GoalBy = request.By;
         area.UpdatedAt = now;
@@ -401,9 +404,9 @@ internal static class AreaWrites
         return null;
     }
 
-    /// <summary>Clears the area's goal. An area with none writes nothing.</summary>
+    /// <summary>Clears the area's goal, and ends its open climb <c>cleared</c>. An area with none writes nothing.</summary>
     internal static async Task<ObjectResult?> ClearGoalAsync(
-        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, CancellationToken ct)
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, ClimbRaiser raiser, CancellationToken ct)
     {
         if (area.GoalLevel is not { } was) return null;
 
@@ -416,6 +419,8 @@ internal static class AreaWrites
             from = new { level = (int?)was, by = area.GoalBy },
             to = (object?)null,
         }, now);
+        if (await OpenClimbAsync(db, area.Id, ct) is { } climb)
+            EndClimb(db, area, climb, actor, EfHatchAreaClimb.Cleared, now);
         area.GoalLevel = null;
         area.GoalBy = null;
         area.UpdatedAt = now;
@@ -423,6 +428,53 @@ internal static class AreaWrites
 
         return null;
     }
+
+    /// <summary>
+    /// Opens, keeps or ends the area's climb for a goal about to be written at <paramref name="level"/>, adding rows and
+    /// events to the context for the caller's one save. The area still holds the goal it had.
+    /// </summary>
+    private static async Task KeepClimbAsync(
+        HatchContext db, EfHatchArea area, string actor, int level, ClimbRaiser raiser, DateTimeOffset now, CancellationToken ct)
+    {
+        var open = await OpenClimbAsync(db, area.Id, ct);
+        var raised = area.GoalLevel is not { } was || level > was;
+
+        if (open is not null)
+        {
+            // Raised, or the same level with a new day: it goes on. Lowered: it ends.
+            if (!raised && level < area.GoalLevel) EndClimb(db, area, open, actor, EfHatchAreaClimb.Lowered, now);
+            return;
+        }
+
+        if (!raised || !await HasLadderAsync(db, area.ProjectId, ct)) return;
+
+        var climb = new EfHatchAreaClimb
+        {
+            Id = Guid.CreateVersion7(),
+            ProjectId = area.ProjectId,
+            AreaId = area.Id,
+            RaisedBy = raiser.Id,
+            RaisedByName = raiser.Name,
+            StartedAt = now,
+        };
+        db.AreaClimbs.Add(climb);
+        Record(db, area, actor, EfHatchProjectEvent.ClimbStarted, new { climbId = climb.Id, goal = level, raisedBy = raiser.Name }, now);
+    }
+
+    private static Task<EfHatchAreaClimb?> OpenClimbAsync(HatchContext db, long areaId, CancellationToken ct) =>
+        db.AreaClimbs.FirstOrDefaultAsync(c => c.AreaId == areaId && c.EndedAt == null, ct);
+
+    private static void EndClimb(HatchContext db, EfHatchArea area, EfHatchAreaClimb climb, string actor, string why, DateTimeOffset now)
+    {
+        climb.EndedAt = now;
+        climb.EndedWhy = why;
+        Record(db, area, actor, EfHatchProjectEvent.ClimbEnded, new { climbId = climb.Id, why }, now);
+    }
+
+    /// <summary>Whether the project has a ladder: a row that is not empty, as <c>ReadinessReads</c> counts one.</summary>
+    internal static async Task<bool> HasLadderAsync(HatchContext db, int projectId, CancellationToken ct) =>
+        await db.ProjectLadders.AsNoTracking().FirstOrDefaultAsync(l => l.ProjectId == projectId, ct) is { } row
+        && !LadderDto.IsEmpty(LadderWrites.Read(row));
 
     /// <summary>
     /// The area's level now, worked out as <see cref="AreaLevelLedger"/> does: its own capabilities with a level, the
@@ -441,7 +493,7 @@ internal static class AreaWrites
             own.Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds)).ToList(), hasChildren);
     }
 
-    private static void Record(HatchContext db, EfHatchArea area, string actor, string kind, object payload, DateTimeOffset at) =>
+    internal static void Record(HatchContext db, EfHatchArea area, string actor, string kind, object payload, DateTimeOffset at) =>
         db.ProjectEvents.Add(new EfHatchProjectEvent
         {
             ProjectId = area.ProjectId,
@@ -502,3 +554,6 @@ internal static class AreaWrites
             a.GoalLevel, a.GoalBy, capabilitiesByLevel, a.CreatedBy, a.CreatedAt, a.UpdatedAt,
             a.Note, a.NoteBy, a.NoteAt);
 }
+
+/// <summary>Who a climb is raised by: a person's id, or null for a key, and the name to keep beside it.</summary>
+internal readonly record struct ClimbRaiser(Guid? Id, string Name);

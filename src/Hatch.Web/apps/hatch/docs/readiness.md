@@ -269,6 +269,10 @@ A goal is the level a person wants an area to reach, and optionally the day. The
 
 Each write reads the page again, so the row, the lead line and History change at once.
 
+### Climbs
+
+A climb is the stretch from a goal being set on an area to that goal being met, lowered or cleared. Only a project with a ladder has them. Setting a goal on an area with no climb opens one, and History reads *Climb started to TRL 6.* Raising the goal, or giving it a new day, keeps the same climb and adds nothing to History. Lowering the goal ends the climb, and so does clearing it: History reads *Climb ended: the goal was lowered.* or *...cleared.* A climb that ends because the goal was met reads *...met.* Lowering or clearing a goal opens no new climb and leaves every issue already filed alone. History also reads *TRL 3 filed as AER-9.* for each level of a climb that gets an issue of its own. A project with no ladder has no climbs, and its History says nothing of them.
+
 A dot has one of five looks, and the first that is true decides.
 
 | Look | Word | When |

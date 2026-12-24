@@ -543,7 +543,7 @@ public class AreaNumbersTests
             Options = options,
             Caller = caller,
             Time = time,
-            Areas = new AreasController(db, caller, time),
+            Areas = new AreasController(db, new StubActorDirectory(), caller, time),
             Numbers = new AreaNumbersController(db, caller, time),
             A = a.Id,
             B = b.Id,
