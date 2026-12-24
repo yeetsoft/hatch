@@ -67,6 +67,8 @@ import {
   projectRunnerTagsDiff,
   type ProjectDraft,
 } from '../lib/projectDraft';
+import { ladderDirty } from '../lib/ladderEditor';
+import { useLadderEditor } from '../lib/useLadderEditor';
 import { levelAfterPress } from '../lib/projectLevel';
 import { runnerTagsSentence } from '../lib/runnerTags';
 import {
@@ -98,6 +100,7 @@ import { ProjectFeedStanding } from './ProjectFeedStanding';
 import { PriorityControl } from './PriorityControl';
 import { ProjectIconPicker } from './ProjectIconPicker';
 import { ProjectKeyField } from './ProjectKeyField';
+import { ProjectLadderSection } from './ProjectLadderSection';
 import { ProjectLogoField, type LogoPending } from './ProjectLogoField';
 import { RunnerTagsField } from './RunnerTagsField';
 
@@ -144,6 +147,8 @@ export function ProjectEditDialog({
   const { data: changelogFiles } = useLoaded(getChangelogFiles);
   const { data: feeds, reload: reloadFeeds } = useLoaded(getProjectFeeds);
   const { data: screenings, reload: reloadScreenings } = useLoaded(getProjectScreenings);
+  // A list has no ladder, so it reads none; the hook sits above the early return so save() can reach it.
+  const ladderEditor = useLadderEditor(project && project.kind !== 'list' ? project.id : null);
 
   // Reset whenever a different project is picked, so a half-typed
   // confirmation and a stale draft cannot be carried from one project to
@@ -270,7 +275,9 @@ export function ProjectEditDialog({
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
+    const ladderChanged = ladderEditor.ladder !== null && ladderDirty(ladderEditor.text, ladderEditor.ladder);
     if (
+      !ladderChanged &&
       diff.patch === null &&
       diff.repositories === null &&
       landingDiff === null &&
@@ -300,6 +307,11 @@ export function ProjectEditDialog({
 
     setSaving(true);
     try {
+      // The ladder goes first: a refusal of it writes nothing else, and its box keeps what was typed.
+      if (ladderChanged && !(await ladderEditor.save())) {
+        setError('The ladder was not saved, so nothing was. See under its box.');
+        return;
+      }
       if (diff.patch !== null) await patchProject(project!.id, diff.patch);
       if (diff.repositories !== null) await putProjectRepositories(project!.id, diff.repositories);
       if (landingDiff !== null) await putProjectLanding(project!.id, landingDiff);
@@ -1047,6 +1059,8 @@ export function ProjectEditDialog({
             )}
           </>
         )}
+
+        {project.kind !== 'list' && <ProjectLadderSection editor={ladderEditor} canEdit={project.canAdminister} />}
 
         <h2 className="hatch-section-title">Members</h2>
         {!hasOwner(project.members) && (

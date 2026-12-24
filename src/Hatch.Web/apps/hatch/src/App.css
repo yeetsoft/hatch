@@ -11545,6 +11545,78 @@ button.hatch-readiness-since-item[aria-current='true'] {
   gap: var(--sp-2);
 }
 
+/* The project dialog's Ladder part: one box for the YAML, as wide as the
+   dialog, tall enough for the example on the readiness page without
+   scrolling on a desk. On a phone every button and each proposal's
+   disclosure is 44px tall, and the box takes the dialog's full width. */
+.hatch-ladder-box {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: var(--mono);
+  font-size: var(--t-body);
+  line-height: 1.4;
+  tab-size: 2;
+  resize: vertical;
+}
+
+.hatch-ladder-link {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.hatch-ladder-faults {
+  margin: var(--sp-1) 0 0;
+  padding-left: var(--sp-4);
+}
+
+.hatch-ladder-proposals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.hatch-ladder-proposal {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.hatch-ladder-proposal p {
+  margin: 0 0 var(--sp-1);
+}
+
+.hatch-ladder-yaml {
+  margin: var(--sp-1) 0;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: var(--t-body);
+}
+
+@media (max-width: 40rem) {
+  .hatch-ladder-box {
+    height: 24rem;
+  }
+
+  .hatch-ladder-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .hatch-ladder-proposal summary,
+  .hatch-ladder-proposal .hatch-btn,
+  .hatch-ladder-note .hatch-btn {
+    min-height: 44px;
+  }
+
+  .hatch-ladder-proposal summary {
+    display: flex;
+    align-items: center;
+  }
+}
+
 /* The omitted-runners section: one row per runner, wrapping so a long reason
    drops under the name rather than pushing the Lift button off a narrow
    screen, then the add form, whose inputs share the line until they cannot. */
