@@ -20,6 +20,7 @@ import {
   putProjectAllowsUnsignedCommits,
   putProjectKeysPickModels,
   putProjectDecisionsLimit,
+  putProjectQuestionClock,
   putProjectFeed,
   putProjectScreening,
   getProjectFeeds,
@@ -52,6 +53,7 @@ import {
   projectAllowsUnsignedCommitsDiff,
   projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
+  projectQuestionClockDiff,
   projectFeedDiff,
   projectScreeningDiff,
   screeningWaitsForPerson,
@@ -71,6 +73,7 @@ import { ladderDirty } from '../lib/ladderEditor';
 import { useLadderEditor } from '../lib/useLadderEditor';
 import { levelAfterPress } from '../lib/projectLevel';
 import { runnerTagsSentence } from '../lib/runnerTags';
+import { questionWaitsSentence, type QuestionLevel, type Wait, type WaitUnit } from '../lib/questionWaits';
 import {
   hasOwner,
   openProjectMembersDraft,
@@ -136,8 +139,11 @@ export function ProjectEditDialog({
   const [reflecting, setReflecting] = useState(false);
   const [reflectError, setReflectError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The server's own sentence for a refused question wait, drawn beside the waits.
+  const [clockError, setClockError] = useState<string | null>(null);
   const landingName = useId();
   const policyName = useId();
+  const clockLevelName = useId();
   const navigate = useNavigate();
 
   const { data: people } = useLoaded(getPeople);
@@ -171,6 +177,7 @@ export function ProjectEditDialog({
     setLevel(project.priority);
     setError(null);
     setReflectError(null);
+    setClockError(null);
   }
 
   if (!project || !draft || !membersDraft) return <Modal open={false} onClose={onClose} title="" />;
@@ -255,6 +262,10 @@ export function ProjectEditDialog({
     setBaseBranch('');
   }
 
+  function writeWaits(next: Partial<NonNullable<ProjectDraft['questionWaits']>>) {
+    setDraft((d) => (d && d.questionWaits ? { ...d, questionWaits: { ...d.questionWaits, ...next } } : d));
+  }
+
   async function save() {
     const diff = projectDraftDiff(draft!);
     const landingDiff = projectLandingDiff(draft!);
@@ -267,6 +278,7 @@ export function ProjectEditDialog({
     const allowsUnsignedCommitsDiff = projectAllowsUnsignedCommitsDiff(draft!);
     const keysPickModelsDiff = projectKeysPickModelsDiff(draft!);
     const decisionsLimitDiff = projectDecisionsLimitDiff(draft!);
+    const questionClockDiff = projectQuestionClockDiff(draft!);
     const onePrPolicyDiff = projectOnePrPolicyDiff(draft!);
     const storiesOnEpicsDiff = projectStoriesOnEpicsDiff(draft!);
     const reflectionDiff = projectReflectionDiff(draft!);
@@ -290,6 +302,7 @@ export function ProjectEditDialog({
       allowsUnsignedCommitsDiff === null &&
       keysPickModelsDiff === null &&
       decisionsLimitDiff === null &&
+      questionClockDiff === null &&
       onePrPolicyDiff === null &&
       storiesOnEpicsDiff === null &&
       reflectionDiff === null &&
@@ -306,11 +319,22 @@ export function ProjectEditDialog({
     }
 
     setSaving(true);
+    setClockError(null);
     try {
       // The ladder goes first: a refusal of it writes nothing else, and its box keeps what was typed.
       if (ladderChanged && !(await ladderEditor.save())) {
         setError('The ladder was not saved, so nothing was. See under its box.');
         return;
+      }
+      // The question waits go second, for the same reason: a refusal writes nothing else, and the waits keep what was typed.
+      if (questionClockDiff !== null) {
+        try {
+          await putProjectQuestionClock(project!.id, questionClockDiff);
+        } catch (err) {
+          setClockError(message(err));
+          setError('The question waits were not saved. See beside them.');
+          return;
+        }
       }
       if (diff.patch !== null) await patchProject(project!.id, diff.patch);
       if (diff.repositories !== null) await putProjectRepositories(project!.id, diff.repositories);
@@ -1005,6 +1029,96 @@ export function ProjectEditDialog({
             )}
           </>
         )}
+
+        <div className="hatch-question-waits">
+          <h2 className="hatch-section-title">Question waits</h2>
+          {project.canAdminister && draft.questionWaits ? (
+            <>
+              {(
+                [
+                  ['easy', 'Easy to undo'],
+                  ['hard', 'Hard to undo'],
+                ] as const
+              ).map(([kind, label]) => {
+                const wait: Wait = draft.questionWaits![kind];
+                return (
+                  <Field key={kind} as="div" label={label} hint="Empty is never.">
+                    <div className="hatch-question-waits__wait">
+                      <input
+                        inputMode="decimal"
+                        aria-label={`${label}: how long`}
+                        placeholder={
+                          project.questionClockEasyMinutes == null && project.questionClockHardMinutes == null ? '1' : 'never'
+                        }
+                        value={wait.amount}
+                        onChange={(e) => writeWaits({ [kind]: { ...wait, amount: e.target.value } })}
+                      />
+                      <select
+                        aria-label={`${label}: unit`}
+                        value={wait.unit}
+                        onChange={(e) => writeWaits({ [kind]: { ...wait, unit: e.target.value as WaitUnit } })}
+                      >
+                        {(['minutes', 'hours', 'days'] as const).map((unit) => (
+                          <option key={unit} value={unit}>
+                            {wait.amount.trim() === '1' ? unit.slice(0, -1) : unit}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </Field>
+                );
+              })}
+              <fieldset className="hatch-question-waits__level" aria-label="What happens when a wait ends">
+                <label>
+                  <input
+                    type="radio"
+                    name={clockLevelName}
+                    checked={draft.questionWaits.level === 'build'}
+                    onChange={() => writeWaits({ level: 'build' as QuestionLevel })}
+                  />
+                  Built, and the merge waits
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name={clockLevelName}
+                    checked={draft.questionWaits.level === 'merge'}
+                    onChange={() => writeWaits({ level: 'merge' as QuestionLevel })}
+                  />
+                  Built and merged
+                </label>
+              </fieldset>
+              {clockError && <p className="text-danger">{clockError}</p>}
+              <p className="hatch-section-hint text-muted">
+                A question nobody answers goes ahead on its recommendation after this long, unless the recommendation needs a
+                person. You look it over afterwards.
+              </p>
+              {(project.questionClockBy || project.questionClockAt) && (
+                <p className="hatch-section-hint text-muted">
+                  set by {project.questionClockBy} on{' '}
+                  {project.questionClockAt ? new Date(project.questionClockAt).toLocaleDateString() : ''}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <p>
+                {questionWaitsSentence(
+                  project.questionClockEasyMinutes,
+                  project.questionClockHardMinutes,
+                  project.questionClockLevel,
+                )}
+              </p>
+              {(project.questionClockEasyMinutes != null || project.questionClockHardMinutes != null) &&
+                (project.questionClockBy || project.questionClockAt) && (
+                  <p className="hatch-section-hint text-muted">
+                    set by {project.questionClockBy ?? 'unknown'} on{' '}
+                    {project.questionClockAt ? new Date(project.questionClockAt).toLocaleDateString() : 'an unknown date'}
+                  </p>
+                )}
+            </>
+          )}
+        </div>
 
         <h2 className="hatch-section-title">Board</h2>
         {project.canAdminister ? (
