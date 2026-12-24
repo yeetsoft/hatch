@@ -105,6 +105,16 @@ export interface Project {
   decisionsLimitAt?: string | null;
   /** How many decisions the project owes right now. Null unless it has a limit; only the project list fills it. See ProjectDto.DecisionsOwed. */
   decisionsOwed?: number | null;
+  /** How many minutes an easy question waits before the board settles it, or null where it never does. See ProjectDto.QuestionClockEasyMinutes. */
+  questionClockEasyMinutes?: number | null;
+  /** How many minutes a hard question waits before the board settles it, or null where it never does. See ProjectDto.QuestionClockHardMinutes. */
+  questionClockHardMinutes?: number | null;
+  /** The level a question settles to, 'build' or 'merge', or null where both waits are null. See ProjectDto.QuestionClockLevel. */
+  questionClockLevel?: 'build' | 'merge' | null;
+  /** Who last changed the question clock, a clear included, or null until the first write. See ProjectDto.QuestionClockBy. */
+  questionClockBy?: string | null;
+  /** When the question clock was last changed, or null until the first write. See ProjectDto.QuestionClockAt. */
+  questionClockAt?: string | null;
   /** The project's default for whether a story's tasks share the story's branch
       and one pull request. See ProjectDto.OnePullRequest. */
   onePullRequest: boolean;

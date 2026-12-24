@@ -73,6 +73,11 @@ namespace Hatch.Contracts;
 /// <param name="KeysPickModelsBy">Who last changed <paramref name="KeysPickModels"/>, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsBy"/>.</param>
 /// <param name="KeysPickModelsAt">When <paramref name="KeysPickModels"/> was last changed, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsAt"/>.</param>
 /// <param name="ScreensPitches">Whether runners may read this project's pitches from outside, giving each a yes or a no with a reason - see <see cref="EfHatchProject.ScreensPitches"/>. On by default.</param>
+/// <param name="QuestionClockEasyMinutes">How many minutes an easy question waits before the board settles it, or null where it never does - see <see cref="EfHatchProject.QuestionClockEasyMinutes"/>.</param>
+/// <param name="QuestionClockHardMinutes">How many minutes a hard question waits before the board settles it, or null where it never does - see <see cref="EfHatchProject.QuestionClockHardMinutes"/>.</param>
+/// <param name="QuestionClockLevel">The level a question settles to, <c>build</c> or <c>merge</c>, or null where both waits are null - see <see cref="EfHatchProject.QuestionClockLevel"/>.</param>
+/// <param name="QuestionClockBy">Who last changed the question clock, a clear included, or null until the first change - see <see cref="EfHatchProject.QuestionClockBy"/>.</param>
+/// <param name="QuestionClockAt">When the question clock was last changed, or null until the first change - see <see cref="EfHatchProject.QuestionClockAt"/>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -102,7 +107,9 @@ public record ProjectDto(
     // Contracts cannot see ProjectFeed in Hatch.Api, so its defaults (10 and 1) are written out here.
     int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1,
     bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null,
-    bool ScreensPitches = true)
+    bool ScreensPitches = true,
+    int? QuestionClockEasyMinutes = null, int? QuestionClockHardMinutes = null, string? QuestionClockLevel = null,
+    string? QuestionClockBy = null, DateTimeOffset? QuestionClockAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -569,6 +576,24 @@ public record ProjectKeysPickModelsWriteRequest(bool KeysPickModels);
 
 /// <summary>A write to a project's decisions limit, or null to clear it - see <see cref="EfHatchProject.DecisionsLimit"/>.</summary>
 public record ProjectDecisionsLimitWriteRequest(int? DecisionsLimit);
+
+/// <summary>
+/// A write to a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>. Each wait is
+/// null (that grade never settles) or within <see cref="QuestionClock.MinMinutes"/> and
+/// <see cref="QuestionClock.MaxMinutes"/>. The level is <c>build</c> or <c>merge</c>, and null only where both
+/// waits are. All three null clears the clock.
+/// </summary>
+public record ProjectQuestionClockWriteRequest(int? EasyMinutes, int? HardMinutes, string? Level);
+
+/// <summary>The bounds of a question clock's waits, shared by the API, the board and the web.</summary>
+public static class QuestionClock
+{
+    /// <summary>The shortest wait a question clock may hold, in minutes.</summary>
+    public const int MinMinutes = 1;
+
+    /// <summary>The longest wait a question clock may hold, in minutes: 30 days.</summary>
+    public const int MaxMinutes = 43200;
+}
 
 /// <summary>A write to whether a project's one-PR default binds its stories - see <see cref="EfHatchProject.OnePullRequestPolicy"/>.</summary>
 public record ProjectOnePrPolicyWriteRequest(string Policy);
