@@ -168,7 +168,7 @@ describe('timeline', () => {
 describe('what waits on you', () => {
   const item = (n: number): WaitingItem => ({
     kind: 'review', key: `HA-${n}`, projectKey: 'HA', title: 't', do: 'd', why: 'w', since: ago(5), minutes: 3,
-    holds: 4, frees: 2, clearedBy: 'person', also: [],
+    holds: 4, frees: 2, clearedBy: 'person', also: [], findingId: null,
   });
 
   it('shows the first five and says what an item holds and frees', () => {
