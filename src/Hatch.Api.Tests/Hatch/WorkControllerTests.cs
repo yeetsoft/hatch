@@ -1461,6 +1461,91 @@ public class WorkControllerTests
         Assert.Null(work.ChatOrigin);
     }
 
+    // ---- The area and level a climb filed a ticket for ----
+
+    [Fact]
+    public async Task Work_ClimbLevel_ATicketAClimbFiled_CarriesItsAreaLevelAndBrief()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+        var area = await FiledByAClimbAsync(h, story);
+        h.Db.ProjectLadders.Add(new EfHatchProjectLadder
+        {
+            ProjectId = story.ProjectId, Stages = "{}",
+            Levels = JsonSerializer.Serialize(
+                new Dictionary<string, LadderLevelDto> { ["2"] = new(Name: "Proved", Meaning: "It is shown.", Brief: "  # Show it\nSend one.\n") },
+                LadderWrites.Json),
+            Version = 1, UpdatedAt = Now, UpdatedBy = "a person",
+        });
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        Assert.Equal(new WorkClimbLevelDto(area, "Alerts", 2, "Proved", "It is shown.", "# Show it\nSend one."), work.Climb);
+        Assert.Equal(new IssueClimbLevelDto(area, "Alerts", 2, "Proved"), work.Issue.ClimbLevel);
+    }
+
+    [Fact]
+    public async Task Work_ClimbLevel_WithNoLadder_IsTheHousesWordsAndNoBrief()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+        var area = await FiledByAClimbAsync(h, story);
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        var house = ReadinessScale.Levels[2];
+        Assert.Equal(new WorkClimbLevelDto(area, "Alerts", 2, house.Name, house.Meaning, null), work.Climb);
+    }
+
+    [Fact]
+    public async Task Work_ClimbLevel_AnOrdinaryTicket_CarriesNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(story), null, default)).Climb);
+    }
+
+    [Fact]
+    public async Task Work_ClimbLevel_AHop_CarriesNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var task = await h.FileAsync("task", "planned by its story", h.Todo, parentId: story.Id);
+        await FiledByAClimbAsync(h, task);
+        await h.TickParentPullsAsync(h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.True(work.Hop);
+        Assert.Null(work.Climb);
+    }
+
+    /// <summary>Records that a climb filed <paramref name="issue"/> for level 2 of a new area, and answers the area's id.</summary>
+    private static async Task<long> FiledByAClimbAsync(Harness h, EfHatchIssue issue)
+    {
+        var area = new EfHatchArea
+        {
+            ProjectId = issue.ProjectId, Position = 1, Name = "Alerts", GoalLevel = 4,
+            CreatedBy = "a person", CreatedAt = Now, UpdatedAt = Now,
+        };
+        h.Db.Areas.Add(area);
+        await h.Db.SaveChangesAsync();
+
+        var climb = new EfHatchAreaClimb
+        {
+            Id = Guid.CreateVersion7(), ProjectId = issue.ProjectId, AreaId = area.Id, RaisedByName = "a person", StartedAt = Now,
+        };
+        h.Db.AreaClimbs.Add(climb);
+        h.Db.AreaClimbIssues.Add(new EfHatchAreaClimbIssue
+        {
+            ClimbId = climb.Id, IssueId = issue.Id, ProjectId = issue.ProjectId, AreaId = area.Id, Level = 2, FiledAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+        return area.Id;
+    }
+
     [Fact]
     public async Task Work_AnythingButAShapingDispatch_CarriesNoShaping()
     {

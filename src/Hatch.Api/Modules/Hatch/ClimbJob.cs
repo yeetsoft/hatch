@@ -19,7 +19,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// a unique index, so a second firing files nothing.
 /// </summary>
 public class ClimbJob(
-    HatchContext db, Dispatch dispatch, IssueClaims claims, IActorDirectory actors, RankService ranks, TimeProvider time,
+    HatchContext db, Dispatch dispatch, IssueClaims claims, IActorDirectory actors, RankService ranks, TimeProvider time, ChatLinkRoster roster,
     ILogger<ClimbJob> logger) : IAppJob
 {
     /// <summary>Same bound as <c>IssuesController.MintAttempts</c>, for the same reason.</summary>
@@ -149,7 +149,9 @@ public class ClimbJob(
         int? preApproval = null;
         if (own?.PreApproved == true && row.Climb.RaisedBy is { } raiser)
         {
-            var authority = await SetterAuthority.ReadAsync(db, actors, statuses, ct);
+            // A job has no request, so the actor directory never lists the local person.
+            var local = raiser == LocalCaller.PersonId && await roster.IsLiveAsync(raiser, ct) ? raiser : (Guid?)null;
+            var authority = await SetterAuthority.ReadAsync(db, actors, statuses, ct, alsoLive: local);
             if (authority.HonoursPreApproval(PreApprovalLevels.PreApproved, raiser, project.Id))
                 preApproval = PreApprovalLevels.PreApproved;
         }

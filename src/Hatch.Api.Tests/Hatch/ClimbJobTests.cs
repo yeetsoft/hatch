@@ -1,6 +1,8 @@
+using Hatch.Api.Ef;
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,13 +26,16 @@ public class ClimbJobTests
         public required int ProjectId { get; init; }
         public required int Todo { get; init; }
         public required Guid PersonId { get; init; }
+        public required AppDbContext AppDb { get; init; }
+        public bool AnyPerson { get; set; }
 
         public Task RunAsync() => new ClimbJob(
             Db, new Dispatch(Db, Actors, TestClaims.With(), Clock), TestClaims.With(), Actors, new RankService(Db), Clock,
+            RosterSeed.For(Db, AppDb, anyPerson: AnyPerson),
             NullLogger<ClimbJob>.Instance).RunAsync(CancellationToken.None);
 
         /// <summary>An area with a goal and an open climb on it.</summary>
-        public async Task<long> AreaAsync(string name, int goal, bool keyRaised = false, string? summary = null)
+        public async Task<long> AreaAsync(string name, int goal, bool keyRaised = false, string? summary = null, Guid? raisedBy = null)
         {
             var area = new EfHatchArea
             {
@@ -42,7 +47,7 @@ public class ClimbJobTests
             Db.AreaClimbs.Add(new EfHatchAreaClimb
             {
                 Id = Guid.CreateVersion7(), ProjectId = ProjectId, AreaId = area.Id,
-                RaisedBy = keyRaised ? null : PersonId, RaisedByName = "a person", StartedAt = Start,
+                RaisedBy = keyRaised ? null : raisedBy ?? PersonId, RaisedByName = "a person", StartedAt = Start,
             });
             await Db.SaveChangesAsync();
             return area.Id;
@@ -141,7 +146,7 @@ public class ClimbJobTests
 
         return new Board
         {
-            Db = db, Clock = new FakeTimeProvider(Start), Actors = actors, ProjectId = project.Id, Todo = todo.Id, PersonId = person.Id,
+            Db = db, Clock = new FakeTimeProvider(Start), Actors = actors, ProjectId = project.Id, Todo = todo.Id, PersonId = person.Id, AppDb = RosterSeed.NewAppDb(),
         };
     }
 
@@ -518,6 +523,34 @@ public class ClimbJobTests
         Assert.Equal(2, (await board.Epics()).Count);
     }
 
+    [Theory]
+    [InlineData(ProjectMemberRole.Approver, false, true)]
+    [InlineData(ProjectMemberRole.Owner, false, true)]
+    [InlineData(null, false, false)]
+    [InlineData(ProjectMemberRole.Owner, true, false)]
+    public async Task PreApproval_OfTheLocalPersonsClimb_WhichAJobsDirectoryDoesNotList(string? role, bool anyPerson, bool expected)
+    {
+        var board = await NewBoardAsync(Two(Files(preApproved: true)));
+        board.AnyPerson = anyPerson;
+        if (role is not null)
+        {
+            board.Db.ProjectMembers.Add(new EfHatchProjectMember
+            {
+                ProjectId = board.ProjectId, PersonId = LocalCaller.PersonId, Role = role, CreatedAt = Start,
+            });
+            await board.Db.SaveChangesAsync();
+        }
+
+        await board.AreaAsync("Alerts", 2, raisedBy: LocalCaller.PersonId);
+
+        await board.RunAsync();
+
+        var epic = Assert.Single(await board.Epics());
+        Assert.Equal(expected ? PreApprovalLevels.PreApproved : (int?)null, epic.PreApproval);
+        Assert.Equal(expected ? LocalCaller.PersonId : (Guid?)null, epic.PreApprovalSetBy);
+    }
+
+
     [SkippableFact]
     public async Task TwoFiringsAtOnce_AgainstTheDatabase_FileTheLevelOnce()
     {
@@ -535,7 +568,7 @@ public class ClimbJobTests
             await using var db = new HatchContext(options);
             await new ClimbJob(
                 db, new Dispatch(db, board.Actors, TestClaims.With(), board.Clock), TestClaims.With(), board.Actors, new RankService(db),
-                board.Clock, NullLogger<ClimbJob>.Instance).RunAsync(CancellationToken.None);
+                board.Clock, RosterSeed.For(db, board.AppDb, anyPerson: board.AnyPerson), NullLogger<ClimbJob>.Instance).RunAsync(CancellationToken.None);
         }
 
         await Task.WhenAll(FireAsync(), FireAsync());

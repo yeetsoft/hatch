@@ -306,6 +306,7 @@ public class ScopeListMatrixTests
         "AreasController.PostArea",
         "AreasController.PostShape",
         "AreasController.PutGoal",
+        "AreasController.PutGoals",
         "AreasController.PutNote",
         "AreasController.PutOrder",
         "AreaSlotController.PostSlot",
