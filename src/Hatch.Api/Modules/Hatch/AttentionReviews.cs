@@ -10,7 +10,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// reads them: which ones wait on a person, which are held back by a conflict or
 /// a failed build, and the rest of what that one read finds.
 ///
-/// <see cref="AttentionController"/> and <see cref="BoardHealthController"/> both
+/// <see cref="AttentionRead"/> and <see cref="BoardHealthController"/> both
 /// call this, so the panel's count and the board health's last bar cannot
 /// disagree about which rows are a person's.
 /// </summary>

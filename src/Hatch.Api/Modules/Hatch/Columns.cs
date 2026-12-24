@@ -7,7 +7,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// column's name, because an operator renames columns and a hardcoded "review"
 /// is a rule that quietly stops applying. That reasoning was written for the
 /// dispatcher, but it is not the dispatcher's alone: <see cref="WorkController"/>
-/// decides what an unattended run may start, and <see cref="AttentionController"/>
+/// decides what an unattended run may start, and <see cref="AttentionRead"/>
 /// decides which issues are waiting on a person to look at them, and the two
 /// must not come to different answers about which column is which.
 ///
