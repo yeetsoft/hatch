@@ -928,6 +928,40 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// How many area shapings the board files for a project in a day -
+    /// <see cref="EfHatchProject.ShapingDailyLimit"/>, 1 to 100. Only an owner may call this, and
+    /// no API key may. Sending what is already stored writes nothing. <see cref="ShapingJob"/> reads it.
+    /// </summary>
+    [HttpPut("{id:int}/shaping")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutShaping(int id, ProjectShapingWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change how many shapings are filed in a day") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.DailyLimit is < ProjectShaping.MinDailyLimit or > ProjectShaping.MaxDailyLimit)
+            return BadRequest($"a shaping daily limit is {ProjectShaping.MinDailyLimit} to {ProjectShaping.MaxDailyLimit} shapings");
+
+        if (request.DailyLimit != project.ShapingDailyLimit)
+        {
+            project.ShapingDailyLimit = request.DailyLimit;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} shaping daily limit set to {Limit} by {Actor}", project.Key, project.ShapingDailyLimit, await caller.ActorNameAsync(ct));
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Whether runners may read this project's pitches from outside -
     /// <see cref="EfHatchProject.ScreensPitches"/>. Only an owner may call this, and
     /// no API key may: it is a person's switch. The body is <c>{"on": true}</c> or

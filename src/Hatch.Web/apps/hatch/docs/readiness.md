@@ -320,7 +320,13 @@ On a phone the bands are two by two, the column heads and the dots go, each row 
 
 ## Shaping the next levels
 
-A **shaping** is a ticket that asks a session to say what one area's next levels should be. It drafts capabilities above the area's goal for a person to read. Hatch does not yet file a shaping by itself, and a shaping filed by hand names no area, so there is nothing for its session to read.
+A **shaping** is a ticket that asks a session to say what one area's next levels should be. It drafts capabilities above the area's goal for a person to read. Hatch files it: a person asks for an area's next levels, and the board files the ticket, at the pace the project's owner sets. A shaping filed by hand names no area, so there is nothing for its session to read.
+
+**Asking.** A person asks for one area or several in one call, [`POST /api/projects/<id>/areas/shape`](api-reference). Each area answers one of four things: *filed*, with the ticket's key; *waiting*, because the day's limit is filed; *already*, because a shaping for it is still on its way; or *refused*, with a sentence, because it is not in this project, it is a heading with no level of its own, or it already stands at TRL 9. An area counts as on its way until its ticket reaches the review column, so it can be asked again once a person has the drafts. A key cannot ask: the call is a person's, and answers `403`. A project with no `shaping` row on the Playbooks page answers `400` and names that page.
+
+**The limit.** The board files at most five shapings for a project in a day, until the project's owner sets another number from 1 to 100 with `PUT /api/projects/<id>/shaping`. The day is the last 24 hours, counted from each ticket the board filed. A shaping a person filed by hand never counts. Asks beyond the limit wait, and Hatch files them on its next look, every 15 minutes, as room opens: the oldest ask first, and within one ask the areas in the order they stand on the chart.
+
+**Waiting and changing your mind.** A waiting ask can be withdrawn with `DELETE /api/areas/<id>/shape`; once its ticket is filed the call answers `409` and names the ticket. An area that becomes a heading, or reaches TRL 9, while it waits is dropped instead of filed, and takes no room from the limit. The ticket asks for drafts above the higher of the area's goal and its level, and says who asked and when. Each of asking, filing and withdrawing is written on the area as `shaping_asked`, `shaping_filed` or `shaping_withdrawn`.
 
 A session on one reads the area in one call, [`GET /api/issues/<KEY>/shaping`](api-reference), and as much of the repository as it takes to know what the area is today. Then:
 

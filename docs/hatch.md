@@ -806,6 +806,32 @@ text. The sentence reads `AER: 12 pitches from outside unread. AER-40 is reading
 never handed out again (counted only once something is unread). The project
 dialog and `hatch queue` print its `sentence`, the one the job logs.
 
+The shaping pace is one more field on the project: `ShapingDailyLimit` (default 5, `ProjectShaping`'s
+`DefaultDailyLimit`; 1 to 100), how many `shaping` tickets the board files for the project in 24 hours. It is
+written only through `PUT /projects/{id}/shaping` (`ProjectsController.PutShaping`, body
+`ProjectShapingWriteRequest(DailyLimit)`), guarded as `PutFeed` is: `[RequireRole(User)]`, `NotAPerson`, then
+an owner check answering `403` naming the key. A limit outside 1 to 100 is `400` and writes nothing; a body equal
+to what is stored writes and logs nothing; the answer is the project, as `PutFeed`'s is. `ProjectDto` does not
+carry it: the readiness read does.
+
+`ShapingJob` (every fifteen minutes, `FeedJob`'s shell) and the route that asks share one filing path,
+`ShapingFiler.FileDueAsync`, so they cannot disagree. The job's one read is the projects with an
+`AreaShapings` row whose `IssueId` is null; nothing else is read for a project with none. For a project,
+`ShapingStanding.ReadAsync` gives the waiting rows (oldest `RequestedAt` first, then the area's place on the
+chart, top-level `Position` then `Id`, each followed by its children) and the row `Dispatch.MatchAreaShaping`
+picks, whose from-column the ticket is filed into. `ShapingVerdict.Judge` (pure) answers how many may be filed now:
+the day's limit less the rows whose `FiledAt` is in the last 24 hours, at most as many as wait; where none may,
+`NextMayFileAt` is the oldest of those plus 24 hours. A shaping filed by hand has no row and never counts. For each
+row taken, the filer works out the level again as `Math.Max(GoalLevel ?? 0, StandingAsync ?? 0)`: an area that
+has since become a heading, or whose level is 9, has its row deleted and a `shaping_withdrawn` event written with
+`why: "nothing_left"`, and takes no slot. Otherwise it mints the ticket as `FeedJob` does (`MintAttempts`,
+`NextIssueNumber`, `ranks.BottomAsync`, `IssueTextWriters.RecordFiled`, `CreatedBy` the board), type `shaping`,
+titled `<area>: next levels`, its Specification naming the area (with its parent), where the drafts start, and
+who asked and when - never an email - and in the same save sets the row's `IssueId` and `FiledAt` and writes
+`shaping_filed`. `FiledAt` is a concurrency token: a second filing of one row fails its
+`UPDATE ... WHERE FiledAt IS NULL`, the ticket rolls back with it, and the filer moves on. With no row to run a
+shaping, nothing is filed and the asks wait.
+
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)
 are a sixth and seventh field, written through their own route, `PUT
@@ -5229,7 +5255,9 @@ A key is `403` on both, and a heading takes no goal and reads none.
   `RequestedBy`, `RequestedAt`, `IssueId`, `FiledAt`) holds one row for each time an area's shaping
   was asked for, with `IssueId` and `FiledAt` empty until a ticket is filed. A row goes with its area
   or its ticket, and is filtered by its project. `GET /issues/{key}/shaping` reads the area from it
-  and writes nothing. Nothing adds a row yet.
+  and writes nothing. `POST /projects/{id}/areas/shape` adds a row for each area asked, and `ShapingJob` or the ask
+  itself files the ticket (see `### Project`). A shaping is in flight while its row has no ticket, or its ticket
+  stands in a board column that is not terminal and left of review; an area in flight cannot be asked again.
 - **A level is read, never set.** `AreaLevel` is the one rule: the lowest level at
   which a capability does not hold, less one; the highest level written where every
   capability holds; 0 with none written. A capability holds by its newest verdict, so
@@ -5458,6 +5486,10 @@ on `ProjectId`.
 - **The climb kinds** - `climb_started` `{ climbId, goal, raisedBy }`, `climb_ended`
   `{ climbId, why }` with `why` one of `cleared`, `lowered` or `met`, and `level_filed`
   `{ climbId, level, issueKey }`, written when a climb's level is filed as an issue. `AreaId` on each is the area.
+- **The shaping kinds** - `shaping_asked` `{ shapingId, by }`, written for each area a person asks
+  for; `shaping_filed` `{ shapingId, issueKey, askedBy }`, written in the save that files the ticket,
+  by the board; and `shaping_withdrawn` `{ shapingId, why }`, `why` being `person` (a person withdrew
+  the ask) or `nothing_left` (the area became a heading or reached 9 while it waited). `AreaId` on each is the area.
 - **`priority_changed`** - `{ from, to, since }`, one for each change to the project's
   own level by `PUT /api/projects/{id}/priority`, written in the same save as the
   level. `from` and `to` are level names; `since` is when the level it replaced was
@@ -6365,6 +6397,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. A project that owes as many decisions as its limit holds its own stories and bugs out of the WIP section ([a project's limit on decisions owed](#a-projects-limit-on-decisions-owed)). This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/screening` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ on }` — whether runners may read the project's pitches from outside, on until an owner says otherwise; the answer is the `ProjectDto`, with `screensPitches`. `403` with a sentence from a key or from anybody but an owner, `400` on a body without `on`, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/shaping` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ dailyLimit }` — how many shaping tickets the board files for the project in a day, 1 to 100 (default 5); `400` outside it. Answers the project |
 | `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, on by default, and an owner can turn it off; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |
@@ -6408,6 +6441,8 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/capabilities/{id}/events` | GET | The capability's [ProjectEvents](#projectevents), newest first, also for one since removed. `404` only with no row and no event |
 | `/projects/{id}/areas` | GET, POST | The project's [areas](#area) in order with their counts by level; **person** adds one |
 | `/projects/{id}/areas/order` | PUT | **person** - the areas under one parent in the order given |
+| `/projects/{id}/areas/shape` | POST | **person** - `{ areaIds }`: ask for these areas' next levels. Each, in the order sent, answers `{ areaId, outcome, issueKey?, sentence? }`, `outcome` one of `filed`, `waiting` (the day's limit is filed), `already` (a shaping is in flight) or `refused` (not in this project, a heading, or at level 9). `400` for no area or no `shaping` playbook row (naming the Playbooks page); a key is `403` |
+| `/areas/{id}/shape` | DELETE | **person** - withdraws an ask that has no ticket yet; `204`, also where none waits (nothing written); `409` naming the ticket where it is filed and still in flight |
 | `/areas/{id}` | PATCH, DELETE | **person** - rename, change the summary or move an area; remove an empty one, or `409` with a count |
 | `/areas/{id}/goal` | PUT, DELETE | **person** - set the level an area is aimed at, above the one it stands at, with an optional day; clear it. `400` for a heading, an area at 9 or a level at or below its own |
 | `/areas/{id}/goal/slot` | POST | **person** - put the goal's gap on the board: file one ambition and join the gap's capabilities that have nothing behind them. `201`; `400` for no goal, a goal met or nothing left to take on |
