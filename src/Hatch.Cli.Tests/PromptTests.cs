@@ -192,6 +192,38 @@ public sealed class PromptTests
         Assert.Equal(ordersAndFiles, text.Contains("file that part as a task", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("ordinary")]
+    [InlineData("check")]
+    [InlineData("conflict")]
+    [InlineData("build")]
+    [InlineData("denied")]
+    public void A_recommendation_is_asked_with_how_hard_it_is_to_undo_and_whether_it_needs_a_person(string prompt)
+    {
+        var text = WorkOf(prompt);
+        var start = text.IndexOf("## When you cannot decide", StringComparison.Ordinal);
+        var end = text.IndexOf("What the repository can answer", StringComparison.Ordinal);
+        Assert.True(start >= 0 && start < end, text);
+
+        // The section is wrapped for the terminal, so read it as the words it says.
+        var section = string.Join(' ', text[start..end].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("Give `--undo` with every recommendation:", section, StringComparison.Ordinal);
+        Assert.Contains(
+            "`easy` is a person could reverse it in one change, and nothing outside the repository is touched;",
+            section, StringComparison.Ordinal);
+        Assert.Contains("`hard` is anything else.", section, StringComparison.Ordinal);
+        Assert.Contains(
+            "Give `--chore` where taking it needs a person to do something: run a command by hand, make a secret, name the phones, sign in somewhere.",
+            section, StringComparison.Ordinal);
+        Assert.Contains(
+            "name the option that goes on without a person with `--fallback \"Label: what it means\"`, or say there is none.",
+            section, StringComparison.Ordinal);
+        Assert.Contains("It is never the recommended one.", section, StringComparison.Ordinal);
+        Assert.Contains("--undo easy|hard --chore", section, StringComparison.Ordinal);
+        Assert.Contains("--fallback \"The way round it", section, StringComparison.Ordinal);
+    }
+
     private const string MachineFaultPullRequestSentence = "To open a pull request, use `hatch pr` with a title and a body";
 
     [Theory]
@@ -2459,8 +2491,8 @@ public sealed class PromptTests
         var fixedPart = string.Join('\n', Prompt.Tail(
             "AER-12", "In Review", "https://hatch.example.test/issues/AER-12", null, preApproval: PreApprovalLevels.NoneName));
 
-        Assert.True(fixedPart.Length < 8400,
-            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 8,400.");
+        Assert.True(fixedPart.Length < 9000,
+            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 9,000.");
     }
 
     [Fact]

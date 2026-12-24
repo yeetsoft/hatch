@@ -2102,6 +2102,21 @@ public static class QuestionLevels
 }
 
 /// <summary>
+/// How hard a question's recommendation is to undo - see
+/// <see cref="EfHatchComment.Undo"/>. <c>easy</c> is one a person could reverse
+/// in one change, with nothing outside the repository touched; <c>hard</c> is
+/// anything else. Nothing said is null, and reads as never settling on its own.
+/// </summary>
+public static class QuestionUndo
+{
+    public const string Easy = "easy";
+    public const string Hard = "hard";
+
+    /// <summary>Whether <paramref name="grade"/> is one of the two, as written.</summary>
+    public static bool IsValid(string? grade) => grade is Easy or Hard;
+}
+
+/// <summary>
 /// The three levels an issue's local-model preference can sit at - see
 /// <see cref="EfHatchIssue.LocalModel"/>.
 /// </summary>
@@ -3130,7 +3145,20 @@ public record MessageDeliverRequest(IReadOnlyList<long>? Ids = null);
 /// The one the asker would take. At most one per question - a recommendation
 /// that covers two options is not a recommendation.
 /// </param>
-public record QuestionOptionDto(string Label, string? Detail = null, bool Recommended = false)
+/// <param name="NeedsPerson">
+/// Whether taking this option needs a person to do something: run a command by
+/// hand, make a secret, name the phones, sign in somewhere.
+/// </param>
+/// <param name="GoesOn">
+/// Whether this option goes on without a person. At most one per question,
+/// never the recommended one, and only where the recommended one needs a person.
+/// </param>
+public record QuestionOptionDto(
+    string Label,
+    string? Detail = null,
+    bool Recommended = false,
+    bool NeedsPerson = false,
+    bool GoesOn = false)
 {
     public const int MaxLabelLength = 120;
     public const int MaxDetailLength = 2_000;
@@ -3162,6 +3190,10 @@ public record QuestionOptionDto(string Label, string? Detail = null, bool Recomm
 /// <param name="Meeting">
 /// The name of the meeting the todo was asked for again in, on a <c>repeat</c> comment only. Trimmed; blank is none.
 /// </param>
+/// <param name="Undo">
+/// How hard the recommendation is to undo, on a question only - one of
+/// <see cref="QuestionUndo"/>. Trimmed and lower-cased; blank is nothing said.
+/// </param>
 public record CommentCreateRequest(
     string Body,
     string? Kind = null,
@@ -3169,7 +3201,8 @@ public record CommentCreateRequest(
     IReadOnlyList<QuestionOptionDto>? Options = null,
     string? Level = null,
     AskedByRequest? AskedBy = null,
-    string? Meeting = null);
+    string? Meeting = null,
+    string? Undo = null);
 
 /// <summary>
 /// A question and whatever has been said back to it - what the CLI walks
@@ -3201,6 +3234,10 @@ public record CommentCreateRequest(
 /// The key of the ambition above the question's issue, at any depth, or null
 /// where none stands above it. Derived at read time; nothing is stored.
 /// </param>
+/// <param name="Undo">
+/// How hard the recommendation is to undo: <c>easy</c>, <c>hard</c>, or null
+/// where the asker said nothing. Null is read as never settling on its own.
+/// </param>
 public record QuestionDto(
     long Id,
     string IssueKey,
@@ -3213,7 +3250,8 @@ public record QuestionDto(
     bool Obviated = false,
     string Level = QuestionLevels.HoldName,
     bool LookBack = false,
-    string? AmbitionKey = null);
+    string? AmbitionKey = null,
+    string? Undo = null);
 
 /// <summary>
 /// What a person decides against the loop on a look-back question - an

@@ -4,6 +4,27 @@ namespace Hatch.Cli;
 public static class Questions
 {
     /// <summary>
+    /// What the asker said about undoing the recommendation, as one phrase: "easy to undo",
+    /// "hard to undo", or null where nothing was said.
+    /// </summary>
+    public static string? UndoLine(string? undo) => undo switch
+    {
+        QuestionUndo.Easy => "easy to undo",
+        QuestionUndo.Hard => "hard to undo",
+        _ => null,
+    };
+
+    /// <summary>An option's label, then what the asker said of it: recommended, needs a person, goes on without one.</summary>
+    public static string OptionLine(QuestionOptionDto option)
+    {
+        var marks = new List<string>();
+        if (option.Recommended) marks.Add("recommended");
+        if (option.NeedsPerson) marks.Add("needs a person");
+        if (option.GoesOn) marks.Add("goes on without a person");
+        return marks.Count == 0 ? option.Label : $"{option.Label}  ({string.Join(", ", marks)})";
+    }
+
+    /// <summary>
     /// Where it came from, who asked and how far work may go before it is
     /// answered, the body, and the answers it offers - numbered, because a number is what <c>hatch.sh answer</c> takes.
     /// </summary>
@@ -19,10 +40,16 @@ public static class Questions
 
             yield return "";
 
+            if (UndoLine(q.Undo) is { } undo)
+            {
+                yield return $"  {undo}";
+                yield return "";
+            }
+
             var options = q.Options ?? [];
             for (var i = 0; i < options.Count; i++)
             {
-                yield return $"  [{i + 1}] {options[i].Label}{(options[i].Recommended ? "  (recommended)" : "")}";
+                yield return $"  [{i + 1}] {OptionLine(options[i])}";
 
                 if (options[i].Detail is not { Length: > 0 } detail) continue;
                 foreach (var line in detail.ReplaceLineEndings("\n").Split('\n')) yield return $"      {line}";

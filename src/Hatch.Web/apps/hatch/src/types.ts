@@ -1248,6 +1248,10 @@ export interface QuestionOption {
   detail: string | null;
   /** The one the asker would take. At most one per question. */
   recommended: boolean;
+  /** Taking it needs a person to do something. Absent on a question asked before this was said. */
+  needsPerson?: boolean;
+  /** It goes on without a person. At most one per question, never the recommended one. */
+  goesOn?: boolean;
 }
 
 export interface Comment {
@@ -1303,6 +1307,9 @@ export interface Question {
   /** The key of the ambition above this question's issue, at any depth, or
       null where none stands above it. */
   ambitionKey?: string | null;
+  /** How hard the recommendation is to undo: `easy`, `hard`, or null where the
+      asker said nothing. */
+  undo?: 'easy' | 'hard' | null;
 }
 
 /** What overturning a look-back question answers with: the question, now

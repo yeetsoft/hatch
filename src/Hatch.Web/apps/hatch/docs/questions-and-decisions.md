@@ -25,6 +25,22 @@ A label is short enough to press and reads as a decision on its own:
 text, so it is worth getting right. Prose is for the answer that is genuinely
 open-ended, where no short list of choices covers it.
 
+A session that recommends also says two things about its recommendation, so the
+board can later tell which questions are safe to settle without a person. How
+hard it is to undo: `--undo easy` is one a person could reverse in one change,
+with nothing outside the repository touched, and `--undo hard` is anything
+else. And whether it needs a person to do something - run a command by hand,
+make a secret, name the phones, sign in somewhere - which is `--chore`. Where
+it does, `--fallback "Label: what it means"` names the one option that goes on
+without a person. There is at most one, it is never the recommended option, and
+it is only allowed beside a recommendation that needs a person. Each is a
+refusal with a sentence and nothing written when it breaks those rules. A question
+asked with none of them is accepted as it always was, and reads as nothing said;
+the board will treat that as never settling on its own. These marks are only
+recorded and shown for now: *easy to undo* or *hard to undo* under the question,
+and *needs a person* or *goes on without a person* beside an option. Nothing acts
+on them yet.
+
 A fault of the runner's own machine is not a question either: a tool or a
 sign-in the runner lacks is not a choice between named things. The session is
 told to open its pull request with `hatch pr` anyway (the text waits on the

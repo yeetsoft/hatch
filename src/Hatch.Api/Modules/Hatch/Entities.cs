@@ -3108,6 +3108,17 @@ public class EfHatchComment
     [MaxLength(MaxLevelLength)]
     public string? Level { get; set; }
 
+    public const int MaxUndoLength = 8;
+
+    /// <summary>
+    /// How hard the question's recommendation is to undo: one of
+    /// <see cref="QuestionUndo"/>. Null on every non-question, on every question
+    /// asked before the column existed, and on one whose asker said nothing -
+    /// all of which read as nothing said. Set by whoever asks, never after.
+    /// </summary>
+    [MaxLength(MaxUndoLength)]
+    public string? Undo { get; set; }
+
     /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while
     /// it has not been. Written once, by a conditional <c>UPDATE</c> whose
