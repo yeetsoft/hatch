@@ -5370,6 +5370,9 @@ public record AreaNumberBatchRequest(IReadOnlyList<AreaNumberEntry?>? Numbers);
 /// <summary>What a batch wrote.</summary>
 public record AreaNumberBatchDto(int Added, int Replaced);
 
+/// <summary>What removing a name took: how many values went, across every area of the project.</summary>
+public record AreaNumbersRemovedDto(int Removed);
+
 /// <summary>Why one entry of a batch was refused.</summary>
 /// <param name="Position">The entry's place in the batch, from 1.</param>
 public record AreaNumberRefusalDto(int Position, string Sentence);

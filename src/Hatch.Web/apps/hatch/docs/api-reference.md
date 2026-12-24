@@ -2479,6 +2479,7 @@ written either. Two yeses at once file one epic.
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
 | PUT | `/areas/{id}/numbers/{name}/{day}` | Posts [one number](readiness#numbers-on-an-area) on an area, replacing what was there for that name and day. Open to a key |
 | POST | `/projects/{id}/numbers` | Posts 1 to 1,000 numbers on a project's areas, all or none. Open to a key |
+| DELETE | `/projects/{id}/numbers/{name}` | Removes every value of one name in the project, on every area, and answers `{ removed }`. Open to a key |
 | GET | `/areas/{id}/numbers` | One area's [numbers](readiness#numbers-on-an-area), oldest day first and then by name; `?name=` narrows it to one name, `?from=` and `?to=` to days, both inclusive. `400` with a sentence for a day that is not one or a `from` after `to`; `404` for an area the caller cannot see. Open to a key |
 | GET | `/readiness` | What level each area of the caller's projects stands at, what stops the next, and each area's latest `numbers`; `?projectId=` narrows it to one project, `404` for one the caller cannot see; `?since=` (an ISO 8601 instant, `400` if it is not one) adds what each area stood at then |
 | GET | `/readiness.pdf` | One project's readiness as a Letter-size PDF, as an attachment named for its project and the read's day; takes `projectId` (required), `since`, `offsetMinutes`, `written` (`client` or `team`) and a repeatable `leaveOut` (an area's id, with every area under it); a `400` with a sentence for an argument it refuses, including an area left out that leaves none to print, and a `503` with a sentence where it cannot print; both bodies are plain text |
@@ -2662,7 +2663,7 @@ when. `POST /projects/{id}/numbers` takes `AreaNumberBatchRequest(Numbers)`, `{ 
 "pricing", "name": "visits", "day": "2026-12-22", "value": 412 }] }`, and answers
 `AreaNumberBatchDto(Added, Replaced)`. Each entry names its area by `areaId` or by `area`, its name
 whatever its case, one of the two. Both routes are open to a key and to a person who can see the
-project, and answer `404` for an area or project the caller cannot see. Neither writes an event.
+project, and answer `404` for an area or project the caller cannot see. Neither post writes an event.
 
 `GET /areas/{id}/numbers` answers an area's history as a list of the same `AreaNumberDto`, oldest day
 first and then by name. `?name=` narrows it to one name, and `?from=` and `?to=` to days, both
@@ -2676,7 +2677,18 @@ written YYYY-MM-DD`; `a day is no later than tomorrow in UTC, {day}`; `a day is 
 {day}, the first day Hatch keeps`, 400 days before today in UTC; `a value is a number`; `a value has
 at most 15 digits before the point`; `a value has at most 4 digits after the point`. A project holds
 at most ten different names, so a write that would add an eleventh is refused: `a project holds at
-most 10 names: this one holds {names, or none}, and this would add {names}`.
+most 10 names: this one holds {names, or none}, and this would add {names}; remove one with DELETE
+/api/projects/{id}/numbers/{name}`.
+
+`DELETE /projects/{id}/numbers/{name}` removes every value of that name in the project, on every
+area, and answers `AreaNumbersRemovedDto(Removed)`, `{ "removed": 3 }`, the number of values that
+went. A name the project does not hold answers `{ "removed": 0 }`, as does a name that could not
+exist, and writes nothing. It is open to a key and to a person who can see the project, and answers
+`404` for a project the caller cannot see. Where at least one value went it writes one project event,
+`numbers_removed`, with `{ name, removed }`, naming no area: removing cannot be undone, so the trail
+says who did it. Removing a project's last value of a name frees its slot among the ten. Hatch also
+drops each value once its day is more than 400 days before today in UTC, once a day, and a name
+whose last value goes frees its slot the same way.
 
 A batch writes everything or nothing. A batch of no numbers, or more than 1,000, is `a batch holds 1
 to 1000 numbers`. A batch with a bad entry answers `AreaNumbersRefusedDto(Refused)`, one

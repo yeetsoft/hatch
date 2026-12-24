@@ -8,14 +8,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// Numbers on areas: posting one at a time or up to 1,000 on one project's areas, and reading
-/// one area's history. See <see cref="EfHatchAreaNumber"/> and <see cref="AreaNumberWrites"/>.
+/// Numbers on areas: posting one at a time or up to 1,000 on one project's areas, removing a name, and
+/// reading one area's history. See <see cref="EfHatchAreaNumber"/> and <see cref="AreaNumberWrites"/>.
 /// </summary>
 /// <remarks>
 /// Open to a key as well as a person, unlike every write in <see cref="AreasController"/>,
 /// which is why these are not there: whoever holds a number posts it, and that is often a
-/// program. No event is written; the row says who posted it and when. An area or project the
-/// caller cannot see answers 404.
+/// program. A post writes no event; the row says who posted it and when. A removal writes one
+/// project event, since nothing can undo it. An area or project the caller cannot see answers 404.
 /// </remarks>
 [ApiController]
 [RequireRole(PersonRole.User, AcceptKey = true)]
@@ -89,5 +89,18 @@ public class AreaNumbersController(HatchContext db, ICallerIdentity caller, Time
         if (refused is not null) return BadRequest(refused);
 
         return written;
+    }
+
+    /// <summary>
+    /// Removes every value of <c>name</c> in the project, on every area, and answers how many went. A name the
+    /// project does not hold answers <c>{ removed: 0 }</c> and writes no event.
+    /// </summary>
+    [HttpDelete("api/projects/{id:int}/numbers/{name}")]
+    public async Task<ActionResult<AreaNumbersRemovedDto>> DeleteNumbers(int id, string name, CancellationToken ct)
+    {
+        if (!await db.Projects.BoardsOnly().AnyAsync(p => p.Id == id, ct)) return NotFound();
+
+        // No check against the name pattern: a name that cannot exist holds nothing, so it removes nothing.
+        return new AreaNumbersRemovedDto(await AreaNumberWrites.RemoveAsync(db, caller, time, id, name, ct));
     }
 }

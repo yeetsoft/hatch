@@ -31,6 +31,10 @@ Whoever holds a number posts it, a person or an agent's key, one at a time or up
 
 **A project holds at most ten different names**, counted over every number it holds, on every area. A post that would add an eleventh is refused, and the refusal names the ten. Removing an area removes its numbers.
 
+**Hatch keeps a value for 400 days.** Once a value's day is more than 400 days before today, in UTC, Hatch drops it, once a day. A name whose last value goes frees its slot.
+
+**To free a slot sooner, remove a name.** `DELETE /api/projects/{id}/numbers/{name}` removes every value of that name in the project, on every area, and answers how many went. It cannot be undone, so Hatch records who did it on the project.
+
 **The readiness read carries each area's latest numbers.** For each name, it gives the latest day the area has a value for, that value, and the values 7 and 28 days before that day. An earlier value is read on exactly its day. Where there is none, the read says so and does not take the nearest one before, which would make a trend out of a gap. An area's whole history can be read too.
 
 [The API reference](api-reference#areas-and-placement) says how to post and read them.
