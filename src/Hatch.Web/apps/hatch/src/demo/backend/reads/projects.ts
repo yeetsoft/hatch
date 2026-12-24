@@ -1,6 +1,13 @@
 /* The project, its playbooks and the files a repository holds for them. */
 
-import type { ChangelogFilesDto, DependencyFilesDto, KnownFailure, PlaybookFilesDto, ProjectReportNote } from '../../../types';
+import type {
+  ChangelogFilesDto,
+  DependencyFilesDto,
+  KnownFailure,
+  PlaybookFilesDto,
+  ProjectLadder,
+  ProjectReportNote,
+} from '../../../types';
 import { get, json, notFound, type Route } from '../router';
 
 export const routes: Route[] = [
@@ -22,6 +29,16 @@ export const routes: Route[] = [
       .filter((f) => filter === 'all' || (filter === 'true') === (f.retiredAt !== null))
       .sort((a, b) => Date.parse(b.confirmedAt) - Date.parse(a.confirmedAt));
     return json(rows);
+  }),
+  // The demo project has no ladder of its own, so it reads the house scale, and nobody has proposed one.
+  get('/api/projects/:id/ladder', ({ state, params }) => {
+    if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
+    const ladder: ProjectLadder = { version: 0, stages: {}, levels: {}, yaml: '', updatedAt: null, updatedBy: null };
+    return json(ladder);
+  }),
+  get('/api/projects/:id/ladder/proposals', ({ state, params }) => {
+    if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
+    return json([]);
   }),
   get('/api/playbooks', ({ state }) => json(state.playbooks)),
   get('/api/playbook-proposals', () => json([])),

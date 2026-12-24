@@ -86,6 +86,8 @@ export interface Project {
   members: ProjectMember[];
   canApprove: boolean;
   canAdminister: boolean;
+  /** What the project is. Absent from a server that predates it, which reads as a board. See ProjectDto.Kind. */
+  kind?: 'board' | 'list';
   landing: 'pull-request' | 'trunk';
   checksRequired: boolean;
   /** Whether the merge train brings a branch current with the trunk before merging it. Absent from a
@@ -204,6 +206,33 @@ export interface Project {
   priorityBy: string | null;
   /** When priority was last changed on this project, or null until the first write. See ProjectDto.PriorityAt. */
   priorityAt: string | null;
+}
+
+/** A project's ladder as GET and PUT /api/projects/{id}/ladder answer it. Mirrors ProjectLadderDto.
+    `version` is 0 where none was ever written; `yaml` is empty then, and after a clear. */
+export interface ProjectLadder {
+  version: number;
+  stages: Record<string, string>;
+  levels: Record<string, unknown>;
+  yaml: string;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+/** One proposal to change a project's ladder. Mirrors LadderProposalDto, less the fields the dialog does not draw. */
+export interface LadderProposal {
+  id: number;
+  projectId: number;
+  reason: string;
+  issueKey: string | null;
+  issueTitle: string | null;
+  author: string;
+  state: string;
+  createdAt: string;
+  basedOnVersion: number;
+  /** True while the proposal is pending and the ladder has moved on from the version it was based on. */
+  outOfDate: boolean;
+  proposedYaml: string;
 }
 
 /** One git remote bound to a project, as the server reads it back. */
