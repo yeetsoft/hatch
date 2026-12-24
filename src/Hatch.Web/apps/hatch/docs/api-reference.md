@@ -1597,12 +1597,20 @@ beneath first, and a node's own `questions` oldest first. `BallotDto` is
 (the first three non-blank lines of the description, markdown as written, cut
 to 300 characters with a `.` appended when cut, empty when there is none),
 `IsTerminal` (an ancestor can stand in a terminal column, and so can the issue a
-waiting `merge` question is on; any other waiting question's issue never does), `Children` (more `BallotNodeDto`) and `Questions`
-(`QuestionDto`s, as below).
+waiting `merge` question is on; any other waiting question's issue never does), `Children` (more `BallotNodeDto`), `Questions`
+(`QuestionDto`s, as below) and `Pictures`.
+
+`Pictures` is that issue's pictures, each `{ "id", "name" }`: the images its
+Specification links, then those its description links, each once in order of
+first appearance, at most 12. A picture is a markdown link or image to
+`/api/images/<id>`, relative or absolute; `id` comes lower-cased and `name` is
+the link's alt text, or `Picture N` where that is empty, `N` being its place in
+the list. An issue linking none carries an empty list.
 
 `questions` is the same waiting questions as one list, in the order to answer
 them, narrowed by `?projectId=` as `roots` is. Each `BallotQuestionDto` is
-`Question` (a `QuestionDto`), `Holds`, and five look-back fields, null on a
+`Question` (a `QuestionDto`), `Holds`, `Pictures` (of the issue the question is
+on, as a node carries them), and five look-back fields, null on a
 question that is not a look-back. `Holds` is the issue the question is on and
 every issue beneath it outside a terminal or deferred column, and then every open issue
 that waits on any of those by `depends`, with the open issues beneath it, followed to the end - the same
@@ -1672,12 +1680,18 @@ recommendation is to undo (blank is nothing said). Any other word, or an `Undo` 
 a kind that is not a question, is a `400` and nothing is written. `QuestionOptionDto`
 is `Label`, an
 optional `Detail`, `Recommended`, `NeedsPerson` (taking it needs a person to do
-something) and `GoesOn` (it goes on without a person) - at most eight options per
+something), `GoesOn` (it goes on without a person) and an optional `Picture` - at most eight options per
 question, at most one recommended, labels unique case-insensitively. At most one
 option has `GoesOn`; it is never the recommended one and never has `NeedsPerson`,
 and it is only allowed where the recommended option has `NeedsPerson`. Each
 break is a `400` with its sentence. Both marks default to false, and a question
-stored before they existed reads false. `QuestionDto` is
+stored before they existed reads false. `Picture` is the id of an image attachment, sent
+as a bare id or an `/api/images/<id>` link (relative or absolute) and stored as a lower-case
+id; it is read back as the id, null where there is none. Four things are a `400` of one
+sentence with nothing written: a value that is neither an id nor such a link, an id that
+names no image attachment, an image stored under a project other than the issue's (one
+stored under no project is allowed), and two options naming the same picture. The images
+are read once for the whole question, and not at all where no option has a picture. `QuestionDto` is
 `Id`, `IssueKey`, `IssueTitle`, `Body`, `AskedBy`, `AskedAt`, an optional
 `Options`, `Answers` (oldest first - an empty list is what "open" means, no
 second flag), `Obviated` (the issue stands in a terminal or deferred column), `Level` (never null: `hold` unless a person set another), and

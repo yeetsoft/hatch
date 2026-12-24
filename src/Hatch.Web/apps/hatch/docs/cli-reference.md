@@ -1912,6 +1912,7 @@ hatch ask AER-12 "the question" [--option "Label: what it means"]...
                                 [--recommend "Label: what it means"]
                                 [--undo easy|hard] [--chore]
                                 [--fallback "Label: what it means"]
+                                [--picture <image id or link>]
 ```
 
 Asks for a decision that is not yours to make. A question is a comment on the
@@ -1936,6 +1937,14 @@ from being dispatched at all.
   person, in the same form. It needs `--chore`, there may be one of these, and
   it is not the recommended option. The server refuses the same rules with a
   `400`, so a direct call to the comment route is held to them too.
+- `--picture <image id or link>` ties an image to the option it follows: say it
+  straight after the `--option`, `--recommend` or `--fallback` it belongs to.
+  The value is the id of an image attachment, or an `/api/images/<id>` link,
+  relative or with the board's address. An option takes one picture, and no two
+  options share one. A `--picture` with no option before it, a second one for
+  the same option, or none after it is refused with the usage, and nothing is
+  sent. The server checks the picture itself: see [the comment
+  route](api-reference#the-thread).
 
 Each of the three is optional. A question asked without them is accepted and
 reads as nothing said, which the board treats as never settling on its own.
@@ -1962,7 +1971,9 @@ Everything waiting on an answer, or just that ticket's. Each question shows its
 level beside who asked it: `asked by <name>, <time> - level hold`. Where the asker
 gave them, it also shows `easy to undo` or `hard to undo` under the question, and
 `needs a person` or `goes on without a person` beside the option, after
-`(recommended)`. Reads only.
+`(recommended)`. An option with a picture has `picture: <board address>/api/images/<id>`
+on its own line under it, so a terminal reader sees which picture goes with
+which choice. Reads only.
 
 ### answer
 
@@ -1976,7 +1987,8 @@ number takes that option, Enter alone leaves the question open, a trailing `\`
 keeps typing, and `^D` stops. It is one at a time on purpose: six printed at
 once get answered in aggregate, which is how a wrong assumption gets in. Each
 answer is written under the key's name. Each question is shown as `questions`
-shows it, with the same undo line and the same marks beside its options.
+shows it, with the same undo line, the same marks beside its options and the same
+`picture:` line under an option that has one.
 
 It ends with `answered <n> of <total>` and, if any were answered, a `hatch work`
 line for the tickets that are now clear, since answering is only half of it.

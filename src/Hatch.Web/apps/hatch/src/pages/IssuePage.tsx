@@ -184,6 +184,7 @@ import { useMoveConfirmation } from '../lib/useMoveConfirmation';
 import { useBulkMove } from '../lib/useBulkMove';
 import { moveNotes, tickedCards } from '../lib/childBulk';
 import { headTick } from '../lib/search';
+import { ticketPictures } from '../lib/ticketPictures';
 import { summarize } from '../lib/bulk';
 import { BulkMoveDialog } from '../components/BulkMoveDialog';
 import { useWipOverride } from '../lib/useWipOverride';
@@ -1604,7 +1605,7 @@ export function IssuePage() {
           until this card is empty the ticket does not move. And deliberately
           not an IssueSection: collapsing this would let a reader hide the
           thing that's stopping the ticket. */}
-      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} obviated={obviated} deferred={questionStatus?.isDeferred} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} />
+      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} pictures={ticketPictures(issue.specification, issue.description)} obviated={obviated} deferred={questionStatus?.isDeferred} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} />
 
       {/* Beside Waiting and for the same reason: something else is acting on
           this ticket right now, and that is worth knowing before pressing
