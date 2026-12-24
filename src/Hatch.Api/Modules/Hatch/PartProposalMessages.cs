@@ -7,9 +7,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// What the part's proposals say in chat, and who is told. A person is given an open proposal as a direct message
 /// with the action's button and <b>No</b>; the message is edited as the proposal ends, by any route, and its buttons
-/// go. What the part did alone is told to the admin who set the level, with <b>Undo</b>. What the part says about a
-/// ticket is a reply in that ticket's thread, where there is one: the first message about the ticket to that person,
-/// whether it was a proposal or the stuck check's - see docs/hatch-in-slack.md, "Proposals".
+/// go. What the part did alone is told to the admin who set the level, with <b>Undo</b>, at <c>do-and-report</c> only:
+/// what it did at <c>do</c> is on the page and sends nothing. What the part says about a ticket is a reply in that
+/// ticket's thread, where there is one: the first message about the ticket to that person, whether it was a proposal or
+/// the stuck check's - see docs/hatch-in-slack.md, "Proposals".
 /// </summary>
 /// <remarks>
 /// <para><see cref="Build"/> is made from the proposal's kind and state alone. The words of an agent reach a
@@ -216,6 +217,8 @@ public sealed class PartProposalMessages(
         var rows = await db.PartProposals.IgnoreQueryFilters().AsNoTracking()
             .Include(p => p.Issue).ThenInclude(i => i!.Project)
             .Where(p => p.State == EfHatchPartProposal.Open || p.EndedAt >= since)
+            // What the part did at `do` is never told, whatever the level is now; a null level is an older row, still told.
+            .Where(p => p.ActedAtLevel != EfHatchPartLevel.Do)
             .OrderBy(p => p.Id)
             .ToListAsync(ct);
         rows = rows.Where(r => r.Issue?.Project is not null).ToList();
