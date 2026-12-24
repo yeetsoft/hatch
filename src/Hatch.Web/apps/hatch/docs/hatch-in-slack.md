@@ -1746,7 +1746,9 @@ An open proposal reads, in this order:
 
 - The action's sentence, with the ticket's key a link: *Set HA-12, "Title", as human work*.
 - Why, in the Chief of Staiff's own words, cut to two sentences.
-- Two buttons: the action's own words (for human work, **Set as human work**) and **No**.
+- Two buttons: the action's own words (for human work, **Set as human work**) and **No**. The
+  [other kinds](the-chief-of-staiff#the-kinds) are **Move the card** and **Start the ambition**,
+  and a start's sentence says what starting it means.
 
 Where the workspace has no app-level token the buttons are replaced by a line
 pointing at the ticket, and the proposal is answered there.
@@ -1789,15 +1791,17 @@ buttons go:
 - **Ann said no at 2026-12-24 12:00 UTC.** The same kind is not proposed on the ticket
   while it stays in its column.
 - **Ran out after three days with no answer.**
-- **Not done: ...** The ticket changed - it moved column, its human work changed, or it
-  already was as asked - so nothing was done. The sentence says which.
+- **Not done: ...** The ticket changed - it moved column, what the kind would change did,
+  or it already was as asked - so nothing was done. The sentence says which.
 
 A message ends in one of these however the proposal ended: a press on the page or in the
 API edits it too, and so does the three days running out. A message is edited for a week
 after, and an edit Slack refuses is not sent as a new message.
 
-If you may not do it (it takes the User role and the ticket's project in your scope), a reply only
-you see says so, and the buttons stay. If Hatch does not know who you are, the reply tells you to
+If you may not do it (it takes the User role and the ticket's project in your scope, and for a
+start into a protected column an owner or approver), a reply only you see says so, and the buttons
+stay. Where a rule of the board refuses the change, a reply only you see says which, and the buttons
+stay. If Hatch does not know who you are, the reply tells you to
 [link your account](#link-your-slack-account). A press on a message that is not this proposal's
 own, or by a member it was not sent to, is ignored.
 

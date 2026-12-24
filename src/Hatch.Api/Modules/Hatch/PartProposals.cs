@@ -21,6 +21,9 @@ public enum PartPressCase
     /// <summary>The person may not do it. The proposal is left as it was.</summary>
     NotAllowed,
 
+    /// <summary>A rule of the write itself refused it, as it refuses a person there. Nothing was done, and the proposal is left open.</summary>
+    Refused,
+
     /// <summary>The proposal had already ended, or somebody else got there first. Nothing was done.</summary>
     NotOpen,
 
@@ -46,7 +49,8 @@ public sealed record PartPressResult(PartPressCase Case, string? Why, EfHatchPar
 /// unbounded caller's.</para>
 /// </remarks>
 public sealed class PartProposals(
-    HatchContext db, ChatLinkRoster roster, IOptions<AuthOptions> auth, TimeProvider time)
+    HatchContext db, ChatLinkRoster roster, IOptions<AuthOptions> auth, TimeProvider time, IssueMoves moves,
+    IActorDirectory actors)
 {
     /// <summary>The most open proposals one person is given.</summary>
     public const int MostOpenPerPerson = 3;
@@ -61,7 +65,7 @@ public sealed class PartProposals(
         return query.Where(p => p.EndedAt >= cutoff);
     }
 
-    private PartActionHost Host => new(db, roster, auth);
+    private PartActionHost Host => new(db, roster, auth, moves, actors);
 
     /// <summary>
     /// Turns the proposals of a pass that has just ended into rows, in the caller's transaction, and saves them.
@@ -70,9 +74,9 @@ public sealed class PartProposals(
     /// <remarks>
     /// By the kind's level: <c>say</c> stores nothing, <c>propose</c> stores an open proposal, and <c>do-and-report</c>
     /// and <c>do</c> do it now as <see cref="PartActions.ActorFor"/> the admin who set the level - but only where that
-    /// admin may still do it, else a proposal is stored. A proposal is dropped where its ticket is not there, is already
-    /// as asked, is already proposed, was answered no in the column it is still in, or where its person has
-    /// <see cref="MostOpenPerPerson"/> open already.
+    /// admin may still do it and no rule of the write refuses it, else a proposal is stored. A proposal is dropped where
+    /// its ticket is not there, is already as asked, is one the kind may not be proposed on, is already proposed, was
+    /// answered no in the column it is still in, or where its person has <see cref="MostOpenPerPerson"/> open already.
     /// </remarks>
     public async Task<string?> PlanAsync(
         long passId, IReadOnlyList<PartProposal> proposed, DateTimeOffset now, CancellationToken ct)
@@ -113,9 +117,16 @@ public sealed class PartProposals(
                 continue;
             }
 
-            if (await action.AlreadySoAsync(issue))
+            var args = item.With?.GetRawText() ?? "{}";
+            if (await action.AlreadySoAsync(Host, issue, args, ct))
             {
                 dropped.Add($"{label}: the ticket already is as asked");
+                continue;
+            }
+
+            if (await action.ProposableAsync(Host, issue, ct) is { } no)
+            {
+                dropped.Add($"{label}: {no}");
                 continue;
             }
 
@@ -137,17 +148,18 @@ public sealed class PartProposals(
             var row = new EfHatchPartProposal
             {
                 PassId = passId, Kind = item.Kind, IssueId = issue.Id, Reason = item.Reason, CreatedAt = now,
-                StatusIdAtProposal = issue.StatusId, Basis = action.Basis(issue),
+                StatusIdAtProposal = issue.StatusId, Args = args, Basis = await action.BasisAsync(Host, issue, ct),
             };
 
+            // A move saves itself, so an action that moves lands just before its proposal's row is added below; the
+            // pass's own transaction holds the two together. One a rule refuses is proposed to a person instead.
             if (level is EfHatchPartLevel.DoAndReport or EfHatchPartLevel.Do && action.Undoable
-                && levels[item.Kind].SetById is { } admin && await action.MayAsync(Host, admin, issue, ct))
+                && levels[item.Kind].SetById is { } admin && await action.MayAsync(Host, admin, issue, ct)
+                && await action.DoAsync(Host, issue, args, admin, PartActions.ActorFor(levels[item.Kind].SetBy), now, ct) is null)
             {
-                var by = levels[item.Kind].SetBy;
-                await action.DoAsync(issue, PartActions.ActorFor(by), now);
                 row.State = EfHatchPartProposal.DoneAlone;
                 row.EndedAt = now;
-                row.EndedBy = by;
+                row.EndedBy = levels[item.Kind].SetBy;
                 row.ActedForId = admin;
                 added.Add(row);
                 continue;
@@ -202,9 +214,9 @@ public sealed class PartProposals(
                 : new(PartPressCase.NotOpen, Said(await ReadAsync(id, ct)), await ReadAsync(id, ct));
         }
 
-        var unfit = await action.AlreadySoAsync(issue) ? "the ticket already is as asked"
+        var unfit = await action.AlreadySoAsync(Host, issue, row.Args, ct) ? "the ticket already is as asked"
             : issue.StatusId != row.StatusIdAtProposal ? "the ticket has moved to another column since it was proposed"
-            : await action.StillFitsAsync(issue, row.Basis);
+            : await action.StillFitsAsync(Host, issue, row.Args, row.Basis, ct);
         if (unfit is not null)
         {
             // The end is kept, and committed, though the press did nothing. Where the claim fails, a press that
@@ -221,7 +233,12 @@ public sealed class PartProposals(
         if (!await ClaimAsync(row, EfHatchPartProposal.Open, EfHatchPartProposal.Pressed, personId, personName, null, now, ct))
             return new(PartPressCase.NotOpen, Said(await ReadAsync(id, ct)), await ReadAsync(id, ct));
 
-        await action.DoAsync(issue, personName, now);
+        if (await action.DoAsync(Host, issue, row.Args, personId, personName, now, ct) is { } refusal)
+        {
+            await GiveBackAsync(transaction, row, EfHatchPartProposal.Pressed, now, ct);
+            return new(PartPressCase.Refused, $"nothing was done: {refusal}", await ReadAsync(id, ct));
+        }
+
         await db.SaveChangesAsync(ct);
         return await Done(transaction, PartPressCase.Done, id, ct);
     }
@@ -245,17 +262,28 @@ public sealed class PartProposals(
         if (!await ClaimAsync(row, EfHatchPartProposal.DoneAlone, EfHatchPartProposal.Undone, personId, personName, null, now, ct))
             return new(PartPressCase.NotOpen, Said(await ReadAsync(id, ct)), await ReadAsync(id, ct));
 
-        if (await action.UndoAsync(issue, row.Basis, personName, now) is { } why)
+        if (await action.UndoAsync(Host, issue, row.Args, row.Basis, personName, now, ct) is { } why)
         {
-            // The claim goes with the transaction; with none (the in-memory provider) it is given back by hand.
-            if (transaction is not null) await transaction.RollbackAsync(ct);
-            else await ClaimAsync(row, EfHatchPartProposal.Undone, EfHatchPartProposal.DoneAlone, row.ActedForId, row.EndedBy ?? "", row.EndedWhy, row.EndedAt ?? now, ct);
-
+            await GiveBackAsync(transaction, row, EfHatchPartProposal.Undone, now, ct);
             return new(PartPressCase.Stale, $"nothing was done: {why}", row);
         }
 
         await db.SaveChangesAsync(ct);
         return await Done(transaction, PartPressCase.Done, id, ct);
+    }
+
+    /// <summary>
+    /// Undoes a claim whose action then changed nothing: the claim goes with the transaction; with none (the
+    /// in-memory provider) it is given back by hand. <paramref name="row"/> is as it was read before the claim.
+    /// </summary>
+    private async Task GiveBackAsync(
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction, EfHatchPartProposal row, string claimed,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        if (transaction is not null) await transaction.RollbackAsync(ct);
+        else if (row.State == EfHatchPartProposal.Open)
+            await ClaimAsync(row, claimed, row.State, row.ActedForId, null, null, null, ct);
+        else await ClaimAsync(row, claimed, row.State, row.ActedForId, row.EndedBy, row.EndedWhy, row.EndedAt ?? now, ct);
     }
 
     /// <summary>
@@ -275,7 +303,7 @@ public sealed class PartProposals(
             {
                 why = "three days passed with no answer";
             }
-            else if (PartActions.Find(row.Kind) is { } action && row.Issue is { } issue && await action.AlreadySoAsync(issue))
+            else if (PartActions.Find(row.Kind) is { } action && row.Issue is { } issue && await action.AlreadySoAsync(Host, issue, row.Args, ct))
             {
                 (why, to) = ("the ticket already is as asked", EfHatchPartProposal.Stale);
             }
@@ -292,7 +320,7 @@ public sealed class PartProposals(
 
         return new PartProposalDto(
             row.Id, row.Kind, action?.Words ?? row.Kind, key, row.Issue.Title,
-            action?.Sentence(key, row.Issue.Title) ?? row.Kind, row.Reason, row.ForPersonId, row.State, row.CreatedAt,
+            action?.Sentence(key, row.Issue.Title, row.Args, row.Basis) ?? row.Kind, row.Reason, row.ForPersonId, row.State, row.CreatedAt,
             row.State == EfHatchPartProposal.Open ? row.CreatedAt + EfHatchPartProposal.Lifetime : null,
             row.EndedAt, row.EndedBy, row.EndedWhy);
     }
@@ -301,8 +329,7 @@ public sealed class PartProposals(
     private Task<EfHatchIssue?> TrackedAsync(EfHatchPartProposal row, CancellationToken ct) =>
         db.Issues.IgnoreQueryFilters().BoardsOnly().Include(i => i.Project).FirstOrDefaultAsync(i => i.Id == row.IssueId, ct);
 
-    private static string NotAllowed(PartAction action) =>
-        $"you may not do this: \"{action.Words}\" takes the User role, and the ticket's project in your scope";
+    private static string NotAllowed(PartAction action) => $"you may not do this: \"{action.Words}\" takes {action.Right}";
 
     private Task<EfHatchPartProposal?> ReadAsync(long id, CancellationToken ct) =>
         db.PartProposals.IgnoreQueryFilters().AsNoTracking()
@@ -336,7 +363,7 @@ public sealed class PartProposals(
     /// The condition is part of the <c>UPDATE</c>, so two callers cannot both win.
     /// </summary>
     private async Task<bool> ClaimAsync(
-        EfHatchPartProposal row, string from, string to, Guid? by, string name, string? why, DateTimeOffset now, CancellationToken ct)
+        EfHatchPartProposal row, string from, string to, Guid? by, string? name, string? why, DateTimeOffset? now, CancellationToken ct)
     {
         var id = row.Id;
         if (db.Database.IsRelational())
@@ -344,7 +371,7 @@ public sealed class PartProposals(
             return await db.PartProposals.IgnoreQueryFilters().Where(p => p.Id == id && p.State == from)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(p => p.State, to)
-                    .SetProperty(p => p.EndedAt, (DateTimeOffset?)now)
+                    .SetProperty(p => p.EndedAt, now)
                     .SetProperty(p => p.EndedBy, name)
                     .SetProperty(p => p.EndedWhy, why)
                     .SetProperty(p => p.ActedForId, p => by ?? p.ActedForId), ct) == 1;

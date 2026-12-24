@@ -63,7 +63,7 @@ public abstract class MoveFinisher(
             if (statuses.FirstOrDefault(s => s.Id == issue.StatusId) is not { } from) continue;
             if (RunMoves.TargetFor(Kind, statuses, from) is not { } target) continue;
             if (!await PersonScope.SeesAsync(db, auth, personId, issue.ProjectId, ct)) continue;
-            if (!SetterAuthority.MayMoveInto(target, await ApprovesAsync(personId, issue.ProjectId, ct))) continue;
+            if (!SetterAuthority.MayMoveInto(target, await ApprovesAsync(db, personId, issue.ProjectId, ct))) continue;
             if (IssueMoves.MergeColumnRefusal(issue, target) is not null) continue;
             if (Beside(issue) is not { } beside) continue;
 
@@ -109,7 +109,7 @@ public abstract class MoveFinisher(
             || RunMoves.TargetFor(Kind, statuses, from) is not { } target)
             return Refused("This move is no longer open", $"{key} has no column to move into from here, so nothing was changed.");
 
-        var approves = await ApprovesAsync(personId, issue.ProjectId, ct);
+        var approves = await ApprovesAsync(db, personId, issue.ProjectId, ct);
         var who = MovingPerson.Of(name, personId, approves);
 
         // A person without an override: a full column refuses.
@@ -161,7 +161,7 @@ public abstract class MoveFinisher(
     /// person's id: not the request's <see cref="IProjectAccess"/>, which answers for the caller of a request and a
     /// listener has none. A listener has no request either, so the context's filters hide no project from it.
     /// </summary>
-    private async Task<bool> ApprovesAsync(Guid personId, int projectId, CancellationToken ct)
+    internal static async Task<bool> ApprovesAsync(HatchContext db, Guid personId, int projectId, CancellationToken ct)
     {
         var roles = await db.ProjectMembers.AsNoTracking()
             .Where(m => m.ProjectId == projectId && m.PersonId == personId)
