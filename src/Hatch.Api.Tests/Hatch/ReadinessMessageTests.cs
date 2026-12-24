@@ -55,6 +55,22 @@ public class ReadinessMessageTests
             stops, caps ?? [], then ?? level, movedAt, goal);
 
     [Fact]
+    public void ADraft_IsSaidInTheTeamsPost_AndNeverNamedInTheClients()
+    {
+        var cap = Cap(3, "Reconciliation") with { Level = 9, State = "not_checked", Draft = true };
+        var stops = new ReadinessStopDto(9, "Level 9", [new ReadinessBlockerDto(3, "Reconciliation", "not_checked", Draft: true)]);
+        ReadinessAreaDto[] areas = [Area(1, "Billing", level: 4, caps: [cap], stops: stops)];
+
+        var team = Compose(areas, "team");
+        var client = Compose(areas, "client");
+
+        Assert.Contains(team.Lines, line => line.EndsWith("To TRL 9: Reconciliation is a draft.", StringComparison.Ordinal));
+        var said = string.Join('\n', [client.Title, client.Body, .. client.Lines]);
+        Assert.DoesNotContain("draft", said, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Reconciliation", said);
+    }
+
+    [Fact]
     public void AStopAfterAGap_NamesTheLevelItStopsAt_AsGiven()
     {
         var draft = Cap(3, "Reconciliation") with { Level = 9, State = "not_checked" };
@@ -255,7 +271,7 @@ public class ReadinessMessageTests
                 "▰▰▰▰▰▰▰▱▱ Partner API · TRL 7 · Live · goal 8 by 15 Jan · ▲ from 5",
                 One + "To TRL 8: Webhooks is planned, and 3 more. On the board as AER-160.",
                 "▰▰▰▰▰▰▱▱▱ Billing · TRL 6 · Beta · goal 7 by 5 Sept · past its date · ▼ from 8",
-                One + "To TRL 7: Invoices could not be told; Refunds has not been checked.",
+                One + "To TRL 7: Invoices could not be told; Refunds is a draft.",
                 "▰▰▰▰▰▰▰▰▰ Stations · TRL 9 · Live · goal 9 by 1 Dec · met",
                 One + "Nothing is left to prove.",
                 "▰▰▰▱▱▱▱▱▱ Forecast model · TRL 3 · Concept · goal 5",

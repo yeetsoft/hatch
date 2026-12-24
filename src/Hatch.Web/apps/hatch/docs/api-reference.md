@@ -1673,12 +1673,18 @@ recommendation is to undo (blank is nothing said). Any other word, or an `Undo` 
 a kind that is not a question, is a `400` and nothing is written. `QuestionOptionDto`
 is `Label`, an
 optional `Detail`, `Recommended`, `NeedsPerson` (taking it needs a person to do
-something) and `GoesOn` (it goes on without a person) - at most eight options per
+something), `GoesOn` (it goes on without a person) and an optional `Picture` - at most eight options per
 question, at most one recommended, labels unique case-insensitively. At most one
 option has `GoesOn`; it is never the recommended one and never has `NeedsPerson`,
 and it is only allowed where the recommended option has `NeedsPerson`. Each
 break is a `400` with its sentence. Both marks default to false, and a question
-stored before they existed reads false. `QuestionDto` is
+stored before they existed reads false. `Picture` is the id of an image attachment, sent
+as a bare id or an `/api/images/<id>` link (relative or absolute) and stored as a lower-case
+id; it is read back as the id, null where there is none. Four things are a `400` of one
+sentence with nothing written: a value that is neither an id nor such a link, an id that
+names no image attachment, an image stored under a project other than the issue's (one
+stored under no project is allowed), and two options naming the same picture. The images
+are read once for the whole question, and not at all where no option has a picture. `QuestionDto` is
 `Id`, `IssueKey`, `IssueTitle`, `Body`, `AskedBy`, `AskedAt`, an optional
 `Options`, `Answers` (oldest first - an empty list is what "open" means, no
 second flag), `Obviated` (the issue stands in a terminal or deferred column), `Level` (never null: `hold` unless a person set another), and
@@ -2758,6 +2764,12 @@ hold-level question, a dangerous flag with an open question, or a hold; an epic 
 terminal or deferred column is not open), its `NewestVerdict`, its ambition's key and
 title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
 after its newest holding one, `null` where it holds or never held.
+
+Each capability also carries `Draft`, true or false, and so does each `ReadinessBlockerDto` in `Stops`. A
+[draft](readiness#writing-capabilities-into-an-area) is a capability a key was the last to place, that sits
+above its area's goal or in an area with no goal, and whose newest verdict is not `holds`. It is worked out on
+each read and stored nowhere, so raising the goal to its level turns it off with no other write. A draft does
+not count as written at or above a goal, so `NothingWritten` stays true where only drafts sit there.
 
 Where a project has a [ladder](readiness#a-projects-ladder), the `LevelName` of an area, of its
 `Stops` and of its `Goal` is the ladder's name for that level, and the house name where the ladder

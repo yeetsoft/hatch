@@ -3241,12 +3241,17 @@ public record MessageDeliverRequest(IReadOnlyList<long>? Ids = null);
 /// Whether this option goes on without a person. At most one per question,
 /// never the recommended one, and only where the recommended one needs a person.
 /// </param>
+/// <param name="Picture">
+/// The id of an image attachment that shows this option, or null. The comment route stores it as a lower-case id,
+/// whether it was sent as a bare id or an <c>/api/images/&lt;id&gt;</c> link.
+/// </param>
 public record QuestionOptionDto(
     string Label,
     string? Detail = null,
     bool Recommended = false,
     bool NeedsPerson = false,
-    bool GoesOn = false)
+    bool GoesOn = false,
+    string? Picture = null)
 {
     public const int MaxLabelLength = 120;
     public const int MaxDetailLength = 2_000;
@@ -5814,7 +5819,8 @@ public record ReadinessGapDto(long CapabilityId, string ShortName, int Level, st
 public record ReadinessStopDto(int Level, string LevelName, IReadOnlyList<ReadinessBlockerDto> Blockers);
 
 /// <summary>A capability that does not hold, and its state: <c>does_not_hold</c>, <c>cannot_tell</c> or <c>not_checked</c>.</summary>
-public record ReadinessBlockerDto(long CapabilityId, string ShortName, string State);
+/// <param name="Draft">As <see cref="ReadinessCapabilityDto"/>'s.</param>
+public record ReadinessBlockerDto(long CapabilityId, string ShortName, string State, bool Draft = false);
 
 /// <summary>An epic that serves a capability.</summary>
 public record ReadinessServedByDto(string Key, string Title);
@@ -5828,10 +5834,11 @@ public record ReadinessServedByDto(string Key, string Title);
 /// <param name="StoppedHoldingAt">The instant of the first verdict after its newest holding one; null where it holds, or never held.</param>
 /// <param name="AmbitionKey">The ambition that drives it, or null for a loose capability.</param>
 /// <param name="Name">The short name as written, or null where none was written and <c>ShortName</c> is the start of the statement.</param>
+/// <param name="Draft">True where a key was the last to place it, it sits above its area's goal or in an area with no goal, and it does not hold: nobody has agreed to it yet. Worked out on each read.</param>
 public record ReadinessCapabilityDto(
     long Id, string ShortName, string Statement, string HowToTell, int Level, string State, string Stage, bool WaitsOnPerson,
     CapabilityVerdictDto? NewestVerdict, DateTimeOffset? StoppedHoldingAt,
-    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy, string? Name = null);
+    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy, string? Name = null, bool Draft = false);
 
 /// <summary>Puts an ambition's capabilities in a new order: every id, once, in the wanted order.</summary>
 public record CapabilityOrderRequest(IReadOnlyList<long> Ids);

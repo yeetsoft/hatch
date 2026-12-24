@@ -290,7 +290,7 @@ public static class ReadinessMessage
         return blocker.State switch
         {
             "cannot_tell" => "could not be told",
-            "not_checked" => "has not been checked",
+            "not_checked" => blocker.Draft ? "is a draft" : "has not been checked",
             _ => "does not hold yet",
         };
     }

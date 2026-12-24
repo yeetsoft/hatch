@@ -111,6 +111,8 @@ interface Seed {
   /** Days ago it stopped holding, for one that held and no longer does. */
   stoppedDaysAgo?: number;
   epic?: [key: string, title: string];
+  /** A key placed it and nobody has agreed to it yet. Written only above its area's goal, or where it has none. */
+  draft?: boolean;
 }
 
 interface AreaSeed {
@@ -151,6 +153,7 @@ const AREAS: AreaSeed[] = [
       hold('A credit is taken off in the test setting', 4),
       { name: 'A real credit is taken off', level: 5, state: 'does_not_hold', stage: 'planned', waits: true, epic: ['CAFE-2', 'Order from the table'] },
       { name: 'A refund returns the credit', level: 5, state: 'cannot_tell' },
+      { name: 'A receipt is sent for each credit', level: 6, state: 'not_checked', draft: true },
     ],
   },
   {
@@ -291,7 +294,7 @@ function sampleEvents(areaId: number, projectId: number, now: number): ProjectEv
 
 /** An area's goal as the server reads it: met at or above its level; past its day when unmet and the day is before
     today in UTC; the gap the area's own capabilities that do not hold, above its level and up to the goal, by level;
-    nothing written where no capability sits at the goal's level or above. */
+    nothing written where no capability but a draft sits at the goal's level or above. */
 function goalOf(goal: { level: number; inDays: number }, level: number, capabilities: ReadinessCapability[], now: number): ReadinessGoal {
   const by = new Date(now + goal.inDays * DAY).toISOString().slice(0, 10);
   const met = level >= goal.level;
@@ -302,7 +305,7 @@ function goalOf(goal: { level: number; inDays: number }, level: number, capabili
     by,
     met,
     pastDate: !met && by < new Date(now).toISOString().slice(0, 10),
-    nothingWritten: !capabilities.some((c) => c.level >= goal.level),
+    nothingWritten: !capabilities.some((c) => c.level >= goal.level && !c.draft),
     gap: capabilities
       .filter((c) => c.state !== 'holds' && c.level > level && c.level <= goal.level)
       .sort((a, b) => a.level - b.level || a.id - b.id)
@@ -363,6 +366,7 @@ export const routes: Route[] = [
           ambitionKey: c.epic === undefined ? null : 'CAFE-1',
           ambitionTitle: c.epic === undefined ? null : 'Coffee at every seat',
           servedBy: c.epic === undefined ? [] : [{ key: c.epic[0], title: c.epic[1] }],
+          draft: c.draft ?? false,
         };
       });
 
@@ -405,7 +409,7 @@ export const routes: Route[] = [
                 levelName: LEVELS[stopsAt].name,
                 blockers: capabilities.flatMap((c) =>
                   c.state !== 'holds' && c.level <= stopsAt
-                    ? [{ capabilityId: c.id, shortName: c.shortName, state: c.state }]
+                    ? [{ capabilityId: c.id, shortName: c.shortName, state: c.state, draft: c.draft }]
                     : [],
                 ),
               },

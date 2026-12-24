@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -129,6 +130,8 @@ public class IssueThreadController(
             return BadRequest($"only a \"{EfHatchComment.Question}\" offers options");
 
         if (InvalidOptions(request.Options) is { } optionError) return BadRequest(optionError);
+        if (kind == EfHatchComment.Question && await InvalidPicturesAsync(issueId, request.Options, ct) is { } pictureError)
+            return BadRequest(pictureError);
 
         // How hard the recommendation is to undo belongs to the asking, as options do. Said as
         // anything but a grade, or alongside something that is not a question, it is refused
@@ -441,13 +444,59 @@ public class IssueThreadController(
             : "an option that goes on without a person needs a recommended option that needs one - mark the recommendation as needing a person, or drop the fallback";
     }
 
-    /// <summary>The options as they will be stored: whitespace off, and nothing else changed.</summary>
+    /// <summary>An <c>/api/images/&lt;id&gt;</c> link, relative or absolute. No host is checked: the board's address is not this code's to know.</summary>
+    private static readonly Regex ImageLink = new(
+        @"^(?:https?://[^/]+)?/api/images/(?<id>[0-9a-fA-F-]{36})/?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>The image id a picture value names, or null where it is neither a bare id nor an image link.</summary>
+    private static Guid? PictureId(string value)
+    {
+        var text = value.Trim();
+        if (Guid.TryParse(text, out var bare)) return bare;
+        return ImageLink.Match(text) is { Success: true } link && Guid.TryParse(link.Groups["id"].Value, out var linked)
+            ? linked
+            : null;
+    }
+
+    /// <summary>
+    /// Why an option's picture is refused, or null. Shape first, then two options sharing one, then whether the
+    /// image exists, then whether it belongs to another project. The images are read once for the whole question,
+    /// and not at all where no option carries a picture.
+    /// </summary>
+    private async Task<string?> InvalidPicturesAsync(long issueId, IReadOnlyList<QuestionOptionDto>? options, CancellationToken ct)
+    {
+        var named = options?.Where(o => !string.IsNullOrWhiteSpace(o.Picture)).Select(o => o.Picture!).ToList();
+        if (named is not { Count: > 0 }) return null;
+
+        var ids = new List<Guid>();
+        foreach (var value in named)
+        {
+            if (PictureId(value) is not { } id) return "an option picture is an image id or an /api/images/<id> link";
+            ids.Add(id);
+        }
+
+        if (ids.Distinct().Count() != ids.Count) return "two options name the same picture";
+
+        var images = await db.Attachments.AsNoTracking()
+            .Where(a => ids.Contains(a.Id) && ImagesController.ImageContentTypes.Contains(a.ContentType))
+            .Select(a => new { a.Id, a.ProjectId })
+            .ToListAsync(ct);
+        if (images.Count != ids.Count) return "a picture names no image on this board";
+
+        var issueProject = await db.Issues.AsNoTracking().Where(i => i.Id == issueId).Select(i => i.ProjectId).FirstAsync(ct);
+        return images.Any(i => i.ProjectId is { } project && project != issueProject)
+            ? "a picture is stored under another project"
+            : null;
+    }
+
+    /// <summary>The options as they will be stored: whitespace off, a picture as a lower-case id, and nothing else changed.</summary>
     private static IReadOnlyList<QuestionOptionDto>? Trimmed(IReadOnlyList<QuestionOptionDto>? options) =>
         options is { Count: > 0 }
             ? options.Select(o => o with
             {
                 Label = o.Label.Trim(),
                 Detail = string.IsNullOrWhiteSpace(o.Detail) ? null : o.Detail.Trim(),
+                Picture = string.IsNullOrWhiteSpace(o.Picture) ? null : PictureId(o.Picture)?.ToString("D"),
             }).ToList()
             : null;
 

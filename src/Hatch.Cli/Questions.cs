@@ -25,10 +25,17 @@ public static class Questions
     }
 
     /// <summary>
+    /// The line that says which picture goes with an option, or null where it has none. The stored value is an
+    /// image id; <paramref name="origin"/> is the board's base address, and where it is null the link is left relative.
+    /// </summary>
+    public static string? PictureLine(QuestionOptionDto option, string? origin) =>
+        option.Picture is { Length: > 0 } id ? $"      picture: {origin?.TrimEnd('/')}/api/images/{id}" : null;
+
+    /// <summary>
     /// Where it came from, who asked and how far work may go before it is
     /// answered, the body, and the answers it offers - numbered, because a number is what <c>hatch.sh answer</c> takes.
     /// </summary>
-    public static IEnumerable<string> Draw(IEnumerable<QuestionDto> questions)
+    public static IEnumerable<string> Draw(IEnumerable<QuestionDto> questions, string? origin = null)
     {
         foreach (var q in questions)
         {
@@ -51,8 +58,10 @@ public static class Questions
             {
                 yield return $"  [{i + 1}] {OptionLine(options[i])}";
 
-                if (options[i].Detail is not { Length: > 0 } detail) continue;
-                foreach (var line in detail.ReplaceLineEndings("\n").Split('\n')) yield return $"      {line}";
+                if (options[i].Detail is { Length: > 0 } detail)
+                    foreach (var line in detail.ReplaceLineEndings("\n").Split('\n')) yield return $"      {line}";
+
+                if (PictureLine(options[i], origin) is { } picture) yield return picture;
             }
 
             yield return "";
