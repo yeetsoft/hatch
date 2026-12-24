@@ -412,10 +412,13 @@ internal static class HqlFields
             Operators = Like,
             Words = true,
             Read = WordsAsync,
-            InSet = (_, things) =>
+            InSet = (r, things) =>
             {
+                // As the text clause does: a set of ids, so the match is one index read
+                // inside an "or" too, not a join of the table to itself (HA-3880).
                 var ts = (string)things[0];
-                return i => i.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, ts));
+                var ids = SearchMatches.TitleIds(r.Db, ts);
+                return i => ids.Contains(i.Id);
             },
         },
         new()
