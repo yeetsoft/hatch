@@ -1653,7 +1653,8 @@ does not edit it.
 
 ### Who may press
 
-A button, in a room or in a [stuck ticket's direct message](#a-stuck-ticket),
+A button, in a room, in a [stuck ticket's direct message](#a-stuck-ticket) or in
+the message [about an away owner](#while-you-are-away),
 answers the question as the person who pressed it, so the person needs
 two things: a confirmed link between their Slack account and their Hatch
 account (see [Link your Slack account](#link-your-slack-account)), and a Hatch
@@ -1726,6 +1727,85 @@ one, stands. If you see no reply, answer from the ticket or the
   option is no longer on the question. Hatch cannot act on it. Answer the
   question from Hatch. The reply links to the ticket where Hatch has found one,
   and to the Ballot where it has not.
+
+## Proposals from the Chief of Staiff
+
+When [the Chief of Staiff](the-chief-of-staiff#what-happens-to-a-proposal) proposes
+something to a person, it comes to them as a direct message. It needs a confirmed
+[link](#link-your-slack-account) in a workspace the ticket's project is bound to,
+with **Stuck tickets** on, and the app-level token that makes buttons work. The
+person it is for is the project's only live owner; where a project has none, or
+several, a proposal has no person and waits on the Chief of Staiff page alone.
+
+An open proposal reads, in this order:
+
+- The action's sentence, with the ticket's key a link: *Set HA-12, "Title", as human work*.
+- Why, in the Chief of Staiff's own words, cut to two sentences.
+- Two buttons: the action's own words (for human work, **Set as human work**) and **No**.
+
+Where the workspace has no app-level token the buttons are replaced by a line
+pointing at the ticket, and the proposal is answered there.
+
+```
+Set HA-12, "Rank weighting", as human work
+It has waited on a person for a week. Nobody has answered.
+[Set as human work]  [No]
+```
+
+### Where it goes
+
+A proposal is a reply in the thread of the ticket's own direct message to that
+person - the one a [stuck ticket](#a-stuck-ticket) is told in - where there is one. With none it is a
+message of its own. A proposal is never the stuck ticket's message: a ticket told here
+is still told there.
+
+What the Chief of Staiff *says* about a ticket is a reply in the same thread: the
+stuck ticket's message, else the ticket's first proposal. It is told once. With no
+thread it goes nowhere but the page, and it never opens a message. A saying not about a
+ticket is only on the page.
+
+A proposal for nobody, or for a person with no link to send to, sends nothing. It
+waits on the page, and is not sent as a new message later, even once somebody links.
+
+### What a press does
+
+A press does the thing as **you**, the person who pressed, by your confirmed link in
+that workspace. The message is then edited in place to say what came of it, and the
+buttons go:
+
+- **Done by Ann at 2026-12-24 12:00 UTC.** You pressed the action's button.
+- **Ann said no at 2026-12-24 12:00 UTC.** The same kind is not proposed on the ticket
+  while it stays in its column.
+- **Ran out after three days with no answer.**
+- **Not done: ...** The ticket changed - it moved column, its human work changed, or it
+  already was as asked - so nothing was done. The sentence says which.
+
+A message ends in one of these however the proposal ended: a press on the page or in the
+API edits it too, and so does the three days running out. A message is edited for a week
+after, and an edit Slack refuses is not sent as a new message.
+
+If you may not do it (it takes the User role and the ticket's project in your scope), a reply only
+you see says so, and the buttons stay. If Hatch does not know who you are, the reply tells you to
+[link your account](#link-your-slack-account). A press on a message that is not this proposal's
+own, or by a member it was not sent to, is ignored.
+
+### What it did alone
+
+Where an admin has set a kind to `do-and-report` or `do`, the Chief of Staiff does it
+without asking. The admin who set the level is told in one message, not in a thread, saying
+what was done and when, with one button: **Undo**.
+
+```
+Set HA-12, "Rank weighting", as human work
+It has waited on a person for a week.
+Done on its own at 2026-12-24 12:00 UTC. Undo puts it back.
+[Undo]
+```
+
+A press of **Undo** puts it back as you, where the ticket is still as the Chief of Staiff left it,
+and the message is edited to say **Put back by Ada at ...**. Where it could not be put back,
+the message says why - **Not put back: its human work is ... now, not what the part set** - and the
+buttons go. Do it from the ticket instead.
 
 ## Link your Slack account
 
@@ -1817,10 +1897,12 @@ A direct message goes to one person, through the Slack link they confirmed (see
 [Link your Slack account](#link-your-slack-account)). A link still waiting for
 its confirmation is sent nothing but its own confirmation message. A link that
 is removed, or whose workspace is, takes the messages queued for it with it.
-Two things are sent this way: a failing runner, and a ticket that has been
-stuck. Each has its own switch on the link, **Runner failures** and **Stuck
-tickets**, and a link with the second one off is not a place a stuck ticket is
-sent directly.
+Three things are sent this way: a failing runner, a ticket that has been
+stuck, and a question whose owners are all [away](#while-you-are-away). The link
+has two switches, **Runner failures** and **Stuck tickets**. A link with the
+second one off is not a place a stuck ticket or such a question is sent directly.
+While you are [away](#while-you-are-away), Hatch starts no direct message to you
+that can wait.
 
 ### A failing runner
 
@@ -1835,6 +1917,9 @@ about it with one of the person's own runners.
   confirmed link with the switch on is told of every runner's failures.
 - **Which failures.** The same five kinds as in a room, in the same words. See
   [Runner failure messages](#runner-failure-messages).
+- **A person who is away.** A failure that begins while the person is
+  [away](#while-you-are-away) is not sent to them, then or later. With sign-in on
+  that means nobody is told directly. The rooms hear it as usual.
 - **A person who is gone.** A link whose person Hatch no longer lists is removed
   the next time a failure meets it, with its messages.
 
@@ -1889,6 +1974,8 @@ in the board's first column is never told, since it is still being written.
   with the **Stuck tickets** switch on. A link with it off counts as no link
   at all. With two such links, the oldest is used, so one off and one on uses the
   one on. An approver does not count. The channel hears nothing of that ticket.
+  An only owner who is [away](#while-you-are-away) is not messaged: the ticket is
+  posted in the channel instead.
 - **The channel.** Every other ticket is posted in the project's
   [blockers channel](#set-up-a-blockers-channel): a project with several owners,
   none, or one who has not linked Slack or has turned **Stuck tickets** off on
@@ -1898,8 +1985,10 @@ in the board's first column is never told, since it is still being written.
   An owner who links later is not told
   directly of a ticket the channel has already heard.
 - **Who is named.** Every owner still in Hatch. One with a confirmed link in the
-  channel's workspace is tagged; any other is named in plain text. With no owner
-  the line is left out. Approvers are not named. More than ten owners show ten,
+  channel's workspace is tagged; any other is named in plain text. An owner who is
+  [away](#while-you-are-away) is named with the date, such as *Grace Hopper (away
+  until 2026-01-09 09:00 UTC)*, and is never tagged, since a tag notifies them.
+  With no owner the line is left out. Approvers are not named. More than ten owners show ten,
   then how many more.
 - **Once.** Each ticket is told once, ever, in one of the two places. It is not
   told again when it sticks again, for a second reason, or for a new owner.
@@ -1974,6 +2063,57 @@ A message sent before Hatch kept these current is left as it was, and its ticket
 is not told again. `Hatch__GooseStuckMinutes` at `0` sends nothing and edits
 nothing.
 
+### While you are away
+
+A person who has set an [away date](people-roles-and-keys#away) is sent nothing
+directly that can wait. A message already in their direct messages is still
+edited to stay true, and Slack makes no sound for an edit. A reply to something
+they did in Slack still reaches them.
+
+- **A stuck ticket** whose only owner is away is posted once in the blockers
+  channel, which names them as away and does not tag them. See
+  [A stuck ticket](#a-stuck-ticket). With no blockers channel, nothing is sent,
+  and a ticket still stuck when they are back is told to them then.
+- **A failing runner** of theirs is sent to nobody. See
+  [A failing runner](#a-failing-runner).
+- **A question** on a project whose owners are all away goes to somebody else, as
+  below.
+
+**The question message.** Once a minute Hatch looks for a question that still
+holds on a project whose owners are all away: unanswered, at `hold` or `build`,
+on a ticket that is not finished, set aside or paused. It sends each one once, as
+a direct message with its buttons, to one approver on the project. That is an
+approver who is not away, can see the project, and has a confirmed link with
+**Stuck tickets** on in a workspace the project is bound to. With several, the
+oldest link wins. A press answers in the name of the person who pressed.
+
+```
+❓ DEMO-12 The export page will not load
+Should the export keep the old column order?
+Grace Hopper is away until 2026-01-09 09:00 UTC, so this comes to you.
+⏸️ This ticket is paused until someone answers. · Answer in Hatch
+[Keep it (recommended)]  [Change it]
+```
+
+The message is edited when the question is answered or moves to another level,
+within a minute.
+
+- **A question the clock will settle** is [left to the
+  clock](questions-and-decisions#when-a-question-waits-too-long), unless its work
+  is at emergency priority.
+- **With no approver to send it to**, it waits on the Ballot, and Hatch looks
+  again each minute.
+- **Emergency work** with no approver to send it to goes to an away owner, once,
+  through a link with **Stuck tickets** on. This is the one thing that reaches a
+  person who is away:
+
+  ```
+  You are away until 2026-01-09 09:00 UTC. This holds emergency work and nobody else can be sent it.
+  ```
+
+**What is held.** Hatch records each message it did not send because its person
+was away, once for each person and subject.
+
 ### When Slack refuses a direct message
 
 A refusal is the member's, so it is written on the link and nowhere else: the
@@ -2035,6 +2175,7 @@ yet, and is counted in the last message.
 | What waits | Buttons | What a press does |
 | --- | --- | --- |
 | A question with options | One for each option, the recommended one first and green | Answers the question |
+| A question with no options | None: you reply in the thread | Nothing from a button; a reply is sent as the answer with **Send as my answer** ([Replying in a run](#replying-in-a-run)) |
 | A review | **Approve**, and a link button to the pull request | Moves the ticket on from the review column |
 | A finished ticket | **Close** | Moves the ticket into the done column to its right |
 | Human work | **Done**, or one **Done** for each ticket where several are done in one sitting | Moves the ticket into the done column, as **Close** does |
@@ -2078,6 +2219,41 @@ Moves HA-12 from In Review into Approved.
 HA-12
 [Approve]  [Pull request]  [Later]
 ```
+
+### Replying in a run
+
+You can answer in words. Reply in the run's thread about the item it just sent, and
+Hatch quotes your words back in one message with the ticket's key and one button,
+**Send as my answer**. Nothing is written to the ticket until you press it. A
+question with no options is given out this way: it has no buttons of its own, only
+the line "Reply in this thread with your answer."
+
+The reply is about the last item the run sent that can still be pressed. What the
+button does depends on that item:
+
+- **A question**, with options or without: your words are written word for word as
+  your answer, on the ticket in your name, marked as given in Slack. The item is
+  finished and the next is sent. A question somebody answered first is left as it
+  is, and the item says so.
+- **Human work**: your words are written as a plain comment on the ticket, in your
+  name. The item's own message and its **Done** button are unchanged, and the run
+  does not go on. Done stays that button's job.
+- **Any other kind** (a review, a finished ticket, an ambition, a stalled ticket, a
+  goose finding): the same plain comment, and the item is passed over as **Later**
+  passes it. Nothing else on the ticket changes.
+
+The button works once, and only for you: a press from anybody else changes nothing
+and says why. Hatch checks you still see the ticket's project when you press.
+
+If you reply twice, the second reply replaces the words in the open offer, so the
+button sends what is quoted. Slack sending one reply twice gives one offer. The
+offer quotes the first 600 characters; the whole reply is what is sent.
+
+Three cases get a line saying why there is no button, and write nothing: human
+work grouped over several tickets, since a reply cannot say which one it is for; an
+item that names no ticket; and a reply longer than one comment holds, which is
+100,000 characters. Say those on the ticket in Hatch. Hatch asks no model about a
+reply: code reads it, and it is yours until you press.
 
 ### Ending a run
 

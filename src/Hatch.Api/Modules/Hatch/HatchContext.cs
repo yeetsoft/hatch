@@ -254,6 +254,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>What the part proposed a person could do, and what came of it - see <see cref="EfHatchPartProposal"/>. Filtered by its ticket's project.</summary>
     public DbSet<EfHatchPartProposal> PartProposals => Set<EfHatchPartProposal>();
 
+    /// <summary>The kept figures of finished weeks - see <see cref="EfHatchWaitWeek"/>.</summary>
+    public DbSet<EfHatchWaitWeek> WaitWeeks => Set<EfHatchWaitWeek>();
+
     /// <summary>When a <see cref="FindingCheck"/>'s condition began, before it stands long enough to open a <see cref="GooseFindings"/> row.</summary>
     public DbSet<EfHatchGooseSighting> GooseSightings => Set<EfHatchGooseSighting>();
 
@@ -320,6 +323,9 @@ public class HatchContext : DbContext, IModuleContext
 
     /// <summary>Things Hatch has announced to chat, heard by any room or none - see <see cref="EfHatchChatSubject"/>.</summary>
     public DbSet<EfHatchChatSubject> ChatSubjects => Set<EfHatchChatSubject>();
+
+    /// <summary>Direct messages not sent because their person was away - see <see cref="EfHatchChatHeldMessage"/>.</summary>
+    public DbSet<EfHatchChatHeldMessage> ChatHeldMessages => Set<EfHatchChatHeldMessage>();
 
     /// <summary>The threads a ticket was lately filed from - see <see cref="EfHatchChatFiledThread"/>.</summary>
     public DbSet<EfHatchChatFiledThread> ChatFiledThreads => Set<EfHatchChatFiledThread>();
@@ -788,6 +794,17 @@ public class HatchContext : DbContext, IModuleContext
             .WithMany()
             .HasForeignKey(l => l.PartId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // One row a project and week, and it goes with its project.
+        modelBuilder.Entity<EfHatchWaitWeek>(e =>
+        {
+            e.HasKey(w => new { w.ProjectId, w.WeekStart });
+
+            e.HasOne(w => w.Project)
+                .WithMany()
+                .HasForeignKey(w => w.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // Cascade both ways, as for a thread: a remand means nothing without
         // the dream or the issue. Deleting the dream removes the rows and moves
@@ -1404,6 +1421,15 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(m => m.LinkId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            // A reply outlives its parent's row: where that is deleted, it is only no longer a reply.
+            e.HasOne<EfHatchChatMessage>()
+                .WithMany()
+                .HasForeignKey(m => m.ParentId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // Built without blocking the table's writes: it holds rows (docs/migrations.md).
+            e.HasIndex(m => m.ParentId).IsCreatedConcurrently();
+
             e.ToTable(t => t.HasCheckConstraint(
                 "CK_ChatMessages_OneDestination", "(\"RoomId\" IS NULL) <> (\"LinkId\" IS NULL)"));
 
@@ -1805,7 +1831,7 @@ public class HatchContext : DbContext, IModuleContext
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and
         // ChatRoomReadinessSchedules and ChatRoomReadinessPosts (ids and instants; a slot is a fact about the room) and
-        // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
+        // ChatSubjects and ChatHeldMessages and ChatMessageFiles and ChatProblems and ChatLinks and
         // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatWaitingRuns and ChatWaitingRunItems and ChatTakeoverMessages and ServingBuilds and
         // ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
@@ -1849,6 +1875,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchArea>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchWaitWeek>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         // No navigation to its project (the area's is the same one), so the rule is asked of the project's own row.

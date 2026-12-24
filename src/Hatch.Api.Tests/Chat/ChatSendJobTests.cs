@@ -1376,6 +1376,92 @@ public class ChatSendJobTests
         return (h, room);
     }
 
+    // ---- A reply goes in its parent's thread ----
+
+    private static async Task<(Harness H, long Parent, int Link)> WithAParentAsync()
+    {
+        var h = await WithOneLinkAsync();
+        await h.QueueDirectAsync("ticket:1", "Stuck");
+        return (h, (await h.Db.ChatMessages.SingleAsync()).Id, h.Links[0]);
+    }
+
+    private static async Task QueueReplyAsync(Harness h, long parent, int link, string title = "Do it")
+    {
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:1", [link], ChatOutboxTests.Content(title), default, parent);
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AReply_WaitsForItsParentToBeSent_ThenPostsInItsThread()
+    {
+        var (h, parent, link) = await WithAParentAsync();
+        (await h.Db.ChatMessages.SingleAsync()).NextAttemptAt = Now.AddHours(1);
+        await QueueReplyAsync(h, parent, link);
+
+        await h.TickAsync();
+        Assert.Empty(h.Provider.Sends);
+        Assert.Empty(h.Provider.ThreadPosts);
+
+        // The parent's turn comes: it is posted alone, and the reply goes the tick after.
+        h.Time.Advance(TimeSpan.FromHours(2));
+        await h.TickAsync();
+        Assert.Equal(["post"], h.Provider.Sends.Select(s => s.Kind));
+        Assert.Empty(h.Provider.ThreadPosts);
+
+        await h.TickAsync();
+
+        var thread = Assert.Single(h.Provider.ThreadPosts);
+        Assert.Equal((FakeChatProvider.AcmeToken, "D-U1", "ts-1", "Do it"), (thread.Token, thread.ChannelId, thread.ThreadId, thread.Content.Title));
+        Assert.Single(h.Provider.Sends);
+        var reply = await h.Db.ChatMessages.SingleAsync(m => m.Subject == "proposal:1");
+        Assert.Equal(("ts-thread-1", 1), (reply.ExternalId, reply.SentRevision));
+    }
+
+    [Fact]
+    public async Task AnEditOfAReply_IsAnUpdateOfItsOwnMessage_NeverAnotherPost()
+    {
+        var (h, parent, link) = await WithAParentAsync();
+        await QueueReplyAsync(h, parent, link);
+        await h.TickAsync();
+        await h.TickAsync();
+
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:1", [], ChatOutboxTests.Content("Done"), default);
+        await h.Db.SaveChangesAsync();
+        await h.TickAsync();
+
+        Assert.Single(h.Provider.ThreadPosts);
+        var edit = h.Provider.Sends.Last();
+        Assert.Equal(("update", "ts-thread-1", "Done"), (edit.Kind, edit.MessageId, edit.Content.Title));
+    }
+
+    [Fact]
+    public async Task AReplyWhoseParentWasGivenUpOn_IsDropped_WithASentence_AndNothingIsPosted()
+    {
+        var (h, parent, link) = await WithAParentAsync();
+        (await h.Db.ChatMessages.SingleAsync()).DroppedAt = Now;
+        await QueueReplyAsync(h, parent, link);
+
+        await h.TickAsync();
+
+        var reply = await h.Db.ChatMessages.SingleAsync(m => m.Subject == "proposal:1");
+        Assert.NotNull(reply.DroppedAt);
+        Assert.Contains("replies to", reply.LastRefusal);
+        Assert.Empty(h.Provider.Sends);
+        Assert.Empty(h.Provider.ThreadPosts);
+    }
+
+    [Fact]
+    public async Task AReplyWithNoParent_IsPostedOnItsOwn()
+    {
+        var h = await WithOneLinkAsync();
+        await h.QueueDirectAsync("proposal:1", "Do it");
+
+        await h.TickAsync();
+
+        Assert.Equal(["post"], h.Provider.Sends.Select(s => s.Kind));
+        Assert.Empty(h.Provider.ThreadPosts);
+    }
+
     private static async Task<Harness> WithOneLinkAsync()
     {
         var h = await NewHarnessAsync();

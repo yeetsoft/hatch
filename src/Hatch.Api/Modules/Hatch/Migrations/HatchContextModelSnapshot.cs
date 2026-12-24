@@ -776,6 +776,33 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("ChatFilingReplies", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatHeldMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("HeldAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonId", "Subject")
+                        .IsUnique();
+
+                    b.ToTable("ChatHeldMessages", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatLeftChannel", b =>
                 {
                     b.Property<long>("Id")
@@ -939,6 +966,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset?>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("ParentId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset>("PendingSince")
                         .HasColumnType("timestamp with time zone");
 
@@ -966,6 +996,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ParentId")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("PendingSince")
                         .HasDatabaseName("IX_ChatMessages_PendingSince")
@@ -1526,6 +1559,18 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<int>("Minutes")
                         .HasColumnType("integer");
+
+                    b.Property<string>("OfferMessageId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("OfferText")
+                        .HasMaxLength(100000)
+                        .HasColumnType("character varying(100000)");
+
+                    b.Property<string>("ReplyMessageId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<long>("RunId")
                         .HasColumnType("bigint");
@@ -3205,6 +3250,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("AskedBy")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
+
+                    b.Property<DateTimeOffset?>("FirstPassAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("GapMinutes")
                         .HasColumnType("integer");
@@ -5820,6 +5868,34 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("Verdicts", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWaitWeek", b =>
+                {
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("WeekStart")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("PersonSeconds")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Rule")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("SpanSeconds")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Tickets")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Waited")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ProjectId", "WeekStart");
+
+                    b.ToTable("WaitWeeks", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWipLimit", b =>
                 {
                     b.Property<int>("Id")
@@ -6369,6 +6445,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .WithMany()
                         .HasForeignKey("LinkId")
                         .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchChatMessage", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchChatRoom", "Room")
                         .WithMany()
@@ -7256,6 +7337,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Playbook");
 
                     b.Navigation("Status");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWaitWeek", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkLogEntry", b =>

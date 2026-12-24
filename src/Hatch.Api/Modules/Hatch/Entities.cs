@@ -8202,6 +8202,31 @@ public class EfHatchChatSubject
 }
 
 /// <summary>
+/// A direct message the board did not send because its person was away: one row for each person and
+/// subject, written by <see cref="ChatOutbox.HoldAsync"/>.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason <see cref="EfHatchPersonAway.PersonId"/>
+/// is one. The row names no project, so it has no query filter: a reader that shows what the subject names
+/// decides there whether the person may see it.
+/// </remarks>
+[Table("ChatHeldMessages")]
+[Index(nameof(PersonId), nameof(Subject), IsUnique = true)]
+public class EfHatchChatHeldMessage
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>The subject the message would have been remembered under - see <see cref="EfHatchChatSubject.Subject"/>.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    public DateTimeOffset HeldAt { get; set; }
+}
+
+/// <summary>
 /// The last ticket a member filed by mentioning the app in one thread, kept so that a reply they
 /// post just after can be appended to its description (<see cref="ChatMentionFiler"/>). Ids
 /// alone: no message's text is stored here.
@@ -8497,6 +8522,21 @@ public class EfHatchChatWaitingRunItem
 
     /// <summary>When its buttons stop working.</summary>
     public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>
+    /// The words of the person's last reply in the run's thread, offered to be sent as their answer or comment, whole.
+    /// Null until a reply is offered, and null again once it is sent: that is how the button works once.
+    /// </summary>
+    [MaxLength(EfHatchComment.MaxBodyLength)]
+    public string? OfferText { get; set; }
+
+    /// <summary>The service's id for the message that offers <see cref="OfferText"/>; the button on it carries this item's id.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? OfferMessageId { get; set; }
+
+    /// <summary>The service's id for the last reply that was taken, so the same reply sent twice is offered once.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? ReplyMessageId { get; set; }
 }
 
 /// <summary>
@@ -8701,6 +8741,13 @@ public class EfHatchChatMessage
 
     [MaxLength(MaxRefusalLength)]
     public string? LastRefusal { get; set; }
+
+    /// <summary>
+    /// The message this one is a reply to, on the same link, or null for a top-level message. It is posted in the
+    /// parent's thread, and waits until the parent has been sent. Set on the first queueing only; it goes null if
+    /// the parent's row is deleted.
+    /// </summary>
+    public long? ParentId { get; set; }
 }
 
 /// <summary>
@@ -9061,6 +9108,40 @@ public class EfHatchPart
     /// <summary>The person who asked.</summary>
     [MaxLength(Common.PersonName.MaxChars)]
     public string? AskedBy { get; set; }
+
+    /// <summary>When the part made its first pass. Kept here because old passes are cleared; null until there is one.</summary>
+    public DateTimeOffset? FirstPassAt { get; set; }
+}
+
+/// <summary>
+/// One project's finished week: what the tickets finished in it had waited on a
+/// person, as the time split read said once the week was over. A week runs from
+/// Monday 00:00 UTC to the next. A row is not worked out again unless
+/// <see cref="Rule"/> is behind <see cref="TimeSplitWeeks.Rule"/>, so a settings
+/// change does not rewrite the past.
+/// </summary>
+[Table("WaitWeeks")]
+public class EfHatchWaitWeek
+{
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public DateTimeOffset WeekStart { get; set; }
+
+    /// <summary>The finished tickets the week counts.</summary>
+    public int Tickets { get; set; }
+
+    /// <summary>How many of them waited on a person at all.</summary>
+    public int Waited { get; set; }
+
+    /// <summary>The seconds they waited on a person, summed.</summary>
+    public long PersonSeconds { get; set; }
+
+    /// <summary>The seconds of their spans, summed: what the share is of.</summary>
+    public long SpanSeconds { get; set; }
+
+    /// <summary>The <see cref="TimeSplitWeeks.Rule"/> the figures were worked out by.</summary>
+    public int Rule { get; set; }
 }
 
 /// <summary>

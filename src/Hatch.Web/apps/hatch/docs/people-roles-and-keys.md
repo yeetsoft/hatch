@@ -279,9 +279,15 @@ reads it as `awayUntil`).
 - **Who sees it.** On a project's **Edit** dialog, the list of owners and approvers
   says *away until 2 January* beside the name of a person who is away, and nothing
   beside one who is not. It is shown to anyone who can read the dialog.
-- **What it does.** Only one thing: when every owner of a project is away, the
+- **What it does to questions.** When every owner of a project is away, the
   project's away question waits apply in place of the usual ones. See
   [questions and decisions](questions-and-decisions#when-a-question-waits-too-long).
+  A question that still holds is sent to an approver on the project who is there.
+- **What it does to messages.** Hatch starts no direct message to the person that
+  can wait. A stuck ticket goes to the blockers channel, which names them as away
+  and does not tag them, and a failing runner of theirs is sent to nobody. Only
+  emergency work with nobody else to send it to reaches them. See
+  [Hatch in Slack](hatch-in-slack#while-you-are-away).
 - **A key cannot set it.** A key is refused with a `403`, the way choosing a home
   screen is: the date is a person's own, and a program does not go away. The card
   is drawn for a person, and not for a key.

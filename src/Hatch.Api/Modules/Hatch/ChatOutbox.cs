@@ -143,8 +143,23 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     /// </summary>
     /// <param name="kind">Only <see cref="ChatMessageKind.Direct"/>.</param>
     /// <param name="linkIds">Read on the first call for the subject only.</param>
+    /// <param name="parentMessageId">
+    /// The row of a message already queued, which this one is a reply to: it is posted in that message's thread, and
+    /// waits until the parent has been sent. Read on the first call for the subject only. It must be on the same
+    /// link as every row this adds, or the call throws.
+    /// </param>
+    /// <param name="cannotWait">
+    /// Whether the message reaches a person who is away. Read on the first call for the subject only.
+    /// </param>
+    /// <remarks>
+    /// <para>The first call drops every link whose person is away (<see cref="AwayRule"/>) and holds each
+    /// one (<see cref="HoldAsync"/>), so no sender can start a message to an away person by forgetting to
+    /// ask. Where every link was dropped, the subject is not remembered: nothing was announced. A change
+    /// drops nobody, since editing a message makes no sound.</para>
+    /// </remarks>
     public async Task QueueToLinksAsync(
-        ChatMessageKind kind, string subject, IReadOnlyCollection<int> linkIds, ChatMessageContent content, CancellationToken ct)
+        ChatMessageKind kind, string subject, IReadOnlyCollection<int> linkIds, ChatMessageContent content, CancellationToken ct,
+        long? parentMessageId = null, bool cannotWait = false)
     {
         ArgumentNullException.ThrowIfNull(linkIds);
         if (kind != ChatMessageKind.Direct)
@@ -162,12 +177,30 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
                 ? []
                 : await db.ChatLinks.Where(l => ids.Contains(l.Id)).OrderBy(l => l.Id).ToListAsync(ct);
 
+            // Checked before the subject is added: a throw must not leave a known subject with no rows.
+            if (parentMessageId is { } parent)
+            {
+                var parentLinks = await db.ChatMessages.AsNoTracking()
+                    .Where(m => m.Id == parent).Select(m => m.LinkId).ToListAsync(ct);
+                if (parentLinks.Count == 0 || links.Any(l => parentLinks[0] != l.Id))
+                    throw new ArgumentException("A reply goes on the same link as the message it is a reply to.", nameof(parentMessageId));
+            }
+
+            var away = await QuestionOwnersAway.UntilAsync(db, links.Select(l => l.PersonId), now, ct);
+            var held = links
+                .Where(l => !AwayRule.MayReach(away.TryGetValue(l.PersonId, out var until) ? until : null, now, cannotWait))
+                .ToList();
+            foreach (var person in held.Select(l => l.PersonId).Distinct()) await HoldAsync(person, subject, ct);
+            if (held.Count > 0 && held.Count == links.Count) return;
+            links = links.Except(held).ToList();
+
             db.ChatSubjects.Add(new EfHatchChatSubject { Kind = kindName, Subject = subject, CreatedAt = now });
 
             foreach (var link in links)
             {
                 db.ChatMessages.Add(new EfHatchChatMessage
                 {
+                    ParentId = parentMessageId,
                     LinkId = link.Id,
                     WorkspaceId = link.WorkspaceId,
                     ProjectId = null,
@@ -185,6 +218,19 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
         }
 
         await ChangeAsync(kindName, subject, json, now, ct);
+    }
+
+    /// <summary>
+    /// Records that the message about <paramref name="subject"/> was not sent to this person because they
+    /// are away: once for each person and subject. Adds a row; saves nothing.
+    /// </summary>
+    public async Task HoldAsync(Guid personId, string subject, CancellationToken ct)
+    {
+        if (db.ChatHeldMessages.Local.Any(h => h.PersonId == personId && h.Subject == subject)
+            || await db.ChatHeldMessages.AnyAsync(h => h.PersonId == personId && h.Subject == subject, ct))
+            return;
+
+        db.ChatHeldMessages.Add(new EfHatchChatHeldMessage { PersonId = personId, Subject = subject, HeldAt = time.GetUtcNow() });
     }
 
     /// <summary>

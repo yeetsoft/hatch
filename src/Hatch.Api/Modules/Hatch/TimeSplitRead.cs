@@ -7,7 +7,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// The time split read for its window alone: the rows <see cref="TimeSplitReport.Fold"/>
 /// needs to answer what it would from every event there is.
-/// <see cref="TimeSplitController"/> goes through here.
+/// <see cref="TimeSplitController"/> and <see cref="TimeSplitWeeks"/> go through here.
 /// </summary>
 /// <remarks>
 /// <para>The tickets and their rows are the caller's: only projects the caller sees
@@ -41,7 +41,7 @@ internal static class TimeSplitRead
     internal static async Task<TimeSplitReport.Result> ReadAsync(
         HatchContext db, IActorDirectory actors, Dispatch dispatch, RunnerStateLog stateLog, IAuthService keys,
         IReadOnlyList<EfHatchStatus> statuses, DateTimeOffset now, DateTimeOffset from, DateTimeOffset to,
-        IReadOnlyList<int>? projectIds, string? type, CancellationToken ct)
+        IReadOnlyList<int>? projectIds, string? type, bool withWip, CancellationToken ct)
     {
         var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
         var rows = BoardHealthTrail.IssuesFrom(tree, db, everyProject: true);
@@ -214,8 +214,9 @@ internal static class TimeSplitRead
         var records = await BoardHealthTrail.RecordsAsync(db, begin, null, ct, everyProject: true);
 
         // The WIP report is read only for a ticket sent back to a column before the section, the one place a span waits on it.
+        // A caller that asks only for the seconds waiting on a person skips it: a person is judged before the WIP limit.
         WipReport.Result? wip = null;
-        if (sentBack)
+        if (sentBack && withWip)
         {
             var wipStart = begin;
             if (DecisionsReport.StepCount(wipStart, to) > WorkLogController.MaxBuckets)

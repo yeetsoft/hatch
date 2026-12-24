@@ -220,11 +220,13 @@ public static class HatchModule
         services.AddScoped<ChatConversationStarter>();
         services.AddScoped<IChatMessageHandler, ChatConversationFiler>();
         services.AddScoped<IChatMessageHandler, ChatDirectMessageFiler>();
-        // A run: a message that only says how long the person has, and "stop". The router says a conversation
-        // takes both, so the filers above stand aside for them. Registered last: "stop" ends a run, and a filer
+        // A run: a message that only says how long the person has, "stop", and any other reply in an open run's
+        // thread (offered back as an answer). The router says a conversation takes all three, so the filers above
+        // stand aside for them. Registered last: "stop" ends a run, and a filer
         // that decided after it would find no run to stand aside for and file the word as a ticket.
         services.AddScoped<IWaitingForPerson, WaitingForPerson>();
         services.AddScoped<IWaitingFinisher, QuestionFinisher>();
+        services.AddScoped<IWaitingFinisher, ProseQuestionFinisher>();
         // The four that move a ticket, all by the one body the issue page's move route runs.
         services.AddScoped<IssueMoves>();
         services.AddScoped<IWaitingFinisher, ReviewFinisher>();
@@ -236,8 +238,13 @@ public static class HatchModule
         services.AddScoped<IWaitingFinisher, StalledFinisher>();
         services.AddScoped<IWaitingFinisher, FindingFinisher>();
         services.AddScoped<ChatWaitingRun>();
+        services.AddScoped<ChatWaitingRunReply>();
+        services.AddScoped<RunTypedWords>();
         services.AddScoped<IChatMessageHandler, ChatWaitingRunStarter>();
         services.AddScoped<IChatPressHandler, ChatWaitingRunPress>();
+        // A part's proposal told in chat: what it says and who gets it, and the press of its buttons.
+        services.AddScoped<PartProposalMessages>();
+        services.AddScoped<IChatPressHandler, PartProposalPress>();
         services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
         services.AddScoped<IChatCommandHandler, ChatCommandHandler>();
         // One for the process: it remembers, for ten minutes, the messages already answered with cards.
@@ -315,6 +322,9 @@ public static class HatchModule
         // Settles the questions that waited past their project's time, once a minute. Scoped like the goose:
         // it holds a database context, and its locking is the row's own, not a singleton's.
         services.AddScoped<IAppJob, QuestionSettleJob>();
+
+        // Sends a question whose project's owners are all away to an approver who is there, once a minute.
+        services.AddScoped<IAppJob, AwayQuestionJob>();
 
         // The part's own clock, set up as the goose's is.
         services.AddScoped<IAppJob, PartJob>();
