@@ -10,7 +10,8 @@ namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
 /// HA-4037's holiday looks on the real pages: which colours each day moves and which it leaves, the change at
-/// local midnight, <c>?holiday=</c>, the pages that wear none, and that the bar keeps its controls. The days are
+/// local midnight, <c>?holiday=</c>, the pages that wear none, and that the bar keeps its controls. HA-4039's flow icons
+/// stand on three column heads each winter day, and the heads keep their height and their words. The days are
 /// set on the browser's clock, in UTC. The pictures are for a person to look at.
 ///
 /// <para>HA-4041's share is here too: the tab icon in costume, and the status bar in the look's colour.</para>
@@ -106,6 +107,29 @@ public class HolidayLooksTests(ITestOutputHelper output)
             name: element.getAttribute('aria-label') || element.textContent.trim(),
             x: r.x, y: r.y, width: r.width, height: r.height,
           }))
+        """;
+
+    /// <summary>Each drawn column's head: its words, its height, its icon's colour, its dots, and the colour the column itself stands for.</summary>
+    private const string ColumnHeadsScript = """
+        () => [...document.querySelectorAll('.hatch-board .hatch-column')].map((column) => {
+          const head = column.querySelector('.hatch-column-head');
+          const icon = head.querySelector('.hatch-flow-icon');
+          const probe = document.createElement('i');
+          probe.style.color = 'var(--status-color)';
+          column.appendChild(probe);
+          const own = getComputedStyle(probe).color;
+          probe.remove();
+          return {
+            name: head.querySelector('.hatch-column-name').textContent.trim(),
+            text: head.textContent.trim(),
+            height: head.getBoundingClientRect().height,
+            icon: icon ? getComputedStyle(icon).color : null,
+            iconHidden: icon ? icon.getAttribute('aria-hidden') : null,
+            iconSize: icon ? icon.getBoundingClientRect().width + 'x' + icon.getBoundingClientRect().height : null,
+            dots: head.querySelectorAll('.hatch-status-dot').length,
+            own,
+          };
+        })
         """;
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
@@ -221,6 +245,74 @@ public class HolidayLooksTests(ITestOutputHelper output)
             "() => getComputedStyle(document.documentElement).getPropertyValue('--chrome').trim()");
         Assert.NotEqual(Colour(look), Colour(palette));
         await WaitForThemeColorAsync(harness, deadline, palette);
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task EachWinterDay_PutsThreeIconsOnTheColumnHeads_WithoutMovingTheHeadOrItsWords() => RunAsync("HolidayFlowIcons", async (harness, deadline, baseUrl) =>
+    {
+        await deadline.BoundAsync("seeding the board", () => SeedAsync(baseUrl));
+        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
+        await WaitForBoardAsync(harness, deadline);
+
+        // The house heads first: the person's switch off, which is a stored value and survives the reload.
+        await harness.EvaluateAsync<bool>(deadline, "turning the look off", "() => { localStorage.setItem('hatch.holidays', 'off'); return true; }");
+        await ReloadAsync(harness, deadline);
+        await WaitForBoardAsync(harness, deadline);
+
+        async Task<JsonElement[]> HeadsAsync(string? look)
+        {
+            await WaitForLookAsync(harness, deadline, look);
+            var heads = await harness.EvaluateAsync<JsonElement>(deadline, "reading the column heads", ColumnHeadsScript);
+            return [.. heads.EnumerateArray()];
+        }
+
+        var house = await HeadsAsync(null);
+        Assert.NotEmpty(house);
+        Assert.All(house, head => Assert.Equal(1, head.GetProperty("dots").GetInt32()));
+        Assert.All(house, head => Assert.Equal(JsonValueKind.Null, head.GetProperty("icon").ValueKind));
+
+        await harness.EvaluateAsync<bool>(deadline, "removing the switch", "() => { localStorage.removeItem('hatch.holidays'); return true; }");
+
+        foreach (var (id, noon) in Days)
+        {
+            await deadline.BoundAsync($"moving the clock to {id}", () => harness.Page!.Context.Clock.SetFixedTimeAsync(noon));
+            await ReloadAsync(harness, deadline);
+            await WaitForBoardAsync(harness, deadline);
+            var dressed = await HeadsAsync(id);
+            Assert.Equal(house.Length, dressed.Length);
+
+            var named = new List<string>();
+            for (var column = 0; column < house.Length; column++)
+            {
+                var (before, after) = (house[column], dressed[column]);
+                var name = after.GetProperty("name").GetString()!;
+                Assert.Equal(before.GetProperty("name").GetString(), name);
+                Assert.Equal(before.GetProperty("text").GetString(), after.GetProperty("text").GetString());
+                Assert.True(
+                    Math.Abs(before.GetProperty("height").GetDouble() - after.GetProperty("height").GetDouble()) <= 0.5,
+                    $"{id}: the head of {name} was {before.GetProperty("height")} tall and is {after.GetProperty("height")}");
+
+                if (after.GetProperty("icon").ValueKind == JsonValueKind.Null)
+                {
+                    Assert.Equal(1, after.GetProperty("dots").GetInt32());
+                    continue;
+                }
+
+                named.Add(name);
+                Assert.Equal(0, after.GetProperty("dots").GetInt32());
+                Assert.Equal("true", after.GetProperty("iconHidden").GetString());
+                Assert.Equal("16x16", after.GetProperty("iconSize").GetString());
+                Assert.Equal(after.GetProperty("own").GetString(), after.GetProperty("icon").GetString());
+            }
+
+            output.WriteLine($"{id}: icons on {string.Join(", ", named)}");
+            Assert.Equal(["To Do", "In Progress", "Done"], named);
+        }
+
+        await deadline.BoundAsync("forcing colours", () => harness.Page!.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active }));
+        var forced = await HeadsAsync(null);
+        Assert.All(forced, head => Assert.Equal(1, head.GetProperty("dots").GetInt32()));
+        Assert.All(forced, head => Assert.Equal(JsonValueKind.Null, head.GetProperty("icon").ValueKind));
     });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]

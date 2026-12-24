@@ -1,6 +1,7 @@
 /* The paper's tint: an OKLCH chroma and an absolute hue. holiday.css carries the figures it derives.
    The egg wears a party hat, a little crooked, with confetti. */
 import { PARTY_CONE, svgNode, type EggCostume } from '../egg';
+import { clock, rocket, burst } from '../flowIcons';
 
 const gold = { fill: 'var(--holiday-gold)' };
 const rose = { fill: 'var(--holiday-rose)' };
@@ -25,4 +26,4 @@ const egg: EggCostume = {
   ],
 };
 
-export default { id: 'new-years-eve', paper: { tint: 0.005, hue: 305 }, egg };
+export default { id: 'new-years-eve', paper: { tint: 0.005, hue: 305 }, egg, icons: { waiting: clock, inFlight: rocket, delivered: burst } };
