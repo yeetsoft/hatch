@@ -530,7 +530,7 @@ public class ClimbJobTests
     [InlineData(ProjectMemberRole.Owner, true, false)]
     public async Task PreApproval_OfTheLocalPersonsClimb_WhichAJobsDirectoryDoesNotList(string? role, bool anyPerson, bool expected)
     {
-        var board = await NewBoardAsync(Two(Files(preApproved: true)));
+        var board = await NewBoardAsync(Two(Files(preApproved: true, capabilities: Standard())));
         board.AnyPerson = anyPerson;
         if (role is not null)
         {

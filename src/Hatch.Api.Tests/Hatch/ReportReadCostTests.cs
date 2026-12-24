@@ -287,26 +287,28 @@ public class ReportReadCostTests
         ["GET /api/ambitions/changes"] = (
             new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=2576;Projects=53;Statuses=22"),
             new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=2576;Projects=52;Statuses=17")),
-        // Where each area stands on the readiness scale (HA-3642, HA-3650): seventeen statements at one area and at
-        // twenty. Ten are the read's own - the projects, the areas, their newest numbers (HA-3948), the capabilities, the newest verdicts, when
-        // each that does not hold stopped holding, the epics serving them, the columns, every area's level history
+        // Where each area stands on the readiness scale (HA-3642, HA-3650): eighteen statements at one area and at
+        // twenty. Eleven are the read's own - the projects, the areas, their newest numbers (HA-3948), the capabilities, the newest verdicts, when
+        // each that does not hold stopped holding, the epics serving them, the columns, the shaping asks (HA-4063), every area's level history
         // (HA-3617) and the projects' ladders (HA-3935). The other seven are the
         // priority tree, read once because the seed has an open epic serving a capability that does not hold, and
-        // asked of it whether each such epic waits on a person; a read with no such epic sends the first ten only.
+        // asked of it whether each such epic waits on a person; a read with no such epic sends the first eleven only.
         // The test below holds the statements equal. Postgres reads more of Areas, Capabilities and
         // CapabilityVerdicts at the large size, which holds fifteen verdicts per capability to the small size's
         // three, and more of Projects and Comments for the filters. None of it is a statement per area. AreaNumbers
         // grows with areas and names and not with days (HA-3948): three rows an area and name are read of the large
         // size's four hundred days, and the small size's ninety rows are scanned whole. The numbers' query filter
-        // asks Projects of each of those rows. The measured table, from a run against Postgres 18.
+        // asks Projects of each of those rows. The seed has an ask waiting on each area (HA-4063), and at the large size
+        // Postgres joins the twenty to Issues by reading that table once, whole, which on a table this small is cheaper
+        // than twenty lookups. The measured table, from a run against Postgres 18.
         ["GET /api/readiness"] = (
-            new(17, 1, 240, 37, "AreaLevels=2;AreaNumbers=90;Areas=3;Capabilities=36;CapabilityLinks=3;CapabilityVerdicts=128;Comments=223;Issues=1429;Projects=60;Statuses=24"),
-            new(17, 1, 468, 265, "AreaLevels=40;AreaNumbers=180;Areas=44;Capabilities=108;CapabilityLinks=3;CapabilityVerdicts=1664;Comments=723;Issues=1453;Projects=305;Statuses=24")),
+            new(18, 1, 241, 38, "AreaLevels=2;AreaNumbers=90;AreaShapings=1;Areas=3;Capabilities=36;CapabilityLinks=3;CapabilityVerdicts=128;Comments=223;Issues=1429;Projects=61;Statuses=24"),
+            new(18, 1, 488, 285, "AreaLevels=40;AreaNumbers=180;AreaShapings=20;Areas=44;Capabilities=108;CapabilityLinks=3;CapabilityVerdicts=1664;Comments=723;Issues=1656;Projects=309;Statuses=24")),
         // The same read asked from a given day (HA-3617): the level history is read once either way, so the same
-        // seventeen statements. The measured table, from a run against Postgres 18.
+        // eighteen statements. The measured table, from a run against Postgres 18.
         ["GET /api/readiness (since)"] = (
-            new(17, 1, 240, 37, "AreaLevels=2;AreaNumbers=90;Areas=3;Capabilities=36;CapabilityLinks=3;CapabilityVerdicts=128;Comments=223;Issues=1429;Projects=60;Statuses=24"),
-            new(17, 1, 468, 265, "AreaLevels=40;AreaNumbers=180;Areas=44;Capabilities=108;CapabilityLinks=3;CapabilityVerdicts=1664;Comments=723;Issues=1453;Projects=305;Statuses=24")),
+            new(18, 1, 241, 38, "AreaLevels=2;AreaNumbers=90;AreaShapings=1;Areas=3;Capabilities=36;CapabilityLinks=3;CapabilityVerdicts=128;Comments=223;Issues=1429;Projects=61;Statuses=24"),
+            new(18, 1, 488, 285, "AreaLevels=40;AreaNumbers=180;AreaShapings=20;Areas=44;Capabilities=108;CapabilityLinks=3;CapabilityVerdicts=1664;Comments=723;Issues=1656;Projects=309;Statuses=24")),
         // The whole status history of every issue that moved in the two windows, and every session of the
         // tickets done or merged in them: both grow with history, and the seed's large size has more of each
         // inside the window. The measured table, from a run against Postgres (HA-3475).
