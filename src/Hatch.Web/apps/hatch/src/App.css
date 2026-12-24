@@ -17682,6 +17682,84 @@ button.hatch-option.chosen {
   border-top: 1px solid var(--line);
 }
 
+/* Hours waited, week by week: a bar beside each week's figure, the longest
+   filling the column. The week that is not over is striped. */
+.hatch-staiff-week-hours {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-staiff-week-track {
+  flex: 1;
+  min-width: 4rem;
+  height: 0.75rem;
+}
+
+.hatch-staiff-week-fill {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: 2px;
+}
+
+.hatch-staiff-week-fill-open {
+  background: repeating-linear-gradient(135deg, var(--primary) 0 3px, var(--primary-bg) 3px 6px);
+}
+
+.hatch-staiff-week-mark {
+  margin-left: var(--sp-2);
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+@media (max-width: 40rem) {
+  .hatch-staiff-weeks thead {
+    display: none;
+  }
+
+  .hatch-staiff-weeks,
+  .hatch-staiff-weeks tbody,
+  .hatch-staiff-weeks td {
+    display: block;
+  }
+
+  /* Three lines a week: the day, the bar, then the three figures side by side. */
+  .hatch-staiff-weeks tr {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .hatch-staiff-weeks td {
+    padding: var(--sp-1) 0;
+    border: 0;
+  }
+
+  .hatch-staiff-weeks td:first-child {
+    flex-basis: 100%;
+  }
+
+  .hatch-staiff-weeks td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--muted);
+  }
+
+  /* The label sits beside the bar, so the two share the line. */
+  .hatch-staiff-weeks td.hatch-staiff-week-cell {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .hatch-staiff-week-cell .hatch-staiff-week-hours {
+    flex: 1;
+  }
+}
+
 .hatch-staiff-bar {
   display: flex;
   align-items: center;

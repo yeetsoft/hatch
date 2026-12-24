@@ -94,6 +94,12 @@ public class PartJob(
 
         // Told in chat only after the part's own look has ended what is over, so a message never outlives its proposal.
         if (messages is not null) await messages.SweepAsync(now, ct);
+
+        // Stamped before anything is cleared, so a part older than this column keeps the oldest pass it still has.
+        part.FirstPassAt ??= await db.PartPasses
+            .Where(p => p.PartId == part.Id)
+            .MinAsync(p => (DateTimeOffset?)p.CreatedAt, ct);
+
         await PruneAsync(part, now, ct);
 
         var newest = await db.PartPasses.AsNoTracking()
@@ -218,6 +224,7 @@ public class PartJob(
             SeenEventId = lastEventId,
         });
 
+        part.FirstPassAt ??= now;
         part.AskedAt = null;
         part.AskedBy = null;
         await db.SaveChangesAsync(ct);

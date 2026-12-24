@@ -9,6 +9,7 @@ import type {
   IssueEvent,
   Rework,
   TimeSplit,
+  WaitWeeks,
   Timeline,
   WipReport,
 } from '../../../types';
@@ -482,6 +483,29 @@ describe('GET /api/reports/time-split', () => {
     const epics = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}&type=epic`);
 
     expect(epics.body.tickets.length).toBeLessThan(all.body.tickets.length);
+  });
+});
+
+describe('GET /api/reports/time-split/weeks', () => {
+  it('answers twelve weeks, oldest first, the current one last and unfinished', async () => {
+    const { status, body } = await readFrom<WaitWeeks>(createDemoState(NOW), '/api/reports/time-split/weeks');
+
+    expect(status).toBe(200);
+    expect(body.weeks).toHaveLength(12);
+    expect(body.weeks.map((w) => w.finished)).toEqual([...Array(11).fill(true), false]);
+    for (const w of body.weeks) expect(new Date(w.from).getUTCDay()).toBe(1);
+    for (let i = 1; i < 12; i++) expect(body.weeks[i].from).toBe(body.weeks[i - 1].to);
+  });
+
+  it('counts in a week what the time split asked for that week counts', async () => {
+    const state = createDemoState(NOW);
+    const { body } = await readFrom<WaitWeeks>(state, '/api/reports/time-split/weeks');
+
+    for (const week of body.weeks.filter((w) => w.finished)) {
+      const split = await readFrom<TimeSplit>(state, `/api/reports/time-split?from=${week.from}&to=${week.to}`);
+      expect(week.tickets).toBe(split.body.board.tickets);
+      expect(week.personHours).toBe(split.body.board.reasons[1].totalHours);
+    }
   });
 });
 

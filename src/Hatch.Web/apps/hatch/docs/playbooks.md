@@ -484,8 +484,8 @@ already fully specified, `sonnet` where it is clear and contained, and none for
 anything else, such as dispatch, permissions, migrations, money, security,
 several areas at once or an open question. The final analysis sets the coding
 pick on a ticket it did not cut into tasks: `haiku` where the plan names every
-file and line range, the change is mechanical and the tests are named, and
-`sonnet` for the ordinary case. A hard ticket gets no pick, and its
+file and what changes in it, the change is mechanical and the tests are named,
+and `sonnet` for the ordinary case. A hard ticket gets no pick, and its
 Specification says it needs `opus` or more, for a person to raise. An effort is
 added only where the case is plainly small, and `fable` is never picked. A
 session picks only where the prompt says the project

@@ -290,7 +290,7 @@ public sealed class Waiting(
             var first = members[0];
             var words = first.Row.With!;
             var tickets = members
-                .Select(m => new WaitingTicketDto(m.Row.Key!, m.Heading, m.Row.Do, m.Minutes))
+                .Select(m => new WaitingTicketDto(m.Row.Key!, m.Heading, m.Row.Do, m.Minutes, m.Since))
                 .ToList();
 
             var row = first.Row with { Do = $"{words}: {string.Join(", ", tickets.Select(t => t.Key))}." };

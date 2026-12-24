@@ -10,7 +10,8 @@ a notebook of what it is watching, and says what it sees and what it would propo
 It is spelled "Staiff" on purpose, everywhere.
 
 It is judged by the hours work waits on a person, never by how much it says. So it
-speaks up only with something a person can finish from the message.
+speaks up only with something a person can finish from the message. The chart at the
+top of its page is [where those hours are read](#hours-waited-week-by-week).
 
 ## Turning it on
 
@@ -85,6 +86,7 @@ by a person who may not leaves it open.
 The **Chief of Staiff** page, at `/staiff` and in the **Agents** group of the nav,
 reads from top to bottom:
 
+- **Hours waited, week by week**: a [chart of the last twelve weeks](#hours-waited-week-by-week).
 - **How the part stands**: on or off, the runner, how long ago the last pass was and
   how long ago the last look was. Beside the runner, the line says `no passes: <why>`
   where its sessions cannot take a pass, `named for the part, but too old to take a
@@ -94,8 +96,8 @@ reads from top to bottom:
   While it is on, **Look now** asks it for a pass at its next look, the gap
   notwithstanding, and a line says who asked and how long ago until it does. If the part
   is off or has made all its passes for the day, the page shows the sentence the server
-  gave. A part with no runner shows only this section and Settings: no waiting list,
-  notebook, passes or Look now.
+  gave. A part with no runner shows only the chart, this section and Settings: no
+  waiting list, notebook, passes or Look now.
 - **What waits on you**: the first five things that wait on you, each with what it
   holds and frees and a link to its ticket.
 - **Notebook**: each thread, what it watches, what it expects, when it looks again,
@@ -114,6 +116,32 @@ is on screen.
 
 When the part has stopped, an admin whose scope is not narrowed sees a row for it in
 the attention panel, which counts in the badge as the goose's does.
+
+## Hours waited, week by week
+
+The chart answers whether work is waiting on people for fewer hours each week. It
+shows with the part on or off, and reaches back before the part began.
+
+There is one row for each of the last twelve weeks, oldest first. A week runs from
+Monday 00:00 **UTC** to the next, whatever your own time zone. A ticket counts in the
+week it finished, as it does in the time split report, **Where the time went**. Each
+row shows:
+
+- **Hours waited**, with a bar: the hours that week's finished tickets had waited on
+  a person.
+- **Finished**: how many tickets finished.
+- **Waited**: how many of them waited on a person at all.
+- **Share of time**: how much of those tickets' time was waiting on a person.
+
+The week that is not over has a striped bar and says "so far". The week of the part's
+first pass says "First pass".
+
+A ticket that still waits is not in the chart. The line above it says how many tickets
+on the waiting list are still waiting, and how many hours they have waited so far.
+
+The chart follows the page's project scope. A finished week's figures are kept once
+the week has been over for an hour, so a later settings change does not rewrite them.
+A kept week can then differ from the time split report asked for the same week.
 
 ## How to read a pass
 
