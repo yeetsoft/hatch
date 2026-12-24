@@ -12,6 +12,9 @@ import presidentsDay from './presidents-day';
 import secondMondayOfOctober from './second-monday-of-october';
 import veteransDay from './veterans-day';
 
+/** What a column head means by its place on the board: just left of where code gets written, where it gets written, and shipped. */
+export type FlowRole = 'waiting' | 'inFlight' | 'delivered';
+
 export interface HolidayLook {
   id: string;
   /** The paper laid on the page: an OKLCH chroma and an absolute hue. A quiet look has none. */
@@ -20,6 +23,8 @@ export interface HolidayLook {
   egg: EggCostume;
   /** The mark beside a quiet look's egg. Apart from `egg`, so whatever draws the costume alone leaves it out. */
   emblem?: SvgNode[];
+  /** What a column head wears in place of its dot, by the column's part in the flow. A quiet look has none. */
+  icons?: Record<FlowRole, SvgNode[]>;
 }
 
 /** The winter looks, then the quiet ones in the order a year runs. */
@@ -44,3 +49,5 @@ export const hasLook = (id: string): boolean => LOOKS.some((look) => look.id ===
 export const eggOf = (id: string): EggCostume | undefined => LOOKS.find((look) => look.id === id)?.egg;
 
 export const emblemOf = (id: string): SvgNode[] | undefined => LOOKS.find((look) => look.id === id)?.emblem;
+
+export const iconsOf = (id: string): HolidayLook['icons'] => LOOKS.find((look) => look.id === id)?.icons;

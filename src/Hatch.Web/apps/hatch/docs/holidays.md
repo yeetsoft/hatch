@@ -17,6 +17,12 @@ A winter look changes:
 
 - The top bar: its two colours and its glow.
 - The egg in the bar, which gets a costume.
+- Three column heads on the board, which wear a small icon where the colour dot stands,
+  in the column's own colour. On Christmas Eve and Christmas Day they are a sack
+  on the column just left of where code gets written, a sleigh on that column,
+  and a present on each column that means shipped. On New Year's Eve and New
+  Year's Day they are a clock, a rocket and a burst. With no look on, every
+  column shows its dot.
 - The **New** button on the bar.
 - The paper: the page ground, the cards, the text, the muted text and the lines.
   Each takes a slight tint. Printing keeps the house paper.

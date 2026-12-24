@@ -1,15 +1,9 @@
-import { createElement, useId, type ReactNode } from 'react';
+import { useId } from 'react';
 import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
 import { useHolidayLook } from '../theme/holiday/context';
-import { costumeNodes, type SvgNode } from '../theme/holiday/egg';
+import { draw } from '../theme/holiday/draw';
+import { costumeNodes } from '../theme/holiday/egg';
 import { emblemOf, eggOf } from '../theme/holiday/looks';
-
-/* React spells a hyphenated attribute or property in camel case. */
-const camelKeys = (record: Record<string, string>) =>
-  Object.fromEntries(Object.entries(record).map(([key, value]) => [key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()), value]));
-
-const draw = (node: SvgNode, key: number): ReactNode =>
-  createElement(node.tag, { ...camelKeys(node.attrs), key, style: node.style && camelKeys(node.style) }, node.children?.map(draw));
 
 export interface HatchMarkProps {
   /** Width and height. 28 is the bar's. */
