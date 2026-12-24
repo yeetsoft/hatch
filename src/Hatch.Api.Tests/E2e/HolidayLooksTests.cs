@@ -251,7 +251,13 @@ public class HolidayLooksTests(ITestOutputHelper output)
 
         await RunAsync("HolidaySwagger", async (harness, deadline, baseUrl) =>
         {
-            await OpenAsync(harness, deadline, baseUrl, Swagger, context => context.Clock.InstallAsync(new() { TimeDate = Utc(2026, 12, 31, 23, 59) }));
+            // The docs page cannot ask which holidays the installation keeps, so it dresses from what this browser last
+            // heard: the answer is seeded, as a visit to the board would have left it.
+            await OpenAsync(harness, deadline, baseUrl, Swagger, async context =>
+            {
+                await context.AddInitScriptAsync(HeardScript(enabled: true));
+                await context.Clock.InstallAsync(new() { TimeDate = Utc(2026, 12, 31, 23, 59) });
+            });
             // Auto on a dark system, which Swagger UI also answers with a ground of its own: the look's paper wins.
             await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
             await ReloadAsync(harness, deadline);
@@ -275,6 +281,72 @@ public class HolidayLooksTests(ITestOutputHelper output)
             Assert.Equal(0, await deadline.BoundAsync("counting costumes", () => harness.Page!.Locator(CostumedEgg).CountAsync()));
         });
     }
+
+    /// <summary>
+    /// HA-4042: what the installation chose reaches every browser on its next load. On December 24 a browser that
+    /// cannot hear is plain; one that can is dressed; Christmas Eve switched off repaints plain once and is plain from
+    /// the first frame after; looks off dresses no day; and a look tried in a tab still shows.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheInstallationsChoice_ReachesTheNextLoad() => RunAsync("HolidayChoice", async (harness, deadline, baseUrl) =>
+    {
+        var refused = 0;
+
+        // A new browser that cannot reach the answer is plain: it has heard nothing.
+        await OpenAsync(harness, deadline, baseUrl, "/", async context =>
+        {
+            await context.Clock.SetFixedTimeAsync(Days[0].Noon);
+            await context.RouteAsync("**/api/holidays", route =>
+            {
+                Interlocked.Increment(ref refused);
+                return route.AbortAsync();
+            });
+        });
+        await WaitForBoardAsync(harness, deadline);
+        await WaitForRefusalsAsync(harness, deadline, () => Volatile.Read(ref refused), 1);
+        Assert.Null(await LookAsync(harness, deadline));
+        Assert.Null(await HeardAsync(harness, deadline));
+
+        // Unrouted and reloaded, it hears the answer and dresses.
+        await deadline.BoundAsync("letting the answer through", () => harness.Page!.Context.UnrouteAsync("**/api/holidays"));
+        await ReloadAsync(harness, deadline);
+        await WaitForLookAsync(harness, deadline, "christmas-eve");
+
+        // Christmas Eve switched off: this load was dressed from what it knew, and repaints plain.
+        await PatchHolidaysAsync(deadline, baseUrl, """{"choices":{"christmas-eve":false}}""");
+        await ReloadAsync(harness, deadline);
+        await WaitForLookAsync(harness, deadline, null);
+        Assert.Contains("\"christmas-eve\":false", await HeardAsync(harness, deadline));
+
+        // The load after is plain from the first frame, even where the answer cannot be reached: nothing sets the
+        // attribute, which a watcher installed before the page's own scripts would see.
+        await deadline.BoundAsync("watching the attribute", () => harness.Page!.Context.AddInitScriptAsync(WatchScript));
+        await deadline.BoundAsync("cutting the answer off", () => harness.Page!.Context.RouteAsync("**/api/holidays", route =>
+        {
+            Interlocked.Increment(ref refused);
+            return route.AbortAsync();
+        }));
+        var before = Volatile.Read(ref refused);
+        await ReloadAsync(harness, deadline);
+        await WaitForBoardAsync(harness, deadline);
+        await WaitForRefusalsAsync(harness, deadline, () => Volatile.Read(ref refused), before + 1);
+        Assert.Null(await LookAsync(harness, deadline));
+        Assert.Equal("[]", await harness.EvaluateAsync<string>(deadline, "reading what the watcher saw",
+            "() => JSON.stringify(window.__holidaySeen ?? ['no watcher'])"));
+
+        // Looks off altogether, with Christmas Eve forgotten and an id nobody has a look for: still plain.
+        await deadline.BoundAsync("letting the answer through", () => harness.Page!.Context.UnrouteAsync("**/api/holidays"));
+        await PatchHolidaysAsync(deadline, baseUrl, """{"enabled":false,"choices":{"christmas-eve":null,"a-holiday-from-next-year":true}}""");
+        await ReloadAsync(harness, deadline);
+        await harness.WaitForFunctionAsync(deadline, "waiting for the stored answer",
+            "() => { try { return JSON.parse(localStorage.getItem('hatch.holidays.kept')).enabled === false; } catch { return false; } }");
+        await WaitForBoardAsync(harness, deadline);
+        Assert.Null(await LookAsync(harness, deadline));
+
+        // A look tried in a tab still shows.
+        await harness.GoToAsync(deadline, "/?holiday=christmas-day");
+        await WaitForLookAsync(harness, deadline, "christmas-day");
+    });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task Pictures_OfTheBoardAndTheApiDocs_AtTheDesktop() => RunAsync("HolidayPicturesDesktop", async (harness, deadline, baseUrl) =>
@@ -401,6 +473,41 @@ public class HolidayLooksTests(ITestOutputHelper output)
         await WaitForCostumeAsync(harness, deadline);
         await deadline.BoundAsync("letting the page settle", () => harness.Page!.WaitForTimeoutAsync(500));
         await harness.ScreenshotAsync(deadline, label);
+    }
+
+    /// <summary>What a browser last heard, as an init script leaves it: the answer an installation gives with no choice made.</summary>
+    private static string HeardScript(bool enabled) =>
+        $"try {{ localStorage.setItem('hatch.holidays.kept', '{{\"enabled\":{(enabled ? "true" : "false")},\"choices\":{{}}}}'); }} catch {{ }}";
+
+    /// <summary>Records every value <c>data-holiday</c> takes on any element, from before the page's own scripts run.</summary>
+    private const string WatchScript = """
+        (() => {
+          window.__holidaySeen = [];
+          const note = () => {
+            const value = document.documentElement?.getAttribute('data-holiday');
+            if (value) window.__holidaySeen.push(value);
+          };
+          new MutationObserver(note).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-holiday'] });
+          document.addEventListener('DOMContentLoaded', note);
+          note();
+        })();
+        """;
+
+    private static Task<string?> HeardAsync(E2eHarness harness, Deadline deadline) =>
+        harness.EvaluateAsync<string?>(deadline, "reading what was last heard", "() => localStorage.getItem('hatch.holidays.kept')");
+
+    private static Task WaitForRefusalsAsync(E2eHarness harness, Deadline deadline, Func<int> count, int atLeast) =>
+        deadline.BoundAsync("waiting for the answer to be refused", async () =>
+        {
+            while (count() < atLeast) await Task.Delay(50);
+        });
+
+    private static async Task PatchHolidaysAsync(Deadline deadline, string baseUrl, string body)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        using var response = await deadline.BoundAsync("choosing holidays", () => http.PatchAsync("/api/holidays", content));
+        Assert.True(response.IsSuccessStatusCode, $"PATCH /api/holidays answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
     }
 
     private static Task<string?> LookAsync(E2eHarness harness, Deadline deadline) =>

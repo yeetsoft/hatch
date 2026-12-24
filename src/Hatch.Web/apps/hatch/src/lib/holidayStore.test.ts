@@ -1,7 +1,7 @@
 /* The store: which look is on, in what order the guards decide it, and the
    write to <html>. Fakes stand in for the window; the DOM half stubs a document. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyLook, currentLook, tryLook, type HolidayEnv } from '@hatch/ui/holiday';
+import { applyLook, currentLook, forgetHeldHolidays, keepHolidays, shownLook, tryLook, watchLook, type HolidayEnv } from '@hatch/ui/holiday';
 
 const CHRISTMAS = new Date(2026, 11, 25, 9);
 const NEW_YEARS_EVE = new Date(2026, 11, 31, 9);
@@ -18,15 +18,24 @@ function storage(initial: Record<string, string> = {}) {
   };
 }
 
+/** What the installation answered, as this browser stores it. */
+const answer = (enabled: boolean, choices: Record<string, boolean> = {}) => ({
+  'hatch.holidays.kept': JSON.stringify({ enabled, choices }),
+});
+const ON = answer(true);
+
 function env(parts: { local?: Record<string, string>; session?: Record<string, string>; forced?: boolean } = {}): HolidayEnv & {
   session: ReturnType<typeof storage>;
+  local: ReturnType<typeof storage>;
 } {
   const session = storage(parts.session);
+  const local = storage(parts.local);
   return {
     matchMedia: (query) => ({ matches: parts.forced === true && query === '(forced-colors: active)' }),
-    localStorage: storage(parts.local),
+    localStorage: local,
     sessionStorage: session,
     session,
+    local,
   };
 }
 
@@ -35,77 +44,88 @@ const throwing = () => {
 };
 
 afterEach(() => {
+  forgetHeldHolidays();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('currentLook', () => {
-  it('gives the look of a celebration that has one, with nothing stored', () => {
-    expect(currentLook(CHRISTMAS, env())).toBe('christmas-day');
-    expect(currentLook(NEW_YEARS_EVE, env())).toBe('new-years-eve');
+  it('gives the look of a celebration that has one, once the installation has answered', () => {
+    expect(currentLook(CHRISTMAS, env({ local: ON }))).toBe('christmas-day');
+    expect(currentLook(NEW_YEARS_EVE, env({ local: ON }))).toBe('new-years-eve');
+  });
+
+  it('gives none while nothing is stored: a browser that has heard nothing is plain', () => {
+    expect(currentLook(CHRISTMAS, env())).toBeNull();
+    expect(currentLook(NEW_YEARS_EVE, env())).toBeNull();
   });
 
   it('gives none on a day in no holiday, and none for a holiday with no look file', () => {
-    expect(currentLook(ORDINARY, env())).toBeNull();
-    expect(currentLook(EASTER, env({ local: { 'hatch.holidays.kept': '["easter"]' } }))).toBeNull();
+    expect(currentLook(ORDINARY, env({ local: ON }))).toBeNull();
+    expect(currentLook(EASTER, env({ local: answer(true, { easter: true }) }))).toBeNull();
   });
 
-  it('gives none for an observance until it is kept', () => {
-    expect(currentLook(MEMORIAL, env())).toBeNull();
+  it('gives none for an observance until it is switched on', () => {
+    expect(currentLook(MEMORIAL, env({ local: ON }))).toBeNull();
   });
 
   it('gives none when forced colours are on, even for a look being tried', () => {
-    expect(currentLook(CHRISTMAS, env({ forced: true }))).toBeNull();
+    expect(currentLook(CHRISTMAS, env({ local: ON, forced: true }))).toBeNull();
     expect(currentLook(CHRISTMAS, env({ forced: true, session: { 'hatch.holiday.trying': 'christmas-eve' } }))).toBeNull();
   });
 
-  it('lets a look being tried win over off, over the kept list and over the day', () => {
+  it('lets a look being tried win over off, over the answer and over the day', () => {
     const trying = { 'hatch.holiday.trying': 'new-years-day' };
     expect(currentLook(ORDINARY, env({ session: trying }))).toBe('new-years-day');
     expect(currentLook(CHRISTMAS, env({ session: trying, local: { 'hatch.holidays': 'off' } }))).toBe('new-years-day');
-    expect(currentLook(CHRISTMAS, env({ session: trying, local: { 'hatch.holidays.kept': '[]' } }))).toBe('new-years-day');
+    expect(currentLook(CHRISTMAS, env({ session: trying, local: answer(false) }))).toBe('new-years-day');
+    expect(currentLook(CHRISTMAS, env({ session: trying, local: answer(true, { 'christmas-day': false }) }))).toBe('new-years-day');
   });
 
   it('ignores a tried look that has no file', () => {
-    expect(currentLook(CHRISTMAS, env({ session: { 'hatch.holiday.trying': 'easter' } }))).toBe('christmas-day');
-    expect(currentLook(ORDINARY, env({ session: { 'hatch.holiday.trying': 'nonsense' } }))).toBeNull();
+    expect(currentLook(CHRISTMAS, env({ local: ON, session: { 'hatch.holiday.trying': 'easter' } }))).toBe('christmas-day');
+    expect(currentLook(ORDINARY, env({ local: ON, session: { 'hatch.holiday.trying': 'nonsense' } }))).toBeNull();
   });
 
-  it('gives none when holidays are off', () => {
-    expect(currentLook(CHRISTMAS, env({ local: { 'hatch.holidays': 'off' } }))).toBeNull();
+  it('gives none when this person has switched holidays off', () => {
+    expect(currentLook(CHRISTMAS, env({ local: { ...ON, 'hatch.holidays': 'off' } }))).toBeNull();
   });
 
-  it('reads the kept list: today must be in it', () => {
-    expect(currentLook(CHRISTMAS, env({ local: { 'hatch.holidays.kept': '["christmas-day","mlk-day"]' } }))).toBe('christmas-day');
-    expect(currentLook(CHRISTMAS, env({ local: { 'hatch.holidays.kept': '["christmas-eve"]' } }))).toBeNull();
-    expect(currentLook(CHRISTMAS, env({ local: { 'hatch.holidays.kept': '[]' } }))).toBeNull();
+  it('gives none when the installation has looks off, whatever its choices say', () => {
+    expect(currentLook(CHRISTMAS, env({ local: answer(false) }))).toBeNull();
+    expect(currentLook(CHRISTMAS, env({ local: answer(false, { 'christmas-day': true }) }))).toBeNull();
   });
 
-  it('lets a kept observance on, if it had a look', () => {
-    // Memorial Day has no look file, so keeping it still gives none.
-    expect(currentLook(MEMORIAL, env({ local: { 'hatch.holidays.kept': '["memorial-day"]' } }))).toBeNull();
+  it('follows a choice over the kind default, both ways', () => {
+    expect(currentLook(CHRISTMAS, env({ local: answer(true, { 'christmas-day': false }) }))).toBeNull();
+    expect(currentLook(CHRISTMAS, env({ local: answer(true, { 'christmas-day': true, 'christmas-eve': false }) }))).toBe('christmas-day');
+    expect(currentLook(CHRISTMAS, env({ local: answer(true, { 'christmas-eve': false }) }))).toBe('christmas-day');
   });
 
-  it('falls back to the defaults for a kept list that is absent or unreadable', () => {
-    for (const bad of ['{', 'null', '"christmas-day"', '{"a":1}']) {
-      expect(currentLook(CHRISTMAS, env({ local: { 'hatch.holidays.kept': bad } })), bad).toBe('christmas-day');
+  it('gives an id the browser has no look for no say over any other', () => {
+    expect(currentLook(CHRISTMAS, env({ local: answer(true, { 'a-holiday-from-next-year': true }) }))).toBe('christmas-day');
+  });
+
+  it('gives none for an answer that is absent or unreadable, an old array of ids included', () => {
+    for (const bad of ['{', 'null', '"christmas-day"', '{"a":1}', '["christmas-day"]', '[]', '{"enabled":true}', '{"enabled":"yes","choices":{}}', '{"enabled":true,"choices":[]}']) {
+      expect(currentLook(CHRISTMAS, env({ local: { 'hatch.holidays.kept': bad } })), bad).toBeNull();
     }
   });
 
   it('survives a storage that throws', () => {
     const broken: HolidayEnv = {
       matchMedia: () => ({ matches: false }),
-      localStorage: { getItem: throwing },
+      localStorage: { getItem: throwing, setItem: throwing },
       sessionStorage: { getItem: throwing, setItem: throwing },
     };
-    expect(currentLook(CHRISTMAS, broken)).toBe('christmas-day');
+    expect(currentLook(CHRISTMAS, broken)).toBeNull();
     expect(currentLook(ORDINARY, broken)).toBeNull();
   });
 
   it('survives a matchMedia that throws, and one that is missing', () => {
-    const thrower: HolidayEnv = { ...env(), matchMedia: throwing };
+    const thrower: HolidayEnv = { ...env({ local: ON }), matchMedia: throwing };
     expect(currentLook(CHRISTMAS, thrower)).toBe('christmas-day');
-    expect(currentLook(CHRISTMAS, { ...env(), matchMedia: null })).toBe('christmas-day');
+    expect(currentLook(CHRISTMAS, { ...env({ local: ON }), matchMedia: null })).toBe('christmas-day');
   });
 
   it('gives none with no window, by default', () => {
@@ -114,10 +134,10 @@ describe('currentLook', () => {
   });
 
   it('reads the window when there is one', () => {
-    const local = storage({ 'hatch.holidays': 'off' });
+    const local = storage({ 'hatch.holidays': 'off', ...ON });
     vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), localStorage: local, sessionStorage: storage() });
     expect(currentLook(CHRISTMAS)).toBeNull();
-    local.data.clear();
+    local.data.delete('hatch.holidays');
     expect(currentLook(CHRISTMAS)).toBe('christmas-day');
   });
 
@@ -131,7 +151,79 @@ describe('currentLook', () => {
         return throwing();
       },
     });
-    expect(currentLook(CHRISTMAS)).toBe('christmas-day');
+    expect(currentLook(CHRISTMAS)).toBeNull();
+  });
+});
+
+describe('keepHolidays', () => {
+  it('stores the answer, which the next load reads', () => {
+    const e = env();
+    keepHolidays({ enabled: true, choices: { 'christmas-day': false } }, e);
+    expect(JSON.parse(e.local.data.get('hatch.holidays.kept') ?? 'null')).toEqual({ enabled: true, choices: { 'christmas-day': false } });
+    expect(currentLook(CHRISTMAS, e)).toBeNull();
+    keepHolidays({ enabled: true, choices: {} }, e);
+    expect(currentLook(CHRISTMAS, e)).toBe('christmas-day');
+  });
+
+  it('ignores what is not an answer, and leaves the stored one alone', () => {
+    const e = env({ local: ON });
+    for (const bad of [null, undefined, 'on', 3, [], ['christmas-day'], {}, { enabled: 'yes', choices: {} }, { enabled: true }, { enabled: true, choices: [] }]) {
+      keepHolidays(bad, e);
+    }
+    expect(e.local.data.get('hatch.holidays.kept')).toBe(ON['hatch.holidays.kept']);
+  });
+
+  it('drops a choice that is not a true or a false', () => {
+    const e = env();
+    keepHolidays({ enabled: true, choices: { a: true, b: null, c: 'no', d: 1, e: false } }, e);
+    expect(JSON.parse(e.local.data.get('hatch.holidays.kept') ?? 'null').choices).toEqual({ a: true, e: false });
+  });
+
+  it('holds the answer for the page where the store refuses the write, and dresses from it', () => {
+    const e: HolidayEnv = { ...env(), localStorage: { getItem: () => null, setItem: throwing } };
+    expect(currentLook(CHRISTMAS, e)).toBeNull();
+    keepHolidays({ enabled: true, choices: {} }, e);
+    expect(currentLook(CHRISTMAS, e)).toBe('christmas-day');
+    keepHolidays({ enabled: true, choices: { 'christmas-day': false } }, e);
+    expect(currentLook(CHRISTMAS, e)).toBeNull();
+  });
+
+  it('holds the answer where there is no window to store it in', () => {
+    keepHolidays({ enabled: true, choices: {} }, null);
+    expect(currentLook(CHRISTMAS, env())).toBe('christmas-day');
+  });
+
+  it('stops preferring the held answer once a write goes through', () => {
+    keepHolidays({ enabled: true, choices: {} }, { ...env(), localStorage: { getItem: () => null, setItem: throwing } });
+    const e = env();
+    keepHolidays({ enabled: false, choices: {} }, e);
+    expect(currentLook(CHRISTMAS, e)).toBeNull();
+  });
+
+  it('repaints the page and tells the watchers', () => {
+    const attrs = new Map<string, string>();
+    const local = storage();
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), localStorage: local, sessionStorage: storage() });
+    vi.stubGlobal('document', {
+      documentElement: {
+        setAttribute: (k: string, v: string) => void attrs.set(k, v),
+        removeAttribute: (k: string) => void attrs.delete(k),
+      },
+    });
+    vi.useFakeTimers();
+    vi.setSystemTime(CHRISTMAS);
+    try {
+      const seen: (string | null)[] = [];
+      const unwatch = watchLook(() => seen.push(shownLook()));
+      keepHolidays({ enabled: true, choices: {} });
+      expect(attrs.get('data-holiday')).toBe('christmas-day');
+      keepHolidays({ enabled: true, choices: { 'christmas-day': false } });
+      expect(attrs.has('data-holiday')).toBe(false);
+      expect(seen).toEqual(['christmas-day', null]);
+      unwatch();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

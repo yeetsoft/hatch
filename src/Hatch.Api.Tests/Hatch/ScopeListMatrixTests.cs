@@ -386,6 +386,8 @@ public class ScopeListMatrixTests
         "MeVisitController.PutAmbitions",
         "MeVisitController.PutReadiness",
         "MergeCheckController.PutMergeCheck",
+        "HolidaysController.GetHolidays",
+        "HolidaysController.PatchHolidays",
         "PeckController.GetPeck",
         "PitchesController.AddPitch",
         "PitchesController.AddPitchBatch",

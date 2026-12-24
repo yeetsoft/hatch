@@ -2,7 +2,7 @@
 title: Holiday looks
 section: Concepts
 order: 100
-summary: Four winter days when the bar and the page dress up, what a look leaves alone, and how to try one.
+summary: Four winter days when the bar and the page dress up, who chooses which days, what a look leaves alone, and how to try one.
 ---
 
 On four days of the year Hatch wears a holiday look. It comes on by itself and
@@ -34,6 +34,26 @@ The day is the local date in your browser, and a look changes at your midnight.
 | New Year's Eve | December 31 | `new-years-eve` |
 | New Year's Day | January 1 | `new-years-day` |
 
+## Who chooses
+
+The installation chooses which holidays it keeps, and every browser that uses
+it follows on its next load. An admin sets it through the API, `GET` and
+`PATCH /holidays`, until the Settings page has a place for it; see
+[Holidays](api-reference#holidays).
+
+- A celebration is on until an admin switches it off. An observance is off
+  until an admin switches it on.
+- An admin can also turn every look off. Their choices are kept for when they
+  turn looks back on.
+- A browser's first visit shows the house look for a moment: it has not yet
+  heard what the installation chose. After that it dresses from the last
+  answer it heard, from the first frame.
+- The sign-in page and the API docs use what this browser last heard, since
+  they cannot ask.
+- A change reaches a page the next time it loads. A page already open keeps
+  what it was wearing.
+- An id that Hatch has no look for is kept and changes nothing on screen.
+
 ## Forced colours
 
 Where your system forces its own colours (Windows contrast themes, for one),
@@ -43,7 +63,8 @@ Hatch wears no look.
 
 Add `?holiday=<id>` to the address of the board, the sign-in page or the API
 docs, with an id from the table. The look goes on, and `holiday` comes off the
-address. It lasts as long as the tab, on any day. An id that is not in the table
+address. It lasts as long as the tab, on any day, and even where the
+installation has looks off. An id that is not in the table
 changes nothing.
 
 Print pages and the theme tuner never wear a look.
