@@ -42,7 +42,7 @@ describe('the list', () => {
   });
 
   it('starts on the soonest even on an ordinary day', () => {
-    expect(idsOf(new Date(2026, 2, 3))[0]).toBe('memorial-day');
+    expect(idsOf(new Date(2026, 2, 3))[0]).toBe('st-patricks-day');
   });
 });
 

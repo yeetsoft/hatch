@@ -678,6 +678,66 @@
   --chrome-glow: #ffd97a;
 }
 
+.hatch-holiday-swatch[data-look='valentines-day'] {
+  --chrome: #6b1238;
+  --chrome-end: #6a1f66;
+  --chrome-glow: #ffc2d6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .hatch-holiday-swatch[data-look='valentines-day'] {
+    --chrome: #450b24;
+    --chrome-end: #451442;
+    --chrome-glow: #ffc2d6;
+  }
+}
+
+:root[data-theme='dark'] .hatch-holiday-swatch[data-look='valentines-day'] {
+  --chrome: #450b24;
+  --chrome-end: #451442;
+  --chrome-glow: #ffc2d6;
+}
+
+.hatch-holiday-swatch[data-look='st-patricks-day'] {
+  --chrome: #0b5a32;
+  --chrome-end: #0a4a4a;
+  --chrome-glow: #ffd97a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .hatch-holiday-swatch[data-look='st-patricks-day'] {
+    --chrome: #073a20;
+    --chrome-end: #062f2f;
+    --chrome-glow: #ffd97a;
+  }
+}
+
+:root[data-theme='dark'] .hatch-holiday-swatch[data-look='st-patricks-day'] {
+  --chrome: #073a20;
+  --chrome-end: #062f2f;
+  --chrome-glow: #ffd97a;
+}
+
+.hatch-holiday-swatch[data-look='easter'] {
+  --chrome: #4b3a8f;
+  --chrome-end: #1a5661;
+  --chrome-glow: #fff1a8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .hatch-holiday-swatch[data-look='easter'] {
+    --chrome: #2f2460;
+    --chrome-end: #14434b;
+    --chrome-glow: #fff1a8;
+  }
+}
+
+:root[data-theme='dark'] .hatch-holiday-swatch[data-look='easter'] {
+  --chrome: #2f2460;
+  --chrome-end: #14434b;
+  --chrome-glow: #fff1a8;
+}
+
 .hatch-holiday-swatch[data-look='juneteenth'] {
   --chrome: #7a1524;
   --chrome-end: #142a66;
