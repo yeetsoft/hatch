@@ -39,13 +39,16 @@ public class ReviewShareTests
 
         var types = hatch.Model.GetEntityTypes().Concat(core.Model.GetEntityTypes()).Select(t => t.ClrType).Distinct().ToList();
 
-        var neither = types.Where(t => !BoardVersion.Inputs.Contains(t) && !BoardVersion.Ignored.Contains(t)).Select(t => t.Name).ToList();
-        var both = BoardVersion.Inputs.Intersect(BoardVersion.Ignored).Select(t => t.Name).ToList();
-        var unknown = BoardVersion.Inputs.Concat(BoardVersion.Ignored).Where(t => !types.Contains(t)).Select(t => t.Name).ToList();
+        var neither = types.Where(t => !BoardVersion.Inputs.Contains(t) && !BoardVersion.LoadInputs.Contains(t) && !BoardVersion.Ignored.Contains(t)).Select(t => t.Name).ToList();
+        var both = BoardVersion.Inputs.Intersect(BoardVersion.Ignored)
+            .Concat(BoardVersion.LoadInputs.Intersect(BoardVersion.Ignored))
+            .Concat(BoardVersion.Inputs.Intersect(BoardVersion.LoadInputs))
+            .Select(t => t.Name).ToList();
+        var unknown = BoardVersion.Inputs.Concat(BoardVersion.LoadInputs).Concat(BoardVersion.Ignored).Where(t => !types.Contains(t)).Select(t => t.Name).ToList();
 
         Assert.True(neither.Count == 0,
-            $"a table is on neither BoardVersion.Inputs nor BoardVersion.Ignored - say whether the review answer reads it: {string.Join(", ", neither)}");
-        Assert.Empty(both);
+            $"a table is on none of BoardVersion.Inputs, LoadInputs and Ignored - say whether the review answer or the board's load reads it: {string.Join(", ", neither)}");
+        Assert.True(both.Count == 0, $"a table is on more than one of BoardVersion's three sets: {string.Join(", ", both)}");
         Assert.True(unknown.Count == 0, $"BoardVersion names a type no context has: {string.Join(", ", unknown)}");
     }
 

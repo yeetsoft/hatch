@@ -88,11 +88,12 @@ public class IdleRunnerMinuteTests
     //                    failure prints the split, so a longer look and a longer wait read differently.
     //   work/review      10 for both lines: the same route, asked the same way today. The dispatch table
     //                    does not count it, so there is nothing to compare it with.
-    //   work/queue       61 here against 44 for "GET /api/work/queue" in DispatchReadCostTests. That table
+    //   work/queue       47 here against 37 for "GET /api/work/queue" in DispatchReadCostTests. That table
     //                    builds the controller over one context and sends no key, no scope and no
     //                    declared checkout; this one is the idle shape (a stub entry for every folded row),
     //                    asked by a runner by name and with its checkout declared, through the wall. The
-    //                    17 are not broken down by cause here.
+    //                    10 are not broken down by cause here.
+    //   runners/sessions, runners/{name}   25 and 17 since HA-3890, from 30 and 23.
     private static readonly Dictionary<string, (int CallsPerMinute, int StatementsPerCall)> Pinned = new()
     {
         [Next] = (3, 14),
@@ -101,11 +102,11 @@ public class IdleRunnerMinuteTests
         [ReviewDrivingNothing] = (13, 10),
         [Runner] = (2, 17),
         [Beat] = (1, 25),
-        [Queue] = (1, 61),
+        [Queue] = (1, 47),
     };
 
     /// <summary>The statements one idle runner sends in a minute: each line's calls times its statements, every line but <see cref="NotInTheTotal"/>.</summary>
-    private const int TotalPerMinute = 328;
+    private const int TotalPerMinute = 314;
 
     private const string Machine = "box-0:/work";
     private const string RunnerName = "runner-0";

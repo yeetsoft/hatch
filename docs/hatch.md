@@ -10749,6 +10749,28 @@ install is one replica; with more, a write made through another replica is seen
 when the setting's seconds run out. A new table must be classified as an input
 or not in `BoardVersion`; a test fails until it is.
 
+**One tree for the board page (HA-3890).** `GET /api/board`, `GET /api/board/health`,
+`GET /api/attention` and `GET /api/work/queue` each read every issue to build a priority tree,
+and the board page asks three of them together. They share one: `TreeShare` keeps the boards-only
+tree (`PriorityTree.ForAsync` with the filters ignored), and each caller lays its own scope over it with
+`WithVisible`. The attention panel and the queue also share one `ScanLoad` (`LoadShare`), built on
+that tree and never older than it (`ScanLoad.GoodUntil`). Both end on `BoardVersion.LoadCurrent`, a second
+counter that moves with the first and also on a write to `BoardVersion.LoadInputs` - questions, the work log,
+dependencies, omissions, playbooks, work-in-progress limits, runner configs, the changelog's tasks,
+capabilities, their verdicts and the dependency files. A runner config whose only change is its `UpdatedAt`
+does not count, since every beat with bounds or tags writes it; runner, session and state rows, keys and
+issue events are left out for the same reason. Both are dropped by a timer when
+`Hatch:ReviewShareSeconds` runs out, so a copy keeps at most one of each, and `0` turns this off with the
+other shares. What follows the caller is laid over the shared load afterwards, in
+`Dispatch.ForCallerAsync`, which a fresh load goes through too: the claim lineage (the caller's scope, no
+statement) and the playbooks of the projects the caller sees. Only `GET /api/work/queue` and
+`GET /api/attention` ask for `Dispatch.SharedLoadAsync`; a claim take, `/merged`, `/hop`, `/verdict`,
+`/pushback`, `work/next` and `work/{key}` read their own. On the board each card's row, rank, column and
+claim come from the card query, never the tree. Claims do not move either counter, so the work-in-progress
+meter and the holds a claim puts on its relatives may trail a take by up to the setting. A tree older than the
+rows may lack an issue another copy filed; a fold drops a candidate the load's tree does not hold and the next
+load has it.
+
 **One train per project.** `Dispatch.Train` (`Dispatch.cs:370-396`) groups a
 project's merges-column rows by `ProjectId` (`.GroupBy(i => i.ProjectId)`,
 `:377`) and returns one `TrainSlot` (`Position`, `IsHead`, `HeadKey` — the
