@@ -40,7 +40,7 @@ public enum PressCase
 /// <param name="QuestionId">The question's id, when the action named one.</param>
 /// <param name="AnsweredBy">For <see cref="PressCase.AlreadyAnswered"/>: who gave the latest answer.</param>
 /// <param name="AnsweredByKind">For <see cref="PressCase.AlreadyAnswered"/>: an <see cref="ActorKind"/>.</param>
-/// <param name="AnswerBody">For <see cref="PressCase.AlreadyAnswered"/>: what the latest answer said.</param>
+/// <param name="AnswerBody">For <see cref="PressCase.AlreadyAnswered"/>: what the latest answer said. For <see cref="PressCase.Answered"/>: the label of the option that was picked.</param>
 /// <param name="LookBack">For <see cref="PressCase.AlreadyAnswered"/>: true when the question's message would say a program answered.</param>
 /// <param name="Effect">For <see cref="PressCase.Answered"/>: what the answer did besides saying so.</param>
 public sealed record PressOutcome(
@@ -104,7 +104,42 @@ public sealed class QuestionPresses(
         if (!names.TryGetValue(link.PersonId, out var personName))
             return new PressOutcome(PressCase.NoLink, QuestionId: questionId);
 
-        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        // A message Hatch sent: a queued row for this question matches the room and message. A dropped row still
+        // counts: its message exists, and was sent.
+        async Task<bool> OursAsync()
+        {
+            var subject = $"comment:{questionId}";
+            var kind = ChatOutbox.KindName(ChatMessageKind.Question);
+            return await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
+                m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
+                && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct);
+        }
+
+        return await AnswerForAsync(target, link.PersonId, personName, OursAsync, ct);
+    }
+
+    /// <summary>
+    /// The answer, from the transaction down: the checks in their order and then the one shared write. The caller
+    /// has found the linked person and named them, and says whether the message the press came from is Hatch's -
+    /// <paramref name="ours"/> is asked where a press on a message Hatch did not send is turned away, before
+    /// anything says more about the question. A run in a direct message passes one that says yes, having checked
+    /// its own row.
+    /// </summary>
+    /// <remarks>
+    /// Opens a transaction, and commits it, only where none is open: a press of a run already holds one, taken for
+    /// its own lock, and commits it itself.
+    /// </remarks>
+    public async Task<PressOutcome> AnswerForAsync(
+        ChatPressTarget target, Guid personId, string personName, Func<Task<bool>> ours, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(ours);
+
+        var questionId = target.QuestionId;
+
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
 
         if (db.Database.IsNpgsql())
         {
@@ -129,18 +164,12 @@ public sealed class QuestionPresses(
             .FirstOrDefaultAsync(ct);
         if (question is null) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
 
-        // A dropped row still counts: its message exists, and was sent.
-        var subject = $"comment:{questionId}";
-        var kind = ChatOutbox.KindName(ChatMessageKind.Question);
-        var ours = await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
-            m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
-            && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct);
-        if (!ours) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
+        if (!await ours()) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
 
         var issueKey = IssueKey.Format(question.ProjectKey, question.Number);
         PressOutcome Outcome(PressCase which) => new(which, issueKey, questionId);
 
-        if (!await PersonScope.SeesAsync(db, auth, link.PersonId, question.ProjectId, ct)) return Outcome(PressCase.CannotSee);
+        if (!await PersonScope.SeesAsync(db, auth, personId, question.ProjectId, ct)) return Outcome(PressCase.CannotSee);
 
         // Every answer, a key's included: not Questions.StandingAsync, which calls a key-answered question a look back.
         var given = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
@@ -175,12 +204,12 @@ public sealed class QuestionPresses(
 
         if (label is null) return Outcome(PressCase.NoSuchOption);
 
-        var by = new AnsweringActor(personName, ActorKind.Person, await roster.MaySetHumanWorkAsync(link.PersonId, ct));
+        var by = new AnsweringActor(personName, ActorKind.Person, await roster.MaySetHumanWorkAsync(personId, ct));
         var written = await answers.WriteWithEffectAsync(question.IssueId, questionId, label, by, AnswerVia.Slack, ct);
         if (written is null) return Outcome(PressCase.NotOurs);
 
         if (transaction is not null) await transaction.CommitAsync(ct);
 
-        return Outcome(PressCase.Answered) with { Effect = written.Effect };
+        return Outcome(PressCase.Answered) with { Effect = written.Effect, AnswerBody = label };
     }
 }

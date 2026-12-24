@@ -441,14 +441,19 @@ public class QueryFilterAuditTests
             + "the caller may not see (not found), and so the report posted to the room covers all it carries. What "
             + "leaves is the ids, to a context bounded to them; none reaches the response."
             + " List: a room that carries only a list must read as one the caller cannot see and not as one that carries none, so a list's id is kept; the report is then composed in a context bounded to these ids, which hides the list, so no list content leaves."),
-        ["QuestionPresses.AnswerAsync"] = (3, ListRule.LeftOut,
-            "The question a press names, the queued row that proves Hatch sent its message, and the answers it "
-            + "already has. A press is handled by the listener with no request behind it, so the context would hide "
-            + "no project from it anyway; the reads go past the filters so that stays true whoever runs it. Who may "
-            + "answer is decided apart, by PersonScope for the linked person, before anything is written. What leaves "
-            + "is a case, the issue key, and for an answered question its latest answer, and only once the person "
-            + "is known to see the project."
+        ["QuestionPresses.AnswerForAsync"] = (2, ListRule.LeftOut,
+            "The question a press names, and the answers it already has. A press is handled by the listener with no "
+            + "request behind it, so the context would hide no project from it anyway; the reads go past the filters "
+            + "so that stays true whoever runs it. Who may answer is decided apart, by PersonScope for the linked "
+            + "person, before anything is written. What leaves is a case, the issue key, and for an answered question "
+            + "its latest answer, and only once the person is known to see the project."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionPresses.OursAsync"] = (1, ListRule.LeftOut,
+            "The queued row that proves Hatch sent the message a press was made on, matched on its room and message. "
+            + "Only whether one exists leaves it, to the check that turns a press on any other message away before "
+            + "anything says more about the question. A press has no request behind it, so the filters would hide "
+            + "nothing from it anyway."
+            + " List: the read is narrowed to boards, so no row about a list's issue is counted."),
         ["FindingMessages.LinksAsync"] = (1, ListRule.LeftOut,
             "The key of the project a finding belongs to, read so the finding's own issue link can be checked "
             + "against it. A finding is the install's and not the writer's, and a job's context reads every "

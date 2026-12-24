@@ -314,6 +314,12 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>Each turn's answer in such a thread - see <see cref="EfHatchChatConversationAnswer"/>.</summary>
     public DbSet<EfHatchChatConversationAnswer> ChatConversationAnswers => Set<EfHatchChatConversationAnswer>();
 
+    /// <summary>The runs a person starts in a direct message thread by saying how long they have - see <see cref="EfHatchChatWaitingRun"/>.</summary>
+    public DbSet<EfHatchChatWaitingRun> ChatWaitingRuns => Set<EfHatchChatWaitingRun>();
+
+    /// <summary>The messages of such a run, each the proof a button on it is Hatch's - see <see cref="EfHatchChatWaitingRunItem"/>.</summary>
+    public DbSet<EfHatchChatWaitingRunItem> ChatWaitingRunItems => Set<EfHatchChatWaitingRunItem>();
+
     /// <summary>The message in such a thread that offers a takeover and follows it - see <see cref="EfHatchChatTakeoverMessage"/>.</summary>
     public DbSet<EfHatchChatTakeoverMessage> ChatTakeoverMessages => Set<EfHatchChatTakeoverMessage>();
 
@@ -1159,6 +1165,27 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<EfHatchChatWaitingRun>(e =>
+        {
+            e.HasOne(r => r.Workspace)
+                .WithMany()
+                .HasForeignKey(r => r.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(r => r.Link)
+                .WithMany()
+                .HasForeignKey(r => r.LinkId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EfHatchChatWaitingRunItem>(e =>
+        {
+            e.HasOne(i => i.Run)
+                .WithMany(r => r.Items)
+                .HasForeignKey(i => i.RunId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<EfHatchChatConversationAnswer>(e =>
         {
             e.HasOne(a => a.ChatConversation)
@@ -1721,7 +1748,7 @@ public class HatchContext : DbContext, IModuleContext
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and
         // ChatRoomReadinessSchedules and ChatRoomReadinessPosts (ids and instants; a slot is a fact about the room) and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
-        // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatTakeoverMessages and ServingBuilds and
+        // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatWaitingRuns and ChatWaitingRunItems and ChatTakeoverMessages and ServingBuilds and
         // ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
         const string Board = global::Hatch.Contracts.ProjectKinds.Board;

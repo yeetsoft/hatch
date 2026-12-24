@@ -27,6 +27,12 @@ public enum ChatConversationRoute
 
     /// <summary>The person has runners and none can answer.</summary>
     NoneUsable,
+
+    /// <summary>A message that only says how long the person has: starts a run of what waits on them, in its own thread. No runner is needed.</summary>
+    Run,
+
+    /// <summary>"Stop", said in an open run's thread, or alone while the person has a run with time left: ends it.</summary>
+    RunStop,
 }
 
 /// <summary>What <see cref="ChatConversationRouter"/> decided, with what the one that acts on it needs.</summary>
@@ -44,6 +50,12 @@ public sealed record ChatConversationDecision(ChatConversationRoute Route)
 
     /// <summary>The thread's row, for a join or a question waiting.</summary>
     public EfHatchChatConversation? Row { get; init; }
+
+    /// <summary>For <see cref="ChatConversationRoute.Run"/>: how long the person has, in minutes.</summary>
+    public int Minutes { get; init; }
+
+    /// <summary>For <see cref="ChatConversationRoute.RunStop"/>: the open run the message ends.</summary>
+    public EfHatchChatWaitingRun? OpenRun { get; init; }
 
     /// <summary>A row of this thread that has run out, to be deleted before a new one is made. 0 for none.</summary>
     public long StaleRowId { get; init; }
@@ -100,6 +112,10 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
         var person = await appDb.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == link.PersonId, ct);
 
         var reply = message.ThreadId != message.MessageId;
+
+        // A run needs no runner, so it is decided before the thread's row and the person's runners are read.
+        if (await RunAsync(workspaceId, message, link, person, reply, ct) is { } run) return run;
+
         var text = message.Text;
         long stale = 0;
 
@@ -149,6 +165,34 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
         if (chosen is null) return common with { Route = ChatConversationRoute.Ask, Candidates = usable };
 
         return common with { Route = ChatConversationRoute.Start, Candidates = [chosen, .. usable.Where(r => r != chosen)], Chosen = chosen };
+    }
+
+    /// <summary>
+    /// A run starts from a top-level message that only says how long the person has. "Stop" ends one: as a reply
+    /// in an open run's thread, or alone while the link has a run with time left - any other "stop" files what it
+    /// always did. Null where the message is neither.
+    /// </summary>
+    private async Task<ChatConversationDecision?> RunAsync(
+        int workspaceId, ChatMessagePosted message, EfHatchChatLink link, EfPerson? person, bool reply, CancellationToken ct)
+    {
+        if (!reply && ChatMinutesReader.TryRead(message.Text, out var minutes))
+            return new ChatConversationDecision(ChatConversationRoute.Run) { Link = link, Person = person, Minutes = minutes };
+
+        if (!ChatMinutesReader.IsStop(message.Text)) return null;
+
+        var now = time.GetUtcNow();
+        var open = reply
+            ? await db.ChatWaitingRuns.AsNoTracking().FirstOrDefaultAsync(
+                r => r.WorkspaceId == workspaceId && r.ChannelId == message.ChannelId && r.ThreadId == message.ThreadId
+                    && r.EndedAt == null, ct)
+            : await db.ChatWaitingRuns.AsNoTracking()
+                .Where(r => r.LinkId == link.Id && r.EndedAt == null && r.EndsAt > now)
+                .OrderByDescending(r => r.Id)
+                .FirstOrDefaultAsync(ct);
+
+        return open is null
+            ? null
+            : new ChatConversationDecision(ChatConversationRoute.RunStop) { Link = link, Person = person, OpenRun = open };
     }
 
     private static ChatConversationDecision Taken(

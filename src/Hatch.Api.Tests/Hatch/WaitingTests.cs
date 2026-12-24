@@ -285,6 +285,60 @@ public class WaitingTests
         Assert.Equal(2, ballot.Holds);
     }
 
+    // ---- For a named person, with no request behind it ----
+
+    [Fact]
+    public async Task ReadForAPerson_NeedsNoCaller_KeepsToTheirScope_AndMayClearWhatTheyMay()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var asked = await h.FileAsync("task", "asked here", h.Todo, rank: 1024);
+        var review = await h.FileAsync("story", "to review", h.Review, rank: 1024, pullRequestUrl: "https://forge.example/pulls/1");
+        var there = await h.FileAsync("task", "asked there", h.Todo, rank: 2048, projectId: other);
+        await AskAsync(h, asked, "here?");
+        await AskAsync(h, there, "there?");
+        var person = APerson();
+
+        // Nobody is calling: a listener has no request, so the caller names no one.
+        Assert.Null(await h.Caller.PersonAsync(default));
+        Assert.Empty((await ListAsync(h.Waiting, forMe: true)).Items);
+
+        // The scope is the person's: nothing of the other project, and the review is an approver's to clear.
+        var mine = await h.WaitingFor(h.ProjectId).ReadForAsync(person.Id, person, default);
+        Assert.Equal([Key(asked)], mine.Items.Select(i => i.Key));
+        Assert.DoesNotContain("OTH", JsonSerializer.Serialize(mine));
+
+        await h.MemberAsync(h.ProjectId, person.Id, ProjectMemberRole.Approver);
+        var approver = await h.WaitingFor(h.ProjectId).ReadForAsync(person.Id, person, default);
+        Assert.Equal(new[] { Key(asked), Key(review) }.Order(), approver.Items.Select(i => i.Key!).Order());
+
+        // The wall-off local person has no row and may clear all; anybody else with no row clears nothing.
+        var local = await h.Waiting.ReadForAsync(global::Hatch.Api.Services.Auth.LocalCaller.PersonId, null, default);
+        Assert.Equal(3, local.Items.Count);
+        Assert.Empty((await h.Waiting.ReadForAsync(Guid.NewGuid(), null, default)).Items);
+    }
+
+    [Fact]
+    public async Task ReadForAPerson_SendsThemTheirOwnRunnersFailure_AndNobodyElseThem()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        h.Auth.Enabled = true;
+        var ann = APerson();
+        var bob = APerson();
+        var key = await h.AddKeyAsync("one", ann.Id);
+        await h.AddSessionAsync(key, "host:/checkouts/one");
+        await h.FailAsync(key, "host:/checkouts/one", RunnerFailureKinds.Forge, "gh: not logged in", TimeSpan.FromMinutes(10), ended: false);
+
+        // With no caller behind it the owner's runner is lost, which is why the read takes the person.
+        Assert.Empty((await h.Waiting.ReadForAsync(Guid.NewGuid(), null, default)).Items);
+
+        var theirs = await h.Waiting.ReadForAsync(ann.Id, ann, default);
+        var item = Assert.Single(theirs.Items);
+        Assert.Equal((WaitingKinds.RunnerFailing, "The runner one"), (item.Kind, item.Title));
+
+        Assert.Empty((await h.Waiting.ReadForAsync(bob.Id, bob, default)).Items);
+    }
+
     [Fact]
     public async Task ProjectId_NarrowsTheList_AndDropsWhatNamesNoProject()
     {
