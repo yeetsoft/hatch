@@ -8926,10 +8926,10 @@ public class EfHatchPart
     /// <summary>The most passes in a day.</summary>
     public int PassesPerDay { get; set; } = DefaultPassesPerDay;
 
-    /// <summary>When a person was last asked something by the part. Written by the pass.</summary>
+    /// <summary>When a person asked for a look, or null. The next pass made takes the ask and clears it.</summary>
     public DateTimeOffset? AskedAt { get; set; }
 
-    /// <summary>Who or what was asked. Written by the pass.</summary>
+    /// <summary>The person who asked.</summary>
     [MaxLength(Common.PersonName.MaxChars)]
     public string? AskedBy { get; set; }
 }
@@ -8989,4 +8989,117 @@ public class EfHatchPartThread
     public DateTimeOffset? DeletedAt { get; set; }
     [MaxLength(Common.PersonName.MaxChars)]
     public string? DeletedBy { get; set; }
+}
+
+/// <summary>
+/// One time the part was due to think: what woke it, the text a model is
+/// given, what it answered and how it ended. <see cref="PartJob"/> makes one; a
+/// runner takes it and ends it. A part has at most one open at a time.
+/// </summary>
+/// <remarks>
+/// The texts are stored whole, as text rather than jsonb, so each reads back
+/// exactly as it was given. No query filter, as <see cref="EfHatchPart"/> has
+/// none: a pass holds what was seen in every project.
+/// </remarks>
+[Table("PartPasses")]
+[Index(nameof(PartId), nameof(CreatedAt))]
+public class EfHatchPartPass
+{
+    public const int MaxStageLength = 8;
+    public const int MaxOutcomeLength = 8;
+
+    public const string Glance = "glance";
+    public const string Look = "look";
+
+    public const string Done = "done";
+    public const string Refused = "refused";
+    public const string Failed = "failed";
+    public const string Lost = "lost";
+
+    /// <summary>How long after it was made a pass nobody finished is ended as <see cref="Lost"/>.</summary>
+    public static readonly TimeSpan Deadline = TimeSpan.FromMinutes(15);
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long PartId { get; set; }
+    public EfHatchPart? Part { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Why it was made, as a list of <c>{kind, sentence}</c> (<see cref="PartWake"/>).</summary>
+    [Column(TypeName = "jsonb")]
+    public string WokeBy { get; set; } = "[]";
+
+    /// <summary><see cref="Glance"/>, then <see cref="Look"/> where the glance asked for a closer one.</summary>
+    [MaxLength(MaxStageLength)]
+    public string Stage { get; set; } = Glance;
+
+    /// <summary>When a runner took the current stage.</summary>
+    public DateTimeOffset? TakenAt { get; set; }
+
+    /// <summary>When it ended, or null while it is open.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary><see cref="Done"/>, <see cref="Refused"/>, <see cref="Failed"/> or <see cref="Lost"/>; null while open.</summary>
+    [MaxLength(MaxOutcomeLength)]
+    public string? Outcome { get; set; }
+
+    /// <summary>Why it did not end <see cref="Done"/>.</summary>
+    public string? Why { get; set; }
+
+    /// <summary>The glance's text without the notebook, kept apart so the longer look can draw the notebook again.</summary>
+    public required string Head { get; set; }
+
+    public required string GlanceText { get; set; }
+    public string? GlanceAnswer { get; set; }
+    [MaxLength(EfHatchPart.MaxModelLength)]
+    public string? GlanceModel { get; set; }
+    public long GlanceTokens { get; set; }
+    public decimal GlanceCost { get; set; }
+
+    public string? LookText { get; set; }
+    public string? LookAnswer { get; set; }
+    [MaxLength(EfHatchPart.MaxModelLength)]
+    public string? LookModel { get; set; }
+    public long LookTokens { get; set; }
+    public decimal LookCost { get; set; }
+
+    /// <summary>The open threads as the pass was given them.</summary>
+    public required string NotebookBefore { get; set; }
+
+    /// <summary>The open threads once its answer was applied.</summary>
+    public string? NotebookAfter { get; set; }
+
+    public string? Say { get; set; }
+    public string? Proposals { get; set; }
+    public string? Read { get; set; }
+
+    /// <summary>The ids of the items on the waiting list when it was made, sorted.</summary>
+    [Column(TypeName = "jsonb")]
+    public string Seen { get; set; } = "[]";
+
+    /// <summary>The largest issue event's id when it was made, or 0 where there was none.</summary>
+    public long SeenEventId { get; set; }
+}
+
+/// <summary>
+/// A run of looks at the board that made no pass, folded into one row. A new
+/// row starts after a pass is made. See <see cref="PartJob"/>.
+/// </summary>
+[Table("PartLooks")]
+[Index(nameof(PartId), nameof(LastAt))]
+public class EfHatchPartLook
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long PartId { get; set; }
+    public EfHatchPart? Part { get; set; }
+
+    public DateTimeOffset FirstAt { get; set; }
+    public DateTimeOffset LastAt { get; set; }
+
+    /// <summary>How many looks the row stands for.</summary>
+    public int Looks { get; set; }
 }

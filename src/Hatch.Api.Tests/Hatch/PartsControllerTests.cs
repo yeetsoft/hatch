@@ -10,9 +10,10 @@ using Microsoft.Extensions.Time.Testing;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// <c>/api/parts/board</c>: the settings an admin writes, the notebook a person
-/// corrects and deletes from, and the 404 every route gives a caller whose scope
-/// is narrower than everything.
+/// <c>/api/parts/board</c> and <c>/api/parts/passes</c>: the settings an admin
+/// writes, the notebook a person corrects and deletes from, the ask for a look,
+/// the record of looks and passes, and the 404 every route gives a caller whose
+/// scope is narrower than everything.
 /// </summary>
 public class PartsControllerTests
 {
@@ -229,6 +230,121 @@ public class PartsControllerTests
         Assert.IsType<NotFoundResult>(await h.Controller().DeleteThread(999, default));
     }
 
+    // ---- POST .../look ----
+
+    [Fact]
+    public async Task AnAsk_IsKeptWithWhoAsked_AndAnswers202()
+    {
+        var h = await Harness.SeededAsync();
+        await h.RunnerAsync();
+
+        Assert.IsType<AcceptedResult>(await h.Controller().AskForLook(default));
+
+        var part = await h.Db.Parts.SingleAsync();
+        Assert.Equal((Now, "Sam"), (part.AskedAt, part.AskedBy));
+    }
+
+    [Fact]
+    public async Task AnAsk_WhileThePartIsOff_Is409WithASentence()
+    {
+        var none = Harness.New();
+        var off = await Harness.SeededAsync();
+
+        foreach (var h in new[] { none, off })
+            Assert.Contains("off", Assert.IsType<string>(Assert.IsType<ConflictObjectResult>(await h.Controller().AskForLook(default)).Value));
+
+        Assert.Null((await off.Db.Parts.SingleAsync()).AskedAt);
+    }
+
+    [Fact]
+    public async Task AnAsk_OnceTheDaysPassesAreUsed_Is409WithASentence()
+    {
+        var h = await Harness.SeededAsync();
+        await h.RunnerAsync(passesPerDay: 2);
+        await h.PassAsync(Now.AddHours(-2), ended: true);
+        await h.PassAsync(Now.AddDays(-2), ended: true);
+        Assert.IsType<AcceptedResult>(await h.Controller().AskForLook(default));
+
+        await h.PassAsync(Now.AddHours(-1), ended: true);
+
+        var refused = Assert.IsType<ConflictObjectResult>(await h.Controller().AskForLook(default));
+        Assert.Contains("all 2", Assert.IsType<string>(refused.Value));
+    }
+
+    // ---- passes and looks ----
+
+    [Fact]
+    public async Task ThePasses_AreNewestFirst_WithinTheLimit_AndOneReadsWhole()
+    {
+        var h = await Harness.SeededAsync();
+        var older = await h.PassAsync(Now.AddHours(-2), ended: true);
+        var newer = await h.PassAsync(Now.AddHours(-1));
+
+        var all = Value(await h.Controller().ListPasses(null, default));
+        Assert.Equal([newer.Id, older.Id], all.Select(p => p.Id));
+        Assert.Equal(newer.Id, Assert.Single(Value(await h.Controller().ListPasses(0, default))).Id);
+
+        var passes = new PartPassesController(h.Db);
+        var read = Value(await passes.GetPass(older.Id, default));
+        Assert.Equal(("head\n", "head\ntext  \n\n", "[]"), (read.Head, read.GlanceText, read.NotebookBefore));
+        Assert.Equal(["a b"], read.Seen);
+        Assert.IsType<NotFoundResult>((await passes.GetPass(999, default)).Result);
+    }
+
+    [Fact]
+    public async Task ThePart_ShowsItsLastPass_ItsOpenOne_AndWhenItLastLooked()
+    {
+        var h = await Harness.SeededAsync();
+        var never = Value(await h.Controller().GetPart(default));
+        Assert.Equal((null, null, (DateTimeOffset?)null), (never.LastPass, never.OpenPass, never.LastLookAt));
+
+        var older = await h.PassAsync(Now.AddHours(-3), ended: true);
+        var ended = await h.PassAsync(Now.AddHours(-2), ended: true);
+        var open = await h.PassAsync(Now.AddMinutes(-1));
+        await h.LookedAsync(Now.AddHours(-1));
+
+        var part = Value(await h.Controller().GetPart(default));
+        Assert.Equal((ended.Id, open.Id), (part.LastPass!.Id, part.OpenPass!.Id));
+        Assert.NotEqual(older.Id, part.LastPass.Id);
+        // The look that made the open pass is in no row, and is the latest.
+        Assert.Equal(Now.AddMinutes(-1), part.LastLookAt);
+
+        await h.LookedAsync(Now);
+        Assert.Equal(Now, Value(await h.Controller().GetPart(default)).LastLookAt);
+        Assert.Equal([Now, Now.AddHours(-1)], Value(await h.Controller().ListLooks(null, default)).Select(l => l.LastAt));
+        Assert.Equal(Now, Assert.Single(Value(await h.Controller().ListLooks(1, default))).LastAt);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("runner-two")]
+    public async Task APut_WithNoRunnerOrAnother_EndsTheOpenPassAsLost(string? runner)
+    {
+        var h = await Harness.SeededAsync();
+        h.Auth.Keys.Add(Key("runner-two"));
+        await h.RunnerAsync();
+        await h.PassAsync(Now.AddMinutes(-1));
+
+        var part = Value(await h.Controller().PutPart(new PartWriteRequest(runner, "a", "b"), default));
+
+        Assert.Null(part.OpenPass);
+        var pass = await h.Db.PartPasses.SingleAsync();
+        Assert.Equal((EfHatchPartPass.Lost, PartsController.RunnerChangedWhy, (DateTimeOffset?)Now), (pass.Outcome, pass.Why, pass.EndedAt));
+    }
+
+    [Fact]
+    public async Task APut_OfTheSameRunner_LeavesTheOpenPass()
+    {
+        var h = await Harness.SeededAsync();
+        await h.RunnerAsync();
+        var open = await h.PassAsync(Now.AddMinutes(-1));
+
+        var part = Value(await h.Controller().PutPart(new PartWriteRequest("runner-one", "c", "d"), default));
+
+        Assert.Equal(open.Id, part.OpenPass!.Id);
+        Assert.Null((await h.Db.PartPasses.SingleAsync()).EndedAt);
+    }
+
     // ---- a caller whose scope is narrower ----
 
     [Fact]
@@ -236,6 +352,7 @@ public class PartsControllerTests
     {
         var h = await Harness.SeededAsync();
         var thread = await h.AddAsync(thing: "x");
+        var pass = await h.PassAsync(Now);
         await using var bounded = ScopeSeed.Request(h.Options, ScopeSeed.Only(1));
         var controller = h.Controller(bounded);
 
@@ -244,6 +361,10 @@ public class PartsControllerTests
         Assert.IsType<NotFoundResult>((await controller.ListThreads(null, default)).Result);
         Assert.IsType<NotFoundResult>((await controller.PatchThread(thread.Id, new PartThreadPatchRequest("w2"), default)).Result);
         Assert.IsType<NotFoundResult>(await controller.DeleteThread(thread.Id, default));
+        Assert.IsType<NotFoundResult>(await controller.AskForLook(default));
+        Assert.IsType<NotFoundResult>((await controller.ListPasses(null, default)).Result);
+        Assert.IsType<NotFoundResult>((await controller.ListLooks(null, default)).Result);
+        Assert.IsType<NotFoundResult>((await new PartPassesController(bounded).GetPass(pass.Id, default)).Result);
 
         var row = await h.Db.PartThreads.SingleAsync();
         Assert.Null(row.DeletedAt);
@@ -304,6 +425,31 @@ public class PartsControllerTests
             h.Db.Issues.Add(h.issue);
             await h.Db.SaveChangesAsync();
             return h;
+        }
+
+        public async Task RunnerAsync(int passesPerDay = EfHatchPart.DefaultPassesPerDay)
+        {
+            (part!.ApiKeyId, part.PassesPerDay) = (Runner.Id, passesPerDay);
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task<EfHatchPartPass> PassAsync(DateTimeOffset createdAt, bool ended = false)
+        {
+            var row = new EfHatchPartPass
+            {
+                PartId = part!.Id, CreatedAt = createdAt, Head = "head\n", GlanceText = "head\ntext  \n\n",
+                NotebookBefore = "[]", Seen = """["a b"]""",
+                EndedAt = ended ? createdAt.AddMinutes(1) : null, Outcome = ended ? EfHatchPartPass.Done : null,
+            };
+            Db.PartPasses.Add(row);
+            await Db.SaveChangesAsync();
+            return row;
+        }
+
+        public async Task LookedAsync(DateTimeOffset at)
+        {
+            Db.PartLooks.Add(new EfHatchPartLook { PartId = part!.Id, FirstAt = at, LastAt = at, Looks = 1 });
+            await Db.SaveChangesAsync();
         }
 
         public PartsController Controller(HatchContext? db = null) => new(db ?? Db, Auth, new StubCaller("Sam"), Time);
