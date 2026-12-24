@@ -584,8 +584,8 @@ ahead in the window because they
 [waited too long](questions-and-decisions.md#when-a-question-waits-too-long).
 **Overturned** counts how many of those a person has since overturned. An
 overturn made after the window ends still counts, so an old window's figure can
-rise. A
-wait with no answer behind it reads "none", never 0. A second table names who
+rise. A settled question whose level a person then changed no longer counts as
+settled. A wait with no answer behind it reads "none", never 0. A second table names who
 answered and who approved, each marked as a person, a key, the board or
 unknown, with a count; it reads for the chosen projects together. The tables
 scroll sideways where the screen is narrow.

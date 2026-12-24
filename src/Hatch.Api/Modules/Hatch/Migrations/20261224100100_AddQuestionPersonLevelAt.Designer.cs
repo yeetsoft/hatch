@@ -13,8 +13,8 @@ using NpgsqlTypes;
 namespace Hatch.Api.Modules.Hatch.Migrations
 {
     [DbContext(typeof(HatchContext))]
-    [Migration("20261224110000_AddQuestionOverturnedAt")]
-    partial class AddQuestionOverturnedAt
+    [Migration("20261224100100_AddQuestionPersonLevelAt")]
+    partial class AddQuestionPersonLevelAt
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1715,7 +1715,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("Options")
                         .HasColumnType("jsonb");
 
-                    b.Property<DateTimeOffset?>("OverturnedAt")
+                    b.Property<DateTimeOffset?>("PersonLevelAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("SentAt")

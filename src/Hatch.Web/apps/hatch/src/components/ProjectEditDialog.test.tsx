@@ -933,4 +933,66 @@ describe('ProjectEditDialog', () => {
     // A server that predates kind sends none, and reads as a board.
     expect(render(project({}))).toContain('>Ladder</h2>');
   });
+
+  describe('Question waits', () => {
+    const section = (html: string) => {
+      const start = html.indexOf('hatch-question-waits');
+      return html.slice(start, html.indexOf('>Board</h2>'));
+    };
+
+    it('shows an owner two empty waits that read 1 where nothing is set', () => {
+      const html = section(render(project({ canAdminister: true })));
+      expect(html).toContain('>Question waits</h2>');
+      expect(html).toContain('Easy to undo');
+      expect(html).toContain('Hard to undo');
+      expect(html.match(/placeholder="1"/g)).toHaveLength(2);
+      expect(html).toContain('Empty is never.');
+      expect(html).toContain('Built, and the merge waits');
+      expect(html).toContain('Built and merged');
+      expect(html).toContain('A question nobody answers goes ahead on its recommendation after this long');
+    });
+
+    it('shows an owner the saved waits, and never as a placeholder, with who set them', () => {
+      const html = section(
+        render(
+          project({
+            canAdminister: true,
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: null,
+            questionClockLevel: 'merge',
+            questionClockBy: 'Ada',
+            questionClockAt: '2026-06-01T12:00:00Z',
+          }),
+        ),
+      );
+      expect(html).toContain('value="1"');
+      expect(html).toContain('placeholder="never"');
+      expect(html).not.toContain('placeholder="1"');
+      expect(html).toContain('set by Ada on');
+    });
+
+    it('reads anyone else the sentence and draws no control', () => {
+      const html = section(
+        render(
+          project({
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: 1440,
+            questionClockLevel: 'build',
+            questionClockBy: 'Ada',
+            questionClockAt: '2026-06-01T12:00:00Z',
+          }),
+        ),
+      );
+      expect(html).toContain('An easy question waits 1 hour and a hard one 1 day, then the work is built.');
+      expect(html).toContain('set by Ada on');
+      expect(html).not.toMatch(/<(input|select|button)/);
+    });
+
+    it('tells anyone else that questions wait for a person where nothing is set', () => {
+      const html = section(render(project({})));
+      expect(html).toContain('Questions wait for a person.');
+      expect(html).not.toContain('set by');
+      expect(html).not.toMatch(/<(input|select|button)/);
+    });
+  });
 });
