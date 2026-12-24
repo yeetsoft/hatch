@@ -31,6 +31,7 @@ public class StaiffPageTests(ITestOutputHelper output)
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
     private const string Runner = "staiff-runner";
+    private const string NoPassesWhy = "its sandbox has no disk left to hold a checkout, and clearing the old ones did not free enough";
     private const string Markup = "<img src=x onerror=alert(1)>";
     private const string Headings = "() => [...document.querySelectorAll('.hatch-staiff-heading')].map((h) => h.textContent)";
     private const string Settings = "section[aria-labelledby=\"staiff-settings\"]";
@@ -83,6 +84,8 @@ public class StaiffPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, "button:text-is(\"Look now\")");
             Assert.Equal(["On", "What waits on you", "Notebook", "Passes", "Settings"], await ReadHeadingsAsync(harness, deadline));
             await harness.WaitForVisibleAsync(deadline, $".hatch-staiff-state:has-text(\"Runner {Runner}\")");
+            // The session cannot take a pass, and says why: the long reason must wrap rather than overflow.
+            await harness.WaitForVisibleAsync(deadline, $".hatch-staiff-state:has-text(\"no passes: {NoPassesWhy}\")");
             // The job runs every minute and counts a look into the run, so 312 may have become a few more.
             await WaitForTextAsync(harness, deadline, Rows, new Regex(@"Looked 31\d times, nothing changed"));
             await AssertFitsAsync(harness, deadline, $"quiet at the {profileName} profile", profile is not null);
@@ -211,7 +214,8 @@ public class StaiffPageTests(ITestOutputHelper output)
 
             db.RunnerSessions.Add(new EfHatchRunnerSession
             {
-                ApiKeyId = key.Id, Kind = "loop", State = "running", StartedAt = now.AddHours(-1), LastSeenAt = now, Passes = true,
+                ApiKeyId = key.Id, Kind = "loop", State = "running", StartedAt = now.AddHours(-1), LastSeenAt = now,
+                Passes = false, PassesWhy = NoPassesWhy,
             });
             var part = new EfHatchPart
             {

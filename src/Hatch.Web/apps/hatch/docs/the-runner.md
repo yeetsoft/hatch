@@ -886,7 +886,8 @@ The Runners page also says whether the board's part can use a runner. On the
 session of the runner the part is named for, it shows `no passes: <why>` where
 the session cannot take a pass, and `named for the part, but too old to take a
 pass` where the session never said. It shows nothing where the session takes
-passes, or where the part names another runner.
+passes, or where the part names another runner. The Chief of Staiff page says
+the same, beside the runner it names.
 
 The runner's owner can also switch conversations off from the board, for every
 machine the runner runs on (`PUT /runners/{name}/conversations`, see the

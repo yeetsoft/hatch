@@ -888,12 +888,17 @@ The line follows the level:
 - `build`: **🔨 Work goes ahead but won't merge until someone answers.**
 - `merge`: **🚀 Work goes ahead and merges. The answer is checked afterwards.**
 
+A question still on `hold` has one more line above that one, saying when it goes
+ahead without you or why it waits, and a **Stop the clock** button while it will:
+see [The question's clock](#the-questions-clock).
+
 When the board [settles a question](questions-and-decisions#when-a-question-waits-too-long)
-that waited too long, the message is sent again with a line above that one saying
-what it went ahead on, and a second where the recommendation needed a person:
+that waited too long, the message is sent again with a line above the level's
+saying what it went ahead on, when, and after which wait, and a second where the
+recommendation needed a person:
 
 ```
-The board went ahead on "skip".
+The board went ahead on "skip" at 14:20 UTC, after the 1-hour wait for easy questions, at build.
 The recommendation needed a person, and nobody was there.
 🔨 Work goes ahead but won't merge until someone answers. · Answer in Hatch
 ```
@@ -1607,6 +1612,45 @@ Until then the message is still edited, with no ✅.
 A long question is cut to fit Slack's own limit, the same as any message, and
 its links are always kept.
 
+### The question's clock
+
+A question on `hold` may [settle by
+itself](questions-and-decisions#when-a-question-waits-too-long) once it has
+waited long enough. Its message says so in one line:
+
+`Goes ahead on "per-node" at 14:20 UTC. Easy to undo.`
+
+The line ends **Hard to undo.** where the question was graded so. Where the
+recommendation needs a person and another option goes on without one, it names
+that option:
+
+`Goes ahead on "skip" at 14:20 UTC, since the recommendation needs a person. Easy to undo.`
+
+The time carries its date where it falls on another day than the one the message
+was written or last edited. It never says how long is left: the message is edited
+only when something happens to the question.
+
+Where the question never settles, the line says why, in the words the Ballot
+uses:
+
+- **A person set its level, so it waits for you.**
+- **No wait is set, so it waits for you.**
+- **Nothing is recommended, so it waits for you.**
+- **The recommendation needs a person, so it waits for you.**
+- **The ticket is flagged dangerous, so it waits for you.**
+- **Nobody said how hard it is to undo, so it waits for you.**
+- **The clock is stopped. It waits for you.**
+
+While the question will settle, a **Stop the clock** button follows the option
+buttons. Pressing it stops the clock as you, the same as in Hatch, and edits the
+message: it then reads that the clock is stopped, and has no such button. A
+stopped clock is not started again. With no app-level token there is no button,
+and the line stands alone.
+
+The line is as the board stood when the message was last written. A change made
+elsewhere, such as flagging the ticket dangerous or changing the project's waits,
+does not edit it.
+
 ### Who may press
 
 A button, in a room or in a [stuck ticket's direct message](#a-stuck-ticket),
@@ -1616,6 +1660,9 @@ account (see [Link your Slack account](#link-your-slack-account)), and a Hatch
 account that can see the issue's project. Anyone else in the room can see the
 buttons and press them, and gets a reply saying why it did not work: see
 [When a press is refused](#when-a-press-is-refused) for each one.
+
+**Stop the clock** asks the same two things, and the ticket's history names the
+person who pressed as the one who stopped it.
 
 One question does more than record the answer. When the board asks whether a
 ticket should become human work (see [the board's own
@@ -1642,11 +1689,16 @@ HA-14
 
 ### When a press is refused
 
-A press on a button that answers the question gets no reply. A press that
-answers nothing gets one reply, in words that say why, and only the person who
+A press that answers the question, or stops its clock, gets no reply, and nor
+does a second press on a clock already stopped. A press that does neither gets one reply, in words that say why, and only the person who
 pressed can see it. It does not change the question's message, and nothing in
 the channel shows it. Each reply is below, headed by its title, then what it
 means and what to do.
+
+**Stop the clock** shares them: no link, a project you cannot see, a question
+already answered, a question the board has already settled (**The work already
+went ahead on this question**), and a message Hatch did not send. It picks no
+option, so a missing option never refuses it.
 
 A reply is not sent again if it fails. Slack may have refused it, or been out of
 reach. Nothing is queued, no finding opens, and the press's answer, if it made
@@ -1666,8 +1718,8 @@ one, stands. If you see no reply, answer from the ticket or the
 - **This question already has an answer.** It says who answered and with what,
   the same way the question's message does: a program is not named. Nothing is
   needed. To change the answer, use the ticket or the Ballot.
-- **The work already went ahead on this question.** The ticket closed before
-  anybody answered. An answer now would overturn that
+- **The work already went ahead on this question.** The ticket closed, or the
+  board settled the question, before anybody answered. An answer now would overturn that
   decision, so the button does not make it. Open the **Ballot** to keep the
   decision or overturn it.
 - **This button no longer works.** The message is not one Hatch sent, or the
