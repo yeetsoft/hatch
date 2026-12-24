@@ -8,7 +8,7 @@ import { GearIcon } from './GearIcon';
    ../brand/hatchMark.ts's, which also generates hatch-logo.svg at the
    repository root and every favicon and icon. */
 import { HatchMark } from './HatchMark';
-import { draw } from './drawSvg';
+import { draw } from '../theme/holiday/draw';
 import { useHolidayLook } from '../theme/holiday/context';
 import { ornamentOf } from '../theme/holiday/looks';
 import { ornamentNodes } from '../theme/holiday/ornament';

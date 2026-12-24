@@ -4,6 +4,7 @@
 import { svgNode, type EggCostume } from '../egg';
 import type { HolidayOrnament } from '../ornament';
 import { reindeer, sparkle } from '../shapes';
+import { sack, sleigh, present } from '../flowIcons';
 
 const red = 'var(--holiday-red)';
 const snow = 'var(--holiday-white)';
@@ -18,15 +19,15 @@ const egg: EggCostume = {
 };
 
 const cream = 'var(--holiday-cream)';
-const sack = { fill: red };
+const cloth = { fill: red };
 
-const sleigh = svgNode('g', { transform: 'translate(8 15)' }, { fill: cream }, [
+const sledge = svgNode('g', { transform: 'translate(8 15)' }, { fill: cream }, [
   svgNode('path', { d: 'M2 2H6.4C6.6 7.6 9.6 11 15 11H21C23 11 24.2 9.8 24.2 7.8V5H30V11.4C30 16.4 26.6 19.4 21.6 19.4H15.4C8.8 19.4 2 15 2 8Z' }),
   svgNode('path', { d: 'M0 25.6H24C28.2 25.6 31 23.4 31.8 19.6', fill: 'none', 'stroke-width': '1.8', 'stroke-linecap': 'round' }, { stroke: cream }),
   svgNode('path', { d: 'M9 19.4V25.6M20 19.4V25.6', fill: 'none', 'stroke-width': '1.5' }, { stroke: cream }),
   // The sack, riding in the back.
-  svgNode('path', { d: 'M7 3C5.4 -1 7 -6 11.6 -6.6C16 -7 18.6 -3.4 17.6 1.2C17 4 15 5.6 15 9H9.6C8.2 7.6 7.4 5.4 7 3Z' }, sack),
-  svgNode('path', { d: 'M9.6 -5.6L8.4 -9.6C10 -9 12.4 -9 14 -9.8L13.6 -6Z' }, sack),
+  svgNode('path', { d: 'M7 3C5.4 -1 7 -6 11.6 -6.6C16 -7 18.6 -3.4 17.6 1.2C17 4 15 5.6 15 9H9.6C8.2 7.6 7.4 5.4 7 3Z' }, cloth),
+  svgNode('path', { d: 'M9.6 -5.6L8.4 -9.6C10 -9 12.4 -9 14 -9.8L13.6 -6Z' }, cloth),
 ]);
 
 /** A field of stars, x, y, radius and opacity, in a 360 wide tile. */
@@ -48,11 +49,11 @@ const ornament: HolidayOrnament = {
       { d: 'M38 24C52 18 60 20 78 22M38 24C64 14 98 14 122 17', fill: 'none', 'stroke-width': '.9', opacity: '.75' },
       { stroke: cream },
     ),
-    sleigh,
+    sledge,
     reindeer(70, 15, 1.05),
     reindeer(112, 9, 1.05),
   ],
   texture: { tile: [360, 48], nodes: [...stars, glint(60, 8, 3.4, '.9'), glint(250, 36, 3, '.8')] },
 };
 
-export default { id: 'christmas-eve', paper: { tint: 0.006, hue: 255 }, egg, ornament };
+export default { id: 'christmas-eve', paper: { tint: 0.006, hue: 255 }, egg, ornament, icons: { waiting: sack, inFlight: sleigh, delivered: present } };

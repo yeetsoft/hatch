@@ -3,6 +3,7 @@
    with no texture. */
 import { svgNode, type EggCostume } from '../egg';
 import type { HolidayOrnament } from '../ornament';
+import { clock, rocket, burst } from '../flowIcons';
 
 const gold = { fill: 'var(--holiday-gold)' };
 const light = { fill: 'var(--holiday-sun)' };
@@ -52,4 +53,4 @@ const ornament: HolidayOrnament = {
   ],
 };
 
-export default { id: 'new-years-day', paper: { tint: 0.006, hue: 60 }, egg, ornament };
+export default { id: 'new-years-day', paper: { tint: 0.006, hue: 60 }, egg, ornament, icons: { waiting: clock, inFlight: rocket, delivered: burst } };

@@ -4,6 +4,7 @@
 import { svgNode, type EggCostume } from '../egg';
 import type { HolidayOrnament } from '../ornament';
 import { star } from '../shapes';
+import { sack, sleigh, present } from '../flowIcons';
 
 const red = { fill: 'var(--holiday-red)' };
 const deep = { fill: 'var(--holiday-red-deep)' };
@@ -33,7 +34,7 @@ const lime = { fill: 'var(--holiday-lime)' };
 const wire = 'var(--holiday-wire)';
 
 /** A present: a box, its lid, the ribbon down both and a bow on top. */
-function present(x: number, y: number, w: number, h: number, paper: Record<string, string>, ribbon: Record<string, string>) {
+function parcel(x: number, y: number, w: number, h: number, paper: Record<string, string>, ribbon: Record<string, string>) {
   const rect = (rx: number, ry: number, width: number, height: number, style: Record<string, string>, round?: string) =>
     svgNode('rect', { x: String(rx), y: String(ry), width: String(width), height: String(height), ...(round ? { rx: round } : {}) }, style);
   const middle = x + w / 2;
@@ -70,9 +71,9 @@ const ornament: HolidayOrnament = {
     bauble(20, 31.5, '1.7', white),
     bauble(35, 33, '1.7', red),
     bauble(28, 14, '1.4', white),
-    present(52, 23, 17, 13, red, gold),
-    present(75, 27, 13, 9, cream, red),
-    present(95, 20, 19, 16, gold, red),
+    parcel(52, 23, 17, 13, red, gold),
+    parcel(75, 27, 13, 9, cream, red),
+    parcel(95, 20, 19, 16, gold, red),
   ],
   texture: {
     tile: [192, 48],
@@ -80,4 +81,4 @@ const ornament: HolidayOrnament = {
   },
 };
 
-export default { id: 'christmas-day', paper: { tint: 0.006, hue: 85 }, egg, ornament };
+export default { id: 'christmas-day', paper: { tint: 0.006, hue: 85 }, egg, ornament, icons: { waiting: sack, inFlight: sleigh, delivered: present } };

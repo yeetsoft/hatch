@@ -12,6 +12,12 @@ goes off by itself, with nothing to reload.
 
 - The top bar: its two colours and its glow.
 - The egg in the bar, which gets a costume.
+- Three column heads on the board, which wear a small icon where the colour dot stands,
+  in the column's own colour. On Christmas Eve and Christmas Day they are a sack
+  on the column just left of where code gets written, a sleigh on that column,
+  and a present on each column that means shipped. On New Year's Eve and New
+  Year's Day they are a clock, a rocket and a burst. With no look on, every
+  column shows its dot.
 - The **New** button on the bar.
 - A texture under the whole bar: stars, a string of lights or confetti. New
   Year's Day has none.

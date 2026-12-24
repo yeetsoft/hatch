@@ -1,7 +1,7 @@
-/* The holiday drawings' data (theme/holiday/egg.ts), drawn with React. standalone/topbar.ts draws the same
-   nodes with DOM calls. */
+/* Draws an SvgNode with React: the egg's costume, a column's flow icon and the bar's ornament are all data, and all
+   end up here. standalone/topbar.ts draws the same nodes with DOM calls. */
 import { createElement, type ReactNode } from 'react';
-import type { SvgNode } from '../theme/holiday/egg';
+import type { SvgNode } from './egg';
 
 /* React spells a hyphenated attribute or property in camel case, and `class` as `className`. */
 const camelKeys = (record: Record<string, string>) =>

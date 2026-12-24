@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
 import { useHolidayLook } from '../theme/holiday/context';
+import { draw } from '../theme/holiday/draw';
 import { costumeNodes } from '../theme/holiday/egg';
 import { eggOf } from '../theme/holiday/looks';
-import { draw } from './drawSvg';
 
 export interface HatchMarkProps {
   /** Width and height. 28 is the bar's. */
