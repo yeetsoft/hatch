@@ -484,8 +484,8 @@ public class QueryFilterAuditTests
             + "nothing from it anyway."
             + " List: the read is narrowed to boards, so no row about a list's issue is counted."),
         ["QuestionPresses.InTicketMessageAsync"] = (1, ListRule.LeftOut,
-            "The queued row that proves a press is on a ticket's own direct message, matched to the presser's own link, "
-            + "conversation and message. It is a press's ownership check outside a room, read past the "
+            "The queued row that proves a press is on a direct message to the presser carrying a question's buttons - a "
+            + "ticket's own, or the one about an away owner - matched to the presser's own link, conversation and message. It is a press's ownership check outside a room, read past the "
             + "filters for the same reason. What leaves is a yes or a no."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["FindingMessages.LinksAsync"] = (1, ListRule.LeftOut,

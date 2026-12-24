@@ -315,6 +315,9 @@ public static class HatchModule
         // it holds a database context, and its locking is the row's own, not a singleton's.
         services.AddScoped<IAppJob, QuestionSettleJob>();
 
+        // Sends a question whose project's owners are all away to an approver who is there, once a minute.
+        services.AddScoped<IAppJob, AwayQuestionJob>();
+
         // The part's own clock, set up as the goose's is.
         services.AddScoped<IAppJob, PartJob>();
         services.AddSingleton<IPartLock, PostgresPartLock>();

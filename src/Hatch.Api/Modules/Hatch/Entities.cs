@@ -8202,6 +8202,31 @@ public class EfHatchChatSubject
 }
 
 /// <summary>
+/// A direct message the board did not send because its person was away: one row for each person and
+/// subject, written by <see cref="ChatOutbox.HoldAsync"/>.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason <see cref="EfHatchPersonAway.PersonId"/>
+/// is one. The row names no project, so it has no query filter: a reader that shows what the subject names
+/// decides there whether the person may see it.
+/// </remarks>
+[Table("ChatHeldMessages")]
+[Index(nameof(PersonId), nameof(Subject), IsUnique = true)]
+public class EfHatchChatHeldMessage
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>The subject the message would have been remembered under - see <see cref="EfHatchChatSubject.Subject"/>.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    public DateTimeOffset HeldAt { get; set; }
+}
+
+/// <summary>
 /// The last ticket a member filed by mentioning the app in one thread, kept so that a reply they
 /// post just after can be appended to its description (<see cref="ChatMentionFiler"/>). Ids
 /// alone: no message's text is stored here.
