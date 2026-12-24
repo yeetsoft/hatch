@@ -643,6 +643,12 @@ public class ScopeRouteMatrixTests
         ("ProjectLadderController.GetLadder", Lookup(t => Get($"/api/projects/{t.ProjectId}/ladder"))),
         ("ProjectLadderController.PutLadder", Lookup(t => Put($"/api/projects/{t.ProjectId}/ladder", new { basedOn = 0, stages = new { }, levels = new { } }))),
         ("ProjectLadderController.GetHistory", Lookup(t => Get($"/api/projects/{t.ProjectId}/ladder/history"))),
+        ("LadderProposalsController.ProposeLadder", Lookup(t => Post($"/api/projects/{t.ProjectId}/ladder/proposals", new { reason = "r", basedOn = 0, stages = new { }, levels = new { } }))),
+        ("LadderProposalsController.GetProposals", Lookup(t => Get($"/api/projects/{t.ProjectId}/ladder/proposals"))),
+        // The seed files no ladder proposal, so a project that is seen answers a 404 for one too.
+        ("LadderProposalsController.GetProposal", Lookup(t => Get($"/api/projects/{t.ProjectId}/ladder/proposals/1")) with { NoTwin = true }),
+        ("LadderProposalsController.ApproveProposal", Lookup(t => Post($"/api/projects/{t.ProjectId}/ladder/proposals/1/approve")) with { Destructive = true, NoTwin = true }),
+        ("LadderProposalsController.RejectProposal", Lookup(t => Post($"/api/projects/{t.ProjectId}/ladder/proposals/1/reject")) with { Destructive = true, NoTwin = true }),
         ("ProjectKnownFailuresController.GetKnownFailures", Lookup(t => Get($"/api/projects/{t.ProjectId}/known-failures"))),
         ("ProjectKnownFailuresController.PostKnownFailure", Lookup(t => Post($"/api/projects/{t.ProjectId}/known-failures", new { name = "a check", summary = "fails", evidence = "ran it" }))),
         ("ProjectKnownFailuresController.RetireKnownFailure", Lookup(t => Post($"/api/projects/{t.ProjectId}/known-failures/1/retire", new { note = "fixed" }))),

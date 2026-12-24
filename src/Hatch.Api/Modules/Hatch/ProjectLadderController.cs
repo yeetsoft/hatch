@@ -56,31 +56,18 @@ public class ProjectLadderController(
         if (!await access.IsOwnerAsync(id, ct))
             return Forbidden($"only an owner of {project.Key} may set its ladder");
 
-        var asFields = request.Stages is not null || request.Levels is not null;
-        if (asFields == (request.Yaml is not null))
-            return BadRequest("a ladder is written as \"stages\" and \"levels\" or as \"yaml\" - send one of the two");
-
-        LadderDto ladder;
-        if (request.Yaml is { } yaml)
-        {
-            var (parsed, problem) = LadderFile.Parse(yaml);
-            if (problem is not null) return BadRequest(problem);
-            ladder = parsed!;
-        }
-        else
-        {
-            ladder = new LadderDto(request.Stages ?? [], request.Levels ?? []);
-        }
+        var (ladder, problem) = LadderWrites.FromBody(request.Stages, request.Levels, request.Yaml);
+        if (problem is not null) return BadRequest(problem);
 
         // Asked here too, so a stale write is told it is stale and not what is wrong with its ladder.
         var version = await db.ProjectLadders.Where(l => l.ProjectId == id).Select(l => l.Version).FirstOrDefaultAsync(ct);
         if (request.BasedOn != version) return Conflict(LadderWrites.Stale);
 
-        var faults = LadderChecks.Check(ladder, await dispatch.PlaybooksForLadderAsync(project, ct), project);
+        var faults = LadderChecks.Check(ladder!, await dispatch.PlaybooksForLadderAsync(project, ct), project);
         if (faults.Count > 0) return BadRequest(new { faults });
 
         var actor = await caller.ActorNameAsync(ct);
-        if (!await LadderWrites.WriteAsync(db, project, ladder, request.BasedOn, actor, time.GetUtcNow(), null, ct))
+        if (!await LadderWrites.WriteAsync(db, project, ladder!, request.BasedOn, actor, time.GetUtcNow(), null, ct))
             return Conflict(LadderWrites.Stale);
 
         logger.LogInformation("Project {ProjectKey} ladder written by {Actor}", project.Key, actor);

@@ -184,6 +184,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchWorkSessionEntry> WorkSessionEntries => Set<EfHatchWorkSessionEntry>();
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
     public DbSet<EfHatchProjectLadder> ProjectLadders => Set<EfHatchProjectLadder>();
+    public DbSet<EfHatchLadderProposal> LadderProposals => Set<EfHatchLadderProposal>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchProjectKnownFailure> ProjectKnownFailures => Set<EfHatchProjectKnownFailure>();
     public DbSet<EfHatchProjectEvent> ProjectEvents => Set<EfHatchProjectEvent>();
@@ -934,6 +935,22 @@ public class HatchContext : DbContext, IModuleContext
                 .WithOne()
                 .HasForeignKey<EfHatchProjectLadder>(l => l.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A ladder proposal goes with its project. SetNull on the ticket: a proposal is a record of what was
+        // asked for, and it outlives the issue that prompted it.
+        modelBuilder.Entity<EfHatchLadderProposal>(e =>
+        {
+            e.Property(x => x.Proposed).HasColumnType("jsonb");
+            e.Property(x => x.Before).HasColumnType("jsonb");
+            e.HasOne(p => p.Project)
+                .WithMany()
+                .HasForeignKey(p => p.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.Issue)
+                .WithMany()
+                .HasForeignKey(p => p.IssueId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         // A report note goes with its project, as the logo does.
@@ -1732,6 +1749,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectLadder>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchLadderProposal>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectReportNote>().HasQueryFilter(e =>

@@ -18,7 +18,21 @@ public static class LadderWrites
     public const string Stale = "the ladder has changed since it was read - reload";
 
     /// <summary>The row's text and the event's payload: camelCase, as <see cref="LadderFile"/> spells the fields.</summary>
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// The ladder a write or a proposal carries: as <c>stages</c> and <c>levels</c> or as <c>yaml</c>, never both and
+    /// never neither. <c>Problem</c> is the sentence for a 400 where it is not one or the other, or the YAML does not parse.
+    /// </summary>
+    public static (LadderDto? Ladder, string? Problem) FromBody(
+        Dictionary<string, string>? stages, Dictionary<string, LadderLevelDto>? levels, string? yaml)
+    {
+        var asFields = stages is not null || levels is not null;
+        if (asFields == (yaml is not null))
+            return (null, "a ladder is written as \"stages\" and \"levels\" or as \"yaml\" - send one of the two");
+
+        return yaml is { } text ? LadderFile.Parse(text) : (new LadderDto(stages ?? [], levels ?? []), null);
+    }
 
     private sealed record Change(LadderDto? Before, LadderDto? After, int Version, long? ProposalId, string? ProposalAuthor);
 
