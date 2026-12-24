@@ -4941,6 +4941,25 @@ button.hatch-card-stories:focus-visible {
   gap: var(--sp-2);
 }
 
+.hatch-away-actions {
+  margin-top: var(--sp-2);
+}
+
+.hatch-away-line {
+  margin: 0 0 var(--sp-2);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .hatch-away-card input {
+    min-height: 44px;
+  }
+}
+
+.hatch-question-waits__away-title {
+  margin: var(--sp-2) 0 0;
+  font-size: inherit;
+}
+
 .hatch-question-waits__level {
   display: flex;
   flex-direction: column;

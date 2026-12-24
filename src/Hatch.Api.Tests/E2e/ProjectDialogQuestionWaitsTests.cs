@@ -32,10 +32,13 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
     /// <summary>Runs against the section: the two amounts and units, the level, each control's height, the section's controls and text.</summary>
     private const string ReadScript = """
         (section) => {
-          const amounts = [...section.querySelectorAll('.hatch-question-waits__wait input')];
-          const units = [...section.querySelectorAll('.hatch-question-waits__wait select')];
+          // The usual pair is the first two waits; the away pair after them is read by ProjectDialogAwayTests, but is held to the same height here.
+          const allAmounts = [...section.querySelectorAll('.hatch-question-waits__wait input')];
+          const allUnits = [...section.querySelectorAll('.hatch-question-waits__wait select')];
+          const amounts = allAmounts.slice(0, 2);
+          const units = allUnits.slice(0, 2);
           const radios = [...section.querySelectorAll('input[type=radio]')];
-          const heights = [...amounts, ...units, ...radios.map((r) => r.closest('label'))].map((e) => e.getBoundingClientRect().height);
+          const heights = [...allAmounts, ...allUnits, ...radios.map((r) => r.closest('label'))].map((e) => e.getBoundingClientRect().height);
           const paragraphs = [...section.querySelectorAll('p')].map((p) => p.textContent.trim());
           return {
             amounts: amounts.map((i) => i.value),

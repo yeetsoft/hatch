@@ -109,6 +109,10 @@ export interface Project {
   questionClockEasyMinutes?: number | null;
   /** How many minutes a hard question waits before the board settles it, or null where it never does. See ProjectDto.QuestionClockHardMinutes. */
   questionClockHardMinutes?: number | null;
+  /** How many minutes an easy question waits while every owner is away, or null where the usual wait applies. See ProjectDto.QuestionClockAwayEasyMinutes. */
+  questionClockAwayEasyMinutes?: number | null;
+  /** How many minutes a hard question waits while every owner is away, or null where the usual wait applies. See ProjectDto.QuestionClockAwayHardMinutes. */
+  questionClockAwayHardMinutes?: number | null;
   /** The level a question settles to, 'build' or 'merge', or null where both waits are null. See ProjectDto.QuestionClockLevel. */
   questionClockLevel?: 'build' | 'merge' | null;
   /** Who last changed the question clock, a clear included, or null until the first write. See ProjectDto.QuestionClockBy. */
@@ -272,6 +276,8 @@ export interface ProjectMember {
   preApprovesPullRequestsBy?: string | null;
   /** When that switch last changed, or null until the first change. */
   preApprovesPullRequestsAt?: string | null;
+  /** On a project: when the member is away until, an ISO time, or null when they are not away or the time has passed. */
+  awayUntil?: string | null;
 }
 
 /** One entry in the ordered list a PUT replaces the whole set with - the first is the primary. */
@@ -2197,6 +2203,9 @@ export interface ProjectQuestionClockWriteRequest {
   easyMinutes: number | null;
   hardMinutes: number | null;
   level: 'build' | 'merge' | null;
+  /** The away pair; the write is the whole setting, so leaving these out clears them. */
+  awayEasyMinutes?: number | null;
+  awayHardMinutes?: number | null;
 }
 
 /** A write to the one-pull-request policy. See ProjectOnePrPolicyWriteRequest (Hatch.Contracts). */
@@ -4413,6 +4422,8 @@ export interface Me {
   /** The caller's chosen home screen - a key reads its owner's. Absent from a
       server that predates it, which reads as `board`. Mirrors MeDto.Home. */
   home?: 'board' | 'ambitions' | 'readiness';
+  /** When the caller is away until, an ISO time, or null when they are not away or the time has passed. Mirrors MeDto.AwayUntil. */
+  awayUntil?: string | null;
 }
 
 /** Whether Peck, the app at `/peck/`, is on. Mirrors what `GET /api/peck` answers. */
