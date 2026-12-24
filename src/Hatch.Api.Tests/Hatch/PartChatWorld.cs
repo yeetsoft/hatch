@@ -32,7 +32,9 @@ internal sealed class PartChatWorld
         AppDb = appDb;
         Roster = RosterSeed.For(Db, appDb);
         Links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Origin }));
-        Proposals = new PartProposals(Db, Roster, Options.Create(new AuthOptions { Enabled = false }), Time);
+        Proposals = new PartProposals(
+            Db, Roster, Options.Create(new AuthOptions { Enabled = false }), Time, PartTestWorld.Moves(Db, Time),
+            new StubActorDirectory());
         Messages = new PartProposalMessages(Db, Roster, Outbox, Links, NullLogger<PartProposalMessages>.Instance);
         Press = new PartProposalPress(
             Db, Proposals, Messages, Outbox, Roster, Provider, Links, NullLogger<PartProposalPress>.Instance);

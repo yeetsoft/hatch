@@ -34,6 +34,7 @@ public class StaiffActionsPageTests(ITestOutputHelper output)
     private const string Section = "section[aria-labelledby=\"staiff-actions\"]";
     private const string LevelSelect = Section + " select[aria-label=\"Level of Set as human work\"]";
     private const string Rows = Section + " .hatch-staiff-rows li";
+    private const string KindRow = Rows + ":has(.hatch-staiff-title:has-text(\"Set as human work\"))";
     private const string Markup = "<img src=x onerror=alert(1)>";
     private const string Headings = "() => [...document.querySelectorAll('.hatch-staiff-heading')].map((h) => h.textContent)";
     private const string ForbiddenWhy = "you may not do this: \"Set as human work\" takes the User role, and the ticket's project in your scope";
@@ -74,8 +75,8 @@ public class StaiffActionsPageTests(ITestOutputHelper output)
             await harness.GoToAsync(deadline, "/staiff");
             await harness.WaitForVisibleAsync(deadline, LevelSelect);
             Assert.Equal(["Hours waited, week by week", "Off", "What it may do", "Settings"], await ReadHeadingsAsync(harness, deadline));
-            await harness.WaitForVisibleAsync(deadline, $"{Section} .hatch-staiff-meta:text-is(\"Not set, so it reads propose\")");
-            await harness.WaitForVisibleAsync(deadline, $"{Section} .hatch-staiff-meta:text-is(\"Last 30 days: Pressed 0, refused 1, ran out 1, done alone 2, undone 0\")");
+            await harness.WaitForVisibleAsync(deadline, $"{KindRow} .hatch-staiff-meta:text-is(\"Not set, so it reads propose\")");
+            await harness.WaitForVisibleAsync(deadline, $"{KindRow} .hatch-staiff-meta:text-is(\"Last 30 days: Pressed 0, refused 1, ran out 1, done alone 2, undone 0\")");
             Assert.Equal("propose", await ReadValueAsync(harness, deadline, LevelSelect));
             Assert.Equal(["say", "propose", "do-and-report", "do"], await ReadOptionsAsync(harness, deadline, LevelSelect));
             await AssertFitsAsync(harness, deadline, $"the section at the {profileName} profile", phone);
@@ -92,8 +93,8 @@ public class StaiffActionsPageTests(ITestOutputHelper output)
             {
                 await harness.SelectOptionAsync(deadline, LevelSelect, level);
                 await WaitForLevelAsync(harness, deadline, level);
-                await harness.WaitForVisibleAsync(deadline, $"{Section} .hatch-staiff-meta:text-is(\"{words}\")");
-                await harness.WaitForVisibleAsync(deadline, $"{Section} .hatch-staiff-meta:has-text(\"Set by Mary Maple\")");
+                await harness.WaitForVisibleAsync(deadline, $"{KindRow} .hatch-staiff-meta:text-is(\"{words}\")");
+                await harness.WaitForVisibleAsync(deadline, $"{KindRow} .hatch-staiff-meta:has-text(\"Set by Mary Maple\")");
                 await harness.WaitForVisibleAsync(deadline, $"{LevelSelect}:not([disabled])");
                 Assert.Equal(level, await ReadValueAsync(harness, deadline, LevelSelect));
                 output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"level-{level}-{profileName}")}");
@@ -160,7 +161,7 @@ public class StaiffActionsPageTests(ITestOutputHelper output)
 
             // 8. Loaded again, the server's own numbers: the press, the stale end (counted nowhere), the two done alone minus one put back.
             await harness.GoToAsync(deadline, "/staiff");
-            await harness.WaitForVisibleAsync(deadline, $"{Section} .hatch-staiff-meta:text-is(\"Last 30 days: Pressed 1, refused 1, ran out 1, done alone 1, undone 1\")");
+            await harness.WaitForVisibleAsync(deadline, $"{KindRow} .hatch-staiff-meta:text-is(\"Last 30 days: Pressed 1, refused 1, ran out 1, done alone 1, undone 1\")");
             Assert.Equal(0, await CountAsync(harness, deadline, $"{Rows}:has-text(\"{seeded.Press}\") button"));
             await harness.WaitForVisibleAsync(deadline, $"{Row(seeded.Forbidden)} button:text-is(\"No\")");
             Assert.Equal(0, await CountAsync(harness, deadline, Row(seeded.Stale)));
@@ -170,7 +171,7 @@ public class StaiffActionsPageTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, "/auth/");
             await SignedOut.SignInAsync(harness, deadline, sam, "the same browser");
             await harness.GoToAsync(deadline, "/staiff");
-            await harness.WaitForVisibleAsync(deadline, $"{Section} .hatch-staiff-meta:text-is(\"Level: propose\")");
+            await harness.WaitForVisibleAsync(deadline, $"{KindRow} .hatch-staiff-meta:text-is(\"Level: propose\")");
             Assert.Equal(0, await CountAsync(harness, deadline, $"{Section} select, {Section} input"));
             await harness.WaitForVisibleAsync(deadline, $"{Row(seeded.Forbidden)} button:text-is(\"No\")");
             await AssertFitsAsync(harness, deadline, $"the user's at the {profileName} profile", phone);
@@ -228,18 +229,20 @@ public class StaiffActionsPageTests(ITestOutputHelper output)
                 return issue;
             }
 
+            // Human work's basis is the ticket's own value, so the action asks no host.
             var action = new SetHumanWork();
+            Task<string> BasisAsync(EfHatchIssue issue) => action.BasisAsync(null!, issue, default);
             var press = await TicketAsync($"Press me {Markup}", statuses[1]);
             var stale = await TicketAsync("It has moved on", statuses[2]);
             var forbidden = await TicketAsync("Nobody may press this", statuses[1]);
             var history = await TicketAsync("Already answered", statuses[1]);
 
             // The part did these alone, so the ticket holds what it set and the basis holds what was there before.
-            var aloneBasis = action.Basis(await TicketAsync("Put this one back", statuses[1]));
+            var aloneBasis = await BasisAsync(await TicketAsync("Put this one back", statuses[1]));
             var alone = await db.Issues.SingleAsync(i => i.Title == "Put this one back");
             alone.HumanWork = true;
             var changedIssue = await TicketAsync("Changed since the part acted", statuses[1]);
-            var changedBasis = action.Basis(changedIssue);
+            var changedBasis = await BasisAsync(changedIssue);
             changedIssue.HumanWork = false;
             await db.SaveChangesAsync();
 
@@ -252,10 +255,10 @@ public class StaiffActionsPageTests(ITestOutputHelper output)
 
             var open = new[]
             {
-                Proposal(press, EfHatchPartProposal.Open, $"It has waited on a person for a week {Markup}", press.StatusId, action.Basis(press)),
+                Proposal(press, EfHatchPartProposal.Open, $"It has waited on a person for a week {Markup}", press.StatusId, await BasisAsync(press)),
                 // Proposed while it was in the first column; it has since moved to the third.
-                Proposal(stale, EfHatchPartProposal.Open, "Nobody has answered.", statuses[1].Id, action.Basis(stale), created: now.AddHours(-2)),
-                Proposal(forbidden, EfHatchPartProposal.Open, "It needs a person.", forbidden.StatusId, action.Basis(forbidden), created: now.AddHours(-3)),
+                Proposal(stale, EfHatchPartProposal.Open, "Nobody has answered.", statuses[1].Id, await BasisAsync(stale), created: now.AddHours(-2)),
+                Proposal(forbidden, EfHatchPartProposal.Open, "It needs a person.", forbidden.StatusId, await BasisAsync(forbidden), created: now.AddHours(-3)),
             };
             var ended = new[]
             {

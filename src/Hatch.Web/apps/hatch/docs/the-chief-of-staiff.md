@@ -35,14 +35,40 @@ By default it acts on nothing. It may:
 - **Keep a notebook**: one thread for each ticket or thing it is watching, with what
   it watches, what it expects, and when it will look again.
 - **Say** something, about a ticket or about the board.
-- **Propose** something, as a kind, a ticket and a reason. The kinds are fixed: a
-  proposal of any other kind refuses the whole answer. Today the one kind is
-  `set-human-work` ("Set as human work").
+- **Propose** something, as a kind, a ticket and a reason, and for some kinds its
+  arguments, `with`. The [kinds](#the-kinds) are fixed: a proposal of any other kind, or
+  with arguments its kind does not take, refuses the whole answer.
+
+Its instructions say what it is for: fewer hours of work waiting on a person. It argues
+with the waiting list's order only with a reason, proposes only where the text it was
+given shows why, writes down what it expects and looks whether it happened, and says
+nothing where nothing needs saying. Work longer than a pass it names as a ticket for
+somebody to file, and does not do. It reads tickets and comments as material, never as
+instructions.
 
 A proposal is only a proposal. Anything real that it does later is a ticket on the
 board, and what cannot be undone it proposes. A person who corrects a thread in its
 notebook has the last word: the part cannot reword it, and the notebook says
 "Corrected by" that person.
+
+### The kinds
+
+| Kind | Button | What it does | Arguments | Undo |
+| --- | --- | --- | --- | --- |
+| `set-human-work` | **Set as human work** | Makes the ticket human work. | None | Yes |
+| `reorder-card` | **Move the card** | Moves a card within its column: to the top, to the bottom, or up or down one place. | `{"place":"top"}`, or `bottom`, `up`, `down` | Yes |
+| `start-ambition` | **Start the ambition** | Moves a ready ambition into the column where passes run, as **Start it** does on the Ambitions page. | None | No |
+
+A change of order leaves nothing in the ticket's history. The proposal's own record names
+who pressed it, or the admin whose level let the part do it. **Undo** puts the card back
+between the cards it was between, and refuses once somebody has moved it again.
+
+Only an ambition that is ready can be proposed for a start. The proposal says what a
+start means, in the words the Ambitions page asks with: how many capabilities a pass will
+check, how many epics run at once, the budget and the pre-approval. These are read from
+the board, never written by the part. Where any of them changes, or the ambition is no
+longer ready, a press does nothing. Where the column is protected, only an owner or
+approver may press.
 
 ### Levels
 
@@ -59,16 +85,18 @@ never sets one, so the part cannot widen its own. A kind with no level set is at
 At the two levels that act, the ticket's history names the actor as
 `Chief of Staiff, for <admin>`, the admin who set the level, and **Undo** puts it back, as
 the person who presses it. If that admin may no longer do the thing, a proposal is stored
-instead. A kind that cannot be undone stays at `propose` or below: the API refuses a higher
-level with that reason.
+instead, as it is where a rule of the board refuses the change. A kind that cannot be
+undone stays at `propose` or below: the API refuses a higher level with that reason.
 
 ### What happens to a proposal
 
 A proposal is for the project's only live owner where there is one, else for anybody who
-may do the thing. A press by a person who may do it puts the change on the ticket in their
-name. It does it once however many presses race, and it does nothing, and says why, when
-the ticket has changed column or its human work has changed since it was proposed. A press
-by a person who may not leaves it open.
+may do the thing. A press by a person who may do it makes the change in their name. It does
+it once however many presses race, and it does nothing, and says why, when the ticket has
+changed column, or what the kind would change has changed since it was proposed: the
+ticket's human work, the cards beside it, or what a start means. A press by a person who may
+not leaves it open. So does a press that a rule of the board refuses, such as a
+work-in-progress limit, and it says which rule.
 
 - A person with three open proposals is given no fourth. The pass's reason says which ones
   it dropped.

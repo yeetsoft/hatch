@@ -3470,6 +3470,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<Guid?>("ActedForId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Args")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}");
+
                     b.Property<string>("Basis")
                         .IsRequired()
                         .HasColumnType("jsonb");

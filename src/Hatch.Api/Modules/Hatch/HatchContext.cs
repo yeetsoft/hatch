@@ -785,6 +785,7 @@ public class HatchContext : DbContext, IModuleContext
         });
 
         // A proposal goes with its ticket. Its pass is not a foreign key: passes are pruned by age.
+        modelBuilder.Entity<EfHatchPartProposal>().Property(p => p.Args).HasDefaultValue("{}");
         modelBuilder.Entity<EfHatchPartProposal>().HasOne(p => p.Issue)
             .WithMany()
             .HasForeignKey(p => p.IssueId)

@@ -84,6 +84,47 @@ public class PartAnswerTests
         Assert.NotEmpty(refusal!);
     }
 
+    [Fact]
+    public void AKindsArguments_AreRead_AndCheckedByTheKind()
+    {
+        var (answer, refusal) = PartAnswer.Parse(With("propose", """{"kind":"reorder-card","ticket":"HA-1","reason":"r","with":{"place":"top"}}"""));
+
+        Assert.Null(refusal);
+        Assert.Equal("top", Assert.Single(answer!.Propose).With!.Value.GetProperty("place").GetString());
+        Assert.Null(PartAnswer.Parse(With("propose", """{"kind":"set-human-work","ticket":"HA-1","reason":"r","with":{}}""")).Refusal);
+        Assert.Null(PartAnswer.Parse(With("propose", """{"kind":"start-ambition","ticket":"HA-1","reason":"r","with":null}""")).Refusal);
+    }
+
+    [Theory]
+    [InlineData("reorder-card", null)]
+    [InlineData("reorder-card", "{}")]
+    [InlineData("reorder-card", """{"place":"first"}""")]
+    [InlineData("reorder-card", """{"place":1}""")]
+    [InlineData("reorder-card", """{"place":"top","level":"do"}""")]
+    [InlineData("reorder-card", """{"place":"top","place":"up"}""")]
+    [InlineData("reorder-card", "\"top\"")]
+    [InlineData("set-human-work", """{"level":"do"}""")]
+    [InlineData("start-ambition", """{"budget":100}""")]
+    [InlineData("start-ambition", "[]")]
+    public void ArgumentsTheKindDoesNotTake_RefuseTheAnswerWhole(string kind, string? with)
+    {
+        var argument = with is null ? "" : $",\"with\":{with}";
+
+        var (answer, refusal) = PartAnswer.Parse(With("propose", $$"""{"kind":"{{kind}}","ticket":"HA-1","reason":"r"{{argument}}}"""));
+
+        Assert.Null(answer);
+        Assert.StartsWith($"propose.with: {kind} takes ", refusal);
+    }
+
+    [Fact]
+    public void APropertyThereIsNot_SuchAsALevel_StillRefusesTheAnswerWhole()
+    {
+        var (answer, refusal) = PartAnswer.Parse(With("propose", """{"kind":"set-human-work","ticket":"HA-1","reason":"r","level":"do"}"""));
+
+        Assert.Null(answer);
+        Assert.Contains("level", refusal);
+    }
+
     [Theory]
     [InlineData("say", """{"text":"t"}""")]
     [InlineData("propose", """{"kind":"set-human-work","ticket":"HA-1","reason":"r"}""")]

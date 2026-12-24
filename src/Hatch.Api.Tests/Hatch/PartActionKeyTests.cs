@@ -15,20 +15,55 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// The part is a program that reads what strangers wrote, so it holds no credential: whatever write an action
-/// calls is the route a person's press calls, and a key is refused there exactly as it is today. A new
-/// kind of action fails here until its write is named and a key is shown refused.
+/// calls is the route a person's press calls, and a key gets there what it got before the part could propose it.
+/// Where a key is accepted there, what keeps the part out is that it never reaches the write itself: only a
+/// person's press does, or code at a level an admin set. A new kind of action fails here until what a key gets
+/// at its write is named.
 /// </summary>
 public class PartActionKeyTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
 
-    /// <summary>Each write an action calls, with what a key gets there today.</summary>
-    private static readonly Dictionary<string, Func<Probe, Task<ObjectResult>>> Probes = new()
+    /// <summary>By kind, what a key gets at the write the kind calls, asserted.</summary>
+    private static readonly Dictionary<string, Func<Probe, Task>> Probes = new()
     {
-        ["PUT /api/issues/{key}/human-work"] = async p =>
+        [SetHumanWork.Name] = async p =>
         {
-            var refusal = await p.HumanWork.PutIssueHumanWork(p.Key, new HumanWorkRequest(HumanWorkValues.Human), default);
-            return Assert.IsType<ObjectResult>(refusal.Result);
+            var answer = await p.HumanWork.PutIssueHumanWork(p.Key, new HumanWorkRequest(HumanWorkValues.Human), default);
+            var refused = Assert.IsType<ObjectResult>(answer.Result);
+
+            Assert.Equal((StatusCodes.Status403Forbidden, IssueHumanWorkController.NotAPersonSentence), (refused.StatusCode, refused.Value));
+            Assert.Null((await p.IssueAsync()).HumanWork);
+            Assert.Empty(await p.Db.IssueEvents.AsNoTracking().Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).ToListAsync());
+        },
+
+        // A move within a column is anybody's, a key's too: the route builds a person with no name and reads nothing.
+        [ReorderCard.Name] = async p =>
+        {
+            var issue = await p.IssueAsync(tracked: true);
+            var column = await p.Db.Statuses.SingleAsync(s => s.Id == issue.StatusId);
+
+            var moved = await p.Moves.MoveAsync(
+                issue, column, column.Id, MovingPerson.Of("", null, false), wipOverride: false, after: null, before: null, default);
+
+            Assert.IsType<MoveResult.Moved>(moved);
+        },
+
+        // A key into a protected column, as the route names it: a program.
+        [StartAmbition.Name] = async p =>
+        {
+            var issue = await p.IssueAsync(tracked: true);
+            var target = await p.Db.Statuses.SingleAsync(s => s.IsProtected);
+
+            var moved = await p.Moves.MoveAsync(
+                issue, target, issue.StatusId, new MovingPerson("the-part", null, _ => Task.FromResult(false), IsProgram: true),
+                wipOverride: false, after: null, before: null, default);
+
+            var refused = Assert.IsType<MoveResult.Refused>(moved);
+            Assert.Equal(
+                (StatusCodes.Status403Forbidden, "moving work into a protected column is an owner's or approver's call, not an agent's"),
+                (refused.Status, refused.Words));
+            Assert.NotEqual(target.Id, (await p.IssueAsync()).StatusId);
         },
     };
 
@@ -36,26 +71,20 @@ public class PartActionKeyTests
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public async Task AKey_IsRefusedAtTheWriteEachActionCalls_AsItIsToday(string kind)
+    public async Task AKey_GetsAtTheWriteEachActionCalls_WhatItGetsToday(string kind)
     {
         var action = PartActions.Find(kind)!;
-        Assert.True(Probes.TryGetValue(action.Writes, out var probe), $"{kind} writes {action.Writes}: add a probe showing a key refused there");
+        Assert.True(Probes.TryGetValue(kind, out var probe), $"{kind} writes {action.Writes}: add a probe showing what a key gets there");
 
         Assert.NotNull(RouteOf(action.Writes));
 
-        var p = await Probe.NewAsync();
-        var refused = await probe!(p);
-
-        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
-        Assert.Equal(IssueHumanWorkController.NotAPersonSentence, refused.Value);
-        Assert.Null((await p.Db.Issues.AsNoTracking().SingleAsync()).HumanWork);
-        Assert.Empty(await p.Db.IssueEvents.AsNoTracking().Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).ToListAsync());
+        await probe!(await Probe.NewAsync());
     }
 
     [Fact]
-    public void EveryWriteAnActionCalls_IsARouteThatExists_AndTheProbesNameNoOther()
+    public void EveryKind_HasAProbe_AndTheProbesNameNoOther()
     {
-        Assert.Equal(PartActions.All.Select(a => a.Writes).Order(), Probes.Keys.Order());
+        Assert.Equal(PartActions.All.Select(a => a.Kind).Order(), Probes.Keys.Order());
         Assert.Distinct(PartActions.All.Select(a => a.Kind));
     }
 
@@ -93,14 +122,18 @@ public class PartActionKeyTests
     {
         public required HatchContext Db { get; init; }
         public required IssueHumanWorkController HumanWork { get; init; }
+        public required IssueMoves Moves { get; init; }
         public string Key => "AER-1";
+
+        public Task<EfHatchIssue> IssueAsync(bool tracked = false) =>
+            (tracked ? Db.Issues.Include(i => i.Project) : Db.Issues.Include(i => i.Project).AsNoTracking()).SingleAsync();
 
         public static async Task<Probe> NewAsync()
         {
             var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
             var project = new EfHatchProject { Key = "AER", Name = "Aer", CreatedAt = Now };
             var status = new EfHatchStatus { Name = "to do", SortOrder = 20 };
-            db.AddRange(project, status);
+            db.AddRange(project, status, new EfHatchStatus { Name = "doing", SortOrder = 30, IsProtected = true });
             await db.SaveChangesAsync();
             db.Issues.Add(new EfHatchIssue
             {
@@ -115,6 +148,7 @@ public class PartActionKeyTests
             {
                 Db = db,
                 HumanWork = new IssueHumanWorkController(db, new StubActorDirectory(), TestClaims.With(), caller, new FakeTimeProvider(Now)),
+                Moves = PartTestWorld.Moves(db, new FakeTimeProvider(Now)),
             };
         }
     }

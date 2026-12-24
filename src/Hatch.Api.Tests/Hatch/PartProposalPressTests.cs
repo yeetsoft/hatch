@@ -147,6 +147,40 @@ public class PartProposalPressTests
     }
 
     [Fact]
+    public async Task APressTheWriteRefuses_IsAnsweredInAReplyOnlyThePresserSees_AndTheButtonsStay()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var ambition = await w.IssueAsync();
+        ambition.Type = "ambition";
+        w.Db.Capabilities.Add(new EfHatchCapability
+        {
+            IssueId = ambition.Id, ProjectId = ambition.ProjectId, Position = 1, Statement = "it does", HowToTell = "look",
+            CreatedBy = "Sam", CreatedAt = PartChatWorld.Now, UpdatedAt = PartChatWorld.Now,
+        });
+        w.Doing.IsImplementation = true;
+        w.Doing.MergesPullRequest = true;
+        await w.Db.SaveChangesAsync();
+        Assert.Null(await w.Proposals.PlanAsync(
+            7, [new PartProposal(StartAmbition.Name, PartChatWorld.KeyOf(ambition), "It is ready.")], w.Time.GetUtcNow(), default));
+        var proposal = await w.Db.PartProposals.AsNoTracking().SingleAsync();
+        await w.SweepAsync();
+        await w.SendAsync();
+        var before = (await w.RowOfAsync(proposal))!;
+        Assert.StartsWith($"Start {PartChatWorld.KeyOf(ambition)}", Stored(before).Title);
+        Assert.Contains("A pass will check 1 capability.", Stored(before).Title);
+
+        await w.Press.HandleAsync(w.Workspace, w.PressOf(PartChatWorld.Button(proposal.Id, ChatProposalVerb.Do), "ts-1"), default);
+
+        var (_, reply) = Assert.Single(w.Provider.Replies);
+        Assert.Equal("Nothing was done", reply.Title);
+        Assert.Contains("merges the pull request", reply.Body);
+        Assert.Equal(w.Todo.Id, (await w.ReloadAsync(ambition)).StatusId);
+        Assert.Equal(EfHatchPartProposal.Open, (await w.ReloadAsync(proposal)).State);
+        var after = (await w.RowOfAsync(proposal))!;
+        Assert.Equal((before.Revision, before.Content), (after.Revision, after.Content));
+    }
+
+    [Fact]
     public async Task APressAfterTheTicketMoved_DoesNothing_AndTheMessageIsEditedToSayWhy()
     {
         var (w, issue, proposal) = await OpenAsync();

@@ -14,8 +14,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// without a word, since it came from a button this proposal never drew.</para>
 /// <para>The presser is the listener workspace's confirmed link for the member - never the press's own claim of a
 /// workspace. With none, they are told to link their account. <see cref="PartProposals"/> decides whether they may do it;
-/// a person who may not is told so in a reply only they see, and the buttons stay. Every other end is an edit of the
-/// message, queued through <see cref="ChatOutbox"/> and saved, which the sender makes in place.</para>
+/// a person who may not, or whose press a rule of the write refuses, is told so in a reply only they see, and the
+/// buttons stay. Every other end is an edit of the message, queued through <see cref="ChatOutbox"/> and saved, which the sender makes in place.</para>
 /// <para>A reply that cannot be sent is logged, with the type of the failure alone: the reply address is a credential.</para>
 /// </remarks>
 public sealed class PartProposalPress(
@@ -64,6 +64,11 @@ public sealed class PartProposalPress(
             case PartPressCase.NotAllowed:
                 // Only the presser sees it, and the message is left as it is: the buttons stay.
                 await ReplyAsync(workspaceId, press, Say("You may not do this", Capitalized(result.Why)), ct);
+                return;
+
+            case PartPressCase.Refused:
+                // The same: the proposal is still open, for whoever can get past the rule, or for later.
+                await ReplyAsync(workspaceId, press, Say("Nothing was done", Capitalized(result.Why)), ct);
                 return;
         }
 
