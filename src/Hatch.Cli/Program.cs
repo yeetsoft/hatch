@@ -877,6 +877,8 @@ internal partial class Program
         "  hatch dream \"<words>\"        put a half-thought on the Dream Board",
         "  hatch dream \"<words>\" --source <ref> --project AER  ...say where it came from, and which project it leans toward",
         "  hatch area list              the project's areas, each with its capabilities by level (--project)",
+        "  hatch area add \"<name>\"      add an area, last among its siblings (--project, --under <id>, --summary)",
+        "  hatch area edit <id>         rename an area, or set its summary (--name, --summary)",
         "  hatch readiness              each area's TRL and what stops the next level (--project, --since)",
         "  hatch ladder                 the project's ladder (--project); `ladder propose <file|->` and `ladder proposals` too",
         "  hatch numbers                the numbers posted on each area (--project); `numbers history|post|remove` too",

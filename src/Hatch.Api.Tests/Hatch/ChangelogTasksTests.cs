@@ -402,11 +402,39 @@ public class ChangelogTasksTests
     }
 
     [Fact]
+    public async Task ADragIntoDone_OfAShaping_FilesNoTask_ButABrainstormStillFilesOne()
+    {
+        var h = await NewAsync();
+        await h.ElectAsync(Remote);
+        var shaping = await h.FileAsync("shaping", "a look", h.Doing);
+
+        await h.CloseAsync(shaping);
+        Assert.Empty(await h.Db.ChangelogTasks.ToListAsync());
+
+        var brainstorm = await h.FileAsync("brainstorm", "an idea", h.Doing);
+        await h.CloseAsync(brainstorm);
+        Assert.Single(await h.Db.ChangelogTasks.ToListAsync());
+    }
+
+    [Fact]
     public async Task APatchIntoADoneColumn_OfAScreening_FilesNoTask()
     {
         var h = await NewAsync();
         await h.ElectAsync(Remote);
         await h.FileAsync("screening", "a look", h.Doing);
+
+        var patched = await h.Issues.PatchIssue("AER-1", new IssuePatchRequest(null, null, null, h.Done, null, null, null, null, null, null), default);
+        Assert.NotNull(patched.Value);
+
+        Assert.Empty(await h.Db.ChangelogTasks.ToListAsync());
+    }
+
+    [Fact]
+    public async Task APatchIntoADoneColumn_OfAShaping_FilesNoTask()
+    {
+        var h = await NewAsync();
+        await h.ElectAsync(Remote);
+        await h.FileAsync("shaping", "a look", h.Doing);
 
         var patched = await h.Issues.PatchIssue("AER-1", new IssuePatchRequest(null, null, null, h.Done, null, null, null, null, null, null), default);
         Assert.NotNull(patched.Value);
@@ -428,11 +456,36 @@ public class ChangelogTasksTests
     }
 
     [Fact]
+    public async Task ABulkClose_OfAShapingAndAStory_FilesOneTask_ForTheStory()
+    {
+        var h = await NewAsync();
+        await h.ElectAsync(Remote);
+        await h.FileAsync("shaping", "a look", h.Doing);
+        var story = await h.FileAsync("story", "ships", h.Doing);
+
+        Assert.Empty((await h.Issues.BulkEdit(new IssueBulkEditRequest(["AER-1", "AER-2"], StatusId: h.Done), default)).Value!.Failures);
+
+        Assert.Equal(story.Id, (await h.Db.ChangelogTasks.SingleAsync()).SourceIssueId);
+    }
+
+    [Fact]
     public async Task MakingAColumnDone_FilesNoTaskForAScreeningStandingInIt()
     {
         var h = await NewAsync();
         await h.ElectAsync(Remote);
         await h.FileAsync("screening", "a look", h.Shelf);
+
+        Assert.NotNull((await h.Statuses.PatchStatus(h.Shelf, new StatusPatchRequest(null, null, true), default)).Value);
+
+        Assert.Empty(await h.Db.ChangelogTasks.ToListAsync());
+    }
+
+    [Fact]
+    public async Task MakingAColumnDone_FilesNoTaskForAShapingStandingInIt()
+    {
+        var h = await NewAsync();
+        await h.ElectAsync(Remote);
+        await h.FileAsync("shaping", "a look", h.Shelf);
 
         Assert.NotNull((await h.Statuses.PatchStatus(h.Shelf, new StatusPatchRequest(null, null, true), default)).Value);
 
@@ -469,6 +522,20 @@ public class ChangelogTasksTests
         Assert.Empty(await h.Db.ChangelogTasks.ToListAsync());
     }
 
+    [Fact]
+    public async Task ElectingARepository_WithOnlyAShapingClosed_FilesNothing()
+    {
+        var h = await NewAsync();
+        var shaping = await h.FileAsync("shaping", "a look", h.Done);
+        shaping.ClosedAt = Now;
+        await h.Db.SaveChangesAsync();
+        var (canonical, _) = RemoteIdentity.Canonical(Remote);
+
+        await ChangelogTasks.FileForRepositoryAsync(h.Db, new StubActorDirectory(), new RankService(h.Db), h.Time, h.ProjectId, canonical!, default);
+
+        Assert.Empty(await h.Db.ChangelogTasks.ToListAsync());
+    }
+
     // A remand (IssueRemandController) and an import (ImportController) decide
     // a close by asking JustClosed and nothing else, so this case covers both.
     [Fact]
@@ -480,6 +547,19 @@ public class ChangelogTasksTests
 
         Assert.False(ChangelogTasks.JustClosed(open, done, Issue("screening")));
         Assert.False(ChangelogTasks.JustClosed(null, done, Issue("screening")));
+        Assert.True(ChangelogTasks.JustClosed(open, done, Issue("brainstorm")));
+        Assert.True(ChangelogTasks.JustClosed(open, done, Issue("reflection")));
+    }
+
+    [Fact]
+    public void JustClosed_IsFalseForAShaping_AndTrueForABrainstorm()
+    {
+        var open = new EfHatchStatus { Id = 1, Name = "open", SortOrder = 1 };
+        var done = new EfHatchStatus { Id = 2, Name = "done", SortOrder = 2, IsTerminal = true };
+        EfHatchIssue Issue(string type) => new() { ProjectId = 1, Number = 1, Type = type, Title = "t", StatusId = 1, ParentId = null, Rank = 1, CreatedBy = "x", CreatedAt = Now, UpdatedAt = Now };
+
+        Assert.False(ChangelogTasks.JustClosed(open, done, Issue("shaping")));
+        Assert.False(ChangelogTasks.JustClosed(null, done, Issue("shaping")));
         Assert.True(ChangelogTasks.JustClosed(open, done, Issue("brainstorm")));
         Assert.True(ChangelogTasks.JustClosed(open, done, Issue("reflection")));
     }

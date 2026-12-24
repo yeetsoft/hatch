@@ -1574,9 +1574,9 @@ public class IssuesController(
     /// an epic, an ambition becoming a type its epics cannot hang under, and an
     /// issue under an ambition becoming a type that cannot, and an ambition that
     /// holds capabilities becoming anything else. A type that takes no parent
-    /// (an ambition, a brainstorm, a screening) is refused to an issue that has one, and a
-    /// brainstorm or a screening, which take no children, to an issue that has any. Other retypes are
-    /// left to the person making them. Null when none of these applies.
+    /// (an ambition, a brainstorm, a screening, a shaping) is refused to an issue that has one, and a
+    /// brainstorm, a screening or a shaping, which take no children, to an issue that has any. Other
+    /// retypes are left to the person making them. Null when none of these applies.
     /// </summary>
     /// <param name="parentKey">The patch's own <c>parentKey</c>: null keeps the parent, empty clears it, else <paramref name="named"/> is the one it is given.</param>
     private async Task<string?> RetypeRefusalAsync(
@@ -1597,7 +1597,7 @@ public class IssuesController(
         if (EfHatchIssue.LegalParentTypes.TryGetValue(newType, out var noParents) && noParents.Length == 0 && parentAfter is not null)
             return $"{Article(newType)} {newType} takes no parent, and {await KeyOfAsync(parentAfter, ct)} is above {await KeyOfAsync(issue, ct)}";
 
-        if (newType == "ambition" || newType == "brainstorm" || newType == "screening" || issue.Type == "ambition")
+        if (newType == "ambition" || newType == "brainstorm" || newType == "screening" || newType == "shaping" || issue.Type == "ambition")
         {
             var children = await db.Issues.Include(i => i.Project)
                 .Where(i => i.ParentId == issue.Id).OrderBy(i => i.Number).ToListAsync(ct);

@@ -286,7 +286,7 @@ type, each with the number of cards it holds; hovering a row shows **Only**,
 which keeps that row alone (on a touch screen it is always shown). **All** and
 **None** sit at its foot: **None** leaves the board blank on purpose, with the
 count reading *0 of N*, and **×** brings every type back. The choice, None
-included, is remembered in this browser; a choice saved as every type but `screening`, or but `brainstorm` and `screening`, with or without `ambition`, reads as all eight. **Needs a person** (tooltip: "Cards only a person can move")
+included, is remembered in this browser; a choice saved as every type but `shaping`, or but `screening` and `shaping`, or but `brainstorm`, `screening` and `shaping`, with or without `ambition`, reads as all nine. **Needs a person** (tooltip: "Cards only a person can move")
 shows only the cards a person has to move: human work (a card set to **Human**,
 not **Local**), a card holding a question nobody has answered, and a card whose
 row in the work queue no pass and no live runner will move - a deadlock, a step

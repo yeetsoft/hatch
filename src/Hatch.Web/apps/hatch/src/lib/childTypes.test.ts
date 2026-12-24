@@ -10,6 +10,7 @@ describe('childTypes', () => {
     expect(childTypes('ambition')).toEqual(['epic']);
     expect(childTypes('brainstorm')).toEqual([]);
     expect(childTypes('screening')).toEqual([]);
+    expect(childTypes('shaping')).toEqual([]);
     expect(childTypes('epic')).toEqual(['epic', 'reflection', 'story', 'task', 'bug']);
     expect(childTypes('reflection')).toEqual(['epic', 'story', 'task', 'bug']);
     expect(childTypes('story')).toEqual(['task', 'bug']);

@@ -39,9 +39,9 @@ describe('TypeTile', () => {
     expect(html).toContain('focusable="false"');
   });
 
-  it('draws a disc for bug, reflection, brainstorm and screening only', () => {
+  it('draws a disc for bug, reflection, brainstorm, screening and shaping only', () => {
     for (const type of ISSUE_TYPES) {
-      const disc = type === 'bug' || type === 'reflection' || type === 'brainstorm' || type === 'screening';
+      const disc = type === 'bug' || type === 'reflection' || type === 'brainstorm' || type === 'screening' || type === 'shaping';
       expect(tile(type).includes('<circle'), type).toBe(disc);
     }
   });

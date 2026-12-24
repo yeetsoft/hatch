@@ -79,6 +79,7 @@ public class ChangelogMessagesTests
     [InlineData("reflection", "💭")]
     [InlineData("brainstorm", "💡")]
     [InlineData("screening", "🔍")]
+    [InlineData("shaping", "📐")]
     public void EachType_OpensWithItsOwnEmoji(string type, string emoji)
     {
         Assert.Equal(emoji, ChatTypeEmoji.Standard[type]);
@@ -197,6 +198,20 @@ public class ChangelogMessagesTests
         var h = await NewAsync();
         await h.RoomAsync("C1");
         await h.FileAsync("screening", "a look", h.Doing);
+        await h.FileAsync("brainstorm", "an idea", h.Doing);
+
+        var result = await h.Issues.BulkEdit(new IssueBulkEditRequest(["AER-1", "AER-2"], StatusId: h.Done), default);
+        Assert.Empty(result.Value!.Failures);
+
+        Assert.Equal(["issue:2"], (await h.MessagesAsync()).Select(r => r.Subject));
+    }
+
+    [Fact]
+    public async Task ABulkClose_QueuesNoMessageForAShaping_ButOneForABrainstorm()
+    {
+        var h = await NewAsync();
+        await h.RoomAsync("C1");
+        await h.FileAsync("shaping", "a look", h.Doing);
         await h.FileAsync("brainstorm", "an idea", h.Doing);
 
         var result = await h.Issues.BulkEdit(new IssueBulkEditRequest(["AER-1", "AER-2"], StatusId: h.Done), default);
