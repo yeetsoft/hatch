@@ -224,6 +224,12 @@ public static class HatchModule
         // that decided after it would find no run to stand aside for and file the word as a ticket.
         services.AddScoped<IWaitingForPerson, WaitingForPerson>();
         services.AddScoped<IWaitingFinisher, QuestionFinisher>();
+        // The four that move a ticket, all by the one body the issue page's move route runs.
+        services.AddScoped<IssueMoves>();
+        services.AddScoped<IWaitingFinisher, ReviewFinisher>();
+        services.AddScoped<IWaitingFinisher, CloseFinisher>();
+        services.AddScoped<IWaitingFinisher, HumanWorkFinisher>();
+        services.AddScoped<IWaitingFinisher, AmbitionFinisher>();
         services.AddScoped<ChatWaitingRun>();
         services.AddScoped<IChatMessageHandler, ChatWaitingRunStarter>();
         services.AddScoped<IChatPressHandler, ChatWaitingRunPress>();

@@ -19,6 +19,9 @@ public static class ChatRunAction
     /// <summary>The verb every item has: pass over it for the rest of the run.</summary>
     public const string Later = "later";
 
+    /// <summary>The verb of a link button: Slack still posts a press of one, and the run lets it go by.</summary>
+    public const string Link = "link";
+
     private const int MaxVerbLength = 16;
 
     public static string Write(long itemId, string verb)
