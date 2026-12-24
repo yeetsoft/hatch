@@ -309,7 +309,7 @@ public static class Questions
             .OrderBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)
             .Select(c => new Row(
-                c.Id, c.Body, c.Author, c.Options, c.Level, c.Undo, c.SettledAt, c.SettledOn, c.ClockStoppedAt, c.SettledWaitMinutes,
+                c.Id, c.Body, c.Author, c.Options, c.Level, c.Undo, c.SettledAt, c.OverturnedAt, c.SettledOn, c.ClockStoppedAt, c.SettledWaitMinutes,
                 c.PersonLevelAt, c.CreatedAt, c.IssueId, c.Issue!.ClosedAt, c.Issue!.Project!.Key, c.Issue!.Number, c.Issue!.Title,
                 c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
                 c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel))
@@ -385,6 +385,7 @@ public static class Questions
                 SettledOn: r.SettledAt is not null && QuestionLevels.Normalise(r.Level) != QuestionLevels.HoldName
                     ? r.SettledOn
                     : null,
+                OverturnedAt: r.OverturnedAt,
                 Settle: answered.Count > 0 ? null : SettleDto(r, dangerousIssueIds.Contains(r.IssueId)));
         }).ToList();
     }
@@ -417,7 +418,7 @@ public static class Questions
     /// <summary>One question's row, with its issue and project's clock read alongside it.</summary>
     private sealed record Row(
         long Id, string Body, string Author, string? Options, string? Level, string? Undo,
-        DateTimeOffset? SettledAt, string? SettledOn, DateTimeOffset? ClockStoppedAt, int? SettledWaitMinutes, DateTimeOffset? PersonLevelAt,
+        DateTimeOffset? SettledAt, DateTimeOffset? OverturnedAt, string? SettledOn, DateTimeOffset? ClockStoppedAt, int? SettledWaitMinutes, DateTimeOffset? PersonLevelAt,
         DateTimeOffset CreatedAt, long IssueId, DateTimeOffset? IssueClosedAt, string IssueProjectKey,
         int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
         int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel);

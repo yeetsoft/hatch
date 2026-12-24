@@ -284,6 +284,10 @@ a person may keep or overturn it. A settled question at `build` is still on the
 waiting list (`GET /api/waiting`), since its merge waits on that press; one at `merge` is
 not, as nothing waits on it.
 
+Overturning a question stamps it (`overturnedAt` on the question). The
+[decisions owed report](watching-the-loop.md) counts, of the questions settled in
+its window, the ones that carry that mark.
+
 Every open question's own read carries the forecast the sweep itself decides by, in
 `settle`: where it will settle, `at` and `option` (the recommendation, or the fallback where
 the recommendation needs a person); where it never will, `why`, a

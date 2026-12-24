@@ -3279,6 +3279,10 @@ public record CommentCreateRequest(
 /// <paramref name="SettledAt"/> is set and the level is above <c>hold</c>. Null otherwise, and on a
 /// question settled before this was recorded, which was settled on the recommendation.
 /// </param>
+/// <param name="OverturnedAt">
+/// When a person overturned the question, or null where nobody has - see
+/// <see cref="EfHatchComment.OverturnedAt"/>.
+/// </param>
 /// <param name="Settle">
 /// When and on which option the sweep will settle this question, or why it never will - see
 /// <see cref="QuestionSettling.Forecast"/>. Filled only for an unanswered question; null on one
@@ -3300,6 +3304,7 @@ public record QuestionDto(
     string? Undo = null,
     DateTimeOffset? SettledAt = null,
     string? SettledOn = null,
+    DateTimeOffset? OverturnedAt = null,
     QuestionSettleDto? Settle = null);
 
 /// <summary>
@@ -7179,6 +7184,8 @@ public record DecisionsOwedStepDto(
 /// <param name="Asked">Questions asked in the window.</param>
 /// <param name="Answered">Questions a person or key first answered in the window.</param>
 /// <param name="Lapsed">Questions the board let lapse in the window; a lapse is no answer.</param>
+/// <param name="Settled">Questions the board settled in the window, letting the work go ahead on them.</param>
+/// <param name="Overturned">Of those, the ones a person has overturned, at any time up to this read.</param>
 /// <param name="MedianWaitSeconds">Median of asked-to-answered for the answered, in whole seconds; null when none.</param>
 /// <param name="P90WaitSeconds">The same at the 90th percentile; null when none.</param>
 /// <param name="AnsweredBy">Who wrote those answers, with counts.</param>
@@ -7188,6 +7195,8 @@ public record DecisionsOwedWindowDto(
     int Asked,
     int Answered,
     int Lapsed,
+    int Settled,
+    int Overturned,
     long? MedianWaitSeconds,
     long? P90WaitSeconds,
     IReadOnlyList<DecisionActorDto> AnsweredBy,
