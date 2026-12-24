@@ -83,6 +83,118 @@ public class PartProposalMessagesTests
         Assert.Null((await w.RowOfAsync(proposal))!.ParentId);
     }
 
+    // ---- 1b. later news joins the first message's thread ----
+
+    [Fact]
+    public async Task ALaterProposalOnTheTicket_IsAReplyInTheThreadOfTheFirstProposalsMessage()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var issue = await w.IssueAsync();
+        var first = await w.ProposeAsync(issue);
+        await w.SweepAsync();
+        await w.ExpireAsync();
+
+        var second = await w.ProposeAsync(issue);
+        Assert.NotEqual(first.Id, second.Id);
+        await w.SweepAsync();
+
+        var parent = (await w.RowOfAsync(first))!;
+        var row = (await w.RowOfAsync(second))!;
+        Assert.Equal((parent.Id, w.AnnLink, null), (row.ParentId, row.LinkId, parent.ParentId));
+    }
+
+    [Fact]
+    public async Task WhatThePartDidAlone_IsAReplyInTheThreadOfTheAdminsOwnMessageAboutTheTicket_WhereThereIsOne()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var issue = await w.IssueAsync();
+
+        // An earlier proposal went to Ada.
+        var first = await w.ProposeAsync(issue);
+        (await w.Db.PartProposals.SingleAsync(p => p.Id == first.Id)).ForPersonId = w.Ada.Id;
+        await w.Db.SaveChangesAsync();
+        await w.SweepAsync();
+        await w.ExpireAsync();
+
+        await w.SetLevelAsync(EfHatchPartLevel.DoAndReport);
+        var alone = await w.ProposeAsync(issue);
+        Assert.Equal(EfHatchPartProposal.DoneAlone, alone.State);
+        await w.SweepAsync();
+
+        var parent = (await w.RowOfAsync(first))!;
+        var row = (await w.RowOfAsync(alone))!;
+        Assert.Equal((parent.Id, w.AdaLink), (row.ParentId, row.LinkId));
+
+        await w.SweepAsync();
+        Assert.Single(await w.RowsAsync(), r => r.Subject == PartProposalMessages.SubjectOf(alone.Id));
+    }
+
+    [Fact]
+    public async Task TwoFreshProposalsOnATicketInOneSweep_OpenOneMessage_AndTheSecondIsAReplyAtTheNextLook()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var issue = await w.IssueAsync();
+        var first = await w.ProposeAsync(issue);
+        var again = new EfHatchPartProposal
+        {
+            PassId = first.PassId, Kind = first.Kind, IssueId = first.IssueId, Reason = "again", ForPersonId = first.ForPersonId,
+            StatusIdAtProposal = first.StatusIdAtProposal, CreatedAt = first.CreatedAt,
+        };
+        w.Db.PartProposals.Add(again);
+        await w.Db.SaveChangesAsync();
+
+        await w.SweepAsync();
+
+        var top = Assert.Single(await w.RowsAsync());
+        Assert.Equal((PartProposalMessages.SubjectOf(first.Id), null), (top.Subject, top.ParentId));
+
+        await w.SweepAsync();
+
+        var reply = Assert.Single(await w.RowsAsync(), r => r.Subject == PartProposalMessages.SubjectOf(again.Id));
+        Assert.Equal(top.Id, reply.ParentId);
+        Assert.Equal(2, (await w.RowsAsync()).Count);
+    }
+
+    [Fact]
+    public async Task AMessageGivenUpOn_IsNoThread_AndTheNewMessageIsTopLevel()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var issue = await w.IssueAsync();
+        var first = await w.ProposeAsync(issue);
+        await w.SweepAsync();
+        await w.ExpireAsync();
+        await w.SweepAsync();
+
+        var dropped = await w.Db.ChatMessages.SingleAsync(m => m.Subject == PartProposalMessages.SubjectOf(first.Id));
+        dropped.DroppedAt = w.Time.GetUtcNow();
+        await w.Db.SaveChangesAsync();
+
+        var second = await w.ProposeAsync(issue);
+        await w.SweepAsync();
+
+        Assert.Null((await w.RowOfAsync(second))!.ParentId);
+    }
+
+    [Fact]
+    public async Task AStuckMessageThatIsItselfAReply_IsNotAThreadsRoot()
+    {
+        var w = await PartChatWorld.NewAsync();
+        var issue = await w.IssueAsync();
+        var first = await w.ProposeAsync(issue);
+        await w.SweepAsync();
+        var root = (await w.RowOfAsync(first))!;
+
+        await w.Outbox.QueueToLinksAsync(
+            ChatMessageKind.Direct, $"ticket:{issue.Id}", [w.AnnLink], new ChatMessageContent("AER-1 stuck", null, [], []), default, root.Id);
+        await w.Db.SaveChangesAsync();
+        await w.ExpireAsync();
+
+        var second = await w.ProposeAsync(issue);
+        await w.SweepAsync();
+
+        Assert.Equal(root.Id, (await w.RowOfAsync(second))!.ParentId);
+    }
+
     // ---- 2. nobody to tell ----
 
     [Fact]

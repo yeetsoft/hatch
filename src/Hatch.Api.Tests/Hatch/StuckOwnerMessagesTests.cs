@@ -127,6 +127,43 @@ public class StuckOwnerMessagesTests
         Assert.Single(await h.Db.ChatSubjects.Where(s => s.Kind == Direct).ToListAsync());
     }
 
+    [Fact]
+    public async Task AProposalMessageToTheOwnerCameFirst_TheStuckMessageIsAReplyInItsThread_SentOnce_AndEditedInPlace()
+    {
+        var h = new Harness();
+        var issue = await StuckAsync(h, "a thing");
+        var (seed, workspace) = await SeededAsync(h);
+        var link = await seed.LinkAsync(workspace, await OwnerAsync(h));
+
+        var proposal = new EfHatchPartProposal
+        {
+            PassId = 1, Kind = SetHumanWork.Name, IssueId = issue.Id, Reason = "because", StatusIdAtProposal = issue.StatusId, CreatedAt = Now,
+        };
+        h.Db.PartProposals.Add(proposal);
+        await h.Db.SaveChangesAsync();
+        await new ChatOutbox(h.Db, h.Time).QueueToLinksAsync(
+            ChatMessageKind.Direct, PartProposalMessages.SubjectOf(proposal.Id), [link], new ChatMessageContent("Set AER-1", null, [], []), default);
+        await h.Db.SaveChangesAsync();
+        var first = await h.Db.ChatMessages.SingleAsync();
+
+        await SweepPastBoundAsync(h);
+
+        var told = Assert.Single(await Messages(h), m => m.Subject == StuckOwnerMessages.SubjectOf(issue.Id));
+        Assert.Equal((first.Id, link), (told.ParentId, told.LinkId));
+        Assert.Equal(2, (await Messages(h)).Count);
+
+        // Told once, and then kept current in place.
+        var revision = told.Revision;
+        await h.AnswerAsync(await h.Db.Comments.SingleAsync());
+        await h.SweepAsync();
+        await h.SweepAsync();
+
+        var after = Assert.Single(await Messages(h), m => m.Subject == StuckOwnerMessages.SubjectOf(issue.Id));
+        Assert.Equal((told.Id, first.Id), (after.Id, after.ParentId));
+        Assert.True(after.Revision > revision);
+        Assert.Equal(2, (await Messages(h)).Count);
+    }
+
     public enum Nowhere { TwoOwners, NoOwner, OnlyAnApprover, OwnerGone, NoConfirmedLink, LinkInAnUnboundWorkspace }
 
     [Theory]
