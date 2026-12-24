@@ -33,6 +33,11 @@ make test-e2e
 database. `make test-e2e` builds the hatch bundle and runs only the browser
 cases.
 
+It runs them in two passes, and each pass prints its own `Passed:` count. The
+first is the cases without `Phone` in their name; the second is those with it,
+one class at a time. A new phone case needs `Phone` in its class or method name,
+or it runs in the first pass.
+
 **WebKit on macOS 14 does not open a page.** Playwright stopped updating its
 WebKit build for macOS 14 (`make browsers` prints "frozen webkit browser"), and
 the current client sets `PushAPIEnabled` on every new page, which that build
@@ -42,6 +47,14 @@ Chromium smoke passes there; the two `iPhone 14 Pro` cases time out inside
 `opening the page`, leaving a `trace.zip` with no `page.png`. Playwright's
 warning says to update the OS; the builds for newer macOS releases are the ones
 it still updates.
+
+**`make test-e2e` runs the phone cases apart, one class at a time.** With classes running
+together, several queue for the one WebKit case and each spends its own budget waiting, so
+phone cases fail `waiting for the WebKit lease` with nothing wrong in them. The cases with
+`Phone` in their name run in a second pass, with `xUnit.MaxParallelThreads=1`, and each
+pass prints its own count. A new phone case needs `Phone` in its class or method name. A
+WebKit case without it runs in the first pass, beside other classes. `make test-api` and
+`make test-api-db` still run every class together.
 
 **WebKit runs one case at a time, on a browser replaced every ten, on every platform.**
 On macOS, WebKit's GPU process draws into IOSurfaces, graphics buffers the
