@@ -1283,6 +1283,60 @@ public class EfHatchProjectLadder
 }
 
 /// <summary>
+/// A request to change one project's ladder, filed by a session that may not write it and waiting for an owner
+/// to decide. It holds the whole ladder proposed and the one it was based on, so a later page can say what was
+/// asked for after the ladder has moved on, and it outlives the ticket that prompted it (<see cref="IssueId"/>
+/// goes null with the ticket).
+/// </summary>
+[Table("LadderProposals")]
+[Index(nameof(ProjectId), nameof(State), nameof(CreatedAt))]
+public class EfHatchLadderProposal
+{
+    public const int MaxStateLength = EfHatchPlaybookProposal.MaxStateLength;
+
+    public const string Pending = EfHatchPlaybookProposal.Pending;
+    public const string Approved = EfHatchPlaybookProposal.Approved;
+    public const string Rejected = EfHatchPlaybookProposal.Rejected;
+
+    public static readonly string[] States = EfHatchPlaybookProposal.States;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public required string Reason { get; set; }
+
+    /// <summary>The ticket the session was working, or null once it is deleted - the proposal stays.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string Author { get; set; }
+
+    [MaxLength(MaxStateLength)]
+    public required string State { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Null while <see cref="State"/> is <see cref="Pending"/>.</summary>
+    public DateTimeOffset? DecidedAt { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DecidedBy { get; set; }
+
+    /// <summary>jsonb; the whole ladder proposed, a <see cref="global::Hatch.Contracts.LadderDto"/> serialised, normalised.</summary>
+    public required string Proposed { get; set; }
+
+    /// <summary>jsonb; the ladder it was based on, or null for none.</summary>
+    public string? Before { get; set; }
+
+    /// <summary>The ladder's version the proposer read, 0 for none. The proposal is out of date once the ladder is at another.</summary>
+    public required int BasedOnVersion { get; set; }
+}
+
+/// <summary>
 /// What a person wrote for one project's progress report. The report is built
 /// from figures and is never stored; this is the one thing in it a person
 /// writes. One per project and no history: saving replaces it, and clearing it
@@ -5052,6 +5106,24 @@ public class EfHatchIssueEvent
     /// <see cref="EfHatchPlaybookProposal"/>. The payload is <c>{ proposalId }</c>.
     /// </summary>
     public const string PlaybookProposalRejected = "playbook_proposal_rejected";
+
+    /// <summary>
+    /// A session proposed a change to a project's ladder - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId, project, reason }</c>, <c>project</c> being its key.
+    /// </summary>
+    public const string LadderProposed = "ladder_proposed";
+
+    /// <summary>
+    /// An owner approved a pending ladder proposal naming this issue - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId }</c>.
+    /// </summary>
+    public const string LadderProposalApproved = "ladder_proposal_approved";
+
+    /// <summary>
+    /// An owner rejected a pending ladder proposal naming this issue - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId }</c>.
+    /// </summary>
+    public const string LadderProposalRejected = "ladder_proposal_rejected";
 
     /// <summary>
     /// An issue's release note changed - see <see cref="EfHatchIssue.ReleaseNote"/>.

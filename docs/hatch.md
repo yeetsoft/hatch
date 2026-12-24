@@ -5621,7 +5621,10 @@ writes that shape now, but an old one is still skipped rather than counted or
 stopped at, same as `letGo` above, and counted apart from a person's answers
 by the flow report), `playbook_proposed` (a [playbook proposal](#playbook-proposal)
 was filed naming this issue — payload `{ proposalId, changes, reason }`,
-`changes` the count of changes the proposal carries), `imported`.
+`changes` the count of changes the proposal carries), `ladder_proposed` (a
+project's ladder was proposed changed, naming this issue — payload `{ proposalId,
+project, reason }`, `project` its key), `ladder_proposal_approved` and
+`ladder_proposal_rejected` (an owner decided it — payload `{ proposalId }`), `imported`.
 
 Only two kinds are read back. `status_changed` is read by the
 [Timeline](#the-timeline) and by both flow reports ([the cumulative
@@ -6392,6 +6395,9 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/playbook-proposals/{id}` | GET | One proposal, with every change it carries |
 | `/playbook-proposals` | POST | Files a [playbook proposal](#playbook-proposal) — a reason, an optional issue, and one or more changes — checked against the live board the same way `PATCH /playbooks/{id}` is, and against every other pending proposal naming the same row, before anything saves; changes nothing live. A named issue gets a `playbook_proposed` event |
 | `/playbook-proposals/approve-all` | POST | Plain `[RequireRole(User)]`, checked again by `PlaybookWrites` the way `/playbooks` POST/PATCH/DELETE are - a person means a person at the browser, not merely a signed-in session with no UI. Applies every [pending proposal](#playbook-proposal)'s change in one transaction, exactly as `PATCH /playbooks/{id}` would, checked against the live board before any row is touched. `{ proposalIds }` — the exact set the caller last read as pending. `409` naming the reload where that set has changed underneath it, and naming the proposal, the playbook's transition and types, and why, for one out-of-date or now-invalid change in the batch — either way nothing in it is applied. A decided proposal naming an issue gets a `playbook_proposal_approved` event |
+| `/projects/{id}/ladder/proposals` | POST | Files a proposal of a project's whole ladder, open to a key: `{ reason, issueKey?, basedOn, stages, levels }` or `yaml`. The ladder write's checks, its `400` with every fault, and a `409` for a `basedOn` that is not current, so it is never filed out of date; one that changes nothing is `400`. Writes `ladder_proposed` on a named issue. Nothing live moves |
+| `/projects/{id}/ladder/proposals`, `/projects/{id}/ladder/proposals/{proposalId}` | GET | A project's proposals, oldest first (pending, or `?state=`), or one. Open to a key. Each carries the ladder proposed and before, as JSON and YAML, and `outOfDate`, worked out on the read: pending, and the ladder's version is not the one it was based on |
+| `/projects/{id}/ladder/proposals/{proposalId}/approve`, `.../reject` | POST | An owner only; a key is `403` in the action, since `RoleGate` is off with the wall off. A proposal not pending is `409`. Approving an out-of-date one is `409`; otherwise it runs the ladder's checks again and writes the ladder as an owner's `PUT` does, the approver the `ladder_changed` actor, with the proposal's id and author. Both write `ladder_proposal_approved` or `ladder_proposal_rejected` on the issue it names, where it still exists |
 | `/playbook-proposals/reject-all` | POST | The same person-only gate as the row above. Marks every [pending proposal](#playbook-proposal) rejected, touching no playbook row. `{ proposalIds }` — the exact set the caller last read as pending. `409` naming the reload where that set has changed underneath it. A decided proposal naming an issue gets a `playbook_proposal_rejected` event |
 | `/import/preview`, `/import/preview-text`, `/import` | POST | See [the importer](#the-importer) |
 | `/utilization` | GET | My own Claude headroom, off my own runners' heartbeats. `204` when no runner of mine has ever reported a reading — see [the battery](#the-battery) |

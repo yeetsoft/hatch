@@ -221,3 +221,39 @@ public sealed record LadderHistoryEntryDto(
     LadderDto? After,
     long? ProposalId,
     string? ProposalAuthor);
+
+/// <summary>
+/// A session's proposal of a whole ladder: <see cref="Reason"/>, the ticket it works (<see cref="IssueKey"/>,
+/// optional), the version it read (<see cref="BasedOn"/>) and the ladder as <see cref="Stages"/> and
+/// <see cref="Levels"/> or as <see cref="Yaml"/>, never both.
+/// </summary>
+public sealed record LadderProposalRequest(
+    string? Reason,
+    string? IssueKey,
+    int BasedOn,
+    Dictionary<string, string>? Stages,
+    Dictionary<string, LadderLevelDto>? Levels,
+    string? Yaml);
+
+/// <summary>
+/// One proposal to change a project's ladder. <see cref="Proposed"/> and <see cref="Before"/> are the whole
+/// ladder, <see cref="Before"/> null for none. <see cref="OutOfDate"/> is worked out on every read: true while
+/// the proposal is pending and the ladder is no longer at <see cref="BasedOnVersion"/>.
+/// </summary>
+public sealed record LadderProposalDto(
+    long Id,
+    int ProjectId,
+    string Reason,
+    string? IssueKey,
+    string? IssueTitle,
+    string Author,
+    string State,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? DecidedAt,
+    string? DecidedBy,
+    int BasedOnVersion,
+    bool OutOfDate,
+    LadderDto Proposed,
+    string ProposedYaml,
+    LadderDto? Before,
+    string? BeforeYaml);

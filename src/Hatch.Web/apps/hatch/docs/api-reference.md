@@ -93,6 +93,11 @@ it on the machine it is working on. It carries the filing shapes in full -
 | GET | `/projects/{id}/ladder` | key | The project's [ladder](readiness#a-projects-ladder): `{ version, stages, levels, yaml, updatedAt, updatedBy }`, empty at `version` 0 where none was ever written |
 | PUT | `/projects/{id}/ladder` | **person** | Replaces the whole ladder, owner only; `{ basedOn, stages, levels }` or `{ basedOn, yaml }`. Each change writes one `ladder_changed` project event |
 | GET | `/projects/{id}/ladder/history` | key | Every change to the ladder, newest first: `?limit`, 20 by default and at most 100 |
+| POST | `/projects/{id}/ladder/proposals` | key | Files a [proposal](readiness#proposing-a-change-to-a-ladder) of a whole ladder: `{ reason, issueKey?, basedOn, stages, levels }` or `{ ..., yaml }`. Changes nothing live; a named issue gets a `ladder_proposed` event |
+| GET | `/projects/{id}/ladder/proposals` | key | The project's proposals, oldest first: pending by default, or `?state=approved`, `rejected` or `all` |
+| GET | `/projects/{id}/ladder/proposals/{proposalId}` | key | One proposal, in any state |
+| POST | `/projects/{id}/ladder/proposals/{proposalId}/approve` | **person** | An owner writes the proposed ladder through the ladder's own write, and marks the proposal approved |
+| POST | `/projects/{id}/ladder/proposals/{proposalId}/reject` | **person** | An owner marks a pending proposal rejected, out of date or not |
 
 A project holds at most one [ladder](readiness#a-projects-ladder). The two reads answer a key or a
 person who can see the project; a project they cannot see is a `404`, and so is a list. The ladder `GET`
@@ -110,6 +115,8 @@ nothing and keeps its version.
 The history answers `{ id, actor, at, version, before, after, proposalId, proposalAuthor }` for each
 change, newest first, `before` and `after` the whole ladder or null where there was none. The two proposal
 fields are null for a change an owner wrote. A `limit` below 1 is a `400`.
+
+A session proposes a ladder instead of writing one. The `POST` takes `LadderProposalRequest(Reason, IssueKey, BasedOn, Stages, Levels, Yaml)` and answers `201` with a `LadderProposalDto`: `{ id, projectId, reason, issueKey, issueTitle, author, state, createdAt, decidedAt, decidedBy, basedOnVersion, outOfDate, proposed, proposedYaml, before, beforeYaml }`, the two ladders as the ladder `GET` has them and `before` null where there was none. It runs the `PUT`'s checks and answers the same `400`s, with every fault listed. A blank reason, one over the comment limit, and a ladder equal to the one held (*it changes nothing*) are `400`; an `issueKey` naming no issue is `404`; a `basedOn` that is not the current version is `409`, so a proposal is never filed out of date. `outOfDate` is true while a proposal is pending and the ladder's version is not `basedOnVersion`, worked out on every read. The reads answer a key; a proposal of another project is `404`. `approve` and `reject` are an owner's: a key is `403`, *approving a ladder proposal is an owner's call, not an agent's*, and so is a person who is not an owner. A proposal that is not pending is `409`, and so is approving an out-of-date one. Approving runs the checks again and `400`s as the `PUT` does, then writes the ladder with the approver as the `ladder_changed` event's actor and the proposal's id and author in it. A named issue gets `ladder_proposed` on filing, then `ladder_proposal_approved` or `ladder_proposal_rejected` on the decision, each with `{ proposalId }`; `ladder_proposed` also carries `project` and `reason`.
 
 A project holds at most one report note: the few sentences a person writes for
 its [progress report](ambitions#the-projects-report-note). Both routes answer
@@ -4407,6 +4414,11 @@ PUT    /projects/{id}/priority
 GET    /projects/{id}/ladder
 PUT    /projects/{id}/ladder
 GET    /projects/{id}/ladder/history
+POST   /projects/{id}/ladder/proposals
+GET    /projects/{id}/ladder/proposals
+GET    /projects/{id}/ladder/proposals/{proposalId}
+POST   /projects/{id}/ladder/proposals/{proposalId}/approve
+POST   /projects/{id}/ladder/proposals/{proposalId}/reject
 PUT    /projects/{id}/reflection
 PUT    /projects/{id}/feed
 PUT    /projects/{id}/screening
