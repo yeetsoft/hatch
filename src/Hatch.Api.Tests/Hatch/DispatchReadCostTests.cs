@@ -446,6 +446,278 @@ public class DispatchReadCostTests
         }
     }
 
+    // ---- What grows with history (HA-3889) ----
+
+    /// <summary>The queue asks which projects the runner drives once, not once a row waiting to merge.</summary>
+    [SkippableFact]
+    public async Task Queue_SendsTheSameStatements_WithOneAndTwentyRowsWaitingToMerge()
+    {
+        SkipWithoutPostgres();
+
+        var (connectionString, board) = await ReadCostSeed.SeedAsync(
+            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await DispatchBoard.SeedAsync(db, columns, issues, Now));
+        var keyIds = await SetFleetAsync(connectionString, 1);
+
+        await using var seed = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+        var merging = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        var (canonical, _) = RemoteIdentity.Canonical("https://example.com/o/r");
+        seed.AddRange(merging, new EfHatchProjectRepository
+        {
+            ProjectId = board.ProjectA, Remote = "https://example.com/o/r", Canonical = canonical!, CreatedAt = Now,
+        });
+        await seed.SaveChangesAsync();
+
+        async Task<int> StatementsWithAsync(int rows)
+        {
+            var have = await seed.Issues.CountAsync(i => i.StatusId == merging.Id);
+            seed.Issues.AddRange(Enumerable.Range(have, rows - have).Select(n => Filed(
+                board.ProjectA, 10_000 + n, merging.Id, issue => issue.PullRequestUrl = $"https://example.com/o/r/pull/{n + 1}")));
+            await seed.SaveChangesAsync();
+
+            var (result, sent) = await MeasuredAsync(connectionString, keyIds, h => h.Work.GetQueue(runner: RunnerName(0)));
+            var notes = result.Value!.Where(r => r.TrainNote is not null).Select(r => r.TrainNote).ToList();
+            Assert.Equal(rows, notes.Count);
+            Assert.All(notes, note => Assert.Contains("does not drive", note));
+            return sent.Count;
+        }
+
+        var one = await StatementsWithAsync(1);
+        Assert.Equal(one, await StatementsWithAsync(20));
+    }
+
+    /// <summary>The send-back count reads the newest few status changes of each issue, and counts what the whole trail counts up to one past the limit.</summary>
+    [SkippableFact]
+    public async Task SendBackStreaks_ReadTheNewestFewStatusChanges_AndCountAsTheWholeTrailDoes()
+    {
+        SkipWithoutPostgres();
+
+        const int limit = 3;
+        var (connectionString, issues) = await SeedSmallBoardAsync(async (db, b) =>
+        {
+            var trails = Enumerable.Range(1, 6).Select(n => Filed(b.ProjectA.Id, n, b.Doing.Id)).ToList();
+            db.Issues.AddRange(trails);
+            await db.SaveChangesAsync();
+
+            var minute = 0;
+            void Log(EfHatchIssue issue, string kind, object payload) => db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issue.Id, Actor = "Hatch", Kind = kind, Payload = System.Text.Json.JsonSerializer.Serialize(payload),
+                At = Now.AddDays(-30).AddMinutes(++minute),
+            });
+            void SendBack(EfHatchIssue i) => Log(i, EfHatchIssueEvent.StatusChanged, new { from = "doing", to = "todo", sendback = true });
+            void Return(EfHatchIssue i) => Log(i, EfHatchIssueEvent.StatusChanged, new { from = "todo", to = "doing" });
+            void RoundTrips(EfHatchIssue i, int count)
+            {
+                for (var n = 0; n < count; n++) { SendBack(i); Return(i); }
+            }
+
+            // Long, long and caught mid-trip, short, broken by a real advance, never moved, and noisy.
+            RoundTrips(trails[0], 20);
+            RoundTrips(trails[1], 20);
+            SendBack(trails[1]);
+            RoundTrips(trails[2], 1);
+            RoundTrips(trails[3], 20);
+            Log(trails[3], EfHatchIssueEvent.StatusChanged, new { from = "doing", to = "review" });
+            Return(trails[3]);
+            RoundTrips(trails[3], 2);
+            for (var n = 0; n < 20; n++)
+            {
+                RoundTrips(trails[5], 1);
+                Log(trails[5], EfHatchIssueEvent.Commented, new { });
+            }
+
+            return trails;
+        });
+
+        var ids = issues.Select(i => i.Id).ToList();
+        var counter = new ReadCounter();
+        await using var db = new HatchContext(counter.Options(connectionString));
+
+        var expected = new Dictionary<long, int>();
+        foreach (var id in ids)
+        {
+            var whole = await db.IssueEvents.AsNoTracking().Where(e => e.IssueId == id)
+                .OrderByDescending(e => e.At).ThenByDescending(e => e.Id).ToListAsync();
+            if (whole.Count > 0) expected[id] = Math.Min(SendBackStreak.Count(whole.Select(e => (e.Kind, e.Payload)), "doing"), limit + 1);
+        }
+        Assert.Equal([4, 4, 1, 2, 4], ids.Where(expected.ContainsKey).Select(id => expected[id]));
+
+        counter.Reset();
+        var counts = await SendBackStreak.CountsAsync(db, ids, "doing", limit, default);
+
+        Assert.Equal(expected.OrderBy(e => e.Key), counts.OrderBy(c => c.Key));
+        Assert.InRange(Assert.Single(counter.Statements).Rows, 1, ids.Count * (2 * limit + 2));
+
+        foreach (var id in ids)
+        {
+            counter.Reset();
+            Assert.Equal(expected.GetValueOrDefault(id), await SendBackStreak.ForIssueAsync(db, id, "doing", limit, default));
+            Assert.InRange(Assert.Single(counter.Statements).Rows, 0, 2 * limit + 2);
+        }
+    }
+
+    /// <summary>Attention's stalled and human-work rows are what a search of every issue finds, read by id.</summary>
+    [SkippableFact]
+    public async Task Attention_ReadsStalledAndHumanWorkRowsById()
+    {
+        SkipWithoutPostgres();
+
+        var (connectionString, expected) = await SeedSmallBoardAsync(async (db, b) =>
+        {
+            var number = 0;
+            EfHatchIssue File(int statusId, Action<EfHatchIssue>? with = null)
+            {
+                var issue = Filed(b.ProjectA.Id, ++number, statusId, with);
+                // Board order is not the order they were filed in.
+                issue.Rank = 1024L * (100 - number);
+                db.Issues.Add(issue);
+                return issue;
+            }
+            void Stall(EfHatchIssue i) { i.StalledAt = Now.AddMinutes(-1); i.StalledWhy = "stuck"; }
+
+            var live = File(b.Doing.Id, Stall);
+            var held = File(b.Todo.Id, i => i.Held = true);
+            var both = File(b.Todo.Id, i => { Stall(i); i.Held = true; });
+            var humanStalled = File(b.Doing.Id, i => { Stall(i); i.HumanWork = true; });
+            var human = File(b.Todo.Id, i => i.HumanWork = true);
+            File(b.Done.Id, Stall);
+            File(b.Done.Id, i => i.Held = true);
+            File(b.Later.Id, Stall);
+            File(b.Later.Id, i => i.Held = true);
+            File(b.Done.Id, i => i.HumanWork = true);
+            File(b.Todo.Id);
+            await db.SaveChangesAsync();
+            var child = File(b.Todo.Id, i => i.ParentId = human.Id);
+            await db.SaveChangesAsync();
+
+            string[] Keys(params EfHatchIssue[] rows) => rows
+                .OrderBy(i => i.StatusId == b.Todo.Id ? 0 : 1).ThenBy(i => i.Rank)
+                .Select(i => IssueKey.Format(b.ProjectA.Key, i.Number)).ToArray();
+
+            return (Stalled: Keys(live, held, both, humanStalled), Human: Keys(humanStalled, human, child));
+        });
+
+        var (result, sent) = await MeasuredAsync(connectionString, [], h => h.Attention.GetAttention(default));
+
+        Assert.Equal(expected.Stalled, result.Value!.Stalled!.Select(s => s.Key));
+        Assert.Equal(expected.Human, result.Value.HumanWork!.Select(s => s.Key));
+        Assert.DoesNotContain(sent, s => s.Sql.Contains("\"StalledAt\" IS NOT NULL"));
+    }
+
+    /// <summary>A stalled train reads back one pass-over and one comment for each head, however long it has been stalling.</summary>
+    [SkippableFact]
+    public async Task Attention_ReadsBackOnePassOverAndOneCommentForEachStalledTrain()
+    {
+        SkipWithoutPostgres();
+
+        var (connectionString, expected) = await SeedSmallBoardAsync(async (db, b) =>
+        {
+            var offRoster = new EfHatchProject { Key = "CCC", Name = "Gamma", CreatedAt = Now };
+            db.Projects.Add(offRoster);
+            await db.SaveChangesAsync();
+
+            var rows = new List<TrainStalledDto>();
+            foreach (var project in new[] { b.ProjectA, b.ProjectB, offRoster })
+            {
+                project.TrainStalledDrivers = RunnerTagColumn.Write(["here:/one", "here:/two"]);
+                var old = Filed(project.Id, 1, b.Todo.Id);
+                var head = Filed(project.Id, 2, b.Todo.Id);
+                db.Issues.AddRange(old, head);
+                await db.SaveChangesAsync();
+
+                void PassOver(EfHatchIssue on, string runner, DateTimeOffset at) => db.IssueEvents.Add(new EfHatchIssueEvent
+                {
+                    IssueId = on.Id, Actor = "Hatch", Kind = EfHatchIssueEvent.DriverStalled,
+                    Payload = System.Text.Json.JsonSerializer.Serialize(new { passedOver = runner, elected = "here:/next" }), At = at,
+                });
+
+                if (project != offRoster)
+                {
+                    for (var n = 0; n < 30; n++) PassOver(old, "here:/one", Now.AddDays(-20).AddMinutes(n));
+                    // Two at one instant: the later one written is the newest.
+                    PassOver(old, "here:/one", Now.AddHours(-1));
+                    PassOver(head, "here:/two", Now.AddHours(-1));
+                }
+                for (var n = 0; n < 30; n++) PassOver(old, "here:/gone", Now.AddMinutes(n));
+
+                for (var n = 0; n < 40; n++)
+                    db.Comments.Add(new EfHatchComment { IssueId = head.Id, Author = "ann", Body = $"reason {n}", CreatedAt = Now.AddDays(-9).AddMinutes(n) });
+                foreach (var body in new[] { "first of two", "second of two" })
+                {
+                    db.Comments.Add(new EfHatchComment { IssueId = head.Id, Author = "ann", Body = body, CreatedAt = Now });
+                    await db.SaveChangesAsync();
+                }
+
+                if (project != offRoster)
+                    rows.Add(new TrainStalledDto(project.Key, project.Name, "here:/two", "here:/next",
+                        IssueKey.Format(project.Key, head.Number), Now.AddHours(-1), "second of two"));
+            }
+
+            return rows;
+        });
+
+        var (result, sent) = await MeasuredAsync(connectionString, [], h => h.Attention.GetAttention(default));
+
+        Assert.Equal(expected, result.Value!.TrainStalled);
+        foreach (var table in new[] { "IssueEvents", "Comments" })
+            Assert.Equal(2, sent.Where(s => s.Sql.Contains($"\"{table}\"")).Max(s => s.Rows));
+    }
+
+    private static void SkipWithoutPostgres() => Skip.IfNot(
+        HatchDatabase.Available,
+        "HATCH_TEST_DATABASE_URL is unset - these read a real Postgres. Run `make test-api-db`, " +
+        "or point the variable at a scratch database that may be dropped.");
+
+    private sealed record SmallBoard(
+        EfHatchProject ProjectA, EfHatchProject ProjectB,
+        EfHatchStatus Todo, EfHatchStatus Doing, EfHatchStatus Done, EfHatchStatus Later);
+
+    /// <summary>An empty scratch database with two projects and a short board, and whatever <paramref name="extend"/> files on it.</summary>
+    private static async Task<(string ConnectionString, T Seeded)> SeedSmallBoardAsync<T>(Func<HatchContext, SmallBoard, Task<T>> extend)
+    {
+        var connectionString = await HatchDatabase.PrepareAsync();
+        await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+
+        var board = new SmallBoard(
+            new EfHatchProject { Key = "AAA", Name = "Alpha", CreatedAt = Now },
+            new EfHatchProject { Key = "BBB", Name = "Beta", CreatedAt = Now },
+            new EfHatchStatus { Name = "todo", SortOrder = 20 },
+            new EfHatchStatus { Name = "doing", SortOrder = 30, IsWip = true, IsImplementation = true },
+            new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true },
+            new EfHatchStatus { Name = "later", SortOrder = 50, IsDeferred = true });
+        db.AddRange(board.ProjectA, board.ProjectB, board.Todo, board.Doing, board.Done, board.Later);
+        await db.SaveChangesAsync();
+
+        var seeded = await extend(db, board);
+        await db.SaveChangesAsync();
+        return (connectionString, seeded);
+    }
+
+    private static EfHatchIssue Filed(int projectId, int number, int statusId, Action<EfHatchIssue>? with = null)
+    {
+        var issue = new EfHatchIssue
+        {
+            ProjectId = projectId, Number = number, Type = "task", Title = $"issue {number}", StatusId = statusId,
+            Rank = 1_000_000L + number, CreatedBy = ReadCostSeed.Actor, CreatedAt = Now.AddDays(-30), UpdatedAt = Now,
+        };
+        with?.Invoke(issue);
+        return issue;
+    }
+
+    /// <summary>One call on a fresh context, and the statements it sent.</summary>
+    private static async Task<(T Result, IReadOnlyList<ReadCounter.Statement> Sent)> MeasuredAsync<T>(
+        string connectionString, Dictionary<string, Guid> keyIds, Func<Harness, Task<T>> call)
+    {
+        var counter = new ReadCounter();
+        await using var db = new HatchContext(counter.Options(connectionString, StatementCounter.Instance));
+        var h = Harness.On(db, new FakeTimeProvider(Now), keyIds);
+
+        counter.Reset();
+        using var scope = ScanTally.Begin("measured");
+        var result = await call(h);
+        return (result, counter.Statements);
+    }
+
     // ---- One call ----
 
     private static string Name(Call c) => $"{c.Read} on {c.Board} issues with {c.Fleet} live runner(s)";

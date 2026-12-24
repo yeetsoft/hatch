@@ -38,7 +38,7 @@ public class WorkController(
 
     /// <summary>
     /// Null with no key service to elect against - the same guard
-    /// <see cref="TrainNotesAsync"/> reads before <see cref="Runners.DrivesAsync"/>.
+    /// <see cref="TrainNotesAsync"/> reads before <see cref="Runners.DrivenByAsync"/>.
     /// </summary>
     private readonly TrainActs? _trainActs = keys is null ? null : new TrainActs(db, runners, keys);
 
@@ -537,6 +537,8 @@ public class WorkController(
         if (Columns.Merges(scan.Statuses) is not { } merges) return notes;
 
         var now = time.GetUtcNow();
+        // One runner asks, so what it drives is read once, by the first row that needs it.
+        IReadOnlySet<string>? driven = null;
         foreach (var row in scan.Rows.Where(r => r.From.Id == merges.Id))
         {
             var issue = row.Issue;
@@ -549,7 +551,7 @@ public class WorkController(
             }
 
             if (!string.IsNullOrWhiteSpace(asking) && keys is not null
-                && !await runners.DrivesAsync(db, keys, asking, project.Key, now, ct))
+                && !(driven ??= await runners.DrivenByAsync(db, keys, asking, now, ct)).Contains(project.Key))
             {
                 notes[issue.Id] = $"this runner does not drive {project.Key}'s merge train, so it only reports a merge made by hand";
                 continue;
@@ -1029,7 +1031,7 @@ public class WorkController(
         if (wip is not null) await Wip.ReadDecisionsAsync(db, wip, tree, ct);
         var parent = family.ParentOf(issue.Id);
         var sendBackStreak = Columns.Implementation(statuses) is { } implementation
-            ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, ct)
+            ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, claims.StallResumeLimit, ct)
             : 0;
         var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
         var (preApprovalLevel, preApprovalFromKey) = gate.EffectivePreApproval(issue.Id);
@@ -2234,7 +2236,7 @@ public class WorkController(
         var hopParent = family.ParentOf(issue.Id);
         var implementationStatus = Columns.Implementation(statuses);
         var sendBackStreak = implementationStatus is { } implementation
-            ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, ct)
+            ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, claims.StallResumeLimit, ct)
             : 0;
         var lastCheckFindings = issue.StatusId == implementationStatus?.Id
             && await LastVerdict.ForIssueAsync(db, issue.Id, ct)

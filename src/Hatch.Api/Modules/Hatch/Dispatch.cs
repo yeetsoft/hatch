@@ -928,7 +928,7 @@ public sealed class Dispatch(
         // as StalledAt pre-filters which candidates could be mid-round-trip.
         Dictionary<long, int>? sendBackStreaks = implementation is null
             ? null
-            : await SendBackStreak.CountsAsync(db, candidates.Select(i => i.Id).ToList(), implementation.Name, ct);
+            : await SendBackStreak.CountsAsync(db, candidates.Select(i => i.Id).ToList(), implementation.Name, claims.StallResumeLimit, ct);
 
         return new FoldBundle(
             candidates, byColumn, epics, review, merges, verdicts, builds, landed, assignees,
