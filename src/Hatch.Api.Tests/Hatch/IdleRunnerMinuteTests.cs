@@ -94,7 +94,8 @@ public class IdleRunnerMinuteTests
     //                    declared checkout; this one is the idle shape (a stub entry for every folded row),
     //                    asked by a runner by name and with its checkout declared, through the wall. The
     //                    10 are not broken down by cause here.
-    //   runners/sessions, runners/{name}   25 and 17 since HA-3890, from 30 and 23.
+    //   runners/sessions, runners/{name}   25 and 17 since HA-3890, from 30 and 23. The beat is 26 since HA-4005:
+    //                    it reads whether the key is the part's runner.
     private static readonly Dictionary<string, (int CallsPerMinute, int StatementsPerCall)> Pinned = new()
     {
         [Next] = (3, 14),
@@ -102,12 +103,12 @@ public class IdleRunnerMinuteTests
         [ReviewDrivingATrain] = (13, 10),
         [ReviewDrivingNothing] = (3, 10),
         [Runner] = (2, 17),
-        [Beat] = (1, 25),
+        [Beat] = (1, 26),
         [Queue] = (1, 47),
     };
 
     /// <summary>The statements one idle runner sends in a minute: each line's calls times its statements, every line but <see cref="NotInTheTotal"/>.</summary>
-    private const int TotalPerMinute = 214;
+    private const int TotalPerMinute = 215;
 
     private const string Machine = "box-0:/work";
     private const string RunnerName = "runner-0";
