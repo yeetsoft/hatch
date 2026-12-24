@@ -525,7 +525,7 @@ public sealed class StartAmbition : TicketAction
         var (stage, why) = AmbitionStage.Of(
             statuses.Single(s => s.Id == issue.StatusId), statuses, capabilities, holds: 0,
             Dispatch.MatchShapingPress(playbooks, issue.ProjectId)?.FromStatusId,
-            budgetSpent: false, passFold: null);
+            budgetSpent: false, passFold: null, nothingToShape: Dispatch.NothingToShape(issue.CreatedBy, issue.StartedAt));
 
         return stage == AmbitionStage.Ready
             ? null
