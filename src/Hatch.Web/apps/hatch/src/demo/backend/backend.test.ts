@@ -114,7 +114,7 @@ describe('what it says', () => {
   });
 
   it('refuses every write, and an unknown route, in words', async () => {
-    for (const [method, path] of [['POST', '/api/projects'], ['DELETE', '/api/issues/CAFE-1'], ['GET', '/api/nothing']]) {
+    for (const [method, path] of [['POST', '/api/projects'], ['DELETE', '/api/issues/CAFE-1'], ['PUT', '/api/projects/1/question-clock'], ['GET', '/api/nothing']]) {
       const res = await fetch(path, { method });
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({ error: 'The demo does not do this.' });

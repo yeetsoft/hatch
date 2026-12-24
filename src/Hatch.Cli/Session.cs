@@ -98,6 +98,13 @@ public interface ISessionRunner
     Task<TurnResult> RunTurnAsync(ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct);
 
     /// <summary>
+    /// One text put to an agent with no tools, no connector, no settings files, no key and no checkout, and
+    /// its answer in <see cref="TurnResult.Said"/>. Capped, then killed; cancelling kills it at once.
+    /// An agent that cannot be started that bare answers with a refusal and spawns nothing.
+    /// </summary>
+    Task<TurnResult> RunPassAsync(PassRequest request, CancellationToken ct);
+
+    /// <summary>
     /// Whether there is anything to spawn, and the sentence saying why not.
     /// Asked before a claim is taken: an increment that cannot start should not
     /// take a ticket off the board to find that out.
