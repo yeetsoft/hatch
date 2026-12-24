@@ -269,6 +269,8 @@ public class ScopeListMatrixTests
         "PartsController.ListPasses",
         "PartsController.ListLooks",
         "PartPassesController.GetPass",
+        "PartPassesController.Next",
+        "PartPassesController.End",
         "ImportController.Import",
         "ImportController.Preview",
         "ImportController.PreviewText",

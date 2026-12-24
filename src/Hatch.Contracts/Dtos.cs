@@ -10734,6 +10734,29 @@ public record PartPassDetailDto(
     string NotebookBefore, string? NotebookAfter, string? Say, string? Proposals, string? Read,
     IReadOnlyList<string> Seen, long SeenEventId);
 
+/// <summary>A pass as the part's runner is handed it.</summary>
+/// <param name="Id">The pass's id.</param>
+/// <param name="Stage"><c>glance</c> or <c>look</c>.</param>
+/// <param name="Model">The model to give the text to.</param>
+/// <param name="Text">What to give it, whole.</param>
+public record PartPassDto(long Id, string Stage, string? Model, string Text);
+
+/// <summary>A runner ending a pass's current stage.</summary>
+/// <param name="Stage">The stage it was handed.</param>
+/// <param name="Outcome"><c>answered</c>, <c>failed</c> or <c>lost</c>.</param>
+/// <param name="Answer">What the model said, as it said it; needed with <c>answered</c>.</param>
+/// <param name="Error">Why it failed or was lost.</param>
+/// <param name="Tokens">Tokens the stage spent.</param>
+/// <param name="Cost">What the stage cost, in dollars.</param>
+public record PartPassEndRequest(
+    string? Stage, string? Outcome, string? Answer = null, string? Error = null, long Tokens = 0, decimal Cost = 0);
+
+/// <summary>How a pass stands once an end has been taken.</summary>
+/// <param name="Outcome"><c>done</c>, <c>refused</c>, <c>failed</c> or <c>lost</c>; null while it is open.</param>
+/// <param name="Why">Why it did not end <c>done</c>.</param>
+/// <param name="LongerLook">Whether a longer look is now to be taken or is being taken.</param>
+public record PartPassEndDto(string? Outcome, string? Why, bool LongerLook);
+
 /// <summary>A run of looks that made no pass.</summary>
 /// <param name="Id">The row's id.</param>
 /// <param name="FirstAt">The first look of the run.</param>

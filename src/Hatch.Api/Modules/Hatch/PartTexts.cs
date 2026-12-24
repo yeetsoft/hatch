@@ -52,6 +52,17 @@ public record PartGlance(
     IReadOnlyList<WaitingItemDto> Items,
     IReadOnlyList<PartNote> Notes);
 
+/// <summary>A comment on a ticket a longer look reads, a question and its answer among them.</summary>
+public record PartTicketComment(long Id, string Author, string Kind, DateTimeOffset At, string Body, long? AnswersId);
+
+/// <summary>Something that happened to a ticket a longer look reads.</summary>
+public record PartTicketEvent(string Kind, string Actor, DateTimeOffset At);
+
+/// <summary>A ticket as a longer look reads it, already loaded. Comments and events oldest first.</summary>
+public record PartTicket(
+    string Title, string Column, string Brief,
+    IReadOnlyList<PartTicketComment> Comments, IReadOnlyList<PartTicketEvent> Events);
+
 /// <summary>
 /// The words a part's pass is given. Pure: what it says is what it is handed.
 /// </summary>
@@ -64,6 +75,12 @@ public static class PartTexts
 {
     public const int MaxItems = 20;
     public const int MaxChanges = 50;
+
+    /// <summary>The newest of a ticket's comments, and of its events, a longer look reads.</summary>
+    public const int MaxTicketComments = 50;
+    public const int MaxTicketEvents = 30;
+
+    public const int MaxCommentLength = 8_000;
 
     /// <summary>What the part is for, and the shape of its answer. The same on every board.</summary>
     public const string Purpose = """
@@ -117,6 +134,56 @@ public static class PartTexts
 
         var head = text.ToString();
         return (head, head + Notebook(Notes(glance.Notes)));
+    }
+
+    /// <summary>
+    /// The longer look's text: the glance's head, the notebook as the glance left
+    /// it, then each ticket asked for in order. A null ticket is one the board has
+    /// none of. Each key has a ticket key's shape, which is what lets it name a block.
+    /// </summary>
+    public static string Look(string head, string notes, IReadOnlyList<(string Key, PartTicket? Ticket)> tickets)
+    {
+        var text = new StringBuilder(head);
+        text.Append(Notebook(notes));
+        Line(text, "");
+        Line(text, "## The tickets you asked to read");
+        Line(text, "Answer now: read is not followed a second time.");
+
+        foreach (var (key, ticket) in tickets)
+        {
+            Line(text, ticket is null ? $"{key}: no such ticket on the board" : Material(key, Ticket(key, ticket)));
+        }
+
+        return text.ToString();
+    }
+
+    private static string Ticket(string key, PartTicket ticket)
+    {
+        var text = new StringBuilder();
+        Line(text, $"ticket: {key}");
+        Line(text, $"title: {ticket.Title}");
+        Line(text, $"column: {ticket.Column}");
+        Line(text, "");
+        Line(text, ticket.Brief);
+
+        foreach (var comment in ticket.Comments)
+        {
+            var kind = comment.Kind.Length == 0 ? "comment" : comment.Kind;
+            var answers = comment.AnswersId is { } asked ? $" to {asked}" : "";
+            var body = comment.Body.Length > MaxCommentLength ? comment.Body[..MaxCommentLength] : comment.Body;
+            Line(text, "");
+            Line(text, $"{kind} {comment.Id}{answers} by {comment.Author} at {Stamp(comment.At)}:");
+            Line(text, body);
+        }
+
+        if (ticket.Events.Count > 0)
+        {
+            Line(text, "");
+            Line(text, "events:");
+            foreach (var e in ticket.Events) Line(text, $"- {e.Kind} by {e.Actor} at {Stamp(e.At)}");
+        }
+
+        return text.ToString().TrimEnd('\n');
     }
 
     /// <summary>The notebook's section, from <see cref="Notes"/>'s JSON.</summary>
