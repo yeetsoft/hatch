@@ -30,11 +30,11 @@ function declarationsOf(selector: string): Record<string, string> {
 }
 
 describe('the board card type tile', () => {
-  it('declares the seven type tokens on :root and in both dark blocks, and none for the ambition', () => {
+  it('declares the eight type tokens on :root and in both dark blocks, and none for the ambition', () => {
     expect(tokens.light).not.toHaveProperty('--type-ambition');
     expect(tokens.dark).not.toHaveProperty('--type-ambition');
     expect(tokens.darkMedia).not.toHaveProperty('--type-ambition');
-    for (const type of ['epic', 'story', 'task', 'bug', 'reflection', 'brainstorm', 'screening']) {
+    for (const type of ['epic', 'story', 'task', 'bug', 'reflection', 'brainstorm', 'screening', 'shaping']) {
       const token = `--type-${type}`;
       expect(tokens.light, token).toHaveProperty(token);
       expect(tokens.dark, token).toHaveProperty(token);
@@ -49,21 +49,22 @@ describe('the board card type tile', () => {
     }
   });
 
-  it('authors the other five as colours that differ between the themes', () => {
-    for (const token of ['--type-epic', '--type-task', '--type-reflection', '--type-brainstorm', '--type-screening']) {
+  it('authors the other six as colours that differ between the themes', () => {
+    for (const token of ['--type-epic', '--type-task', '--type-reflection', '--type-brainstorm', '--type-screening', '--type-shaping']) {
       expect(tokens.light[token]).toMatch(/^#[0-9a-f]{6}$/);
       expect(tokens.dark[token]).toMatch(/^#[0-9a-f]{6}$/);
       expect(tokens.dark[token]).not.toBe(tokens.light[token]);
     }
   });
 
-  it('keeps the screening tile at 3:1 or better against its picture, in both themes', () => {
+  it('keeps the screening and shaping tiles at 3:1 or better against its picture, in both themes', () => {
     const ratio = (a: string, b: string) => {
       const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
       return (hi + 0.05) / (lo + 0.05);
     };
     for (const block of [tokens.light, tokens.dark, tokens.darkMedia]) {
       expect(ratio(block['--type-screening'], block['--on-accent'])).toBeGreaterThanOrEqual(3);
+      expect(ratio(block['--type-shaping'], block['--on-accent'])).toBeGreaterThanOrEqual(3);
     }
   });
 

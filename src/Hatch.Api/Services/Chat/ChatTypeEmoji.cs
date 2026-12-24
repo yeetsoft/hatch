@@ -31,6 +31,7 @@ public static partial class ChatTypeEmoji
         ["reflection"] = "💭",
         ["brainstorm"] = "💡",
         ["screening"] = "🔍",
+        ["shaping"] = "📐",
     };
 
     /// <summary>
@@ -47,6 +48,7 @@ public static partial class ChatTypeEmoji
         ["reflection"] = "thought_balloon",
         ["brainstorm"] = "bulb",
         ["screening"] = "mag",
+        ["shaping"] = "triangular_ruler",
     };
 
     /// <summary>
