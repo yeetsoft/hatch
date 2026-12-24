@@ -22,6 +22,8 @@
     "./hatchMarkIcon": "./src/components/HatchMark.tsx",
     "./sharedSeed": "./src/theme/sharedSeed.ts",
     "./palette": "./src/theme/palette/index.ts",
+    "./holiday": "./src/theme/holiday/index.ts",
+    "./holiday.css": "./src/theme/holiday/holiday.css",
     "./menuState": "./src/components/menuState.ts",
     "./dialMath": "./src/components/dialMath.ts",
     "./tuneSession": "./src/theme/tuneSession.ts",

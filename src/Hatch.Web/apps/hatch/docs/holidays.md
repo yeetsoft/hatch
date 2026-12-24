@@ -1,0 +1,49 @@
+---
+title: Holiday looks
+section: Concepts
+order: 100
+summary: Four winter days when the bar and the page dress up, what a look leaves alone, and how to try one.
+---
+
+On four days of the year Hatch wears a holiday look. It comes on by itself and
+goes off by itself, with nothing to reload.
+
+## What a look changes
+
+- The top bar: its two colours and its glow.
+- The egg in the bar, which gets a costume.
+- The **New** button on the bar.
+- The paper: the page ground, the cards, the text, the muted text and the lines.
+  Each takes a slight tint. Printing keeps the house paper.
+
+## What it never does
+
+- It never moves a colour with a meaning: primary, danger, success, warn,
+  issue types, column colours, the usage ramp or the chart series.
+- It changes no word.
+- It moves nothing. Every control stays where it was.
+
+## The days
+
+The day is the local date in your browser, and a look changes at your midnight.
+
+| Look | Day | Id |
+| --- | --- | --- |
+| Christmas Eve | December 24 | `christmas-eve` |
+| Christmas Day | December 25 | `christmas-day` |
+| New Year's Eve | December 31 | `new-years-eve` |
+| New Year's Day | January 1 | `new-years-day` |
+
+## Forced colours
+
+Where your system forces its own colours (Windows contrast themes, for one),
+Hatch wears no look.
+
+## Trying one
+
+Add `?holiday=<id>` to the address of the board, the sign-in page or the API
+docs, with an id from the table. The look goes on, and `holiday` comes off the
+address. It lasts as long as the tab, on any day. An id that is not in the table
+changes nothing.
+
+Print pages and the theme tuner never wear a look.

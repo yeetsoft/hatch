@@ -1,0 +1,249 @@
+/* The winter holiday looks.
+   ---------------------------------------------------------------------------
+   Nothing here applies until <html data-holiday="..."> is set (see store.ts).
+   Each look is two things:
+
+   - the bar: --chrome, --chrome-end and --chrome-glow, authored for light and
+     dark. The selectors carry the weight of tokens.css's own palette blocks
+     plus the attribute, so they beat the palette sheet applyPalette appends.
+   - the paper: the six neutrals, in the figures derivePalette gives the look's
+     tint and hue. Inside @media screen so printing keeps the house paper, and
+     under :where so they add no weight: a seeded palette, last in <head>,
+     still wins a tie.
+
+   One rule per selector, so holidayLooks.test.ts finds each by its text. The
+   fixed marks (--on-chrome-warn, the assistant shells) are not restated: a
+   look moves the bar, not the marks on it. This file is exempt from the
+   literal-colour sweep for the same reason tokens.css is. */
+
+:root {
+  --holiday-red: #e23b3b;
+  --holiday-red-deep: #b3262b;
+  --holiday-gold: #ffd35a;
+  --holiday-white: #ffffff;
+  --holiday-egg-from: #fffaf0;
+  --holiday-egg-to: #f1dcba;
+  --holiday-new: #fff6dc;
+  --holiday-new-hover: #ffffff;
+  /* The egg's costumes. */
+  --holiday-pink: #e0408f;
+  --holiday-rose: #ff8fb1;
+  --holiday-ice: #7fd8ff;
+  --holiday-sun: #fff3c4;
+}
+
+/* Christmas Eve: The night flight. */
+:root[data-holiday='christmas-eve'] {
+  --chrome: #0b1d4d;
+  --chrome-end: #2a1b63;
+  --chrome-glow: #ffd97a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='christmas-eve']:not([data-theme='light']) {
+    --chrome: #07122f;
+    --chrome-end: #1a1345;
+    --chrome-glow: #ffd97a;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='christmas-eve'] {
+  --chrome: #07122f;
+  --chrome-end: #1a1345;
+  --chrome-glow: #ffd97a;
+}
+
+@media screen {
+  :root:where([data-holiday='christmas-eve']) {
+    --bg: #f2f5f9;
+    --card: #ffffff;
+    --ink: #181a1d;
+    --muted: #64666a;
+    --line: #dde0e4;
+    --line-strong: #ced0d4;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:where([data-holiday='christmas-eve']):not([data-theme='light']) {
+    --bg: #181a1d;
+    --card: #2b2d30;
+    --ink: #f2f5f9;
+    --muted: #97999d;
+    --line: #3e4043;
+    --line-strong: #4b4d50;
+  }
+}
+
+@media screen {
+  :root:where([data-holiday='christmas-eve'])[data-theme='dark'] {
+    --bg: #181a1d;
+    --card: #2b2d30;
+    --ink: #f2f5f9;
+    --muted: #97999d;
+    --line: #3e4043;
+    --line-strong: #4b4d50;
+  }
+}
+
+/* Christmas Day: Under the tree. */
+:root[data-holiday='christmas-day'] {
+  --chrome: #0c4a36;
+  --chrome-end: #0b3345;
+  --chrome-glow: #ffd97a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='christmas-day']:not([data-theme='light']) {
+    --chrome: #082e22;
+    --chrome-end: #07212d;
+    --chrome-glow: #ffd97a;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='christmas-day'] {
+  --chrome: #082e22;
+  --chrome-end: #07212d;
+  --chrome-glow: #ffd97a;
+}
+
+@media screen {
+  :root:where([data-holiday='christmas-day']) {
+    --bg: #f7f5f1;
+    --card: #ffffff;
+    --ink: #1b1a17;
+    --muted: #686662;
+    --line: #e2e0dc;
+    --line-strong: #d2d0cc;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:where([data-holiday='christmas-day']):not([data-theme='light']) {
+    --bg: #1b1a17;
+    --card: #2e2d2a;
+    --ink: #f7f5f1;
+    --muted: #9b9995;
+    --line: #42403d;
+    --line-strong: #4f4d49;
+  }
+}
+
+@media screen {
+  :root:where([data-holiday='christmas-day'])[data-theme='dark'] {
+    --bg: #1b1a17;
+    --card: #2e2d2a;
+    --ink: #f7f5f1;
+    --muted: #9b9995;
+    --line: #42403d;
+    --line-strong: #4f4d49;
+  }
+}
+
+/* New Year's Eve: The countdown. */
+:root[data-holiday='new-years-eve'] {
+  --chrome: #15111f;
+  --chrome-end: #3d1f5e;
+  --chrome-glow: #f6dc9a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='new-years-eve']:not([data-theme='light']) {
+    --chrome: #0d0a14;
+    --chrome-end: #2a1542;
+    --chrome-glow: #f6dc9a;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='new-years-eve'] {
+  --chrome: #0d0a14;
+  --chrome-end: #2a1542;
+  --chrome-glow: #f6dc9a;
+}
+
+@media screen {
+  :root:where([data-holiday='new-years-eve']) {
+    --bg: #f6f4f8;
+    --card: #ffffff;
+    --ink: #1b191c;
+    --muted: #676568;
+    --line: #e1dfe3;
+    --line-strong: #d1cfd3;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:where([data-holiday='new-years-eve']):not([data-theme='light']) {
+    --bg: #1b191c;
+    --card: #2e2c2f;
+    --ink: #f6f4f8;
+    --muted: #9a989c;
+    --line: #413f42;
+    --line-strong: #4e4c4f;
+  }
+}
+
+@media screen {
+  :root:where([data-holiday='new-years-eve'])[data-theme='dark'] {
+    --bg: #1b191c;
+    --card: #2e2c2f;
+    --ink: #f6f4f8;
+    --muted: #9a989c;
+    --line: #413f42;
+    --line-strong: #4e4c4f;
+  }
+}
+
+/* New Year's Day: First light. */
+:root[data-holiday='new-years-day'] {
+  --chrome: #232a70;
+  --chrome-end: #8f2d56;
+  --chrome-glow: #ffe2a0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='new-years-day']:not([data-theme='light']) {
+    --chrome: #161a4a;
+    --chrome-end: #5e1d3a;
+    --chrome-glow: #ffe2a0;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='new-years-day'] {
+  --chrome: #161a4a;
+  --chrome-end: #5e1d3a;
+  --chrome-glow: #ffe2a0;
+}
+
+@media screen {
+  :root:where([data-holiday='new-years-day']) {
+    --bg: #f8f4f1;
+    --card: #ffffff;
+    --ink: #1c1917;
+    --muted: #696563;
+    --line: #e3dfdc;
+    --line-strong: #d3cfcc;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:where([data-holiday='new-years-day']):not([data-theme='light']) {
+    --bg: #1c1917;
+    --card: #2f2c2a;
+    --ink: #f8f4f1;
+    --muted: #9c9895;
+    --line: #433f3d;
+    --line-strong: #504c4a;
+  }
+}
+
+@media screen {
+  :root:where([data-holiday='new-years-day'])[data-theme='dark'] {
+    --bg: #1c1917;
+    --card: #2f2c2a;
+    --ink: #f8f4f1;
+    --muted: #9c9895;
+    --line: #433f3d;
+    --line-strong: #504c4a;
+  }
+}
