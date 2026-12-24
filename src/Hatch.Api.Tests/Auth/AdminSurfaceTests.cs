@@ -194,6 +194,11 @@ public class AdminSurfaceTests
         // nothing: it reads the same waiting comments, and the issues above
         // them, under the same scope as the board.
         "BallotController.GetBallot",
+
+        // One ranked list of what waits on a person, from reads that are already key-accepting: the attention
+        // read, the stuck list, the Ballot's questions. It widens nothing; what it adds is the order, and a count
+        // of held tickets that never names one the caller cannot see.
+        "WaitingController.GetWaiting",
         "AmbitionsController.GetAmbitions",
         "AmbitionsController.GetChanges",
         "AmbitionsController.GetProgress",
@@ -1374,6 +1379,7 @@ public class AdminSurfaceTests
         "GooseController.ListRuns",
         "BackupController.GetBackup",
         "BallotController.GetBallot",
+        "WaitingController.GetWaiting",
         "AmbitionsController.GetAmbitions",
         "AmbitionsController.GetChanges",
         "AmbitionsController.GetProgress",

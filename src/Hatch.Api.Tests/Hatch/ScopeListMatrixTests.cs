@@ -176,6 +176,7 @@ public class ScopeListMatrixTests
         "BackupController.PostBackupRun",
         "ServingBuildsController.Get",
         "BallotController.GetBallot",
+        "WaitingController.GetWaiting",
         "BoardController.GetBoard",
         "BoardController.GetCards",
         "BoardHealthController.GetBoardHealth",

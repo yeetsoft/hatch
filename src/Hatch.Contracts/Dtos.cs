@@ -3297,6 +3297,93 @@ public record BallotQuestionDto(
 public record BallotLandingDto(string Canonical, string Sha);
 
 /// <summary>
+/// Everything that waits on a person, as one list - what <c>GET /api/waiting</c> answers. The item that
+/// holds the most work for the least time of a person's is first.
+/// </summary>
+/// <param name="Items">One item for each ticket, or for each thing that is no ticket's, in the order to do them.</param>
+public record WaitingDto(IReadOnlyList<WaitingItemDto> Items);
+
+/// <summary>One thing that waits on a person.</summary>
+/// <param name="Kind">One of <see cref="WaitingKinds.All"/>. Where a ticket waits for several reasons, the first in that order.</param>
+/// <param name="Key">The ticket it is about, or null where it is about something that is no ticket's - a backup, a runner.</param>
+/// <param name="ProjectKey">The project it is about, or null where it names none.</param>
+/// <param name="Title">The ticket's title, or a few words naming the thing where there is no ticket.</param>
+/// <param name="Do">What to do, in one sentence.</param>
+/// <param name="Why">Why it waits, in one sentence.</param>
+/// <param name="Since">When it began to wait.</param>
+/// <param name="Minutes">About how long it takes a person.</param>
+/// <param name="Holds">
+/// How many open tickets cannot move until it clears: its own, the open ones under it, and every open
+/// ticket that waits on any of those by <c>depends</c>, followed to the end.
+/// </param>
+/// <param name="Frees">How many of those no other item in the list also holds: what clearing it alone sets going.</param>
+/// <param name="ClearedBy">One of <see cref="WaitingClearers.All"/>: who can clear it.</param>
+/// <param name="Also">The other reasons the same ticket waits, each with its kind.</param>
+public record WaitingItemDto(
+    string Kind,
+    string? Key,
+    string? ProjectKey,
+    string Title,
+    string Do,
+    string Why,
+    DateTimeOffset Since,
+    int Minutes,
+    int Holds,
+    int Frees,
+    string ClearedBy,
+    IReadOnlyList<WaitingReasonDto> Also);
+
+/// <summary>One more reason a ticket waits, beside the one that made it an item.</summary>
+/// <param name="Kind">One of <see cref="WaitingKinds.All"/>.</param>
+/// <param name="Why">Why, in one sentence.</param>
+public record WaitingReasonDto(string Kind, string Why);
+
+/// <summary>
+/// The kinds of waiting, in the order a ticket that waits for several reasons takes its item's kind from: the
+/// first that is true.
+/// </summary>
+public static class WaitingKinds
+{
+    public const string QuestionOptions = "question-options";
+    public const string QuestionProse = "question-prose";
+    public const string Close = "close";
+    public const string Stalled = "stalled";
+    public const string Review = "review";
+    public const string Ambition = "ambition";
+    public const string Proposal = "proposal";
+    public const string HumanWork = "human-work";
+    public const string GooseFinding = "goose-finding";
+    public const string RunnerFailing = "runner-failing";
+    public const string GooseStopped = "goose-stopped";
+    public const string Backup = "backup";
+    public const string TrainStalled = "train-stalled";
+    public const string TrunkFailing = "trunk-failing";
+    public const string Stuck = "stuck";
+
+    /// <summary>Every kind, in order.</summary>
+    public static readonly IReadOnlyList<string> All =
+    [
+        QuestionOptions, QuestionProse, Close, Stalled, Review, Ambition, Proposal, HumanWork,
+        GooseFinding, RunnerFailing, GooseStopped, Backup, TrainStalled, TrunkFailing, Stuck,
+    ];
+}
+
+/// <summary>Who can clear an item, by the gate of the route that does it.</summary>
+public static class WaitingClearers
+{
+    /// <summary>Any signed-in person who can see it.</summary>
+    public const string Person = "person";
+
+    /// <summary>An owner or approver of the ticket's project: the item moves a ticket into a protected column.</summary>
+    public const string Approver = "approver";
+
+    /// <summary>An admin. For a stopped merge train, also the project's owner, as the restart route allows.</summary>
+    public const string Admin = "admin";
+
+    public static readonly IReadOnlyList<string> All = [Person, Approver, Admin];
+}
+
+/// <summary>
 /// One issue on the ballot: a container for the issues below it that have a
 /// question waiting, and the holder of any waiting on itself.
 /// </summary>

@@ -444,6 +444,30 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
     /// </remarks>
     private async Task<IReadOnlyList<AmbitionReportComingDto>> ComingUpAsync(
         List<int> projectIds, List<EfHatchStatus> statuses, Dictionary<int, EfHatchStatus> statusById,
+        int? implementationId, List<EfHatchPlaybook> playbooks, CancellationToken ct) =>
+        (await StagedAsync(projectIds, statuses, statusById, implementationId, playbooks, ct))
+            .Select(a => new AmbitionReportComingDto(
+                IssueKey.Format(a.ProjectKey, a.Number), a.ProjectKey, a.Title, a.Stage, a.Capabilities, AmbitionSummary.Of(IssueTexts.Chosen(a.Description, a.Specification))))
+            .ToList();
+
+    /// <summary>An ambition that is ready to start or being shaped, as <see cref="StagedAsync"/> reads it.</summary>
+    internal sealed record StagedAmbition(
+        long Id, int ProjectId, string ProjectKey, int Number, string Title, string Description, string Specification,
+        string Stage, int Capabilities);
+
+    /// <summary>
+    /// The candidates of <see cref="ComingUpAsync"/> and the stage of each, with nothing made of them yet: the one
+    /// read the report's coming-up list and the waiting list both take their ambitions from.
+    /// </summary>
+    /// <remarks>
+    /// A candidate is an ambition in the reader's projects that stands in no terminal, deferred or
+    /// implementation column. Its stage is <see cref="AmbitionStage.Of"/>'s, told what
+    /// <see cref="AmbitionsController.GetAmbitions"/> tells it, and only <see cref="AmbitionStage.Ready"/> and
+    /// <see cref="AmbitionStage.Shaping"/> are kept: a draft has nothing to say yet, and one right of
+    /// the implementation column is stopped. Capabilities are counted for all candidates in one read.
+    /// </remarks>
+    private async Task<List<StagedAmbition>> StagedAsync(
+        List<int> projectIds, List<EfHatchStatus> statuses, Dictionary<int, EfHatchStatus> statusById,
         int? implementationId, List<EfHatchPlaybook> playbooks, CancellationToken ct)
     {
         var candidates = await AmbitionsController.InProject(db.Issues.AsNoTracking().Where(i => i.Type == Ambition), projectIds)
@@ -462,7 +486,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
             .Select(g => new { IssueId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.IssueId, g => g.Count, ct);
 
-        var coming = new List<AmbitionReportComingDto>();
+        var staged = new List<StagedAmbition>();
         foreach (var c in candidates)
         {
             var capabilities = counted.GetValueOrDefault(c.Id);
@@ -474,11 +498,21 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
                 budgetSpent: false, passFold: null);
             if (stage is not (AmbitionStage.Ready or AmbitionStage.Shaping)) continue;
 
-            coming.Add(new AmbitionReportComingDto(
-                IssueKey.Format(c.ProjectKey, c.Number), c.ProjectKey, c.Title, stage, capabilities, AmbitionSummary.Of(IssueTexts.Chosen(c.Description, c.Specification))));
+            staged.Add(new StagedAmbition(c.Id, c.ProjectId, c.ProjectKey, c.Number, c.Title, c.Description, c.Specification, stage, capabilities));
         }
 
-        return coming;
+        return staged;
+    }
+
+    /// <summary>
+    /// The ambitions a person has only to start - <see cref="AmbitionStage.Ready"/> and no other stage - in board
+    /// order, for the reader's projects. Told the columns and playbooks a load already holds.
+    /// </summary>
+    internal async Task<List<StagedAmbition>> ReadyAsync(List<EfHatchStatus> statuses, List<EfHatchPlaybook> playbooks, CancellationToken ct)
+    {
+        var statusById = statuses.ToDictionary(s => s.Id);
+        var staged = await StagedAsync([], statuses, statusById, Columns.Implementation(statuses)?.Id, playbooks, ct);
+        return staged.Where(a => a.Stage == AmbitionStage.Ready).ToList();
     }
 
     /// <summary>
