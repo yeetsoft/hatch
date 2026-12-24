@@ -77,6 +77,7 @@ public static class HatchModule
         services.AddScoped<FindingMessages>();
         services.AddScoped<TrunkBuildMessages>();
         services.AddScoped<RunnerFailureMessages>();
+        services.AddScoped<TicketMessages>();
         services.AddScoped<StuckOwnerMessages>();
         services.AddScoped<StuckList>();
         services.AddScoped<AttentionRead>();
