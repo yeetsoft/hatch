@@ -2400,7 +2400,8 @@ public class WorkController(
             // Where in chat the ticket came from. Not on a hop: no session is spawned for one.
             !hopped && issue.ChatProvider is { } chatProvider
                 ? new WorkChatOriginDto(chatProvider, issue.ChatChannelName)
-                : null);
+                : null,
+            issue.Project!.KeysPickModels);
     }
 
     /// <summary>
@@ -2722,7 +2723,7 @@ public class WorkController(
 
         return (
             signs ?? (judgeSigning ? RunnerDeclaration.SigningOf(name, live) : SigningDeclaration.Unjudged),
-            forges ?? RunnerDeclaration.ForgeDeclarationOf(name, live));
+            forges ?? RunnerDeclaration.ForgeDeclarationOf(name, live, now));
     }
 
     internal static List<string> ProjectKeys(IEnumerable<string>? raw) =>

@@ -349,6 +349,7 @@ internal static class TrainsRead
                 $"Set aside by {aside.By} at {When(aside.At)}. It cannot drive this project until somebody puts it back.",
             DriverWalk.SetAside => "Set aside. It cannot drive this project until somebody puts it back.",
             DriverWalk.TrainStalled => $"{PassedOver(passedOverAt)} {driverName} drives instead.",
+            DriverWalk.ForgeLimited => $"Rate limited by its forge until {TimeOf(runner.LimitedUntil!.Value)}. {driverName} drives instead.",
             _ when chosen is not null && driverName is not null && chosen.Runner == driverName =>
                 $"Can drive. {driverName} is the chosen driver.",
             _ => $"Can drive. {driverName} has run longer.",

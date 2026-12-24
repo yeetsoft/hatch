@@ -179,10 +179,10 @@ public class GoToController(HatchContext db) : ControllerBase
     /// Issues whose title matches <paramref name="tsquery"/>, newest first by id. A
     /// key sort over every match of a common word would mean sorting all of them;
     /// <c>ORDER BY "Id" DESC LIMIT n</c> lets Postgres walk the primary key backward
-    /// for a common word and use the <see cref="EfHatchIssue.TitleVector"/> GIN
+    /// for a common word and use the <see cref="EfHatchIssueSearch.TitleVector"/> GIN
     /// index for a rare one, the planner's own choice either way. Matched against
-    /// <see cref="EfHatchIssue.TitleVector"/> rather than
-    /// <see cref="EfHatchIssue.SearchVector"/> weighted to the title: a weight
+    /// <see cref="EfHatchIssueSearch.TitleVector"/> rather than
+    /// <see cref="EfHatchIssueSearch.SearchVector"/> weighted to the title: a weight
     /// check rereads every candidate row from the table, which measured over
     /// 200ms at a million rows for a word whose matches are not spread evenly
     /// through the id order this sorts by - see the pull request for the EXPLAIN.
@@ -192,7 +192,7 @@ public class GoToController(HatchContext db) : ControllerBase
         await TitleRows(issues, tsquery, take).ToListAsync(ct);
 
     private static IQueryable<Row> TitleRows(IQueryable<EfHatchIssue> issues, string tsquery, int take) =>
-        Read(issues.Where(i => i.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))))
+        Read(issues.Where(i => i.Search!.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))))
             .OrderByDescending(r => r.Id)
             .Take(take);
 

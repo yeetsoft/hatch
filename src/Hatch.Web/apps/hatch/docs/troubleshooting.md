@@ -802,8 +802,47 @@ and a meter for anything that reads numbers.
   and is what this story (HA-2797) exists to have stopped.
 
 - **Read the meter.** The same numbers are published on the `Hatch.Dispatch`
-  meter, for whatever exporter the installation runs. Hatch ships no exporter and
-  no `/metrics` route. To look at it by hand, install
+  meter. Hatch has no `/metrics` route. It can push them, with the heap, the
+  pools and request time, to a collector; it does so only when asked.
+
+  To turn that on, set `HATCH_OTLP_ENDPOINT` in your shell or the `.env` beside
+  `compose.yaml`, to a full address with a scheme, such as
+  `http://<collector>:4317`, and run `docker compose up -d`. Outside compose the
+  variable is `OTEL_EXPORTER_OTLP_ENDPOINT`. Empty or unset, the API sends
+  nothing and runs no exporter. Four meters are sent, and nothing else:
+
+  - `Microsoft.AspNetCore.Hosting`: `http.server.request.duration`, tagged with
+    the route pattern (`http.route`), the method and the status.
+  - `Npgsql`: the database pool, as `db.client.connection.count` and the wait
+    and pending-request figures beside it.
+  - `System.Runtime`: the .NET heap and the garbage collector, as
+    `dotnet.gc.collections`, `dotnet.gc.heap.total_allocated` and the rest.
+  - `Hatch.Dispatch`: the instruments listed below.
+
+  They arrive as service `hatch-api`, or as `OTEL_SERVICE_NAME` where that is
+  set. No API key's name is in any of them.
+
+  - A bad value does not stop the API; it falls back to `http://localhost:4317`.
+    Give the address in full.
+  - Inside the container, `localhost` is the container itself. Name the
+    collector by its host or its compose service name.
+  - The default protocol is gRPC. Prometheus's OTLP receiver speaks HTTP, so it
+    needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and an address ending
+    `/api/v1/otlp`.
+  - Compose passes only the address. Any other `OTEL_*` variable goes on `api` in
+    a `compose.override.yaml`:
+
+    ```yaml
+    services:
+      api:
+        environment:
+          OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    ```
+
+  - A collector that cannot be reached leaves nothing in the API's log. If
+    nothing arrives, check the address and protocol from the collector's side.
+
+  To look at the meter by hand instead, install
   [`dotnet-counters`](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-counters)
   where the API runs and point it at the process:
 

@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Tests.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -14,6 +16,12 @@ namespace Hatch.Api.Tests.Hatch;
 /// and read none of them end to end. It points at
 /// <c>HATCH_TEST_DATABASE_URL</c>, which is emptied by each test, so it must
 /// never name a database anybody uses.
+///
+/// <para>A search reaches a vector through the <c>Search</c> navigation of a
+/// split entity (HA-3880). EF sends a <c>LEFT JOIN</c> of the table to itself on
+/// its key for that, so the cases read the plan, not the text: Postgres removes
+/// the join where the match must be true, and the cases that cannot rely on that
+/// (a title clause inside an <c>or</c>, a rank ordering) say what the plan reads.</para>
 /// </summary>
 public class SearchIndexPlanTests
 {
@@ -64,6 +72,12 @@ public class SearchIndexPlanTests
             {
                 IssueId = issues[n].Id, Author = "bo", Kind = EfHatchComment.Note, CreatedAt = Now.AddMinutes(-n),
                 Body = n is 1001 or 1002 ? $"the {Word} is loose" : $"checked valve {n} again",
+            });
+
+            db.Dreams.Add(new EfHatchDream
+            {
+                Author = "bo", CreatedAt = Now.AddMinutes(-n), UpdatedAt = Now,
+                Body = n is 11 or 12 ? $"a dream of a {Word}" : $"a dream about valve {n}",
             });
 
             db.WorkLog.Add(new EfHatchWorkLogEntry
@@ -206,5 +220,137 @@ public class SearchIndexPlanTests
 
         Assert.Equal(6, found.Total);
         Assert.Equal(2, found.Hits.Count);
+    }
+
+    /// <summary>Every relation a plan names, one entry per node that reads it, in plan order.</summary>
+    private static List<string> Relations(string plan)
+    {
+        var found = new List<string>();
+        Walk(JsonDocument.Parse(plan).RootElement);
+        return found;
+
+        void Walk(JsonElement node)
+        {
+            if (node.ValueKind == JsonValueKind.Object)
+            {
+                if (node.TryGetProperty("Relation Name", out var relation)) found.Add(relation.GetString()!);
+                foreach (var property in node.EnumerateObject()) Walk(property.Value);
+            }
+            else if (node.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in node.EnumerateArray()) Walk(item);
+            }
+        }
+    }
+
+    /// <summary>
+    /// How many nodes read <paramref name="table"/> from end to end: a sequential scan, or an index scan
+    /// with no condition on the index (a walk of the primary key to filter, as a plan does when sequential
+    /// scans are off). A bitmap scan and a probe by key are not.
+    /// </summary>
+    private static int WholeReads(string plan, string table)
+    {
+        var count = 0;
+        Walk(JsonDocument.Parse(plan).RootElement);
+        return count;
+
+        void Walk(JsonElement node)
+        {
+            if (node.ValueKind == JsonValueKind.Object)
+            {
+                if (node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == table
+                    && node.TryGetProperty("Node Type", out var type)
+                    && type.GetString() is "Seq Scan" or "Index Scan" or "Index Only Scan"
+                    && !node.TryGetProperty("Index Cond", out _))
+                    count++;
+                foreach (var property in node.EnumerateObject()) Walk(property.Value);
+            }
+            else if (node.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in node.EnumerateArray()) Walk(item);
+            }
+        }
+    }
+
+    private static void AssertReadsOnce(string plan, string table) =>
+        Assert.True(Relations(plan).Count(r => r == table) <= 1,
+            $"{table} is read more than once: {string.Join(", ", Relations(plan))}");
+
+    [SkippableFact]
+    public async Task AGoToTitleSearch_ReadsTheTitleIndex_AndNotTheIssuesEndToEnd()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");
+        var seeded = await SeedAsync();
+
+        var sent = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db =>
+            new GoToController(db).GetGoTo("sprocket housing", null, 10, default));
+        var title = sent.First(c => c.Sql.Contains("TitleVector"));
+
+        var plan = await PlanProbe.ExplainAsync(seeded.ConnectionString, title);
+
+        Assert.Contains("IX_Issues_TitleVector", plan);
+        Assert.DoesNotContain("Issues", PlanProbe.SeqScans(plan));
+        AssertReadsOnce(plan, "Issues");
+    }
+
+    [SkippableFact]
+    public async Task ADreamSearch_ReadsTheDreamIndex_AndNotTheDreamsEndToEnd()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");
+        var seeded = await SeedAsync();
+
+        var sent = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db =>
+            new DreamsController(db, new StubCallerIdentity(), new FakeTimeProvider(Now))
+                .GetDreams(Word, null, 50, 0, null, false, false, null, default));
+
+        // The count and the page both match; each must use the index.
+        var matching = sent.Where(c => c.Sql.Contains("SearchVector")).ToList();
+        Assert.NotEmpty(matching);
+        foreach (var command in matching)
+        {
+            var plan = await PlanProbe.ExplainAsync(seeded.ConnectionString, command);
+
+            Assert.Contains("IX_Dreams_SearchVector", plan);
+            Assert.DoesNotContain("Dreams", PlanProbe.SeqScans(plan));
+            // The page reads its rank by a primary-key probe of each match, so Dreams appears again in the plan: the index finds them.
+        }
+    }
+
+    [SkippableFact]
+    public async Task ATitleClauseInsideAnOr_WalksIssuesNoMoreThanTheTrunkDid()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");
+        var seeded = await SeedAsync();
+
+        var lone = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db => SearchAsync(db, $"title ~ {Word}", mode: "hql"));
+        var inOr = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db => SearchAsync(db, $"title ~ {Word} or type = epic", mode: "hql"));
+
+        var lonePlan = await PlanProbe.ExplainAsync(seeded.ConnectionString, lone.First(c => c.Sql.Contains("TitleVector")));
+        var orPlan = await PlanProbe.ExplainAsync(seeded.ConnectionString, inOr.First(c => c.Sql.Contains("TitleVector")));
+
+        // A lone clause reads the title index and no table end to end. Inside an "or" with a clause no index
+        // answers, the table is walked once for that clause, as it always was: the match must not add a second walk.
+        Assert.Contains("IX_Issues_TitleVector", lonePlan);
+        Assert.Contains("IX_Issues_TitleVector", orPlan);
+        Assert.Equal(0, WholeReads(lonePlan, "Issues"));
+        Assert.True(WholeReads(orPlan, "Issues") <= 1,
+            $"a title clause inside an or reads Issues end to end {WholeReads(orPlan, "Issues")} times, where the trunk read it once: {orPlan}");
+    }
+
+    [SkippableFact]
+    public async Task TheRankOrdering_ReadsEachTableThroughItsIndex_AndNoneEndToEnd()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");
+        var seeded = await SeedAsync();
+
+        var sent = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db => SearchAsync(db, Word));
+        var page = sent.First(c => c.Sql.Contains("ts_rank"));
+
+        var plan = await PlanProbe.ExplainAsync(seeded.ConnectionString, page);
+
+        Assert.DoesNotContain("Issues", PlanProbe.SeqScans(plan));
+        Assert.Contains("IX_Issues_SearchVector", plan);
+        Assert.Contains("IX_Comments_SearchVector", plan);
+        Assert.Contains("IX_WorkLogEntries_SearchVector", plan);
     }
 }

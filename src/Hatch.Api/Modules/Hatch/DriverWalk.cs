@@ -16,6 +16,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// A heard, unended loop session says the forge fails, whatever its agent
 /// state. A heartbeat has no forge column, so it is never true of one.
 /// </param>
+/// <param name="LimitedUntil">
+/// A heard, unended loop session says its forge account is rate limited until this
+/// time, and the time has not passed. Null for a heartbeat, and for anything else.
+/// It fails no test: the pass-over reads it.
+/// </param>
 /// <param name="ForPersonId">Who the row works for: the beat's own, or the key's owner for a session.</param>
 public sealed record DriverRow(
     string Name,
@@ -26,6 +31,7 @@ public sealed record DriverRow(
     bool Retired,
     bool AgentUp,
     bool ForgeFails,
+    DateTimeOffset? LimitedUntil,
     Guid? ForPersonId,
     RepositoryDeclaration Repos,
     bool FromSession);
@@ -65,6 +71,7 @@ public sealed record DriverTest(string Id, string Name, string Ask, Func<WalkAsk
 /// <param name="Lead">The oldest row that survived tests 1 to 7; null unless <see cref="Eligible"/>.</param>
 /// <param name="Eligible">Passed tests 1 to 7, whether or not the project's train has passed it over.</param>
 /// <param name="Bound">The repositories bound to the project, set only when <see cref="FailedTest"/> is the checkout test.</param>
+/// <param name="LimitedUntil">The latest time any of its rows says its forge account is rate limited until; null where none does.</param>
 public sealed record RunnerWalk(
     string Name,
     DateTimeOffset? RunningSince,
@@ -74,7 +81,8 @@ public sealed record RunnerWalk(
     int? Bound,
     bool Eligible,
     DriverRow? Lead,
-    bool Drives)
+    bool Drives,
+    DateTimeOffset? LimitedUntil = null)
 {
     /// <summary>The result of the test with this id.</summary>
     public WalkResult At(string testId) => Results[DriverWalk.TestIds.ToList().IndexOf(testId)];
@@ -95,6 +103,7 @@ public sealed record WalkStep(string Id, WalkResult Result);
 /// <param name="FailedTest">The id of the first test it failed; null if it drives or may.</param>
 /// <param name="Cause">Why: <c>not-heard</c> or <c>never-heard</c>, <c>retired</c> or <c>not-loop</c>, <c>sees</c> or <c>owns</c>, and so on.</param>
 /// <param name="Bound">The repositories bound to the project, when it failed for want of a checkout.</param>
+/// <param name="LimitedUntil">When its forge account's rate limit lifts, where it says it is limited; null otherwise.</param>
 public sealed record ElectedRunner(
     string Name,
     DateTimeOffset? RunningSince,
@@ -103,7 +112,8 @@ public sealed record ElectedRunner(
     string? FailedTest,
     string? Cause,
     int? Bound,
-    bool Drives);
+    bool Drives,
+    DateTimeOffset? LimitedUntil = null);
 
 /// <summary>
 /// One project's walk. <see cref="Runners"/> is every runner the read knows:
@@ -165,6 +175,7 @@ public static class DriverWalk
     public const string Sees = "sees";
     public const string Owns = "owns";
     public const string TrainStalled = "train-stalled";
+    public const string ForgeLimited = "forge-limited";
 
     /// <summary>
     /// Tests 1 to 7, in the order they are asked. Only a loop ever starts a
@@ -244,7 +255,7 @@ public static class DriverWalk
     public static IReadOnlyList<(string Id, string Name, string Ask)> Describe { get; } =
     [
         .. Tests.Select(t => (t.Id, t.Name, t.Ask)),
-        (PassedOver, "Not passed over", "Has this project's train passed it over, with somebody else able to drive?"),
+        (PassedOver, "Not passed over", "Has this project's train passed it over, or is its forge rate limited, with somebody else able to drive?"),
     ];
 
     /// <summary>
@@ -302,17 +313,25 @@ public static class DriverWalk
         // that sleeps - hands the train straight back, on this read, rather
         // than leaving the project with no driver until the passed-over
         // runner's own next beat at the top of a pass.
+        //
+        // A runner whose forge account is rate limited is passed over the same
+        // way, while another eligible runner is not limited. Between a stalled
+        // runner and a limited one the stalled one is the one that drives; a
+        // runner both stalled and limited gives way to one that is neither.
+        // With every eligible runner limited the limit tells nothing, and the
+        // stall pass-over reads as it always did.
         var stalled = project.TrainStalledDriver;
-        var elsewhere = eligible.Any(w => w.Name != stalled);
+        bool LimitedOut(RunnerWalk w) => w.LimitedUntil is not null && eligible.Any(o => o.Name != w.Name && o.LimitedUntil is null);
+        bool StalledOut(RunnerWalk w) => w.Name == stalled && eligible.Any(o => o.Name != w.Name && !LimitedOut(o));
 
         var last = TestIds.Count - 1;
-        var judged = eligible.Select(w => w.Name != stalled || !elsewhere
+        var judged = eligible.Select(w => !LimitedOut(w) && !StalledOut(w)
             ? w with { Results = [.. w.Results.Take(last), WalkResult.Passed] }
             : w with
             {
                 Results = [.. w.Results.Take(last), WalkResult.Failed],
                 FailedTest = PassedOver,
-                Cause = TrainStalled,
+                Cause = LimitedOut(w) ? ForgeLimited : TrainStalled,
             }).ToList();
 
         // A person's choice leads, but only a runner that passes every test: the
@@ -386,6 +405,7 @@ public static class DriverWalk
             bound,
             eligible,
             eligible ? alive.OrderBy(r => r.FirstSeenAt).First() : null,
-            Drives: false);
+            Drives: false,
+            LimitedUntil: nameRows.Max(r => r.LimitedUntil));
     }
 }
