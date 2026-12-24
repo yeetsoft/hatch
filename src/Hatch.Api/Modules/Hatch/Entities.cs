@@ -8445,7 +8445,10 @@ public class EfHatchChatWaitingRun
 
     public DateTimeOffset StartedAt { get; set; }
 
-    /// <summary>When the time given is up. Judged when an item would be given out, never by a sweep.</summary>
+    /// <summary>
+    /// When the time given is up. Judged when an item would be given out, never by a sweep. It moves later by the time
+    /// a person waited on their runner after asking about an item, added when the conversation is let go.
+    /// </summary>
     public DateTimeOffset EndsAt { get; set; }
 
     /// <summary>When the run ended, or null while it is open.</summary>

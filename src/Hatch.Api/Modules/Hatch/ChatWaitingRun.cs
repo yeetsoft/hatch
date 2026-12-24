@@ -193,15 +193,26 @@ public sealed class ChatWaitingRun(
         return true;
     }
 
-    /// <summary>Deletes the row of the run thread's conversation, where it has one; its answers go with it.</summary>
+    /// <summary>
+    /// Deletes the row of the run thread's conversation, where it has one; its answers go with it. What the person waited
+    /// on their runner is given back to the run first, read before the row goes: the run's end moves later by it. See
+    /// <see cref="ChatWaitingRunWait"/>.
+    /// </summary>
     private async Task ReleaseThreadAsync(EfHatchChatWaitingRun run, CancellationToken ct)
     {
+        var wait = await ChatWaitingRunWait.OfThreadAsync(db, run.WorkspaceId, run.ChannelId, run.ThreadId, time.GetUtcNow(), ct);
+
         if (db.Database.IsRelational())
         {
-            await db.ChatConversations
+            var released = await db.ChatConversations
                 .Where(r => r.WorkspaceId == run.WorkspaceId && r.ChannelId == run.ChannelId && r.ThreadId == run.ThreadId
                     && r.ConversationId != null)
                 .ExecuteDeleteAsync(ct);
+
+            // Only the press that let the thread go gives the wait back, so two presses at once give it once.
+            if (released > 0 && wait > TimeSpan.Zero)
+                await db.ChatWaitingRuns.Where(r => r.Id == run.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.EndsAt, r => r.EndsAt + wait), ct);
             return;
         }
 
@@ -212,6 +223,7 @@ public sealed class ChatWaitingRun(
         if (rows.Count == 0) return;
 
         db.ChatConversations.RemoveRange(rows);
+        run.EndsAt += wait;
         await db.SaveChangesAsync(ct);
     }
 
