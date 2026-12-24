@@ -441,6 +441,7 @@ public class ScopeRouteMatrixTests
         ("WorkController.GetNextWork", Rows(false, t => Get("/api/work/next"))),
         ("WorkController.GetQueue", Rows(false, t => Get("/api/work/queue"))),
         ("WorkController.GetReview", Rows(false, t => Get("/api/work/review"))),
+        ("WorkController.GetFinishedPullRequests", Rows(false, t => Get("/api/work/finished-pull-requests"))),
         ("WorkController.GetWork", Rows(false, t => Get($"/api/work/{t.Key}"))),
         ("WorkController.HopWork", Rows(false, t => Post($"/api/work/{t.Key}/hop"))),
         ("WorkController.VerdictWork", Rows(false, t => Post($"/api/work/{t.Key}/verdict?heldToken={Guid.NewGuid()}"))),
