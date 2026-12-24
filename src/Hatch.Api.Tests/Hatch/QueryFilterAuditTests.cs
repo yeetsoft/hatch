@@ -442,14 +442,14 @@ public class QueryFilterAuditTests
             + "so that a saying goes under its ticket's thread whoever the job runs as. What leaves is the key and the title, in a "
             + "reply under a message already sent to the person the ticket was told to."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
-        ["PartProposalMessages.ThreadsAsync"] = (2, ListRule.Reads,
+        ["PartProposalMessages.ProposalMessagesAsync"] = (2, ListRule.Reads,
             "The proposals on a ticket and the direct messages queued about them, read in the part's own look with no request and "
-            + "no caller scope, to find the one message a saying about the ticket goes under. Nothing leaves but a message row's id "
+            + "no caller scope, to find the message a saying, a later proposal or the stuck check's message about the ticket goes under. Nothing leaves but a message row's id "
             + "and link, which become the parent of one reply to the person that message was already sent to. "
             + "List: proposals are made only on board tickets, and the message read is narrowed to boards, so no list's row is named."),
         ["PartProposalMessages.TicketMessagesAsync"] = (1, ListRule.LeftOut,
             "The stuck check's direct messages about a set of tickets, read in the part's own look with no request and no caller "
-            + "scope, to find the message a proposal or a saying goes under. What leaves is a row's id and link, which become the "
+            + "scope, to find the message a proposal, a saying or the stuck check's own message goes under. What leaves is a row's id and link, which become the "
             + "parent of one reply to the person that message was already sent to."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["PartProposalMessages.LinkPickerAsync"] = (1, ListRule.LeftOut,

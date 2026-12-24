@@ -29,7 +29,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para><b>Once, ever.</b> <c>ChatSubjects</c> remembers, keyed by the issue's
 /// id, and only <see cref="ChatOutbox"/> writes it. A ticket already there, as a direct message or a post, is never told
 /// again - not when it sticks again, not for a second reason, not for a new owner. A ticket remembered as
-/// <c>stuck:{id}</c> was told before its message was kept current, and that message is left as it was.</para>
+/// <c>stuck:{id}</c> was told before its message was kept current, and that message is left as it was. Where a proposal
+/// message about the ticket went to the same person first, the message is a reply in that thread
+/// (<see cref="PartProposalMessages"/>); it is still sent once, and still <c>ticket:{id}</c>.</para>
 /// <para><b>Kept current.</b> A ticket told as <c>ticket:{id}</c> has its message edited: the direct message follows
 /// the ticket's item in the waiting list (<see cref="TicketMessages"/>), and either kind says how the wait ended and
 /// is edited back if the ticket waits again. A post keeps its own text while the ticket waits. A direct message whose
@@ -283,6 +285,12 @@ public class StuckOwnerMessages(
         foreach (var held in plan.Held)
             await outbox.HoldAsync(held.PersonId, SubjectOf(held.IssueId), ct);
 
+        // The thread a proposal about the ticket began for that person, where there is one: this message is a reply in it.
+        // A ticket already told is not planned, so the root can only be a proposal's.
+        var roots = plan.Send.Count == 0
+            ? []
+            : await PartProposalMessages.ThreadRootsAsync(db, plan.Send.Select(t => t.IssueId).Distinct().ToList(), ct);
+
         var queued = 0;
         foreach (var ticket in plan.Send)
         {
@@ -290,7 +298,8 @@ public class StuckOwnerMessages(
             {
                 // Built first: a throw here leaves no subject behind.
                 var content = Build(ticket, waits);
-                await outbox.QueueToLinksAsync(ChatMessageKind.Direct, SubjectOf(ticket.IssueId), [ticket.LinkId], content, ct);
+                long? parent = roots.TryGetValue((ticket.IssueId, ticket.LinkId), out var root) ? root : null;
+                await outbox.QueueToLinksAsync(ChatMessageKind.Direct, SubjectOf(ticket.IssueId), [ticket.LinkId], content, ct, parent);
                 queued++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
