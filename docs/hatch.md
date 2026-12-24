@@ -5576,7 +5576,7 @@ pick - payload `{ model, effort }`, each `{ from, to }` and present only when th
 title - payload `{ from, to }`, both by name: `rewrite`, `tidy` or `locked`), `question_level_changed` (a person set a
 question's level - payload `{ questionId, from, to }`, both by name; or the board settled a
 question that waited past its project's question clock, with the board as actor and the payload
-`{ questionId, from: "hold", to, settled: true, grade, waitMinutes }`), `wip_limit_changed` (an epic's [Stories
+`{ questionId, from: "hold", to, settled: true, grade, waitMinutes, option, needsPerson }`), `wip_limit_changed` (an epic's [Stories
 at once](#stories-at-once) was set, changed or cleared - payload `{ from, to }`,
 either side null rather than the default), `dependency_added`,
 `dependency_removed`, `capability_added` (`POST /issues/{key}/capabilities` -

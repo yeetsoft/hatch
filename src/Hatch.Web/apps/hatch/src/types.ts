@@ -1326,6 +1326,9 @@ export interface Question {
   /** When the board settled this question after it waited too long, or null
       where it never did. A settled question with no answer is a look back. */
   settledAt?: string | null;
+  /** The option the board went ahead on, only while its settle stands: the
+      recommended one, or where that needed a person, the one that does not. */
+  settledOn?: string | null;
 }
 
 /** What overturning a look-back question answers with: the question, now
@@ -3992,6 +3995,117 @@ export interface GooseAction {
   answeredBy: string | null;
 }
 
+/** What the board judges of its part: on, or stopped, and why. Mirrors PartStateDto. */
+export interface PartState {
+  on: boolean;
+  stopped: boolean;
+  /** A sentence saying why it has stopped, or null. */
+  why: string | null;
+  lastLookAt: string | null;
+  lastPassAt: string | null;
+}
+
+/** One reason a pass was made. Mirrors PartWakeDto. */
+export interface PartWake {
+  /** `change`, `time` or `person`. */
+  kind: string;
+  sentence: string;
+}
+
+/** One pass, without its texts. Mirrors PartPassRowDto. */
+export interface PartPassRow {
+  id: number;
+  createdAt: string;
+  wokeBy: PartWake[];
+  /** `glance`, or `look` once the glance asked for a closer one. */
+  stage: string;
+  takenAt: string | null;
+  endedAt: string | null;
+  /** `done`, `refused`, `failed` or `lost`; null while it is open. */
+  outcome: string | null;
+  why: string | null;
+  glanceModel: string | null;
+  glanceTokens: number;
+  glanceCost: number;
+  lookModel: string | null;
+  lookTokens: number;
+  lookCost: number;
+}
+
+/** One pass with everything it holds, its texts as stored. Mirrors PartPassDetailDto. */
+export interface PartPassDetail {
+  pass: PartPassRow;
+  head: string;
+  glanceText: string;
+  glanceAnswer: string | null;
+  lookText: string | null;
+  lookAnswer: string | null;
+  /** JSON: the open threads the pass was given. May be empty or malformed. */
+  notebookBefore: string;
+  notebookAfter: string | null;
+  /** JSON: `[{ text, ticket? }]`. */
+  say: string | null;
+  /** JSON: `[{ kind, ticket, reason }]`. */
+  proposals: string | null;
+  /** JSON: `[KEY]`. */
+  read: string | null;
+  seen: string[];
+  seenEventId: number;
+}
+
+/** The board's part and how it is set. Mirrors PartDto. */
+export interface Part {
+  name: string;
+  runner: string | null;
+  glanceModel: string | null;
+  lookModel: string | null;
+  gapMinutes: number;
+  passesPerDay: number;
+  askedAt: string | null;
+  askedBy: string | null;
+  lastPass: PartPassRow | null;
+  openPass: PartPassRow | null;
+  lastLookAt: string | null;
+  state: PartState | null;
+}
+
+/** One thing the part is watching. Mirrors PartThreadDto. */
+export interface PartThread {
+  id: number;
+  ticket: string | null;
+  thing: string | null;
+  watching: string;
+  expects: string;
+  lookAt: string;
+  correctedBy: string | null;
+  correctedAt: string | null;
+  closedAt: string | null;
+}
+
+/** A run of looks that made no pass. Mirrors PartLookDto. */
+export interface PartLook {
+  id: number;
+  firstAt: string;
+  lastAt: string;
+  looks: number;
+}
+
+/** One thing that waits on a person. Mirrors WaitingItemDto. */
+export interface WaitingItem {
+  kind: string;
+  key: string | null;
+  projectKey: string | null;
+  title: string;
+  do: string;
+  why: string;
+  since: string;
+  minutes: number;
+  holds: number;
+  frees: number;
+  clearedBy: string;
+  also: { kind: string; why: string }[];
+}
+
 /** The goose's own state. Mirrors AttentionGooseDto. */
 export interface AttentionGoose {
   /** When the newest run's last sweep ran, or null when no run is stored. */
@@ -4151,6 +4265,9 @@ export interface Attention {
   /** The goose's own state: when it last swept, and whether it has stopped.
       Absent from a board that predates it. */
   goose?: AttentionGoose;
+  /** The board's part, for an admin whose scope is not narrowed. Absent for
+      everybody else and from a board that predates it. */
+  part?: PartState | null;
 }
 
 /** One runner out of usage, for the top of the attention panel. */

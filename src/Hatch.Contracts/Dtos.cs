@@ -3274,6 +3274,11 @@ public record CommentCreateRequest(
 /// When the board settled the question, moving it to its project's question-clock level after it
 /// waited too long, or null where it never did - see <see cref="EfHatchComment.SettledAt"/>.
 /// </param>
+/// <param name="SettledOn">
+/// The label of the option the board went ahead on, filled only while its settle stands:
+/// <paramref name="SettledAt"/> is set and the level is above <c>hold</c>. Null otherwise, and on a
+/// question settled before this was recorded, which was settled on the recommendation.
+/// </param>
 public record QuestionDto(
     long Id,
     string IssueKey,
@@ -3288,7 +3293,8 @@ public record QuestionDto(
     bool LookBack = false,
     string? AmbitionKey = null,
     string? Undo = null,
-    DateTimeOffset? SettledAt = null);
+    DateTimeOffset? SettledAt = null,
+    string? SettledOn = null);
 
 /// <summary>
 /// What a person decides against the loop on a look-back question - an

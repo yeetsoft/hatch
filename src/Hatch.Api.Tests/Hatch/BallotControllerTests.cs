@@ -464,6 +464,40 @@ public class BallotControllerTests
         Assert.Equal("Drop it.", entry.WentAheadOn);
     }
 
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task ASettledQuestion_IsALookBackWithWentAheadOnTheOptionTheBoardTook(string level)
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "open one");
+        var question = await h.AskAsync(
+            task, "which route?", level: level,
+            options: [new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true), new QuestionOptionDto("skip", GoesOn: true)]);
+        question.SettledAt = Now.AddHours(1);
+        question.SettledOn = "skip";
+        await h.Db.SaveChangesAsync();
+
+        var entry = Assert.Single(Value(await h.Ballot.GetBallot(null, default)).Questions);
+
+        Assert.True(entry.Question.LookBack);
+        Assert.Equal("skip", entry.Question.SettledOn);
+        Assert.Equal("skip", entry.WentAheadOn);
+    }
+
+    [Fact]
+    public async Task ASettledQuestionLoweredToHold_SaysNothingWasSettledOn()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "open one");
+        var question = await h.AskAsync(task, "which route?", level: QuestionLevels.HoldName);
+        question.SettledAt = Now.AddHours(1);
+        question.SettledOn = "skip";
+        await h.Db.SaveChangesAsync();
+
+        Assert.Null(Assert.Single(Value(await h.Ballot.GetBallot(null, default)).Questions).Question.SettledOn);
+    }
+
     [Fact]
     public async Task ProjectId_NarrowsTheOrderedListAsItNarrowsTheRoots()
     {

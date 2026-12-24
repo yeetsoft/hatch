@@ -54,6 +54,7 @@ public class QuestionLevelControllerTests
         var row = await h.Db.Comments.SingleAsync(c => c.Id == id);
         row.Level = QuestionLevels.BuildName;
         row.SettledAt = settled;
+        row.SettledOn = "per-node";
         await h.Db.SaveChangesAsync();
         Assert.True(Value(await h.Questions.GetIssueQuestions(key, true, default)).Single().LookBack);
 
@@ -67,6 +68,7 @@ public class QuestionLevelControllerTests
         Assert.False(Questions.HoldsMerge(last));
         var stored = await h.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == id);
         Assert.Null(stored.SettledAt);
+        Assert.Null(stored.SettledOn);
         Assert.Equal(Now.AddMinutes(5), stored.PersonLevelAt);
     }
 

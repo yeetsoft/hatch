@@ -14,6 +14,7 @@ import {
   failingBuildEmptyWords,
   findingWords,
   gooseStoppedWords,
+  staiffStoppedWords,
   groupCollapsed,
   heldAtProjectLineEmptyWords,
   humanSectionRowCounts,
@@ -45,7 +46,7 @@ import {
   waitingOnARunnerEmptyWords,
   waitingOnARunnerLines,
 } from './attention';
-import type { ApprovedHeld, ApprovedWaiting, Attention, AttentionFinding, AttentionGoose, AttentionRunnerFailure, BackupAttention, Conflict, ContributionHeld, Deadlocked, ExhaustedRunner, HumanWorkRow, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
+import type { ApprovedHeld, ApprovedWaiting, Attention, AttentionFinding, AttentionGoose, PartState, AttentionRunnerFailure, BackupAttention, Conflict, ContributionHeld, Deadlocked, ExhaustedRunner, HumanWorkRow, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 const NOW = new Date('2026-09-09T12:00:00Z');
 
@@ -305,6 +306,41 @@ describe('findings and the goose', () => {
     expect(gooseStoppedWords(goose({ stopped: true, lastSweepAt: null }), NOW)).toBe(
       'The goose has stopped. It has not run since the server started.',
     );
+  });
+});
+
+describe('the Chief of Staiff', () => {
+  const part = (over: Partial<PartState> = {}): PartState => ({
+    on: true,
+    stopped: false,
+    why: null,
+    lastLookAt: null,
+    lastPassAt: null,
+    ...over,
+  });
+
+  it('counts a stopped part as one, as a stopped goose is', () => {
+    expect(attentionCount(attention({ part: part({ stopped: true }) }))).toBe(1);
+    expect(attentionCount(attention({ goose: goose({ stopped: true }), part: part({ stopped: true }) }))).toBe(2);
+  });
+
+  it('counts nothing for a part that is running, off, or absent', () => {
+    expect(attentionCount(attention({ part: part() }))).toBe(0);
+    expect(attentionCount(attention({ part: part({ on: false }) }))).toBe(0);
+    expect(attentionCount(attention({ part: null }))).toBe(0);
+    expect(attentionCount(attention())).toBe(0);
+  });
+
+  it('names it in the label, and counts it as a row in the findings section', () => {
+    expect(attentionLabel(attention({ part: part({ stopped: true }) }))).toBe('the Chief of Staiff has stopped');
+    expect(humanSectionRowCounts(attention({ part: part({ stopped: true }) }))[0]).toBe(1);
+    expect(groupCollapsed(humanSectionRowCounts(attention({ part: part({ stopped: true }) })))).toBe(false);
+    expect(humanSectionRowCounts(attention({ part: part() }))[0]).toBe(0);
+  });
+
+  it('says why it has stopped in the board’s own words', () => {
+    expect(staiffStoppedWords(part({ stopped: true, why: 'Its runner is gone.' }))).toBe('The Chief of Staiff has stopped. Its runner is gone.');
+    expect(staiffStoppedWords(part({ stopped: true }))).toBe('The Chief of Staiff has stopped.');
   });
 });
 
