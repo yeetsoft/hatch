@@ -39,6 +39,8 @@ public static partial class ChatMinutesReader
 
     private static readonly string[] Stops = ["stop", "stop it", "that's all", "enough"];
 
+    private static readonly string[] Nexts = ["next", "next one"];
+
     // A number, then a unit, with nothing else on either side.
     [GeneratedRegex(@"^(?<n>[0-9]{1,4}|[a-z]+(?:-[a-z]+)?)\s*(?<u>min|mins|minute|minutes|hr|hour|hours)$", RegexOptions.CultureInvariant)]
     private static partial Regex Counted();
@@ -79,6 +81,15 @@ public static partial class ChatMinutesReader
 
         said = said.TrimEnd('.', '!', ' ');
         return Stops.Contains(said, StringComparer.Ordinal);
+    }
+
+    /// <summary>True where the whole of <paramref name="text"/> asks a run to pass over its item: "next", "next one".</summary>
+    public static bool IsNext(string? text)
+    {
+        if (Normalised(text) is not { } said) return false;
+
+        said = said.TrimEnd('.', '!', ' ');
+        return Nexts.Contains(said, StringComparer.Ordinal);
     }
 
     private static string? Normalised(string? text)
