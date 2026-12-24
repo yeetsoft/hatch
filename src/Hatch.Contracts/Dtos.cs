@@ -2007,18 +2007,20 @@ public record ScreeningEpicDto(string Key, string Title, string State);
 
 /// <summary>
 /// What a session handed a shaping reads in one call: the area, what it holds, the levels above
-/// <paramref name="From"/> and what has happened to it lately.
+/// <paramref name="From"/>, how it is doing and what has happened to it lately.
 /// </summary>
 /// <param name="From">The level the drafts start above: the higher of the area's goal and its own level, 0 for neither.</param>
 /// <param name="Capabilities">Every capability in the area, lowest level first.</param>
 /// <param name="Levels">Each level above <paramref name="From"/>, up to 9.</param>
 /// <param name="Events">The area's newest 50 events, newest first, as <c>GET /api/areas/{id}/events</c> answers them.</param>
+/// <param name="Numbers">The area's numbers, the same figures <c>GET /api/readiness</c> gives, by name; empty where nobody has posted any.</param>
 public record ShapingDto(
     ShapingAreaDto Area,
     int From,
     IReadOnlyList<ShapingCapabilityDto> Capabilities,
     IReadOnlyList<ShapingLevelDto> Levels,
-    IReadOnlyList<ProjectEventDto> Events);
+    IReadOnlyList<ProjectEventDto> Events,
+    IReadOnlyList<ReadinessNumberDto> Numbers);
 
 /// <summary>The area a shaping is for.</summary>
 /// <param name="ParentName">The area it sits under, or null for a top-level one.</param>

@@ -36,6 +36,8 @@ Whoever holds a number posts it, a person or an agent's key, one at a time or up
 
 **To free a slot sooner, remove a name.** `DELETE /api/projects/{id}/numbers/{name}` removes every value of that name in the project, on every area, and answers how many went. It cannot be undone, so Hatch records who did it on the project.
 
+**A shaping session reads them too.** [The shaping read](api-reference) carries the area's numbers, the same figures, so a session drafting the next levels can see how the product is doing.
+
 **The readiness read carries each area's latest numbers.** For each name, it gives the latest day the area has a value for, that value, and the values 7 and 28 days before that day. An earlier value is read on exactly its day. Where there is none, the read says so and does not take the nearest one before, which would make a trend out of a gap. An area's whole history can be read too.
 
 [`hatch numbers`](cli-reference#numbers) reads, posts and removes them from the command line.
@@ -313,6 +315,7 @@ A session on one reads the area in one call, [`GET /api/issues/<KEY>/shaping`](a
 - **It drafts two levels, or fewer** where there is no honest case for more, with two to five capabilities a level, and never above 9.
 - **Each draft can be checked.** It has a short name, a statement and a how-to-tell line.
 - **It leaves out the ladder's standard capabilities.** Raising the goal writes those.
+- **It weighs the numbers** where the area has any: a name's value beside the ones 7 and 28 days before it says whether the product is growing, flat or falling. Where a number changed a draft, the session names it in the Specification with its value and day. A number that is missing, or has no earlier value, says nothing: it is never treated as a low one.
 - **It works on the drafts already there** rather than writing beside them, and leaves alone any whose words a person has changed.
 - **It stops where a write is refused** for being within the goal, since a person has raised the goal meanwhile.
 
