@@ -1746,7 +1746,9 @@ An open proposal reads, in this order:
 
 - The action's sentence, with the ticket's key a link: *Set HA-12, "Title", as human work*.
 - Why, in the Chief of Staiff's own words, cut to two sentences.
-- Two buttons: the action's own words (for human work, **Set as human work**) and **No**.
+- Two buttons: the action's own words (for human work, **Set as human work**) and **No**. The
+  [other kinds](the-chief-of-staiff#the-kinds) are **Move the card** and **Start the ambition**,
+  and a start's sentence says what starting it means.
 
 Where the workspace has no app-level token the buttons are replaced by a line
 pointing at the ticket, and the proposal is answered there.
@@ -1759,13 +1761,16 @@ It has waited on a person for a week. Nobody has answered.
 
 ### Where it goes
 
-A proposal is a reply in the thread of the ticket's own direct message to that
-person - the one a [stuck ticket](#a-stuck-ticket) is told in - where there is one. With none it is a
-message of its own. A proposal is never the stuck ticket's message: a ticket told here
-is still told there.
+The first message about a ticket to a person is that ticket's thread, and later news
+about the ticket to that person is a reply in it, whichever came first. A proposal, the
+report of what the part did alone and a [stuck ticket](#a-stuck-ticket)'s message are each
+a reply in the thread of the first message about that ticket to that person, where there
+is one. With none, the message is the thread's first. A proposal is never the stuck
+ticket's message: a ticket told here is still told there, once, as a reply where a
+proposal came first.
 
 What the Chief of Staiff *says* about a ticket is a reply in the same thread: the
-stuck ticket's message, else the ticket's first proposal. It is told once. With no
+ticket's first message to that person. It is told once. With no
 thread it goes nowhere but the page, and it never opens a message. A saying not about a
 ticket is only on the page.
 
@@ -1786,23 +1791,26 @@ buttons go:
 - **Ann said no at 2026-12-24 12:00 UTC.** The same kind is not proposed on the ticket
   while it stays in its column.
 - **Ran out after three days with no answer.**
-- **Not done: ...** The ticket changed - it moved column, its human work changed, or it
-  already was as asked - so nothing was done. The sentence says which.
+- **Not done: ...** The ticket changed - it moved column, what the kind would change did,
+  or it already was as asked - so nothing was done. The sentence says which.
 
 A message ends in one of these however the proposal ended: a press on the page or in the
 API edits it too, and so does the three days running out. A message is edited for a week
 after, and an edit Slack refuses is not sent as a new message.
 
-If you may not do it (it takes the User role and the ticket's project in your scope), a reply only
-you see says so, and the buttons stay. If Hatch does not know who you are, the reply tells you to
+If you may not do it (it takes the User role and the ticket's project in your scope, and for a
+start into a protected column an owner or approver), a reply only you see says so, and the buttons
+stay. Where a rule of the board refuses the change, a reply only you see says which, and the buttons
+stay. If Hatch does not know who you are, the reply tells you to
 [link your account](#link-your-slack-account). A press on a message that is not this proposal's
 own, or by a member it was not sent to, is ignored.
 
 ### What it did alone
 
 Where an admin has set a kind to `do-and-report` or `do`, the Chief of Staiff does it
-without asking. The admin who set the level is told in one message, not in a thread, saying
-what was done and when, with one button: **Undo**.
+without asking. The admin who set the level is told in one message, saying
+what was done and when, with one button: **Undo**. It is a reply where the admin was
+already told about the ticket, and a message of its own where not.
 
 ```
 Set HA-12, "Rank weighting", as human work
@@ -2122,6 +2130,45 @@ within a minute.
 
 **What is held.** Hatch records each message it did not send because its person
 was away, once for each person and subject.
+
+**On return.** Once a minute Hatch looks for a stretch of being away that has
+ended: the time passed, or the person cleared it early. It sends one direct
+message to their oldest confirmed link, with three parts, each at most 20
+lines and then how many more with a link to the Ballot:
+
+- **Decided without you.** Each question on a project they own that settled by
+  the clock, or was answered by a session or by somebody else, while they were
+  away. Each line says what it went ahead on and who decided, and links to the
+  ticket.
+- **Landed.** Each ticket on those projects that reached a terminal column
+  through a merge or a landing on the trunk while they were away.
+- **Still waits.** Each question still holding, each stuck ticket, and each
+  failing runner of theirs that has not ended.
+
+```
+While you were away
+
+Decided without you
+DEMO-12 The export page will not load - went ahead on "Keep it", the question clock decided.
+
+Landed
+DEMO-9 Faster search landed.
+
+Still waits
+DEMO-14 Answer the question on DEMO-14.
+Fix the runner ada-laptop.
+
+[Keep all]
+```
+
+**Keep all** answers every listed decision that is still open to a press - a
+look back, not yet overturned - with what it went ahead on, in the person's
+own name, the way pressing Keep on one does. A decision somebody else already
+answered is listed but not kept; one overturned before the press is left
+alone. The message is edited afterward to say how many were kept.
+
+Nothing is sent where nothing happened while they were away, or where the
+person has no confirmed link.
 
 ### When Slack refuses a direct message
 

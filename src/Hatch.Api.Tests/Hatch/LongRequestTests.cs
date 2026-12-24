@@ -214,6 +214,48 @@ public class LongRequestTests
     }
 
     [Fact]
+    public async Task TheWatch_SurvivesALoggerThatAlsoThrows()
+    {
+        var time = new FakeTimeProvider();
+        var loud = new CountingCheck(throws: true);
+        var quiet = new CountingCheck(throws: false);
+        using var watch = new RequestWatch([loud, quiet], time, new ThrowingLogger());
+
+        watch.Tick();
+        Assert.Equal(1, loud.Ticks);
+        Assert.Equal(1, quiet.Ticks);
+
+        await watch.StartAsync(CancellationToken.None);
+        try
+        {
+            for (var beat = 2; beat <= 3; beat++)
+            {
+                time.Advance(RequestWatch.Every);
+                await quiet.Beat(beat).WaitAsync(TimeSpan.FromSeconds(10));
+            }
+
+            Assert.Equal(3, loud.Ticks);
+            Assert.Equal(3, quiet.Ticks);
+            Assert.False(watch.ExecuteTask!.IsCompleted);
+        }
+        finally
+        {
+            await watch.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private sealed class ThrowingLogger : ILogger<RequestWatch>
+    {
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            throw new InvalidOperationException("the logger is out of memory");
+    }
+
+    [Fact]
     public void EveryActionThatTakesAWait_SaysHowLongItMayHoldTheRequest()
     {
         var actions = typeof(HatchModule).Assembly.GetTypes()

@@ -1116,6 +1116,47 @@ public class EfHatchPersonAway
     public required DateTimeOffset Until { get; set; }
 
     public required DateTimeOffset SetAt { get; set; }
+
+    /// <summary>
+    /// When this stretch of being away began, or null for a row made before this column existed - a
+    /// stretch <see cref="AwayReturnJob"/> never tells of, since it has no window to read. Kept while the
+    /// row is still away (<see cref="MeAwayController.PutAway"/> extends the same stretch); set to now where
+    /// it was not.
+    /// </summary>
+    public DateTimeOffset? SpellStartedAt { get; set; }
+
+    /// <summary>
+    /// When <see cref="AwayReturnJob"/> last told, or stamped with nothing to tell, about the stretch that ended
+    /// at <see cref="Until"/>. Null while the person is still away, or while this stretch has not been told yet.
+    /// Cleared on every <see cref="MeAwayController.PutAway"/>, so an extended or a fresh stretch is told again.
+    /// </summary>
+    public DateTimeOffset? ReturnToldAt { get; set; }
+}
+
+/// <summary>
+/// One decision listed on the "one message on return" <see cref="AwayReturnJob"/> sends - see
+/// docs/hatch-in-slack.md, "While you are away". Written when the message is queued, so a later press of
+/// <em>Keep all</em> answers exactly the decisions that were shown, however the Ballot has moved on since.
+/// Unique on <see cref="Subject"/> and <see cref="QuestionId"/>, so a second run for the same message never
+/// doubles a row.
+/// </summary>
+[Table("AwayReturnDecisions")]
+public class EfHatchAwayReturnDecision
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The person the message was sent to.</summary>
+    public required Guid PersonId { get; set; }
+
+    /// <summary>The return message's own subject - see <see cref="AwayReturnJob.SubjectOf"/>.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    public required long QuestionId { get; set; }
+
+    /// <summary>When <em>Keep all</em> answered this one, or null while it is still open to a press.</summary>
+    public DateTimeOffset? KeptAt { get; set; }
 }
 
 /// <summary>
@@ -9414,6 +9455,10 @@ public class EfHatchPartProposal
 
     /// <summary>The ticket's column when it was proposed. A press after the ticket moved does nothing.</summary>
     public long StatusIdAtProposal { get; set; }
+
+    /// <summary>The kind's arguments as the pass gave them, a JSON object; empty where the kind takes none.</summary>
+    [Column(TypeName = "jsonb")]
+    public string Args { get; set; } = "{}";
 
     /// <summary>What the action needs to tell whether it still fits and to put it back, as JSON: for human work, the value the ticket held.</summary>
     [Column(TypeName = "jsonb")]

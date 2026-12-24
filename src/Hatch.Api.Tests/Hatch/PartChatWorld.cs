@@ -32,7 +32,9 @@ internal sealed class PartChatWorld
         AppDb = appDb;
         Roster = RosterSeed.For(Db, appDb);
         Links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Origin }));
-        Proposals = new PartProposals(Db, Roster, Options.Create(new AuthOptions { Enabled = false }), Time);
+        Proposals = new PartProposals(
+            Db, Roster, Options.Create(new AuthOptions { Enabled = false }), Time, PartTestWorld.Moves(Db, Time),
+            new StubActorDirectory());
         Messages = new PartProposalMessages(Db, Roster, Outbox, Links, NullLogger<PartProposalMessages>.Instance);
         Press = new PartProposalPress(
             Db, Proposals, Messages, Outbox, Roster, Provider, Links, NullLogger<PartProposalPress>.Instance);
@@ -125,6 +127,13 @@ internal sealed class PartChatWorld
     }
 
     public Task SweepAsync() => Messages.SweepAsync(Time.GetUtcNow(), default);
+
+    /// <summary>Three days with no answer: every open proposal ends as expired.</summary>
+    public async Task ExpireAsync()
+    {
+        Time.Advance(EfHatchPartProposal.Lifetime);
+        await Proposals.ExpireAsync(Time.GetUtcNow(), default);
+    }
 
     /// <summary>One tick of the real sender.</summary>
     public Task SendAsync() => Chat.TickAsync();

@@ -205,6 +205,36 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("Attachments", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchAwayReturnDecision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("KeptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("QuestionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Subject", "QuestionId")
+                        .IsUnique();
+
+                    b.ToTable("AwayReturnDecisions", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchBuildCheck", b =>
                 {
                     b.Property<long>("Id")
@@ -3470,6 +3500,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<Guid?>("ActedForId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Args")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}");
+
                     b.Property<string>("Basis")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -3592,7 +3628,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<Guid>("PersonId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ReturnToldAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("SpellStartedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset>("Until")

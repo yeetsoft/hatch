@@ -44,7 +44,7 @@ public sealed class RequestWatch(
     /// <summary>
     /// Every check, once. One that throws is logged and does not stop the rest
     /// or the next beat, since an exception out of <see cref="ExecuteAsync"/>
-    /// stops the host.
+    /// stops the host. A logger that throws too is swallowed.
     /// </summary>
     internal void Tick()
     {
@@ -56,7 +56,14 @@ public sealed class RequestWatch(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "A request check failed: {Check}", check.GetType().Name);
+                try
+                {
+                    logger.LogWarning(ex, "A request check failed: {Check}", check.GetType().Name);
+                }
+                catch
+                {
+                    // Formatting the line needs memory, and an exception out of ExecuteAsync stops the host.
+                }
             }
         }
     }

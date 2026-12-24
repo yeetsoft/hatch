@@ -44,7 +44,8 @@ public class PartProposalsController(
 
     /// <summary>
     /// A person's answer: <c>do</c> does it in their name, <c>no</c> keeps it from being proposed again while the
-    /// ticket stays in its column. Where nothing was done, 409 says why and the proposal's own state; where the
+    /// ticket stays in its column. Where nothing was done - it had ended, the ticket changed, or a rule of the write
+    /// refused it, as a full column does - 409 says why and the proposal's own state; where the
     /// person may not, 403 says that and the proposal stays open.
     /// </summary>
     [HttpPost("{id:long}/press")]
