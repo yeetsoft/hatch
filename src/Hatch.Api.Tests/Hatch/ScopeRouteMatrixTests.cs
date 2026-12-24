@@ -528,6 +528,7 @@ public class ScopeRouteMatrixTests
         ("AreasController.PatchArea", Lookup(t => Patch($"/api/areas/{t.AreaId}", new { name = "renamed" }))),
         // Before DeleteArea, which removes the area these two probe.
         ("AreasController.PutGoal", Lookup(t => Put($"/api/areas/{t.AreaId}/goal", new { level = 5 }))),
+        ("AreasController.PutGoals", Lookup(t => Put("/api/areas/goals", new { areaIds = new[] { t.AreaId }, level = 5 }))),
         ("AreaSlotController.PostSlot", Lookup(t => Post($"/api/areas/{t.AreaId}/goal/slot", null))),
         ("AreasController.DeleteGoal", Lookup(t => Delete($"/api/areas/{t.AreaId}/goal")) with { Destructive = true }),
         ("AreaNumbersController.GetNumbers", Lookup(t => Get($"/api/areas/{t.AreaId}/numbers"))),

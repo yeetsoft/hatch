@@ -387,6 +387,23 @@ internal static class AreaWrites
         return null;
     }
 
+    /// <summary>The refusal for a level outside the scale, or null. The same sentence for every area, so a batch asks it once.</summary>
+    internal static BadRequestObjectResult? GoalLevelRefusal(int level) =>
+        ReadinessScale.IsWritable(level) ? null : new BadRequestObjectResult($"a goal is a level from {ReadinessScale.MinLevel} to {ReadinessScale.MaxLevel}");
+
+    /// <summary>The refusal for a goal at <paramref name="level"/> on an area standing at <paramref name="standing"/>, or null.</summary>
+    private static BadRequestObjectResult? GoalRefusal(EfHatchArea area, int? standing, int level)
+    {
+        if (standing is not { } now)
+            return new BadRequestObjectResult($"{area.Name} is a heading - it has no level, so it takes no goal");
+        if (now >= ReadinessScale.MaxLevel)
+            return new BadRequestObjectResult($"{area.Name} stands at TRL {ReadinessScale.MaxLevel}, so there is nothing left to aim at");
+        if (level <= now)
+            return new BadRequestObjectResult($"{area.Name} stands at TRL {now}, so a goal is a level above {now}");
+
+        return null;
+    }
+
     /// <summary>
     /// Sets the area's goal: a level above the one it stands at, and the day it is for, if any. Refuses with a 400 a
     /// level outside 1 to 9, a heading, an area already at 9, or a level at or below the area's own. The level rule
@@ -399,16 +416,10 @@ internal static class AreaWrites
     internal static async Task<ObjectResult?> SetGoalAsync(
         HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaGoalRequest request, ClimbRaiser raiser, CancellationToken ct)
     {
-        if (!ReadinessScale.IsWritable(request.Level))
-            return new BadRequestObjectResult($"a goal is a level from {ReadinessScale.MinLevel} to {ReadinessScale.MaxLevel}");
+        if (GoalLevelRefusal(request.Level) is { } badLevel) return badLevel;
 
-        var level = await StandingAsync(db, area.Id, ct);
-        if (level is not { } standing)
-            return new BadRequestObjectResult($"{area.Name} is a heading - it has no level, so it takes no goal");
-        if (standing >= ReadinessScale.MaxLevel)
-            return new BadRequestObjectResult($"{area.Name} stands at TRL {ReadinessScale.MaxLevel}, so there is nothing left to aim at");
-        if (request.Level <= standing)
-            return new BadRequestObjectResult($"{area.Name} stands at TRL {standing}, so a goal is a level above {standing}");
+        var standing = await StandingAsync(db, area.Id, ct);
+        if (GoalRefusal(area, standing, request.Level) is { } refused) return refused;
 
         if (area.GoalLevel == request.Level && area.GoalBy == request.By)
         {
@@ -418,17 +429,10 @@ internal static class AreaWrites
 
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
+        var open = await OpenClimbAsync(db, area.Id, ct);
+        var ladder = NeedsLadder(area, request.Level, open) && await HasLadderAsync(db, area.ProjectId, ct);
 
-        Record(db, area, actor, EfHatchProjectEvent.GoalSet, new
-        {
-            id = area.Id,
-            from = area.GoalLevel is { } was ? new { level = was, by = area.GoalBy } : null,
-            to = new { level = (int?)request.Level, by = request.By },
-        }, now);
-        await KeepClimbAsync(db, area, actor, request.Level, raiser, now, ct);
-        area.GoalLevel = request.Level;
-        area.GoalBy = request.By;
-        area.UpdatedAt = now;
+        StageGoal(db, area, actor, request.Level, request.By, raiser, open, ladder, now);
         await db.SaveChangesAsync(ct);
 
         return null;
@@ -438,36 +442,138 @@ internal static class AreaWrites
     internal static async Task<ObjectResult?> ClearGoalAsync(
         HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, ClimbRaiser raiser, CancellationToken ct)
     {
-        if (area.GoalLevel is not { } was) return null;
+        if (area.GoalLevel is null) return null;
 
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
 
-        Record(db, area, actor, EfHatchProjectEvent.GoalCleared, new
-        {
-            id = area.Id,
-            from = new { level = (int?)was, by = area.GoalBy },
-            to = (object?)null,
-        }, now);
-        if (await OpenClimbAsync(db, area.Id, ct) is { } climb)
-            EndClimb(db, area, climb, actor, EfHatchAreaClimb.Cleared, now);
-        area.GoalLevel = null;
-        area.GoalBy = null;
-        area.UpdatedAt = now;
+        StageClear(db, area, actor, await OpenClimbAsync(db, area.Id, ct), now);
         await db.SaveChangesAsync(ct);
 
         return null;
     }
 
     /// <summary>
+    /// Sets one goal on each of the visible <paramref name="areas"/> named in <paramref name="ids"/>, for the batch
+    /// route. Each area follows <see cref="SetGoalAsync"/>'s rules; one that refuses is named in the answer and stages
+    /// nothing, and an id with no area in <paramref name="areas"/> is a failure. The levels, open climbs and ladders
+    /// are read for all the areas together, and everything is saved once.
+    /// </summary>
+    internal static async Task<AreaGoalsResultDto> SetGoalsAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, IReadOnlyList<long> ids, IReadOnlyList<EfHatchArea> areas,
+        int level, DateOnly? by, ClimbRaiser raiser, CancellationToken ct)
+    {
+        var byId = areas.ToDictionary(a => a.Id);
+        var standings = await StandingsAsync(db, byId.Keys, ct);
+        var climbs = await OpenClimbsAsync(db, byId.Keys, ct);
+        var ladders = await LaddersAsync(db, areas.Select(a => a.ProjectId).Distinct().ToList(), ct);
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        var changed = new List<long>();
+        var unchanged = new List<long>();
+        var failures = new List<AreaGoalFailureDto>();
+        foreach (var id in ids)
+        {
+            if (!byId.TryGetValue(id, out var area)) { failures.Add(NoSuchArea(id)); continue; }
+            if (GoalRefusal(area, standings.GetValueOrDefault(id), level) is { } refused)
+            {
+                failures.Add(new AreaGoalFailureDto(id, RefusalWords(refused)));
+                continue;
+            }
+            if (area.GoalLevel == level && area.GoalBy == by) { unchanged.Add(id); continue; }
+
+            var open = climbs.GetValueOrDefault(id);
+            StageGoal(db, area, actor, level, by, raiser, open, ladders.Contains(area.ProjectId) && NeedsLadder(area, level, open), now);
+            changed.Add(id);
+        }
+
+        if (changed.Count > 0) await db.SaveChangesAsync(ct);
+
+        return new AreaGoalsResultDto(changed, unchanged, failures);
+    }
+
+    /// <summary>
+    /// Clears the goal of each visible area named, as <see cref="ClearGoalAsync"/> does one: an area with none is
+    /// unchanged, and an id with no area in <paramref name="areas"/> is a failure. Saved once.
+    /// </summary>
+    internal static async Task<AreaGoalsResultDto> ClearGoalsAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, IReadOnlyList<long> ids, IReadOnlyList<EfHatchArea> areas, CancellationToken ct)
+    {
+        var byId = areas.ToDictionary(a => a.Id);
+        var climbs = await OpenClimbsAsync(db, byId.Where(p => p.Value.GoalLevel is not null).Select(p => p.Key).ToList(), ct);
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        var changed = new List<long>();
+        var unchanged = new List<long>();
+        var failures = new List<AreaGoalFailureDto>();
+        foreach (var id in ids)
+        {
+            if (!byId.TryGetValue(id, out var area)) { failures.Add(NoSuchArea(id)); continue; }
+            if (area.GoalLevel is null) { unchanged.Add(id); continue; }
+
+            StageClear(db, area, actor, climbs.GetValueOrDefault(id), now);
+            changed.Add(id);
+        }
+
+        if (changed.Count > 0) await db.SaveChangesAsync(ct);
+
+        return new AreaGoalsResultDto(changed, unchanged, failures);
+    }
+
+    private static AreaGoalFailureDto NoSuchArea(long id) => new(id, $"there is no area {id}");
+
+    private static string RefusalWords(BadRequestObjectResult refused) => refused.Value as string ?? "refused";
+
+    /// <summary>
+    /// Writes the goal onto the area, with its event and its climb, to the context for the caller's one save. The
+    /// level rule has been checked, and the area is not already at this goal.
+    /// </summary>
+    private static void StageGoal(
+        HatchContext db, EfHatchArea area, string actor, int level, DateOnly? by, ClimbRaiser raiser,
+        EfHatchAreaClimb? open, bool hasLadder, DateTimeOffset now)
+    {
+        Record(db, area, actor, EfHatchProjectEvent.GoalSet, new
+        {
+            id = area.Id,
+            from = area.GoalLevel is { } was ? new { level = was, by = area.GoalBy } : null,
+            to = new { level = (int?)level, by },
+        }, now);
+        KeepClimb(db, area, actor, level, raiser, open, hasLadder, now);
+        area.GoalLevel = level;
+        area.GoalBy = by;
+        area.UpdatedAt = now;
+    }
+
+    /// <summary>Clears the goal the area holds, and ends its open climb, to the context for the caller's one save.</summary>
+    private static void StageClear(HatchContext db, EfHatchArea area, string actor, EfHatchAreaClimb? open, DateTimeOffset now)
+    {
+        Record(db, area, actor, EfHatchProjectEvent.GoalCleared, new
+        {
+            id = area.Id,
+            from = new { level = area.GoalLevel, by = area.GoalBy },
+            to = (object?)null,
+        }, now);
+        if (open is not null) EndClimb(db, area, open, actor, EfHatchAreaClimb.Cleared, now);
+        area.GoalLevel = null;
+        area.GoalBy = null;
+        area.UpdatedAt = now;
+    }
+
+    private static bool Raised(EfHatchArea area, int level) => area.GoalLevel is not { } was || level > was;
+
+    /// <summary>Whether <see cref="KeepClimb"/> would open a climb if the project has a ladder, so a read of the ladder is wanted.</summary>
+    private static bool NeedsLadder(EfHatchArea area, int level, EfHatchAreaClimb? open) => open is null && Raised(area, level);
+
+    /// <summary>
     /// Opens, keeps or ends the area's climb for a goal about to be written at <paramref name="level"/>, adding rows and
     /// events to the context for the caller's one save. The area still holds the goal it had.
     /// </summary>
-    private static async Task KeepClimbAsync(
-        HatchContext db, EfHatchArea area, string actor, int level, ClimbRaiser raiser, DateTimeOffset now, CancellationToken ct)
+    private static void KeepClimb(
+        HatchContext db, EfHatchArea area, string actor, int level, ClimbRaiser raiser, EfHatchAreaClimb? open, bool hasLadder, DateTimeOffset now)
     {
-        var open = await OpenClimbAsync(db, area.Id, ct);
-        var raised = area.GoalLevel is not { } was || level > was;
+        var raised = Raised(area, level);
 
         if (open is not null)
         {
@@ -479,7 +585,7 @@ internal static class AreaWrites
             return;
         }
 
-        if (!raised || !await HasLadderAsync(db, area.ProjectId, ct)) return;
+        if (!raised || !hasLadder) return;
 
         StartClimb(db, area, actor, level, raiser, now);
     }
@@ -531,6 +637,26 @@ internal static class AreaWrites
     private static Task<EfHatchAreaClimb?> OpenClimbAsync(HatchContext db, long areaId, CancellationToken ct) =>
         db.AreaClimbs.FirstOrDefaultAsync(c => c.AreaId == areaId && c.EndedAt == null, ct);
 
+    /// <summary>The open climb of each area that has one, tracked, in one read.</summary>
+    private static async Task<Dictionary<long, EfHatchAreaClimb>> OpenClimbsAsync(HatchContext db, ICollection<long> areaIds, CancellationToken ct)
+    {
+        if (areaIds.Count == 0) return [];
+
+        var open = await db.AreaClimbs.Where(c => areaIds.Contains(c.AreaId) && c.EndedAt == null).ToListAsync(ct);
+
+        return open.GroupBy(c => c.AreaId).ToDictionary(g => g.Key, g => g.First());
+    }
+
+    /// <summary>The ids of the projects, among those given, that have a ladder: see <see cref="HasLadderAsync"/>. One read.</summary>
+    private static async Task<HashSet<int>> LaddersAsync(HatchContext db, IReadOnlyCollection<int> projectIds, CancellationToken ct)
+    {
+        if (projectIds.Count == 0) return [];
+
+        var rows = await db.ProjectLadders.AsNoTracking().Where(l => projectIds.Contains(l.ProjectId)).ToListAsync(ct);
+
+        return rows.Where(r => !LadderDto.IsEmpty(LadderWrites.Read(r))).Select(r => r.ProjectId).ToHashSet();
+    }
+
     internal static void EndClimb(HatchContext db, EfHatchArea area, EfHatchAreaClimb climb, string actor, string why, DateTimeOffset now)
     {
         climb.EndedAt = now;
@@ -547,17 +673,32 @@ internal static class AreaWrites
     /// The area's level now, worked out as <see cref="AreaLevelLedger"/> does: its own capabilities with a level, the
     /// newest verdict of each, and whether it has areas under it. Null for a heading.
     /// </summary>
-    internal static async Task<int?> StandingAsync(HatchContext db, long areaId, CancellationToken ct)
+    internal static async Task<int?> StandingAsync(HatchContext db, long areaId, CancellationToken ct) =>
+        (await StandingsAsync(db, [areaId], ct)).GetValueOrDefault(areaId);
+
+    /// <summary>
+    /// <see cref="StandingAsync"/> for many areas at once, in four reads however many are named. An area with no
+    /// level, a heading, holds null.
+    /// </summary>
+    internal static async Task<Dictionary<long, int?>> StandingsAsync(HatchContext db, ICollection<long> areaIds, CancellationToken ct)
     {
-        var hasChildren = await db.Areas.AsNoTracking().AnyAsync(a => a.ParentId == areaId, ct);
+        if (areaIds.Count == 0) return [];
+
+        var parents = (await db.Areas.AsNoTracking()
+            .Where(a => a.ParentId != null && areaIds.Contains(a.ParentId.Value))
+            .Select(a => a.ParentId!.Value)
+            .Distinct()
+            .ToListAsync(ct)).ToHashSet();
         var own = await db.Capabilities.AsNoTracking()
-            .Where(c => c.AreaId == areaId && c.Level != null)
-            .Select(c => new { c.Id, Level = c.Level!.Value, c.PlacedByKey })
+            .Where(c => c.AreaId != null && areaIds.Contains(c.AreaId.Value) && c.Level != null)
+            .Select(c => new { c.Id, AreaId = c.AreaId!.Value, Level = c.Level!.Value, c.PlacedByKey })
             .ToListAsync(ct);
         var newest = await CapabilityWrites.NewestVerdictsAsync(db, own.Select(c => c.Id), ct);
+        var byArea = own.ToLookup(c => c.AreaId);
 
-        return AreaLevel.OfAreaDrafts(
-            own.Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds, Draft: c.PlacedByKey)).ToList(), hasChildren);
+        return areaIds.ToDictionary(id => id, id => AreaLevel.OfAreaDrafts(
+            byArea[id].Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds, Draft: c.PlacedByKey)).ToList(),
+            parents.Contains(id)));
     }
 
     internal static void Record(HatchContext db, EfHatchArea area, string actor, string kind, object payload, DateTimeOffset at) =>

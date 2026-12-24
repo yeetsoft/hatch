@@ -80,6 +80,7 @@ public static class Prompt
         if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping));
         if (work.Files is { Count: > 0 } files) lines.AddRange(TheFilesTheTicketLinks(files, key));
         if (work.ChatOrigin is { } chatOrigin) lines.AddRange(ChatOrigin(chatOrigin));
+        if (work.Climb is { } climb) lines.AddRange(ClimbLevel(climb, issue));
 
         if (work.NextBriefLimit is { } limit)
         {
@@ -444,6 +445,37 @@ public static class Prompt
             yield return $"- #{capability.Id} {Folded(capability.ShortName)} ({Folded(capability.State)})";
             yield return $"  statement: {Folded(capability.Statement)}";
             yield return $"  how to tell: {Folded(capability.HowToTell)}";
+        }
+
+        yield return "";
+    }
+
+    /// <summary>
+    /// The area and level a climb filed the issue for, with what the level means and its brief. A brief the
+    /// Specification still holds word for word is pointed at and not repeated; otherwise it is quoted, so its
+    /// own Markdown stays and cannot open a heading in the prompt.
+    /// </summary>
+    internal static IEnumerable<string> ClimbLevel(WorkClimbLevelDto climb, IssueDto issue)
+    {
+        yield return "## The area and level this ticket was filed for";
+        yield return "";
+        yield return $"A climb filed this ticket to bring the area {Folded(climb.AreaName)} (#{climb.AreaId}) to TRL {climb.Level} ({Folded(climb.LevelName)}).";
+        yield return $"What the level means: {Folded(climb.Meaning)}";
+        yield return "";
+
+        var brief = (climb.Brief ?? "").ReplaceLineEndings("\n").Trim();
+        if (brief.Length == 0) yield break;
+
+        if ((issue.Specification ?? "").ReplaceLineEndings("\n").Contains(brief, StringComparison.Ordinal))
+        {
+            yield return "The level's brief is already in the Specification above, word for word.";
+        }
+        else
+        {
+            yield return "The level's brief, as the project's ladder reads now:";
+            yield return "";
+            foreach (var line in brief.Split('\n'))
+                yield return line.Length == 0 ? ">" : $"> {line}";
         }
 
         yield return "";

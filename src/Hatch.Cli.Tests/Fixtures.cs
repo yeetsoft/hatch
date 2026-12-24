@@ -113,7 +113,8 @@ public static class Fixtures
         IReadOnlyList<WorkFileDto>? files = null,
         WorkModelChoiceDto? modelChoice = null,
         WorkChatOriginDto? chatOrigin = null,
-        bool? keysPickModels = null) =>
+        bool? keysPickModels = null,
+        WorkClimbLevelDto? climb = null) =>
         new(
             Issue: issue ?? Issue(key, localModel: localModel),
             FromStatus: Status(3, from),
@@ -153,7 +154,8 @@ public static class Fixtures
             Files: files,
             ModelChoice: modelChoice,
             ChatOrigin: chatOrigin,
-            KeysPickModels: keysPickModels);
+            KeysPickModels: keysPickModels,
+            Climb: climb);
 
     /// <summary>The dispatch of an issue in review whose branch conflicts: review to itself, with the board's verdict on it.</summary>
     public static WorkDto ConflictWork(
