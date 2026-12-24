@@ -56,6 +56,13 @@ public class QueryFilterAuditTests
             + "would rank two callers' trains differently. It reads only the poll's own ids and their parents; "
             + "what leaves is a level, a flag and a key the route already holds, never the hidden issue's content."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionDanger.AmongAsync"] = (1, ListRule.LeftOut,
+            "Whether a question's issue or an ancestor is flagged dangerous, read for the sweep and for a question's "
+            + "own forecast alike. An ancestor's flag in a project the caller cannot see still makes the question wait "
+            + "for a person, so a scoped read that left it out would forecast a settling the sweep would then refuse. "
+            + "The walk's own ids are already the caller's; only the levels of parents above them take the filters off. "
+            + "What leaves is a boolean per id, never a hidden ancestor's title or key."
+            + " List: the walk is narrowed to boards, so a list's ancestor never leaves it."),
         ["WaitingGraph.LoadAsync"] = (2, ListRule.LeftOut,
             "The open tickets that cannot move until something clears, and the dependency edges between them, read across the "
             + "whole house: a ticket in a project the caller cannot see is still held, so a count that left it out would say "

@@ -130,7 +130,7 @@ public sealed class Conversations(HatchClient client)
 /// turn to give up rather than waiting for <see cref="Busy"/> to clear.
 /// </summary>
 public sealed class ConversationListener(
-    Runtime runtime, Conversations conversations, Tally tally, CancellationToken ct)
+    Runtime runtime, Conversations conversations, Tally tally, PassGate gate, CancellationToken ct)
 {
     /// <summary>How long one post coalesces a turn's text pieces before sending them.</summary>
     private static readonly TimeSpan CoalesceWindow = TimeSpan.FromMilliseconds(300);
@@ -239,159 +239,172 @@ public sealed class ConversationListener(
         Busy = true;
         try
         {
-            // The window between NextAsync claiming this turn and here is
-            // short, but a session an exhausted account would only refuse is
-            // not worth starting for it: end the turn the same way a skipped
-            // one would have read, rather than spawn and fail.
-            if (tally.ExhaustedUntil is { } until && runtime.Clock.GetUtcNow() < until)
-            {
-                await conversations.EndAsync(
-                    turn.TurnId,
-                    new ConversationEndRequest(
-                        OutcomeFailed, 0, 0, turn.AgentSessionId,
-                        $"out of {runtime.Adapter.DisplayName} usage until {until:O}"),
-                    CancellationToken.None);
-                return;
-            }
-
-            var directory = Path.Combine(Path.GetTempPath(), "conversations", turn.ConversationId.ToString());
-            Directory.CreateDirectory(directory);
-
-            var agentSessionId = turn.AgentSessionId ?? Guid.NewGuid().ToString();
-            var resume = turn.AgentSessionId is not null;
-
-            // The board keeps the first id a turn posts, so an agent that makes
-            // its own is posted only the one already stored.
-            var posted = runtime.Adapter.TakesSessionId ? agentSessionId : turn.AgentSessionId;
-
-            var checkouts = Checkouts;
-            var request = new ConversationTurnRequest(
-                directory, Model, Effort, PersonOnly.Wrap(turn.Prompt), turn.ConversationId.ToString(), agentSessionId, resume,
-                AddDirs: [.. checkouts.Select(c => c.Path)], Settings: runtime.Settings,
-                Writes: turn.Writes,
-                Instructions: turn.Writes
-                    ? TakeoverInstructions.Writing(checkouts, await ProjectsAsync())
-                    : TakeoverInstructions.Reading);
-
-            using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            Volatile.Write(ref _turnCts, turnCts);
-            var turnStarted = runtime.Clock.GetUtcNow();
-            if (turn.Writes)
-            {
-                _conversation = turn.ConversationId;
-                _startedAt ??= turnStarted;
-            }
-
-            var pending = new List<TurnPiece>();
-            var stopped = false;
-            var sendLock = new SemaphoreSlim(1, 1);
-
-            async Task FlushAsync()
-            {
-                List<TurnPiece> batch;
-                lock (pending)
-                {
-                    if (pending.Count == 0) return;
-                    batch = [.. pending];
-                    pending.Clear();
-                }
-
-                await sendLock.WaitAsync(CancellationToken.None);
-                try
-                {
-                    for (var i = 0; i < batch.Count; i += MaxPiecesPerPost)
-                    {
-                        var pieces = batch.Skip(i).Take(MaxPiecesPerPost)
-                            .Select(p => new ConversationPieceDto(p.Kind, p.Body)).ToList();
-                        var response = await conversations.PiecesAsync(
-                            turn.TurnId, new ConversationPiecesRequest(posted, pieces), CancellationToken.None);
-                        if (response is { Stop: true } && !stopped)
-                        {
-                            stopped = true;
-                            await turnCts.CancelAsync();
-                        }
-                    }
-                }
-                finally
-                {
-                    sendLock.Release();
-                }
-            }
-
-            void OnPiece(TurnPiece piece)
-            {
-                lock (pending) pending.Add(piece);
-
-                // A word said moves the board's quiet window, on every ticket the conversation holds.
-                if (turn.Writes) Keep(piece.Kind == TurnPiece.Activity ? piece.Body : "answering in a conversation");
-
-                // An activity is worth saying at once; a run of text fragments
-                // coalesces instead, on the periodic flush below.
-                if (piece.Kind == TurnPiece.Activity) _ = FlushAsync();
-            }
-
-            // The periodic half of the coalescing: a text fragment that arrives
-            // and then nothing else for a while is still said within one
-            // window, rather than held for the next activity or the turn's end.
-            var coalescing = Task.Run(async () =>
-            {
-                try
-                {
-                    while (true)
-                    {
-                        await Task.Delay(CoalesceWindow, runtime.Clock, turnCts.Token);
-                        await FlushAsync();
-                        if (turn.Writes) await TakeTicketsAsync(directory);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                }
-            });
-
-            TurnResult result;
+            await gate.EnterTurnAsync(ct);
             try
             {
-                result = await runtime.Sessions.RunTurnAsync(request, OnPiece, turnCts.Token);
+                await RunGatedTurnAsync(turn);
             }
             finally
             {
-                await turnCts.CancelAsync();
-                try
-                {
-                    await coalescing;
-                }
-                catch (OperationCanceledException)
-                {
-                }
-
-                await FlushAsync();
+                gate.ExitTurn();
             }
-
-            tally.RecordTurn(result.Cost, result.Tokens);
-
-            if (turn.Writes)
-            {
-                await TakeTicketsAsync(directory);
-                await LogAsync(result, turnStarted);
-            }
-
-            var shutdown = ct.IsCancellationRequested;
-            var outcome = stopped ? OutcomeStopped : shutdown || result.ExitCode != 0 ? OutcomeFailed : OutcomeDone;
-            var error = outcome != OutcomeFailed ? null
-                : shutdown ? "the loop stopped"
-                : result.Error is { Length: > 0 } said ? said : "the agent exited non-zero";
-
-            await conversations.EndAsync(
-                turn.TurnId,
-                new ConversationEndRequest(outcome, result.Tokens, result.Cost ?? 0, result.AgentSessionId, error),
-                CancellationToken.None);
         }
         finally
         {
             Volatile.Write(ref _turnCts, null);
             Busy = false;
         }
+    }
+
+    private async Task RunGatedTurnAsync(ConversationTurnDto turn)
+    {
+        // The window between NextAsync claiming this turn and here is
+        // short, but a session an exhausted account would only refuse is
+        // not worth starting for it: end the turn the same way a skipped
+        // one would have read, rather than spawn and fail.
+        if (tally.ExhaustedUntil is { } until && runtime.Clock.GetUtcNow() < until)
+        {
+            await conversations.EndAsync(
+                turn.TurnId,
+                new ConversationEndRequest(
+                    OutcomeFailed, 0, 0, turn.AgentSessionId,
+                    $"out of {runtime.Adapter.DisplayName} usage until {until:O}"),
+                CancellationToken.None);
+            return;
+        }
+
+        var directory = Path.Combine(Path.GetTempPath(), "conversations", turn.ConversationId.ToString());
+        Directory.CreateDirectory(directory);
+
+        var agentSessionId = turn.AgentSessionId ?? Guid.NewGuid().ToString();
+        var resume = turn.AgentSessionId is not null;
+
+        // The board keeps the first id a turn posts, so an agent that makes
+        // its own is posted only the one already stored.
+        var posted = runtime.Adapter.TakesSessionId ? agentSessionId : turn.AgentSessionId;
+
+        var checkouts = Checkouts;
+        var request = new ConversationTurnRequest(
+            directory, Model, Effort, PersonOnly.Wrap(turn.Prompt), turn.ConversationId.ToString(), agentSessionId, resume,
+            AddDirs: [.. checkouts.Select(c => c.Path)], Settings: runtime.Settings,
+            Writes: turn.Writes,
+            Instructions: turn.Writes
+                ? TakeoverInstructions.Writing(checkouts, await ProjectsAsync())
+                : TakeoverInstructions.Reading);
+
+        using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        Volatile.Write(ref _turnCts, turnCts);
+        var turnStarted = runtime.Clock.GetUtcNow();
+        if (turn.Writes)
+        {
+            _conversation = turn.ConversationId;
+            _startedAt ??= turnStarted;
+        }
+
+        var pending = new List<TurnPiece>();
+        var stopped = false;
+        var sendLock = new SemaphoreSlim(1, 1);
+
+        async Task FlushAsync()
+        {
+            List<TurnPiece> batch;
+            lock (pending)
+            {
+                if (pending.Count == 0) return;
+                batch = [.. pending];
+                pending.Clear();
+            }
+
+            await sendLock.WaitAsync(CancellationToken.None);
+            try
+            {
+                for (var i = 0; i < batch.Count; i += MaxPiecesPerPost)
+                {
+                    var pieces = batch.Skip(i).Take(MaxPiecesPerPost)
+                        .Select(p => new ConversationPieceDto(p.Kind, p.Body)).ToList();
+                    var response = await conversations.PiecesAsync(
+                        turn.TurnId, new ConversationPiecesRequest(posted, pieces), CancellationToken.None);
+                    if (response is { Stop: true } && !stopped)
+                    {
+                        stopped = true;
+                        await turnCts.CancelAsync();
+                    }
+                }
+            }
+            finally
+            {
+                sendLock.Release();
+            }
+        }
+
+        void OnPiece(TurnPiece piece)
+        {
+            lock (pending) pending.Add(piece);
+
+            // A word said moves the board's quiet window, on every ticket the conversation holds.
+            if (turn.Writes) Keep(piece.Kind == TurnPiece.Activity ? piece.Body : "answering in a conversation");
+
+            // An activity is worth saying at once; a run of text fragments
+            // coalesces instead, on the periodic flush below.
+            if (piece.Kind == TurnPiece.Activity) _ = FlushAsync();
+        }
+
+        // The periodic half of the coalescing: a text fragment that arrives
+        // and then nothing else for a while is still said within one
+        // window, rather than held for the next activity or the turn's end.
+        var coalescing = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(CoalesceWindow, runtime.Clock, turnCts.Token);
+                    await FlushAsync();
+                    if (turn.Writes) await TakeTicketsAsync(directory);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+
+        TurnResult result;
+        try
+        {
+            result = await runtime.Sessions.RunTurnAsync(request, OnPiece, turnCts.Token);
+        }
+        finally
+        {
+            await turnCts.CancelAsync();
+            try
+            {
+                await coalescing;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
+            await FlushAsync();
+        }
+
+        tally.RecordTurn(result.Cost, result.Tokens);
+
+        if (turn.Writes)
+        {
+            await TakeTicketsAsync(directory);
+            await LogAsync(result, turnStarted);
+        }
+
+        var shutdown = ct.IsCancellationRequested;
+        var outcome = stopped ? OutcomeStopped : shutdown || result.ExitCode != 0 ? OutcomeFailed : OutcomeDone;
+        var error = outcome != OutcomeFailed ? null
+            : shutdown ? "the loop stopped"
+            : result.Error is { Length: > 0 } said ? said : "the agent exited non-zero";
+
+        await conversations.EndAsync(
+            turn.TurnId,
+            new ConversationEndRequest(outcome, result.Tokens, result.Cost ?? 0, result.AgentSessionId, error),
+            CancellationToken.None);
     }
 
     /// <summary>Ends the turn in flight, if any: what a takeover that has already ended does to a turn nobody will read.</summary>

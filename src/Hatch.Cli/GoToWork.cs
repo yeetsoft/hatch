@@ -1056,6 +1056,16 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
     private CancellationTokenSource? _listenerCts;
 
     /// <summary>
+    /// One pass at a time, while this incarnation is up - made whether or not
+    /// the board has named this runner for the part yet, and started only
+    /// once it has (HA-4008). Null under <c>--once</c>, which shares the
+    /// loop's own row and is gone before a pass could ever be taken.
+    /// </summary>
+    private PassListener? _passListener;
+
+    private Task? _passListening;
+
+    /// <summary>
     /// What the runner exits with to ask the supervisor in <c>scripts/hatch.sh</c>
     /// or <c>scripts/hatch.ps1</c> to build the new source and run it again.
     /// </summary>
@@ -1636,11 +1646,14 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
                 if (_listenerCts is { } listenerCts)
                 {
                     await listenerCts.CancelAsync();
-                    if (_listening is { } listening)
+                    var ending = new List<Task>();
+                    if (_listening is { } listening) ending.Add(listening);
+                    if (_passListening is { } passListening) ending.Add(passListening);
+                    if (ending.Count > 0)
                     {
                         try
                         {
-                            await listening.WaitAsync(TimeSpan.FromSeconds(30));
+                            await Task.WhenAll(ending).WaitAsync(TimeSpan.FromSeconds(30));
                         }
                         catch (Exception e) when (e is TimeoutException or OperationCanceledException)
                         {
@@ -1870,9 +1883,17 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
         // before a turn could ever be taken.
         _noConversations = noConversations;
         _listenerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var gate = new PassGate();
         var canConverse = !once && !noConversations && runtime.Adapter.CanConverse(out _);
-        _listener = canConverse ? new ConversationListener(runtime, runtime.Conversations(), tally, _listenerCts.Token) : null;
+        _listener = canConverse ? new ConversationListener(runtime, runtime.Conversations(), tally, gate, _listenerCts.Token) : null;
         _listening = _listener?.RunAsync() ?? Task.CompletedTask;
+
+        // Made now, whether or not the board has named this runner for the
+        // part yet - started only once a beat below says so (HA-4008).
+        // --no-conversations does not stop a pass; --once does, the same
+        // reason conversations above has none.
+        _passListener = once ? null : new PassListener(runtime, runtime.Passes(), tally, gate, _listenerCts.Token);
+        _passListening = null;
 
         // Beside the listener and not inside it: a loop that holds no conversations (--no-conversations)
         // still stands down for one on its machine's behalf.
@@ -2078,6 +2099,16 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
             // page is a cap this pass is judged against rather than the next
             // one.
             if (told is not null) under = Fold(told, tally, under);
+
+            // A beat the board did not answer says nothing about the part:
+            // the listener is left exactly as it is. Only an answered
+            // instruction says to start or to stop asking (HA-4008).
+            if (told is not null && _passListener is not null)
+            {
+                if (told.Part is true) _passListening ??= _passListener.RunAsync();
+                else _passListener.StopAsking();
+            }
+
             if (told?.For is { Length: > 0 } named) forName = named;
             if (told is not null) runtime.Readout.SetDrives(told.Drives ?? []);
             runtime.Readout.Hear(told?.Restarts);
@@ -2529,7 +2560,7 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
     /// </summary>
     private async Task WaitForConversationAsync(CancellationToken ct)
     {
-        while (_listener is { Busy: true })
+        while (_listener is { Busy: true } || _passListener is { Busy: true })
         {
             if (ct.IsCancellationRequested) return;
             try
@@ -2638,6 +2669,8 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
         // listener of its own to answer for.
         bool? conversations = null;
         string? conversationsWhy = null;
+        bool? passes = null;
+        string? passesWhy = null;
         if (!once)
         {
             var cannotConverse = "";
@@ -2645,6 +2678,10 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
             conversationsWhy = _noConversations
                 ? "switched off on this machine (--no-conversations)"
                 : conversations is true ? null : cannotConverse;
+
+            var cannotPass = "";
+            passes = runtime.Adapter.CanTakePass(out cannotPass);
+            passesWhy = passes is true ? null : cannotPass;
         }
 
         // Inert outside a checkout that actually holds this source - an
@@ -2737,6 +2774,8 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
                 InstallWhy: install?.Why,
                 Conversations: conversations,
                 ConversationsWhy: conversationsWhy,
+                Passes: passes,
+                PassesWhy: passesWhy,
                 // True on every beat of a loop, whether or not it holds conversations: it means "can stand
                 // down", and one loop on a machine that cannot blocks every takeover there.
                 Takeovers: once ? null : true));
