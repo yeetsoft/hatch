@@ -996,6 +996,34 @@ claim, tells the board what it left and where, which the conversation shows, and
 goes back to its own work. [`hatch takeover`](cli-reference#takeover) has the
 commands.
 
+## Passes
+
+A `go-to-work` loop the board has named for the part (see `GET /parts/board`)
+also takes its passes, beside its own work. A pass is a short text the part
+hands the runner to glance at or look at closer, with nothing of its own: no
+tools, no key, no settings file, no connector, started in an empty folder that
+is removed when the pass ends. Only Claude can be started this bare, so only a
+`claude` runner ever takes one; every other agent says why it cannot.
+
+Each beat carries `passes` (a boolean) and, beside `false`, `passesWhy` -
+whether this session can take a pass, the same shape `conversations` and
+`conversationsWhy` carry for a conversation turn. The board answers `part:
+true` to the one runner it has named, on every beat, for as long as it is
+named; a loop that reads it holds one read open for the next pass and runs
+it, the same way it holds one open for a conversation turn. It stops asking
+once an answered beat says otherwise, finishing whatever pass is already
+open rather than cutting it short.
+
+A pass and a conversation turn never run at once: the one machine is theirs
+to share, and a turn always wins it when both want it, so a pass waiting on a
+turn in flight gives up after five minutes and ends itself that way. A pass
+is capped at ten minutes; one that runs longer is stopped and ends failed the
+same way an overrun turn does.
+
+`--no-conversations` leaves passes alone - it switches off a machine's own
+conversation turns and nothing else. `--once` never takes a pass: that run
+shares the loop's own row and is gone before one could ever be taken.
+
 ## What a runner refuses
 
 A ticket can be flagged dangerous: security testing, load testing, anything
