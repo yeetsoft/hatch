@@ -27,6 +27,7 @@ import { IssueRoute } from './pages/IssueRoute';
 import {
   DesignIndexPage,
   DesignPage,
+  HolidaysPage,
   AmbitionsPage,
   AssistantPage,
   AmbitionsPrintPage,
@@ -301,6 +302,7 @@ function AppShell() {
                       <Route path="/playbooks" element={<PlaybooksPage />} />
                       <Route path="/design" element={<DesignIndexPage />} />
                       <Route path="/design/:slug" element={<DesignPage />} />
+                      <Route path="/holidays" element={<HolidaysPage />} />
                       <Route path="/runners" element={<RunnersLayout />}>
                         <Route index element={<RunnersIndex />} />
                         <Route path=":name" element={<RunnerDetail />} />

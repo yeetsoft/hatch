@@ -84,6 +84,13 @@ describe('holiday.css', () => {
   describe.each(files)('%s', (id) => {
     const look = LOOKS.find((entry) => entry.id === id)!;
 
+    it.each(['light', 'dark'] as const)("gives the Holidays page's swatch the %s bar's three tokens", (theme) => {
+      const swatch = `.hatch-holiday-swatch[data-look='${id}']`;
+      const bar = barRule(id, theme);
+      expect(rule(theme === 'light' ? swatch : `:root[data-theme='dark'] ${swatch}`)).toEqual(bar);
+      if (theme === 'dark') expect(rule(`:root:not([data-theme='light']) ${swatch}`)).toEqual(bar);
+    });
+
     it('keeps the two dark bar rules equal', () => {
       expect(barRule(id, 'dark', 'media')).toEqual(barRule(id, 'dark', 'attr'));
     });

@@ -1,7 +1,7 @@
 /* The calendar: every rule against known dates, the Easter window, and the
    order a clash would resolve in. Plain Node; no clock is read. */
 import { describe, expect, it } from 'vitest';
-import { dateIn, defaultOn, easterSunday, HOLIDAYS, holidayOn, type Holiday } from '@hatch/ui/holiday';
+import { dateIn, defaultOn, easterSunday, HOLIDAYS, holidayOn, nextFalls, type Holiday } from '@hatch/ui/holiday';
 
 const ymd = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 const dateOf = (id: string, year: number) => {
@@ -88,5 +88,24 @@ describe('the calendar', () => {
   it('turns celebrations on and observances off by default', () => {
     expect(defaultOn('celebration')).toBe(true);
     expect(defaultOn('observance')).toBe(false);
+  });
+});
+
+describe('nextFalls', () => {
+  const holiday = (id: string) => HOLIDAYS.find((h) => h.id === id)!;
+
+  it('answers the same day for a holiday that is today, at any hour', () => {
+    expect(ymd(nextFalls(holiday('christmas-eve'), new Date(2026, 11, 24, 0, 0, 0)))).toEqual([2026, 12, 24]);
+    expect(ymd(nextFalls(holiday('christmas-eve'), new Date(2026, 11, 24, 23, 59)))).toEqual([2026, 12, 24]);
+  });
+
+  it('answers this year for a day still to come, and next year for one gone by', () => {
+    expect(ymd(nextFalls(holiday('christmas-day'), new Date(2026, 11, 24, 9)))).toEqual([2026, 12, 25]);
+    expect(ymd(nextFalls(holiday('christmas-eve'), new Date(2026, 11, 25, 9)))).toEqual([2027, 12, 24]);
+  });
+
+  it('follows a rule that moves, in the year it lands in', () => {
+    expect(ymd(nextFalls(holiday('easter'), new Date(2026, 3, 6)))).toEqual(ymd(easterSunday(2027)));
+    expect(ymd(nextFalls(holiday('thanksgiving'), new Date(2026, 0, 5)))).toEqual([2026, 11, 26]);
   });
 });

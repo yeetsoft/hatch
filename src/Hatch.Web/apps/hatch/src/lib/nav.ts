@@ -67,6 +67,7 @@ export const NAV: NavEntry[] = [
       { to: '/statuses', label: 'Statuses' },
       { to: '/import', label: 'Import' },
       { to: '/design', label: 'Design' },
+      { to: '/holidays', label: 'Holidays' },
       // Admin only, and only where the wall gives anybody a role.
       { to: '/users', label: 'Users', adminOnly: true },
       { to: '/chat', label: 'Chat', adminOnly: true },

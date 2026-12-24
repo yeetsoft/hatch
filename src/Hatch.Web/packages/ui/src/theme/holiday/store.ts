@@ -142,6 +142,27 @@ function isKept(holiday: Holiday, env: HolidayEnv): boolean {
   return on && hasLook(holiday.id);
 }
 
+/** The answer this browser last heard from the installation, or null where it has heard none. */
+export function heardHolidays(env: HolidayEnv | null = defaultEnv()): HolidayAnswer | null {
+  return env === null ? null : keptAnswer(env);
+}
+
+/**
+ * Whether the installation keeps this holiday's look, by the very rule `currentLook` and the gear's line use:
+ * looks are on, the answer's choice for it or its kind's default, and it has a look. Says nothing of the gear's
+ * own switch or of a look being tried.
+ */
+export function holidayKept(holiday: Holiday, env: HolidayEnv | null = defaultEnv()): boolean {
+  return env !== null && isKept(holiday, env);
+}
+
+/** The look being tried this tab, or null. */
+export function tryingLook(env: HolidayEnv | null = defaultEnv()): string | null {
+  if (env === null) return null;
+  const trying = read(env.sessionStorage, HOLIDAY_TRYING_STORAGE_KEY);
+  return trying !== null && hasLook(trying) ? trying : null;
+}
+
 /** Sets or removes `data-holiday` on `<html>`, and dresses the tab to match. Nothing to do without a document. */
 export function applyLook(id: string | null): void {
   if (typeof document === 'undefined') return;
@@ -374,6 +395,12 @@ export function setHolidaysOn(on: boolean, env: HolidayEnv | null = defaultEnv()
   } catch {
     /* A store that cannot be written: the switch stays where it was, and nothing breaks. */
   }
+  written();
+}
+
+/** Tries a look for this tab and dresses the page in it at once, telling whatever watches the gear's line. */
+export function tryOn(id: string, env: HolidayEnv | null = defaultEnv()): void {
+  tryLook(id, env);
   written();
 }
 

@@ -1477,6 +1477,11 @@ export const getPeck = () => fetchJson<PeckState>('/api/peck');
     and keeps the answer, so the looks follow what an admin chose. */
 export const getHolidays = () => fetchJson<HolidayAnswer>('/api/holidays');
 
+/** An admin's change to the holidays, answered with the whole value. A field left out is left alone, and `null`
+    forgets that holiday's choice so it takes its kind's default again. */
+export const patchHolidays = (body: { enabled?: boolean; choices?: Record<string, boolean | null> }) =>
+  fetchJson<HolidayAnswer>('/api/holidays', { method: 'PATCH', ...asJson(body) });
+
 /** The person's running work session, if any. The board reads it to draw the clocked-in mark; a person with no
     role, or a key, is refused, and the mark reads that as not clocked in. */
 export const getRunningWorkSession = () => fetchJson<RunningWorkSession>('/api/me/work-sessions/running');

@@ -24,6 +24,7 @@ const SCREENS: Record<string, string> = {
   '/statuses': 'the-board-and-its-columns',
   '/import': 'issues',
   '/design': 'the-design-gallery',
+  '/holidays': 'holidays',
   '/users': 'people-roles-and-keys',
   '/docs': 'welcome',
   '/peck/': 'peck',
