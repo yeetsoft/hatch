@@ -20,6 +20,9 @@ public class PartsController(
     HatchContext db, IAuthService keys, ICallerIdentity caller, TimeProvider time, RunnerSessions sessions, GooseWatch watch)
     : ControllerBase
 {
+    /// <summary>How many days back an action's record goes.</summary>
+    public const int RecordDays = 30;
+
     public const int DefaultLimit = 50;
     public const int MaxLimit = 200;
 
@@ -117,6 +120,81 @@ public class PartsController(
         await db.SaveChangesAsync(ct);
 
         return Accepted();
+    }
+
+    /// <summary>
+    /// Each kind of action the part may propose: what it is, how far the part may go with it on its own, and
+    /// what came of it in the last 30 days. A kind no admin has set reads <c>propose</c>.
+    /// </summary>
+    [HttpGet("actions")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    public async Task<ActionResult<IReadOnlyList<PartActionDto>>> ListActions(CancellationToken ct)
+    {
+        if (!db.ScopeUnbounded) return NotFound();
+
+        return Ok(await ActionsAsync(ct));
+    }
+
+    private async Task<List<PartActionDto>> ActionsAsync(CancellationToken ct)
+    {
+        var levels = await db.PartLevels.AsNoTracking().ToDictionaryAsync(l => l.Kind, ct);
+        var cutoff = time.GetUtcNow().AddDays(-RecordDays);
+        var ended = await db.PartProposals.AsNoTracking()
+            .Where(p => p.EndedAt >= cutoff)
+            .GroupBy(p => new { p.Kind, p.State })
+            .Select(g => new { g.Key.Kind, g.Key.State, Count = g.Count() })
+            .ToListAsync(ct);
+
+        int Of(string kind, string state) => ended.Where(e => e.Kind == kind && e.State == state).Sum(e => e.Count);
+
+        return PartActions.All.Select(a =>
+        {
+            levels.TryGetValue(a.Kind, out var level);
+            return new PartActionDto(
+                a.Kind, a.Words, a.Undoable, level?.Level ?? EfHatchPartLevel.Propose, level?.SetBy, level?.SetAt,
+                new PartActionCountsDto(
+                    Of(a.Kind, EfHatchPartProposal.Pressed), Of(a.Kind, EfHatchPartProposal.Declined),
+                    Of(a.Kind, EfHatchPartProposal.Expired), Of(a.Kind, EfHatchPartProposal.DoneAlone),
+                    Of(a.Kind, EfHatchPartProposal.Undone)));
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Sets how far the part may go with a kind of action. Only an admin: a key never sets a level, so the part
+    /// cannot widen its own. A kind with no undo is held at <c>propose</c> or below.
+    /// </summary>
+    [HttpPut("actions/{kind}/level")]
+    [RequireAdmin]
+    public async Task<ActionResult<PartActionDto>> PutLevel(string kind, PartLevelRequest request, CancellationToken ct)
+    {
+        if (!db.ScopeUnbounded) return NotFound();
+        if (PartActions.Find(kind) is not { } action) return NotFound();
+
+        var level = request.Level?.Trim();
+        if (PartActions.LevelRefusal(action, level) is { } refusal) return BadRequest(refusal);
+
+        var row = await db.PartLevels.FirstOrDefaultAsync(l => l.Kind == kind, ct);
+        if (row is null)
+        {
+            row = new EfHatchPartLevel { Kind = kind, Level = level!, SetBy = "" };
+            db.PartLevels.Add(row);
+        }
+
+        row.Level = level!;
+        row.SetBy = await caller.ActorNameAsync(ct);
+        row.SetById = await caller.PersonIdAsync(ct) ?? (await caller.LocalAsync(ct))?.Id;
+        row.SetAt = time.GetUtcNow();
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict("another admin set this level at the same moment: read it and try again");
+        }
+
+        return Ok((await ActionsAsync(ct)).Single(a => a.Kind == kind));
     }
 
     /// <summary>Passes newest first, without their texts - those are at <c>api/parts/passes/{id}</c>.</summary>

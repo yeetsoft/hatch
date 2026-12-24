@@ -248,6 +248,12 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The looks that made no pass - see <see cref="EfHatchPartLook"/>.</summary>
     public DbSet<EfHatchPartLook> PartLooks => Set<EfHatchPartLook>();
 
+    /// <summary>How far the part may go on its own with each kind of action - see <see cref="EfHatchPartLevel"/>.</summary>
+    public DbSet<EfHatchPartLevel> PartLevels => Set<EfHatchPartLevel>();
+
+    /// <summary>What the part proposed a person could do, and what came of it - see <see cref="EfHatchPartProposal"/>. Filtered by its ticket's project.</summary>
+    public DbSet<EfHatchPartProposal> PartProposals => Set<EfHatchPartProposal>();
+
     /// <summary>When a <see cref="FindingCheck"/>'s condition began, before it stands long enough to open a <see cref="GooseFindings"/> row.</summary>
     public DbSet<EfHatchGooseSighting> GooseSightings => Set<EfHatchGooseSighting>();
 
@@ -771,6 +777,12 @@ public class HatchContext : DbContext, IModuleContext
 
             e.HasIndex(p => p.PartId).IsUnique().HasFilter("\"EndedAt\" IS NULL");
         });
+
+        // A proposal goes with its ticket. Its pass is not a foreign key: passes are pruned by age.
+        modelBuilder.Entity<EfHatchPartProposal>().HasOne(p => p.Issue)
+            .WithMany()
+            .HasForeignKey(p => p.IssueId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<EfHatchPartLook>().HasOne(l => l.Part)
             .WithMany()
@@ -1941,6 +1953,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && (Lists.Contains(e.Issue!.ProjectId) || HeldTodos.Contains(e.IssueId))));
         modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchPartProposal>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchPartThread>().HasQueryFilter(e =>
