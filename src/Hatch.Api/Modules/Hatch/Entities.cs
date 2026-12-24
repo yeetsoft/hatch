@@ -547,6 +547,42 @@ public class EfHatchProject
     public DateTimeOffset? DecisionsLimitAt { get; set; }
 
     /// <summary>
+    /// How many minutes an easy question may wait for a person before the board
+    /// settles it, or null where an easy question is never settled. Between
+    /// <c>QuestionClock.MinMinutes</c> and <c>QuestionClock.MaxMinutes</c>. Nothing
+    /// acts on it yet. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockEasyMinutes { get; set; }
+
+    /// <summary>
+    /// How many minutes a hard question may wait for a person before the board
+    /// settles it, or null where a hard question is never settled. Same bounds as
+    /// <see cref="QuestionClockEasyMinutes"/>. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockHardMinutes { get; set; }
+
+    /// <summary>
+    /// The level a question settles to when its wait runs out: <c>build</c> or
+    /// <c>merge</c> (see <c>QuestionLevels</c>). Null only where both waits are
+    /// null. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    [MaxLength(16)]
+    public string? QuestionClockLevel { get; set; }
+
+    /// <summary>
+    /// Who last changed the question clock, a clear included, as a name rather
+    /// than a foreign key. Null until the first change. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? QuestionClockBy { get; set; }
+
+    /// <summary>
+    /// When the question clock was last changed. Null until the first change.
+    /// Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public DateTimeOffset? QuestionClockAt { get; set; }
+
+    /// <summary>
     /// The lowest number of open tickets this project wants waiting in the
     /// feed's columns before a brainstorm is filed, or null for a feed that is
     /// off. Read by <see cref="FeedJob"/>. Written only by <see cref="ProjectsController.PutFeed"/>.
