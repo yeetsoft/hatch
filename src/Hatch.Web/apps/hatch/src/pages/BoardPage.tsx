@@ -12,7 +12,7 @@ import {
 } from '@dnd-kit/core';
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Callout, EmptyState } from '@hatch/ui';
+import { Callout, EmptyState, type FlowRole } from '@hatch/ui';
 import { deleteIssue, getAssignees, moveIssue } from '../api/client';
 import { BoardCard, CardPreview } from '../components/BoardCard';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
@@ -38,7 +38,7 @@ import { closeOffer } from '../lib/closeSubtree';
 import type { CloseOffer } from '../lib/closeSubtree';
 import { cascadeEntries, dropConfirmation } from '../lib/confirmations';
 import type { CascadeEntry } from '../lib/confirmations';
-import { boardColumns, columnTracks, narrowColumns } from '../lib/columns';
+import { boardColumns, columnTracks, flowRoles, narrowColumns } from '../lib/columns';
 import { message } from '../lib/errors';
 import {
   DEFAULT_FILTER,
@@ -467,6 +467,7 @@ function BoardContent() {
      shelving something, and they are still a click away by key or from their
      parent's Filed under list. */
   const columns = useMemo(() => boardColumns(board?.statuses ?? []), [board?.statuses]);
+  const flow = useMemo(() => flowRoles(board?.statuses ?? []), [board?.statuses]);
   /* A column that shows no card is drawn at half width. Measured over
      `visible` - after the filter, before Column's own waiting fold - so a
      column holding only folded cards keeps its width. Recomputed every render
@@ -1020,6 +1021,7 @@ function BoardContent() {
                 projectsByKey={projectsByKey}
                 showProjectMark={showProjectMark}
                 doneHorizonHours={board.doneHorizonHours ?? null}
+                flow={flow.get(status.id)}
                 normals={board.normals ?? []}
                 at={board.at}
                 statuses={board.statuses}
@@ -1081,6 +1083,7 @@ function BoardContent() {
                   projectsByKey={projectsByKey}
                   showProjectMark={showProjectMark}
                   doneHorizonHours={board.doneHorizonHours ?? null}
+                  flow={flow.get(status.id)}
                   normals={board.normals ?? []}
                   at={board.at}
                   rows={rows}
@@ -1262,6 +1265,7 @@ export function Column({
   projectsByKey,
   showProjectMark,
   doneHorizonHours,
+  flow,
   normals,
   at,
   rows,
@@ -1305,6 +1309,8 @@ export function Column({
   showProjectMark: boolean;
   /** The board's done-fold horizon, or null where the fold is off. */
   doneHorizonHours: number | null;
+  /** The column's part in the flow, for the icon a winter look sets where its dot stands. */
+  flow?: FlowRole;
   /** Each column's normal stay, for the chip on a card the server calls aged. */
   normals: ColumnNormal[];
   /** The server's clock at the read, which the time in a column is worked out against. */
@@ -1377,6 +1383,7 @@ export function Column({
           count={filtering ? workable.length : workable.length + unloaded}
           asking={asking}
           doneHorizonHours={doneHorizonHours}
+          flow={flow}
         />
       </header>
 
@@ -1456,6 +1463,7 @@ export function PhoneColumn({
   projectsByKey,
   showProjectMark,
   doneHorizonHours,
+  flow,
   normals,
   at,
   statuses,
@@ -1487,6 +1495,8 @@ export function PhoneColumn({
   showProjectMark: boolean;
   /** The board's done-fold horizon, or null where the fold is off. */
   doneHorizonHours: number | null;
+  /** The column's part in the flow, for the icon a winter look sets where its dot stands. */
+  flow?: FlowRole;
   /** Each column's normal stay, for the chip on a card the server calls aged. */
   normals: ColumnNormal[];
   /** The server's clock at the read, which the time in a column is worked out against. */
@@ -1543,6 +1553,7 @@ export function PhoneColumn({
           count={filtering ? workable.length : workable.length + unloaded}
           asking={asking}
           doneHorizonHours={doneHorizonHours}
+          flow={flow}
         />
         {wip && <span className={`hatch-column-wip-note hatch-wip-${wip.tint}`}>{wip.text}</span>}
       </summary>

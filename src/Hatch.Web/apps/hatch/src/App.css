@@ -1152,6 +1152,17 @@
   background: var(--status-color);
 }
 
+/* A winter look's icon where the dot stands, in the column's own colour. It is 16
+   pixels where the dot is 8, so the 4px either side is taken back out of its
+   block margin and the head keeps the height it has. */
+.hatch-flow-icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-block: -4px;
+  color: var(--status-color);
+}
+
 /* A status, filled, with the ink computed to sit on it - see lib/color.ts for
    why that cannot be a stylesheet's decision. */
 .hatch-status-pill {
