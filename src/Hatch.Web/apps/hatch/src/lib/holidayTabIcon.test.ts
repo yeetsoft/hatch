@@ -25,8 +25,29 @@ describe('tabIconSvg', () => {
     assertBalanced(svg);
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">')).toBe(true);
     expect(svg).not.toContain('var(');
-    for (const colour of HATCH_MARK_GRADIENT) expect(svg).toContain(`stop-color:${colour}`);
+    // A look with a shell of its own keeps it in the tab; the rest take the house blue.
+    for (const colour of egg.shell ? ['#123456'] : HATCH_MARK_GRADIENT) expect(svg).toContain(`stop-color:${colour}`);
+    if (egg.shell) for (const colour of HATCH_MARK_GRADIENT) expect(svg).not.toContain(`stop-color:${colour}`);
     expect(svg).toContain('fill="url(#tab)" transform="translate(13 19) scale(0.74)"');
+  });
+
+  it('keeps the blue egg for Thanksgiving, and the look\'s own shell for July 4 and Halloween', () => {
+    const asked = (id: string) => {
+      const tokens: string[] = [];
+      tabIconSvg(LOOKS.find((look) => look.id === id)!.egg, (token) => (tokens.push(token), '#123456'));
+      return tokens;
+    };
+    expect(tabIconSvg(LOOKS.find((look) => look.id === 'thanksgiving')!.egg, () => '#123456')).toContain(`stop-color:${HATCH_MARK_GRADIENT[0]}`);
+    expect(asked('halloween')).toContain('--holiday-pumpkin-deep');
+    expect(asked('independence-day')).toContain('--holiday-egg-from');
+    expect(asked('thanksgiving')).not.toContain('--holiday-egg-from');
+  });
+
+  it('keeps every feather of the turkey inside the tab icon\'s box', () => {
+    const svg = tabIconSvg(LOOKS.find((look) => look.id === 'thanksgiving')!.egg, () => '#123456');
+    expect(svg).toContain('rotate(-50 50 62)');
+    expect(svg).toContain('rotate(50 50 62)');
+    expect(svg).not.toContain('rotate(64 50 62)');
   });
 
   it('asks for each token the costume names', () => {
