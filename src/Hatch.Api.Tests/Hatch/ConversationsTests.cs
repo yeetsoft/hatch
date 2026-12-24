@@ -557,6 +557,85 @@ public class ConversationsTests
         }
     }
 
+    [SkippableFact(Timeout = 120_000)]
+    public async Task AHeartbeat_CarriesWhetherTheSessionTakesPasses_AndWhyNot()
+    {
+        await using var h = await NewAsync(wall: false);
+        var key = await h.RunnerAsync("passer", null, session: false);
+        h.Caller.ApiKey = key;
+        var runners = h.RunnersController();
+
+        async Task<(bool?, string?)> StoredAsync()
+        {
+            await using var db = h.Connect();
+            var s = await db.RunnerSessions.SingleAsync();
+            return (s.Passes, s.PassesWhy);
+        }
+
+        // A loop that says neither is stored as never having said.
+        await runners.SessionHeartbeat(new RunnerHeartbeatRequest(Kind: "loop", Where: "a"), default);
+        Assert.Equal((null, null), await StoredAsync());
+
+        // False keeps its reason, cut to one line that fits.
+        var long_ = new string('x', 400) + "\nsecond line";
+        await runners.SessionHeartbeat(new RunnerHeartbeatRequest(Kind: "loop", Where: "a", Passes: false, PassesWhy: long_), default);
+        Assert.Equal((false, new string('x', 200)), await StoredAsync());
+
+        // Absent leaves the answer alone.
+        await runners.SessionHeartbeat(new RunnerHeartbeatRequest(Kind: "loop", Where: "a"), default);
+        Assert.Equal((false, new string('x', 200)), await StoredAsync());
+
+        // A reason beside a true answer is not kept.
+        await runners.SessionHeartbeat(new RunnerHeartbeatRequest(Kind: "loop", Where: "a", Passes: true, PassesWhy: "stale"), default);
+        Assert.Equal((true, null), await StoredAsync());
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ANewSession_IsStoredWithWhatItsFirstBeatSaidAboutPasses()
+    {
+        await using var h = await NewAsync(wall: false);
+        h.Caller.ApiKey = await h.RunnerAsync("passer", null, session: false);
+
+        await h.RunnersController().SessionHeartbeat(
+            new RunnerHeartbeatRequest(Kind: "loop", Where: "a", Passes: false, PassesWhy: "no sandbox here"), default);
+
+        await using var db = h.Connect();
+        var s = await db.RunnerSessions.SingleAsync();
+        Assert.Equal((false, "no sandbox here"), (s.Passes, s.PassesWhy));
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task AHeartbeat_TellsThePartsRunner_AndNobodyElse_ThatItIsThePartsRunner()
+    {
+        await using var h = await NewAsync(wall: false);
+        var named = await h.RunnerAsync("named", null, session: false);
+        var other = await h.RunnerAsync("other", null, session: false);
+        var runners = h.RunnersController();
+
+        async Task<bool?> PartAsync(EfApiKey key)
+        {
+            h.Caller.ApiKey = key;
+            var answer = await runners.SessionHeartbeat(new RunnerHeartbeatRequest(Kind: "loop", Where: key.Name), default);
+            return answer.Value!.Part;
+        }
+
+        // No row at all.
+        Assert.Null(await PartAsync(named));
+
+        await using var db = h.Connect();
+        var part = new EfHatchPart { Name = EfHatchPart.Board, ApiKeyId = named.Id };
+        db.Parts.Add(part);
+        await db.SaveChangesAsync();
+
+        Assert.True(await PartAsync(named));
+        Assert.Null(await PartAsync(other));
+
+        // The part is off.
+        part.ApiKeyId = null;
+        await db.SaveChangesAsync();
+        Assert.Null(await PartAsync(named));
+    }
+
     // ---- titles, seen, runner state (HA-3682) ----
 
     [SkippableFact(Timeout = 120_000)]
