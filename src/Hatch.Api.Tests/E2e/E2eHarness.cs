@@ -297,9 +297,11 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <paramref name="timezoneId"/> sets the phone's clock to that zone, for a
     /// case that reads a time the app words by the phone's offset; with none, the
     /// machine's own zone is the phone's.
+    /// Holiday looks are switched off unless <paramref name="holidays"/>, so a run on December 24 draws what a
+    /// run on any other day does.
     /// </summary>
     public async Task OpenAsync(
-        Deadline deadline, string baseUrl, string path, Func<IBrowserContext, Task>? beforeNavigate = null, bool reducedMotion = false, float? deviceScaleFactor = null, string? timezoneId = null)
+        Deadline deadline, string baseUrl, string path, Func<IBrowserContext, Task>? beforeNavigate = null, bool reducedMotion = false, float? deviceScaleFactor = null, string? timezoneId = null, bool holidays = false)
     {
         await deadline.BoundAsync("opening the page", async () =>
         {
@@ -316,6 +318,9 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
             // device-scale-3 phone page, encoded for the whole case across a shared browser's many
             // cases, are what the page was dying under in the Linux container (HA-3418).
             await context.Tracing.StartAsync(new() { Screenshots = profile?.Engine != "webkit", Snapshots = true });
+
+            // In a try: an init script also runs on about:blank, where localStorage throws.
+            if (!holidays) await context.AddInitScriptAsync("try { localStorage.setItem('hatch.holidays', 'off'); } catch { }");
 
             if (beforeNavigate is not null) await beforeNavigate(context);
 

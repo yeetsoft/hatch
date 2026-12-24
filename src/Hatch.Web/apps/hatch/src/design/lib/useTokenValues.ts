@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTheme } from '@hatch/ui';
+import { useHolidayLook } from '@hatch/ui/holiday';
 
 /**
  * The values the browser has actually resolved for a set of custom properties,
@@ -19,7 +20,8 @@ import { useTheme } from '@hatch/ui';
  *   Reading during render would return the outgoing theme's values.
  * - `resolved` is the dependency rather than `choice`, so the OS flipping
  *   while the switch sits on Auto re-reads too. `palette` is a dependency as
- *   well: a new seed changes every value while `resolved` stays put.
+ *   well: a new seed changes every value while `resolved` stays put. So is
+ *   the holiday look, which moves the bar and the paper.
  *
  * The first paint therefore shows names with no values, for one frame. That is
  * the honest failure mode: the alternative is guessing a value before the
@@ -27,6 +29,7 @@ import { useTheme } from '@hatch/ui';
  */
 export function useTokenValues(names: readonly string[]): Record<string, string> {
   const { resolved, palette } = useTheme();
+  const look = useHolidayLook();
   const [values, setValues] = useState<Record<string, string>>({});
 
   // The array is rebuilt on every render by every caller; its contents are what
@@ -46,7 +49,7 @@ export function useTokenValues(names: readonly string[]): Record<string, string>
     // render per theme change, on a page nobody is measuring.
     // oxlint-disable-next-line react/set-state-in-effect
     setValues(next);
-  }, [key, resolved, palette]);
+  }, [key, resolved, palette, look]);
 
   return values;
 }

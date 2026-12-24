@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { ThemeProvider, applySharedSeed } from '@hatch/ui';
+import { ThemeProvider, applySharedHoliday, applySharedSeed } from '@hatch/ui';
 import '@hatch/ui/liftGuard.css';
 import './theme.css';
 import { App } from './App';
@@ -18,6 +18,7 @@ clientLogger.info('hatch main.tsx module evaluated');
 // Before the router mounts, so a shared link is stripped from the address
 // it sees and never ends up in a returnUrl.
 applySharedSeed();
+applySharedHoliday();
 
 // A tab opened before a deploy asks for files the new copy no longer has; this
 // is what it does then (lib/deployReload.ts).

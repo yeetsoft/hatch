@@ -264,6 +264,12 @@
      see "Contrast, measured" on HA-26. */
   --chrome: #0052a3;
   --chrome-end: #4b2fc4;
+  /* The page's fills painted as the bar is: the gradient pill, the mode pill's edge,
+     the console's rule and the sign-in egg. The same hexes as --chrome and
+     --chrome-end, not var()s of them, so a holiday look, which moves those two,
+     leaves these alone. A palette moves all four alike. */
+  --fill-from: #0052a3;
+  --fill-to: #4b2fc4;
   --on-chrome: #ffffff;
   --on-chrome-wash: rgba(255, 255, 255, 0.15);
   /* The held mark's amber: ink on the bar like --on-chrome, bright in both themes.
@@ -497,6 +503,8 @@
 
     --chrome: #0f2f6b;
     --chrome-end: #2c1f6e;
+    --fill-from: #0f2f6b;
+    --fill-to: #2c1f6e;
     --on-chrome: #e6efff;
     --on-chrome-wash: rgba(230, 239, 255, 0.14);
     --on-chrome-warn: #ffb74d;
@@ -605,6 +613,8 @@
 
   --chrome: #0f2f6b;
   --chrome-end: #2c1f6e;
+  --fill-from: #0f2f6b;
+  --fill-to: #2c1f6e;
   --on-chrome: #e6efff;
   --on-chrome-wash: rgba(230, 239, 255, 0.14);
   --on-chrome-warn: #ffb74d;

@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { holdLookOff } from '../theme/holiday/store';
 import { derivePalette } from '../theme/palette/derive';
 import { IDENTITY } from '../theme/palette/params';
 import { measurePairs } from '../theme/palette/pairs';
@@ -54,6 +55,9 @@ export function PaletteConfigurator({ open, onClose }: PaletteConfiguratorProps)
 
 function Session({ onClose }: { onClose: () => void }) {
   const { palette, resolved, previewPalette, setPalette } = useTheme();
+
+  /* A candidate is judged on the house page, not under a holiday's paper and bar. */
+  useLayoutEffect(() => holdLookOff(), []);
 
   /* The ports read the theme through refs, so a render of the provider does not rebuild the session and drop the
      candidate with it. */

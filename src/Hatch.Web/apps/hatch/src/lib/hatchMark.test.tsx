@@ -26,13 +26,13 @@ describe('HatchMark', () => {
     expect(html).not.toContain('linearGradient');
   });
 
-  it('paints from --primary to --chrome-end when gradient is set', () => {
+  it('paints from --primary to --fill-to when gradient is set', () => {
     const html = renderToStaticMarkup(<HatchMark gradient />);
 
     expect(html).toMatch(/fill="url\(#[^)]+\)"/);
     expect(html).toContain('<linearGradient');
     expect(html).toContain('stop-color:var(--primary)');
-    expect(html).toContain('stop-color:var(--chrome-end)');
+    expect(html).toContain('stop-color:var(--fill-to)');
   });
 
   it('paints from --hatch-mark-from to --hatch-mark-to over the whole egg when gradient is "bar"', () => {
