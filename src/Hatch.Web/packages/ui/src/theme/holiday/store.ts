@@ -7,6 +7,7 @@
    never stop the page rendering, and the answer is then "no look". */
 import { defaultOn, holidayOn } from './calendar';
 import { hasLook } from './looks';
+import { dressTab } from './tabIcon';
 
 /** `off` here turns every holiday look off. */
 export const HOLIDAYS_STORAGE_KEY = 'hatch.holidays';
@@ -106,12 +107,13 @@ export function currentLook(now: Date, env: HolidayEnv | null = defaultEnv()): s
   return on && hasLook(holiday.id) ? holiday.id : null;
 }
 
-/** Sets or removes `data-holiday` on `<html>`. Nothing to do without a document. */
+/** Sets or removes `data-holiday` on `<html>`, and dresses the tab to match. Nothing to do without a document. */
 export function applyLook(id: string | null): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   if (id === null) root.removeAttribute(ATTRIBUTE);
   else root.setAttribute(ATTRIBUTE, id);
+  dressTab(id);
 }
 
 /** Tries a look for this tab. An id with no look is warned about and stores nothing. */

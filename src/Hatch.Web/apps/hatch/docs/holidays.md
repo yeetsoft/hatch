@@ -12,9 +12,15 @@ goes off by itself, with nothing to reload.
 
 - The top bar: its two colours and its glow.
 - The egg in the bar, which gets a costume.
+- The browser tab's icon, on the board and the sign-in page: the blue egg in the
+  same costume.
+- Your phone's status bar, which takes the top bar's colour.
 - The **New** button on the bar.
 - The paper: the page ground, the cards, the text, the muted text and the lines.
   Each takes a slight tint. Printing keeps the house paper.
+
+The icon files, the installed app's icon, [Peck](peck.md) and the API docs keep
+their own icon.
 
 ## What it never does
 

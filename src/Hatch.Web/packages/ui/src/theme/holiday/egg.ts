@@ -38,19 +38,21 @@ function scoped(node: SvgNode, uid: string): SvgNode {
 }
 
 /** Everything inside a costumed egg's <svg>, whose fill is `url(#uid)`: the cap and body name none, so they inherit it
-    and the forced-colours rule on the <svg> still reaches them. */
-export function costumeNodes(costume: EggCostume, uid: string): SvgNode[] {
+    and the forced-colours rule on the <svg> still reaches them.
+    `gradient` paints the shell in literal colours instead of the costume's own egg tokens. */
+export function costumeNodes(costume: EggCostume, uid: string, gradient?: readonly [string, string]): SvgNode[] {
   const { x1, y1, x2, y2 } = HATCH_MARK_BOUNDS;
   const cap = svgNode('path', { d: HATCH_MARK_CAP, ...(costume.capTransform ? { transform: costume.capTransform } : {}) });
   const body = svgNode('path', { d: HATCH_MARK_BODY });
-  const stop = (offset: string, token: string) => svgNode('stop', { offset }, { 'stop-color': `var(${token})` });
+  const stop = (offset: string, colour: string) => svgNode('stop', { offset }, { 'stop-color': colour });
+  const [from, to] = gradient ?? ['var(--holiday-egg-from)', 'var(--holiday-egg-to)'];
 
   const defs = svgNode('defs', {}, undefined, [
     svgNode(
       'linearGradient',
       { id: uid, gradientUnits: 'userSpaceOnUse', x1: String(x1), y1: String(y1), x2: String(x2), y2: String(y2) },
       undefined,
-      [stop('0', '--holiday-egg-from'), stop('1', '--holiday-egg-to')],
+      [stop('0', from), stop('1', to)],
     ),
     svgNode('clipPath', { id: `${uid}-egg` }, undefined, [cap, body]),
     svgNode('clipPath', { id: `${uid}-hat` }, undefined, [svgNode('path', { d: PARTY_CONE })]),

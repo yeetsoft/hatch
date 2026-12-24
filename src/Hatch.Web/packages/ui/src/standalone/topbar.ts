@@ -34,6 +34,8 @@ import {
   applyPalette,
   readChoice,
   readPalette,
+  refreshThemeColor,
+  watchSystemTheme,
   writeChoice,
   type ThemeChoice,
 } from '../theme/themeStore';
@@ -555,6 +557,8 @@ export function mountTopBar(config: StandaloneTopBarConfig): void {
     applyLook(shownLook());
     bar.querySelector('svg.hatch-mark--bar')?.replaceWith(hatchMark());
   });
+  /* In Auto a look's status bar colour is written for the theme on screen, so an OS flip writes it again. */
+  watchSystemTheme(() => refreshThemeColor());
 }
 
 /**
