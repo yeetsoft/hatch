@@ -25,8 +25,15 @@ public class Input
     /// <summary>A line, or null at end of input - which is the gesture for "I am done here".</summary>
     public virtual string? Line() => Console.ReadLine();
 
-    /// <summary>Everything left on standard input - a body piped in, read to its end.</summary>
-    public virtual string ReadAll() => Console.In.ReadToEnd();
+    /// <summary>
+    /// Everything left on standard input - a body piped in, read to its end. Read as UTF-8 on every machine:
+    /// <see cref="Console.In"/> follows the Windows code page, which garbles a curly quote or a dash.
+    /// </summary>
+    public virtual string ReadAll()
+    {
+        using var reader = new StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(false));
+        return reader.ReadToEnd();
+    }
 
     /// <summary>
     /// A line that never reaches the screen: the one value on it that a
