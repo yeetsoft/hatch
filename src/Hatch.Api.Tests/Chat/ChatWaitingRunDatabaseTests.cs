@@ -61,4 +61,62 @@ public class ChatWaitingRunDatabaseTests
         Assert.Single(await w.RunsAsync());
         Assert.Single(w.Provider.ThreadPosts);
     }
+
+    [SkippableFact]
+    public async Task TwoCopiesOfOneReplyAtOnce_GiveOneOffer()
+    {
+        var w = await RunWorld.NewAsync(database: true);
+        await w.AskAsync("Which?");
+        var thread = (await w.SayAsync("an hour")).ThreadId;
+        var connection = w.Db.Database.GetConnectionString()!;
+        var gate = new TaskCompletionSource();
+        var reply = w.W.Said("Use the second.", id: "1.700", thread: thread);
+
+        var copies = new[] { 0, 1 }.Select(async _ =>
+        {
+            await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).Options);
+            await using var app = new AppDbContext(w.W.AppOptions);
+            var starter = w.StarterOn(db, app);
+            await gate.Task;
+            await starter.HandleAsync(w.W.Workspace, reply, default);
+        }).ToArray();
+
+        await Task.Delay(200);
+        gate.SetResult();
+        await Task.WhenAll(copies);
+
+        // The item, and one offer: not two.
+        Assert.Equal(2, w.Provider.ThreadPosts.Count);
+        Assert.Equal("1.700", Assert.Single(await w.ItemsAsync()).ReplyMessageId);
+    }
+
+    [SkippableFact]
+    public async Task TwoPressesOnTheSendButtonAtOnce_WriteOneAnswer()
+    {
+        var w = await RunWorld.NewAsync(database: true);
+        await w.AskAsync("First?");
+        await w.AskAsync("Second?");
+        var thread = (await w.SayAsync("an hour")).ThreadId;
+        await w.SayAsync("Use the second.", thread: thread);
+        var item = Assert.Single(await w.ItemsAsync());
+        var connection = w.Db.Database.GetConnectionString()!;
+        var gate = new TaskCompletionSource();
+
+        var presses = new[] { 0, 1 }.Select(async _ =>
+        {
+            await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).Options);
+            await using var app = new AppDbContext(w.W.AppOptions);
+            var press = w.PressOn(db, app);
+            await gate.Task;
+            await press.HandleAsync(w.W.Workspace, w.Pressed(item, ChatRunAction.Send, message: item.OfferMessageId), default);
+        }).ToArray();
+
+        await Task.Delay(200);
+        gate.SetResult();
+        await Task.WhenAll(presses);
+
+        Assert.Equal("Use the second.", Assert.Single(await w.AnswersAsync()).Body);
+        Assert.Equal(1, await w.Db.IssueEvents.CountAsync(e => e.Kind == EfHatchIssueEvent.Answered));
+        Assert.Equal("This one is already done", Assert.Single(w.Provider.Replies).Content.Title);
+    }
 }

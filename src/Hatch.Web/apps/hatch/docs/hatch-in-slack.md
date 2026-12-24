@@ -2096,6 +2096,7 @@ yet, and is counted in the last message.
 | What waits | Buttons | What a press does |
 | --- | --- | --- |
 | A question with options | One for each option, the recommended one first and green | Answers the question |
+| A question with no options | None: you reply in the thread | Nothing from a button; a reply is sent as the answer with **Send as my answer** ([Replying in a run](#replying-in-a-run)) |
 | A review | **Approve**, and a link button to the pull request | Moves the ticket on from the review column |
 | A finished ticket | **Close** | Moves the ticket into the done column to its right |
 | Human work | **Done**, or one **Done** for each ticket where several are done in one sitting | Moves the ticket into the done column, as **Close** does |
@@ -2139,6 +2140,41 @@ Moves HA-12 from In Review into Approved.
 HA-12
 [Approve]  [Pull request]  [Later]
 ```
+
+### Replying in a run
+
+You can answer in words. Reply in the run's thread about the item it just sent, and
+Hatch quotes your words back in one message with the ticket's key and one button,
+**Send as my answer**. Nothing is written to the ticket until you press it. A
+question with no options is given out this way: it has no buttons of its own, only
+the line "Reply in this thread with your answer."
+
+The reply is about the last item the run sent that can still be pressed. What the
+button does depends on that item:
+
+- **A question**, with options or without: your words are written word for word as
+  your answer, on the ticket in your name, marked as given in Slack. The item is
+  finished and the next is sent. A question somebody answered first is left as it
+  is, and the item says so.
+- **Human work**: your words are written as a plain comment on the ticket, in your
+  name. The item's own message and its **Done** button are unchanged, and the run
+  does not go on. Done stays that button's job.
+- **Any other kind** (a review, a finished ticket, an ambition, a stalled ticket, a
+  goose finding): the same plain comment, and the item is passed over as **Later**
+  passes it. Nothing else on the ticket changes.
+
+The button works once, and only for you: a press from anybody else changes nothing
+and says why. Hatch checks you still see the ticket's project when you press.
+
+If you reply twice, the second reply replaces the words in the open offer, so the
+button sends what is quoted. Slack sending one reply twice gives one offer. The
+offer quotes the first 600 characters; the whole reply is what is sent.
+
+Three cases get a line saying why there is no button, and write nothing: human
+work grouped over several tickets, since a reply cannot say which one it is for; an
+item that names no ticket; and a reply longer than one comment holds, which is
+100,000 characters. Say those on the ticket in Hatch. Hatch asks no model about a
+reply: code reads it, and it is yours until you press.
 
 ### Ending a run
 

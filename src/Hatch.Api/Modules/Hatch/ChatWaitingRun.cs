@@ -215,7 +215,7 @@ public sealed class ChatWaitingRun(
     }
 
     /// <summary>Posts in the run's thread. Null where it was not posted; never throws.</summary>
-    private async Task<ChatSendResult?> PostAsync(string token, EfHatchChatWaitingRun run, ChatMessageContent content, CancellationToken ct)
+    internal async Task<ChatSendResult?> PostAsync(string token, EfHatchChatWaitingRun run, ChatMessageContent content, CancellationToken ct)
     {
         try
         {
