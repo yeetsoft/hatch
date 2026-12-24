@@ -6348,6 +6348,27 @@ export interface ReadinessArea {
   noteAt: string | null;
   /** True where the note was saved before the area's level last changed. */
   noteStale: boolean;
+  /** Where a shaping of the area stands, or null with none waiting or under way. The page does not draw it. */
+  shaping?: ReadinessShaping | null;
+}
+
+/** An ask for an area's next levels. `waiting` has its `place` in the project's filing order, 1 first; `under_way`
+    has its ticket's `issueKey`. Mirrors ReadinessShapingDto. */
+export interface ReadinessShaping {
+  state: 'waiting' | 'under_way';
+  place: number | null;
+  issueKey: string | null;
+  /** The name of who asked, or `a person` where the name is an email. */
+  askedBy: string;
+  askedAt: string;
+}
+
+/** How fast a project's shaping asks are filed and how many wait. `nextMayFileAt` is set only where asks wait and
+    the day's limit is filed. Mirrors ReadinessProjectShapingDto. */
+export interface ReadinessProjectShaping {
+  dailyLimit: number;
+  waiting: number;
+  nextMayFileAt: string | null;
 }
 
 /** One capability between an area's level and its goal that does not hold yet. Mirrors ReadinessGapDto. */
@@ -6398,6 +6419,8 @@ export interface ReadinessProject {
   areas: ReadinessArea[];
   /** The project's ladder; null where it has none or a cleared one. */
   ladder?: ReadinessLadder | null;
+  /** The project's shaping pace. */
+  shaping?: ReadinessProjectShaping | null;
 }
 
 /** One thing that happened to an area or a capability of its project, as `GET /api/areas/{id}/events`

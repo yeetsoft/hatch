@@ -42,19 +42,15 @@ public static class ShapingFiler
         var done = new List<ShapingFiling>();
         if (read.Waiting.Count == 0 || read.Row is not { } playbook || read.Verdict.MayFile == 0) return done;
 
-        var order = await AreaOrderAsync(db, project.Id, ct);
-        var ordered = read.Waiting
-            .OrderBy(s => s.RequestedAt)
-            .ThenBy(s => order.GetValueOrDefault(s.AreaId, int.MaxValue))
-            .ThenBy(s => s.Id)
-            .ToList();
+        var areas = await db.Areas.AsNoTracking().Where(a => a.ProjectId == project.Id).ToListAsync(ct);
+        var ordered = FilingOrder(read.Waiting.Select(s => (s.Id, s.AreaId, s.RequestedAt)), areas);
 
         var filed = 0;
-        foreach (var waiting in ordered)
+        foreach (var shapingId in ordered)
         {
             if (filed >= read.Verdict.MayFile) break;
 
-            var result = await FileOneAsync(db, ranks, project.Id, waiting.Id, playbook.FromStatusId, now, ct);
+            var result = await FileOneAsync(db, ranks, project.Id, shapingId, playbook.FromStatusId, now, ct);
             if (result is null) continue;
 
             done.Add(result);
@@ -161,28 +157,28 @@ public static class ShapingFiler
     /// </summary>
     private static string Describe(string areaName, int from, EfHatchAreaShaping ask)
     {
-        var by = ask.RequestedBy.Contains('@') ? "a person" : ask.RequestedBy;
         return string.Create(CultureInfo.InvariantCulture,
-            $"Shape the next levels of {areaName}. The drafts start above level {from}.\n\nAsked by {by} on {FeedVerdict.Stamp(ask.RequestedAt)}.");
+            $"Shape the next levels of {areaName}. The drafts start above level {from}.\n\nAsked by {AskedBy(ask.RequestedBy)} on {FeedVerdict.Stamp(ask.RequestedAt)}.");
     }
 
-    /// <summary>Each of the project's areas by where it stands on the chart: each top-level area, then those under it.</summary>
-    private static async Task<Dictionary<long, int>> AreaOrderAsync(HatchContext db, int projectId, CancellationToken ct)
+    /// <summary>Who asked, as it may be shown: the name as given, or <c>a person</c> where the name is an email.</summary>
+    internal static string AskedBy(string requestedBy) => requestedBy.Contains('@') ? "a person" : requestedBy;
+
+    /// <summary>
+    /// One project's waiting asks, by id, in the order they are filed: the oldest ask first, then by where
+    /// the area stands on the chart (<see cref="ReadinessReads.Ordered"/>), then by id. The filer and the
+    /// readiness read share it, so the place a person is shown is the place the ask is filed from.
+    /// </summary>
+    internal static List<long> FilingOrder(
+        IEnumerable<(long Id, long AreaId, DateTimeOffset RequestedAt)> waiting, IEnumerable<EfHatchArea> areas)
     {
-        var rows = await db.Areas.AsNoTracking()
-            .Where(a => a.ProjectId == projectId)
-            .Select(a => new { a.Id, a.ParentId, a.Position })
-            .ToListAsync(ct);
+        var order = ReadinessReads.Ordered(areas).Select((area, at) => (area.Id, at)).ToDictionary(a => a.Id, a => a.at);
 
-        var children = rows.Where(r => r.ParentId is not null).ToLookup(r => r.ParentId!.Value);
-        var order = new Dictionary<long, int>();
-        foreach (var top in rows.Where(r => r.ParentId is null).OrderBy(r => r.Position).ThenBy(r => r.Id))
-        {
-            order[top.Id] = order.Count;
-            foreach (var child in children[top.Id].OrderBy(r => r.Position).ThenBy(r => r.Id))
-                order[child.Id] = order.Count;
-        }
-
-        return order;
+        return waiting
+            .OrderBy(s => s.RequestedAt)
+            .ThenBy(s => order.GetValueOrDefault(s.AreaId, int.MaxValue))
+            .ThenBy(s => s.Id)
+            .Select(s => s.Id)
+            .ToList();
     }
 }

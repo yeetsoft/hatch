@@ -39,15 +39,22 @@ public static class ShapingStanding
         return new Read(ShapingVerdict.Judge(project.Key, project.ShapingDailyLimit, filed, waiting.Count, now), row, waiting);
     }
 
+    /// <summary>The columns a filed shaping is still in flight in: on the board, not terminal and left of review.</summary>
+    /// <param name="statuses">Every status, in board order.</param>
+    internal static HashSet<int> OpenColumnIds(List<EfHatchStatus> statuses)
+    {
+        var pastReview = Columns.AtOrPastReviewIds(statuses);
+        return Columns.Board(statuses)
+            .Where(s => !s.IsTerminal && !pastReview.Contains(s.Id))
+            .Select(s => s.Id)
+            .ToHashSet();
+    }
+
     /// <summary>The project's areas that a shaping is in flight for.</summary>
     public static async Task<HashSet<long>> InFlightAreaIdsAsync(HatchContext db, int projectId, CancellationToken ct)
     {
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
-        var pastReview = Columns.AtOrPastReviewIds(statuses);
-        var openColumns = Columns.Board(statuses)
-            .Where(s => !s.IsTerminal && !pastReview.Contains(s.Id))
-            .Select(s => s.Id)
-            .ToList();
+        var openColumns = OpenColumnIds(statuses);
 
         var rows = await db.AreaShapings.AsNoTracking()
             .Where(s => s.ProjectId == projectId)
