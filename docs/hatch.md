@@ -5215,7 +5215,7 @@ A key is `403` on both, and a heading takes no goal and reads none.
   oldest first and then by name, narrowed by `?name=`, `?from=` and `?to=`.
 - **Climbs.** `EfHatchAreaClimb` (table `AreaClimbs`: `Id` a `Guid` made in code, `ProjectId`, `AreaId`,
   `RaisedBy` and `RaisedByName`, `StartedAt`, `PlacedAt` null until the job places it, `EndedAt`,
-  `EndedWhy`) holds one climb of an area, and `EfHatchAreaClimbIssue` (table `AreaClimbIssues`: `Id`,
+  `EndedWhy`, `Waiting`, `WaitingWhy`) holds one climb of an area, and `EfHatchAreaClimbIssue` (table `AreaClimbIssues`: `Id`,
   `ClimbId`, `IssueId`, `ProjectId`, `AreaId`, `Level`, `FiledAt`) one issue filed for one level of it,
   unique on `ClimbId, Level`. Both go with their area, filtered by project as the area is. A filtered
   unique index on `AreaClimbs.AreaId` where `EndedAt IS NULL` holds at most one open climb for each
@@ -5223,13 +5223,20 @@ A key is `403` on both, and a heading takes no goal and reads none.
   `AreaWrites`, the raiser passed in as a `ClimbRaiser`: in a project whose `ProjectLadders` row is not
   empty, a goal set or raised on an area with no open climb opens one; a goal raised or given a new day
   on a climbing area keeps it; a lowered goal ends it `lowered` and a cleared one `cleared`, and a
-  project with no ladder writes no row and no event. `ClimbJob` moves the open climbs on every minute,
-  as the board: `ClimbVerdict` ends one `met` where the area is at its goal, gives at most three areas
-  of a project a place (`PlacedAt`), in Readiness order, and names the one level a placed climb that has
-  filed nothing is due, the lowest above the area's up to the goal whose ladder `files` is not `none`,
-  where that is `epic`. The job writes the ladder's standard capabilities up to that level as drafts,
-  then files the epic, its capability links, the `AreaClimbIssues` row and `level_filed` in one
-  transaction. A column at its work limit files nothing until it has room.
+  project with no ladder writes no row and no event. A raise makes the raiser the climb's. The same goal
+  sent again opens a climb where none is open, and ends one `restarted` for a new one where it waits
+  `closed`. `POST /areas/{id}/goal/slot` is a `400` while a laddered project's area has an open climb.
+  `ClimbJob` moves the open climbs on every minute, as the board, on what `ClimbVerdict` says of each:
+  it ends `no_ladder`, `heading`, `met` or `nothing_left`; goes on while a filed level's issue is open
+  and a capability up to it does not hold; else takes the lowest level above the area's, up to the goal,
+  whose ladder `files` is `epic` or `ambition`, passing over a filed level whose capabilities hold. It
+  waits `closed` where that level is filed already, `shaping` where no standard and no capability is at
+  it, and `no_row` where no playbook row covers an epic; an ambition files nothing. At most three climbs
+  of a project that neither end nor wait hold a place (`PlacedAt`), in Readiness order. The sentence of
+  a wait is stored in `Waiting` and written as `climb_waiting` each time it changes. A due level gets the
+  ladder's standard capabilities up to it as drafts, then the epic, its capability links, the
+  `AreaClimbIssues` row and `level_filed` in one transaction. A column at its work limit files nothing
+  until it has room.
 - **Who may write.** A person writes areas and goals. A key posts numbers, reads every area, adds an
   area (at the top level or under a top-level area with no goal, last among its siblings, with no
   position) and renames one that has no goal, setting or clearing its summary too; `AreaWrites`
@@ -5242,7 +5249,7 @@ A key is `403` on both, and a heading takes no goal and reads none.
   row meets `GateAsync` first. A person is never refused, a key's verdict is accepted, and a reorder
   of an ambition's list stays gated by the column alone.
 - **History.** `area_added`, `area_renamed`, `area_moved`, `area_removed`, `goal_set`,
-  `goal_cleared`, `goal_slotted`, `climb_started`, `climb_ended`, `level_filed`, `note_set` and `note_cleared` go to
+  `goal_cleared`, `goal_slotted`, `climb_started`, `climb_waiting`, `climb_ended`, `level_filed`, `note_set` and `note_cleared` go to
   [ProjectEvents](#projectevents) with the area on them (a note's payload is `{ id, from, to }`,
   the old and new text, either `null`), and a placement writes
   `capability_placed` there and nowhere else: no issue event, so it opens no change on
@@ -5480,11 +5487,13 @@ on `ProjectId`.
   to: { parentId, position } }` for a new parent or a reorder, and `area_removed`
   with the row as it was. `AreaId` on each is the area.
 - **The goal kinds** - `goal_set` `{ id, from: { level, by } | null, to: { level, by } }`
-  and `goal_cleared` `{ id, from: { level, by }, to: null }`. The same goal again and a
-  clear with none set write nothing. `goal_slotted` `{ id, ambition, carried, staying }` is the
+  and `goal_cleared` `{ id, from: { level, by }, to: null }`. The same goal again writes no `goal_set`,
+  and a clear with none set writes nothing. `goal_slotted` `{ id, ambition, carried, staying }` is the
   area, the key of the ambition filed for its gap, and the capability ids joined and left.
 - **The climb kinds** - `climb_started` `{ climbId, goal, raisedBy }`, `climb_ended`
-  `{ climbId, why }` with `why` one of `cleared`, `lowered` or `met`, and `level_filed`
+  `{ climbId, why }` with `why` one of `cleared`, `lowered`, `met`, `no_ladder`, `heading`,
+  `nothing_left` or `restarted`, `climb_waiting` `{ climbId, level, why, reason }` with `why` one of
+  `shaping`, `closed` or `no_row`, and `level_filed`
   `{ climbId, level, issueKey }`, written when a climb's level is filed as an issue. `AreaId` on each is the area.
 - **The shaping kinds** - `shaping_asked` `{ shapingId, by }`, written for each area a person asks
   for; `shaping_filed` `{ shapingId, issueKey, askedBy }`, written in the save that files the ticket,
@@ -6445,7 +6454,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/areas/{id}/shape` | DELETE | **person** - withdraws an ask that has no ticket yet; `204`, also where none waits (nothing written); `409` naming the ticket where it is filed and still in flight |
 | `/areas/{id}` | PATCH, DELETE | **person** - rename, change the summary or move an area; remove an empty one, or `409` with a count |
 | `/areas/{id}/goal` | PUT, DELETE | **person** - set the level an area is aimed at, above the one it stands at, with an optional day; clear it. `400` for a heading, an area at 9 or a level at or below its own |
-| `/areas/{id}/goal/slot` | POST | **person** - put the goal's gap on the board: file one ambition and join the gap's capabilities that have nothing behind them. `201`; `400` for no goal, a goal met or nothing left to take on |
+| `/areas/{id}/goal/slot` | POST | **person** - put the goal's gap on the board: file one ambition and join the gap's capabilities that have nothing behind them. `201`; `400` for no goal, a goal met, an open climb or nothing left to take on |
 | `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
 | `/areas/{id}/numbers` | GET | The area's [numbers](#area), oldest first and then by name; `?name=`, `?from=` and `?to=` narrow it. `400` for a bad day or a `from` after `to`, `404` for an area the caller cannot see. Open to a key |
 | `/areas/{id}/numbers/{name}/{day}` | PUT | Post [one number](#area) on an area, replacing what was there. Open to a key |

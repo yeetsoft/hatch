@@ -9,8 +9,8 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-4057, rendered: in a project with a ladder, setting, lowering and clearing an area's goal leaves the climb's
-/// words in the area's History on the Readiness page, in the page's own wording. The goal is written over HTTP, as a
+/// HA-4057, rendered: in a project with a ladder, setting, lowering and clearing an area's goal, and a climb that
+/// waits, leave the climb's words in the area's History on the Readiness page, in the page's own wording. The goal is written over HTTP, as a
 /// person's browser would send it, and the page is read each time; the look is saved as a PNG beside the case's other
 /// artifacts.
 /// </summary>
@@ -51,6 +51,8 @@ public class ReadinessClimbHistoryTests(ITestOutputHelper output)
             await PutGoalAsync(http, area, 6);
             await OpenAreaAsync(harness, deadline);
             await WaitForHistoryAsync(harness, deadline, "Goal changed from Level 5 to Level 6.");
+            // The job may have added a waiting line by now, so every line is shown before counting.
+            await harness.ClickAsync(deadline, ".hatch-readiness-detail__show-all");
             Assert.Equal(1, await CountAsync(harness, deadline, "Climb started"));
 
             // Lowered, then set again and cleared.
@@ -67,6 +69,12 @@ public class ReadinessClimbHistoryTests(ITestOutputHelper output)
             Assert.Equal(2, await CountAsync(harness, deadline, "Climb started"));
             Assert.Equal(2, await CountAsync(harness, deadline, "Climb ended"));
 
+            // Set once more, then moved on by the board's job: Level 2 has nothing written, so the climb waits.
+            await PutGoalAsync(http, area, 5);
+            await deadline.BoundAsync("moving the climb on", () => MoveClimbsAsync(harness.Services));
+            await OpenAreaAsync(harness, deadline);
+            await WaitForHistoryAsync(harness, deadline, "Climb waiting. Level 2 needs shaping first: write a capability there.");
+
             await harness.EvaluateOnAsync<bool>(
                 deadline, "scrolling History into view", ".hatch-readiness-detail__events", "(el) => { el.scrollIntoView({ block: 'center' }); return true; }");
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, "readiness-climb-history")}");
@@ -75,6 +83,15 @@ public class ReadinessClimbHistoryTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>One firing of <see cref="ClimbJob"/>, which the host also runs each minute.</summary>
+    private static async Task<bool> MoveClimbsAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var job = ActivatorUtilities.CreateInstance<ClimbJob>(scope.ServiceProvider);
+        await job.RunAsync(CancellationToken.None);
+        return true;
     }
 
     private static async Task OpenAreaAsync(E2eHarness harness, Deadline deadline)
@@ -102,7 +119,7 @@ public class ReadinessClimbHistoryTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// One project with a ladder that renames a stage (so it is not empty), and one area holding a capability at level 1
+    /// One project with a ladder whose level 2 files an epic and has no standard capability, and one area holding a capability at level 1
     /// that holds: it stands at level 1, so a goal of 4 to 6 is above it. Returns the area's id.
     /// </summary>
     private static async Task<long> FileAsync(string baseUrl, IServiceProvider services)
@@ -122,8 +139,9 @@ public class ReadinessClimbHistoryTests(ITestOutputHelper output)
         db.ProjectLadders.Add(new EfHatchProjectLadder
         {
             ProjectId = project.Id,
-            Stages = JsonSerializer.Serialize(new Dictionary<string, string> { ["concept"] = "Ideas" }, LadderWrites.Json),
-            Levels = "{}",
+            Stages = "{}",
+            Levels = JsonSerializer.Serialize(
+                new Dictionary<string, LadderLevelDto> { ["2"] = new(Files: LadderFiles.Epic) }, LadderWrites.Json),
             Version = 1,
             UpdatedAt = DateTimeOffset.UtcNow,
             UpdatedBy = "Ada",

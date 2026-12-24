@@ -27,7 +27,7 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
 
     private const double Tolerance = 0.5;
 
-    private static readonly string[] Looks = ["christmas-eve", "christmas-day", "new-years-eve", "new-years-day"];
+    private static readonly string[] Looks = ["christmas-eve", "christmas-day", "new-years-eve", "new-years-day", "valentines-day", "st-patricks-day", "easter"];
 
     /// <summary>1920 down to 320px by 40, and the common phones, tablets and laptops, widest first.</summary>
     private static readonly int[] SweptWidths =

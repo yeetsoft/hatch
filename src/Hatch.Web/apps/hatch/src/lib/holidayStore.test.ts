@@ -22,7 +22,7 @@ import {
 
 const CHRISTMAS = new Date(2026, 11, 25, 9);
 const NEW_YEARS_EVE = new Date(2026, 11, 31, 9);
-const EASTER = new Date(2026, 3, 5, 9); // a celebration with no look file yet
+const HALLOWEEN = new Date(2026, 9, 31, 9); // a celebration with no look file yet
 const MEMORIAL = new Date(2026, 4, 25, 9); // an observance
 const ORDINARY = new Date(2026, 2, 3, 9);
 
@@ -78,9 +78,19 @@ describe('currentLook', () => {
     expect(currentLook(NEW_YEARS_EVE, env())).toBeNull();
   });
 
+  it("gives each of Valentine's Day, St. Patrick's Day and Easter its look on its own day, and Easter none the day before or after", () => {
+    expect(currentLook(new Date(2027, 1, 14, 12), env({ local: ON }))).toBe('valentines-day');
+    expect(currentLook(new Date(2027, 2, 17, 12), env({ local: ON }))).toBe('st-patricks-day');
+    for (const easter of [new Date(2027, 2, 28, 12), new Date(2038, 3, 25, 12)]) {
+      expect(currentLook(easter, env({ local: ON }))).toBe('easter');
+      expect(currentLook(new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 1, 12), env({ local: ON }))).toBeNull();
+      expect(currentLook(new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() + 1, 12), env({ local: ON }))).toBeNull();
+    }
+  });
+
   it('gives none on a day in no holiday, and none for a holiday with no look file', () => {
     expect(currentLook(ORDINARY, env({ local: ON }))).toBeNull();
-    expect(currentLook(EASTER, env({ local: answer(true, { easter: true }) }))).toBeNull();
+    expect(currentLook(HALLOWEEN, env({ local: answer(true, { halloween: true }) }))).toBeNull();
   });
 
   it('gives none for an observance until it is switched on', () => {
@@ -101,7 +111,7 @@ describe('currentLook', () => {
   });
 
   it('ignores a tried look that has no file', () => {
-    expect(currentLook(CHRISTMAS, env({ local: ON, session: { 'hatch.holiday.trying': 'easter' } }))).toBe('christmas-day');
+    expect(currentLook(CHRISTMAS, env({ local: ON, session: { 'hatch.holiday.trying': 'halloween' } }))).toBe('christmas-day');
     expect(currentLook(ORDINARY, env({ local: ON, session: { 'hatch.holiday.trying': 'nonsense' } }))).toBeNull();
   });
 
@@ -260,7 +270,7 @@ describe('tryLook', () => {
   it('warns and stores nothing for an id with no look', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const e = env();
-    tryLook('easter', e);
+    tryLook('halloween', e);
     tryLook('nonsense', e);
     expect(e.session.data.size).toBe(0);
     expect(warn).toHaveBeenCalledTimes(2);
@@ -303,7 +313,7 @@ describe('holidayLine', () => {
   });
 
   it('says what comes next on an ordinary day', () => {
-    expect(holidayLine(ORDINARY, env({ local: ON }))).toMatchObject({ drawn: true, on: true, trying: false, text: "Next: Christmas Eve, Dec 24" });
+    expect(holidayLine(ORDINARY, env({ local: ON }))).toMatchObject({ drawn: true, on: true, trying: false, text: "Next: St. Patrick's Day, Mar 17" });
     expect(holidayLine(new Date(2026, 11, 26, 9), env({ local: ON })).text).toBe("Next: New Year's Eve, Dec 31");
   });
 
@@ -335,13 +345,13 @@ describe('holidayLine', () => {
   });
 
   it('never names a holiday with no look, or one that is not kept', () => {
-    // Easter (Apr 5) has no look; Dec 24 is not kept, so the next one named is Dec 25.
-    const local = answer(true, { easter: true, 'christmas-eve': false });
-    expect(holidayLine(new Date(2026, 2, 3, 9), env({ local })).text).toBe('Next: Christmas Day, Dec 25');
+    // Halloween (Oct 31) has no look; Dec 24 is not kept, so the next one named is Dec 25.
+    const local = answer(true, { halloween: true, 'christmas-eve': false });
+    expect(holidayLine(new Date(2026, 9, 1, 9), env({ local })).text).toBe('Next: Christmas Day, Dec 25');
   });
 
   it('rolls into next year', () => {
-    expect(holidayLine(new Date(2027, 0, 2, 9), env({ local: ON })).text).toBe('Next: Christmas Eve, Dec 24');
+    expect(holidayLine(new Date(2027, 0, 2, 9), env({ local: ON })).text).toBe("Next: Valentine's Day, Feb 14");
     expect(holidayLine(new Date(2026, 11, 31, 9), env({ local: ON })).text).toBe("New Year's Eve today");
   });
 });
