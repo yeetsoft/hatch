@@ -290,6 +290,8 @@ public class ScopeListMatrixTests
         "AreasController.PutNote",
         "AreasController.PutOrder",
         "AreaSlotController.PostSlot",
+        "AreaNumbersController.PostNumbers",
+        "AreaNumbersController.PutNumber",
         "IssueChangeDecisionController.PostDecision",
         "IssueChangesController.GetChanges",
         "IssueChangesController.PostOutcome",

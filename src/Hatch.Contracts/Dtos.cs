@@ -5348,6 +5348,35 @@ public record AreaOrderRequest(long? ParentId, IReadOnlyList<long> Ids);
 /// <param name="By">The day the goal is for, or null for none. A day already past is accepted.</param>
 public record AreaGoalRequest(int Level, DateOnly? By = null);
 
+// ---- Numbers on an area ----
+
+/// <summary>Posts one number: the area, name and day are in the path.</summary>
+/// <param name="Value">A JSON number. Read as sent, so a wrong one is refused in Hatch's own words.</param>
+public record AreaNumberRequest(JsonElement Value);
+
+/// <summary>One number as stored: one per area, name and day.</summary>
+/// <param name="PostedBy">The person or key that posted it last.</param>
+public record AreaNumberDto(long AreaId, string Name, DateOnly Day, decimal Value, string PostedBy, DateTimeOffset PostedAt);
+
+/// <summary>One entry of a batch. It names its area by <c>AreaId</c> or by <c>Area</c>, its name, one of the two.</summary>
+/// <param name="Area">The area's name, matched whatever its case.</param>
+/// <param name="Day"><c>YYYY-MM-DD</c>. Read as text, so a wrong one is refused with its position.</param>
+/// <param name="Value">A JSON number.</param>
+public record AreaNumberEntry(long? AreaId, string? Area, string? Name, string? Day, JsonElement Value);
+
+/// <summary>Posts up to 1,000 numbers on a project's areas, all or none.</summary>
+public record AreaNumberBatchRequest(IReadOnlyList<AreaNumberEntry?>? Numbers);
+
+/// <summary>What a batch wrote.</summary>
+public record AreaNumberBatchDto(int Added, int Replaced);
+
+/// <summary>Why one entry of a batch was refused.</summary>
+/// <param name="Position">The entry's place in the batch, from 1.</param>
+public record AreaNumberRefusalDto(int Position, string Sentence);
+
+/// <summary>The <c>400</c> for a batch with a bad entry: every bad one, in order. Nothing was written.</summary>
+public record AreaNumbersRefusedDto(IReadOnlyList<AreaNumberRefusalDto> Refused);
+
 /// <summary>One level of the readiness scale: its number, name, stage, what it means for software and what proves it.</summary>
 /// <param name="Level">0 to 9. Level 0, <c>Not yet at level 1</c>, is where an area stands with nothing holding; no capability is written at it.</param>
 public record ReadinessLevelDto(int Level, string Name, string Stage, string Meaning, string Proof);
