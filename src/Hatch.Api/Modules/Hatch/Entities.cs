@@ -8497,6 +8497,21 @@ public class EfHatchChatWaitingRunItem
 
     /// <summary>When its buttons stop working.</summary>
     public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>
+    /// The words of the person's last reply in the run's thread, offered to be sent as their answer or comment, whole.
+    /// Null until a reply is offered, and null again once it is sent: that is how the button works once.
+    /// </summary>
+    [MaxLength(EfHatchComment.MaxBodyLength)]
+    public string? OfferText { get; set; }
+
+    /// <summary>The service's id for the message that offers <see cref="OfferText"/>; the button on it carries this item's id.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? OfferMessageId { get; set; }
+
+    /// <summary>The service's id for the last reply that was taken, so the same reply sent twice is offered once.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? ReplyMessageId { get; set; }
 }
 
 /// <summary>

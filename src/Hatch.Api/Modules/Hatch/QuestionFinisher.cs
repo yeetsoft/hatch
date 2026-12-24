@@ -22,7 +22,7 @@ public sealed class QuestionFinisher(
     internal const int MaxLabelLength = 75;
 
     /// <summary>The longest the question is quoted before it is cut.</summary>
-    private const int MaxQuestionLength = 600;
+    internal const int MaxQuestionLength = 600;
 
     /// <summary>The verb of the button at an option's place: <c>a0</c>, <c>a1</c>.</summary>
     private const string AnswerVerb = "a";
@@ -113,8 +113,8 @@ public sealed class QuestionFinisher(
         }
     }
 
-    private static ChatMessageContent NoLonger() => new(
+    internal static ChatMessageContent NoLonger() => new(
         "This button no longer works", "Hatch cannot act on it any more. Answer the question from Hatch instead.", [], []);
 
-    private static string Cut(string text, int max) => text.Length <= max ? text : text[..(max - 1)].TrimEnd() + "…";
+    internal static string Cut(string text, int max) => text.Length <= max ? text : text[..(max - 1)].TrimEnd() + "…";
 }

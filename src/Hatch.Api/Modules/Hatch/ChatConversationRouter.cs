@@ -33,6 +33,9 @@ public enum ChatConversationRoute
 
     /// <summary>"Stop", said in an open run's thread, or alone while the person has a run with time left: ends it.</summary>
     RunStop,
+
+    /// <summary>Any other reply in an open run's thread, about the item it last sent: offered back as the person's answer or comment, and written only by a press.</summary>
+    RunReply,
 }
 
 /// <summary>What <see cref="ChatConversationRouter"/> decided, with what the one that acts on it needs.</summary>
@@ -54,8 +57,11 @@ public sealed record ChatConversationDecision(ChatConversationRoute Route)
     /// <summary>For <see cref="ChatConversationRoute.Run"/>: how long the person has, in minutes.</summary>
     public int Minutes { get; init; }
 
-    /// <summary>For <see cref="ChatConversationRoute.RunStop"/>: the open run the message ends.</summary>
+    /// <summary>For <see cref="ChatConversationRoute.RunStop"/>: the open run the message ends. For <see cref="ChatConversationRoute.RunReply"/>: the run it is said in.</summary>
     public EfHatchChatWaitingRun? OpenRun { get; init; }
+
+    /// <summary>For <see cref="ChatConversationRoute.RunReply"/>: the item the reply is about, the last one the run sent that can still be pressed.</summary>
+    public EfHatchChatWaitingRunItem? Item { get; init; }
 
     /// <summary>A row of this thread that has run out, to be deleted before a new one is made. 0 for none.</summary>
     public long StaleRowId { get; init; }
@@ -118,6 +124,7 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
 
         // A run needs no runner, so it is decided before the thread's row and the person's runners are read.
         if (await RunAsync(workspaceId, message, link, person, reply, ct) is { } run) return run;
+        if (reply && await ReplyAsync(workspaceId, message, link, person, ct) is { } inRun) return inRun;
 
         var text = message.Text;
         long stale = 0;
@@ -196,6 +203,35 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
         return open is null
             ? null
             : new ChatConversationDecision(ChatConversationRoute.RunStop) { Link = link, Person = person, OpenRun = open };
+    }
+
+    /// <summary>
+    /// A reply in an open run's thread is about the last item the run sent that can still be pressed. It reads only,
+    /// and stands aside for a thread that carries a conversation, which keeps its own replies. Null where the thread
+    /// has no open run of this link, or the run has nothing to be about. The same message again is
+    /// <see cref="ChatConversationRoute.Handled"/>: Slack sent it twice, or sent it edited, and it carries one id.
+    /// </summary>
+    private async Task<ChatConversationDecision?> ReplyAsync(
+        int workspaceId, ChatMessagePosted message, EfHatchChatLink link, EfPerson? person, CancellationToken ct)
+    {
+        var open = await db.ChatWaitingRuns.AsNoTracking().FirstOrDefaultAsync(
+            r => r.WorkspaceId == workspaceId && r.ChannelId == message.ChannelId && r.ThreadId == message.ThreadId
+                && r.EndedAt == null && r.LinkId == link.Id, ct);
+        if (open is null) return null;
+
+        var conversed = await db.ChatConversations.AsNoTracking().AnyAsync(
+            r => r.WorkspaceId == workspaceId && r.ChannelId == message.ChannelId && r.ThreadId == message.ThreadId, ct);
+        if (conversed) return null;
+
+        var now = time.GetUtcNow();
+        var item = await db.ChatWaitingRunItems.AsNoTracking()
+            .Where(i => i.RunId == open.Id && i.State == EfHatchChatWaitingRunItem.Sent && i.ExpiresAt > now)
+            .OrderByDescending(i => i.Id)
+            .FirstOrDefaultAsync(ct);
+        if (item is null) return null;
+
+        var route = item.ReplyMessageId == message.MessageId ? ChatConversationRoute.Handled : ChatConversationRoute.RunReply;
+        return new ChatConversationDecision(route) { Link = link, Person = person, OpenRun = open, Item = item };
     }
 
     private static ChatConversationDecision Taken(
