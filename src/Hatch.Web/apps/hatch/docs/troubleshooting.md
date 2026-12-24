@@ -33,6 +33,9 @@ Outside `Development` the API logs JSON, one object per line, and Compose sets
 `DOTNET_ENVIRONMENT=Docker` on `migrate` and `api`. So their logs read as JSON
 lines, not as the plain text of a `dotnet run`.
 
+An `api` that came up and then keeps restarting may be running out of memory:
+[a copy runs out of memory](#a-copy-runs-out-of-memory).
+
 ## Docker is not running
 
 - **`the system cannot find the file specified`, naming a pipe or a socket.**
@@ -88,6 +91,9 @@ nothing yet for `docker compose logs` to show.
   ```
   docker compose logs api
   ```
+
+  For a restart after the board has been up, see [a copy runs out of
+  memory](#a-copy-runs-out-of-memory).
 - **`db` is not healthy.** Nothing after it starts. Read:
 
   ```
@@ -1104,6 +1110,125 @@ CPU, memory, threads or database connections.
   before it stopped. Like `statements`, it counts commands sent through
   Hatch's own Entity Framework contexts: a raw Npgsql command is not counted,
   and nor are the rows a save reads back.
+
+## A copy runs out of memory
+
+The table of requests [the API keeps](#where-the-time-goes) is in memory, so it
+dies with the copy. What is left of a crash is the log. The commands here read
+Compose's. Under Kubernetes, pipe `kubectl logs --previous <pod>` into the same
+`grep`. The API's own lines are JSON; the examples show only the sentence, which
+is each line's `Message`. Add `-t` to `docker compose logs`, or `--timestamps`
+to `kubectl logs`, to see when each was written.
+
+1. **Know it was memory.** A copy that restarted shows in `docker compose ps -a`
+   as `Restarting`, or as up for much less time than `db`. Under Kubernetes,
+   the `RESTARTS` column of `kubectl get pods` counts them. Read how it ended:
+
+   ```
+   docker compose logs api
+   ```
+
+   It is one of three:
+
+   - `Out of memory.`
+   - `Unhandled exception. System.OutOfMemoryException: ...`. The same cause:
+     the runtime writes one or the other, and exits with code 134. Both are
+     plain text, not JSON.
+   - Nothing at all: the kernel killed the process. The exit code is 137, and
+     `kubectl describe pod <pod>` says `OOMKilled`. The limit the kernel holds
+     also counts memory outside the heap, such as the browser that [prints a
+     report](#the-report-will-not-print), so there may be no heap line.
+
+2. **Find the last heap line before it.** The API writes one when the heap
+   reaches
+   [`Hatch__HeapWarnPercent`](deployment-overview#what-the-api-reads) of its
+   ceiling, naming every request in flight:
+
+   ```
+   docker compose logs api | grep "Heap at"
+   ```
+
+   For example: *Heap at 82% of its ceiling (943718400 of 1150844928 bytes), 2
+   requests in flight: GET api/board 14210 ms 120344 rows 6 statements key
+   runner-1; GET api/work/next 210 ms 40 rows 18 statements key runner-2*.
+
+   The longest-running request is first. The first to suspect is one that is
+   both old and has read many rows. Pass over one that waits on purpose, a
+   conversation's events or a runner's polls, and has read next to nothing.
+   With no heap line (the heap jumped past it, or the line never left the log's
+   queue), go on to steps 3 and 4.
+
+3. **Confirm with that route's own lines.** A request still running past
+   [`Hatch__LongRequestMs`](deployment-overview#what-the-api-reads) writes one:
+
+   ```
+   docker compose logs api | grep "Request still running api/board"
+   ```
+
+   For example: *Request still running api/board: GET, 10480 ms so far, 4
+   statements, 81200 rows read, key runner-1*. A request that died sooner than
+   that has no line of its own.
+
+   One that finished, and took longer than
+   [`Hatch__SlowRequestMs`](deployment-overview#what-the-api-reads), wrote
+   another. It says what the route usually costs:
+
+   ```
+   docker compose logs api | grep "Slow request api/board"
+   ```
+
+   For example: *Slow request api/board: 200, 6120 ms, 6 statements, 118900
+   rows, 2480113 bytes, 4310 ms in the database, 0 ms waiting for a connection,
+   key runner-1*.
+
+4. **Read the pressure lines for the minutes before.** The API writes one every
+   [`Hatch__PressureLogSeconds`](deployment-overview#what-the-api-reads):
+
+   ```
+   docker compose logs api | grep "Pressure:"
+   ```
+
+   For example: *Pressure: heap 943718400 bytes (82%), GC paused 3.5%, pool 30
+   of 30 in use, 0 idle, 12 waiting, quartz 1 in use, 2 idle, 41 threads, 0
+   queued, 7 in flight, 1840 requests in 60s: GET api/board=900; GET
+   api/issues=410; ..., by key: runner-1=1200; runner-2=380; ...*.
+
+   Ask of them: did the heap's share climb over several lines, or jump after
+   the last one? Was `waiting` above 0? Which routes, and which names after `by
+   key:`, grew? [Where the time goes](#where-the-time-goes) says what each
+   figure is.
+
+5. **Name the caller.** The `key` on the lines above is who asked. A runner's
+   name is its key's. `no key` is a browser, or a request without one. To see
+   whether the same caller is still at it:
+
+   ```
+   hatch api GET "/api/diagnostics/requests?top=10"
+   ```
+
+   Its `keys` count only since this copy started, so they do not show what the
+   dead copy saw. With more than one copy, each answers for itself.
+
+6. **With metrics on, look back over days.** Where
+   [`HATCH_OTLP_ENDPOINT`](environment-variables#every-variable) is set, read
+   these, as the meters name them:
+
+   ```
+   dotnet.gc.last_collection.heap.size
+   dotnet.process.memory.working_set
+   dotnet.gc.pause.time
+   http.server.request.duration
+   db.client.connection.count
+   db.client.connection.npgsql.pending_requests
+   ```
+
+   Compare the first, summed over the generations, with the second. Read the
+   request duration by `http.route`. No metric names a key or counts rows.
+   [A busy database](#a-busy-database) says how to turn them on.
+
+7. **Decide what next.** File a ticket with the route, the rows, the key and
+   the heap line. A bigger memory limit buys time, since by default the heap's
+   ceiling is 75% of it. A read that grows with the board grows past that too.
 
 ## A psql shell
 
