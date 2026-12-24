@@ -1759,13 +1759,16 @@ It has waited on a person for a week. Nobody has answered.
 
 ### Where it goes
 
-A proposal is a reply in the thread of the ticket's own direct message to that
-person - the one a [stuck ticket](#a-stuck-ticket) is told in - where there is one. With none it is a
-message of its own. A proposal is never the stuck ticket's message: a ticket told here
-is still told there.
+The first message about a ticket to a person is that ticket's thread, and later news
+about the ticket to that person is a reply in it, whichever came first. A proposal, the
+report of what the part did alone and a [stuck ticket](#a-stuck-ticket)'s message are each
+a reply in the thread of the first message about that ticket to that person, where there
+is one. With none, the message is the thread's first. A proposal is never the stuck
+ticket's message: a ticket told here is still told there, once, as a reply where a
+proposal came first.
 
 What the Chief of Staiff *says* about a ticket is a reply in the same thread: the
-stuck ticket's message, else the ticket's first proposal. It is told once. With no
+ticket's first message to that person. It is told once. With no
 thread it goes nowhere but the page, and it never opens a message. A saying not about a
 ticket is only on the page.
 
@@ -1801,8 +1804,9 @@ own, or by a member it was not sent to, is ignored.
 ### What it did alone
 
 Where an admin has set a kind to `do-and-report` or `do`, the Chief of Staiff does it
-without asking. Only `do-and-report` tells the admin who set the level: in one message, not
-in a thread, saying what was done and when, with one button: **Undo**. At `do` it sends
+without asking. Only `do-and-report` tells the admin who set the level: in one message,
+saying what was done and when, with one button: **Undo**. It is a reply where the admin was
+already told about the ticket, and a message of its own where not. At `do` it sends
 nothing; what it did is on the part's page, with **Undo**. The level that counts is the one
 the part acted at, so changing it later does not tell, or silence, what was already done.
 
@@ -2124,6 +2128,45 @@ within a minute.
 
 **What is held.** Hatch records each message it did not send because its person
 was away, once for each person and subject.
+
+**On return.** Once a minute Hatch looks for a stretch of being away that has
+ended: the time passed, or the person cleared it early. It sends one direct
+message to their oldest confirmed link, with three parts, each at most 20
+lines and then how many more with a link to the Ballot:
+
+- **Decided without you.** Each question on a project they own that settled by
+  the clock, or was answered by a session or by somebody else, while they were
+  away. Each line says what it went ahead on and who decided, and links to the
+  ticket.
+- **Landed.** Each ticket on those projects that reached a terminal column
+  through a merge or a landing on the trunk while they were away.
+- **Still waits.** Each question still holding, each stuck ticket, and each
+  failing runner of theirs that has not ended.
+
+```
+While you were away
+
+Decided without you
+DEMO-12 The export page will not load - went ahead on "Keep it", the question clock decided.
+
+Landed
+DEMO-9 Faster search landed.
+
+Still waits
+DEMO-14 Answer the question on DEMO-14.
+Fix the runner ada-laptop.
+
+[Keep all]
+```
+
+**Keep all** answers every listed decision that is still open to a press - a
+look back, not yet overturned - with what it went ahead on, in the person's
+own name, the way pressing Keep on one does. A decision somebody else already
+answered is listed but not kept; one overturned before the press is left
+alone. The message is edited afterward to say how many were kept.
+
+Nothing is sent where nothing happened while they were away, or where the
+person has no confirmed link.
 
 ### When Slack refuses a direct message
 

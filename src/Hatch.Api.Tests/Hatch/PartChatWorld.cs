@@ -139,6 +139,13 @@ internal sealed class PartChatWorld
 
     public Task SweepAsync() => Messages.SweepAsync(Time.GetUtcNow(), default);
 
+    /// <summary>Three days with no answer: every open proposal ends as expired.</summary>
+    public async Task ExpireAsync()
+    {
+        Time.Advance(EfHatchPartProposal.Lifetime);
+        await Proposals.ExpireAsync(Time.GetUtcNow(), default);
+    }
+
     /// <summary>One tick of the real sender.</summary>
     public Task SendAsync() => Chat.TickAsync();
 

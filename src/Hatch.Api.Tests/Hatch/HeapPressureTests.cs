@@ -207,4 +207,24 @@ public class HeapPressureTests
 
         Assert.Contains(", 0 requests in flight: ", Lines(logs)[1]);
     }
+
+    private sealed class ThrowingHeapReading : IHeapReading
+    {
+        public HeapReading Read() => throw new InvalidOperationException("no memory to read the heap");
+    }
+
+    [Fact]
+    public void ACollectionCallback_WhoseCheckThrows_StillRegistersAgain()
+    {
+        var (inFlight, _) = NewRegister();
+        var check = new HeapPressureCheck(inFlight, new ThrowingHeapReading(),
+            Options.Create(new HatchOptions { HeapWarnPercent = 80 }),
+            new CapturedLogs().CreateLogger("test").AsLogger<HeapPressureCheck>());
+        var callback = new HeapPressureCheck.FullCollectionCallback(check, seen: -1);
+
+        Assert.True(callback.Pulse());
+        Assert.True(callback.Pulse());
+
+        GC.KeepAlive(check);
+    }
 }
