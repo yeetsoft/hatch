@@ -292,6 +292,10 @@ public static class HatchModule
         // epics. Scoped for the same reason as ReflectionCadenceJob, and a module's own.
         services.AddScoped<IAppJob, FeedJob>();
 
+        // Files the epic for the next level of each placed climb. Scoped for the same reason as FeedJob, and a
+        // module's own.
+        services.AddScoped<IAppJob, ClimbJob>();
+
         // Files a screening of the unread pitches from outside where a project screens
         // them. Scoped for the same reason as FeedJob, and a module's own.
         services.AddScoped<IAppJob, ScreeningJob>();
