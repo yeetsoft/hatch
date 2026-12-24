@@ -41,6 +41,8 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(RunnerSessionRefusalDto))]
 [JsonSerializable(typeof(ConversationTurnDto))]
 [JsonSerializable(typeof(ConversationPiecesResponse))]
+[JsonSerializable(typeof(PartPassDto))]
+[JsonSerializable(typeof(PartPassEndDto))]
 [JsonSerializable(typeof(RunnerTakeoverDto))]
 [JsonSerializable(typeof(ConversationTakeoverStandingRequest))]
 [JsonSerializable(typeof(ConversationTakeoverReturnedRequest))]
@@ -168,6 +170,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(ChangeOutcomeRequest))]
 [JsonSerializable(typeof(ConversationPiecesRequest))]
 [JsonSerializable(typeof(ConversationEndRequest))]
+[JsonSerializable(typeof(PartPassEndRequest))]
 
 // What a hook prints for the session that ran it.
 [JsonSerializable(typeof(PostToolUseOutput))]

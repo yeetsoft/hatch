@@ -214,6 +214,25 @@ public sealed class FakeAdapter : IAgentAdapter
         return false;
     }
 
+    /// <summary>
+    /// What <see cref="CanTakePass"/> answers; null takes the interface's own
+    /// default (false, naming this agent as unable to take a pass), the same
+    /// as every agent but Claude.
+    /// </summary>
+    public (bool Can, string Why)? PassAnswer { get; set; }
+
+    public bool CanTakePass(out string refusal)
+    {
+        if (PassAnswer is { } answer)
+        {
+            refusal = answer.Why;
+            return answer.Can;
+        }
+
+        refusal = $"{DisplayName} cannot take a pass: only Claude can be started with no tools, no settings files and no connector";
+        return false;
+    }
+
     public IHookOutputWriter HookOutput { get; } = new FakeHookOutputWriter();
 
     public IUsageProbe? Probe => null;
