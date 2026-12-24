@@ -5187,6 +5187,17 @@ A key is `403` on both, and a heading takes no goal and reads none.
   the names after. The rows go with their area, filtered by project as the area is. Hatch never
   fetches a number; whoever holds it posts it. `GET /areas/{id}/numbers` reads one area's history,
   oldest first and then by name, narrowed by `?name=`, `?from=` and `?to=`.
+- **Climbs.** `EfHatchAreaClimb` (table `AreaClimbs`: `Id` a `Guid` made in code, `ProjectId`, `AreaId`,
+  `RaisedBy` and `RaisedByName`, `StartedAt`, `PlacedAt` null until the job places it, `EndedAt`,
+  `EndedWhy`) holds one climb of an area, and `EfHatchAreaClimbIssue` (table `AreaClimbIssues`: `Id`,
+  `ClimbId`, `IssueId`, `ProjectId`, `AreaId`, `Level`, `FiledAt`) one issue filed for one level of it,
+  unique on `ClimbId, Level`. Both go with their area, filtered by project as the area is. A filtered
+  unique index on `AreaClimbs.AreaId` where `EndedAt IS NULL` holds at most one open climb for each
+  area. `PUT` and `DELETE /areas/{id}/goal` open, keep or end it in the same save as the goal, through
+  `AreaWrites`, the raiser passed in as a `ClimbRaiser`: in a project whose `ProjectLadders` row is not
+  empty, a goal set or raised on an area with no open climb opens one; a goal raised or given a new day
+  on a climbing area keeps it; a lowered goal ends it `lowered` and a cleared one `cleared`. Nothing
+  here ends one `met`, and a project with no ladder writes no row and no event.
 - **Who may write.** A person writes areas and goals. A key posts numbers, reads every area, adds an
   area (at the top level or under a top-level area with no goal, last among its siblings, with no
   position) and renames one that has no goal, setting or clearing its summary too; `AreaWrites`
@@ -5199,7 +5210,7 @@ A key is `403` on both, and a heading takes no goal and reads none.
   row meets `GateAsync` first. A person is never refused, a key's verdict is accepted, and a reorder
   of an ambition's list stays gated by the column alone.
 - **History.** `area_added`, `area_renamed`, `area_moved`, `area_removed`, `goal_set`,
-  `goal_cleared`, `goal_slotted`, `note_set` and `note_cleared` go to
+  `goal_cleared`, `goal_slotted`, `climb_started`, `climb_ended`, `level_filed`, `note_set` and `note_cleared` go to
   [ProjectEvents](#projectevents) with the area on them (a note's payload is `{ id, from, to }`,
   the old and new text, either `null`), and a placement writes
   `capability_placed` there and nowhere else: no issue event, so it opens no change on
@@ -5435,6 +5446,9 @@ on `ProjectId`.
   and `goal_cleared` `{ id, from: { level, by }, to: null }`. The same goal again and a
   clear with none set write nothing. `goal_slotted` `{ id, ambition, carried, staying }` is the
   area, the key of the ambition filed for its gap, and the capability ids joined and left.
+- **The climb kinds** - `climb_started` `{ climbId, goal, raisedBy }`, `climb_ended`
+  `{ climbId, why }` with `why` one of `cleared`, `lowered` or `met`, and `level_filed`
+  `{ climbId, level, issueKey }`, written when a climb's level is filed as an issue. `AreaId` on each is the area.
 - **`priority_changed`** - `{ from, to, since }`, one for each change to the project's
   own level by `PUT /api/projects/{id}/priority`, written in the same save as the
   level. `from` and `to` are level names; `since` is when the level it replaced was

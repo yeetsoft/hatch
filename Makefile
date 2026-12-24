@@ -76,8 +76,17 @@ test-api:
 # Clamped, because an unattended session runs this and nobody is there to press
 # ^C: a test that hangs past thirty seconds is killed and named, and a run past
 # two minutes is aborted. The whole suite takes under one.
+#
+# CLI_FILTER narrows it: a fragment of the fully qualified test name, so
+# `make test-hatch CLI_FILTER=CiScopeTests` runs only that class. Empty means
+# everything. A filter that matches nothing still exits 0, so read the `Passed:`
+# count. It goes ahead of the `--`: the runner ignores a filter after it.
+CLI_FILTER ?=
+CLI_FILTER_ARG = $(if $(CLI_FILTER),--filter "FullyQualifiedName~$(CLI_FILTER)")
+
 test-hatch:
 	dotnet test ./src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj \
+		$(CLI_FILTER_ARG) \
 		--blame-hang-timeout 30s --blame-hang-dump-type none \
 		-- RunConfiguration.TestSessionTimeout=120000
 
@@ -236,15 +245,23 @@ demo:
 	npm run demo -w apps/hatch'
 
 # One `npm ci` at the workspace root, then each app in turn. The apps are still
-# named one at a time rather than run with `--workspaces` so that the "==>" line
-# says which one is building when something fails.
+# run one at a time rather than with `--workspaces` so that the "==>" line says
+# which one is building when something fails, and the first failure stops it.
+#
+# WEB_APPS is every app `test-web` covers. WEB_APP narrows it to one of them, as
+# in `make test-web WEB_APP=chrome`; empty means all. A name not in the list
+# fails before the install.
+WEB_APPS := auth chrome hatch peck site
+WEB_APP ?=
+
 test-web:
+	@[ -z "$(WEB_APP)" ] || case " $(WEB_APPS) " in *" $(WEB_APP) "*) ;; *) echo "test-web: unknown WEB_APP '$(WEB_APP)'; the apps are: $(WEB_APPS)" >&2; exit 1;; esac
 	bash -c 'export NVM_DIR="$$HOME/.nvm"; [ -s "$$NVM_DIR/nvm.sh" ] && \. "$$NVM_DIR/nvm.sh"; \
 	set -e; \
 	cd ./src/Hatch.Web && if [ "$$(type -t nvm)" = function ]; then nvm use; fi && npm ci; \
-	for app in auth chrome hatch peck site; do \
+	for app in $(if $(WEB_APP),$(WEB_APP),$(WEB_APPS)); do \
 		echo "==> $$app"; \
-		npm run lint -w apps/$$app && npm run test --if-present -w apps/$$app && npm run build -w apps/$$app; \
+		npm run lint -w apps/$$app && npm run test --if-present -w apps/$$app && npm run build -w apps/$$app || exit 1; \
 	done'
 
 # Which DbContext the ef-* targets act on. Defaults to the core schema; the one

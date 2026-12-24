@@ -1,6 +1,7 @@
 /* The paper's tint: an OKLCH chroma and an absolute hue. holiday.css carries the figures it derives.
    The egg is tied with a ribbon, a bow on top. */
 import { svgNode, type EggCostume } from '../egg';
+import { sack, sleigh, present } from '../flowIcons';
 
 const red = { fill: 'var(--holiday-red)' };
 const deep = { fill: 'var(--holiday-red-deep)' };
@@ -24,4 +25,4 @@ const egg: EggCostume = {
   ],
 };
 
-export default { id: 'christmas-day', paper: { tint: 0.006, hue: 85 }, egg };
+export default { id: 'christmas-day', paper: { tint: 0.006, hue: 85 }, egg, icons: { waiting: sack, inFlight: sleigh, delivered: present } };

@@ -22,7 +22,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </remarks>
 [ApiController]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvider time) : ControllerBase
+public class AreasController(HatchContext db, IActorDirectory actors, ICallerIdentity caller, TimeProvider time) : ControllerBase
 {
     /// <summary>The project's areas in order, each top-level area followed by those under it.</summary>
     [HttpGet("api/projects/{id:int}/areas")]
@@ -128,7 +128,7 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
         if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
         if (await caller.IsProgramAsync(ct)) return GoalForbidden();
 
-        var refused = await AreaWrites.SetGoalAsync(db, caller, time, area, request, ct);
+        var refused = await AreaWrites.SetGoalAsync(db, caller, time, area, request, await RaiserAsync(ct), ct);
         if (refused is not null) return refused;
 
         return await AreaWrites.ReadOneAsync(db, id, ct);
@@ -141,11 +141,14 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
         if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
         if (await caller.IsProgramAsync(ct)) return GoalForbidden();
 
-        var refused = await AreaWrites.ClearGoalAsync(db, caller, time, area, ct);
+        var refused = await AreaWrites.ClearGoalAsync(db, caller, time, area, await RaiserAsync(ct), ct);
         if (refused is not null) return refused;
 
         return NoContent();
     }
+
+    private async Task<ClimbRaiser> RaiserAsync(CancellationToken ct) =>
+        new(await SetterAuthority.CallerAsync(actors, ct), await caller.ActorNameAsync(ct));
 
     private static ObjectResult GoalForbidden() => CapabilityWrites.Forbidden("setting a goal is a person's call, not an agent's");
 

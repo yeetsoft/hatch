@@ -2574,8 +2574,8 @@ written either. Two yeses at once file one epic.
 | PUT | `/projects/{id}/areas/order` | **person** - puts the areas under one parent (`null` for the top level) in the order the body names |
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
-| PUT | `/areas/{id}/goal` | **person** - sets the level an area is aimed at, above the one it stands at, and optionally the day it is for |
-| DELETE | `/areas/{id}/goal` | **person** - clears an area's goal; `204` whether or not it had one |
+| PUT | `/areas/{id}/goal` | **person** - sets the level an area is aimed at, above the one it stands at, and optionally the day it is for; in a project with a ladder it also opens, keeps or ends the area's climb in the same save |
+| DELETE | `/areas/{id}/goal` | **person** - clears an area's goal, and ends its open climb; `204` whether or not it had one |
 | POST | `/areas/{id}/goal/slot` | **person** - puts the goal's gap on the board: files one ambition and joins the capabilities in the gap that have nothing behind them; `201` with the ambition |
 | PUT | `/areas/{id}/note` | **person** - sets the area's note (`{ text }`, 1 to 300 characters once trimmed) and stamps who and when, on every save |
 | DELETE | `/areas/{id}/note` | **person** - clears the area's note; `204` too where there is none |
@@ -2692,6 +2692,14 @@ and day as the area already has answers `200` and writes nothing. `DELETE /areas
 answers `204`, and writes nothing where the area had no goal; it works on a heading that was
 given a goal before it became one. An area id the scope does not hold is `404`, and a key
 is `403` on both.
+
+Both routes keep the area's climb with the goal, in the same save, and write its events. In a
+project whose ladder is not empty, a goal set or raised on an area with no open climb opens
+one and writes `climb_started`; a goal raised, or given a new day, on an area that is
+climbing keeps the same climb and writes nothing on it. A goal lowered ends the open climb
+`lowered`, and `DELETE` ends it `cleared`, each with `climb_ended`; neither opens a new climb
+nor touches an issue already filed. A project with no ladder, or an empty one, has no climb:
+no row and no event. The database holds one open climb for each area.
 
 `POST /areas/{id}/goal/slot` takes no body and puts the area's goal on the board. It files one
 ambition, in the leftmost column, titled `Alerts to TRL 6` and due on the goal's day (none

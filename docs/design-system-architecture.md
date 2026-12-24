@@ -628,8 +628,9 @@ this is a checklist rather than an estimate.
    and `MapFallbackToFile("/apps/<app>/{*path:nonfile}", …)` for an app with a
    client-side router.
 4. **`.github/workflows/ci.yml`** — the `app:` matrix.
-5. **`Makefile`** — the `test-web` app list. The apps are named one at a time
-   rather than run with `--workspaces` so the `==>` line says which one is
+5. **`Makefile`** — add the app to `WEB_APPS`, the list `test-web` runs.
+   `make test-web WEB_APP=<app>` runs one of them. The apps run one at a time
+   rather than with `--workspaces` so the `==>` line says which one is
    building when something fails.
 
 Inside the app's own folder: `package.json` (name, the standard
