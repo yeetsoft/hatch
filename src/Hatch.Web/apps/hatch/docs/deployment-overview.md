@@ -233,6 +233,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__SlowRequestMs` | `1000` | How many milliseconds a request may take before it writes one Information line naming its route pattern, time, statements and bytes. `0` turns the line off; a negative value falls back to `1000`. See [where the time goes](troubleshooting#where-the-time-goes). |
 | `Hatch__LongRequestMs` | `10000` | How many milliseconds a request may still be running before it writes one Warning line, while it runs, naming its route pattern, time so far, statements and rows read. A long poll that waits on purpose gets its wait on top. `0` turns the line off; a negative value falls back to `10000`. See [where the time goes](troubleshooting#where-the-time-goes). |
 | `Hatch__HeapWarnPercent` | `80` | The share of its ceiling, in percent, at which the managed heap writes one Warning line naming every request in flight, longest-running first. The ceiling is the limit the runtime holds the heap to, which under a container memory limit is 75% of that limit by default. It is written once per crossing, and again only after the share has fallen 10 points below this setting. `0` turns the line off; a negative value, or one over `100`, falls back to `80`. See [where the time goes](troubleshooting#where-the-time-goes). |
+| `Hatch__PressureLogSeconds` | `60` | Seconds between the Information lines that say how the API stands: heap, the share of the interval spent paused for collection, both database pools, threads, the requests in flight, and the requests made since the line before, by route. After a crash, the last of them is how it stood. `0` turns the line off; a negative value falls back to `60`. See [where the time goes](troubleshooting#where-the-time-goes). |
 | `Hatch__GooseIntervalSeconds` | `60` | Seconds between the goose's sweeps of the board. Zero or less falls back to `60`. |
 | `Hatch__GooseKeepDays` | `7` | How many days a goose run is kept after its last sweep; `0` keeps everything, and less than that falls back to `7`. |
 | `Hatch__GooseTrainReadyMinutes` | `30` | How long a merge train's head may be judged mergeable before the goose's `train-ready` check opens a finding. `0` turns the check off, and the `train-no-driver` check with it; a negative value falls back to `30`. |
@@ -358,7 +359,7 @@ For example:
   "gc": { "heapBytes": 214958080, "pausedSeconds": 41.7, "pausedShare": 0.0019,
           "fullCollections": 23, "server": true },
   "threadPool": { "threads": 14, "queued": 0 },
-  "pools": { "hatch": { "size": 30, "inUse": 4, "idle": 9 },
+  "pools": { "hatch": { "size": 30, "inUse": 4, "idle": 9, "waiting": 0 },
              "quartz": { "size": 10, "inUse": 1, "idle": 2 } },
   "answered503": 0 }
 ```
@@ -391,6 +392,11 @@ quiet time.
   `Database__PoolWaitSeconds` and is then answered `503`; `answered503` counts
   those since the start. [Sizing Postgres](#sizing-postgres) is what to read
   next. `inUse` and `idle` are null until the API has opened that pool.
+  `waiting` is the requests held for a connection now, on the `hatch` pool
+  alone: Quartz opens its own connections and has none. A `waiting` above zero
+  while `inUse` sits at `size` is the pool being too small, or connections held
+  too long, seen as it happens. The same count is in the
+  [pressure line](troubleshooting#where-the-time-goes) the API writes each minute.
 
 It is one process, since it started: with more than one API process each
 answers for itself, and `machine` and `startedAt` say which. It runs no

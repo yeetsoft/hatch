@@ -3,8 +3,11 @@ using Microsoft.Extensions.Options;
 
 namespace Hatch.Api.Modules.Hatch;
 
-/// <summary>The managed heap and the limit the runtime holds it to, in bytes, from one look.</summary>
-public readonly record struct HeapReading(long HeapBytes, long CeilingBytes);
+/// <summary>
+/// The managed heap and the limit the runtime holds it to, in bytes, from one look,
+/// and the total time the process has spent paused for collection.
+/// </summary>
+public readonly record struct HeapReading(long HeapBytes, long CeilingBytes, TimeSpan GcPause = default);
 
 /// <summary>Where <see cref="HeapPressureCheck"/> gets its figures, so a test can feed them.</summary>
 public interface IHeapReading
@@ -22,7 +25,7 @@ public sealed class GcHeapReading : IHeapReading
     public HeapReading Read()
     {
         var info = GC.GetGCMemoryInfo();
-        return new HeapReading(info.HeapSizeBytes, info.TotalAvailableMemoryBytes);
+        return new HeapReading(info.HeapSizeBytes, info.TotalAvailableMemoryBytes, GC.GetTotalPauseDuration());
     }
 }
 

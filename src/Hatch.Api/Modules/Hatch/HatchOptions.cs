@@ -382,6 +382,18 @@ public class HatchOptions
     public int HeapWarnPercent { get; set; } = 80;
 
     /// <summary>
+    /// Seconds between the Information lines that say how the copy stands: heap,
+    /// connection pools, threads and the requests since the line before - see
+    /// <see cref="PressureLogCheck"/>. After a crash, the last of them is how it
+    /// stood.
+    /// </summary>
+    /// <remarks>
+    /// Zero turns the line off. A negative falls back to the default. The guard
+    /// is <see cref="PressureLogCheck.Interval"/>.
+    /// </remarks>
+    public int PressureLogSeconds { get; set; } = 60;
+
+    /// <summary>
     /// Absolute base URL of this Hatch install as it should be *printed* -
     /// e.g. "https://home.example.com". Empty by default and supplied at
     /// deploy (compose.yaml passes <c>Hatch__PublicBaseUrl</c> from the

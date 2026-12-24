@@ -100,13 +100,16 @@ public class DiagnosticsController(RequestTable table, ProcessPressure pressure)
             },
             pools = new
             {
-                hatch = Pool(r.Hatch),
-                quartz = Pool(r.Quartz),
+                hatch = Pool(r.Hatch, withWaiting: true),
+                quartz = Pool(r.Quartz, withWaiting: false),
             },
             answered503 = r.Answered503,
         });
     }
 
-    private static object? Pool(PoolFigures? pool) =>
-        pool is null ? null : new { size = pool.Size, inUse = pool.InUse, idle = pool.Idle };
+    // Waiting is counted for the Hatch pool alone: Quartz opens its own connections, so its object has none.
+    private static object? Pool(PoolFigures? pool, bool withWaiting) =>
+        pool is null ? null
+        : withWaiting ? new { size = pool.Size, inUse = pool.InUse, idle = pool.Idle, waiting = pool.Waiting }
+        : new { size = pool.Size, inUse = pool.InUse, idle = pool.Idle };
 }
