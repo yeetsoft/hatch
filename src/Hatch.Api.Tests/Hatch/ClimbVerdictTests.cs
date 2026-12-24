@@ -140,12 +140,14 @@ public class ClimbVerdictTests
         Assert.Equal("shaping", Judge(ladder, Area(1, 1, 2)).Waiting?.Why);
     }
 
-    [Fact]
-    public void AnAmbitionLevel_FilesNothing_AndKeepsItsPlace_EvenWithAnEpicLevelAboveIt()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAmbitionLevel_IsDue_WhetherOrNotARowCoversAnEpic(bool epicRow)
     {
-        var judged = Judge(Standards((2, "ambition"), (3, "epic")), Area(1, 1, 3));
+        var judged = Judge(Standards((2, "ambition"), (3, "epic")), Area(1, 1, 3), epicRow);
 
-        Assert.Equal(new ClimbJudgement(1, End: null, NewlyPlaced: true, Due: null, Waiting: null), judged);
+        Assert.Equal(new ClimbJudgement(1, End: null, NewlyPlaced: true, Due: 2, Waiting: null), judged);
     }
 
     [Fact]

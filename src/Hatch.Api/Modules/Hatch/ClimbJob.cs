@@ -10,8 +10,8 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// Moves every open climb on: ends the ones that are over, records why the ones that wait do, gives places to the
-/// ones waiting for one, and files the epic for the next level of each placed climb, after writing the standard
-/// capabilities that level needs. <see cref="ClimbStanding.ReadAsync"/> reads and <see cref="ClimbVerdict.Judge"/>
+/// ones waiting for one, and files the epic or the ambition for the next level of each placed climb, after writing the
+/// standard capabilities that level needs. It also starts a pre-approved ambition a climb filed once its design is done. <see cref="ClimbStanding.ReadAsync"/> reads and <see cref="ClimbVerdict.Judge"/>
 /// decides; this job writes what that says.
 ///
 /// Filed by the board as actor and written directly, for the reason <see cref="ReflectionCadenceJob"/> gives.
@@ -63,6 +63,8 @@ public class ClimbJob(
             foreach (var climbId in standing.Climbs.Where(r => r.Judgement.Due is not null).Select(r => r.Climb.Id).ToList())
                 await FileAsync(projectId, climbId, ct);
         }
+
+        await StartDesignedAsync(ct);
     }
 
     /// <summary>
@@ -116,56 +118,67 @@ public class ClimbJob(
         db.ChangeTracker.Clear();
 
         var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, ct);
-        if (standing.EpicRow is not { } playbook) return;
         if (standing.Climbs.FirstOrDefault(r => r.Climb.Id == climbId) is not { Level: { } areaLevel, Judgement.Due: { } level } row) return;
 
+        var own = standing.Ladder.Levels.GetValueOrDefault(level.ToString(CultureInfo.InvariantCulture));
+        var ambition = own?.Files == LadderFiles.Ambition;
+        var type = ambition ? "ambition" : "epic";
+        if (!ambition && standing.EpicRow is null) return;
+
         var project = await db.Projects.FirstAsync(p => p.Id == projectId, ct);
+        var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
 
         var now = time.GetUtcNow();
+        var design = own?.Design == true;
+
+        int? preApproval = null;
+        if (own?.PreApproved == true && row.Climb.RaisedBy is { } raiser && await HonoursAsync(raiser, project.Id, statuses, ct))
+            preApproval = PreApprovalLevels.PreApproved;
+
+        // Where it lands. An epic starts where its row says. An ambition is already running where it is
+        // pre-approved and nothing is to be designed, waits where one is designed where that is asked, and is
+        // else a draft in the leftmost column.
+        var running = ambition && !design && preApproval is not null ? Columns.Implementation(statuses) : null;
+        var column = !ambition
+            ? standing.EpicRow!.FromStatusId
+            : running?.Id
+              ?? (design ? (await dispatch.DesigningColumnAsync(project, statuses, ct))?.Id : null)
+              ?? statuses[0].Id;
 
         // A new gate for each filing: it counts what it admits by issue id, and every probe is 0.
         var probe = new EfHatchIssue
         {
-            ProjectId = project.Id, Number = 0, Type = "epic", Title = "", StatusId = 0, Rank = 0,
+            ProjectId = project.Id, Number = 0, Type = type, Title = "", StatusId = 0, Rank = 0,
             CreatedBy = "", CreatedAt = default, UpdatedAt = default,
         };
         var gate = new WipGate(db, actors, claims, now, dispatch);
-        if ((await gate.AdmitAsync(probe, playbook.FromStatusId, "epic", null, false, ct)).Kind == WipVerdictKind.Refused) return;
+        if ((await gate.AdmitAsync(probe, column, type, null, false, ct)).Kind == WipVerdictKind.Refused) return;
 
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
 
         await WriteStandardsAsync(project.Id, row.Area.Id, areaLevel, level, standing.Ladder, now, ct);
 
-        var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
-        var served = await ServedAsync(row.Area.Id, level, statuses, ct);
+        var gap = await GapAsync(row.Area.Id, level, statuses, ct);
+        var served = gap.Where(g => g.Behind is null).ToList();
         var servedIds = served.Select(s => s.Id).Order().ToList();
 
-        var own = standing.Ladder.Levels.GetValueOrDefault(level.ToString(CultureInfo.InvariantCulture));
-        var design = own?.Design == true;
-
-        int? preApproval = null;
-        if (own?.PreApproved == true && row.Climb.RaisedBy is { } raiser)
-        {
-            // A job has no request, so the actor directory never lists the local person.
-            var local = raiser == LocalCaller.PersonId && await roster.IsLiveAsync(raiser, ct) ? raiser : (Guid?)null;
-            var authority = await SetterAuthority.ReadAsync(db, actors, statuses, ct, alsoLive: local);
-            if (authority.HonoursPreApproval(PreApprovalLevels.PreApproved, raiser, project.Id))
-                preApproval = PreApprovalLevels.PreApproved;
-        }
+        // An ambition with nothing to take on is not filed: the climb waits for the work already there.
+        if (ambition && served.Count == 0) return;
 
         var issue = new EfHatchIssue
         {
             ProjectId = project.Id,
             Number = project.NextIssueNumber,
-            Type = "epic",
+            Type = type,
             Title = ClimbSpecification.Title(row.Area.Name, level, standing.Ladder),
             TitleStandIn = false,
             // The goal is set: a judgement is only made of an area with one.
             Specification = ClimbSpecification.Specification(
-                row.Area.Name, row.Area.Summary, level, row.Area.GoalLevel!.Value, standing.Ladder, served.Select(s => s.Line).ToList()),
-            StatusId = playbook.FromStatusId,
+                row.Area.Name, row.Area.Summary, level, row.Area.GoalLevel!.Value, standing.Ladder, served.Select(s => s.Line).ToList(),
+                ambition ? gap.Select(g => new GoalSlot.Line(g.Line.Level, g.Line.Name, g.Behind)).ToList() : null),
+            StatusId = column,
             ParentId = null,
-            Rank = await ranks.BottomAsync(playbook.FromStatusId, ct),
+            Rank = await ranks.BottomAsync(column, ct),
             Design = design,
             DesignedAt = design ? now : null,
             PreApproval = preApproval,
@@ -177,8 +190,11 @@ public class ClimbJob(
         issue.Events.Add(IssueMoves.Event(ReflectionCadenceJob.Actor, EfHatchIssueEvent.Created, new { type = issue.Type, title = issue.Title }, now));
         if (design)
             issue.Events.Add(IssueMoves.Event(ReflectionCadenceJob.Actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
-        if (servedIds.Count > 0)
+        if (!ambition && servedIds.Count > 0)
             issue.Events.Add(IssueMoves.Event(ReflectionCadenceJob.Actor, EfHatchIssueEvent.ServesChanged, new { from = Array.Empty<long>(), to = servedIds }, now));
+
+        // Filed running: a start in the name of the person who raised the goal, as their own press would record it.
+        Starts.Record(issue, crossed: running is not null, row.Climb.RaisedBy, now);
 
         project.NextIssueNumber++;
         db.Issues.Add(issue);
@@ -187,8 +203,18 @@ public class ClimbJob(
 
         var key = IssueKey.Format(project.Key, issue.Number);
 
-        foreach (var capabilityId in servedIds)
-            db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = capabilityId, IssueId = issue.Id, Actor = ReflectionCadenceJob.Actor, At = now });
+        if (ambition)
+        {
+            var rows = (await db.Capabilities.Where(c => servedIds.Contains(c.Id) && c.IssueId == null).ToListAsync(ct))
+                .OrderBy(c => c.Level).ThenBy(c => c.Id)
+                .ToList();
+            CapabilityWrites.Join(issue, rows, ReflectionCadenceJob.Actor, now);
+        }
+        else
+        {
+            foreach (var capabilityId in servedIds)
+                db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = capabilityId, IssueId = issue.Id, Actor = ReflectionCadenceJob.Actor, At = now });
+        }
 
         db.AreaClimbIssues.Add(new EfHatchAreaClimbIssue
         {
@@ -237,13 +263,23 @@ public class ClimbJob(
         }
     }
 
-    /// <summary>The area's capabilities up to the level filed that do not hold and have nothing behind them, by level.</summary>
-    private async Task<List<(long Id, ClimbSpecification.Line Line)>> ServedAsync(
-        long areaId, int filed, List<EfHatchStatus> statuses, CancellationToken ct)
+    /// <summary>One capability up to the level filed that does not hold, and the work already behind it, or null where it has none.</summary>
+    private sealed record Gap(long Id, ClimbSpecification.Line Line, string? Behind);
+
+    /// <summary>
+    /// The area's capabilities up to the level filed that do not hold, by level. What is filed takes on the ones with
+    /// nothing behind them.
+    /// </summary>
+    private async Task<List<Gap>> GapAsync(long areaId, int filed, List<EfHatchStatus> statuses, CancellationToken ct)
     {
         var own = await db.Capabilities.AsNoTracking()
             .Where(c => c.AreaId == areaId && c.Level != null && c.Level <= filed)
-            .Select(c => new { c.Id, c.IssueId, Level = c.Level!.Value, c.Name, c.Statement })
+            .Select(c => new
+            {
+                c.Id, c.IssueId, Level = c.Level!.Value, c.Name, c.Statement,
+                AmbitionProjectKey = c.Issue!.Project!.Key,
+                AmbitionNumber = (int?)c.Issue!.Number,
+            })
             .ToListAsync(ct);
         var ids = own.Select(c => c.Id).ToList();
 
@@ -253,16 +289,85 @@ public class ClimbJob(
                 .Select(l => new { l.CapabilityId, l.Issue!.StatusId })
                 .ToListAsync(ct))
             .ToLookup(l => l.CapabilityId, l => l.StatusId);
+        var servedBy = await CapabilityWrites.ServedByAsync(db, ids, ct);
 
         return own
             .Where(c => ReadinessScale.IsWritable(c.Level))
-            .Where(c =>
-            {
-                var holds = newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds;
-                return !holds && !ReadinessReads.HasWorkBehind(c.IssueId is not null, CapabilityStage.Of(statuses, holds, serving[c.Id].ToList()));
-            })
+            .Where(c => newest.GetValueOrDefault(c.Id)?.Verdict != EfHatchCapabilityVerdict.Holds)
             .OrderBy(c => c.Level).ThenBy(c => c.Id)
-            .Select(c => (c.Id, new ClimbSpecification.Line(c.Level, CapabilityShortName.Of(c.Name, c.Statement), c.Statement)))
+            .Select(c => new Gap(
+                c.Id,
+                new ClimbSpecification.Line(c.Level, CapabilityShortName.Of(c.Name, c.Statement), c.Statement),
+                ReadinessReads.HasWorkBehind(c.IssueId is not null, CapabilityStage.Of(statuses, holds: false, serving[c.Id].ToList()))
+                    ? GoalSlot.BehindOf(
+                        c.AmbitionNumber is { } number ? IssueKey.Format(c.AmbitionProjectKey, number) : null,
+                        servedBy.GetValueOrDefault(c.Id, []))
+                    : null))
             .ToList();
+    }
+
+    /// <summary>Whether <paramref name="raiser"/> may pre-approve in the project now: a role can be taken away.</summary>
+    private async Task<bool> HonoursAsync(Guid raiser, int projectId, List<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        // A job has no request, so the actor directory never lists the local person.
+        var local = raiser == LocalCaller.PersonId && await roster.IsLiveAsync(raiser, ct) ? raiser : (Guid?)null;
+        var authority = await SetterAuthority.ReadAsync(db, actors, statuses, ct, alsoLive: local);
+        return authority.HonoursPreApproval(PreApprovalLevels.PreApproved, raiser, projectId);
+    }
+
+    /// <summary>
+    /// Starts each ambition a climb filed that was waiting on its design: pre-approved, designed, never started and
+    /// reading <c>ready</c>. Looked for on its own, since the climb that filed it may have ended.
+    /// </summary>
+    private async Task StartDesignedAsync(CancellationToken ct)
+    {
+        var waiting = await db.Issues.AsNoTracking()
+            .Where(i => i.Type == "ambition" && i.Design && i.DesignDoneAt != null && i.StartedAt == null
+                        && i.PreApproval == PreApprovalLevels.PreApproved && i.PreApprovalSetBy != null
+                        && db.AreaClimbIssues.Any(f => f.IssueId == i.Id))
+            .OrderBy(i => i.Id)
+            .Select(i => i.Id)
+            .ToListAsync(ct);
+
+        foreach (var issueId in waiting)
+        {
+            try
+            {
+                await TryStartAsync(issueId, ct);
+            }
+            catch (DbUpdateException e)
+            {
+                db.ChangeTracker.Clear();
+                logger.LogWarning(e, "Ambition {IssueId} could not be started - left for the next firing", issueId);
+            }
+        }
+    }
+
+    /// <summary>Moves one into the implementation column, by the route every move takes, where nothing holds it.</summary>
+    private async Task TryStartAsync(long issueId, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+
+        var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
+        if (Columns.Implementation(statuses) is not { } implementation) return;
+
+        // A session still holds it: the move waits for that one to end.
+        if (await db.Issues.Where(claims.Live(time.GetUtcNow())).AnyAsync(i => i.Id == issueId, ct)) return;
+
+        var issue = await db.Issues.Include(i => i.Project).FirstAsync(i => i.Id == issueId, ct);
+        var from = statuses.First(s => s.Id == issue.StatusId);
+        var capabilities = await db.Capabilities.CountAsync(c => c.IssueId == issueId, ct);
+
+        // No column shapes it (Dispatch.NothingToShape), and holds and budget are not read before the column is.
+        var stage = AmbitionStage.Of(from, statuses, capabilities, holds: 0, shapingStatusId: null, budgetSpent: false, passFold: null).Stage;
+        if (stage != AmbitionStage.Ready) return;
+
+        var setter = issue.PreApprovalSetBy!.Value;
+        if (!await HonoursAsync(setter, issue.ProjectId, statuses, ct)) return;
+
+        // A refused move writes nothing, so the next firing asks again.
+        await new IssueMoves(db, actors, claims, ranks, time, chat: null, dispatch).MoveAsync(
+            issue, implementation, issue.StatusId, MovingPerson.Of(ReflectionCadenceJob.Actor, setter, approves: true),
+            wipOverride: false, after: null, before: null, ct);
     }
 }

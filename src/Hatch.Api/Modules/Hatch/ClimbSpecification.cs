@@ -5,7 +5,7 @@ using Hatch.Contracts;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// The words of the epic a climb files: its title and Specification. Pure, as <see cref="GoalSlot"/> is, so a
+/// The words of what a climb files, an epic or an ambition: its title and Specification. Pure, as <see cref="GoalSlot"/> is, so a
 /// test reads it without a database.
 /// </summary>
 internal static class ClimbSpecification
@@ -24,9 +24,13 @@ internal static class ClimbSpecification
     /// Names the area, the level filed and the goal, then gives the area's summary, the level's meaning (the
     /// ladder's, else the house's) and brief, and the capabilities served, by level. A blank summary or brief
     /// is left out, as is the list where the epic serves none.
+    ///
+    /// An ambition gives <paramref name="gap"/> in place of that list: every capability up to the level that does
+    /// not hold, said as <see cref="GoalSlot.AppendGap"/> says it.
     /// </summary>
     internal static string Specification(
-        string areaName, string? summary, int level, int goal, LadderDto ladder, IReadOnlyList<Line> served)
+        string areaName, string? summary, int level, int goal, LadderDto ladder, IReadOnlyList<Line> served,
+        IReadOnlyList<GoalSlot.Line>? gap = null)
     {
         var own = Of(ladder, level);
         var text = new StringBuilder();
@@ -38,7 +42,12 @@ internal static class ClimbSpecification
         text.Append("\nWhat the level means: ").Append(own?.Meaning ?? ReadinessScale.Levels[level].Meaning).Append('\n');
         if (!string.IsNullOrWhiteSpace(own?.Brief)) text.Append('\n').Append(own.Brief.Trim()).Append('\n');
 
-        if (served.Count > 0)
+        if (gap is not null)
+        {
+            text.Append('\n');
+            GoalSlot.AppendGap(text, gap);
+        }
+        else if (served.Count > 0)
         {
             text.Append("\nCapabilities this serves:\n");
             foreach (var line in served.OrderBy(l => l.Level))

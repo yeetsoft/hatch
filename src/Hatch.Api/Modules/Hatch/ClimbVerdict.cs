@@ -52,8 +52,7 @@ public static class ClimbVerdict
     /// issue and a capability up to it does not hold (goes on, nothing to file). Else the next level is the lowest above
     /// the area's, up to the goal, that the ladder says files an epic or an ambition, passing over a filed level whose
     /// capabilities hold. No such level ends it <c>nothing_left</c>. It waits where that level is filed already, or has
-    /// nothing to shape it, or (<paramref name="epicRow"/> false) no playbook row covers an epic. An ambition level
-    /// files nothing.
+    /// nothing to shape it, or the level files an epic and (<paramref name="epicRow"/> false) no playbook row covers one.
     ///
     /// The places left under <paramref name="limit"/> by the placed climbs that neither end nor wait go to the
     /// unplaced ones that neither end nor wait, in order. A climb left without one waits its turn
@@ -109,9 +108,8 @@ public static class ClimbVerdict
             var standard = own.Capabilities?.Any(c => c.Statement.Length > 0) == true;
             if (!standard && !area.Capabilities.Any(c => c.Level == level)) return (null, null, Shaping(level));
 
-            if (own.Files == LadderFiles.Ambition) return (null, null, null);
-
-            return epicRow ? (null, level, null) : (null, null, NoRow(level));
+            // An ambition needs no playbook row to be filed.
+            return own.Files == LadderFiles.Ambition || epicRow ? (null, level, null) : (null, null, NoRow(level));
         }
 
         return (EfHatchAreaClimb.NothingLeft, null, null);
