@@ -231,6 +231,25 @@ describe('areaEventWords', () => {
     expect(areaEventWords(event({ kind: 'goal_cleared', payload: { from: { level: 7, by: null }, to: null } }), capsById)).toBe('Goal TRL 7 cleared.');
   });
 
+  it('says a climb started, with the level it climbs to', () => {
+    const started = event({ kind: 'climb_started', payload: { climbId: 'c1', goal: 6, raisedBy: 'maya' } });
+    expect(areaEventWords(started, capsById)).toBe('Climb started to TRL 6.');
+    expect(areaEventWords(event({ kind: 'climb_started', payload: {} }), capsById)).toBe('Climb started.');
+  });
+
+  it('says a level filed, with the issue it became, or that one was where the payload is bare', () => {
+    expect(areaEventWords(event({ kind: 'level_filed', payload: { level: 3, issueKey: 'AER-9' } }), capsById)).toBe('TRL 3 filed as AER-9.');
+    expect(areaEventWords(event({ kind: 'level_filed', payload: {} }), capsById)).toBe('A level was filed.');
+  });
+
+  it('says why a climb ended', () => {
+    const ended = (why: string) => areaEventWords(event({ kind: 'climb_ended', payload: { climbId: 'c1', why } }), capsById);
+    expect(ended('lowered')).toBe('Climb ended: the goal was lowered.');
+    expect(ended('cleared')).toBe('Climb ended: the goal was cleared.');
+    expect(ended('met')).toBe('Climb ended: the goal was met.');
+    expect(areaEventWords(event({ kind: 'climb_ended', payload: {} }), capsById)).toBe('Climb ended.');
+  });
+
   it('says a goal put on the board, with the ambition it became', () => {
     const payload = { id: 4, ambition: 'AER-160', carried: [1, 2], staying: [3] };
     expect(areaEventWords(event({ kind: 'goal_slotted', payload }), capsById)).toBe('Goal put on the board as AER-160.');
@@ -280,5 +299,7 @@ describe('an area\'s history for a project with a ladder', () => {
     expect(words(event('goal_set', { to: { level: 7, by: null } }))).toBe('Goal set to Level 7.');
     expect(words(event('goal_set', { from: { level: 7, by: null }, to: { level: 7, by: '2027-01-15' } }))).toBe('Goal Level 7 moved to 15 Jan 2027.');
     expect(words(event('goal_cleared', { from: { level: 7 } }))).toBe('Goal Level 7 cleared.');
+    expect(words(event('climb_started', { goal: 7 }))).toBe('Climb started to Level 7.');
+    expect(words(event('level_filed', { level: 3, issueKey: 'AER-9' }))).toBe('Level 3 filed as AER-9.');
   });
 });
