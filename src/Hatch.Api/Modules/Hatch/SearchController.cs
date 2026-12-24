@@ -216,9 +216,9 @@ public class SearchController(
                 SpecificationMatched = EF.Functions.ToTsVector(SearchQuery.Config, i.Specification)
                     .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)),
                 CommentMatched = db.Comments.Any(c => c.IssueId == i.Id &&
-                    c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
+                    c.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
                 WorkLogMatched = db.WorkLog.Any(w => w.IssueId == i.Id &&
-                    w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
+                    w.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
             }));
 
         // Nothing to read when the words found nothing, or the page is past the end.
@@ -457,10 +457,10 @@ public class SearchController(
                 .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
             .Select(i => i.Id).ToListAsync(ct);
         var comment = await db.Comments.AsNoTracking()
-            .Where(c => ids.Contains(c.IssueId) && c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Where(c => ids.Contains(c.IssueId) && c.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
             .Select(c => c.IssueId).Distinct().ToListAsync(ct);
         var workLog = await db.WorkLog.AsNoTracking()
-            .Where(w => ids.Contains(w.IssueId) && w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Where(w => ids.Contains(w.IssueId) && w.Search!.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
             .Select(w => w.IssueId).Distinct().ToListAsync(ct);
 
         // The order the JSON route lists a hit's flags in.
@@ -621,7 +621,14 @@ public class SearchController(
         else
         {
             ordered = tsquery is not null
-                ? query.OrderByDescending(i => i.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                // The rank is read by key from a lookup of its own, once per hit, not through the
+                // issue's own Search navigation: that is a LEFT JOIN of the table to itself, which
+                // Postgres turns into a hash of the whole table when the hits are many or few
+                // are expected, as under an "or" (HA-3880).
+                ? query.OrderByDescending(i => db.Issues
+                        .Where(r => r.Id == i.Id)
+                        .Select(r => r.Search!.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                        .FirstOrDefault())
                     // The bool key is false before true, so this puts the closed
                     // issues first among equals, and among those, newest-closed first.
                     .ThenBy(i => i.ClosedAt == null)
