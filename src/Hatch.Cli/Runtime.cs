@@ -372,7 +372,7 @@ public sealed partial record Runtime(
         // the next beat carries it, and the board stops electing this runner.
         Workspace = (path, baseBranch) => new Workspace(path, baseBranch, Say.Line, Say.Complain, unsigned: Unsigned,
             refused: why => ForgeCache.Record(path, new ForgeSignInAnswer(ForgeSignInStates.Fails, why), Clock.GetUtcNow())),
-        MakeForge = (path, canonical) => new GhForge(path, canonical, say: Say.Complain),
+        MakeForge = (path, canonical) => new GhForge(path, canonical, limits: ForgeLimits, say: Say.Complain),
         Self = () => new LoopSource(Root),
         SourceRevision = () => new GitSourceRevision(Root),
         NewBoard = () => new Board(new HatchClient(Settings, onWaiting: Say.Complain), refusesDangerous: Settings.RefusesDangerous)

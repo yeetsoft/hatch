@@ -1286,17 +1286,26 @@ the answer already held is the answer. A question that came back with no answer
 counts as asked, so a host that is down is not tried again on every beat.
 
 **What the board is told.** The loop says what it found on every heartbeat, as
-`forge` (`works` or `fails`) and, beside `fails`, `forgeWhy`. A runner serves
-several checkouts and the board keeps one answer for it, the worst of them:
-`fails`, then `works`. The answer is the latest one for each checkout, including
-any clone made under the workspace since the start, and a checkout not yet
-answered says nothing. A `hatch work` run sends none on a beat, since it shares
-the loop's own row. The CLI also puts the answer on every read a dispatch is
-judged on - `work/next`, `work/queue`, `work/KEY`, and a hop - as `forge=works`
-or `forge=fails`, with `forgeWhy=` beside `fails`, escaped; `hatch queue` and
-`hatch next` ask each checkout once, at once, before their read. A machine with
-nothing answered sends no parameter. The board stores the beat's answer and reads
-it on a dispatch, as the next section says.
+`forge` (`works`, `fails` or `limited`) and, beside `fails`, `forgeWhy`. A runner
+serves several checkouts and the board keeps one answer for it, the worst of
+them: `fails`, then `limited`, then `works`. The answer is the latest one for
+each checkout, including any clone made under the workspace since the start, and
+a checkout not yet answered says nothing.
+
+`limited` is not a sign-in answer. It says that a host one of the checkouts uses
+is [held for a used-up rate limit](#githubs-rate-limit), and beside it the beat sends
+`forgeUntil`, the latest hold among those hosts. A checkout whose sign-in `fails`
+still wins over it. A hold ends by the clock: the first beat after the reset
+sends the sign-in answer the runner kept through the hold, with no new `gh` call.
+
+A `hatch work` run sends none on a beat, since it shares the loop's own row. The
+CLI also puts the answer on every read a dispatch is judged on - `work/next`,
+`work/queue`, `work/KEY`, and a hop - as `forge=works`, `forge=fails` or
+`forge=limited`, with `forgeWhy=` beside `fails`, escaped. A read never carries
+`forgeUntil`: the time is the beat's. `hatch queue` and `hatch next` ask each
+checkout once, at once, before their read. A machine with nothing answered sends
+no parameter. The board stores the beat's answer and reads it on a dispatch, as
+the next section says.
 
 **What the board does with the answer.** A runner whose forge `fails` is not
 handed a move that ends in a pull request, so it stops finishing work nobody can
@@ -1326,8 +1335,12 @@ has said `fails`.
 The **Runners** page reads it on the runner's own page as *Signed in to its
 forge* or *Forge sign-in fails* with what `gh` said, and marks a runner whose
 forge sign-in fails with a **failing** badge in the list. `hatch
-runners` prints the same on the runner's line
+runners` prints the same on the runner's line, and `forge limited until 21:15
+UTC` for a runner that is waiting out a rate limit
 ([`runners`](cli-reference#runners)). A runner that said nothing shows nothing.
+A runner waiting out GitHub's rate limit reads *Forge limited until 9:15pm* in the
+viewer's own time, as a note and not a failure: no red, no **failing** badge. The line
+goes once that time has passed.
 
 A signing or forge failure also shows on the runner's page under **Failing**,
 as *Cannot sign its commits since 7:40pm - git said: …* or *Cannot reach its
@@ -1415,7 +1428,8 @@ read is no hold. Runners on other machines, or other users, do not see it: each
 finds the limit for itself, once, and holds.
 
 A held host is not a lost sign-in. The sign-in check starts nothing for it, and the
-runner's sign-in answer stays what it was.
+runner's sign-in answer stays what it was. The runner's page says it is waiting, and
+until when: *Forge limited until 9:15pm*, gone once that time has passed.
 
 ## Preferred
 
