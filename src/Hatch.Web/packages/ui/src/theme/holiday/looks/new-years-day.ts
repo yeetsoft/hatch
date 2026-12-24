@@ -1,6 +1,7 @@
 /* The paper's tint: an OKLCH chroma and an absolute hue. holiday.css carries the figures it derives.
    The cap lifts higher, and first light comes out of the crack. */
 import { svgNode, type EggCostume } from '../egg';
+import { clock, rocket, burst } from '../flowIcons';
 
 const gold = { fill: 'var(--holiday-gold)' };
 const light = { fill: 'var(--holiday-sun)' };
@@ -23,4 +24,4 @@ const egg: EggCostume = {
   ],
 };
 
-export default { id: 'new-years-day', paper: { tint: 0.006, hue: 60 }, egg };
+export default { id: 'new-years-day', paper: { tint: 0.006, hue: 60 }, egg, icons: { waiting: clock, inFlight: rocket, delivered: burst } };
