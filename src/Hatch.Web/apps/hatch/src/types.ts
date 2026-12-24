@@ -5012,12 +5012,15 @@ export interface Runner {
       masked. Mirrors RunnerDto.SigningWhy. */
   signingWhy?: string | null;
   /** Whether this runner is signed in to its forge, the worst over the checkouts it serves:
-      `fails` before `works`. Absent or null where it never said; a word this build does
-      not know reads as no answer. Mirrors RunnerDto.Forge. */
-  forge?: 'works' | 'fails' | null;
+      `fails` before `limited` before `works`. Absent or null where it never said; a word this
+      build does not know reads as no answer. Mirrors RunnerDto.Forge. */
+  forge?: 'works' | 'fails' | 'limited' | null;
   /** What gh said, where `forge` is `fails` - one line of at most 200 characters. Mirrors
       RunnerDto.ForgeWhy. */
   forgeWhy?: string | null;
+  /** Until when the forge's rate limit holds, an ISO time, where `forge` is `limited`. Set only
+      beside `limited`; the board drops a time that has passed. Mirrors RunnerDto.ForgeUntil. */
+  forgeUntil?: string | null;
   /** What this runner cannot do now, one row per kind per checkout it is heard from at.
       Absent from a board that predates it; read as none. Mirrors RunnerDto.Failures. */
   failures?: RunnerFailure[];

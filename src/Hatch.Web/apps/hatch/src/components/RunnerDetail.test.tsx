@@ -508,6 +508,25 @@ describe('IdentityCard', () => {
     expect(html).toMatch(/text-danger[^>]*>Forge sign-in fails: token expired/);
   });
 
+  it('says a limited forge in muted words, with the time, and not as a failure', () => {
+    const now = new Date('2026-09-08T12:00:00Z');
+    const html = renderToStaticMarkup(
+      <IdentityCard runner={runner({ forge: 'limited', forgeUntil: '2026-09-08T12:30:00Z' })} now={now} />,
+    );
+    expect(html).toContain('Forge limited until');
+    expect(html).not.toMatch(/text-danger[^>]*>Forge limited/);
+    expect(html).not.toContain('hatch-runner-forge');
+    expect(html).not.toContain('failing');
+  });
+
+  it('shows no forge line for a limit whose time has passed', () => {
+    const now = new Date('2026-09-08T12:00:00Z');
+    const html = renderToStaticMarkup(
+      <IdentityCard runner={runner({ forge: 'limited', forgeUntil: '2026-09-08T11:59:00Z' })} now={now} />,
+    );
+    expect(html).not.toMatch(/forge/i);
+  });
+
   it('shows no forge line for a runner that never said, or one saying a word it does not know', () => {
     expect(renderToStaticMarkup(<IdentityCard runner={runner()} />)).not.toMatch(/forge/i);
     expect(renderToStaticMarkup(<IdentityCard runner={runner({ forge: 'maybe' as never })} />)).not.toMatch(/forge/i);

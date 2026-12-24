@@ -1338,6 +1338,9 @@ forge sign-in fails with a **failing** badge in the list. `hatch
 runners` prints the same on the runner's line, and `forge limited until 21:15
 UTC` for a runner that is waiting out a rate limit
 ([`runners`](cli-reference#runners)). A runner that said nothing shows nothing.
+A runner waiting out GitHub's rate limit reads *Forge limited until 9:15pm* in the
+viewer's own time, as a note and not a failure: no red, no **failing** badge. The line
+goes once that time has passed.
 
 A signing or forge failure also shows on the runner's page under **Failing**,
 as *Cannot sign its commits since 7:40pm - git said: …* or *Cannot reach its
@@ -1425,7 +1428,8 @@ read is no hold. Runners on other machines, or other users, do not see it: each
 finds the limit for itself, once, and holds.
 
 A held host is not a lost sign-in. The sign-in check starts nothing for it, and the
-runner's sign-in answer stays what it was.
+runner's sign-in answer stays what it was. The runner's page says it is waiting, and
+until when: *Forge limited until 9:15pm*, gone once that time has passed.
 
 ## Preferred
 
