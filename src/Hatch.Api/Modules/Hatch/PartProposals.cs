@@ -51,7 +51,8 @@ public sealed record PartPressResult(PartPressCase Case, string? Why, EfHatchPar
 /// </remarks>
 public sealed class PartProposals(
     HatchContext db, ChatLinkRoster roster, IOptions<AuthOptions> auth, TimeProvider time, IssueMoves moves,
-    IActorDirectory actors, ChatOutbox? chatOutbox = null, ChatLinks? links = null)
+    IActorDirectory actors, ChatOutbox? chatOutbox = null, ChatLinks? links = null, IAuthService? keys = null,
+    RunnerStateLog? stateLog = null, FindingBugFiler? filer = null)
 {
     /// <summary>The most open proposals one person is given.</summary>
     public const int MostOpenPerPerson = 3;
@@ -66,7 +67,7 @@ public sealed class PartProposals(
         return query.Where(p => p.EndedAt >= cutoff);
     }
 
-    private PartActionHost Host => new(db, roster, auth, moves, actors, chatOutbox, links);
+    private PartActionHost Host => new(db, roster, auth, moves, actors, chatOutbox, links, keys, stateLog, filer, time);
 
     /// <summary>
     /// Turns the proposals of a pass that has just ended into rows, in the caller's transaction, and saves them.
@@ -85,21 +86,21 @@ public sealed class PartProposals(
         if (proposed.Count == 0) return null;
 
         var levels = await db.PartLevels.AsNoTracking().ToDictionaryAsync(l => l.Kind, ct);
-        var issues = new Dictionary<string, EfHatchIssue?>(StringComparer.Ordinal);
-        foreach (var key in proposed.Select(p => p.Ticket).Distinct(StringComparer.Ordinal))
+        // What each proposal is about, by the subject as it was named and the arguments it came with: a finding with
+        // no project is filed where the arguments say.
+        var targets = new Dictionary<(string Subject, string Args), PartTarget?>();
+        foreach (var item in proposed)
         {
-            issues[key] = IssueKey.TryParse(key, out var projectKey, out var number)
-                ? await db.Issues.IgnoreQueryFilters().BoardsOnly().Include(i => i.Project)
-                    .WithKey(projectKey, number).FirstOrDefaultAsync(ct)
-                : null;
+            var asked = (item.Ticket, item.With?.GetRawText() ?? "{}");
+            if (!targets.ContainsKey(asked)) targets[asked] = await PartSubjects.ResolveAsync(Host, asked.Item1, asked.Item2, ct);
         }
 
-        var projects = issues.Values.Where(i => i is not null).Select(i => i!.ProjectId).Distinct().ToList();
+        var projects = targets.Values.Where(t => t?.ProjectId is not null).Select(t => t!.ProjectId!.Value).Distinct().ToList();
         var (owners, names) = await StuckOwnerMessages.LiveOwnersAsync(db, roster, projects, ct);
 
         var open = await db.PartProposals.IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.State == EfHatchPartProposal.Open)
-            .Select(p => new { p.IssueId, p.Kind, p.ForPersonId })
+            .Select(p => new { p.IssueId, p.Subject, p.Kind, p.ForPersonId })
             .ToListAsync(ct);
         var held = open.GroupBy(p => p.ForPersonId).ToDictionary(g => g.Key ?? Guid.Empty, g => g.Count());
 
@@ -112,51 +113,63 @@ public sealed class PartProposals(
             var level = levels.TryGetValue(item.Kind, out var set) ? set.Level : EfHatchPartLevel.Propose;
             if (action is null || level == EfHatchPartLevel.Say) continue;
 
-            if (issues[item.Ticket] is not { } issue)
-            {
-                dropped.Add($"{label}: there is no such ticket");
-                continue;
-            }
-
             var args = item.With?.GetRawText() ?? "{}";
-            if (await action.AlreadySoAsync(Host, issue, args, ct))
+            if (targets[(item.Ticket, args)] is not { } target)
             {
-                dropped.Add($"{label}: the ticket already is as asked");
+                dropped.Add($"{label}: there is no such {SubjectWord(item.Ticket)}");
                 continue;
             }
 
-            if (await action.ProposableAsync(Host, issue, args, ct) is { } no)
+            if (await action.AlreadySoAsync(Host, target, args, ct))
+            {
+                dropped.Add($"{label}: {AlreadyAsAsked(target)}");
+                continue;
+            }
+
+            if (await action.ProposableAsync(Host, target, args, ct) is { } no)
             {
                 dropped.Add($"{label}: {no}");
                 continue;
             }
 
-            if (open.Any(p => p.IssueId == issue.Id && p.Kind == item.Kind)
-                || added.Any(p => p.IssueId == issue.Id && p.Kind == item.Kind))
+            // A ticket is told apart by its id, and anything else by the subject as it was named.
+            var issueId = target.Issue?.Id;
+            var subject = target.Issue is null ? target.Subject : null;
+            bool Same(long? otherIssue, string? otherSubject, string otherKind) =>
+                otherKind == item.Kind && otherIssue == issueId && otherSubject == subject;
+
+            if (open.Any(p => Same(p.IssueId, p.Subject, p.Kind)) || added.Any(p => Same(p.IssueId, p.Subject, p.Kind)))
             {
                 dropped.Add($"{label}: already proposed");
                 continue;
             }
 
-            if (await db.PartProposals.IgnoreQueryFilters().AnyAsync(p =>
-                    p.IssueId == issue.Id && p.Kind == item.Kind && p.StatusIdAtProposal == issue.StatusId
-                    && (p.State == EfHatchPartProposal.Declined || p.State == EfHatchPartProposal.Undone), ct))
+            // A person's no is remembered for as long as what it was about stays as it was: the ticket's column, or for
+            // a subject with no column, what the proposal read of it.
+            var basis = await action.BasisAsync(Host, target, ct);
+            var statusAtProposal = target.Issue?.StatusId ?? 0;
+            var said = await db.PartProposals.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.Kind == item.Kind && p.IssueId == issueId && p.Subject == subject
+                    && p.StatusIdAtProposal == statusAtProposal
+                    && (p.State == EfHatchPartProposal.Declined || p.State == EfHatchPartProposal.Undone))
+                .Select(p => p.Basis).ToListAsync(ct);
+            if (said.Any(b => target.Issue is not null || b == basis))
             {
-                dropped.Add($"{label}: a person said no while it was in this column");
+                dropped.Add($"{label}: a person said no while it was " + (target.Issue is not null ? "in this column" : "as it is"));
                 continue;
             }
 
             var row = new EfHatchPartProposal
             {
-                PassId = passId, Kind = item.Kind, IssueId = issue.Id, Reason = item.Reason, CreatedAt = now,
-                StatusIdAtProposal = issue.StatusId, Args = args, Basis = await action.BasisAsync(Host, issue, ct),
+                PassId = passId, Kind = item.Kind, IssueId = issueId, Subject = subject, Reason = item.Reason, CreatedAt = now,
+                StatusIdAtProposal = statusAtProposal, Args = args, Basis = basis,
             };
 
             // A move saves itself, so an action that moves lands just before its proposal's row is added below; the
             // pass's own transaction holds the two together. One a rule refuses is proposed to a person instead.
             if (level is EfHatchPartLevel.DoAndReport or EfHatchPartLevel.Do && action.Undoable
-                && levels[item.Kind].SetById is { } admin && await action.MayAsync(Host, admin, issue, ct)
-                && await action.DoAsync(Host, issue, args, admin, PartActions.ActorFor(levels[item.Kind].SetBy), now, ct) is null)
+                && levels[item.Kind].SetById is { } admin && await action.MayAsync(Host, admin, target, ct)
+                && await action.DoAsync(Host, target, args, admin, PartActions.ActorFor(levels[item.Kind].SetBy), now, ct) is null)
             {
                 row.State = EfHatchPartProposal.DoneAlone;
                 row.ActedAtLevel = level;
@@ -168,8 +181,8 @@ public sealed class PartProposals(
             }
 
             // Its person is the project's only live owner; where there is not exactly one, whoever may do it.
-            var person = owners.GetValueOrDefault(issue.ProjectId) is { Count: 1 } only ? only[0] : (Guid?)null;
-            if (person is { } chosen && !await PersonScope.SeesAsync(db, auth, chosen, issue.ProjectId, ct))
+            var person = target.ProjectId is { } owned && owners.GetValueOrDefault(owned) is { Count: 1 } only ? only[0] : (Guid?)null;
+            if (person is { } chosen && !await action.SeesAsync(Host, chosen, target, ct))
             {
                 dropped.Add($"{label}: {names.GetValueOrDefault(chosen, "the owner")} cannot see the project");
                 continue;
@@ -204,16 +217,20 @@ public sealed class PartProposals(
     public async Task<PartPressResult> PressAsync(long id, Guid personId, string personName, string choice, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        await using var transaction = await BeginAsync(ct);
+
+        // A kind that does its work before the claim holds no transaction: its write holds its own connection and saves
+        // more than once, which a transaction here could not carry. Every other press reads and writes in one.
+        var early = choice == Do && await ReadAsync(id, ct) is { } first && PartActions.Find(first.Kind) is { DoesBeforeClaim: true };
+        await using var transaction = early ? null : await BeginAsync(ct);
 
         var row = await ReadAsync(id, ct);
         if (row is null) return new(PartPressCase.NotFound, "there is no such proposal", null);
         if (row.State != EfHatchPartProposal.Open) return new(PartPressCase.NotOpen, Said(row), row);
 
         var action = PartActions.Find(row.Kind);
-        if (action is null || await TrackedAsync(row, ct) is not { } issue) return new(PartPressCase.NotFound, "there is no such action", row);
+        if (action is null || await TrackedAsync(row, ct) is not { } target) return new(PartPressCase.NotFound, "there is no such action", row);
 
-        if (!await action.MayAsync(Host, personId, issue, ct)) return new(PartPressCase.NotAllowed, NotAllowed(action), row);
+        if (!await action.MayAsync(Host, personId, target, ct)) return new(PartPressCase.NotAllowed, NotAllowed(action), row);
 
         if (choice == No)
         {
@@ -222,9 +239,9 @@ public sealed class PartProposals(
                 : new(PartPressCase.NotOpen, Said(await ReadAsync(id, ct)), await ReadAsync(id, ct));
         }
 
-        var unfit = await action.AlreadySoAsync(Host, issue, row.Args, ct) ? "the ticket already is as asked"
-            : issue.StatusId != row.StatusIdAtProposal ? "the ticket has moved to another column since it was proposed"
-            : await action.StillFitsAsync(Host, issue, row.Args, row.Basis, ct);
+        var unfit = await action.AlreadySoAsync(Host, target, row.Args, ct) ? AlreadyAsAsked(target)
+            : target.Issue is { } moved && moved.StatusId != row.StatusIdAtProposal ? "the ticket has moved to another column since it was proposed"
+            : await action.StillFitsAsync(Host, target, row.Args, row.Basis, ct);
         if (unfit is not null)
         {
             // The end is kept, and committed, though the press did nothing. Where the claim fails, a press that
@@ -237,11 +254,27 @@ public sealed class PartProposals(
             return new(PartPressCase.Stale, $"nothing was done: {unfit}", await ReadAsync(id, ct));
         }
 
+        if (early)
+        {
+            // Done first, then claimed: where the claim is lost, the other press has the proposal and the one bug stays.
+            if (await action.DoAsync(Host, target, row.Args, personId, personName, now, ct) is { } refused)
+                return new(PartPressCase.Refused, $"nothing was done: {refused}", await ReadAsync(id, ct));
+
+            if (!await ClaimAsync(row, EfHatchPartProposal.Open, EfHatchPartProposal.Pressed, personId, personName, null, now, ct))
+            {
+                var ended = await ReadAsync(id, ct);
+                return new(PartPressCase.NotOpen, $"{Said(ended)}. What this press did before then stays, and is done once.", ended);
+            }
+
+            await db.SaveChangesAsync(ct);
+            return await Done(null, PartPressCase.Done, id, ct);
+        }
+
         // The second press waits on this row's lock, then finds it no longer open.
         if (!await ClaimAsync(row, EfHatchPartProposal.Open, EfHatchPartProposal.Pressed, personId, personName, null, now, ct))
             return new(PartPressCase.NotOpen, Said(await ReadAsync(id, ct)), await ReadAsync(id, ct));
 
-        if (await action.DoAsync(Host, issue, row.Args, personId, personName, now, ct) is { } refusal)
+        if (await action.DoAsync(Host, target, row.Args, personId, personName, now, ct) is { } refusal)
         {
             await GiveBackAsync(transaction, row, EfHatchPartProposal.Pressed, now, ct);
             return new(PartPressCase.Refused, $"nothing was done: {refusal}", await ReadAsync(id, ct));
@@ -262,15 +295,15 @@ public sealed class PartProposals(
         if (row.State != EfHatchPartProposal.DoneAlone) return new(PartPressCase.NotOpen, Said(row) ?? "the part did not do this alone", row);
 
         var action = PartActions.Find(row.Kind);
-        if (action is null || await TrackedAsync(row, ct) is not { } issue) return new(PartPressCase.NotFound, "there is no such action", row);
+        if (action is null || await TrackedAsync(row, ct) is not { } target) return new(PartPressCase.NotFound, "there is no such action", row);
         if (!action.Undoable) return new(PartPressCase.NotOpen, "it cannot be undone", row);
 
-        if (!await action.MayAsync(Host, personId, issue, ct)) return new(PartPressCase.NotAllowed, NotAllowed(action), row);
+        if (!await action.MayAsync(Host, personId, target, ct)) return new(PartPressCase.NotAllowed, NotAllowed(action), row);
 
         if (!await ClaimAsync(row, EfHatchPartProposal.DoneAlone, EfHatchPartProposal.Undone, personId, personName, null, now, ct))
             return new(PartPressCase.NotOpen, Said(await ReadAsync(id, ct)), await ReadAsync(id, ct));
 
-        if (await action.UndoAsync(Host, issue, row.Args, row.Basis, personName, now, ct) is { } why)
+        if (await action.UndoAsync(Host, target, row.Args, row.Basis, personName, now, ct) is { } why)
         {
             await GiveBackAsync(transaction, row, EfHatchPartProposal.Undone, now, ct);
             return new(PartPressCase.Stale, $"nothing was done: {why}", row);
@@ -300,7 +333,7 @@ public sealed class PartProposals(
     /// </summary>
     public async Task ExpireAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var rows = await db.PartProposals.IgnoreQueryFilters().AsNoTracking().Include(p => p.Issue)
+        var rows = await db.PartProposals.IgnoreQueryFilters().AsNoTracking().Include(p => p.Issue).ThenInclude(i => i!.Project)
             .Where(p => p.State == EfHatchPartProposal.Open).ToListAsync(ct);
 
         foreach (var row in rows)
@@ -311,9 +344,10 @@ public sealed class PartProposals(
             {
                 why = "three days passed with no answer";
             }
-            else if (PartActions.Find(row.Kind) is { } action && row.Issue is { } issue && await action.AlreadySoAsync(Host, issue, row.Args, ct))
+            else if (PartActions.Find(row.Kind) is { } action && await TrackedAsync(row, ct) is { } target
+                && await action.AlreadySoAsync(Host, target, row.Args, ct))
             {
-                (why, to) = ("the ticket already is as asked", EfHatchPartProposal.Stale);
+                (why, to) = (AlreadyAsAsked(target), EfHatchPartProposal.Stale);
             }
 
             if (why is not null) await ClaimAsync(row, EfHatchPartProposal.Open, to, null, PartActions.ActorPrefix, why, now, ct);
@@ -324,18 +358,34 @@ public sealed class PartProposals(
     public static PartProposalDto Map(EfHatchPartProposal row)
     {
         var action = PartActions.Find(row.Kind);
-        var key = IssueKey.Format(row.Issue!.Project!.Key, row.Issue.Number);
+
+        // A row with no ticket is told by what its basis kept, so a list of them reads no more rows.
+        var key = row.Issue is { Project: { } project } ? IssueKey.Format(project.Key, row.Issue.Number) : null;
+        var title = row.Issue?.Title ?? "";
 
         return new PartProposalDto(
-            row.Id, row.Kind, action?.Words ?? row.Kind, key, row.Issue.Title,
-            action?.Sentence(key, row.Issue.Title, row.Args, row.Basis) ?? row.Kind, row.Reason, row.ForPersonId, row.State, row.CreatedAt,
+            row.Id, row.Kind, action?.Words ?? row.Kind, key, title,
+            action?.Sentence(key ?? row.Subject ?? "", title, row.Args, row.Basis) ?? row.Kind, row.Reason, row.ForPersonId, row.State, row.CreatedAt,
             row.State == EfHatchPartProposal.Open ? row.CreatedAt + EfHatchPartProposal.Lifetime : null,
             row.EndedAt, row.EndedBy, row.EndedWhy);
     }
 
     /// <summary>The proposal's ticket, tracked so an action can change it, past the query filters.</summary>
-    private Task<EfHatchIssue?> TrackedAsync(EfHatchPartProposal row, CancellationToken ct) =>
-        db.Issues.IgnoreQueryFilters().BoardsOnly().Include(i => i.Project).FirstOrDefaultAsync(i => i.Id == row.IssueId, ct);
+    private Task<PartTarget?> TrackedAsync(EfHatchPartProposal row, CancellationToken ct) =>
+        SubjectOf(row) is { } subject ? PartSubjects.ResolveAsync(Host, subject, row.Args, ct) : Task.FromResult<PartTarget?>(null);
+
+    /// <summary>What a row is about, as the answer named it: its ticket's key, or the subject it keeps. The row's ticket and project are loaded.</summary>
+    internal static string? SubjectOf(EfHatchPartProposal row) =>
+        row.Issue is { Project: { } project } issue ? IssueKey.Format(project.Key, issue.Number) : row.Subject;
+
+    /// <summary>What a proposal's subject is, for a sentence saying there is none.</summary>
+    private static string SubjectWord(string subject) =>
+        PartSubjects.TryProject(subject, out _) ? "project"
+        : PartSubjects.TryFinding(subject, out _) ? "finding"
+        : PartSubjects.TryRunner(subject, out _, out _) ? "runner session"
+        : "ticket";
+
+    private static string AlreadyAsAsked(PartTarget target) => target.Issue is null ? "it already is as asked" : "the ticket already is as asked";
 
     private static string NotAllowed(PartAction action) => $"you may not do this: \"{action.Words}\" takes {action.Right}";
 

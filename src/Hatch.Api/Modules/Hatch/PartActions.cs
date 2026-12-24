@@ -9,22 +9,29 @@ using Microsoft.Extensions.Options;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>What an action needs to read the board, ask a person's right and do the thing: the parts a request or a job holds.</summary>
+/// <remarks>The last four are for the kinds that need them: a lift of a runner's pause, a filed bug, and the clock.</remarks>
 public sealed record PartActionHost(
     HatchContext Db, ChatLinkRoster Roster, IOptions<AuthOptions> Auth, IssueMoves Moves, IActorDirectory Actors,
-    ChatOutbox? ChatOutbox = null, ChatLinks? Links = null);
+    ChatOutbox? ChatOutbox = null, ChatLinks? Links = null, IAuthService? Keys = null, RunnerStateLog? StateLog = null,
+    FindingBugFiler? Filer = null, TimeProvider? Time = null)
+{
+    public DateTimeOffset Now => (Time ?? TimeProvider.System).GetUtcNow();
+}
 
 /// <summary>
 /// One kind of thing the part may propose, and the rules that are the same whoever asks: whether a person
-/// may do it, whether it still fits the ticket, how it is done and how it is put back. Code decides each of
-/// these; a model only names the kind, the ticket and, where the kind takes them, its arguments.
+/// may do it, whether it still fits what it is about, how it is done and how it is put back. Code decides each of
+/// these; a model only names the kind, the subject and, where the kind takes them, its arguments.
 /// </summary>
 /// <remarks>
-/// <para>An action may stage its change on the ticket it is given, for the caller to save together with the
+/// <para>An action may stage its change on what it is given, for the caller to save together with the
 /// proposal's own state, or save it itself inside the caller's transaction, so the two cannot disagree.</para>
 /// <para>An action that cannot be <see cref="Undoable"/> is held at <c>propose</c>: what the part does alone,
 /// a person can put back in one press.</para>
 /// <para><c>with</c> is the proposal's arguments as its row keeps them, a JSON object that
 /// <see cref="CheckWith"/> has passed; <c>basis</c> is <see cref="BasisAsync"/>'s answer.</para>
+/// <para>What a proposal is about is a <see cref="PartTarget"/>, in the form <see cref="CheckSubject"/> takes: a ticket's
+/// key unless the kind says otherwise (<see cref="SubjectShape"/>).</para>
 /// </remarks>
 public abstract class PartAction
 {
@@ -40,6 +47,9 @@ public abstract class PartAction
     /// <summary>The shape <c>with</c> takes, for the part's instructions, or null where the kind takes none.</summary>
     public virtual string? WithShape => null;
 
+    /// <summary>The form the proposal's <c>ticket</c> takes for this kind, for the part's instructions.</summary>
+    public virtual string SubjectShape => "a ticket key such as AER-1";
+
     /// <summary>Whether <see cref="UndoAsync"/> puts it back.</summary>
     public abstract bool Undoable { get; }
 
@@ -49,43 +59,69 @@ public abstract class PartAction
     /// <summary>What a person needs to press it, as the end of "it takes ...".</summary>
     public virtual string Right => "the User role, and the ticket's project in your scope";
 
+    /// <summary>
+    /// Whether <see cref="DoAsync"/> runs before the proposal is claimed, with no transaction open, instead of inside the
+    /// press's own. For a write that holds its own connection or saves more than once, and cannot be carried in one.
+    /// </summary>
+    public virtual bool DoesBeforeClaim => false;
+
+    /// <summary>Null where the subject is in this kind's form, else why not.</summary>
+    public virtual string? CheckSubject(string subject) =>
+        PartSubjects.IsTicket(subject) ? null : $"{Kind} takes {SubjectShape}";
+
     /// <summary>Null where a proposal's arguments are what this kind takes, else why not. A kind with none takes nothing.</summary>
     public virtual string? CheckWith(JsonElement? with) =>
         with is null || (with.Value.ValueKind == JsonValueKind.Object && !with.Value.EnumerateObject().Any())
             ? null
             : $"{Kind} takes no with";
 
-    /// <summary>What it would do, starting with the thing to do.</summary>
+    /// <summary>
+    /// What it would do, starting with the thing to do. <paramref name="key"/> and <paramref name="title"/> are the ticket's;
+    /// for a kind with no ticket, <paramref name="key"/> is the subject as the proposal names it and the rest is read from
+    /// <paramref name="basis"/>, so a list of proposals reads no more rows to say it.
+    /// </summary>
     public abstract string Sentence(string key, string title, string with, string basis);
 
-    /// <summary>What the board holds now that <see cref="StillFitsAsync"/> and <see cref="UndoAsync"/> need later, as JSON.</summary>
-    public abstract Task<string> BasisAsync(PartActionHost host, EfHatchIssue issue, CancellationToken ct);
+    /// <summary>Where a message about a proposal with no ticket links to, or null: the kind says what its subject is.</summary>
+    public virtual ChatLink? LinkFor(ChatLinks links, string subject) => null;
 
-    /// <summary>Null where this may be proposed on the ticket with these arguments at all, else why not.</summary>
-    public virtual Task<string?> ProposableAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct) =>
+    /// <summary>
+    /// The key of the project a proposal with no ticket belongs to, read from its subject and basis, or null where it
+    /// belongs to none. It is who a message is for: the project's owner.
+    /// </summary>
+    public virtual string? ProjectKeyOf(string subject, string basis) => null;
+
+    /// <summary>What the action needs later to tell whether it still fits and to put it back, as JSON, read now.</summary>
+    public abstract Task<string> BasisAsync(PartActionHost host, PartTarget target, CancellationToken ct);
+
+    /// <summary>Null where this may be proposed on the subject with these arguments at all, else why not.</summary>
+    public virtual Task<string?> ProposableAsync(PartActionHost host, PartTarget target, string with, CancellationToken ct) =>
         Task.FromResult<string?>(null);
 
     /// <summary>Null where the board is still as it was when the action was proposed, else why not.</summary>
-    public abstract Task<string?> StillFitsAsync(PartActionHost host, EfHatchIssue issue, string with, string basis, CancellationToken ct);
+    public abstract Task<string?> StillFitsAsync(PartActionHost host, PartTarget target, string with, string basis, CancellationToken ct);
 
-    /// <summary>Whether the ticket already is as the action would leave it.</summary>
-    public abstract Task<bool> AlreadySoAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct);
+    /// <summary>Whether the subject already is as the action would leave it.</summary>
+    public abstract Task<bool> AlreadySoAsync(PartActionHost host, PartTarget target, string with, CancellationToken ct);
 
-    /// <summary>Whether the person may do it to this ticket: the role its route asks, and the project in their scope.</summary>
-    public virtual async Task<bool> MayAsync(PartActionHost host, Guid personId, EfHatchIssue issue, CancellationToken ct) =>
-        await host.Roster.MaySetHumanWorkAsync(personId, ct)
-        && await PersonScope.SeesAsync(host.Db, host.Auth, personId, issue.ProjectId, ct);
+    /// <summary>Whether the person's scope reaches the subject: the project it is in, where it has one.</summary>
+    public virtual async Task<bool> SeesAsync(PartActionHost host, Guid personId, PartTarget target, CancellationToken ct) =>
+        target.ProjectId is not { } project || await PersonScope.SeesAsync(host.Db, host.Auth, personId, project, ct);
+
+    /// <summary>Whether the person may do it to this subject: the role its route asks, and the subject in their scope.</summary>
+    public virtual async Task<bool> MayAsync(PartActionHost host, Guid personId, PartTarget target, CancellationToken ct) =>
+        await host.Roster.MaySetHumanWorkAsync(personId, ct) && await SeesAsync(host, personId, target, ct);
 
     /// <summary>
-    /// Does the action on the ticket, in <paramref name="actorName"/>'s name and with <paramref name="personId"/>'s
+    /// Does the action to the subject, in <paramref name="actorName"/>'s name and with <paramref name="personId"/>'s
     /// right. Null where it did, else the sentence of the rule that refused it, with nothing changed.
     /// </summary>
     public abstract Task<string?> DoAsync(
-        PartActionHost host, EfHatchIssue issue, string with, Guid personId, string actorName, DateTimeOffset now, CancellationToken ct);
+        PartActionHost host, PartTarget target, string with, Guid personId, string actorName, DateTimeOffset now, CancellationToken ct);
 
     /// <summary>Puts the action back, or says why it cannot be.</summary>
     public abstract Task<string?> UndoAsync(
-        PartActionHost host, EfHatchIssue issue, string with, string basis, string actorName, DateTimeOffset now, CancellationToken ct);
+        PartActionHost host, PartTarget target, string with, string basis, string actorName, DateTimeOffset now, CancellationToken ct);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -107,6 +143,57 @@ public abstract class PartAction
         host.Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
 }
 
+/// <summary>
+/// An action whose subject is a ticket: the five that came first. It reads the ticket from the target and hands it to the
+/// methods below, which are the ones those kinds write.
+/// </summary>
+public abstract class TicketAction : PartAction
+{
+    public abstract Task<string> BasisAsync(PartActionHost host, EfHatchIssue issue, CancellationToken ct);
+
+    public virtual Task<string?> ProposableAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct) =>
+        Task.FromResult<string?>(null);
+
+    public abstract Task<string?> StillFitsAsync(PartActionHost host, EfHatchIssue issue, string with, string basis, CancellationToken ct);
+
+    public abstract Task<bool> AlreadySoAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct);
+
+    /// <summary>Whether the person may do it to this ticket: the role its route asks, and the project in their scope.</summary>
+    public virtual async Task<bool> MayAsync(PartActionHost host, Guid personId, EfHatchIssue issue, CancellationToken ct) =>
+        await host.Roster.MaySetHumanWorkAsync(personId, ct)
+        && await PersonScope.SeesAsync(host.Db, host.Auth, personId, issue.ProjectId, ct);
+
+    public abstract Task<string?> DoAsync(
+        PartActionHost host, EfHatchIssue issue, string with, Guid personId, string actorName, DateTimeOffset now, CancellationToken ct);
+
+    public abstract Task<string?> UndoAsync(
+        PartActionHost host, EfHatchIssue issue, string with, string basis, string actorName, DateTimeOffset now, CancellationToken ct);
+
+    public sealed override Task<string> BasisAsync(PartActionHost host, PartTarget target, CancellationToken ct) =>
+        BasisAsync(host, target.Issue!, ct);
+
+    public sealed override Task<string?> ProposableAsync(PartActionHost host, PartTarget target, string with, CancellationToken ct) =>
+        ProposableAsync(host, target.Issue!, with, ct);
+
+    public sealed override Task<string?> StillFitsAsync(
+        PartActionHost host, PartTarget target, string with, string basis, CancellationToken ct) =>
+        StillFitsAsync(host, target.Issue!, with, basis, ct);
+
+    public sealed override Task<bool> AlreadySoAsync(PartActionHost host, PartTarget target, string with, CancellationToken ct) =>
+        AlreadySoAsync(host, target.Issue!, with, ct);
+
+    public sealed override Task<bool> MayAsync(PartActionHost host, Guid personId, PartTarget target, CancellationToken ct) =>
+        MayAsync(host, personId, target.Issue!, ct);
+
+    public sealed override Task<string?> DoAsync(
+        PartActionHost host, PartTarget target, string with, Guid personId, string actorName, DateTimeOffset now, CancellationToken ct) =>
+        DoAsync(host, target.Issue!, with, personId, actorName, now, ct);
+
+    public sealed override Task<string?> UndoAsync(
+        PartActionHost host, PartTarget target, string with, string basis, string actorName, DateTimeOffset now, CancellationToken ct) =>
+        UndoAsync(host, target.Issue!, with, basis, actorName, now, ct);
+}
+
 /// <summary>The actions there are.</summary>
 public static class PartActions
 {
@@ -114,7 +201,10 @@ public static class PartActions
     public const string ActorPrefix = "Chief of Staiff";
 
     public static IReadOnlyList<PartAction> All { get; } =
-        [new SetHumanWork(), new ReorderCard(), new StartAmbition(), new AskQuestion(), new SetPriority()];
+        [
+            new SetHumanWork(), new ReorderCard(), new StartAmbition(), new AskQuestion(), new SetPriority(),
+            new SetProjectPriority(), new LiftRunnerPause(), new FileBug(),
+        ];
 
     public static PartAction? Find(string? kind) => All.FirstOrDefault(a => a.Kind == kind);
 
@@ -137,7 +227,7 @@ public static class PartActions
 }
 
 /// <summary>Sets a ticket's own human work to <c>human</c>, as <c>PUT /api/issues/{key}/human-work</c> does for a person.</summary>
-public sealed class SetHumanWork : PartAction
+public sealed class SetHumanWork : TicketAction
 {
     public const string Name = "set-human-work";
 
@@ -194,7 +284,7 @@ public sealed class SetHumanWork : PartAction
 /// Moves a card up or down its own column, as <c>POST /api/issues/{key}/move</c> does for a drag. A rank change
 /// leaves no event on the ticket, so the proposal's own record is what names the person who pressed.
 /// </summary>
-public sealed class ReorderCard : PartAction
+public sealed class ReorderCard : TicketAction
 {
     public const string Name = "reorder-card";
 
@@ -356,7 +446,7 @@ public sealed class ReorderCard : PartAction
 /// It has no undo, since a runner may take a pass at once, so it is only ever proposed.
 /// </summary>
 /// <remarks>Everything the proposal says of the start is read by code, never written by the model.</remarks>
-public sealed class StartAmbition : PartAction
+public sealed class StartAmbition : TicketAction
 {
     public const string Name = "start-ambition";
 
@@ -498,7 +588,7 @@ public sealed class StartAmbition : PartAction
 /// The bounds are the comments route's own (<c>IssueThreadController.InvalidOptions</c>), with the question held
 /// to what every other text the part writes is held to.
 /// </remarks>
-public sealed class AskQuestion : PartAction
+public sealed class AskQuestion : TicketAction
 {
     public const string Name = "ask-question";
 
@@ -625,7 +715,7 @@ public sealed class AskQuestion : PartAction
 /// the part never raises a ticket, so it cannot put work at the front. The change is written as the person who
 /// pressed, and a person's undo puts back the level and who set it.
 /// </summary>
-public sealed class SetPriority : PartAction
+public sealed class SetPriority : TicketAction
 {
     public const string Name = "set-priority";
 

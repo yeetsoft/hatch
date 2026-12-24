@@ -3610,7 +3610,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<Guid?>("ForPersonId")
                         .HasColumnType("uuid");
 
-                    b.Property<long>("IssueId")
+                    b.Property<long?>("IssueId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Kind")
@@ -3632,6 +3632,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<long>("StatusIdAtProposal")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
@@ -7149,8 +7152,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
                         .WithMany()
                         .HasForeignKey("IssueId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Issue");
                 });

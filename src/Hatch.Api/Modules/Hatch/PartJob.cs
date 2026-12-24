@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hatch.Api.Jobs;
+using Hatch.Api.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Quartz;
@@ -33,7 +34,7 @@ namespace Hatch.Api.Modules.Hatch;
 public class PartJob(
     HatchContext db, Waiting waiting, IPartLock gate, IOptions<HatchOptions> options, TimeProvider time,
     ILogger<PartJob> logger, PartProposals proposals, RunnerWake? wake = null,
-    PartProposalMessages? messages = null) : IAppJob
+    PartProposalMessages? messages = null, IAuthService? keys = null) : IAppJob
 {
     public const int IntervalSeconds = 60;
 
@@ -210,7 +211,8 @@ public class PartJob(
         if (wakes.Count == 0) return false;
 
         var (head, text) = PartTexts.Glance(new PartGlance(
-            now, wakes, joined, left, findings, events, list.Items, notes, await StatesAsync(threads, events, now, ct)));
+            now, wakes, joined, left, findings, events, list.Items, notes, await StatesAsync(threads, events, now, ct),
+            await PausesAsync(now, ct)));
 
         db.PartPasses.Add(new EfHatchPartPass
         {
@@ -238,10 +240,56 @@ public class PartJob(
         var rows = await db.GooseFindings.AsNoTracking()
             .Where(f => f.OpenedAt > since || f.ClosedAt > since)
             .OrderByDescending(f => f.ClosedAt ?? f.OpenedAt).ThenByDescending(f => f.Id)
-            .Select(f => new { f.Check, f.Sentence, f.ClosedAt })
+            .Select(f => new { f.Id, ProjectKey = f.Project == null ? null : f.Project.Key, f.Check, f.Sentence, f.ClosedAt })
             .ToListAsync(ct);
 
-        return rows.Select(f => new PartFindingNote(f.Check, f.Sentence, f.ClosedAt is not null)).ToList();
+        return rows.Select(f => new PartFindingNote(f.Id, f.ProjectKey, f.Check, f.Sentence, f.ClosedAt is not null)).ToList();
+    }
+
+    /// <summary>
+    /// What is paused now, longest first: each project at <see cref="ProjectPriorities.Paused"/> and each live runner
+    /// session the board has paused, as the subject a proposal to lift it names. Not a reason to wake: it is read when a pass is.
+    /// </summary>
+    private async Task<List<PartPause>> PausesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var pauses = new List<PartPause>();
+
+        var projects = await db.Projects.AsNoTracking()
+            .Where(p => p.Priority == ProjectPriorities.Paused)
+            .OrderBy(p => p.Key)
+            .Select(p => new { p.Key, p.PriorityAt, p.CreatedAt })
+            .ToListAsync(ct);
+        pauses.AddRange(projects.Select(p => new PartPause(
+            PartSubjects.OfProject(p.Key), $"level: {ProjectPriorities.Paused}", p.PriorityAt ?? p.CreatedAt)));
+
+        var sessions = await db.RunnerSessions.AsNoTracking()
+            .Where(s => s.EndedAt == null && s.AgentDownKind == RunnerAgentDownKinds.BoardPaused && s.AgentDownUntil > now)
+            .OrderBy(s => s.Id)
+            .ToListAsync(ct);
+        if (sessions.Count > 0)
+        {
+            var names = keys is null
+                ? new Dictionary<Guid, string>()
+                : (await keys.ListApiKeysAsync(ct)).ToDictionary(k => k.Id, k => k.Name);
+
+            // When the board paused it is kept on the failure it opened beside the pause, one per runner and place.
+            var began = (await db.RunnerFailures.AsNoTracking()
+                .Where(f => f.Kind == RunnerFailureKinds.BoardPaused && f.EndedAt == null)
+                .Select(f => new { f.ApiKeyId, f.Where, f.BeganAt })
+                .ToListAsync(ct))
+                .GroupBy(f => (f.ApiKeyId, Where: f.Where ?? ""))
+                .ToDictionary(g => g.Key, g => g.Min(f => f.BeganAt));
+
+            foreach (var session in sessions.Where(s => names.ContainsKey(s.ApiKeyId)))
+            {
+                var name = names[session.ApiKeyId];
+                pauses.Add(new PartPause(
+                    PartSubjects.OfRunner(name, session.Id), $"runner {name}, session {session.Id}",
+                    began.TryGetValue((session.ApiKeyId, session.Where ?? ""), out var at) ? at : null));
+            }
+        }
+
+        return pauses;
     }
 
     /// <summary>What happened to the tickets the open threads name, newest first, as many as a text holds.</summary>
