@@ -2,17 +2,19 @@ using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// The one read a session handed a shaping makes: the area its row names, the level the
-/// drafts start above, what the area holds, what each level above asks for and what has
-/// happened to it lately.
+/// drafts start above, what the area holds, what each level above asks for, how it is doing
+/// and what has happened to it lately.
 /// </summary>
 public class IssueShapingControllerTests
 {
@@ -199,6 +201,80 @@ public class IssueShapingControllerTests
     }
 
     [Fact]
+    public async Task TheNumbers_CarryTheLatestValueAndDay_WithTheEarlierOnesWhereThereAre()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var latest = new DateOnly(2026, 12, 20);
+        // Visits has a value exactly 7 days before its latest and none 28 days before; signups has an earlier value, but not on either day.
+        await h.NumberAsync(area, "visits", latest.AddDays(-28 - 1), 1m);
+        await h.NumberAsync(area, "visits", latest.AddDays(-7), 23m);
+        await h.NumberAsync(area, "visits", latest.AddDays(-6), 24m);
+        await h.NumberAsync(area, "visits", latest, 30.5m);
+        await h.NumberAsync(area, "signups", latest.AddDays(-2), 3m);
+        await h.NumberAsync(area, "signups", latest.AddDays(-10), 5m);
+
+        var read = await h.ReadAsync(await h.ShapingAsync(area));
+
+        Assert.Equal(
+            [
+                new("signups", latest.AddDays(-2), 3m, null, null),
+                new ReadinessNumberDto("visits", latest, 30.5m, 23m, null),
+            ],
+            read.Numbers);
+    }
+
+    [Fact]
+    public async Task TheTwentyEightDayValue_IsReadOnItsExactDay()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var latest = new DateOnly(2026, 12, 20);
+        await h.NumberAsync(area, "visits", latest.AddDays(-28), 2.5m);
+        await h.NumberAsync(area, "visits", latest, 9m);
+
+        var read = await h.ReadAsync(await h.ShapingAsync(area));
+
+        Assert.Equal(new ReadinessNumberDto("visits", latest, 9m, null, 2.5m), Assert.Single(read.Numbers));
+    }
+
+    [Fact]
+    public async Task AnAreaWithNoNumbers_GetsAnEmptyList_AndAnotherAreasNumbersAreNotItsOwn()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var other = await h.AreaAsync("Other");
+        await h.NumberAsync(other, "visits", new DateOnly(2026, 12, 20), 7m);
+
+        var read = await h.ReadAsync(await h.ShapingAsync(area));
+
+        Assert.NotNull(read.Numbers);
+        Assert.Empty(read.Numbers);
+        Assert.Equal("visits", Assert.Single((await h.ReadAsync(await h.ShapingAsync(other))).Numbers).Name);
+    }
+
+    [Fact]
+    public async Task TheNumbers_AreTheFiguresTheReadinessReadGivesTheSameArea()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var latest = new DateOnly(2026, 12, 20);
+        await h.NumberAsync(area, "visits", latest, 30m);
+        await h.NumberAsync(area, "visits", latest.AddDays(-7), 23m);
+        await h.NumberAsync(area, "visits", latest.AddDays(-28), 2m);
+        await h.NumberAsync(area, "uptime", latest.AddDays(-1), 99.9m);
+
+        var read = await h.ReadAsync(await h.ShapingAsync(area));
+
+        var readiness = (await new ReadinessController(h.Db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Now))
+            .Get(null, null, default)).Value!;
+        Assert.Equal(
+            readiness.Projects.SelectMany(p => p.Areas).Single(a => a.Id == area.Id).Numbers!,
+            read.Numbers);
+        Assert.Equal(2, read.Numbers.Count);
+    }
+
+    [Fact]
     public async Task AnIssueThatIsNotThere_IsNotFound()
     {
         var h = await NewAsync();
@@ -329,6 +405,15 @@ public class IssueShapingControllerTests
         {
             var (project, ladder) = (Project, new LadderDto(new Dictionary<string, string>(), levels));
             Assert.True(await LadderWrites.WriteAsync(Db, project, ladder, 0, "Nathan", Now, null, default));
+        }
+
+        public async Task NumberAsync(EfHatchArea area, string name, DateOnly day, decimal value)
+        {
+            Db.AreaNumbers.Add(new EfHatchAreaNumber
+            {
+                ProjectId = Project.Id, AreaId = area.Id, Name = name, Day = day, Value = value, PostedBy = "a runner", PostedAt = Now,
+            });
+            await Db.SaveChangesAsync();
         }
 
         public async Task EventAsync(EfHatchArea area, int minutes)

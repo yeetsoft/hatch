@@ -28,6 +28,16 @@ describe('PictureViewer', () => {
     expect(html).toContain('2 of 2');
   });
 
+  it('draws an empty frame, and no picture, where the id is null', () => {
+    const html = renderToStaticMarkup(
+      <PictureViewer pictures={[{ id: null, name: 'Plain' }]} index={0} onIndex={noop} onClose={noop} />,
+    );
+
+    expect(html).toContain('>Plain</h3>');
+    expect(html).toContain('<div class="hatch-picture-viewer-image empty" aria-hidden="true"></div>');
+    expect(html).not.toContain('<img');
+  });
+
   it('cannot step past either end', () => {
     expect(disabled(view(0), 'Previous')).toBe(true);
     expect(disabled(view(0), 'Next')).toBe(false);

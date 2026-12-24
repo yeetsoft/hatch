@@ -78,6 +78,10 @@ public class IssuePicksPageTests(ITestOutputHelper output)
             await ShootAsync(harness, deadline, $"{name}-1-unset", CodingLabel);
 
             // 2. A model and an effort, chosen under Edit. Each saves on its own.
+            // The history is read when it is first opened, so it is opened and read before the first pick: a read
+            // that began after the pick would be counted late.
+            await harness.ClickAsync(deadline, "summary.hatch-section-title:has-text(\"History\")");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-event");
             await harness.ClickAsync(deadline, $"{Details} button:text-is(\"Edit\")");
             await ChooseAsync(harness, deadline, Model, "sonnet", "model none → sonnet");
             await ChooseAsync(harness, deadline, Effort, "medium", "effort none → medium");

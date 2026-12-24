@@ -4,7 +4,9 @@ import { Button, Modal } from '@hatch/ui';
 import { imageUrl } from '../lib/descriptionImage';
 import { pictureStep } from '../lib/ticketPictures';
 import { isTypingTarget } from '../lib/shortcuts';
-import type { Picture } from '../types';
+
+/** One place in the viewer. A null id is a place with nothing to show, drawn as an empty frame. */
+export type ViewerPicture = { id: string | null; name: string };
 
 /**
  * One picture of a list, as large as the window allows, with Previous and Next;
@@ -24,12 +26,12 @@ export function PictureViewer({
   onClose,
   below,
 }: {
-  pictures: Picture[];
+  pictures: ViewerPicture[];
   index: number;
   onIndex: (index: number) => void;
   onClose: () => void;
   /** Drawn under the picture: what a caller adds for the one on screen. */
-  below?: (picture: Picture, index: number) => ReactNode;
+  below?: (picture: ViewerPicture, index: number) => ReactNode;
 }) {
   const count = pictures.length;
 
@@ -72,7 +74,11 @@ export function PictureViewer({
       }
     >
       <div className="hatch-picture-viewer">
-        <img className="hatch-picture-viewer-image" src={imageUrl(picture.id)} alt={picture.name} />
+        {picture.id === null ? (
+          <div className="hatch-picture-viewer-image empty" aria-hidden="true" />
+        ) : (
+          <img className="hatch-picture-viewer-image" src={imageUrl(picture.id)} alt={picture.name} />
+        )}
         {below?.(picture, index)}
       </div>
     </Modal>

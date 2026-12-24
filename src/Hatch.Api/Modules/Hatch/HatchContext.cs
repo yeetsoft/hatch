@@ -963,6 +963,7 @@ public class HatchContext : DbContext, IModuleContext
             e.Property(p => p.TrainStalledDrivers).HasColumnType("jsonb").HasDefaultValue("[]");
             e.Property(p => p.FeedBatchSize).HasDefaultValue(ProjectFeed.DefaultBatchSize);
             e.Property(p => p.FeedDailyLimit).HasDefaultValue(ProjectFeed.DefaultDailyLimit);
+            e.Property(p => p.ShapingDailyLimit).HasDefaultValue(ProjectShaping.DefaultDailyLimit);
             e.Property(p => p.FeedBrief).HasDefaultValue("");
             e.Property(p => p.FeedColumnIds).HasColumnType("jsonb").HasDefaultValue("[]");
             e.Property(p => p.TrainRestartHeard).HasDefaultValue("[]");

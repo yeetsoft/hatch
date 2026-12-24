@@ -461,23 +461,27 @@ public class ChatPageTests(ITestOutputHelper output)
         Assert.Equal(0, await CountAsync(harness, deadline, globex + " pre"));
 
         // Pasting an app's own manifest and pressing Merge adds what it lacks, entirely on the page: no request.
-        var requests = 0;
-        harness.Page!.Request += (_, request) =>
-        {
-            if (request.Url.Contains("/api/")) Interlocked.Increment(ref requests);
-        };
         await harness.Page!.FillAsync(
             acme + " textarea",
             """
             {"display_information":{"name":"Quacker","description":"A test app"},"oauth_config":{"scopes":{"bot":["app_mentions:read"]}},"settings":{"event_subscriptions":{"bot_events":[]}}}
             """);
+
+        // Counted from the press, and only writes: a read after the press is the page reading for itself (a window
+        // focus re-reads what the page shows), and Merge never reads. A write would be the pasted text leaving. Not the client
+        // logger's timed flush either.
+        var writes = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        harness.Page!.Request += (_, request) =>
+        {
+            if (request.Url.Contains("/api/") && !request.Url.EndsWith("/api/ui-logs") && request.Method != "GET") writes.Enqueue($"{request.Method} {request.Url}");
+        };
         await harness.ClickAsync(deadline, acme + " button:text-is(\"Merge\")");
         await harness.WaitForVisibleAsync(deadline, acme + " pre[aria-label=\"Merged manifest for Acme\"]");
         var merged = await TextAsync(harness, deadline, acme + " pre[aria-label=\"Merged manifest for Acme\"]");
         Assert.Contains("A test app", merged);
         Assert.Contains("app_mention", merged);
         Assert.Contains("settings.event_subscriptions.bot_events", await TextAsync(harness, deadline, acme + " .hatch-chat-merge__changes"));
-        Assert.Equal(0, Volatile.Read(ref requests));
+        Assert.True(writes.IsEmpty, "Merge sent: " + string.Join(" | ", writes));
 
         // Text that is not JSON is refused, with no merged manifest.
         await harness.Page!.FillAsync(globex + " textarea", "not json");

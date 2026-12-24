@@ -135,6 +135,9 @@ public class SearchScopeTests(ITestOutputHelper output)
         foreach (var title in titles)
             await harness.WaitForVisibleAsync(deadline, $"tbody td:text-is(\"{title}\")");
 
+        // The Project facet is drawn once the projects have been read, and the read counts its options.
+        await harness.WaitForVisibleAsync(deadline, PickerSelector);
+
         var read = await harness.EvaluateAsync<JsonElement>(deadline, $"reading the {label} search", ReadScript);
         output.WriteLine($"{profileName} {label}: {read}");
         output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"{label}-{profileName}")}");

@@ -489,7 +489,7 @@ internal static class AreaWrites
     private static Task<EfHatchAreaClimb?> OpenClimbAsync(HatchContext db, long areaId, CancellationToken ct) =>
         db.AreaClimbs.FirstOrDefaultAsync(c => c.AreaId == areaId && c.EndedAt == null, ct);
 
-    private static void EndClimb(HatchContext db, EfHatchArea area, EfHatchAreaClimb climb, string actor, string why, DateTimeOffset now)
+    internal static void EndClimb(HatchContext db, EfHatchArea area, EfHatchAreaClimb climb, string actor, string why, DateTimeOffset now)
     {
         climb.EndedAt = now;
         climb.EndedWhy = why;

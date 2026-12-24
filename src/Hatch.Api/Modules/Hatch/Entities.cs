@@ -627,6 +627,12 @@ public class EfHatchProject
     public int FeedDailyLimit { get; set; } = ProjectFeed.DefaultDailyLimit;
 
     /// <summary>
+    /// How many area shapings the board files for this project in a day. Written only by
+    /// <see cref="ProjectsController.PutShaping"/>; read by <see cref="ShapingJob"/>.
+    /// </summary>
+    public int ShapingDailyLimit { get; set; } = ProjectShaping.DefaultDailyLimit;
+
+    /// <summary>
     /// Whether this project binds the tracker's own repository - the project a
     /// session standing in some other project's repository reads to find the
     /// tracker's. At most one project on a board has it on, which the filtered
@@ -3857,7 +3863,11 @@ public class EfHatchAreaShaping
     public long? IssueId { get; set; }
     public EfHatchIssue? Issue { get; set; }
 
-    /// <summary>When the ticket was filed, or null with <see cref="IssueId"/>.</summary>
+    /// <summary>
+    /// When the ticket was filed, or null with <see cref="IssueId"/>. A concurrency token: a second
+    /// filing of one row fails its <c>UPDATE ... WHERE FiledAt IS NULL</c>, and its ticket rolls back with it.
+    /// </summary>
+    [ConcurrencyCheck]
     public DateTimeOffset? FiledAt { get; set; }
 }
 
@@ -4940,6 +4950,15 @@ public class EfHatchProjectEvent
 
     /// <summary>A climb's level was filed as an issue: <c>{ climbId, level, issueKey }</c>. Written by the job.</summary>
     public const string LevelFiled = "level_filed";
+
+    /// <summary>A person asked for the area's next levels to be shaped: <c>{ shapingId, by }</c>.</summary>
+    public const string ShapingAsked = "shaping_asked";
+
+    /// <summary>The board filed the shaping ticket: <c>{ shapingId, issueKey, askedBy }</c>. Written by the job or the ask.</summary>
+    public const string ShapingFiled = "shaping_filed";
+
+    /// <summary>A waiting ask went without a ticket: <c>{ shapingId, why }</c>, <c>why</c> one of <c>person</c>, <c>nothing_left</c>.</summary>
+    public const string ShapingWithdrawn = "shaping_withdrawn";
 
     public const string GoalSlotted = "goal_slotted";
     public const string NoteSet = "note_set";

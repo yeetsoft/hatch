@@ -28,6 +28,10 @@ export const optionsRecommendedFirst = (options: QuestionOption[]): QuestionOpti
   ...options.filter((o) => !o.recommended),
 ];
 
+/** What overturning can say instead: every option but the one the work went ahead on. */
+export const otherOptions = (options: QuestionOption[] | null, wentAheadOn: string | null): QuestionOption[] =>
+  (options ?? []).filter((o) => o.label !== wentAheadOn);
+
 /** What answering the question lets go of, as the pill says it. */
 export const holdsWords = (holds: number): string =>
   holds === 0 ? 'Holds nothing' : `Holds ${holds} ${holds === 1 ? 'issue' : 'issues'}`;

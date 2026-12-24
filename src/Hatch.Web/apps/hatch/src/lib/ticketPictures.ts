@@ -4,7 +4,7 @@
    once, in order of first appearance, at most MAX_PICTURES. The server says the
    same in Modules/Hatch/TicketPictures.cs; one sample and its expected list are
    pinned on both sides, so the two cannot drift. */
-import type { Picture } from '../types';
+import type { Picture, QuestionOption } from '../types';
 
 export const MAX_PICTURES = 12;
 
@@ -32,6 +32,12 @@ export function ticketPictures(specification: string | null | undefined, descrip
   }
 
   return pictures;
+}
+
+/** The ticket's pictures that none of `options` shows, so a picture drawn on an option is not drawn again in the row. */
+export function picturesOffOptions(pictures: Picture[] | undefined, options: QuestionOption[] | null): Picture[] {
+  const shown = new Set(options?.map((o) => o.picture));
+  return (pictures ?? []).filter((p) => !shown.has(p.id));
 }
 
 /** The place the viewer steps to for `key`, or null where the key steps nowhere: another key, or past an end. */
