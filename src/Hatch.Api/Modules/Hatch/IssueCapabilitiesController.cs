@@ -56,7 +56,6 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
         if (await CapabilityWrites.GateAsync(db, caller, issue, ct) is { } gated) return gated;
 
         if (await CapabilityAsync(issue.Id, id, ct) is not { } row) return NotFound();
-        if (await CapabilityWrites.GateInAreaAsync(caller, row, ct) is { } inArea) return inArea;
 
         var (refused, _) = await CapabilityWrites.EditAsync(db, caller, time, row, issue, request, ct);
         if (refused is not null) return refused;
@@ -119,9 +118,9 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
         if (await CapabilityWrites.GateAsync(db, caller, issue, ct) is { } gated) return gated;
 
         if (await CapabilityAsync(issue.Id, id, ct) is not { } row) return NotFound();
-        if (await CapabilityWrites.GateInAreaAsync(caller, row, ct) is { } inArea) return inArea;
 
-        await CapabilityWrites.DeleteAsync(db, caller, time, row, issue, ct);
+        var refused = await CapabilityWrites.DeleteAsync(db, caller, time, row, issue, ct);
+        if (refused is not null) return refused;
 
         return NoContent();
     }
