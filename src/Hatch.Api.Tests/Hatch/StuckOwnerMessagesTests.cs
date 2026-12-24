@@ -39,9 +39,12 @@ public class StuckOwnerMessagesTests
         Assert.Equal(link, message.LinkId);
         Assert.Equal(StuckOwnerMessages.SubjectOf(issue.Id), message.Subject);
         var content = ChatMessageContent.Read(message.Content)!;
-        Assert.Equal("AER-1 is stuck: The export page will not load", content.Title);
-        Assert.Contains("unanswered question", content.Lines[0]);
-        Assert.Equal("Since 2026-12-17 12:00 UTC", content.Lines[1]);
+        Assert.Equal("AER-1 The export page will not load", content.Title);
+        Assert.Equal("Answer the question on AER-1.", content.Lines[0]);
+        Assert.Equal("Which way?", content.Lines[1]);
+        Assert.Contains("unanswered question", content.Lines[2]);
+        Assert.Equal("Since 2026-12-17 12:00 UTC", content.Lines[3]);
+        Assert.Equal("Holds 1 ticket, frees 1", content.Lines[4]);
         Assert.Equal(new ChatLink("AER-1", "https://hatch.example/issues/AER-1"), content.TitleLink);
         Assert.Contains("1 told, 0 with nowhere to go", observation.Looked);
     }
@@ -214,7 +217,7 @@ public class StuckOwnerMessagesTests
 
         await SweepPastBoundAsync(h);
 
-        Assert.Equal("AER-1 is stuck: one two three", ChatMessageContent.Read(Assert.Single(await Messages(h)).Content)!.Title);
+        Assert.Equal("AER-1 one two three", ChatMessageContent.Read(Assert.Single(await Messages(h)).Content)!.Title);
     }
 
     [Fact]
@@ -225,21 +228,20 @@ public class StuckOwnerMessagesTests
         await StuckAsync(h, "second");
         var (seed, workspace) = await SeededAsync(h);
         await seed.LinkAsync(workspace, await OwnerAsync(h));
-        h.Owners = new ThrowsFor("AER-1", h);
+        var working = h.Owners;
+        h.Owners = tickets => new ThrowsFor("AER-1", h, tickets);
 
         var observation = await SweepPastBoundAsync(h);
 
         var message = Assert.Single(await Messages(h));
-        Assert.StartsWith("AER-2 is stuck", ChatMessageContent.Read(message.Content)!.Title);
+        Assert.StartsWith("AER-2 ", ChatMessageContent.Read(message.Content)!.Title);
         var subject = Assert.Single(await h.Db.ChatSubjects.ToListAsync());
         Assert.Equal(message.Subject, subject.Subject);
         Assert.Equal(2, await h.Db.GooseSightings.CountAsync());
         Assert.Contains("1 told", observation.Looked);
 
         // The one that failed is tried again on the next sweep, with a working service.
-        h.Owners = new StuckOwnerMessages(
-            h.Db, RosterSeed.For(h.Db, h.AppDb), new ChatOutbox(h.Db, h.Time), new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())),
-            NullLogger<StuckOwnerMessages>.Instance);
+        h.Owners = working;
         await h.SweepAsync();
         Assert.Equal(2, (await Messages(h)).Count);
     }
@@ -589,7 +591,7 @@ public class StuckOwnerMessagesTests
         await StuckAsync(h, "second");
         var (seed, workspace) = await SeededAsync(h);
         await seed.RoomAsync(workspace, "aer-blockers");
-        h.Owners = new ThrowsFor("AER-1", h);
+        h.Owners = tickets => new ThrowsFor("AER-1", h, tickets);
 
         await SweepPastBoundAsync(h);
 
@@ -617,12 +619,12 @@ public class StuckOwnerMessagesTests
 
     // ---- helpers ----
 
-    private sealed class ThrowsFor(string key, Harness h) : StuckOwnerMessages(
-        h.Db, RosterSeed.For(h.Db, h.AppDb), new ChatOutbox(h.Db, h.Time),
-        new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())), NullLogger<StuckOwnerMessages>.Instance)
+    private sealed class ThrowsFor(string key, Harness h, TicketMessages tickets) : StuckOwnerMessages(
+        h.Db, RosterSeed.For(h.Db, h.AppDb), new ChatOutbox(h.Db, h.Time), h.Links, tickets,
+        Microsoft.Extensions.Options.Options.Create(h.Auth), h.Time, NullLogger<StuckOwnerMessages>.Instance)
     {
-        internal override ChatMessageContent Build(Planned ticket) =>
-            ticket.Key == key ? throw new InvalidOperationException("no message for this one") : base.Build(ticket);
+        internal override ChatMessageContent Build(Planned ticket, TicketWaits waits) =>
+            ticket.Key == key ? throw new InvalidOperationException("no message for this one") : base.Build(ticket, waits);
 
         internal override ChatMessageContent BuildBlocker(PlannedRoom ticket) =>
             ticket.Key == key ? throw new InvalidOperationException("no message for this one") : base.BuildBlocker(ticket);

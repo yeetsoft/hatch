@@ -177,6 +177,14 @@ public class AdminSurfaceTests
         "GooseController.ListRuns",
         "GooseController.GetRun",
 
+        // The board's part: its settings (an admin's) and its notebook (read by a key or a
+        // person, written by a person alone). See PartsController, AcceptsKey and PersonOnly.
+        "PartsController.GetPart",
+        "PartsController.PutPart",
+        "PartsController.ListThreads",
+        "PartsController.PatchThread",
+        "PartsController.DeleteThread",
+
         // The goose's stored findings - scoped the same way the board's own
         // project-bearing reads are, not all-or-nothing like the two above.
         "GooseController.ListFindings",
@@ -999,6 +1007,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutAllowsUnsignedCommits",
         "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
+        "ProjectsController.PutQuestionClock",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 
@@ -1247,6 +1256,12 @@ public class AdminSurfaceTests
         // Running a backup is the operator's own act, never a key's or a
         // keyless runner's. See BackupController.PostBackupRun.
         "BackupController.PostBackupRun",
+
+        // The part's settings are an admin's, and its notebook is corrected and deleted from by a person alone:
+        // a key reads the notebook and writes it only through a pass. See PartsController.
+        "PartsController.PutPart",
+        "PartsController.PatchThread",
+        "PartsController.DeleteThread",
         "WipController.PutWip",
         // The assignee write left this list for the lists: it accepts a key only so that a key reads 404 for
         // a todo, and refuses one itself - 403 key_not_accepted - for every issue a key can see. See
@@ -1313,6 +1328,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutAllowsUnsignedCommits",
         "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
+        "ProjectsController.PutQuestionClock",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
         "ProjectLadderController.PutLadder",
@@ -1382,6 +1398,8 @@ public class AdminSurfaceTests
         "GooseController.GetRun",
         "GooseController.ListFindings",
         "GooseController.ListRuns",
+        "PartsController.GetPart",
+        "PartsController.ListThreads",
         "BackupController.GetBackup",
         "BallotController.GetBallot",
         "WaitingController.GetWaiting",
@@ -1624,6 +1642,8 @@ public class AdminSurfaceTests
         // without the logs or the database.
         "DiagnosticsController.GetRequests",
         "DiagnosticsController.GetProcess",
+        // The board's part is set by an admin alone, and by no key.
+        "PartsController.PutPart",
         "RunnersController.SetRunnerOwner",
         "ScopesController.GetScopes",
         "ScopesController.GetScope",

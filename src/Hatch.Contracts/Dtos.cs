@@ -73,6 +73,11 @@ namespace Hatch.Contracts;
 /// <param name="KeysPickModelsBy">Who last changed <paramref name="KeysPickModels"/>, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsBy"/>.</param>
 /// <param name="KeysPickModelsAt">When <paramref name="KeysPickModels"/> was last changed, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsAt"/>.</param>
 /// <param name="ScreensPitches">Whether runners may read this project's pitches from outside, giving each a yes or a no with a reason - see <see cref="EfHatchProject.ScreensPitches"/>. On by default.</param>
+/// <param name="QuestionClockEasyMinutes">How many minutes an easy question waits before the board settles it, or null where it never does - see <see cref="EfHatchProject.QuestionClockEasyMinutes"/>.</param>
+/// <param name="QuestionClockHardMinutes">How many minutes a hard question waits before the board settles it, or null where it never does - see <see cref="EfHatchProject.QuestionClockHardMinutes"/>.</param>
+/// <param name="QuestionClockLevel">The level a question settles to, <c>build</c> or <c>merge</c>, or null where both waits are null - see <see cref="EfHatchProject.QuestionClockLevel"/>.</param>
+/// <param name="QuestionClockBy">Who last changed the question clock, a clear included, or null until the first change - see <see cref="EfHatchProject.QuestionClockBy"/>.</param>
+/// <param name="QuestionClockAt">When the question clock was last changed, or null until the first change - see <see cref="EfHatchProject.QuestionClockAt"/>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -102,7 +107,9 @@ public record ProjectDto(
     // Contracts cannot see ProjectFeed in Hatch.Api, so its defaults (10 and 1) are written out here.
     int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1,
     bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null,
-    bool ScreensPitches = true)
+    bool ScreensPitches = true,
+    int? QuestionClockEasyMinutes = null, int? QuestionClockHardMinutes = null, string? QuestionClockLevel = null,
+    string? QuestionClockBy = null, DateTimeOffset? QuestionClockAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -569,6 +576,24 @@ public record ProjectKeysPickModelsWriteRequest(bool KeysPickModels);
 
 /// <summary>A write to a project's decisions limit, or null to clear it - see <see cref="EfHatchProject.DecisionsLimit"/>.</summary>
 public record ProjectDecisionsLimitWriteRequest(int? DecisionsLimit);
+
+/// <summary>
+/// A write to a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>. Each wait is
+/// null (that grade never settles) or within <see cref="QuestionClock.MinMinutes"/> and
+/// <see cref="QuestionClock.MaxMinutes"/>. The level is <c>build</c> or <c>merge</c>, and null only where both
+/// waits are. All three null clears the clock.
+/// </summary>
+public record ProjectQuestionClockWriteRequest(int? EasyMinutes, int? HardMinutes, string? Level);
+
+/// <summary>The bounds of a question clock's waits, shared by the API, the board and the web.</summary>
+public static class QuestionClock
+{
+    /// <summary>The shortest wait a question clock may hold, in minutes.</summary>
+    public const int MinMinutes = 1;
+
+    /// <summary>The longest wait a question clock may hold, in minutes: 30 days.</summary>
+    public const int MaxMinutes = 43200;
+}
 
 /// <summary>A write to whether a project's one-PR default binds its stories - see <see cref="EfHatchProject.OnePullRequestPolicy"/>.</summary>
 public record ProjectOnePrPolicyWriteRequest(string Policy);
@@ -2103,6 +2128,21 @@ public static class QuestionLevels
 }
 
 /// <summary>
+/// How hard a question's recommendation is to undo - see
+/// <see cref="EfHatchComment.Undo"/>. <c>easy</c> is one a person could reverse
+/// in one change, with nothing outside the repository touched; <c>hard</c> is
+/// anything else. Nothing said is null, and reads as never settling on its own.
+/// </summary>
+public static class QuestionUndo
+{
+    public const string Easy = "easy";
+    public const string Hard = "hard";
+
+    /// <summary>Whether <paramref name="grade"/> is one of the two, as written.</summary>
+    public static bool IsValid(string? grade) => grade is Easy or Hard;
+}
+
+/// <summary>
 /// The three levels an issue's local-model preference can sit at - see
 /// <see cref="EfHatchIssue.LocalModel"/>.
 /// </summary>
@@ -3137,7 +3177,20 @@ public record MessageDeliverRequest(IReadOnlyList<long>? Ids = null);
 /// The one the asker would take. At most one per question - a recommendation
 /// that covers two options is not a recommendation.
 /// </param>
-public record QuestionOptionDto(string Label, string? Detail = null, bool Recommended = false)
+/// <param name="NeedsPerson">
+/// Whether taking this option needs a person to do something: run a command by
+/// hand, make a secret, name the phones, sign in somewhere.
+/// </param>
+/// <param name="GoesOn">
+/// Whether this option goes on without a person. At most one per question,
+/// never the recommended one, and only where the recommended one needs a person.
+/// </param>
+public record QuestionOptionDto(
+    string Label,
+    string? Detail = null,
+    bool Recommended = false,
+    bool NeedsPerson = false,
+    bool GoesOn = false)
 {
     public const int MaxLabelLength = 120;
     public const int MaxDetailLength = 2_000;
@@ -3169,6 +3222,10 @@ public record QuestionOptionDto(string Label, string? Detail = null, bool Recomm
 /// <param name="Meeting">
 /// The name of the meeting the todo was asked for again in, on a <c>repeat</c> comment only. Trimmed; blank is none.
 /// </param>
+/// <param name="Undo">
+/// How hard the recommendation is to undo, on a question only - one of
+/// <see cref="QuestionUndo"/>. Trimmed and lower-cased; blank is nothing said.
+/// </param>
 public record CommentCreateRequest(
     string Body,
     string? Kind = null,
@@ -3176,7 +3233,8 @@ public record CommentCreateRequest(
     IReadOnlyList<QuestionOptionDto>? Options = null,
     string? Level = null,
     AskedByRequest? AskedBy = null,
-    string? Meeting = null);
+    string? Meeting = null,
+    string? Undo = null);
 
 /// <summary>
 /// A question and whatever has been said back to it - what the CLI walks
@@ -3208,6 +3266,10 @@ public record CommentCreateRequest(
 /// The key of the ambition above the question's issue, at any depth, or null
 /// where none stands above it. Derived at read time; nothing is stored.
 /// </param>
+/// <param name="Undo">
+/// How hard the recommendation is to undo: <c>easy</c>, <c>hard</c>, or null
+/// where the asker said nothing. Null is read as never settling on its own.
+/// </param>
 public record QuestionDto(
     long Id,
     string IssueKey,
@@ -3220,7 +3282,8 @@ public record QuestionDto(
     bool Obviated = false,
     string Level = QuestionLevels.HoldName,
     bool LookBack = false,
-    string? AmbitionKey = null);
+    string? AmbitionKey = null,
+    string? Undo = null);
 
 /// <summary>
 /// What a person decides against the loop on a look-back question - an
@@ -10581,3 +10644,44 @@ public record ConversationPiecesResponse(bool Stop);
 /// <param name="Error">One line to put in the transcript, if the turn went wrong.</param>
 public record ConversationEndRequest(
     string? Outcome = null, long Tokens = 0, decimal Cost = 0, string? AgentSessionId = null, string? Error = null);
+
+// ---- The board's part ----
+
+/// <summary>The board's part and how it is set. No row reads as the defaults, off.</summary>
+/// <param name="Name">The part's name; today only <c>board</c>.</param>
+/// <param name="Runner">The name of the runner's key that works it, or null when it is off.</param>
+/// <param name="GlanceModel">The model for the cheap look.</param>
+/// <param name="LookModel">The model for the closer look.</param>
+/// <param name="GapMinutes">The least time between two passes, in minutes.</param>
+/// <param name="PassesPerDay">The most passes in a day.</param>
+/// <param name="AskedAt">When it last asked a person something.</param>
+/// <param name="AskedBy">Who or what it asked.</param>
+public record PartDto(
+    string Name, string? Runner, string? GlanceModel, string? LookModel, int GapMinutes, int PassesPerDay,
+    DateTimeOffset? AskedAt, string? AskedBy);
+
+/// <summary>A full replace of the part's settings. A null number is its default; a null runner is off.</summary>
+/// <param name="Runner">The name of a live key, or null.</param>
+/// <param name="GlanceModel">Needed with <paramref name="LookModel"/> whenever there is a runner.</param>
+/// <param name="LookModel">Needed with <paramref name="GlanceModel"/> whenever there is a runner.</param>
+/// <param name="GapMinutes">1 to 1440, or null for 15.</param>
+/// <param name="PassesPerDay">1 to 1000, or null for 48.</param>
+public record PartWriteRequest(
+    string? Runner = null, string? GlanceModel = null, string? LookModel = null, int? GapMinutes = null, int? PassesPerDay = null);
+
+/// <summary>One thing the part is watching.</summary>
+/// <param name="Id">The thread's id.</param>
+/// <param name="Ticket">The ticket's key, or null when it is a free-standing thing.</param>
+/// <param name="Thing">The thing, or null when it is a ticket.</param>
+/// <param name="Watching">What the part is watching.</param>
+/// <param name="Expects">What it expects to happen.</param>
+/// <param name="LookAt">When it will look again.</param>
+/// <param name="CorrectedBy">The person who last changed what it says, or null.</param>
+/// <param name="CorrectedAt">When they did.</param>
+/// <param name="ClosedAt">When the part closed it, or null while it is open.</param>
+public record PartThreadDto(
+    long Id, string? Ticket, string? Thing, string Watching, string Expects, DateTimeOffset LookAt,
+    string? CorrectedBy, DateTimeOffset? CorrectedAt, DateTimeOffset? ClosedAt);
+
+/// <summary>A person's correction to a thread. A field left out is left as it is.</summary>
+public record PartThreadPatchRequest(string? Watching = null, string? Expects = null, DateTimeOffset? LookAt = null);

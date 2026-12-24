@@ -8097,8 +8097,8 @@ ticket past the bound to `StuckOwnerMessages.PlanAsync` in the read phase, and
 queues what it planned with `QueueAsync` after the sighting changes, so the
 roster's own save (`ChatLinkRoster.ConfirmedAsync` prunes links of people who
 are gone) never lands mid-change. A ticket whose `ChatSubjects` row (kind
-`direct` or `blocker`, subject `stuck:{IssueId}`) exists is dropped first, so
-either place blocks the other. Of the rest, a project with exactly one live
+`direct` or `blocker`, subject `ticket:{IssueId}`, or the older
+`stuck:{IssueId}`) exists is dropped first, so either place blocks the other. Of the rest, a project with exactly one live
 `owner` member (`ChatLinkRoster.LiveAsync`, not `IActorDirectory.LiveAsync`) and a
 confirmed link for that person in a workspace bound to it (`ChatWorkspaceProjects`,
 read with the filters off, as `ChatOutbox` does) gets a direct message through the
@@ -8113,19 +8113,33 @@ row for the project. Hatch makes no room. A ticket with neither a link nor a roo
 counts as *nowhere to go* and queues and remembers nothing, so a room added later is
 told on the next sweep. The post is `ChatMessageKind.Blocker`, queued with
 `ChatOutbox.QueueToRoomAsync(..., projectId:)`, which files it under the project so
-unbinding the project removes a waiting post. It carries the direct message's three
-lines and an `Owners:` line of every live owner (`ChatLinkRoster.NamesAsync`, by name
+unbinding the project removes a waiting post. It carries the title, the reason,
+since when and an `Owners:` line of every live owner (`ChatLinkRoster.NamesAsync`, by name
 then id, at most ten, then *and N more*); an owner with a confirmed link in the
 room's workspace is a `ChatSpan` with a `MemberId`, which the Slack provider writes
 as `<@id>` only when it has the shape of a member id, and any other owner is plain
 text, escaped as every span is. `QueueToLinksAsync` writes the subject even with
 no links, so it is called only with a link. The content is built before it is
 queued, so a throw leaves no subject behind; the exception is logged by key and
-the sweep goes on. The message is never edited. `Looked` gains
+the sweep goes on. `Looked` gains
 `; N told, M with nowhere to go` when either is nonzero (`N` counts direct and
 channel); `Concluded` is unchanged. The reason line is `ReadyStep.Untaken` (`No live
 runner can take it - runner: reason; ...`) for a ready step with no taker while a
 runner is live, else `ScanRow.Blocked`, else *"The board cannot move it"*.
+
+**Kept current (HA-3968).** A `ticket:` row is edited; a `stuck:` row never is.
+`ReadWaitsAsync` reads `Waiting.ReadAsync` and the open questions once a sweep,
+and only where there is a message to write or keep. `TicketMessages` builds the
+direct message from the ticket's waiting item (the do, `Why` and each `Also`,
+since, holds and frees) with `QuestionChatContent.Buttons` for the oldest open
+question that has options. `ReconcileAsync` queues each kept message again, and
+`ChatOutbox` leaves equal content alone. A ticket with no item has ended: the
+direct message keeps its title and one `Ended:` line, the post gains that line
+under its own words, and an ended message is not rebuilt while nothing waits.
+The line names the latest `answered` or `status_changed` event since the message
+was last queued, at that event's time, else the sweep's. A direct message whose
+person no longer sees the project is not edited. `QuestionPresses` takes a press
+on a `ticket:` direct message from its own link and conversation.
 
 #### `chat-sends-failing`
 

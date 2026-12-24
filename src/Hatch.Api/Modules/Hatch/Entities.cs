@@ -547,6 +547,42 @@ public class EfHatchProject
     public DateTimeOffset? DecisionsLimitAt { get; set; }
 
     /// <summary>
+    /// How many minutes an easy question may wait for a person before the board
+    /// settles it, or null where an easy question is never settled. Between
+    /// <c>QuestionClock.MinMinutes</c> and <c>QuestionClock.MaxMinutes</c>. Nothing
+    /// acts on it yet. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockEasyMinutes { get; set; }
+
+    /// <summary>
+    /// How many minutes a hard question may wait for a person before the board
+    /// settles it, or null where a hard question is never settled. Same bounds as
+    /// <see cref="QuestionClockEasyMinutes"/>. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockHardMinutes { get; set; }
+
+    /// <summary>
+    /// The level a question settles to when its wait runs out: <c>build</c> or
+    /// <c>merge</c> (see <c>QuestionLevels</c>). Null only where both waits are
+    /// null. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    [MaxLength(16)]
+    public string? QuestionClockLevel { get; set; }
+
+    /// <summary>
+    /// Who last changed the question clock, a clear included, as a name rather
+    /// than a foreign key. Null until the first change. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? QuestionClockBy { get; set; }
+
+    /// <summary>
+    /// When the question clock was last changed. Null until the first change.
+    /// Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public DateTimeOffset? QuestionClockAt { get; set; }
+
+    /// <summary>
     /// The lowest number of open tickets this project wants waiting in the
     /// feed's columns before a brainstorm is filed, or null for a feed that is
     /// off. Read by <see cref="FeedJob"/>. Written only by <see cref="ProjectsController.PutFeed"/>.
@@ -3129,6 +3165,17 @@ public class EfHatchComment
     /// </summary>
     [MaxLength(MaxLevelLength)]
     public string? Level { get; set; }
+
+    public const int MaxUndoLength = 8;
+
+    /// <summary>
+    /// How hard the question's recommendation is to undo: one of
+    /// <see cref="QuestionUndo"/>. Null on every non-question, on every question
+    /// asked before the column existed, and on one whose asker said nothing -
+    /// all of which read as nothing said. Set by whoever asks, never after.
+    /// </summary>
+    [MaxLength(MaxUndoLength)]
+    public string? Undo { get; set; }
 
     /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while
@@ -8722,4 +8769,120 @@ public class EfHatchContractStep
     /// <summary>The commit the build that applied it was made from, or null for a build from source.</summary>
     [MaxLength(MaxRevisionLength)]
     public string? Revision { get; set; }
+}
+
+/// <summary>
+/// The board's part: the one standing helper that looks at the board on a
+/// clock and keeps a small notebook of what it is watching - see
+/// <see cref="EfHatchPartThread"/>. One row per part, named; today only
+/// <c>board</c>. No row reads as the defaults, off.
+/// </summary>
+/// <remarks>
+/// Belongs to no project and has no foreign key into one, so it carries no
+/// query filter. The routes that read it answer 404 to a caller whose scope is
+/// not everything, which is what keeps a bounded caller out.
+/// </remarks>
+[Table("Parts")]
+[Index(nameof(Name), IsUnique = true)]
+public class EfHatchPart
+{
+    public const int MaxNameLength = 40;
+    public const int MaxModelLength = 100;
+
+    public const int DefaultGapMinutes = 15;
+    public const int DefaultPassesPerDay = 48;
+    public const int MinGapMinutes = 1;
+    public const int MaxGapMinutes = 1440;
+    public const int MinPassesPerDay = 1;
+    public const int MaxPassesPerDay = 1000;
+
+    /// <summary>The one part there is.</summary>
+    public const string Board = "board";
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    [MaxLength(MaxNameLength)]
+    public required string Name { get; set; }
+
+    /// <summary>The runner's key, by id. Null is off. No foreign key: keys live in the core schema, which a module does not point across.</summary>
+    public Guid? ApiKeyId { get; set; }
+
+    /// <summary>The model for the cheap look at the board.</summary>
+    [MaxLength(MaxModelLength)]
+    public string? GlanceModel { get; set; }
+
+    /// <summary>The model for the closer look.</summary>
+    [MaxLength(MaxModelLength)]
+    public string? LookModel { get; set; }
+
+    /// <summary>The least time between two passes, in minutes.</summary>
+    public int GapMinutes { get; set; } = DefaultGapMinutes;
+
+    /// <summary>The most passes in a day.</summary>
+    public int PassesPerDay { get; set; } = DefaultPassesPerDay;
+
+    /// <summary>When a person was last asked something by the part. Written by the pass.</summary>
+    public DateTimeOffset? AskedAt { get; set; }
+
+    /// <summary>Who or what was asked. Written by the pass.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? AskedBy { get; set; }
+}
+
+/// <summary>
+/// One thing the part is watching: a ticket or a free-standing thing, what it
+/// is watching for, what it expects, and when to look again. Bounded: see
+/// <see cref="PartNotebook"/>. A person can correct and delete one; the part
+/// cannot undo that.
+/// </summary>
+/// <remarks>
+/// Exactly one of <see cref="IssueId"/> and <see cref="Thing"/> is set. The
+/// query filter reads a ticket's thread by the ticket's project, as a dream's
+/// thread is, and lets a thread with no ticket through.
+/// </remarks>
+[Table("PartThreads")]
+[Index(nameof(PartId), nameof(ClosedAt), nameof(LookAt))]
+[Index(nameof(IssueId))]
+public class EfHatchPartThread
+{
+    public const int MaxThingLength = 200;
+    public const int MaxExpectsLength = 500;
+    public const int MaxWatchingLength = 500;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long PartId { get; set; }
+    public EfHatchPart? Part { get; set; }
+
+    /// <summary>The board ticket this is about, or null when it is a free-standing <see cref="Thing"/>.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    [MaxLength(MaxThingLength)]
+    public string? Thing { get; set; }
+
+    [MaxLength(MaxWatchingLength)]
+    public required string Watching { get; set; }
+
+    [MaxLength(MaxExpectsLength)]
+    public required string Expects { get; set; }
+
+    public DateTimeOffset LookAt { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The person who last changed what it says, or null while it is the part's own words.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? CorrectedBy { get; set; }
+    public DateTimeOffset? CorrectedAt { get; set; }
+
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>A soft delete: the row stays so the part is kept from opening the same thread again at once.</summary>
+    public DateTimeOffset? DeletedAt { get; set; }
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DeletedBy { get; set; }
 }

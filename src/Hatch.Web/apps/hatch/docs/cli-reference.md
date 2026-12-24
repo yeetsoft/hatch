@@ -1890,6 +1890,8 @@ issue's to fix; see [*The trunk is failing*](what-a-session-is-told#the-trunk-is
 ```
 hatch ask AER-12 "the question" [--option "Label: what it means"]...
                                 [--recommend "Label: what it means"]
+                                [--undo easy|hard] [--chore]
+                                [--fallback "Label: what it means"]
 ```
 
 Asks for a decision that is not yours to make. A question is a comment on the
@@ -1904,6 +1906,20 @@ from being dispatched at all.
   the answer's own text.
 - `--recommend "Label: what it means"` is the one you would take, in the same
   form. There may be one of these.
+- `--undo easy|hard` says how hard the recommendation is to undo. `easy` is one
+  a person could reverse in one change, with nothing outside the repository
+  touched; `hard` is anything else. Any other word is refused.
+- `--chore` says taking the recommendation needs a person to do something: run a
+  command by hand, make a secret, name the phones, sign in somewhere. It needs a
+  `--recommend`.
+- `--fallback "Label: what it means"` is the one option that goes on without a
+  person, in the same form. It needs `--chore`, there may be one of these, and
+  it is not the recommended option. The server refuses the same rules with a
+  `400`, so a direct call to the comment route is held to them too.
+
+Each of the three is optional. A question asked without them is accepted and
+reads as nothing said, which the board treats as never settling on its own.
+Each refusal is one sentence with the usage, and nothing is sent.
 
 Name the choices wherever you can: a menu is answered in a press, and a
 paragraph has to be read twice and replied to. With no options the question is
@@ -1923,7 +1939,10 @@ hatch questions [AER-12]
 ```
 
 Everything waiting on an answer, or just that ticket's. Each question shows its
-level beside who asked it: `asked by <name>, <time> - level hold`. Reads only.
+level beside who asked it: `asked by <name>, <time> - level hold`. Where the asker
+gave them, it also shows `easy to undo` or `hard to undo` under the question, and
+`needs a person` or `goes on without a person` beside the option, after
+`(recommended)`. Reads only.
 
 ### answer
 
@@ -1936,7 +1955,8 @@ Walks every open question, or one ticket's, one at a time on this terminal. A
 number takes that option, Enter alone leaves the question open, a trailing `\`
 keeps typing, and `^D` stops. It is one at a time on purpose: six printed at
 once get answered in aggregate, which is how a wrong assumption gets in. Each
-answer is written under the key's name.
+answer is written under the key's name. Each question is shown as `questions`
+shows it, with the same undo line and the same marks beside its options.
 
 It ends with `answered <n> of <total>` and, if any were answered, a `hatch work`
 line for the tickets that are now clear, since answering is only half of it.

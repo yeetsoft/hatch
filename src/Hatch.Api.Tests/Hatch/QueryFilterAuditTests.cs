@@ -402,6 +402,19 @@ public class QueryFilterAuditTests
             + "whoever the sweep runs as, so a scoped read would pick different rooms. What leaves is one room id, the "
             + "room that ticket's own project is bound to and named for."
             + " List: the project read is narrowed to boards, so a list's key and name never leave it."),
+        ["StuckOwnerMessages.Kept"] = (1, ListRule.LeftOut,
+            "The messages already queued about a stuck ticket, read in a sweep with no request and no caller scope at all, "
+            + "so each is kept true whoever the sweep runs as. The rows are changed in place and never returned."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["StuckOwnerMessages.ReconcileAsync"] = (1, ListRule.LeftOut,
+            "The title, number and project of each ticket a message was already sent about, read in a sweep with no "
+            + "request and no caller scope. What leaves goes back into that ticket's own message: to the room of its "
+            + "project, or to the person told of it, and only after PersonScope says they still see the project."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["TicketMessages.EndedLineAsync"] = (1, ListRule.LeftOut,
+            "The last answer or move on a ticket whose message was already sent, read in a sweep with no request and no "
+            + "caller scope. What leaves is who did it, the column's name and the time, into that ticket's own message."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["ChatRoomCarriage.ReadAsync"] = (2, ListRule.Reads,
             "The rooms' bound and chosen project rows, read for every schedule that hangs off a room, twice - once through the caller's scope, once past it - "
             + "so a row can say whether its room carries more than the caller may see. What leaves is one bool, "
@@ -448,6 +461,11 @@ public class QueryFilterAuditTests
             + "answer is decided apart, by PersonScope for the linked person, before anything is written. What leaves "
             + "is a case, the issue key, and for an answered question its latest answer, and only once the person "
             + "is known to see the project."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionPresses.InTicketMessageAsync"] = (1, ListRule.LeftOut,
+            "The queued row that proves a press is on a ticket's own direct message, matched to the presser's own link, "
+            + "conversation and message. It is AnswerAsync's ownership check for a press outside a room, read past the "
+            + "filters for the same reason. What leaves is a yes or a no."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["FindingMessages.LinksAsync"] = (1, ListRule.LeftOut,
             "The key of the project a finding belongs to, read so the finding's own issue link can be checked "
