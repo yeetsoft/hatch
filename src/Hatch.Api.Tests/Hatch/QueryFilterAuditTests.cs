@@ -431,6 +431,37 @@ public class QueryFilterAuditTests
             "The one conditional update that moves a proposal out of a state, by its id: it is a press, an undo or the part's "
             + "own end, and who may do it was asked before. Nothing but whether it did so leaves. "
             + "List: the row names a board ticket only, and nothing of a list's ticket is read or returned."),
+        ["PartProposalMessages.TellProposalsAsync"] = (2, ListRule.Reads,
+            "The part's open proposals and those that ended in the last week, with their tickets and projects, and the direct "
+            + "messages already queued about them, read in the part's own look with no request and no caller scope. Each proposal "
+            + "is told to its own person by one rule whoever the job runs as. What leaves is the proposal's sentence, its reason and "
+            + "its state, in a direct message to the person it was made for, or the admin who set the level that did it. "
+            + "List: proposals are made only on board tickets, and the message read is narrowed to boards, so nothing of a list's ticket is read or named."),
+        ["PartProposalMessages.TellSaysAsync"] = (1, ListRule.LeftOut,
+            "The ticket a pass said something about, by its key, read in the part's own look with no request and no caller scope, "
+            + "so that a saying goes under its ticket's thread whoever the job runs as. What leaves is the key and the title, in a "
+            + "reply under a message already sent to the person the ticket was told to."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["PartProposalMessages.ThreadsAsync"] = (2, ListRule.Reads,
+            "The proposals on a ticket and the direct messages queued about them, read in the part's own look with no request and "
+            + "no caller scope, to find the one message a saying about the ticket goes under. Nothing leaves but a message row's id "
+            + "and link, which become the parent of one reply to the person that message was already sent to. "
+            + "List: proposals are made only on board tickets, and the message read is narrowed to boards, so no list's row is named."),
+        ["PartProposalMessages.TicketMessagesAsync"] = (1, ListRule.LeftOut,
+            "The stuck check's direct messages about a set of tickets, read in the part's own look with no request and no caller "
+            + "scope, to find the message a proposal or a saying goes under. What leaves is a row's id and link, which become the "
+            + "parent of one reply to the person that message was already sent to."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["PartProposalMessages.LinkPickerAsync"] = (1, ListRule.LeftOut,
+            "The workspaces a set of projects is bound to, read in the part's own look with no request and no caller scope, so a "
+            + "person is given a proposal by one rule whoever the job runs as, the same read the stuck check makes for an owner. "
+            + "What leaves is a workspace id, which chooses the person's own link."
+            + " List: the read is narrowed to boards, so a list's project never leaves it."),
+        ["PartProposalPress.HandleAsync"] = (1, ListRule.LeftOut,
+            "The queued row that proves a press is on a proposal's own direct message, matched to the presser's own member, "
+            + "conversation and message. A press has no request behind it, so the filters would hide nothing from it anyway. "
+            + "Only whether one exists leaves it, to the check that turns a press on any other message away before anything is done."
+            + " List: the read is narrowed to boards, so no row about a list's issue is counted."),
         ["StuckOwnerMessages.RoomsAsync"] = (3, ListRule.LeftOut,
             "A project's key and name, the rooms of the workspaces it is bound to and the projects each room has chosen, "
             + "read in a sweep with no request and no caller scope at all. The blockers channel is chosen by one rule "

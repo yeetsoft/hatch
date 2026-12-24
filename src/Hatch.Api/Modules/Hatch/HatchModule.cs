@@ -238,6 +238,9 @@ public static class HatchModule
         services.AddScoped<ChatWaitingRun>();
         services.AddScoped<IChatMessageHandler, ChatWaitingRunStarter>();
         services.AddScoped<IChatPressHandler, ChatWaitingRunPress>();
+        // A part's proposal told in chat: what it says and who gets it, and the press of its buttons.
+        services.AddScoped<PartProposalMessages>();
+        services.AddScoped<IChatPressHandler, PartProposalPress>();
         services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
         services.AddScoped<IChatCommandHandler, ChatCommandHandler>();
         // One for the process: it remembers, for ten minutes, the messages already answered with cards.

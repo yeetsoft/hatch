@@ -939,6 +939,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset?>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("ParentId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset>("PendingSince")
                         .HasColumnType("timestamp with time zone");
 
@@ -966,6 +969,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ParentId")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("PendingSince")
                         .HasDatabaseName("IX_ChatMessages_PendingSince")
@@ -6369,6 +6375,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .WithMany()
                         .HasForeignKey("LinkId")
                         .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchChatMessage", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchChatRoom", "Room")
                         .WithMany()

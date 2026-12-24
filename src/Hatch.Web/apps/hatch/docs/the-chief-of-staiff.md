@@ -75,6 +75,8 @@ by a person who may not leaves it open.
   while the ticket stays in the column it was in. Putting an action back is remembered the same way.
 - An open proposal ends after three days, or as soon as the ticket already is as asked. The
   end is kept as its state: `pressed`, `declined`, `expired`, `stale`, `done-alone` or `undone`.
+- A proposal is also a direct message in Slack, with the action's button and **No**, and an
+  **Undo** message for what the part did alone. See [Proposals from the Chief of Staiff](hatch-in-slack#proposals-from-the-chief-of-staiff).
 - What the part writes to a ticket does not wake it: events by `Chief of Staiff` are left out
   of what it is woken for.
 

@@ -143,8 +143,14 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     /// </summary>
     /// <param name="kind">Only <see cref="ChatMessageKind.Direct"/>.</param>
     /// <param name="linkIds">Read on the first call for the subject only.</param>
+    /// <param name="parentMessageId">
+    /// The row of a message already queued, which this one is a reply to: it is posted in that message's thread, and
+    /// waits until the parent has been sent. Read on the first call for the subject only. It must be on the same
+    /// link as every row this adds, or the call throws.
+    /// </param>
     public async Task QueueToLinksAsync(
-        ChatMessageKind kind, string subject, IReadOnlyCollection<int> linkIds, ChatMessageContent content, CancellationToken ct)
+        ChatMessageKind kind, string subject, IReadOnlyCollection<int> linkIds, ChatMessageContent content, CancellationToken ct,
+        long? parentMessageId = null)
     {
         ArgumentNullException.ThrowIfNull(linkIds);
         if (kind != ChatMessageKind.Direct)
@@ -162,12 +168,22 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
                 ? []
                 : await db.ChatLinks.Where(l => ids.Contains(l.Id)).OrderBy(l => l.Id).ToListAsync(ct);
 
+            // Checked before the subject is added: a throw must not leave a known subject with no rows.
+            if (parentMessageId is { } parent)
+            {
+                var parentLinks = await db.ChatMessages.AsNoTracking()
+                    .Where(m => m.Id == parent).Select(m => m.LinkId).ToListAsync(ct);
+                if (parentLinks.Count == 0 || links.Any(l => parentLinks[0] != l.Id))
+                    throw new ArgumentException("A reply goes on the same link as the message it is a reply to.", nameof(parentMessageId));
+            }
+
             db.ChatSubjects.Add(new EfHatchChatSubject { Kind = kindName, Subject = subject, CreatedAt = now });
 
             foreach (var link in links)
             {
                 db.ChatMessages.Add(new EfHatchChatMessage
                 {
+                    ParentId = parentMessageId,
                     LinkId = link.Id,
                     WorkspaceId = link.WorkspaceId,
                     ProjectId = null,

@@ -1727,6 +1727,85 @@ one, stands. If you see no reply, answer from the ticket or the
   question from Hatch. The reply links to the ticket where Hatch has found one,
   and to the Ballot where it has not.
 
+## Proposals from the Chief of Staiff
+
+When [the Chief of Staiff](the-chief-of-staiff#what-happens-to-a-proposal) proposes
+something to a person, it comes to them as a direct message. It needs a confirmed
+[link](#link-your-slack-account) in a workspace the ticket's project is bound to,
+with **Stuck tickets** on, and the app-level token that makes buttons work. The
+person it is for is the project's only live owner; where a project has none, or
+several, a proposal has no person and waits on the Chief of Staiff page alone.
+
+An open proposal reads, in this order:
+
+- The action's sentence, with the ticket's key a link: *Set HA-12, "Title", as human work*.
+- Why, in the Chief of Staiff's own words, cut to two sentences.
+- Two buttons: the action's own words (for human work, **Set as human work**) and **No**.
+
+Where the workspace has no app-level token the buttons are replaced by a line
+pointing at the ticket, and the proposal is answered there.
+
+```
+Set HA-12, "Rank weighting", as human work
+It has waited on a person for a week. Nobody has answered.
+[Set as human work]  [No]
+```
+
+### Where it goes
+
+A proposal is a reply in the thread of the ticket's own direct message to that
+person - the one a [stuck ticket](#a-stuck-ticket) is told in - where there is one. With none it is a
+message of its own. A proposal is never the stuck ticket's message: a ticket told here
+is still told there.
+
+What the Chief of Staiff *says* about a ticket is a reply in the same thread: the
+stuck ticket's message, else the ticket's first proposal. It is told once. With no
+thread it goes nowhere but the page, and it never opens a message. A saying not about a
+ticket is only on the page.
+
+A proposal for nobody, or for a person with no link to send to, sends nothing. It
+waits on the page, and is not sent as a new message later, even once somebody links.
+
+### What a press does
+
+A press does the thing as **you**, the person who pressed, by your confirmed link in
+that workspace. The message is then edited in place to say what came of it, and the
+buttons go:
+
+- **Done by Ann at 2026-12-24 12:00 UTC.** You pressed the action's button.
+- **Ann said no at 2026-12-24 12:00 UTC.** The same kind is not proposed on the ticket
+  while it stays in its column.
+- **Ran out after three days with no answer.**
+- **Not done: ...** The ticket changed - it moved column, its human work changed, or it
+  already was as asked - so nothing was done. The sentence says which.
+
+A message ends in one of these however the proposal ended: a press on the page or in the
+API edits it too, and so does the three days running out. A message is edited for a week
+after, and an edit Slack refuses is not sent as a new message.
+
+If you may not do it (it takes the User role and the ticket's project in your scope), a reply only
+you see says so, and the buttons stay. If Hatch does not know who you are, the reply tells you to
+[link your account](#link-your-slack-account). A press on a message that is not this proposal's
+own, or by a member it was not sent to, is ignored.
+
+### What it did alone
+
+Where an admin has set a kind to `do-and-report` or `do`, the Chief of Staiff does it
+without asking. The admin who set the level is told in one message, not in a thread, saying
+what was done and when, with one button: **Undo**.
+
+```
+Set HA-12, "Rank weighting", as human work
+It has waited on a person for a week.
+Done on its own at 2026-12-24 12:00 UTC. Undo puts it back.
+[Undo]
+```
+
+A press of **Undo** puts it back as you, where the ticket is still as the Chief of Staiff left it,
+and the message is edited to say **Put back by Ada at ...**. Where it could not be put back,
+the message says why - **Not put back: its human work is ... now, not what the part set** - and the
+buttons go. Do it from the ticket instead.
+
 ## Link your Slack account
 
 Any signed-in person can tell Hatch which Slack member they are, in each
