@@ -1114,7 +1114,7 @@ public sealed class Increment(
                         say.Line("");
                         say.Line($"--- {report.Key} asked {asked.Count} question(s) ---");
                         say.Line("");
-                        foreach (var line in Questions.Draw(asked)) say.Line(line);
+                        foreach (var line in Questions.Draw(asked, board.Client.Origin)) say.Line(line);
                         say.Line($"  hatch answer {report.Key}");
                         say.Line($"  {board.Client.Origin}/issues/{report.Key}");
                     }

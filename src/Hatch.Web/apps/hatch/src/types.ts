@@ -1272,6 +1272,8 @@ export interface QuestionOption {
   needsPerson?: boolean;
   /** It goes on without a person. At most one per question, never the recommended one. */
   goesOn?: boolean;
+  /** The id of an image attachment that shows this option. Absent or null where it has none. */
+  picture?: string | null;
 }
 
 export interface Comment {
