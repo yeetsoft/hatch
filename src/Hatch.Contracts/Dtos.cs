@@ -3895,6 +3895,11 @@ public record ReviewDto(
 /// Adds to no count. Empty, not null, on every board shape. Defaults to null so an
 /// older client still reads.
 /// </param>
+/// <param name="Part">
+/// The board's part - see <see cref="PartStateDto"/> - for an admin whose scope is not
+/// narrowed, and null for everybody else. Adds to no count here: the page does. Defaults
+/// to null so an older client still reads.
+/// </param>
 public record AttentionDto(
     IReadOnlyList<ReviewDto> Reviews,
     int InReviewWithoutPullRequest,
@@ -3922,7 +3927,8 @@ public record AttentionDto(
     IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null,
     IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null,
     IReadOnlyList<string>? StandingTrains = null,
-    IReadOnlyList<HumanWorkRowDto>? HumanWork = null);
+    IReadOnlyList<HumanWorkRowDto>? HumanWork = null,
+    PartStateDto? Part = null);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see
@@ -10704,10 +10710,23 @@ public record ConversationEndRequest(
 /// <param name="LastPass">The newest pass that has ended, or null.</param>
 /// <param name="OpenPass">The pass that has not ended, or null.</param>
 /// <param name="LastLookAt">When the part last looked at the board, whether or not it made a pass; null before the first.</param>
+/// <param name="State">Whether the part is on and whether it has stopped - see <see cref="PartStateDto"/>. Defaults to null so an older client still reads.</param>
 public record PartDto(
     string Name, string? Runner, string? GlanceModel, string? LookModel, int GapMinutes, int PassesPerDay,
     DateTimeOffset? AskedAt, string? AskedBy,
-    PartPassRowDto? LastPass = null, PartPassRowDto? OpenPass = null, DateTimeOffset? LastLookAt = null);
+    PartPassRowDto? LastPass = null, PartPassRowDto? OpenPass = null, DateTimeOffset? LastLookAt = null,
+    PartStateDto? State = null);
+
+/// <summary>
+/// The board's judgement of its part, made in one place: on, or stopped, and why.
+/// A part that is off is not stopped.
+/// </summary>
+/// <param name="On">Whether a runner is named. False for no part row, or no runner.</param>
+/// <param name="Stopped">Whether the part is on and has stopped: its runner is gone, its job has stopped looking, or no runner finishes the passes made.</param>
+/// <param name="Why">A sentence saying why it has stopped, or null when it has not.</param>
+/// <param name="LastLookAt">When the part last looked at the board, whether or not it made a pass; null before the first.</param>
+/// <param name="LastPassAt">When the newest pass was made; null before the first.</param>
+public record PartStateDto(bool On, bool Stopped, string? Why, DateTimeOffset? LastLookAt, DateTimeOffset? LastPassAt);
 
 /// <summary>A full replace of the part's settings. A null number is its default; a null runner is off.</summary>
 /// <param name="Runner">The name of a live key, or null.</param>

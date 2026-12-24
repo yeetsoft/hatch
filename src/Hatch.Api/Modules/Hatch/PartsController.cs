@@ -16,7 +16,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 [ApiController]
 [Route("api/parts/board")]
-public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity caller, TimeProvider time) : ControllerBase
+public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity caller, TimeProvider time, GooseWatch watch) : ControllerBase
 {
     public const int DefaultLimit = 50;
     public const int MaxLimit = 200;
@@ -31,7 +31,7 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
         if (!db.ScopeUnbounded) return NotFound();
 
         var part = await db.Parts.AsNoTracking().FirstOrDefaultAsync(p => p.Name == EfHatchPart.Board, ct);
-        if (part is null) return Ok(Map(null, null));
+        if (part is null) return Ok(Map(null, null) with { State = PartWatch.Off() });
 
         var runner = part.ApiKeyId is { } id ? (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => k.Id == id)?.Name : null;
         return Ok(await WithRecordAsync(Map(part, runner), part.Id, ct));
@@ -78,6 +78,10 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
             await PartPassEnds.LoseAsync(
                 db, db.PartPasses.Where(p => p.PartId == part.Id), time.GetUtcNow(), RunnerChangedWhy, ct);
         }
+
+        // On since the runner last changed to one: the same runner saved again keeps its floor.
+        if (runner is null) part.OnSince = null;
+        else if (runner.Id != part.ApiKeyId) part.OnSince = time.GetUtcNow();
 
         part.ApiKeyId = runner?.Id;
         part.GlanceModel = glance;
@@ -232,6 +236,7 @@ public class PartsController(HatchContext db, IAuthService keys, ICallerIdentity
             LastPass = last is null ? null : PartPassRows.Map(last),
             OpenPass = open is null ? null : PartPassRows.Map(open),
             LastLookAt = looked > made || made is null ? looked : made,
+            State = await PartWatch.JudgeAsync(db, keys, watch, time.GetUtcNow(), ct),
         };
     }
 
