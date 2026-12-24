@@ -156,7 +156,7 @@ public class StuckOwnerMessages(
                 .FirstOrDefault();
 
         var now = time.GetUtcNow();
-        var away = await QuestionOwnersAway.UntilAsync(db, live, now, ct);
+        var away = await QuestionOwnersAway.UntilAsync(db, liveOwners.Values.SelectMany(p => p), now, ct);
         DateTimeOffset? AwayUntil(Guid person) => away.TryGetValue(person, out var until) ? until : null;
 
         // A project with exactly one live owner who has a link is told directly, unless they are away: then
