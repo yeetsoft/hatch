@@ -590,6 +590,7 @@ try
         "area" => await new AreaCommands(cli).RunAsync(rest, cancelling.Token),
         "readiness" => await new ReadinessCommand(cli).RunAsync(rest, cancelling.Token),
         "ladder" => await new LadderCommand(cli).RunAsync(rest, cancelling.Token),
+        "numbers" => await new NumbersCommand(cli).RunAsync(rest, cancelling.Token),
         "capability" => await new CapabilityCommands(cli).CapabilityAsync(rest, cancelling.Token),
         "serves" => await new CapabilityCommands(cli).ServesAsync(rest, cancelling.Token),
         "attachment" => await new AttachmentCommands(cli).AttachmentAsync(rest, cancelling.Token),
@@ -743,7 +744,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "area", "readiness", "ladder", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "takeover", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "area", "readiness", "ladder", "numbers", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "takeover", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -860,6 +861,7 @@ internal partial class Program
         "  hatch area list              the project's areas, each with its capabilities by level (--project)",
         "  hatch readiness              each area's TRL and what stops the next level (--project, --since)",
         "  hatch ladder                 the project's ladder (--project); `ladder propose <file|->` and `ladder proposals` too",
+        "  hatch numbers                the numbers posted on each area (--project); `numbers history|post|remove` too",
         "  hatch known-failure          the project's known failures: checks already failing before any change",
         "  hatch known-failure add \"<name>\" --summary \"...\" --evidence \"...\"  ...record one (--where, --project)",
         "  hatch known-failure retire <id> [\"note\"]  ...retire one that no longer fails",

@@ -55,6 +55,7 @@ without the flag.
 | `depends` | No | Only with a second key |
 | `readiness` | No | No |
 | `ladder` | No | Only `propose`, which files a proposal and changes nothing live |
+| `numbers` | No | Only `post` and `remove`, which store and remove numbers on a project's areas |
 | `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
 | `serves` | No | Only with ids or `--none` |
 | `attachment` | No | Only `add`, which uploads a file onto an issue or into a project |
@@ -1457,6 +1458,80 @@ day, the ticket (`-` where there is none) and the reason. `--state` is `pending`
 
 There is no command that writes a ladder or decides a proposal. An owner does both in the
 project dialog, in the browser.
+
+### numbers
+
+```
+hatch numbers [--project PYC]
+hatch numbers history <area> [--name <name>] [--from <day>] [--to <day>] [--project PYC]
+hatch numbers post <area> <name> <value> [--day <day>] [--project PYC]
+hatch numbers post --file <path | -> [--project PYC]
+hatch numbers remove <name> [--project PYC]
+```
+
+The [numbers on an area](readiness#numbers-on-an-area): read them, post them one at a time or from a
+file, and remove a name. An area is named as `hatch area list` prints it, in any case. `--project`
+names the project by key; where the key sees one project it is the default, and where it sees several,
+`--project` is needed. A person or a key may post. `hatch readiness` prints no numbers.
+
+The bare form prints one line for each area and name, areas in the board's order and names by name:
+the latest value, its day, and the values 7 and 28 days before that day where there are any. An area
+with no numbers prints nothing, and a project with none says so in one line.
+
+```
+Pricing  visits  412 on 2026-12-22  7 days before: 380  28 days before: 301
+PYC has no numbers
+```
+
+`history` prints every value of one area, oldest first, one to a line, with who posted it. `--name`,
+`--from` and `--to` narrow it; the days are `YYYY-MM-DD` and both ends are included.
+
+```
+2026-12-22  visits  412  by nightly
+Pricing has no numbers
+Pricing has no numbers that match
+```
+
+`post` stores one value. The day is today on this machine's clock unless `--day` says otherwise.
+The value is sent as typed, so a negative one is `-3.5` and the API says what is wrong with a value
+that is not a number. A value posted again for the same area, name and day replaces the first.
+
+```
+posted visits 412 on Pricing for 2026-12-22
+```
+
+`post --file` stores a CSV file, or standard input with `-`, in one call that writes all of it or
+none. The header names `name`, `day`, `value` and one of `area` or `areaId`, in any case and any
+order. Fields may be quoted, a blank line is skipped, and every field is trimmed.
+
+```
+area,name,day,value
+Pricing,visits,2026-12-22,412
+Pricing,visits,2026-12-21,"380"
+```
+
+```
+posted 12 numbers on PYC: 10 added, 2 replaced
+```
+
+A file of more than 1,000 rows is refused before anything is sent, and says to split it. So is a file
+with no rows, a wrong header, a row with the wrong number of fields, an `areaId` that is not a whole
+number and a quote that is never closed, each naming its line. Where the API refuses entries, each is
+printed with its line and its position in the file, and the command says nothing was written:
+
+```
+hatch: line 3 (position 2): a day is written YYYY-MM-DD
+hatch: nothing was written
+```
+
+`remove` takes a name off every area of the project and says how many values went. It cannot be undone.
+A name that is blank, `.` or `..` is refused before anything is sent.
+
+```
+removed 3 values of visits from PYC
+```
+
+A refusal is printed in the API's words and the command exits `1`.
 
 ### attachment
 
