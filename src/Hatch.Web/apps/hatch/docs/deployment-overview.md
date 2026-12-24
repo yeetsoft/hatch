@@ -218,7 +218,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__PreviousSecretKey` | empty | **A secret.** The key before the current one, kept while a change of key is under way. It opens what it sealed and seals nothing. Same form as `Hatch__SecretKey`. See [changing the key](the-secret-key#changing-the-key). |
 | `Hatch__ClaimTtlSeconds` | `300` | How long a claim survives without a heartbeat. |
 | `Hatch__RunnerGoneAfterSeconds` | `90` | How long a runner may go without a heartbeat before its row reads *gone*. |
-| `Hatch__ReviewShareSeconds` | `5` | How long callers with the same scope and checkouts may share one answer to `GET /work/review`, the merge train's read, while nothing it reads has been written. `0` turns sharing off. |
+| `Hatch__ReviewShareSeconds` | `5` | How long reads may share what another built, while nothing it reads has been written. Callers with the same scope and checkouts share one answer to `GET /work/review`, the merge train's read, and to `GET /trains`. The board, its health strip, the attention panel and the work queue share one read of every issue (the priority tree), and the last two one load of what a scan reads, so opening the board reads the whole issue tree once. A claim take, `next` and the routes that act on a ticket never use the shared copy. `0` turns all of it off. |
 | `Hatch__StallLapseMinutes` | `5` | How long a claim may go untouched before it is considered quiet. |
 | `Hatch__StallResumeMinutes` | `15` | How long a marked issue is folded before the loop picks it back up on its own. |
 | `Hatch__StallResumeLimit` | `3` | How many consecutive stalls an issue may resume through before it holds for a person instead. |

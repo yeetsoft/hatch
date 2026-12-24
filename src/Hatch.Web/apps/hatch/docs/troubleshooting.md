@@ -869,6 +869,18 @@ and a meter for anything that reads numbers.
   to anything it reads. If a row moved into merges or a build that passes is not
   acted on within a tick, set that to `0` and say so on the ticket: it turns the
   sharing off.
+- **Expect one tree for the board page.** The board, `GET /board/health`,
+  `GET /attention` and `GET /work/queue` each read every issue to build a
+  priority tree, and opening the board asks three of them together. They share
+  one tree, and the last two one scan load, for up to `Hatch__ReviewShareSeconds`
+  (5 by default), until a write to anything either reads. A second read inside
+  that time builds no tree, so a `TreeBuilds` count of 0 on one of them is
+  right; a count of 1 on every call means the share is off or a write keeps
+  ending it. A question, a dependency, a playbook, a limit or a runner's
+  bounds ends it; a runner's beat does not. A claim does not end it, so the
+  work-in-progress meter may trail one by that long, and a take is never
+  served from it. If a row you changed does not show at the next read, set the
+  setting to `0` and say so on the ticket.
 
 ### Asking Postgres
 
