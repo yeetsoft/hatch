@@ -1685,6 +1685,8 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(c => c.AreaId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            e.Property(c => c.PlacedByKey).HasDefaultValue(false);
+
             e.ToTable(t => t.HasCheckConstraint(
                 "CK_Capabilities_AreaAndLevel",
                 "(\"AreaId\" IS NULL) = (\"Level\" IS NULL) AND (\"Level\" IS NULL OR \"Level\" BETWEEN 1 AND 9)"));

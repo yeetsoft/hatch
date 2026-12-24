@@ -54,6 +54,15 @@ public class ReadinessMessageTests
         new(id, 1, parent, name, null, level, level is null ? null : $"Level {level}", level is null ? null : "Beta",
             stops, caps ?? [], then ?? level, movedAt, goal);
 
+    [Fact]
+    public void AStopAfterAGap_NamesTheLevelItStopsAt_AsGiven()
+    {
+        var draft = Cap(3, "Reconciliation") with { Level = 9, State = "not_checked" };
+        var area = Area(1, "Billing", 4, caps: [draft], stops: new ReadinessStopDto(9, "Level 9", [new ReadinessBlockerDto(3, "Reconciliation", "not_checked")]));
+
+        Assert.Contains(One + "To TRL 9: Reconciliation has not been checked.", Compose([area]).Lines!);
+    }
+
     // ---- a project with a ladder ----------------------------------------------------------------------------
 
     private static ChatMessageContent Laddered(string writtenFor)

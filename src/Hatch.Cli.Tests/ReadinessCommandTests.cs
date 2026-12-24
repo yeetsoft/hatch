@@ -303,4 +303,19 @@ public sealed class ReadinessCommandTests : RepoFixture
             ],
             lines);
     }
+
+    [Fact]
+    public void AnAreaStoppedAfterAGap_PrintsTheLevelItStopsAt_AsGiven()
+    {
+        var lines = ReadinessCommand.Draw(
+        [
+            new ReadinessProjectDto(3, "HA", "Hatch",
+            [
+                AnArea(1, null, "Billing", 4, "Prototype", new ReadinessStopDto(9, "Operations",
+                    [new ReadinessBlockerDto(7, "Draft", "not_checked")])),
+            ]),
+        ]);
+
+        Assert.Contains("  next TRL 9  Operations: #7 not_checked Draft", lines);
+    }
 }

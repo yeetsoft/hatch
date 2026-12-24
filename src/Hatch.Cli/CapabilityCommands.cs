@@ -34,10 +34,12 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         "       hatch capability add <ambition> \"<statement>\" --how \"<how to tell>\"",
         "                             [--name \"<short name>\"] [--at <position>]",
         "       hatch capability add --project <key> \"<statement>\" --how \"<how to tell>\"",
-        "                             [--name \"<short name>\"]",
+        "                             [--name \"<short name>\"] [--area <id> --level <n>]",
         "       hatch capability edit <ambition> <id> [--statement \"...\"] [--how \"...\"]",
         "                              [--name \"...\"]",
         "       hatch capability edit <id> [--statement \"...\"] [--how \"...\"] [--name \"...\"]",
+        "       hatch capability place <id> --area <id> --level <n>",
+        "       hatch capability place <id> --out",
         "       hatch capability move <ambition> <id> <position>",
         "       hatch capability remove <ambition> <id>",
         "       hatch capability remove <id>",
@@ -61,6 +63,8 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         "          puts it at a position (1 to one past the last), and left out it goes",
         "          at the end",
         "  edit    changes the statement, the how-to-tell line, the name, or any of them",
+        "  place   puts it in an area at a level, or moves it to another; --out takes it",
+        "          out of its area. --area is an area's id and --level is 1 to 9",
         "  move    puts it at a position; the others close up around it",
         "  remove  takes it off the ambition",
         "  judge   records whether it holds as of a commit. --looked-at says what you",
@@ -69,6 +73,12 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         "",
         "  A key is refused by add, edit, move and remove once the ambition has",
         "  reached the column where code is written. judge never is.",
+        "",
+        "  A key may place a capability, and edit or remove one in an area, only above",
+        "  that area's goal: at or below it the server refuses, and its sentence is",
+        "  printed. A move is checked at both ends. Where the area has no goal, any",
+        "  level is allowed. A placement a key makes is a draft: it can hold an area",
+        "  down but never lifts it until a verdict says it holds.",
         "",
         "  hatch verdict is something else: a check session's pass or fail.",
     ];
@@ -104,6 +114,7 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
             "list" => await ListAsync(rest, ct),
             "add" => await AddAsync(rest, ct),
             "edit" => await EditAsync(rest, ct),
+            "place" => await PlaceAsync(rest, ct),
             "move" => await MoveAsync(rest, ct),
             "remove" => await RemoveAsync(rest, ct),
             "judge" => await JudgeAsync(rest, ct),
@@ -153,7 +164,7 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
     private async Task<int> AddAsync(string[] args, CancellationToken ct)
     {
         if (Parse("add", args, g => g.Flags.ContainsKey("--project") ? ["statement"] : ["ambition", "statement"],
-                ["--how", "--name", "--at", "--project"]) is not { } given) return 1;
+                ["--how", "--name", "--at", "--project", "--area", "--level"]) is not { } given) return 1;
         if (given.Flags.GetValueOrDefault("--how") is not { Length: > 0 } how)
             return Usage.Refuse(cli.Say, "capability add needs --how, the way anyone would tell", CapabilityUsage);
 
@@ -163,12 +174,15 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
         var statement = given.Positional[^1];
         var name = given.Flags.GetValueOrDefault("--name");
+        if (!Placement(given, out var area, out var level)) return 1;
         if (byProject)
         {
             if (await ProjectIdAsync(projectKey!, ct) is not { } projectId) return 1;
 
-            var loose = await cli.Board.AddProjectCapabilityAsync(
-                projectId, new CapabilityCreateRequest(statement, how, null, name), ct);
+            var request = new CapabilityCreateRequest(statement, how, null, name);
+            if (area is not null) request = request with { AreaId = area, Level = level };
+
+            var loose = await cli.Board.AddProjectCapabilityAsync(projectId, request, ct);
             if (loose is not null) cli.Say.Line(DrawLine(loose));
             return 0;
         }
@@ -181,8 +195,10 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
             at = position;
         }
 
-        var added = await cli.Board.AddCapabilityAsync(
-            given.Positional[0], new CapabilityCreateRequest(statement, how, at, name), ct);
+        var driven = new CapabilityCreateRequest(statement, how, at, name);
+        if (area is not null) driven = driven with { AreaId = area, Level = level };
+
+        var added = await cli.Board.AddCapabilityAsync(given.Positional[0], driven, ct);
         if (added is not null) cli.Say.Line(DrawLine(added));
         return 0;
     }
@@ -204,6 +220,72 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
             : await cli.Board.EditCapabilityAsync(given.Positional[0], id, patch, ct);
         if (edited is not null) cli.Say.Line(DrawLine(edited));
         return 0;
+    }
+
+    /// <summary>
+    /// Puts a capability in an area at a level, moves it, or - with <c>--out</c> - takes it out of its area.
+    /// By id only: a placement belongs to the project, not to an ambition. A refusal is the server's own
+    /// sentence, printed as it came.
+    /// </summary>
+    private async Task<int> PlaceAsync(string[] args, CancellationToken ct)
+    {
+        var takeOut = args.Count(a => a == "--out");
+        if (takeOut > 1) return Usage.Refuse(cli.Say, "--out is said twice", CapabilityUsage);
+        if (takeOut == 1) args = args.Where(a => a != "--out").ToArray();
+
+        if (Parse("place", args, _ => ["id"], ["--area", "--level"]) is not { } given) return 1;
+        if (!Id(given.Positional[0], out var id)) return 1;
+        if (!Placement(given, out var area, out var level)) return 1;
+
+        if (takeOut == 1)
+        {
+            if (area is not null) return Usage.Refuse(cli.Say, "capability place takes --out or --area and --level, not both", CapabilityUsage);
+
+            var taken = await cli.Board.EditCapabilityByIdAsync(id, new RawJson("{\"areaId\":null,\"level\":null}"), ct);
+            cli.Say.Line(taken is null ? $"capability {id} is out of its area" : DrawLine(taken));
+            return 0;
+        }
+
+        if (area is null) return Usage.Refuse(cli.Say, "capability place needs --area and --level, or --out", CapabilityUsage);
+
+        var placed = await cli.Board.EditCapabilityByIdAsync(id, new CapabilityPatchRequest { AreaId = area, Level = level }, ct);
+        if (placed is not null) cli.Say.Line($"{DrawLine(placed)}  (area {area}, level {level})");
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>--area</c> and <c>--level</c> as typed: both or neither, an id and a whole number. False where
+    /// one is refused, and the refusal is printed.
+    /// </summary>
+    private bool Placement(Given given, out long? area, out int? level)
+    {
+        area = null;
+        level = null;
+        var hasArea = given.Flags.TryGetValue("--area", out var typedArea);
+        var hasLevel = given.Flags.TryGetValue("--level", out var typedLevel);
+        if (!hasArea && !hasLevel) return true;
+
+        if (hasArea != hasLevel)
+        {
+            Usage.Refuse(cli.Say, "--area and --level go together: name both", CapabilityUsage);
+            return false;
+        }
+
+        if (!long.TryParse(typedArea, NumberStyles.None, CultureInfo.InvariantCulture, out var areaId) || areaId < 1)
+        {
+            Usage.Refuse(cli.Say, "--area takes an area's id, a number", CapabilityUsage);
+            return false;
+        }
+
+        if (!int.TryParse(typedLevel, NumberStyles.None, CultureInfo.InvariantCulture, out var levelNumber) || levelNumber < 1)
+        {
+            Usage.Refuse(cli.Say, "--level takes a whole number, 1 to 9", CapabilityUsage);
+            return false;
+        }
+
+        area = areaId;
+        level = levelNumber;
+        return true;
     }
 
     /// <summary>
