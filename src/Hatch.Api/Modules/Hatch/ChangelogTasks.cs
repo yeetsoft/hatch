@@ -84,7 +84,7 @@ public static class ChangelogTasks
     /// <summary>
     /// Whether a move from <paramref name="from"/> to <paramref name="to"/>
     /// closed <paramref name="issue"/> now: parentless, of a type a changelog lists
-    /// (<see cref="EfHatchIssue.InChangelog"/>, so never a screening), into a terminal column,
+    /// (<see cref="EfHatchIssue.InChangelog"/>, so never a screening or a shaping), into a terminal column,
     /// out of one that was not. Beside <see cref="Columns.ClosedAt"/> at every
     /// call site, which answers the same question about the date.
     /// </summary>

@@ -3989,8 +3989,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<string>("Types")
                         .IsRequired()
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -5962,8 +5962,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<string>("Types")
                         .IsRequired()
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
                     b.HasKey("Id");
 
@@ -6084,8 +6084,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("integer");
 
                     b.Property<string>("PlaybookKey")
-                        .HasMaxLength(71)
-                        .HasColumnType("character varying(71)");
+                        .HasMaxLength(91)
+                        .HasColumnType("character varying(91)");
 
                     b.Property<string>("PlaybookModel")
                         .HasMaxLength(60)

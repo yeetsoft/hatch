@@ -110,6 +110,7 @@ const FIXED = [
   '--type-reflection',
   '--type-brainstorm',
   '--type-screening',
+  '--type-shaping',
   // The aged chip and tint: authored once, so a re-themed palette cannot pull it
   // toward the selection blue (see tokens.css, where its hue gap is argued).
   '--aged',

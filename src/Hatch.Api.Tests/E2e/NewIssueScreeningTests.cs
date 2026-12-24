@@ -92,7 +92,7 @@ public class NewIssueScreeningTests(ITestOutputHelper output)
             var rows = await harness.EvaluateAsync<string[]>(deadline, "reading the Types panel", TypeRowsScript);
             output.WriteLine("types: " + string.Join("|", rows));
             await harness.ScreenshotAsync(deadline, "NewIssueScreening-types");
-            Assert.Equal(8, rows.Length);
+            Assert.Equal(9, rows.Length);
             Assert.Contains("screening", rows[4], StringComparison.OrdinalIgnoreCase);
             Assert.Contains("brainstorm", rows[3], StringComparison.OrdinalIgnoreCase);
 

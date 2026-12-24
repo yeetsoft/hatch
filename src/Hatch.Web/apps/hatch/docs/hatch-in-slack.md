@@ -853,8 +853,8 @@ and the title in bold.
 shipped 📘 story DEMO-12 Tickets in a human voice
 ```
 
-Each type has its own emoji: 🎯 ambition, 🏛️ epic, 📘 story, 🔧 task, 🪲 bug
-and 💭 reflection. A workspace with its own emoji for the types names the type
+Each type has its own emoji: 🎯 ambition, 🏛️ epic, 📘 story, 🔧 task, 🪲 bug,
+💭 reflection, 💡 brainstorm, 🔍 screening and 📐 shaping. A workspace with its own emoji for the types names the type
 with its emoji alone, since hovering one in Slack shows its name: see
 [Your own emoji for the types](#your-own-emoji-for-the-types).
 
@@ -1506,8 +1506,8 @@ the key a link when [links are on](#links-in-messages). It shows the release
 note under it when the issue has one.
 
 - Only an issue with no parent is news, as in the changelog. A task or story
-  closing under a parent posts nothing. Neither does a screening, which the
-  changelog leaves out.
+  closing under a parent posts nothing. Neither does a screening or a
+  shaping, which the changelog leaves out.
 - A task Hatch files to bring a changelog file current posts nothing when it
   closes.
 - An import posts nothing. Issues that arrive already closed are history.
@@ -1574,7 +1574,8 @@ again.
 A changelog message names the issue's type with a standard emoji and the word,
 `shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
 type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
-`:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
+`:issue-story:`, `:issue-task:`, `:issue-bug:`, `:issue-reflection:`,
+`:issue-brainstorm:`, `:issue-screening:` and `:issue-shaping:`. Then,
 on the workspace's card on the Chat screen, under **Type emoji** in the **Messages** group,
 type the name with `{type}` where the type goes, here `issue-{type}`, and save. The box says
 **Not saved** beside it while it differs from what is saved, and **Saved** after **Save**. From then on its
