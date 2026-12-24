@@ -2419,6 +2419,40 @@ public sealed class PromptTests
         }
     }
 
+    private const string LetsASessionPick =
+        "This project lets a session pick models: `hatch pick <key> --planning|--coding <model>[:<effort>]`.\nA key only sets or lowers one.";
+
+    private const string LetsNoSessionPick = "This project does not let a session pick models: send no pick.";
+
+    [Fact]
+    public void A_project_that_lets_a_session_pick_says_so_under_reaching_hatch()
+    {
+        var reaching = SectionOf(Prompt.Compose(Fixtures.Work("AER-12", keysPickModels: true)), "## Reaching Hatch");
+
+        Assert.Contains(LetsASessionPick, reaching, StringComparison.Ordinal);
+        Assert.DoesNotContain(LetsNoSessionPick, reaching, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_project_that_lets_no_session_pick_says_to_send_none()
+    {
+        var reaching = SectionOf(Prompt.Compose(Fixtures.Work("AER-12", keysPickModels: false)), "## Reaching Hatch");
+
+        Assert.Contains(LetsNoSessionPick, reaching, StringComparison.Ordinal);
+        Assert.DoesNotContain("lets a session pick models", reaching, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void An_older_board_or_a_check_is_told_nothing_about_picks(bool? keysPickModels, bool isCheck)
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", isCheck: isCheck, keysPickModels: keysPickModels));
+
+        Assert.DoesNotContain("session pick models", prompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_fixed_part_of_the_prompt_stays_under_five_thousand_characters()
     {

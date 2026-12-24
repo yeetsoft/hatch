@@ -6092,6 +6092,11 @@ row; the row. Tiers are compared by `ModelLadder.TierOf` and efforts by
 runs as written; an unknown effort is never lowered. `WorkDto.ModelChoice` says
 which source won each field.
 
+Sessions make the picks: the stock epic and story breakdown rows give each ticket
+they file a planning pick, and the final analysis sets the coding pick on a
+ticket it did not cut. Each asks only where the prompt says the project's
+`KeysPickModels` is on, which `WorkDto.KeysPickModels` carries to it.
+
 This is the one edge in the graph that would close a loop. A playbook chooses
 the model, the effort and the prompt for the next agent, so an agent able to
 edit one could widen its own instructions and raise its own budget — and that

@@ -701,7 +701,8 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
                     r.FailedTest,
                     r.FailedTest == DriverWalk.Heard ? (lastHeard is null ? DriverWalk.NeverHeard : DriverWalk.NotHeard) : r.Cause,
                     r.Bound,
-                    r.Drives);
+                    r.Drives,
+                    r.LimitedUntil);
             }).ToList());
     }
 
@@ -828,6 +829,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         Retired: retiredAt is not null,
         AgentUp: agentDownUntil is null || agentDownUntil <= now,
         ForgeFails: false,
+        LimitedUntil: null,
         ForPersonId: forPersonId,
         Repos: RepositoryDeclaration.From(remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), standing, null),
         FromSession: false);
@@ -846,6 +848,8 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             // Read whatever the agent's state: a paused agent that says the
             // forge fails still fails.
             ForgeFails: heard && loop && session.Forge == RunnerForge.Fails,
+            // Read through the time, so a limit that has lifted is gone.
+            LimitedUntil: heard && loop && RunnerDeclaration.ForgeAt(session, now) is { State: RunnerForge.Limited, Until: { } until } ? until : null,
             ForPersonId: key.OwnerPersonId,
             Repos: RepositoryDeclaration.From(session.Remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), session.Standing, null),
             FromSession: true);
