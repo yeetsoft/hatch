@@ -522,6 +522,49 @@ public class BallotControllerTests
         Assert.Empty(Value(await h.Ballot.GetBallot(null, default)).Questions);
     }
 
+    // ---- Pictures ----
+
+    [Fact]
+    public async Task Pictures_AreTheSpecificationsThenTheDescriptions_OnTheQuestionAndItsNode()
+    {
+        var h = await NewAsync();
+        var one = Guid.Parse("00000000-0000-4000-8000-000000000001");
+        var two = Guid.Parse("00000000-0000-4000-8000-000000000002");
+        var three = Guid.Parse("00000000-0000-4000-8000-000000000003");
+        var epic = await h.FileAsync("epic", "the epic", description: $"![Sketch](/api/images/{three})");
+        var task = await h.FileAsync(
+            "task", "shown", parentId: epic.Id,
+            description: $"![Old](/api/images/{one})\n![](/api/images/{three})",
+            specification: $"![Board](/api/images/{one})\n![Card](/api/images/{two})");
+        await h.AskAsync(task, "which?");
+
+        var ballot = Value(await h.Ballot.GetBallot(null, default));
+
+        var expected = new[]
+        {
+            new PictureDto(one.ToString(), "Board"),
+            new PictureDto(two.ToString(), "Card"),
+            new PictureDto(three.ToString(), "Picture 3"),
+        };
+        Assert.Equal(expected, Assert.Single(ballot.Questions).Pictures);
+        var root = Assert.Single(ballot.Roots);
+        Assert.Equal([new PictureDto(three.ToString(), "Sketch")], root.Pictures);
+        Assert.Equal(expected, Assert.Single(root.Children).Pictures);
+    }
+
+    [Fact]
+    public async Task AnIssueLinkingNoPicture_CarriesAnEmptyList()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "bare", description: "words alone");
+        await h.AskAsync(task, "which?");
+
+        var ballot = Value(await h.Ballot.GetBallot(null, default));
+
+        Assert.Empty(Assert.Single(ballot.Questions).Pictures);
+        Assert.Empty(Assert.Single(ballot.Roots).Pictures);
+    }
+
     // ---- The harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);

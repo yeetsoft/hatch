@@ -299,9 +299,9 @@ public static class Questions
     /// </remarks>
     /// <param name="reader">
     /// A tree already read for this request, for the reader whose scope this is. Where it holds an
-    /// issue the ambition is found in memory, with no statement a level; where it does not
-    /// (a list's issue) that one is read from the database as it always was. Null reads every
-    /// one from the database.
+    /// issue the ambition is found in memory, with no statement a level; the issues it does not
+    /// hold (a list's) are read from the database together, a statement a level. Null reads every
+    /// one that way.
     /// </param>
     /// <param name="time">
     /// The clock that says whether a project's owners are away right now; null reads the system's.
@@ -326,18 +326,31 @@ public static class Questions
             ? await QuestionOwnersAway.ProjectsAsync(db, rows.Select(r => r.ProjectId), (time ?? TimeProvider.System).GetUtcNow(), ct)
             : [];
 
-        // One walk per distinct issue, and one key lookup per distinct
-        // ambition found - a house-wide list repeats neither for each of its
-        // questions.
+        // One walk for all the issues the tree does not hold, and one key read for all the
+        // ambitions it cannot name - a house-wide list sends neither once per question.
         var ambitionIds = new Dictionary<long, long?>();
+        var unread = new List<long>();
         foreach (var issueId in rows.Select(r => r.IssueId).Distinct())
-            ambitionIds[issueId] = reader is not null && reader.TryAmbitionAtOrAbove(issueId, out var inMemory)
-                ? inMemory
-                : await IssueServesController.AmbitionAboveAsync(db, issueId, ct);
+        {
+            if (reader is not null && reader.TryAmbitionAtOrAbove(issueId, out var inMemory)) ambitionIds[issueId] = inMemory;
+            else unread.Add(issueId);
+        }
+
+        foreach (var (issueId, ambitionId) in await IssueServesController.AmbitionsAboveAsync(db, unread, ct))
+            ambitionIds[issueId] = ambitionId;
 
         var ambitionKeys = new Dictionary<long, string?>();
         foreach (var ambitionId in ambitionIds.Values.Where(id => id is not null).Select(id => id!.Value).Distinct())
-            ambitionKeys[ambitionId] = reader?.KeyOf(ambitionId) ?? await IssueProjection.KeyOfAsync(db, ambitionId, ct);
+            ambitionKeys[ambitionId] = reader?.KeyOf(ambitionId);
+
+        var unnamed = ambitionKeys.Where(k => k.Value is null).Select(k => k.Key).ToList();
+        if (unnamed.Count > 0)
+        {
+            var named = await db.Issues.Where(i => unnamed.Contains(i.Id))
+                .Select(i => new { i.Id, i.Project!.Key, i.Number })
+                .ToListAsync(ct);
+            foreach (var found in named) ambitionKeys[found.Id] = IssueKey.Format(found.Key, found.Number);
+        }
 
         var ids = rows.Select(r => r.Id).ToList();
         var answers = await db.Comments.AsNoTracking()

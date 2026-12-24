@@ -1390,6 +1390,15 @@ export interface BallotNode {
   isTerminal: boolean;
   children: BallotNode[];
   questions: Question[];
+  /** This issue's pictures. Empty where it links none. */
+  pictures: Picture[];
+}
+
+/** One picture a ticket links: `/api/images/{id}` serves it. */
+export interface Picture {
+  id: string;
+  /** The link's alt text, or `Picture N` where that is empty. */
+  name: string;
 }
 
 /** Every question waiting on a person, under the topmost issue of each chain. */
@@ -1743,6 +1752,8 @@ export interface BallotQuestion {
   question: Question;
   /** The issue and every issue beneath it outside a terminal or deferred column. */
   holds: number;
+  /** The pictures of the issue the question is on. Empty where it links none. */
+  pictures: Picture[];
   /** The recommended option's label: what the work went ahead on. */
   wentAheadOn: string | null;
   issueStatus: string | null;

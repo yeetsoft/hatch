@@ -109,6 +109,7 @@ function BallotBranch({
               key={q.id}
               issueKey={q.issueKey}
               question={fromQuestion(q)}
+              pictures={node.pictures}
               onAnswered={onAnswered}
               onLeveled={onAnswered}
               after={q.lookBack && <LookBackAfter question={q} onAnswered={onAnswered} />}
