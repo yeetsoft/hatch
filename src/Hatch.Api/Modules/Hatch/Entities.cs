@@ -8958,6 +8958,9 @@ public class EfHatchPart
     /// <summary>The runner's key, by id. Null is off. No foreign key: keys live in the core schema, which a module does not point across.</summary>
     public Guid? ApiKeyId { get; set; }
 
+    /// <summary>When the part was last switched on for its current runner: set when the runner changes from none or another to one, kept while the same runner is saved again, cleared when there is none. Null reads as no floor: a part already on before this column.</summary>
+    public DateTimeOffset? OnSince { get; set; }
+
     /// <summary>The model for the cheap look at the board.</summary>
     [MaxLength(MaxModelLength)]
     public string? GlanceModel { get; set; }
