@@ -447,6 +447,7 @@ public class ScopeListMatrixTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutStoriesOnEpics",
         "PullRequestStateController.PutPullRequestState",
+        "QuestionClockController.PutQuestionClock",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionOverturnController.Overturn",
         "QuestionPromoteController.Promote",

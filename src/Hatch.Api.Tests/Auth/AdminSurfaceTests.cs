@@ -867,6 +867,7 @@ public class AdminSurfaceTests
         "IssueDesignController.PutIssueDesign",
         "IssueTrunkFixController.PutIssueTrunkFix",
         "IssueTitleLevelController.PutIssueTitleLevel",
+        "QuestionClockController.PutQuestionClock",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
 
@@ -1291,6 +1292,7 @@ public class AdminSurfaceTests
         "IssueDesignController.PutIssueDesign",
         "IssueTrunkFixController.PutIssueTrunkFix",
         "IssueTitleLevelController.PutIssueTitleLevel",
+        "QuestionClockController.PutQuestionClock",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
         "IssueStallController.PutHold",
