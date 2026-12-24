@@ -207,8 +207,12 @@ public sealed class PartProposals(
             : await action.StillFitsAsync(issue, row.Basis);
         if (unfit is not null)
         {
-            // The end is kept, and committed, though the press did nothing.
-            await ClaimAsync(row, EfHatchPartProposal.Open, EfHatchPartProposal.Stale, null, PartActions.ActorPrefix, unfit, now, ct);
+            // The end is kept, and committed, though the press did nothing. Where the claim fails, a press that
+            // read the proposal while it was open has lost to one that ended it since: the ticket is as asked
+            // because that press asked it, so this one answers as any second press does.
+            if (!await ClaimAsync(row, EfHatchPartProposal.Open, EfHatchPartProposal.Stale, null, PartActions.ActorPrefix, unfit, now, ct))
+                return new(PartPressCase.NotOpen, Said(await ReadAsync(id, ct)), await ReadAsync(id, ct));
+
             if (transaction is not null) await transaction.CommitAsync(ct);
             return new(PartPressCase.Stale, $"nothing was done: {unfit}", await ReadAsync(id, ct));
         }
