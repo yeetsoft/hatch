@@ -58,6 +58,8 @@ notebook has the last word: the part cannot reword it, and the notebook says
 | `set-human-work` | **Set as human work** | Makes the ticket human work. | None | Yes |
 | `reorder-card` | **Move the card** | Moves a card within its column: to the top, to the bottom, or up or down one place. | `{"place":"top"}`, or `bottom`, `up`, `down` | Yes |
 | `start-ambition` | **Start the ambition** | Moves a ready ambition into the column where passes run, as **Start it** does on the Ambitions page. | None | No |
+| `ask-question` | **Ask the question** | Asks a question on the ticket, as a person does with a question comment, at the strictest level: nothing builds or merges on the ticket until it is answered. | `{"question":"...","options":[{"label":"...","detail":"..."}],"recommend":0}`, two to eight options, `recommend` the index of one | No |
+| `set-priority` | **Set the priority** | Pauses the ticket, or lifts its pause. It never raises a ticket, so it cannot put work at the front. | `{"level":"paused"}` or `{"level":"inherit"}` | Yes |
 
 A change of order leaves nothing in the ticket's history. The proposal's own record names
 who pressed it, or the admin whose level let the part do it. **Undo** puts the card back
@@ -69,6 +71,26 @@ check, how many epics run at once, the budget and the pre-approval. These are re
 the board, never written by the part. Where any of them changes, or the ambition is no
 longer ready, a press does nothing. Where the column is protected, only an owner or
 approver may press.
+
+A question is asked in the name of the person who pressed it, and goes to the project's
+question rooms in chat as any other question does. It has no effect of its own when
+answered: a person reads the answer. Its text and each option's label and detail are held
+to the limits the comments route holds a person to. It is not proposed where the ticket
+already has an open question with the same words, and a press does nothing where the
+ticket's open questions have changed since it was proposed.
+
+A pause is written in the name of the person who pressed it, as the priority control does,
+and **Undo** puts back the level the ticket held and who had set it. Lifting a pause is only
+proposed on a ticket that is paused. A press does nothing where the ticket's priority has
+changed since it was proposed.
+
+A proposal goes to the project's only live owner. Where that owner's own scope does not
+include the project, it is dropped rather than put in front of somebody who cannot see
+the ticket.
+
+The part reads each ticket's priority and its open questions, with how long each has been
+open, in a longer look; and for a watched ticket that changed, one line saying where it
+stands now.
 
 ### Levels
 

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -96,30 +95,10 @@ public class IssueExpediteController(
 
         if (level != issue.Priority)
         {
-            var now = time.GetUtcNow();
-
-            issue.Events.Add(new EfHatchIssueEvent
-            {
-                Actor = await caller.ActorNameAsync(ct),
-                Kind = EfHatchIssueEvent.PriorityChanged,
-
-                // Both sides by name, so the trail says which way it went
-                // rather than only that somebody touched it. Spelled out
-                // rather than handed a record, for the reason every other
-                // payload in this module is - see AssigneeController.Side.
-                Payload = JsonSerializer.Serialize(new
-                {
-                    from = PriorityLevels.OwnName(issue.Priority),
-                    to = PriorityLevels.OwnName(level),
-                }),
-                At = now,
-            });
-
-            // Who set it, for the walk that carries a level across a project
-            // line (SetterAuthority). Back to inherit, nobody set it.
-            issue.Priority = level;
-            issue.PrioritySetBy = level is null ? null : await SetterAuthority.CallerAsync(actors, ct);
-            issue.UpdatedAt = now;
+            // Who set it, for the walk that carries a level across a project line (SetterAuthority).
+            // Back to inherit, nobody set it.
+            var setBy = level is null ? null : await SetterAuthority.CallerAsync(actors, ct);
+            PriorityWrites.Stage(issue, level, setBy, await caller.ActorNameAsync(ct), time.GetUtcNow());
             await db.SaveChangesAsync(ct);
         }
 

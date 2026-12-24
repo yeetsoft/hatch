@@ -419,6 +419,17 @@ public class QueryFilterAuditTests
             + "whoever asks, and a scoped read would find different neighbours for different people. What is kept is the ids of "
             + "the neighbours, in the proposal's own row; no key, title or column of another ticket leaves."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionAsks.OpenBodiesAsync"] = (1, ListRule.LeftOut,
+            "The words of a board ticket's unanswered questions, read when the part proposes asking one and again when a person "
+            + "presses, to see that the same question is not already open. The ticket's own comments are one thread whoever asks, "
+            + "and the person who may press is decided by their own scope. What is kept is a count in the proposal's own row; no "
+            + "comment leaves."
+            + " List: the read is narrowed to boards, so a list's comment never leaves it."),
+        ["QuestionAsks.OpenAskedAtAsync"] = (1, ListRule.LeftOut,
+            "When a board ticket's unanswered questions were asked, read for the longer look and the glance the part is given, "
+            + "so it can say how long work has waited on an answer. A ticket's comments are one thread whoever asks, and what "
+            + "leaves is a list of ages, never a comment."
+            + " List: the read is narrowed to boards, so a list's comment never leaves it."),
         ["PartProposals.TrackedAsync"] = (1, ListRule.LeftOut,
             "The ticket a proposal is about, read to change it for a person whose own scope is asked by the action before "
             + "it is changed, the presser's project scope being the person's and not the request's. What leaves is the change "
