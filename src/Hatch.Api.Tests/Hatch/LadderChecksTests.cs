@@ -44,6 +44,8 @@ public class LadderChecksTests
     [InlineData("0")]
     [InlineData("10")]
     [InlineData("abc")]
+    [InlineData("03")]
+    [InlineData(" 3")]
     public void Check_ALevelOutsideOneToNine_IsRefused(string key)
     {
         var ladder = Ladder((key, new LadderLevelDto(Name: "x")));

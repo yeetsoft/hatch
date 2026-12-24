@@ -90,6 +90,26 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/decisions-limit` | **person** | Sets or clears `decisionsLimit`, how many decisions the project may owe a person at once |
 | PUT | `/projects/{id}/one-pr-policy` | **person** | Sets `onePullRequestPolicy`, returning overrides nothing has started under to inherit on a tightening |
 | PUT | `/projects/{id}/priority` | **person** | Sets `priority` to `paused`, `low`, `normal` or `expedited`; each change writes one `priority_changed` project event, and a paused project's issues stop aging |
+| GET | `/projects/{id}/ladder` | key | The project's [ladder](readiness#a-projects-ladder): `{ version, stages, levels, yaml, updatedAt, updatedBy }`, empty at `version` 0 where none was ever written |
+| PUT | `/projects/{id}/ladder` | **person** | Replaces the whole ladder, owner only; `{ basedOn, stages, levels }` or `{ basedOn, yaml }`. Each change writes one `ladder_changed` project event |
+| GET | `/projects/{id}/ladder/history` | key | Every change to the ladder, newest first: `?limit`, 20 by default and at most 100 |
+
+A project holds at most one [ladder](readiness#a-projects-ladder). The two reads answer a key or a
+person who can see the project; a project they cannot see is a `404`, and so is a list. The ladder `GET`
+answers `{ version, stages, levels, yaml, updatedAt, updatedBy }`. Where none was ever written it is
+`version` 0 with no stage renamed, no level and `yaml` empty; a cleared ladder is as empty but keeps
+its version.
+
+The `PUT` takes `ProjectLadderWriteRequest(BasedOn, Stages, Levels, Yaml)` - `stages` and `levels`, or
+`yaml`, never both and never neither - and answers as the `GET` does. It replaces the whole ladder, and an
+empty one clears it. It 403s a key, and a person who is not an owner. It 400s YAML that does not parse,
+naming the line, and it 400s a faulty ladder with `{ faults: [...] }`, every fault at once. It 409s where
+`basedOn` is not the current version. A refused call writes nothing, and the ladder already held writes
+nothing and keeps its version.
+
+The history answers `{ id, actor, at, version, before, after, proposalId, proposalAuthor }` for each
+change, newest first, `before` and `after` the whole ladder or null where there was none. The two proposal
+fields are null for a change an owner wrote. A `limit` below 1 is a `400`.
 
 A project holds at most one report note: the few sentences a person writes for
 its [progress report](ambitions#the-projects-report-note). Both routes answer
@@ -4384,6 +4404,9 @@ PUT    /projects/{id}/keys-pick-models
 PUT    /projects/{id}/decisions-limit
 PUT    /projects/{id}/one-pr-policy
 PUT    /projects/{id}/priority
+GET    /projects/{id}/ladder
+PUT    /projects/{id}/ladder
+GET    /projects/{id}/ladder/history
 PUT    /projects/{id}/reflection
 PUT    /projects/{id}/feed
 PUT    /projects/{id}/screening

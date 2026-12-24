@@ -131,7 +131,8 @@ public sealed record LadderDto(
         var levels = new Dictionary<string, LadderLevelDto>();
         foreach (var (key, level) in ladder.Levels)
         {
-            if (NormaliseLevel(level) is { } normalised) levels[key] = normalised;
+            // A JSON body can say null where the types say it cannot: a null level says nothing.
+            if (level is not null && NormaliseLevel(level) is { } normalised) levels[key] = normalised;
         }
 
         return new LadderDto(stages, levels);
@@ -168,7 +169,9 @@ public sealed record LadderDto(
         var result = new List<LadderCapabilityDto>();
         foreach (var capability in capabilities ?? [])
         {
-            var statement = capability.Statement.Trim();
+            if (capability is null) continue;
+
+            var statement = capability.Statement?.Trim() ?? "";
             var name = Trimmed(capability.Name);
             var howToTell = Trimmed(capability.HowToTell);
             if (statement.Length == 0 && name is null && howToTell is null) continue;
@@ -181,3 +184,40 @@ public sealed record LadderDto(
 
     private static string? Trimmed(string? value) => value?.Trim() is { Length: > 0 } trimmed ? trimmed : null;
 }
+
+/// <summary>
+/// A project's ladder as <c>GET</c> and <c>PUT /api/projects/{id}/ladder</c> answer it: the ladder, the same
+/// ladder as YAML, and who last wrote it. <see cref="Version"/> is what a write names as the one it read -
+/// 0 where nobody has ever written one.
+/// </summary>
+public sealed record ProjectLadderDto(
+    int Version,
+    IReadOnlyDictionary<string, string> Stages,
+    IReadOnlyDictionary<string, LadderLevelDto> Levels,
+    string Yaml,
+    DateTimeOffset? UpdatedAt,
+    string? UpdatedBy);
+
+/// <summary>
+/// A write of a whole ladder: either <see cref="Stages"/> and <see cref="Levels"/>, or <see cref="Yaml"/>,
+/// never both. <see cref="BasedOn"/> is the version the writer read.
+/// </summary>
+public sealed record ProjectLadderWriteRequest(
+    int BasedOn,
+    Dictionary<string, string>? Stages,
+    Dictionary<string, LadderLevelDto>? Levels,
+    string? Yaml);
+
+/// <summary>
+/// One change to a project's ladder. <see cref="Before"/> and <see cref="After"/> are the whole ladder, or null
+/// where there was none. The proposal fields are null for a change an owner wrote.
+/// </summary>
+public sealed record LadderHistoryEntryDto(
+    long Id,
+    string Actor,
+    DateTimeOffset At,
+    int Version,
+    LadderDto? Before,
+    LadderDto? After,
+    long? ProposalId,
+    string? ProposalAuthor);
