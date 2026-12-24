@@ -304,7 +304,8 @@
               {
                 "capabilityId": 42,
                 "shortName": "Refunds",
-                "state": "not_checked"
+                "state": "not_checked",
+                "draft": true
               }
             ]
           },
@@ -337,6 +338,7 @@
               "waitsOnPerson": false,
               "newestVerdict": null,
               "stoppedHoldingAt": null,
+              "draft": true,
               "ambitionKey": null,
               "ambitionTitle": null,
               "servedBy": []
@@ -740,7 +742,7 @@
         "1": null,
         "2": "To TRL 5: Rate limits stopped holding on 5 Sept; Digest mail waits on a person.",
         "3": "To TRL 8: Webhooks is planned, and 3 more. On the board as AER-160.",
-        "4": "To TRL 7: Invoices could not be told; Refunds has not been checked.",
+        "4": "To TRL 7: Invoices could not be told; Refunds is a draft.",
         "5": "Nothing is left to prove.",
         "6": "Nothing is written above TRL 3.",
         "7": "Nothing is written yet.",

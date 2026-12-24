@@ -76,6 +76,37 @@ public sealed class ReadinessCommandTests : RepoFixture
         Assert.Empty(h.Wire.To("GET", "/api/projects"));
     }
 
+    private static ReadinessCapabilityDto ACapability(long id, int level, string name, bool draft) =>
+        new(id, name, "", "", level, "not_checked", "not_started", false, null, null, null, null, [], Draft: draft);
+
+    [Fact]
+    public void Drafts_print_on_a_line_of_their_own_by_level_then_id()
+    {
+        var area = AnArea(1, null, "Alerts", 4, "Works in the lab") with
+        {
+            Capabilities =
+            [
+                ACapability(32, 9, "Quiet\nhours", draft: true),
+                ACapability(33, 8, "Digest mail", draft: true),
+                ACapability(30, 8, "Rate limits", draft: false),
+                ACapability(31, 8, "Page the on-call", draft: true),
+            ],
+        };
+
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [area] }]);
+
+        Assert.Equal("  drafts: TRL 8 #31 Page the on-call; TRL 8 #33 Digest mail; TRL 9 #32 Quiet hours", lines[2]);
+        Assert.Equal(3, lines.Count);
+    }
+
+    [Fact]
+    public void An_area_with_no_draft_prints_no_drafts_line()
+    {
+        var area = AnArea(1, null, "Alerts", 4, "Works in the lab") with { Capabilities = [ACapability(30, 8, "Rate limits", draft: false)] };
+
+        Assert.DoesNotContain(ReadinessCommand.Draw([Hatch with { Areas = [area] }]), line => line.Contains("drafts"));
+    }
+
     private static ReadinessGoalDto AGoal(
         int level, string name, DateOnly? by = null, bool met = false, bool past = false, bool nothing = false, params ReadinessGapDto[] gap) =>
         new(level, name, by, met, past, nothing, gap);

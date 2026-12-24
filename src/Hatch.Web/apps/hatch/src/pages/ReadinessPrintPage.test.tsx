@@ -41,6 +41,7 @@ const cap = (id: number, level: number, over: Partial<ReadinessCapability> = {})
   ambitionKey: null,
   ambitionTitle: null,
   servedBy: [],
+  draft: false,
   ...over,
 });
 
@@ -78,7 +79,7 @@ const AREAS: ReadinessArea[] = [
     note: 'Waiting on legal',
     noteBy: 'ada',
     noteAt: '2026-12-15T09:00:00Z',
-    stops: { level: 6, levelName: 'Beta', blockers: [{ capabilityId: 21, shortName: 'Digest emails', state: 'not_checked' }] },
+    stops: { level: 6, levelName: 'Beta', blockers: [{ capabilityId: 21, shortName: 'Digest emails', state: 'not_checked', draft: false }] },
     capabilities: [
       cap(20, 5, {
         shortName: 'Alerts send',
@@ -334,6 +335,33 @@ describe('the file for the team', () => {
     expect(part).toContain('Search Nothing is written on it.');
     expect(part).not.toContain('Heading summary');
     expect(part.match(/Alerts(?! ›| send)/g) ?? []).toEqual([]);
+  });
+});
+
+describe('a draft on the sheets', () => {
+  /* One capability above Email alerts' goal that a key placed and nobody has agreed to. */
+  const read: ReadinessRead = {
+    ...READ,
+    projects: READ.projects.map((project) => ({
+      ...project,
+      areas: project.areas.map((a) =>
+        a.id === 2 ? { ...a, capabilities: [...a.capabilities, cap(23, 9, { shortName: 'Sends itself', draft: true })] } : a,
+      ),
+    })),
+  };
+
+  it('marks it once in the team\'s file, beside its state', () => {
+    const html = draw({ read, written: 'team' });
+
+    expect(html.match(/hatch-readiness-detail__cap-draft/g)).toHaveLength(1);
+    expect(text(html)).toContain('Sends itself Not started Draft');
+  });
+
+  it('never names it, or says the word, in the client\'s file', () => {
+    const html = draw({ read });
+
+    expect(html).not.toContain('Sends itself');
+    expect(text(html).toLowerCase()).not.toContain('draft');
   });
 });
 

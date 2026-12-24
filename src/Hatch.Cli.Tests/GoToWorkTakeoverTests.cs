@@ -467,19 +467,32 @@ public sealed class GoToWorkTakeoverTests
             ("start AER-2", new TurnTokens(1, 2, 3, 4), ["AER-2"]),
             ("carry on", new TurnTokens(10, 20, 30, 40), []));
 
+        // The second turn, the first to run with the claim held, stays open until its line has been seen. Once
+        // it ends the line reads "held by a conversation" again, so a beat that ran late would never carry it.
+        var writing = h.Sessions.TurnBehaviour!;
+        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ran = 0;
+        h.Sessions.TurnBehaviour = async (request, onPiece, ct) =>
+        {
+            var result = await writing(request, onPiece, ct);
+            if (++ran == 2) await seen.Task.WaitAsync(ct);
+            return result;
+        };
+
         using var cts = new CancellationTokenSource();
         var running = new GoToWorkCommand(Conversing(h)).RunAsync(["--interval", "3600"], cts.Token);
+
+        // Its line moves with what the turn does, so the board's quiet window does too.
+        await Harness.Eventually(
+            () => h.Wire.To("POST", "/api/issues/AER-2/claim/heartbeat").Any(c => c.Body.Contains("Running make test", StringComparison.Ordinal)),
+            "a heartbeat carrying what the turn did");
+        seen.SetResult();
 
         await Harness.Eventually(() => h.Wire.To("POST", "/api/issues/AER-2/work-log").Count >= 2, "both turns' work log rows");
 
         // Held for the conversation, so no other runner takes it: the claim is this loop's, from its own checkout.
         var claim = Assert.Single(h.Wire.To("POST", "/api/issues/AER-2/claim")).Read<ClaimRequest>();
         Assert.Equal("test:/checkout", claim.Runner);
-
-        // Its line moves with what the turn does, so the board's quiet window does too.
-        await Harness.Eventually(
-            () => h.Wire.To("POST", "/api/issues/AER-2/claim/heartbeat").Any(c => c.Body.Contains("Running make test", StringComparison.Ordinal)),
-            "a heartbeat carrying what the turn did");
 
         // One row, kept current: the same session, the running totals, and the title the board shows.
         var rows = h.Wire.To("POST", "/api/issues/AER-2/work-log").Select(c => c.Read<WorkLogEntryRequest>()).ToList();

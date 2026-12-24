@@ -31,6 +31,14 @@ describe('GET /api/readiness', () => {
     expect(areas.filter((a) => a.level === null)).toHaveLength(1);
   });
 
+  it('marks one draft, above the lowest capability that does not hold', async () => {
+    const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const areas = body.projects[0].areas;
+    const drafts = areas.flatMap((a) => a.capabilities.filter((c) => c.draft).map((c) => [a.name, c.level, c.state]));
+    expect(drafts).toEqual([['Paying with a credit', 6, 'not_checked']]);
+    expect(areas.find((a) => a.name === 'Paying with a credit')!.level).toBe(4);
+  });
+
   it('reads each sentence as the design writes it', async () => {
     const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
     const sentence = (name: string) => sentenceText(body.projects[0].areas.find((a) => a.name === name)!);
