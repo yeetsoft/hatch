@@ -149,8 +149,10 @@ project rather than globally.
   hard [question](questions-and-decisions) may wait before the board settles it,
   and the level it settles to (`build` or `merge`), written with
   `PUT /api/projects/{id}/question-clock`. Every project starts with nothing set.
-  Anyone else reads it on the project; a key can never write it, since a session
-  must not widen how far its own question may go.
+  An owner sets it on Manage → Projects under **Edit**, in **Question waits**;
+  anyone else reads it there, with no control. A key can never write it, since a
+  session must not widen how far its own question may go. See
+  [when a question waits too long](questions-and-decisions#when-a-question-waits-too-long).
 - **Keys never count.** A program — an API key — is refused a Protected move
   regardless of membership. With the wall off, the one local person is a real
   person rather than a program, and may move work into a Protected column

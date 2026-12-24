@@ -15,6 +15,7 @@ import {
   projectPriorityDiff,
   projectLandingDiff,
   projectDecisionsLimitDiff,
+  projectQuestionClockDiff,
   projectFeedDiff,
   feedWaitsForPerson,
   projectReflectionDiff,
@@ -132,6 +133,7 @@ describe('openProjectDraft', () => {
       feedBrief: '',
       feedDailyLimit: 1,
       decisionsLimit: null,
+      questionClock: { easyMinutes: null, hardMinutes: null, level: null },
     });
     expect(draft.decisionsLimit).toBe('');
 
@@ -1665,5 +1667,83 @@ describe('projectDecisionsLimitDiff', () => {
     expect(projectDecisionsLimitDiff(withLimit('2.5', null))).toEqual({ decisionsLimit: 0 });
     expect(projectDecisionsLimitDiff(withLimit('abc', null))).toEqual({ decisionsLimit: 0 });
     expect(projectDecisionsLimitDiff(withLimit('abc', 6))).toEqual({ decisionsLimit: 0 });
+  });
+});
+
+describe('projectQuestionClockDiff', () => {
+  const bare = {
+    id: 1,
+    key: 'AER',
+    name: 'Aerial',
+    color: null,
+    icon: null,
+    repositories: [],
+    landing: 'pull-request',
+    checksRequired: true,
+    onePullRequest: false,
+    autoHealBugEnabled: false,
+    onePullRequestPolicy: 'optional',
+    runnerTags: [],
+    reflectionCadenceDays: null,
+  } as unknown as Project;
+  const opened = (fields: Partial<Project> = {}) => openProjectDraft({ ...bare, ...fields });
+  const set = { questionClockEasyMinutes: 60, questionClockHardMinutes: 1440, questionClockLevel: 'build' as const };
+
+  it('opens blank where nothing is set, and as a number and unit where it is', () => {
+    const none = opened();
+    expect(none.questionWaits).toEqual({
+      easy: { amount: '', unit: 'hours' },
+      hard: { amount: '', unit: 'days' },
+      level: 'build',
+    });
+    expect(none.known.questionClock).toEqual({ easyMinutes: null, hardMinutes: null, level: null });
+    const held = opened({ ...set, questionClockLevel: 'merge' });
+    expect(held.questionWaits).toEqual({
+      easy: { amount: '1', unit: 'hours' },
+      hard: { amount: '1', unit: 'days' },
+      level: 'merge',
+    });
+    expect(held.known.questionClock).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'merge' });
+  });
+
+  it('is null while the waits stand as opened', () => {
+    expect(projectQuestionClockDiff(opened())).toBeNull();
+    expect(projectQuestionClockDiff(opened(set))).toBeNull();
+  });
+
+  it('is null for a draft that has no waits', () => {
+    expect(projectQuestionClockDiff({ ...opened(), questionWaits: undefined })).toBeNull();
+  });
+
+  it('sends the minutes and the level when they are set', () => {
+    const draft = opened();
+    draft.questionWaits = { easy: { amount: '1', unit: 'hours' }, hard: { amount: '1', unit: 'days' }, level: 'build' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'build' });
+    draft.questionWaits = { easy: { amount: '', unit: 'hours' }, hard: { amount: '2', unit: 'days' }, level: 'merge' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: null, hardMinutes: 2880, level: 'merge' });
+  });
+
+  it('sends a level change alone where a wait is held', () => {
+    const draft = opened(set);
+    draft.questionWaits = { ...draft.questionWaits!, level: 'merge' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 60, hardMinutes: 1440, level: 'merge' });
+  });
+
+  it('clears with all three null when both waits are blank', () => {
+    const draft = opened(set);
+    draft.questionWaits = { easy: { amount: '', unit: 'hours' }, hard: { amount: ' ', unit: 'days' }, level: 'merge' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: null, hardMinutes: null, level: null });
+  });
+
+  it('sends nothing for a level change where both waits are blank and none was set', () => {
+    const draft = opened();
+    draft.questionWaits = { ...draft.questionWaits!, level: 'merge' };
+    expect(projectQuestionClockDiff(draft)).toBeNull();
+  });
+
+  it('sends text that is no wait as 0 and a long one past the cap, for the server to refuse', () => {
+    const draft = opened();
+    draft.questionWaits = { easy: { amount: 'soon', unit: 'hours' }, hard: { amount: '31', unit: 'days' }, level: 'build' };
+    expect(projectQuestionClockDiff(draft)).toEqual({ easyMinutes: 0, hardMinutes: 43201, level: 'build' });
   });
 });

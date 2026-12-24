@@ -2164,6 +2164,13 @@ export interface ProjectDecisionsLimitWriteRequest {
   decisionsLimit: number | null;
 }
 
+/** A write to a project's question clock; all three null clears it. See ProjectQuestionClockWriteRequest (Hatch.Contracts). */
+export interface ProjectQuestionClockWriteRequest {
+  easyMinutes: number | null;
+  hardMinutes: number | null;
+  level: 'build' | 'merge' | null;
+}
+
 /** A write to the one-pull-request policy. See ProjectOnePrPolicyWriteRequest (Hatch.Contracts). */
 export interface ProjectOnePrPolicyWriteRequest {
   policy: OnePullRequestPolicy;
