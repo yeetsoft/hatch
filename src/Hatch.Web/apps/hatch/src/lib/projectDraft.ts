@@ -5,6 +5,7 @@
    newly-added entry has no `canonical` yet. No DOM. */
 
 import { normalizeProjectKey, rekeyObjection } from './projectKey';
+import { minutesFromWait, waitFromMinutes, type QuestionLevel, type Wait } from './questionWaits';
 import { runnerTagsDraft, runnerTagsRequest, sameTags } from './runnerTags';
 import type { Priority } from '../components/PriorityControl';
 import type { PreApproval } from '../components/PreApprovalControl';
@@ -20,6 +21,7 @@ import type {
   ProjectAllowsUnsignedCommitsWriteRequest,
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectQuestionClockWriteRequest,
   ProjectFeedWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectLandingWriteRequest,
@@ -67,6 +69,8 @@ export interface ProjectDraft {
     reflectionCadenceDays: number | null;
     /** Absent reads as no limit - see Project.decisionsLimit. */
     decisionsLimit?: number | null;
+    /** Absent reads as nothing set - see Project.questionClockEasyMinutes. */
+    questionClock?: ProjectQuestionClockWriteRequest;
     /** Absent reads as off - see Project.feedFloor. */
     feedFloor: number | null;
     feedBatchSize: number;
@@ -108,6 +112,8 @@ export interface ProjectDraft {
   reflectionCadenceDays: string;
   /** Held as text, so a blank box reads as no limit. Absent reads as blank. */
   decisionsLimit?: string;
+  /** How long each kind of question waits, as typed. Absent reads as nothing set. */
+  questionWaits?: { easy: Wait; hard: Wait; level: QuestionLevel };
   /** Held as text, so a blank box reads as no feed. */
   feedFloor: string;
   feedBatchSize: string;
@@ -169,6 +175,11 @@ export function openProjectDraft(project: Project): ProjectDraft {
       runnerTags,
       reflectionCadenceDays: project.reflectionCadenceDays,
       decisionsLimit: project.decisionsLimit ?? null,
+      questionClock: {
+        easyMinutes: project.questionClockEasyMinutes ?? null,
+        hardMinutes: project.questionClockHardMinutes ?? null,
+        level: project.questionClockLevel ?? null,
+      },
       feedFloor: project.feedFloor ?? null,
       feedBatchSize: project.feedBatchSize ?? 10,
       feedColumnIds: [...(project.feedColumnIds ?? [])].sort((a, b) => a - b),
@@ -204,6 +215,11 @@ export function openProjectDraft(project: Project): ProjectDraft {
     runnerTags: runnerTagsDraft(runnerTags),
     reflectionCadenceDays: project.reflectionCadenceDays === null ? '' : String(project.reflectionCadenceDays),
     decisionsLimit: project.decisionsLimit == null ? '' : String(project.decisionsLimit),
+    questionWaits: {
+      easy: waitFromMinutes(project.questionClockEasyMinutes, 'hours'),
+      hard: waitFromMinutes(project.questionClockHardMinutes, 'days'),
+      level: project.questionClockLevel ?? 'build',
+    },
     feedFloor: project.feedFloor == null ? '' : String(project.feedFloor),
     feedBatchSize: String(project.feedBatchSize ?? 10),
     feedColumnIds: [...(project.feedColumnIds ?? [])].sort((a, b) => a - b),
@@ -336,6 +352,25 @@ export function projectDecisionsLimitDiff(draft: ProjectDraft): ProjectDecisions
   const parsed = Number(trimmed);
   const decisionsLimit = trimmed === '' ? null : Number.isInteger(parsed) ? parsed : 0;
   return decisionsLimit === (draft.known.decisionsLimit ?? null) ? null : { decisionsLimit };
+}
+
+/** The question waits, or null when they were not changed. Its own route and
+    request shape, an object so no change (null) is told from clearing them
+    (all three null). Two blank waits send all three null, whatever the level
+    says: a level with no wait is no clock, and the server refuses it. */
+export function projectQuestionClockDiff(draft: ProjectDraft): ProjectQuestionClockWriteRequest | null {
+  const waits = draft.questionWaits;
+  if (!waits) return null;
+  const easyMinutes = minutesFromWait(waits.easy);
+  const hardMinutes = minutesFromWait(waits.hard);
+  const request: ProjectQuestionClockWriteRequest =
+    easyMinutes === null && hardMinutes === null
+      ? { easyMinutes: null, hardMinutes: null, level: null }
+      : { easyMinutes, hardMinutes, level: waits.level };
+  const known = draft.known.questionClock ?? { easyMinutes: null, hardMinutes: null, level: null };
+  return request.easyMinutes === known.easyMinutes && request.hardMinutes === known.hardMinutes && request.level === known.level
+    ? null
+    : request;
 }
 
 /** Parses a feed box the way projectDecisionsLimitDiff parses its own: text that
