@@ -74,7 +74,7 @@ function capabilityWords(event: ProjectEvent, capsById: ReadonlyMap<number, Read
 
 /** One line saying what an area event did - area_added, area_renamed, area_moved, area_removed, capability_added,
     capability_edited, capability_named, capability_removed, capability_judged, capability_placed, level_changed, goal_set, goal_cleared,
-    goal_slotted, climb_started, level_filed, climb_ended. An
+    goal_slotted, climb_started, level_filed, climb_waiting, climb_ended. An
     unknown kind prints its own name, as `kindBadge` does for an issue's. A level change names its day, on the clock
     `offsetMinutes` east of UTC, with the year where it is not `now`'s. */
 export function areaEventWords(
@@ -161,10 +161,16 @@ export function areaEventWords(
       const level = typeof payload.level === 'number' ? `${label} ${payload.level}` : typeof payload.level === 'string' ? payload.level : null;
       return level !== null && typeof payload.issueKey === 'string' ? `${level} filed as ${payload.issueKey}.` : 'A level was filed.';
     }
+    case 'climb_waiting':
+      return typeof payload.reason === 'string' ? `Climb waiting. ${payload.reason}` : 'Climb waiting.';
     case 'climb_ended':
       if (payload.why === 'lowered') return 'Climb ended: the goal was lowered.';
       if (payload.why === 'cleared') return 'Climb ended: the goal was cleared.';
       if (payload.why === 'met') return 'Climb ended: the goal was met.';
+      if (payload.why === 'no_ladder') return 'Climb ended: the project has no ladder now.';
+      if (payload.why === 'heading') return 'Climb ended: the area is a heading now.';
+      if (payload.why === 'nothing_left') return 'Climb ended: no level up to the goal files anything more.';
+      if (payload.why === 'restarted') return 'Climb ended: the goal was sent again.';
       return 'Climb ended.';
     default:
       return event.kind;

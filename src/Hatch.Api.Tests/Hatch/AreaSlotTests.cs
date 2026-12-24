@@ -190,6 +190,47 @@ public class AreaSlotTests
     }
 
     [Fact]
+    public async Task AnAreaThatIsClimbing_IsRefused_AndOneAtRestOrWithNoLadderIsNot()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts", goal: 3);
+        await h.CapabilityAsync(area, 3);
+        var climb = new EfHatchAreaClimb
+        {
+            Id = Guid.CreateVersion7(), ProjectId = h.A, AreaId = area, RaisedByName = "a person", StartedAt = Now,
+        };
+        h.Db.AreaClimbs.Add(climb);
+        var ladder = new EfHatchProjectLadder
+        {
+            ProjectId = h.A, Stages = "{}",
+            Levels = JsonSerializer.Serialize(new Dictionary<string, LadderLevelDto> { ["3"] = new(Name: "Shipped") }, LadderWrites.Json),
+            Version = 1, UpdatedAt = Now, UpdatedBy = "a person",
+        };
+        h.Db.ProjectLadders.Add(ladder);
+        await h.Db.SaveChangesAsync();
+
+        var refused = Assert.IsType<BadRequestObjectResult>((await h.Slot.PostSlot(area, default)).Result);
+        Assert.Equal("Alerts is climbing to Level 3, so the climb files its work", refused.Value);
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+
+        // At rest: its climb has ended.
+        climb.EndedAt = Now;
+        await h.Db.SaveChangesAsync();
+        Assert.IsType<CreatedResult>((await h.Slot.PostSlot(area, default)).Result);
+
+        // No ladder: an open row left behind holds nothing back.
+        var other = await h.AreaAsync("Billing", goal: 3);
+        await h.CapabilityAsync(other, 3);
+        h.Db.AreaClimbs.Add(new EfHatchAreaClimb
+        {
+            Id = Guid.CreateVersion7(), ProjectId = h.A, AreaId = other, RaisedByName = "a person", StartedAt = Now,
+        });
+        h.Db.ProjectLadders.Remove(ladder);
+        await h.Db.SaveChangesAsync();
+        Assert.IsType<CreatedResult>((await h.Slot.PostSlot(other, default)).Result);
+    }
+
+    [Fact]
     public void TheSpecification_NamesTheAreaTheGoalAndItsDay_ListsTheGapByLevel_AndWhatStays()
     {
         var text = GoalSlot.Specification("Alerts", 5, "a level", new DateOnly(2027, 1, 2), [

@@ -3,71 +3,122 @@ using Hatch.Contracts;
 
 namespace Hatch.Api.Modules.Hatch;
 
-/// <summary>An area's open climb, as <see cref="ClimbVerdict"/> reads it: whether it holds a place, and whether it has filed a level.</summary>
-public sealed record ClimbOpen(bool Placed, bool HasFiled);
+/// <summary>One level a climb has filed. <see cref="Open"/> where its issue exists in a column that is neither terminal nor deferred.</summary>
+public sealed record ClimbFiled(int Level, bool Open);
 
-/// <summary>An area of one project: its level (null for a heading), its goal, and its open climb where it has one.</summary>
-public sealed record ClimbArea(long Id, int? Level, int? Goal, ClimbOpen? Climb);
+/// <summary>An area's open climb, as <see cref="ClimbVerdict"/> reads it: whether it holds a place, and the levels it has filed.</summary>
+public sealed record ClimbOpen(bool Placed, IReadOnlyList<ClimbFiled> Filed);
+
+/// <summary>One capability an area holds: its level, and whether its newest verdict holds.</summary>
+public sealed record ClimbCapability(int Level, bool Holds);
+
+/// <summary>An area of one project: its level (null for a heading), its goal, its capabilities, and its open climb where it has one.</summary>
+public sealed record ClimbArea(long Id, int? Level, int? Goal, IReadOnlyList<ClimbCapability> Capabilities, ClimbOpen? Climb);
+
+/// <summary>Why a climb waits (<see cref="Why"/>, one of the constants here), at which level, and the sentence that says so.</summary>
+public sealed record ClimbWait(string Why, int Level, string Sentence)
+{
+    /// <summary>Nothing is written at the level, and the ladder gives no standard capability for it.</summary>
+    public const string Shaping = "shaping";
+
+    /// <summary>The level's issue is closed or deferred, and a capability up to it does not hold.</summary>
+    public const string Closed = "closed";
+
+    /// <summary>No playbook row covers the type the level files.</summary>
+    public const string NoRow = "no_row";
+}
 
 /// <summary>
-/// What the rule makes of one open climb: it is met, it takes a place now, or it has a level to file
-/// (<see cref="Due"/>). A climb that waits is none of them.
+/// What the rule makes of one open climb: it ends (<see cref="End"/>, one of <see cref="EfHatchAreaClimb"/>'s reasons),
+/// it takes a place now, it has a level to file (<see cref="Due"/>), or it waits (<see cref="Waiting"/>). A climb that
+/// is none of them goes on as it is.
 /// </summary>
-public sealed record ClimbJudgement(long AreaId, bool Met, bool NewlyPlaced, int? Due);
+public sealed record ClimbJudgement(long AreaId, string? End, bool NewlyPlaced, int? Due, ClimbWait? Waiting);
 
 /// <summary>
-/// Which climbs of a project end, which take a place and which file a level. Pure and synchronous, as
+/// Which climbs of a project end, which wait, which take a place and which file a level. Pure and synchronous, as
 /// <see cref="FeedVerdict"/> is: reading the rows is <see cref="ClimbStanding"/>'s job.
 /// </summary>
 public static class ClimbVerdict
 {
     /// <summary>
-    /// One judgement for each area with an open climb, in the order given, which is the order places are
-    /// taken in. An area at or above its goal is met, placed or not. The places left under
-    /// <paramref name="limit"/> by the placed climbs go to the unplaced ones in order, and a heading takes none.
-    /// A placed climb that has filed nothing is due the lowest level above its area's, up to the goal,
-    /// that the ladder says files anything - where that is an epic. Where it is an ambition, or no level
-    /// files anything, the climb waits.
+    /// One judgement for each area with an open climb, in the order given, which is the order places are taken in.
+    ///
+    /// The first of these that is true of a climb decides it: the ladder is empty (ends <c>no_ladder</c>); the area is
+    /// a heading (ends <c>heading</c>); the area is at or above its goal (ends <c>met</c>); a level it filed has an open
+    /// issue and a capability up to it does not hold (goes on, nothing to file). Else the next level is the lowest above
+    /// the area's, up to the goal, that the ladder says files an epic or an ambition, passing over a filed level whose
+    /// capabilities hold. No such level ends it <c>nothing_left</c>. It waits where that level is filed already, or has
+    /// nothing to shape it, or (<paramref name="epicRow"/> false) no playbook row covers an epic. An ambition level
+    /// files nothing.
+    ///
+    /// The places left under <paramref name="limit"/> by the placed climbs that neither end nor wait go to the
+    /// unplaced ones that neither end nor wait, in order. A climb that waits is judged whether placed or not.
     /// </summary>
-    public static IReadOnlyList<ClimbJudgement> Judge(LadderDto ladder, IReadOnlyList<ClimbArea> areas, int limit)
+    public static IReadOnlyList<ClimbJudgement> Judge(LadderDto ladder, IReadOnlyList<ClimbArea> areas, int limit, bool epicRow)
     {
-        static bool Met(ClimbArea a) => a.Level is { } level && a.Goal is { } goal && level >= goal;
+        var read = areas.Where(a => a.Climb is not null).Select(a => (Area: a, Own: OwnOf(ladder, a, epicRow))).ToList();
+        var free = limit - read.Count(r => r.Area.Climb!.Placed && r.Own is { End: null, Waiting: null });
 
-        var climbing = areas.Where(a => a.Climb is not null).ToList();
-        var free = limit - climbing.Count(a => a.Climb!.Placed && !Met(a));
-
-        var judgements = new List<ClimbJudgement>(climbing.Count);
-        foreach (var area in climbing)
+        var judgements = new List<ClimbJudgement>(read.Count);
+        foreach (var (area, own) in read)
         {
-            if (Met(area))
-            {
-                judgements.Add(new ClimbJudgement(area.Id, Met: true, NewlyPlaced: false, Due: null));
-                continue;
-            }
-
-            var newlyPlaced = !area.Climb!.Placed && area.Level is not null && free > 0;
+            var running = own is { End: null, Waiting: null };
+            var newlyPlaced = running && !area.Climb!.Placed && free > 0;
             if (newlyPlaced) free--;
 
-            var due = (area.Climb.Placed || newlyPlaced) && !area.Climb.HasFiled ? DueOf(ladder, area) : null;
-            judgements.Add(new ClimbJudgement(area.Id, Met: false, newlyPlaced, due));
+            var due = running && (area.Climb!.Placed || newlyPlaced) ? own.Due : null;
+            judgements.Add(new ClimbJudgement(area.Id, own.End, newlyPlaced, due, own.Waiting));
         }
 
         return judgements;
     }
 
-    /// <summary>The level an epic is due at, or null where the climb waits.</summary>
-    private static int? DueOf(LadderDto ladder, ClimbArea area)
+    /// <summary>What one climb comes to on its own, places aside.</summary>
+    private static (string? End, int? Due, ClimbWait? Waiting) OwnOf(LadderDto ladder, ClimbArea area, bool epicRow)
     {
-        if (area.Level is not { } standing || area.Goal is not { } goal) return null;
+        if (LadderDto.IsEmpty(ladder)) return (EfHatchAreaClimb.NoLadder, null, null);
+        if (area.Level is not { } standing) return (EfHatchAreaClimb.Heading, null, null);
+
+        // A goal cleared ends the climb in the same save, so an open one always has a goal.
+        if (area.Goal is not { } goal) return (null, null, null);
+        if (standing >= goal) return (EfHatchAreaClimb.Met, null, null);
+
+        var filed = area.Climb!.Filed;
+        int Unheld(int level) => area.Capabilities.Count(c => c.Level <= level && !c.Holds);
+
+        if (filed.Any(f => f.Open && Unheld(f.Level) > 0)) return (null, null, null);
 
         for (var level = standing + 1; level <= goal; level++)
         {
-            var files = ladder.Levels.GetValueOrDefault(level.ToString(CultureInfo.InvariantCulture))?.Files;
-            if (files is null or LadderFiles.None) continue;
+            var own = ladder.Levels.GetValueOrDefault(level.ToString(CultureInfo.InvariantCulture));
+            if (own?.Files is not (LadderFiles.Epic or LadderFiles.Ambition)) continue;
 
-            return files == LadderFiles.Epic ? level : null;
+            var unheld = Unheld(level);
+            var isFiled = filed.Any(f => f.Level == level);
+            if (isFiled && unheld == 0) continue;
+
+            if (isFiled) return (null, null, Closed(level, unheld));
+
+            var standard = own.Capabilities?.Any(c => c.Statement.Length > 0) == true;
+            if (!standard && !area.Capabilities.Any(c => c.Level == level)) return (null, null, Shaping(level));
+
+            if (own.Files == LadderFiles.Ambition) return (null, null, null);
+
+            return epicRow ? (null, level, null) : (null, null, NoRow(level));
         }
 
-        return null;
+        return (EfHatchAreaClimb.NothingLeft, null, null);
     }
+
+    private static ClimbWait Shaping(int level) =>
+        new(ClimbWait.Shaping, level, $"Level {level} needs shaping first: write a capability there.");
+
+    private static ClimbWait Closed(int level, int unheld) =>
+        new(ClimbWait.Closed, level,
+            $"The work for Level {level} is no longer open, and {unheld} {(unheld == 1 ? "capability up to it does" : "capabilities up to it do")} not hold. " +
+            "Save the goal again to file it again.");
+
+    private static ClimbWait NoRow(int level) =>
+        new(ClimbWait.NoRow, level, $"No playbook row covers an epic, so Level {level} cannot be filed.");
 }

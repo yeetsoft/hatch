@@ -26,7 +26,8 @@ public class AreaSlotController(
     /// <summary>
     /// Files one ambition, in the leftmost column and due on the goal's day, and joins to it each capability in the gap
     /// with nothing behind it, in gap order. Answers <c>201</c> with the ambition and the ids joined. Refuses, in this
-    /// order and with <c>400</c>: an area with no goal, a goal already met, a gap with nothing left to take on.
+    /// order and with <c>400</c>: an area with no goal, a goal already met, an area with an open climb (in a project with a
+    /// ladder), a gap with nothing left to take on.
     /// </summary>
     [HttpPost("api/areas/{id:long}/goal/slot")]
     [RequireRole(PersonRole.User)]
@@ -46,6 +47,9 @@ public class AreaSlotController(
             return BadRequest($"{area.Name} has no goal to put on the board");
         if (goal.Met)
             return BadRequest($"{area.Name} already meets its goal of TRL {goal.Level}");
+        if (await AreaWrites.HasLadderAsync(db, area.ProjectId, ct)
+            && await db.AreaClimbs.AnyAsync(c => c.AreaId == area.Id && c.EndedAt == null, ct))
+            return BadRequest($"{area.Name} is climbing to Level {goal.Level}, so the climb files its work");
 
         var byId = standing.Capabilities.ToDictionary(c => c.Id);
         var lines = goal.Gap
