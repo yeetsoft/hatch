@@ -1,9 +1,11 @@
+using System.Data.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -32,6 +34,35 @@ public class PartProposalsDatabaseTests
 
         Assert.Equal(1, presses.Count(p => p.Case == PartPressCase.Done));
         Assert.Equal(3, presses.Count(p => p.Case == PartPressCase.NotOpen));
+        await using var read = h.Connect();
+        var events = await read.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).ToListAsync();
+        Assert.Equal("Ann", Assert.Single(events).Actor);
+        Assert.Equal(EfHatchPartProposal.Pressed, (await read.PartProposals.SingleAsync()).State);
+    }
+
+    /// <summary>
+    /// A press that read the proposal while it was open, and then finds the ticket already as asked, lost the race:
+    /// somebody else ended the proposal, so it says that, not that the proposal went stale.
+    /// </summary>
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ALosingPress_ThatFindsTheTicketAlreadyAsAsked_AnswersNotOpen()
+    {
+        await using var h = await NewAsync();
+        var id = await h.ProposeAsync();
+
+        PartPressResult? winner = null;
+        var between = new BetweenReads(async () =>
+        {
+            await using var db = h.Connect();
+            winner = await h.Proposals(db).PressAsync(id, h.Ann.Id, "Ann", PartProposals.Do, default);
+        });
+
+        PartPressResult loser;
+        await using (var db = h.Connect(between))
+            loser = await h.Proposals(db).PressAsync(id, h.Ann.Id, "Ann", PartProposals.Do, default);
+
+        Assert.Equal(PartPressCase.Done, winner?.Case);
+        Assert.Equal(PartPressCase.NotOpen, loser.Case);
         await using var read = h.Connect();
         var events = await read.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).ToListAsync();
         Assert.Equal("Ann", Assert.Single(events).Actor);
@@ -147,9 +178,12 @@ public class PartProposalsDatabaseTests
 
         public EfPerson Ada { get; } = new() { Name = "Ada", Role = PersonRole.Admin, CreatedAt = Now, UpdatedAt = Now };
 
-        public HatchContext Connect()
+        public HatchContext Connect(IInterceptor? interceptor = null)
         {
-            var db = new HatchContext(Options);
+            var options = interceptor is null
+                ? Options
+                : new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options;
+            var db = new HatchContext(options);
             lock (open) open.Add(db);
             return db;
         }
@@ -224,6 +258,24 @@ public class PartProposalsDatabaseTests
         public async ValueTask DisposeAsync()
         {
             foreach (var db in open) await db.DisposeAsync();
+        }
+    }
+
+    /// <summary>Runs <paramref name="action"/> once, as the first read of the proposals table finishes.</summary>
+    private sealed class BetweenReads(Func<Task> action) : DbCommandInterceptor
+    {
+        private int fired;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("\"PartProposals\"") && Interlocked.Exchange(ref fired, 1) == 0)
+            {
+                // The reader holds the loser's read open; the winner runs on a connection of its own.
+                await action();
+            }
+
+            return result;
         }
     }
 }
