@@ -2703,6 +2703,17 @@ to 9 or an area of another project is `400`. A capability an ambition drives can
 placed and keeps its ambition; a placement writes `capability_placed` on the project
 and no event on the ambition.
 
+A key may place, move, take out, edit and remove a capability in an area wherever every level the write
+touches is above the area's goal; where the area has no goal, any level. A level at or below the goal is
+`403` with one sentence, `TRL 4 is within Billing's goal of TRL 6, so writing there is a person's call, not an
+agent's` (`Level` for `TRL` on a project with a ladder), and nothing is written. A move is checked at both
+ends, and a words-only edit at the row's own level. It is the same by `/issues/{key}/capabilities`,
+`/projects/{id}/capabilities` and `/capabilities/{id}`, a bad area being `400` first, and a capability an
+ambition drives meets the ambition's gate as well. A person is never refused, a key's verdict is never gated,
+and a reorder is as it was. A capability remembers whether a key placed it last (`PlacedByKey`, not on the
+DTO): a person's placement, even to where it already is, clears it, and editing the words leaves it. Such a
+draft cannot raise its area's level while its newest verdict is not `holds`.
+
 `GET /readiness` answers `ReadinessDto(ReadAt, Since, Basis, Levels, Stages, Projects)`: the scale, then
 each project in the caller's scope by key, with its areas in order, each top-level area
 followed by those under it. A key may read it. Each `ReadinessAreaDto` carries its
@@ -2810,9 +2821,9 @@ day and value. Two entries that pass and name the same area, name and day are re
 with `positions {i} and {j} name the same area, name and day`. The ten names are checked once every
 entry passes, and that refusal is one sentence for the whole batch.
 
-A key reads every area and posts numbers on them. It is refused each other area write, each
-placement, and each patch or delete of a capability that sits in an area, with `403` and a sentence.
-Its verdict on a capability in an area is accepted. Every other area write leaves a project
+A key reads every area and posts numbers on them. It is refused each other area write, and each
+placement, patch or delete of a capability at or below its area's goal, with `403` and a sentence (above that
+goal, and in an area with none, it may write). Its verdict on a capability in an area is accepted. Every other area write leaves a project
 event naming it: `area_added`, `area_renamed`, `area_moved`, `area_removed`,
 `goal_set` and `goal_cleared`, `goal_slotted`, `note_set` and `note_cleared`, and
 `capability_placed` for a placement. `goal_slotted` carries

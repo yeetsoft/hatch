@@ -15,7 +15,8 @@ An area is a named group of a project's capabilities. It has a name of one line,
 - **In order.** Areas that share a parent have a position, 1 to n. A person puts them in the order they want.
 - **Nothing rolls up.** Each area counts its own capabilities and is read on its own. An area with others under it does not add theirs.
 - **A capability sits in at most one area, at a level from 1 to 9.** It has a level exactly when it has an area. A capability an ambition drives can be placed in an area and keeps its ambition.
-- **A person writes them.** A person adds, renames, moves and removes areas and places capabilities. An agent's key reads every area, may record a verdict on a capability in one and may [post numbers](#numbers-on-an-area) on one, and is refused the rest. An area that holds a capability, or has an area under it, cannot be removed.
+- **A person writes them.** A person adds, renames, moves and removes areas, sets their goals and places capabilities. An agent's key reads every area, may record a verdict on a capability in one and may [post numbers](#numbers-on-an-area) on one, and is refused the rest of the area itself. An area that holds a capability, or has an area under it, cannot be removed.
+- **A key may draft above the goal.** A key may add a capability to an area, edit its words or name, move it, take it out of the area and remove it, wherever every level the write touches is above the area's goal. Where the area has no goal, any level is allowed. At or below the goal it is refused with `403` and one sentence naming the area and the goal, such as *TRL 4 is within Billing's goal of TRL 6, so writing there is a person's call, not an agent's*, and nothing is written. A move is checked at both ends. A person is never refused, and a key's verdict never is. A capability an ambition drives also keeps the ambition's own rule.
 
 [The API reference](api-reference#areas-and-placement) lists the routes.
 
@@ -62,9 +63,11 @@ An area stands at the highest level where every capability written at that level
 | One at level 1 that does not hold | 0 |
 | At 2 and 6 that hold, and nothing between | 6 |
 
+**A draft never raises a level.** A capability a key last placed is a draft. While its newest verdict is not *holds*, it cannot lift its area: an area that holds at 1 to 4, with nothing at 5 to 8 and a new draft at 9, still stands at 4. A draft can still hold an area down, as any capability that does not hold does, and the level's history gets no row for a draft that moved nothing. A person's placement of the same capability makes it count, and so does a verdict that holds. Editing a capability's words does not change who placed it. A capability from before this rule reads as placed by a person. Raising, lowering or clearing a goal moves no area's level.
+
 A capability that has no verdict yet does not hold. An area under another is read on its own, and nothing rolls up from the areas beneath it. An area with areas under it and no capability of its own is a heading: it has no level.
 
-**What stops the next level.** For an area that is stopped, the read names the level above its own and each capability written there that does not hold, with its state: it does not hold, it cannot be told, or it has not been checked. An area at level 9, or with nothing written above its level, has nothing stopping it.
+**What stops the next level.** For an area that is stopped, the read names the lowest level written that does not hold and each capability written there that does not hold, with its state: it does not hold, it cannot be told, or it has not been checked. That is the level above the area's own, unless the levels between are empty: an area at 4 with a draft at 9 is stopped at 9. An area at level 9, or with nothing written above its level, has nothing stopping it.
 
 **When it stopped holding.** For a capability that does not hold by its newest verdict, the read says when it stopped holding, where an earlier verdict held: the time of the first verdict after its newest holding one. A capability that never held has none.
 
@@ -223,7 +226,7 @@ A project with a ladder reads in its own words, wherever the page shows a level'
 
 ### Adding and arranging areas
 
-A person adds, renames, moves and removes a project's areas from the page, with no API call. A browser signed in as a person, or one with the wall off, sees the controls. A key's browser and a signed-out one see none, and the page reads the same without them. A key may read areas through the routes in [the API reference](api-reference#areas-and-placement), and is answered `403` for adding, renaming, moving, ordering and removing an area and for placing a capability in one.
+A person adds, renames, moves and removes a project's areas from the page, with no API call. A browser signed in as a person, or one with the wall off, sees the controls. A key's browser and a signed-out one see none, and the page reads the same without them. A key may read areas through the routes in [the API reference](api-reference#areas-and-placement), and is answered `403` for adding, renaming, moving, ordering and removing an area. It may place a capability in an area, and edit or remove one there, only above the area's goal: see *A person writes them* above.
 
 - **Add an area**, in the page's header and in the sentence of a project that has no area. It opens a dialog with **Name** (up to 60 characters), **Summary** (optional, up to 300) and **Under**: *No area* first, then each top-level area of the project, with how many sit under it where any do. Where the page holds more than one project a **Project** select comes first, and Under follows the project chosen. The new area goes last among its siblings. With no project in scope there is nothing to add to, and no press.
 - **This area**, one quiet line at the foot of an open area's detail, each press named for its area (*Move up: Email alerts*): **Rename**, for the name and the summary; **Move up** and **Move down**, one place among its siblings; **Move under**, which lists the project's top-level areas and says the area keeps its capabilities, its level and its goal wherever it sits, and goes last among the areas under the one chosen; **Note**, a field in place for the area's note (see *A note on an area* below); and **Remove**, which asks first.

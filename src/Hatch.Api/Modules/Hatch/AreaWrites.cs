@@ -433,12 +433,12 @@ internal static class AreaWrites
         var hasChildren = await db.Areas.AsNoTracking().AnyAsync(a => a.ParentId == areaId, ct);
         var own = await db.Capabilities.AsNoTracking()
             .Where(c => c.AreaId == areaId && c.Level != null)
-            .Select(c => new { c.Id, Level = c.Level!.Value })
+            .Select(c => new { c.Id, Level = c.Level!.Value, c.PlacedByKey })
             .ToListAsync(ct);
         var newest = await CapabilityWrites.NewestVerdictsAsync(db, own.Select(c => c.Id), ct);
 
-        return AreaLevel.OfArea(
-            own.Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds)).ToList(), hasChildren);
+        return AreaLevel.OfAreaDrafts(
+            own.Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds, Draft: c.PlacedByKey)).ToList(), hasChildren);
     }
 
     private static void Record(HatchContext db, EfHatchArea area, string actor, string kind, object payload, DateTimeOffset at) =>

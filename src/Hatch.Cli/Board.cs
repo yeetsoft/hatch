@@ -992,6 +992,13 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<CapabilityDto?> EditCapabilityByIdAsync(long id, CapabilityPatchRequest request, CancellationToken ct) =>
         Client.WriteAsync<CapabilityDto>(HttpMethod.Patch, $"/api/capabilities/{id}", request, ct);
 
+    /// <summary>
+    /// The same edit with a body sent as it stands. A take-out sends <c>areaId</c> and <c>level</c> as null, and the
+    /// client leaves a null out of a typed request, which would send nothing.
+    /// </summary>
+    public Task<CapabilityDto?> EditCapabilityByIdAsync(long id, RawJson body, CancellationToken ct) =>
+        Client.WriteAsync<CapabilityDto>(HttpMethod.Patch, $"/api/capabilities/{id}", body, ct);
+
     /// <summary>Takes a capability away by its own id. The route answers 204, so there is nothing to read back.</summary>
     public Task RemoveCapabilityByIdAsync(long id, CancellationToken ct) =>
         Client.WriteAsync<object>(HttpMethod.Delete, $"/api/capabilities/{id}", null, ct);

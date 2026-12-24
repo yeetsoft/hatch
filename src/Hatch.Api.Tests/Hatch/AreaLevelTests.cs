@@ -53,6 +53,44 @@ public class AreaLevelTests
     [Fact]
     public void OnlyIgnoredLevels_ReadZero() => Assert.Equal(0, Level((0, true), (12, true)));
 
+    // ---- A draft never raises a level ----
+
+    private static int WithDrafts(params (int Level, bool Holds, bool Draft)[] capabilities) => AreaLevel.OfDrafts(capabilities);
+
+    [Fact]
+    public void ADraftAtNine_AfterAGap_DoesNotLiftAnAreaThatHoldsToFour() =>
+        Assert.Equal(4, WithDrafts((1, true, false), (2, true, false), (3, true, false), (4, true, false), (9, false, true)));
+
+    [Fact]
+    public void ADraftThatHolds_CountsLikeAnyOther() =>
+        Assert.Equal(9, WithDrafts((1, true, false), (4, true, false), (9, true, true)));
+
+    [Fact]
+    public void ADraftBelowTheProvenLevels_HoldsTheAreaDown() =>
+        Assert.Equal(1, WithDrafts((1, true, false), (2, false, true), (3, true, false), (4, true, false)));
+
+    [Fact]
+    public void ADraftAlone_ReadsZero() => Assert.Equal(0, WithDrafts((9, false, true)));
+
+    [Fact]
+    public void ADraftAlone_AtOne_ReadsZero() => Assert.Equal(0, WithDrafts((1, false, true)));
+
+    [Fact]
+    public void NoDraft_ReadsAsTheTwoElementRuleDoes() =>
+        Assert.Equal(Level((4, true), (5, true), (6, false)), WithDrafts((4, true, false), (5, true, false), (6, false, false)));
+
+    [Fact]
+    public void ADraftThatDoesNotHold_AboveTheHoldingOnes_MovesNothing() =>
+        Assert.Equal(5, WithDrafts((4, true, false), (5, true, false), (6, false, true), (7, false, true)));
+
+    [Fact]
+    public void OfAreaDrafts_IsAHeadingOnlyWhereNothingOfItsOwnIsWritten()
+    {
+        Assert.Null(AreaLevel.OfAreaDrafts([], hasChildren: true));
+        Assert.Equal(0, AreaLevel.OfAreaDrafts([(9, false, true)], hasChildren: true));
+        Assert.Equal(0, AreaLevel.OfAreaDrafts([], hasChildren: false));
+    }
+
     // ---- Where it is stopped ----
 
     [Fact]

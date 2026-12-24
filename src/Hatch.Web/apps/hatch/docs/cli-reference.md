@@ -57,7 +57,7 @@ without the flag.
 | `ladder` | No | Only `propose`, which files a proposal and changes nothing live |
 | `numbers` | No | Only `post` and `remove`, which store and remove numbers on a project's areas |
 | `waiting` | No | No |
-| `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
+| `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `place`, `move`, `remove` or `judge` |
 | `serves` | No | Only with ids or `--none` |
 | `attachment` | No | Only `add`, which uploads a file onto an issue or into a project |
 | `change` | No | Only with `outcome` |
@@ -1258,9 +1258,11 @@ the refusal puts as the other issue "is already waiting on this issue".
 hatch capability list <ambition>
 hatch capability list --project <key> [--loose]
 hatch capability add <ambition> "<statement>" --how "<how to tell>" [--name "<short name>"] [--at <position>]
-hatch capability add --project <key> "<statement>" --how "<how to tell>" [--name "<short name>"]
+hatch capability add --project <key> "<statement>" --how "<how to tell>" [--name "<short name>"] [--area <id> --level <n>]
 hatch capability edit <ambition> <id> [--statement "..."] [--how "..."] [--name "..."]
 hatch capability edit <id> [--statement "..."] [--how "..."] [--name "..."]
+hatch capability place <id> --area <id> --level <n>
+hatch capability place <id> --out
 hatch capability move <ambition> <id> <position>
 hatch capability remove <ambition> <id>
 hatch capability remove <id>
@@ -1296,6 +1298,7 @@ anything is sent.
   puts it back and sends the whole order. An id the ambition does not have, or
   a position past the count, is refused before that is sent.
 - `remove` takes a capability off the ambition.
+- `place` puts a capability, by its own id, in an area at a level (`--area` is the area's id, `--level` 1 to 9, both or neither), or moves it, or with `--out` takes it out of its area. `--out` is refused with the other two. `add` takes the same `--area` and `--level`. A key's placement is a draft: it never lifts the area's level until a verdict says it holds. A key is refused at or below the area's goal, and the server's sentence is printed as it came (*TRL 4 is within Billing's goal of TRL 6, so writing there is a person's call, not an agent's*), exit code 1. A move is checked at both ends. Where the area has no goal, any level is allowed.
 - `judge` records whether it holds, as of a commit: one of `holds`,
   `does_not_hold` or `cannot_tell`. `--looked-at` says what was read or run and
   is required. `--sha` names the commit and is sent as typed, and needs no git.

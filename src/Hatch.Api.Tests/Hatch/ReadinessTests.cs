@@ -199,6 +199,57 @@ public class ReadinessTests
     }
 
     [Fact]
+    public async Task ADraftAfterAGap_DoesNotLiftTheArea_AndTheAreaIsStoppedAtItsLevel()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Billing");
+        foreach (var level in new[] { 1, 2, 3, 4 }) await h.CapabilityAsync(area, level, EfHatchCapabilityVerdict.Holds);
+        var draft = await h.CapabilityAsync(area, 9, draft: true);
+
+        var read = (await h.ReadAsync()).Area(area);
+
+        Assert.Equal(4, read.Level);
+        Assert.Equal(9, read.Stops!.Level);
+        Assert.Equal(draft, read.Stops.Blockers.Single().CapabilityId);
+
+        // The same row placed by a person lifts it to 8, and a verdict that holds, to 9.
+        (await h.Db.Capabilities.SingleAsync(c => c.Id == draft)).PlacedByKey = false;
+        await h.Db.SaveChangesAsync();
+        Assert.Equal(8, (await h.ReadAsync()).Area(area).Level);
+        await h.JudgeAsync(draft, EfHatchCapabilityVerdict.Holds);
+        Assert.Equal(9, (await h.ReadAsync()).Area(area).Level);
+    }
+
+    [Fact]
+    public async Task ADraftThatHolds_CountsLikeAnyOther()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Billing");
+        await h.CapabilityAsync(area, 4, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(area, 9, EfHatchCapabilityVerdict.Holds, draft: true);
+
+        Assert.Equal(9, (await h.ReadAsync()).Area(area).Level);
+    }
+
+    [Fact]
+    public async Task AGoalRaisedOverAGap_MovesNoLevel()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Billing");
+        foreach (var level in new[] { 1, 2, 3, 4 }) await h.CapabilityAsync(area, level, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(area, 9, draft: true);
+
+        var before = (await h.ReadAsync()).Area(area).Level;
+        await h.GoalAsync(area, 3, null);
+        var low = (await h.ReadAsync()).Area(area).Level;
+        await h.GoalAsync(area, 9, null);
+
+        Assert.Equal(4, before);
+        Assert.Equal(before, low);
+        Assert.Equal(before, (await h.ReadAsync()).Area(area).Level);
+    }
+
+    [Fact]
     public async Task AnAreaAtZero_IsStoppedAtLevelOne()
     {
         var h = await NewAsync();
@@ -762,7 +813,7 @@ public class ReadinessTests
         }
 
         /// <summary>A capability in an area at a level, with one verdict where one is named.</summary>
-        public async Task<long> CapabilityAsync(long area, int level, string? verdict = null, string? name = null, bool ambition = false, long? driver = null)
+        public async Task<long> CapabilityAsync(long area, int level, string? verdict = null, string? name = null, bool ambition = false, long? driver = null, bool draft = false)
         {
             var project = await Db.Areas.Where(a => a.Id == area).Select(a => a.ProjectId).SingleAsync();
             long? issueId = null;
@@ -772,7 +823,7 @@ public class ReadinessTests
             var capability = new EfHatchCapability
             {
                 ProjectId = project, IssueId = issueId, Position = ambition ? 1 : null, Name = name, Statement = $"statement {level}", HowToTell = "run it",
-                AreaId = area, Level = level, CreatedBy = "operator", CreatedAt = Start, UpdatedAt = Start,
+                AreaId = area, Level = level, PlacedByKey = draft, CreatedBy = "operator", CreatedAt = Start, UpdatedAt = Start,
             };
             Db.Add(capability);
             await Db.SaveChangesAsync();
