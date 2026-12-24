@@ -3027,6 +3027,8 @@ value as `playbook.model`, and both are null on a hop, as `playbook` is.
 the matched playbook row names; and, where a pick lowered a value, `pickSide`
 (`planning` or `coding`) and `pickBy`. It is null on a hop and where no playbook
 matched.
+The `WorkDto` also carries `keysPickModels`, the value the issue's project holds,
+so the prompt can tell the session to pick or to send no pick.
 The `WorkDto` also carries `buildPast`, the open questions on the issue and the
 issues above it that the session may build past: each is at `build` or `merge`
 and has a recommended option. It is a second list beside `questions`, which

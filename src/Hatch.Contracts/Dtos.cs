@@ -5822,6 +5822,11 @@ public record DreamRemandResultDto(
 /// Where in chat the ticket was filed from. Null on a ticket filed any other way,
 /// on a hop, and on an older board's answer.
 /// </param>
+/// <param name="KeysPickModels">
+/// Whether the issue's project lets an API key set an issue's picks, so the prompt
+/// can tell a session to make one or to send none. Null on an older board's answer,
+/// and the prompt then says nothing.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -5868,7 +5873,8 @@ public record WorkDto(
     IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null,
     WorkModelChoiceDto? ModelChoice = null,
     IReadOnlyList<WorkServedCapabilityDto>? Serving = null,
-    WorkChatOriginDto? ChatOrigin = null);
+    WorkChatOriginDto? ChatOrigin = null,
+    bool? KeysPickModels = null);
 
 /// <summary>
 /// One capability an epic serves, for the session that verifies the epic: asked

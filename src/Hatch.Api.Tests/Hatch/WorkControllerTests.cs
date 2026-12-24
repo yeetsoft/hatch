@@ -155,6 +155,22 @@ public class WorkControllerTests
         Assert.False(work.AllowsUnsignedCommits);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Work_SaysWhetherTheProjectLetsAKeyPickModels(bool keysPickModels)
+    {
+        var h = await NewAsync();
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.KeysPickModels = keysPickModels;
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("story", "a story", h.InProgress);
+
+        var work = Value(await h.Work.GetWork(Key(issue), null, default));
+
+        Assert.Equal(keysPickModels, work.KeysPickModels);
+    }
+
     // ---- Picking ----
 
     [Fact]
@@ -3131,11 +3147,23 @@ public class WorkControllerTests
         var expected = SendBackStreak.Count(whole, "in progress");
         Assert.Equal(2, expected);
 
-        Assert.Equal(expected, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", default));
+        Assert.Equal(expected, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", 3, default));
 
-        var counts = await SendBackStreak.CountsAsync(h.Db, [issue.Id, other.Id], "in progress", default);
+        var counts = await SendBackStreak.CountsAsync(h.Db, [issue.Id, other.Id], "in progress", 3, default);
         Assert.Equal(expected, counts[issue.Id]);
         Assert.False(counts.ContainsKey(other.Id));
+    }
+
+    /// <summary>A streak longer than the limit plus one reads as the limit plus one: the reads stop there.</summary>
+    [Fact]
+    public async Task SendBackStreak_PastTheLimit_ReadsAsOnePastIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "bounced far more often than the limit", h.InProgress);
+        await RoundTripsAsync(h, issue, Now, 6);
+
+        Assert.Equal(3, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", 2, default));
+        Assert.Equal(3, (await SendBackStreak.CountsAsync(h.Db, [issue.Id], "in progress", 2, default))[issue.Id]);
     }
 
     // ---- Refusals ----
