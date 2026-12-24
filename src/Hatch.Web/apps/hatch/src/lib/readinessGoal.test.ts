@@ -234,3 +234,20 @@ describe('the goal words shared with the chat message', () => {
     });
   }
 });
+
+describe('the goal\'s sentences for a project with a ladder', () => {
+  it('say Level where they say TRL', () => {
+    expect(gapSentence(5, { level: 7, gap: [] }, 'Level')).toBe('No capability between Level 5 and 7 is waiting to hold.');
+    expect(gapSentence(5, { level: 7, gap: [gapRow(1, true)] }, 'Level')).toBe('The gap: 1 capability between Level 5 and 7 that does not hold yet.');
+    expect(nothingWrittenSentence({ level: 7 }, 'Level')).toBe('Nothing is written at Level 7 or above. A goal cannot be met until something is.');
+    expect(noGoalSentence({ name: 'Billing', level: 4 }, 'Level')).toBe('No goal is set. Billing stands at Level 4.');
+  });
+
+  it('say TRL with no label, as they always did', () => {
+    expect(noGoalSentence({ name: 'Billing', level: 4 })).toBe('No goal is set. Billing stands at TRL 4.');
+  });
+
+  it('keep the title the server files, which says TRL', () => {
+    expect(slotPlan({ name: 'Billing', goal: { level: 6, gap: [] } } as unknown as ReadinessArea).title).toBe('Billing to TRL 6');
+  });
+});

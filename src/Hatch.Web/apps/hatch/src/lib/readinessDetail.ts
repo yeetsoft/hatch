@@ -3,8 +3,9 @@
 
 import { dayOf, dayWords as shortDayWords } from './ambitionLanes';
 import { dotsByLevel, goalDay, levelOf } from './readiness';
+import type { LevelLabel, ScaleLevel } from './readinessLadder';
 import { TOP_LEVEL } from './trl';
-import type { CapabilityVerdict, ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
+import type { CapabilityVerdict, ProjectEvent, ReadinessArea, ReadinessCapability } from '../types';
 
 /** One level of an area's capabilities, for the detail: the level's own number and name, and every capability
     written there, in the read's order. */
@@ -16,7 +17,7 @@ export interface LevelGroup {
 
 /** An area's capabilities grouped by level, highest first - the reverse of `dotsByLevel`'s order - with each
     group's name from the scale `levels` names. A level with no capability is left out. */
-export function byLevelDescending(area: Pick<ReadinessArea, 'capabilities'>, levels: readonly ReadinessLevel[]): LevelGroup[] {
+export function byLevelDescending(area: Pick<ReadinessArea, 'capabilities'>, levels: readonly ScaleLevel[]): LevelGroup[] {
   return dotsByLevel(area)
     .map(({ level, caps }) => ({ level, name: levelOf(levels, level)?.name ?? '', caps }))
     .reverse();
@@ -80,6 +81,7 @@ export function areaEventWords(
   capsById: ReadonlyMap<number, ReadinessCapability>,
   offsetMinutes = 0,
   now = new Date(),
+  label: LevelLabel = 'TRL',
 ): string {
   const payload = (event.payload ?? {}) as Record<string, any>;
   const name = capabilityWords(event, capsById);
@@ -142,13 +144,13 @@ export function areaEventWords(
       const from = payload.from as { level: number; by: string | null } | null | undefined;
       const to = payload.to as { level: number; by: string | null } | undefined;
       if (to === undefined) return 'Goal set.';
-      if (from && from.level !== to.level) return `Goal changed from TRL ${from.level} to TRL ${to.level}.`;
-      if (from) return to.by === null ? `Goal TRL ${to.level} no longer has a day.` : `Goal TRL ${to.level} moved to ${goalDay(to.by, true)}.`;
-      return `Goal set to TRL ${to.level}${to.by === null ? '' : ` by ${goalDay(to.by, true)}`}.`;
+      if (from && from.level !== to.level) return `Goal changed from ${label} ${from.level} to ${label} ${to.level}.`;
+      if (from) return to.by === null ? `Goal ${label} ${to.level} no longer has a day.` : `Goal ${label} ${to.level} moved to ${goalDay(to.by, true)}.`;
+      return `Goal set to ${label} ${to.level}${to.by === null ? '' : ` by ${goalDay(to.by, true)}`}.`;
     }
     case 'goal_cleared': {
       const from = payload.from as { level: number } | undefined;
-      return from === undefined ? 'Goal cleared.' : `Goal TRL ${from.level} cleared.`;
+      return from === undefined ? 'Goal cleared.' : `Goal ${label} ${from.level} cleared.`;
     }
     case 'goal_slotted':
       return `Goal put on the board as ${payload.ambition}.`;

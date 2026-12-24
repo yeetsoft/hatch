@@ -148,7 +148,7 @@ A project with no ladder, or a cleared one, reads the house scale, the level nam
 
 - **The API.** [`GET /readiness`](api-reference#areas-and-placement) gives each area the ladder's names, and carries the ladder beside the project's areas, without its briefs and standard capabilities.
 - **The Slack post** and **[`hatch readiness`](cli-reference#readiness).** Both say *Level* where a project without a ladder says *TRL*, even where the ladder renames nothing. A laddered area's line in Slack reads *Level 3 Shipped · Ideas*.
-- **The Readiness page and the [readiness file](#the-readiness-file).** The ladder's level name shows in an area's goal, where both print a level's name, as *TRL 3 Shipped*. Both still say *TRL*, and use the house stages and the house text under **About TRL**.
+- **The Readiness page and the [readiness file](#the-readiness-file).** Both read the ladder wherever they print a level's or a stage's name or meaning, and say *Level* where a project without a ladder says *TRL*, even where the ladder renames nothing. [The Readiness page](#a-projects-ladder-on-the-page) and [the readiness file](#a-projects-ladder-in-the-file) say where.
 
 What [putting a gap on the board](#goals) files keeps the house words.
 
@@ -207,6 +207,19 @@ The page has these parts, top to bottom.
 - **About TRL.** A line on the scale and **Show the scale**, which opens the nine levels with their stage, meaning, proof and the count of areas at each. **How TRL works** in the page's heading opens the same thing. Level 0 is a line below the nine.
 
 Printing the page gives one sheet, in the light theme whatever theme the screen was on: the lead, the bands, the chart with what moved, the legend and the About TRL line. The nav bar, the confirmations, How TRL works, the **Since** press and the first-visit line, the **Add an area**, **Download PDF** and **Post to Slack on a schedule…** presses, an open area's detail, a dot's tooltip and the scale itself are left off, so there is nothing to press. A chart too long for one sheet breaks only between rows, never leaving a project's heads or a project's own line alone at the foot of a sheet.
+
+### A project's ladder on the page
+
+A project with a ladder reads in its own words, wherever the page shows a level's or a stage's name or meaning. Where the ladder leaves a level or a stage blank, the house word stands.
+
+- **Which parts follow it.** The page's heading, the lead line, the column heads, the stage bands and About are shared by every project on the chart, so they follow a ladder only where exactly one project is shown. With several, they read as the house scale, *TRL*. Each area still reads its own project's words: its stage word, its sentence, its goal and its open detail.
+- **The words *Level* and *TRL*.** A project with a ladder says *Level* where the house says *TRL*: the column head, the lead line (*on the 1 to 9 scale · median Level 5*), a row's sentence (*To Level 6: …*), a goal (*Level 7*) and the gap under it, and the history lines (*Goal changed from Level 5 to Level 7.*). The heading reads *Where each area of the product stands on this project's nine levels, read from the capabilities that hold.* and its link *How the levels work*.
+- **The column heads.** Each head shows the ladder's name for its level, and its meaning on hover. The heads are not drawn on a phone.
+- **The stage bands and each row's stage.** The ladder's stage names, in the house colours, with *Level 1 to 3* for *TRL 1 to 3*.
+- **An open area.** The goal's level name, the headings over each level's capabilities and the level picker in each form show the ladder's names. Under the picker, the chosen level's ladder meaning shows, headed *Level 3, Ideas.* A line saying *What proves it:* appears only where the meaning is the house's: a level whose meaning the ladder wrote has no proof line, and a level with only its name changed keeps it.
+- **About.** With one project shown and a ladder, it reads *About Aerial's levels.* and *These are Aerial's own levels, 1 to 9. It renames 4 of the nine.*, or *none of the nine*, then the level rule and the stage ranges. The table's columns are *Level* and *What it means*, its stage column holds the ladder's stage names, an empty *What proves it* cell stands where the meaning is the ladder's, and the line below says *Level 0*. The link in the heading opens the same thing.
+
+**Put on the board** still files *Billing to TRL 6*, since it quotes the title the server files. A project with no ladder, or a cleared one, reads as it always did.
 
 ### Adding and arranging areas
 
@@ -320,6 +333,15 @@ An area under another is named with the one above it first outside the chart: *A
 - **Capabilities**, after What moved: for each area that is not a heading, every capability behind its level, grouped by level, highest first. Each has its short name and look, statement, how-to-tell line, newest verdict (its word, who, the day, the sha's first seven characters, or *Not checked yet*), then its ambition's key and its epics' keys. An area with none says *Nothing is written on it.* Keys are text, never a link.
 
 Every day in the file is the reader's, in their offset. Body text is 12pt or more and captions 9pt. A row, a goal block or a capability is never cut across two sheets, and a heading stays with what follows it. The sheet is not reflowed for a phone: a narrow window shows the same sheet. The page sets `data-ready` on the sheet once everything has drawn, which is what a printer waits for.
+
+### A project's ladder in the file
+
+A file is of one project, so a project's ladder reads throughout it, in the Client file, the Team file and the PDF alike. Where the ladder leaves a level or a stage blank, the house word stands. A project with no ladder reads *TRL* and the house scale, as before.
+
+- The lead line, the goal lines (*Level 8 Complete and qualified by 15 Jan 2027*), the team's sentences and the gap say *Level* where the house says *TRL*.
+- The column heads, the stage bands and each row's stage use the ladder's names, in the house colours.
+- The Team file's capabilities are headed with the ladder's level names.
+- The last sheet is **About Aerial's levels**, in place of **About TRL**: the project's own levels, how many of the nine it renames, then the four stages and the nine levels with their names and meanings. A stage the ladder renames shows no house summary, since the summary was written for the house word. A level whose meaning the ladder wrote shows no *What proves it* line.
 
 ## Download PDF
 

@@ -165,3 +165,14 @@ describe('the sentences shared with the chat message', () => {
     });
   }
 });
+
+describe('the sentence for a project with a ladder', () => {
+  it('says Level where it says TRL', () => {
+    expect(sentenceText(stoppedBy(cap(1, { state: 'cannot_tell' })), 'Level')).toBe('To Level 6: Capability 1 could not be told.');
+    expect(sentenceText({ level: 4, stops: null, capabilities: [cap(1, { level: 4 })] }, 'Level')).toBe('Nothing is written above Level 4.');
+  });
+
+  it('says TRL with no label', () => {
+    expect(sentenceText(stoppedBy(cap(1, { state: 'cannot_tell' })))).toBe('To TRL 6: Capability 1 could not be told.');
+  });
+});
