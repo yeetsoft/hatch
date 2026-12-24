@@ -32,7 +32,8 @@ namespace Hatch.Api.Modules.Hatch;
 [DisallowConcurrentExecution]
 public class PartJob(
     HatchContext db, Waiting waiting, IPartLock gate, IOptions<HatchOptions> options, TimeProvider time,
-    ILogger<PartJob> logger, PartProposals proposals, RunnerWake? wake = null) : IAppJob
+    ILogger<PartJob> logger, PartProposals proposals, RunnerWake? wake = null,
+    PartProposalMessages? messages = null) : IAppJob
 {
     public const int IntervalSeconds = 60;
 
@@ -90,6 +91,9 @@ public class PartJob(
         var now = time.GetUtcNow();
         await EndLostAsync(part, now, ct);
         await proposals.ExpireAsync(now, ct);
+
+        // Told in chat only after the part's own look has ended what is over, so a message never outlives its proposal.
+        if (messages is not null) await messages.SweepAsync(now, ct);
 
         // Stamped before anything is cleared, so a part older than this column keeps the oldest pass it still has.
         part.FirstPassAt ??= await db.PartPasses

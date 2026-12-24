@@ -8748,6 +8748,13 @@ public class EfHatchChatMessage
 
     [MaxLength(MaxRefusalLength)]
     public string? LastRefusal { get; set; }
+
+    /// <summary>
+    /// The message this one is a reply to, on the same link, or null for a top-level message. It is posted in the
+    /// parent's thread, and waits until the parent has been sent. Set on the first queueing only; it goes null if
+    /// the parent's row is deleted.
+    /// </summary>
+    public long? ParentId { get; set; }
 }
 
 /// <summary>

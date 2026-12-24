@@ -144,6 +144,47 @@ public class ChatSendJobDatabaseTests
     }
 
     [SkippableFact]
+    public async Task AReply_WaitsForItsParent_ThenGoesInItsThread_AndOutlivesTheParentsRow_OnARealDatabase()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var f = await SeedAsync(db, rooms: 1);
+        var link = await new ChatOutboxSeed(db, Now).LinkAsync(f.Workspace, Guid.NewGuid());
+        var time = new FakeTimeProvider(Now.AddSeconds(1));
+        var outbox = new ChatOutbox(db, time);
+        await outbox.QueueToLinksAsync(ChatMessageKind.Direct, "ticket:1", [link], ChatOutboxTests.Content("Stuck"), default);
+        await db.SaveChangesAsync();
+        var parent = await db.ChatMessages.SingleAsync(m => m.Subject == "ticket:1");
+        await outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:1", [link], ChatOutboxTests.Content("Do it"), default, parent.Id);
+        await db.SaveChangesAsync();
+
+        async Task TickAsync()
+        {
+            await using var tick = Open(connection);
+            await new ChatSendJob(tick, f.Provider, f.Protector, new PostgresChatSendLock(), time, f.Log).RunAsync(CancellationToken.None);
+            Assert.False(f.Log.Lines.Any(l => l.Contains("tick failed")), string.Join(Environment.NewLine, f.Log.Lines));
+        }
+
+        // The first tick sends the room's message and the parent; the reply is not due until the parent has been sent.
+        await TickAsync();
+        Assert.Empty(f.Provider.ThreadPosts);
+        Assert.Equal(["one", "Stuck"], f.Provider.Sends.Select(s => s.Content.Title).Order(StringComparer.Ordinal).Reverse());
+
+        await TickAsync();
+
+        await using var read = Open(connection);
+        var sentParent = await read.ChatMessages.SingleAsync(m => m.Subject == "ticket:1");
+        var thread = Assert.Single(f.Provider.ThreadPosts);
+        Assert.Equal((sentParent.ExternalId, "Do it"), (thread.ThreadId, thread.Content.Title));
+        Assert.Equal(sentParent.Id, (await read.ChatMessages.SingleAsync(m => m.Subject == "proposal:1")).ParentId);
+
+        // Its parent's row going leaves the reply a message of its own, which the foreign key sees to.
+        await read.ChatMessages.Where(m => m.Id == sentParent.Id).ExecuteDeleteAsync();
+        var reply = await read.ChatMessages.AsNoTracking().SingleAsync(m => m.Subject == "proposal:1");
+        Assert.Null(reply.ParentId);
+    }
+
+    [SkippableFact]
     public async Task AMessagesFile_IsSentAfterIt_DroppedAfterADay_CountedAndTakenWithItsRoom_OnARealDatabase()
     {
         var connection = await PrepareAsync();

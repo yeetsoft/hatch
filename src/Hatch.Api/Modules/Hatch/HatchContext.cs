@@ -1421,6 +1421,15 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(m => m.LinkId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            // A reply outlives its parent's row: where that is deleted, it is only no longer a reply.
+            e.HasOne<EfHatchChatMessage>()
+                .WithMany()
+                .HasForeignKey(m => m.ParentId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // Built without blocking the table's writes: it holds rows (docs/migrations.md).
+            e.HasIndex(m => m.ParentId).IsCreatedConcurrently();
+
             e.ToTable(t => t.HasCheckConstraint(
                 "CK_ChatMessages_OneDestination", "(\"RoomId\" IS NULL) <> (\"LinkId\" IS NULL)"));
 
