@@ -130,6 +130,15 @@ public class IssueThreadController(
 
         if (InvalidOptions(request.Options) is { } optionError) return BadRequest(optionError);
 
+        // How hard the recommendation is to undo belongs to the asking, as options do. Said as
+        // anything but a grade, or alongside something that is not a question, it is refused
+        // rather than dropped, so the asker learns what the board did not take.
+        var undo = string.IsNullOrWhiteSpace(request.Undo) ? null : request.Undo.Trim().ToLowerInvariant();
+        if (undo is not null && kind != EfHatchComment.Question)
+            return BadRequest($"only a \"{EfHatchComment.Question}\" says how hard its recommendation is to undo - leave undo out");
+        if (undo is not null && !QuestionUndo.IsValid(undo))
+            return BadRequest($"\"{undo}\" is not a grade of undo - it is \"{QuestionUndo.Easy}\", \"{QuestionUndo.Hard}\", or nothing at all");
+
         if (kind == EfHatchComment.Draft) return await PostDraftAsync(key, body, ct);
 
         if (kind == EfHatchComment.Answer)
@@ -188,6 +197,7 @@ public class IssueThreadController(
             Kind = kind,
             AnswersId = request.AnswersId,
             Options = Questions.WriteOptions(Trimmed(request.Options)),
+            Undo = undo,
             CreatedAt = now,
         };
         db.Comments.Add(comment);
@@ -402,9 +412,26 @@ public class IssueThreadController(
                 return $"an option detail is at most {QuestionOptionDto.MaxDetailLength} characters";
         }
 
-        return options.Count(o => o.Recommended) > 1
-            ? "at most one option may be recommended"
-            : null;
+        if (options.Count(o => o.Recommended) > 1)
+            return "at most one option may be recommended";
+
+        // The option that goes on without a person is the way round the recommendation's chore, so it
+        // exists only where there is a chore to go round, and never is the recommendation itself.
+        var goesOn = options.Where(o => o.GoesOn).ToList();
+        if (goesOn.Count == 0) return null;
+
+        if (goesOn.Count > 1)
+            return "at most one option may go on without a person";
+
+        if (goesOn[0].Recommended)
+            return $"the recommended option cannot be the one that goes on without a person - \"{goesOn[0].Label.Trim()}\" is both";
+
+        if (goesOn[0].NeedsPerson)
+            return $"an option cannot both need a person and go on without one - \"{goesOn[0].Label.Trim()}\" is both";
+
+        return options.Any(o => o.Recommended && o.NeedsPerson)
+            ? null
+            : "an option that goes on without a person needs a recommended option that needs one - mark the recommendation as needing a person, or drop the fallback";
     }
 
     /// <summary>The options as they will be stored: whitespace off, and nothing else changed.</summary>

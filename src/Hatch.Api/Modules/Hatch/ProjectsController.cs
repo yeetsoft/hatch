@@ -1334,6 +1334,69 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// Sets or clears the project's question clock: how many minutes an easy and a
+    /// hard question wait before the board settles them, and the level they settle
+    /// to. Each wait is null or within <see cref="QuestionClock.MinMinutes"/> and
+    /// <see cref="QuestionClock.MaxMinutes"/>; the level is <c>build</c> or
+    /// <c>merge</c>, and null only where both waits are. All three null clears it.
+    /// Only an owner may call this, and never a key. Writing what the project
+    /// already holds changes nothing, the audit columns included. Nothing acts on
+    /// the setting yet.
+    /// </summary>
+    [HttpPut("{id:int}/question-clock")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutQuestionClock(int id, ProjectQuestionClockWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change its question clock") { StatusCode = StatusCodes.Status403Forbidden };
+
+        foreach (var (name, minutes) in new[] { ("easyMinutes", request.EasyMinutes), ("hardMinutes", request.HardMinutes) })
+        {
+            if (minutes is { } m && (m < QuestionClock.MinMinutes || m > QuestionClock.MaxMinutes))
+                return BadRequest($"{name} is between {QuestionClock.MinMinutes} and {QuestionClock.MaxMinutes} minutes, or null for a grade that never settles");
+        }
+
+        var anyWait = request.EasyMinutes is not null || request.HardMinutes is not null;
+        if (request.Level is null)
+        {
+            if (anyWait)
+                return BadRequest("a question clock with a wait needs a level, build or merge");
+        }
+        else
+        {
+            if (request.Level is not (QuestionLevels.BuildName or QuestionLevels.MergeName))
+                return BadRequest($"level is {QuestionLevels.BuildName} or {QuestionLevels.MergeName}; settling to {QuestionLevels.HoldName} settles nothing");
+            if (!anyWait)
+                return BadRequest("a level needs at least one wait; to clear the question clock, send all three as null");
+        }
+
+        if (request.EasyMinutes != project.QuestionClockEasyMinutes
+            || request.HardMinutes != project.QuestionClockHardMinutes
+            || request.Level != project.QuestionClockLevel)
+        {
+            project.QuestionClockEasyMinutes = request.EasyMinutes;
+            project.QuestionClockHardMinutes = request.HardMinutes;
+            project.QuestionClockLevel = request.Level;
+            project.QuestionClockBy = await caller.ActorNameAsync(ct);
+            project.QuestionClockAt = time.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} question clock set to easy {EasyMinutes}, hard {HardMinutes}, level {Level} by {Actor}",
+                project.Key, project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes, project.QuestionClockLevel, project.QuestionClockBy);
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Sets or clears <see cref="EfHatchProject.DecisionsLimit"/> - how many
     /// decisions the project may owe a person at once. <c>null</c> clears it; a
     /// limit below one is refused. Only an owner may call this, and never a key.
@@ -1623,7 +1686,9 @@ public class ProjectsController(
             decisionsOwed,
             project.FeedFloor, project.FeedBatchSize, RunnerStatusIdsColumn.Read(project.FeedColumnIds), project.FeedBrief, project.FeedDailyLimit,
             project.KeysPickModels, project.KeysPickModelsBy, project.KeysPickModelsAt,
-            project.ScreensPitches);
+            project.ScreensPitches,
+            project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes, project.QuestionClockLevel,
+            project.QuestionClockBy, project.QuestionClockAt);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique

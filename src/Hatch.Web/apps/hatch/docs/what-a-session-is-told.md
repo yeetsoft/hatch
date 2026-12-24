@@ -641,6 +641,16 @@ so nothing more is spawned at it until someone answers ([questions and
 decisions](questions-and-decisions)). What the repository can answer, the
 session answers by reading it.
 
+With every recommendation it is also told to say how hard that recommendation is
+to undo, with `--undo`: `easy` is "a person could reverse it in one change, and
+nothing outside the repository is touched", and `hard` is anything else. Where
+taking the recommendation needs a person to do something - run a command by
+hand, make a secret, name the phones, sign in somewhere - it gives `--chore`,
+and then names the option that goes on without a person with `--fallback`, or
+says in the question that there is none. A fallback needs `--chore` and is never
+the recommended option. The example `hatch ask` in the section carries the
+flags.
+
 A tool or a sign-in this runner lacks is not a decision, so the session is told
 not to ask about it. Where *Opening a pull request* is in the prompt, it is told
 to use `hatch pr` with a title and a body: where this runner cannot open the

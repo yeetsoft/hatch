@@ -415,6 +415,7 @@ public class ScopeListMatrixTests
         "ProjectsController.PostReflect",
         "ProjectsController.PutAllowsUnsignedCommits",
         "ProjectsController.PutDecisionsLimit",
+        "ProjectsController.PutQuestionClock",
         "ProjectsController.PutBindsTracker",
         "ProjectsController.PutCheckApprovesMerge",
         "ProjectsController.PutFilesContributions",

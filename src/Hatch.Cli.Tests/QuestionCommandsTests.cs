@@ -142,6 +142,77 @@ public sealed class QuestionCommandsTests
         Assert.Contains("--option needs \"Label: what it means\"", h.Complained);
     }
 
+    [Fact]
+    public async Task The_grade_the_chore_and_the_fallback_are_carried_on_the_request()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked());
+
+        Assert.Equal(0, await new QuestionCommands(h.Cli).AskAsync(
+            [
+                "AER-12", "Which way?",
+                "--recommend", "run-it: run the command by hand",
+                "--undo", "easy", "--chore",
+                "--fallback", "skip: leave it out",
+            ],
+            default));
+
+        var sent = h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>();
+        Assert.Equal("easy", sent.Undo);
+        Assert.Equal(2, sent.Options!.Count);
+        Assert.True(sent.Options[0].Recommended);
+        Assert.True(sent.Options[0].NeedsPerson);
+        Assert.False(sent.Options[0].GoesOn);
+        Assert.Equal("skip", sent.Options[1].Label);
+        Assert.Equal("leave it out", sent.Options[1].Detail);
+        Assert.False(sent.Options[1].Recommended);
+        Assert.False(sent.Options[1].NeedsPerson);
+        Assert.True(sent.Options[1].GoesOn);
+    }
+
+    [Fact]
+    public async Task A_question_asked_with_none_of_them_carries_none()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked());
+
+        await new QuestionCommands(h.Cli).AskAsync(
+            ["AER-12", "Which way?", "--recommend", "One: first", "--option", "Two: second"], default);
+
+        var sent = h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>();
+        Assert.Null(sent.Undo);
+        Assert.All(sent.Options!, o => Assert.False(o.NeedsPerson || o.GoesOn));
+    }
+
+    [Fact]
+    public async Task A_grade_is_taken_in_any_case()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked());
+
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--undo", "HARD"], default);
+
+        Assert.Equal("hard", h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>().Undo);
+    }
+
+    [Theory]
+    [InlineData(new[] { "--undo", "maybe" }, "\"maybe\" is not a grade of undo - it is easy or hard")]
+    [InlineData(new[] { "--undo" }, "--undo needs easy or hard")]
+    [InlineData(new[] { "--option", "One", "--option", "Two", "--chore" }, "--chore says the recommendation needs a person, so there has to be a --recommend")]
+    [InlineData(new[] { "--recommend", "One", "--fallback", "Two" }, "--fallback goes round a chore - say --chore, or leave the fallback out")]
+    [InlineData(new[] { "--recommend", "One", "--chore", "--fallback", "Two", "--fallback", "Three" }, "ask takes one --fallback")]
+    [InlineData(new[] { "--recommend", "One: first", "--chore", "--fallback", "one: second" }, "the --fallback is the recommended option, \"One\"")]
+    [InlineData(new[] { "--recommend", "One", "--chore", "--fallback" }, "--fallback needs \"Label: what it means\"")]
+    public async Task Each_refusal_says_its_sentence_and_posts_nothing(string[] flags, string sentence)
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", .. flags], default));
+
+        Assert.Contains(sentence, h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
     // ---- questions ----
 
     [Fact]
@@ -198,7 +269,59 @@ public sealed class QuestionCommandsTests
         Assert.Contains("answer them: hatch answer", h.Said);
     }
 
+    [Fact]
+    public async Task Open_questions_say_how_hard_the_recommendation_is_to_undo_and_what_each_option_needs()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/questions", new[]
+        {
+            AQuestion(options:
+            [
+                new QuestionOptionDto("Run-it", "by hand", Recommended: true, NeedsPerson: true),
+                new QuestionOptionDto("Skip", "leave it out", GoesOn: true),
+            ]) with { Undo = "hard" },
+        });
+
+        await new QuestionCommands(h.Cli).QuestionsAsync([], default);
+
+        Assert.Contains("hard to undo", h.Said);
+        Assert.Contains("[1] Run-it  (recommended, needs a person)", h.Said);
+        Assert.Contains("[2] Skip  (goes on without a person)", h.Said);
+    }
+
+    [Fact]
+    public async Task A_question_that_said_nothing_prints_no_undo_line()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/questions", new[] { AQuestion(options: [new QuestionOptionDto("One"), new QuestionOptionDto("Two")]) });
+
+        await new QuestionCommands(h.Cli).QuestionsAsync([], default);
+
+        Assert.DoesNotContain("to undo", h.Said);
+        Assert.DoesNotContain("needs a person", h.Said);
+    }
+
     // ---- answer ----
+
+    [Fact]
+    public async Task Answer_prints_the_same_marks_beside_the_options()
+    {
+        using var h = new CliHarness(replies: [""]);
+        h.Wire.Json("GET", "/api/questions", new[]
+        {
+            AQuestion(options:
+            [
+                new QuestionOptionDto("Run-it", "by hand", Recommended: true, NeedsPerson: true),
+                new QuestionOptionDto("Skip", "leave it out", GoesOn: true),
+            ]) with { Undo = "easy" },
+        });
+
+        await new QuestionCommands(h.Cli).AnswerAsync([], default);
+
+        Assert.Contains("easy to undo", h.Said);
+        Assert.Contains("[1] Run-it  (recommended, needs a person)", h.Said);
+        Assert.Contains("[2] Skip  (goes on without a person)", h.Said);
+    }
 
     [Fact]
     public async Task Answer_without_a_terminal_is_refused_before_it_reads_anything()
