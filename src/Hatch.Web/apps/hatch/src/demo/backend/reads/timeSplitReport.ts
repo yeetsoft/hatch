@@ -7,7 +7,7 @@
    no merge train, so the other four reasons are always none - which is not the
    server's answer, only the one the sample can honestly give. */
 
-import type { Issue, Project, TimeSplit, TimeSplitReason, TimeSplitRow, TimeSplitTicket } from '../../../types';
+import type { Issue, Project, TimeSplit, TimeSplitReason, TimeSplitRow, TimeSplitTicket, WaitWeeks } from '../../../types';
 import { REASONS, type Reason } from '../../../lib/timeSplit';
 import { numbersOf } from '../filters';
 import { wipSection } from '../../sample/project';
@@ -140,4 +140,47 @@ function timeSplitOf(state: DemoState, query: URLSearchParams): TimeSplit {
   };
 }
 
-export const routes: Route[] = [get('/api/reports/time-split', ({ state, query }) => json(timeSplitOf(state, query)))];
+const WEEKS = 12;
+
+/** The Monday 00:00 UTC that the week holding `at` began on. */
+function mondayOf(at: number): number {
+  const day = new Date(at);
+  day.setUTCHours(0, 0, 0, 0);
+  return day.getTime() - ((day.getUTCDay() + 6) % 7) * DAY;
+}
+
+/** The last twelve weeks, each as the split above reads it. The demo's part has made no pass, so none is marked. */
+function weeksOf(state: DemoState, query: URLSearchParams): WaitWeeks {
+  const now = state.now.getTime();
+  const thisMonday = mondayOf(now);
+
+  const weeks = Array.from({ length: WEEKS }, (_, i) => {
+    const from = thisMonday - (WEEKS - 1 - i) * 7 * DAY;
+    const to = from + 7 * DAY;
+    const window = new URLSearchParams(query);
+    window.set('from', iso(from));
+    window.set('to', iso(Math.min(to, now)));
+
+    const { tickets } = timeSplitOf(state, window);
+    const person = tickets.reduce((sum, t) => sum + t.seconds.person, 0);
+    const span = tickets.reduce((sum, t) => sum + REASONS.reduce((s, reason) => s + t.seconds[reason], 0), 0);
+
+    return {
+      from: iso(from),
+      to: iso(to),
+      finished: to <= now,
+      personHours: round2(person / 3600),
+      tickets: tickets.length,
+      waited: tickets.filter((t) => t.seconds.person > 0).length,
+      share: span === 0 ? 0 : person / span,
+      firstPass: false,
+    };
+  });
+
+  return { weeks };
+}
+
+export const routes: Route[] = [
+  get('/api/reports/time-split', ({ state, query }) => json(timeSplitOf(state, query))),
+  get('/api/reports/time-split/weeks', ({ state, query }) => json(weeksOf(state, query))),
+];

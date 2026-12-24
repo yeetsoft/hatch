@@ -90,6 +90,12 @@ public class PartJob(
         var now = time.GetUtcNow();
         await EndLostAsync(part, now, ct);
         await proposals.ExpireAsync(now, ct);
+
+        // Stamped before anything is cleared, so a part older than this column keeps the oldest pass it still has.
+        part.FirstPassAt ??= await db.PartPasses
+            .Where(p => p.PartId == part.Id)
+            .MinAsync(p => (DateTimeOffset?)p.CreatedAt, ct);
+
         await PruneAsync(part, now, ct);
 
         var newest = await db.PartPasses.AsNoTracking()
@@ -214,6 +220,7 @@ public class PartJob(
             SeenEventId = lastEventId,
         });
 
+        part.FirstPassAt ??= now;
         part.AskedAt = null;
         part.AskedBy = null;
         await db.SaveChangesAsync(ct);

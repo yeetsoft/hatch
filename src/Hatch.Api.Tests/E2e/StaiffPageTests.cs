@@ -18,6 +18,8 @@ namespace Hatch.Api.Tests.E2e;
 /// Look now says why it will not, the form is saved, and Look now then asks; and stopped, the runner's key
 /// revoked, where an admin finds the attention panel's row to the page. A second person, who is not an
 /// admin, then reads the settings as text with no control.
+/// Above all of it, in every state, is HA-3974's chart of the hours waited week by week: twelve weeks, the last
+/// one striped and "so far", and once there are passes the first one's week marked.
 /// Run at the desktop viewport and at the iPhone 14 Pro profile in Chromium, where nothing may scroll
 /// sideways and a control is at least 44px tall: WebKit will not keep the sign-in cookie, a
 /// <c>__Secure-</c> one on plain http, which the other walled cases avoid the same way. Each state is
@@ -37,6 +39,10 @@ public class StaiffPageTests(ITestOutputHelper output)
     private const string Settings = "section[aria-labelledby=\"staiff-settings\"]";
     private const string Rows = ".hatch-staiff-rows li";
     private const string Notebook = "section[aria-labelledby=\"staiff-notebook\"] .hatch-staiff-rows > li";
+    private const string Weeks = ".hatch-staiff-weeks tbody tr";
+    private const string Chart = "Hours waited, week by week";
+    private const string Note = "section[aria-labelledby=\"staiff-weeks\"] .hatch-staiff-note";
+    private const string WaitingTitle = "waits for a person";
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task ThePage_WritesToThePart_InAllFourStates_AtTheDesktopProfile() => RunAsync("StaiffPageDesktop", "desktop", null);
@@ -67,10 +73,27 @@ public class StaiffPageTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, "/auth/");
             await SignedOut.SignInAsync(harness, deadline, mary, "the page");
 
-            // 1. Off: there is no part row, so the page is its header, "Off" with what the part is, and Settings.
+            // Work finished in the weeks before there was a part, seeded before the page first keeps those weeks.
+            await SeedFinishedAsync(harness, deadline);
+
+            // 1. Off: there is no part row, so the page is its header, the chart, "Off" with what the part is, and Settings.
             await harness.GoToAsync(deadline, "/staiff");
             await harness.WaitForVisibleAsync(deadline, "#staiff-settings");
-            Assert.Equal(["Off", "Settings"], await ReadHeadingsAsync(harness, deadline));
+            await harness.WaitForVisibleAsync(deadline, $"{Weeks} >> nth=11");
+            await harness.WaitForVisibleAsync(deadline, $"{Note}:has-text(\"1 ticket on the waiting list is still waiting\")");
+            Assert.Equal([Chart, "Off", "Settings"], await ReadHeadingsAsync(harness, deadline));
+            await AssertChartAsync(harness, deadline, profile is not null, firstPassMarks: 0);
+
+            // Scoped to a project with nothing finished, every week reads zero.
+            await harness.GoToAsync(deadline, "/staiff?scope=OTH");
+            await harness.WaitForVisibleAsync(deadline, $"{Weeks} >> nth=11");
+            Assert.Equal(12, await CountAsync(harness, deadline, $"{Weeks}:has(td:text-is(\"0%\"))"));
+            await harness.WaitForVisibleAsync(deadline, $"{Note}:has-text(\"1 ticket on the waiting list is still waiting, 5 h so far\")");
+            await harness.GoToAsync(deadline, "/staiff?scope=E2E");
+            await harness.WaitForVisibleAsync(deadline, $"{Note}:has-text(\"No ticket is on the waiting list now\")");
+
+            // Taken off the list again before there is a part, which would otherwise wake for it.
+            await SetWaitingAsync(harness, deadline, false);
             await harness.WaitForVisibleAsync(deadline, ".hatch-staiff-note:has-text(\"the board's own part\")");
             await harness.WaitForVisibleAsync(deadline, $"{Settings} select");
             Assert.Equal(0, await CountAsync(harness, deadline, "button:text-is(\"Look now\")"));
@@ -82,7 +105,7 @@ public class StaiffPageTests(ITestOutputHelper output)
             var runner = await SeedQuietAsync(harness, deadline);
             await harness.GoToAsync(deadline, "/staiff");
             await harness.WaitForVisibleAsync(deadline, "button:text-is(\"Look now\")");
-            Assert.Equal(["On", "What waits on you", "Notebook", "Passes", "Settings"], await ReadHeadingsAsync(harness, deadline));
+            Assert.Equal([Chart, "On", "What waits on you", "Notebook", "Passes", "Settings"], await ReadHeadingsAsync(harness, deadline));
             await harness.WaitForVisibleAsync(deadline, $".hatch-staiff-state:has-text(\"Runner {Runner}\")");
             // The session cannot take a pass, and says why: the long reason must wrap rather than overflow.
             await harness.WaitForVisibleAsync(deadline, $".hatch-staiff-state:has-text(\"no passes: {NoPassesWhy}\")");
@@ -95,7 +118,7 @@ public class StaiffPageTests(ITestOutputHelper output)
             var done = await SeedPassesAsync(harness, deadline, runner);
             await harness.GoToAsync(deadline, "/staiff");
             await harness.WaitForVisibleAsync(deadline, "#staiff-passes");
-            Assert.Equal(["On", "What waits on you", "Notebook", "Passes", "Settings"], await ReadHeadingsAsync(harness, deadline));
+            Assert.Equal([Chart, "On", "What waits on you", "Notebook", "Passes", "Settings"], await ReadHeadingsAsync(harness, deadline));
             await harness.WaitForVisibleAsync(deadline, $"{Rows}:has-text(\"Corrected by Ada Alder\")");
             await harness.WaitForVisibleAsync(deadline, $"{Rows}:has-text(\"Refused: it broke a rule\")");
             await harness.WaitForVisibleAsync(deadline, $"{Rows}:has-text(\"Lost: the runner never finished it\")");
@@ -108,6 +131,10 @@ public class StaiffPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, $"{pass} :text(\"{Markup}\")");
             Assert.Equal(0, await CountAsync(harness, deadline, ".hatch-page img"));
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"passes-{profileName}")}");
+            await AssertChartAsync(harness, deadline, profile is not null, firstPassMarks: 1);
+            await harness.EvaluateOnAsync<bool>(
+                deadline, "scrolling the last week into view", $"{Weeks}:last-child", "el => { el.scrollIntoView({ block: 'end' }); return true; }");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"weeks-{profileName}")}");
 
             // Edit a thread in place: the row then says who corrected it, and its words are text.
             var kept = $"{Notebook}:has-text(\"the release\")";
@@ -178,6 +205,100 @@ public class StaiffPageTests(ITestOutputHelper output)
             await harness.DisposeAsync();
         }
     }
+
+    /// <summary>
+    /// Twelve weeks, the last striped and "so far", the table no wider than its box, and on a phone each row a
+    /// wrapped block. Two finished weeks and the current one have hours, so three bars are drawn.
+    /// </summary>
+    private static async Task AssertChartAsync(E2eHarness harness, Deadline deadline, bool phone, int firstPassMarks)
+    {
+        await harness.WaitForVisibleAsync(deadline, $"{Weeks} >> nth=11");
+        Assert.Equal(12, await CountAsync(harness, deadline, Weeks));
+        Assert.Equal(1, await CountAsync(harness, deadline, ".hatch-staiff-week-fill-open"));
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{Weeks}:last-child :text-is(\"so far\")"));
+        Assert.Equal(firstPassMarks, await CountAsync(harness, deadline, $"{Weeks} :text-is(\"First pass\")"));
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{Weeks}:has-text(\"3 h\")"));
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{Weeks}:has-text(\"6 h\")"));
+        await harness.WaitForVisibleAsync(deadline, $"{Note}:has-text(\"the waiting list\")");
+        await harness.WaitForVisibleAsync(deadline, ".hatch-staiff-week-fill-open");
+
+        var fits = await harness.EvaluateAsync<bool>(deadline, "measuring the chart", """
+            () => {
+              const table = document.querySelector('.hatch-staiff-weeks');
+              return table.scrollWidth <= table.parentElement.clientWidth;
+            }
+            """);
+        Assert.True(fits, "the chart is wider than its box");
+
+        var display = await harness.EvaluateAsync<string>(
+            deadline, "reading a week's layout", "() => getComputedStyle(document.querySelector('.hatch-staiff-weeks tbody tr')).display");
+        Assert.Equal(phone ? "flex" : "table-row", display);
+    }
+
+    /// <summary>Three finished stories: one held three hours a fortnight ago, one six hours five weeks ago, and one an hour this week.</summary>
+    private static Task SeedFinishedAsync(E2eHarness harness, Deadline deadline) =>
+        deadline.BoundAsync("seeding finished work", async () =>
+        {
+            using var scope = harness.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+            var now = DateTimeOffset.UtcNow;
+
+            var statuses = await db.Statuses.OrderBy(s => s.SortOrder).ToListAsync();
+            var backlog = statuses.First();
+            var doing = statuses.First(s => s.IsWip && !s.IsTerminal && !s.IsDeferred);
+            var done = statuses.First(s => s.IsTerminal);
+
+            var project = new EfHatchProject { Key = "E2E", Name = "Waits", CreatedAt = now.AddDays(-90) };
+            var other = new EfHatchProject { Key = "OTH", Name = "Other", CreatedAt = now.AddDays(-90) };
+            db.Projects.AddRange(project, other);
+            await db.SaveChangesAsync();
+
+            // Human work in the second column, unmoved for five hours: on the waiting list, and in no week.
+            db.Issues.Add(new EfHatchIssue
+            {
+                ProjectId = other.Id, Number = 1, Type = "story", Title = WaitingTitle, Description = "", StatusId = statuses[1].Id,
+                HumanWork = true, Rank = 1024, CreatedBy = "ann", CreatedAt = now.AddHours(-5), UpdatedAt = now.AddHours(-5),
+            });
+            await db.SaveChangesAsync();
+
+            // Half way from this Monday to now is in the current week and in the past, whenever the case runs.
+            var monday = now.UtcDateTime.Date.AddDays(-(((int)now.UtcDateTime.DayOfWeek + 6) % 7));
+            var thisWeek = now - (now - new DateTimeOffset(monday, TimeSpan.Zero)) / 2;
+
+            var number = 0;
+            foreach (var (finished, held) in new[] { (now.AddDays(-14), 3), (now.AddDays(-35), 6), (thisWeek, 1) })
+            {
+                var issue = new EfHatchIssue
+                {
+                    ProjectId = project.Id, Number = ++number, Type = "story", Title = $"held {held} hours", Description = "",
+                    StatusId = done.Id, Rank = 1024 * number, CreatedBy = "ann", CreatedAt = now.AddDays(-80), UpdatedAt = now.AddDays(-80),
+                };
+                db.Issues.Add(issue);
+                await db.SaveChangesAsync();
+
+                string Moved(EfHatchStatus from, EfHatchStatus to) =>
+                    $$"""{"from":"{{from.Name}}","to":"{{to.Name}}","fromId":{{from.Id}},"toId":{{to.Id}}}""";
+                EfHatchIssueEvent Event(string kind, DateTimeOffset at, string? payload = null) =>
+                    new() { IssueId = issue.Id, Actor = "ann", Kind = kind, At = at, Payload = payload };
+
+                db.IssueEvents.AddRange(
+                    Event(EfHatchIssueEvent.StatusChanged, finished.AddHours(-10), Moved(backlog, doing)),
+                    Event(EfHatchIssueEvent.Held, finished.AddHours(-9)),
+                    Event(EfHatchIssueEvent.Resumed, finished.AddHours(-9 + held)),
+                    Event(EfHatchIssueEvent.StatusChanged, finished, Moved(doing, done)));
+                await db.SaveChangesAsync();
+            }
+        });
+
+    private static Task SetWaitingAsync(E2eHarness harness, Deadline deadline, bool waiting) =>
+        deadline.BoundAsync("changing what waits", async () =>
+        {
+            using var scope = harness.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+            var issue = await db.Issues.SingleAsync(i => i.Title == WaitingTitle);
+            issue.HumanWork = waiting;
+            await db.SaveChangesAsync();
+        });
 
     /// <summary>The page scrolls inside its own frame, so a shot of a section below the fold needs it brought up first.</summary>
     private async Task ShotOfSettingsAsync(E2eHarness harness, Deadline deadline, string label)
