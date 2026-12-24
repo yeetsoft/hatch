@@ -710,10 +710,17 @@ public class RunnersController(
         var site = await siteSettings.GetAsync(ct);
         var forName = (await ForAsync(ct))?.Name ?? key.Name;
         var localModels = await LocalModelsAsync(ct);
+        var partKeyId = await db.Parts.AsNoTracking()
+            .Where(p => p.Name == EfHatchPart.Board).Select(p => p.ApiKeyId).FirstOrDefaultAsync(ct);
 
         return RunnerSessions.Instruct(
             session, config, key.Name, forName, drives, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour, localModels, now)
-            with { BoardBuild = await BoardBuildAsync(request, ct), Restarts = Runners.Restarts(election, key.Name) };
+            with
+            {
+                BoardBuild = await BoardBuildAsync(request, ct),
+                Restarts = Runners.Restarts(election, key.Name),
+                Part = partKeyId == key.Id ? true : null,
+            };
     }
 
     /// <summary>
@@ -2439,6 +2446,8 @@ public class RunnersController(
             SigningWhy = SigningWhy(request.Signing, request.SigningWhy),
             Conversations = request.Conversations,
             ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy),
+            Passes = request.Passes,
+            PassesWhy = PassesWhy(request.Passes, request.PassesWhy),
             Takeovers = request.Takeovers,
             Forge = LimitOf(request.Forge, request.ForgeUntil, now).State,
             ForgeWhy = ForgeWhy(request.Forge, request.ForgeWhy),
@@ -2514,6 +2523,13 @@ public class RunnersController(
         {
             session.Conversations = request.Conversations;
             session.ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy);
+        }
+
+        // And whether it can take a pass.
+        if (request.Passes is not null)
+        {
+            session.Passes = request.Passes;
+            session.PassesWhy = PassesWhy(request.Passes, request.PassesWhy);
         }
 
         if (request.Takeovers is not null) session.Takeovers = request.Takeovers;
@@ -2699,6 +2715,10 @@ public class RunnersController(
     /// <summary>Why a session cannot hold a conversation, kept only beside a false answer and cut to one line that fits.</summary>
     internal static string? ConversationsWhy(bool? offers, string? why) =>
         offers == false ? Fits(why?.Split('\n', 2)[0], EfHatchRunner.MaxSigningWhyLength) : null;
+
+    /// <summary>Why a session cannot take a pass, on the terms <see cref="ConversationsWhy"/> has.</summary>
+    internal static string? PassesWhy(bool? takes, string? why) =>
+        takes == false ? Fits(why?.Split('\n', 2)[0], EfHatchRunner.MaxSigningWhyLength) : null;
 
     /// <summary>What git said, kept only beside <see cref="RunnerSigning.Fails"/> and cut to one line that fits.</summary>
     internal static string? SigningWhy(string? word, string? why) =>

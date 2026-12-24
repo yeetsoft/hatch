@@ -345,7 +345,7 @@ public class PartPassesControllerTests
         await using var h = await NewAsync();
         var id = await h.TakenAsync();
         await using var db = h.Connect();
-        var parts = new PartsController(db, null!, new StubCallerIdentity(), h.Time, new GooseWatch(h.Time));
+        var parts = new PartsController(db, null!, new StubCallerIdentity(), h.Time, null!, new GooseWatch(h.Time));
 
         await parts.PutPart(new PartWriteRequest(), default);
 

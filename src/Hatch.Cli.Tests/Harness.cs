@@ -149,6 +149,19 @@ public sealed class FakeSessions : ISessionRunner
         return TurnBehaviour(request, onPiece, ct);
     }
 
+    /// <summary>The passes put to this runner, in order.</summary>
+    public List<PassRequest> Passes { get; } = [];
+
+    /// <summary>What a pass answers. The default says one word and ends well.</summary>
+    public Func<PassRequest, CancellationToken, Task<TurnResult>> PassBehaviour { get; set; } =
+        (_, _) => Task.FromResult(new TurnResult(0, "", 10, 0.01m, null, Said: "hello"));
+
+    public Task<TurnResult> RunPassAsync(PassRequest request, CancellationToken ct)
+    {
+        Passes.Add(request);
+        return PassBehaviour(request, ct);
+    }
+
     public bool CanSpawn(out string refusal)
     {
         refusal = Missing ?? "";

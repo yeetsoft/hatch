@@ -21,6 +21,12 @@ public sealed record ConversationTurnRequest(
     string AgentSessionId, bool Resume, IReadOnlyList<string> AddDirs, Settings? Settings,
     bool Writes = false, string? Instructions = null);
 
+/// <summary>
+/// One text put to an agent that has no tools, no connector, no settings files, no key and no checkout, and
+/// answers it. See <see cref="IAgentAdapter.BuildPass"/>.
+/// </summary>
+public sealed record PassRequest(string Model, string Prompt);
+
 /// <summary>One thing a turn said or did, as the reader of a conversation sees it.</summary>
 /// <param name="Kind"><see cref="TurnPiece.Activity"/> or <see cref="TurnPiece.Text"/>.</param>
 public sealed record TurnPiece(string Kind, string Body)
@@ -35,8 +41,9 @@ public sealed record TurnPiece(string Kind, string Body)
 /// <summary>How a turn ended.</summary>
 /// <param name="Error">The last lines the CLI wrote to stderr, where it exited non-zero. Otherwise null.</param>
 /// <param name="Counts">What <paramref name="Tokens"/> was made of, this turn's alone. Null where the stream did not say.</param>
+/// <param name="Said">The whole answer, from a stream's closing event. Null where the turn failed or has none.</param>
 public sealed record TurnResult(
-    int ExitCode, string AgentSessionId, long Tokens, decimal? Cost, string? Error, TurnTokens? Counts = null);
+    int ExitCode, string AgentSessionId, long Tokens, decimal? Cost, string? Error, TurnTokens? Counts = null, string? Said = null);
 
 /// <summary>One turn's tokens by kind, as the work log keeps them.</summary>
 public sealed record TurnTokens(long Input, long Output, long CacheCreation, long CacheRead)
@@ -160,7 +167,7 @@ public sealed class ConversationTurnReader(string root = "") : ITurnReader
             ? spent.GetDecimal()
             : null;
 
-        Result = new TurnResult(failed ? 1 : 0, Text(e, "session_id") ?? "", tokens, cost, failed ? said : null, counts);
+        Result = new TurnResult(failed ? 1 : 0, Text(e, "session_id") ?? "", tokens, cost, failed ? said : null, counts, failed ? null : said);
 
         // A CLI that streamed no deltas still answers in its result.
         return !_spoke && !failed && said is { Length: > 0 }
