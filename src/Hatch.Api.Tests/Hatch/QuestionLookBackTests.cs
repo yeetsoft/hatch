@@ -139,6 +139,28 @@ public class QuestionLookBackTests
     }
 
     [Fact]
+    public async Task ASettledQuestionAPersonRaisedAgain_IsNotALookBack_AndNotTheBoardsDecision()
+    {
+        var h = await NewAsync();
+        var open = await h.FileAsync(h.Open);
+        var question = await h.AskAsync(open, QuestionLevels.BuildName);
+        question.SettledAt = Now.AddHours(-1);
+        await h.Db.SaveChangesAsync();
+        Assert.True(Assert.Single((await h.Controller.GetQuestions(false, default)).Value!).LookBack);
+
+        // What QuestionLevelController writes when a person changes the level: the board's settling is cleared.
+        question.SettledAt = null;
+        question.PersonLevelAt = Now;
+        await h.Db.SaveChangesAsync();
+
+        var read = Assert.Single((await h.Controller.GetQuestions(false, default)).Value!);
+        Assert.False(read.LookBack);
+        Assert.Null(read.SettledAt);
+        Assert.False(Questions.HoldsMerge(read));
+        Assert.Equal(QuestionStand.Unanswered, (await Questions.StandingAsync(h.Db, question.Id, default))!.Stand);
+    }
+
+    [Fact]
     public async Task OnlyASettledBuildQuestionWithNoAnswerOnALiveIssue_HoldsAMerge()
     {
         var h = await NewAsync();

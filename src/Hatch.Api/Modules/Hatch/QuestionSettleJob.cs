@@ -76,6 +76,7 @@ public class QuestionSettleJob(
         var candidates = await db.Comments.AsNoTracking()
             .Where(c => c.Kind == EfHatchComment.Question
                 && c.SettledAt == null
+                && c.PersonLevelAt == null
                 && c.Undo != null
                 && (c.Level == null || c.Level == QuestionLevels.HoldName)
                 && c.CreatedAt <= earliest
@@ -129,6 +130,7 @@ public class QuestionSettleJob(
                 c.Options,
                 c.CreatedAt,
                 c.SettledAt,
+                c.PersonLevelAt,
                 Answered = db.Comments.Any(a => a.AnswersId == c.Id),
                 Terminal = c.Issue!.Status!.IsTerminal,
                 Deferred = c.Issue.Status.IsDeferred,
@@ -145,7 +147,7 @@ public class QuestionSettleJob(
 
         var dangerous = await DangerousAsync(q.IssueId, ct);
         var settling = QuestionSettling.Decide(
-            new QuestionSettling.Facts(q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous),
+            new QuestionSettling.Facts(q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous, q.PersonLevelAt),
             new QuestionSettling.Clock(q.Easy, q.Hard, q.ClockLevel),
             now);
 

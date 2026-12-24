@@ -3189,12 +3189,20 @@ public class EfHatchComment
 
     /// <summary>
     /// The label of the option the board settled this question on: the recommended one, or where
-    /// that needs a person, the one that goes on without one. Written once, with <see cref="SettledAt"/>.
-    /// Null on every non-question, on one the board never settled, and on one settled before the column
-    /// existed - each of those was settled on the recommendation.
+    /// that needs a person, the one that goes on without one. Written with <see cref="SettledAt"/> and
+    /// cleared with it. Null on every non-question, on one whose settle does not stand, and on one settled
+    /// before the column existed - those were settled on the recommendation.
     /// </summary>
     [MaxLength(QuestionOptionDto.MaxLabelLength)]
     public string? SettledOn { get; set; }
+
+    /// <summary>
+    /// When a person last changed this question's level, or null where none has. Written by
+    /// <see cref="QuestionLevelController"/> only, together with a clear of <see cref="SettledAt"/>: a level a
+    /// person set is theirs, so the board's settling no longer stands, and <see cref="QuestionSettleJob"/>
+    /// never settles a question that has this. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? PersonLevelAt { get; set; }
 
     /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while

@@ -9,7 +9,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// Settling asks nothing of a person: it settles on the recommendation where a session can act on that
 /// alone, on the option that goes on without a person where it cannot, and on nothing where there is
-/// no such option. It never settles dangerous work. What it changes is <see cref="EfHatchComment.Level"/>,
+/// no such option. It never settles dangerous work, nor a question a person has set a level on
+/// (<see cref="EfHatchComment.PersonLevelAt"/>). What it changes is <see cref="EfHatchComment.Level"/>,
 /// <see cref="EfHatchComment.SettledAt"/> and <see cref="EfHatchComment.SettledOn"/>. From then on the question is a look back
 /// (<see cref="Questions.IsLookBack"/>) that a person keeps or overturns.
 /// </remarks>
@@ -25,9 +26,11 @@ public static class QuestionSettling
     /// <param name="Terminal">Whether its issue stands in a terminal column.</param>
     /// <param name="Deferred">Whether its issue stands in a deferred column.</param>
     /// <param name="Dangerous">Whether the issue or an ancestor is flagged dangerous.</param>
+    /// <param name="PersonLevelAt">When a person last set its level, or null. Where set, the board leaves it alone.</param>
     public record Facts(
         string? Level, string? Undo, string? Options, DateTimeOffset CreatedAt, bool Answered,
-        DateTimeOffset? SettledAt, bool Terminal, bool Deferred, bool Dangerous);
+        DateTimeOffset? SettledAt, bool Terminal, bool Deferred, bool Dangerous,
+        DateTimeOffset? PersonLevelAt = null);
 
     /// <summary>The three values of a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
     public record Clock(int? EasyMinutes, int? HardMinutes, string? Level);
@@ -45,7 +48,7 @@ public static class QuestionSettling
     {
         if (clock.Level is not (QuestionLevels.BuildName or QuestionLevels.MergeName)) return null;
 
-        if (facts.Answered || facts.SettledAt is not null) return null;
+        if (facts.Answered || facts.SettledAt is not null || facts.PersonLevelAt is not null) return null;
         if (QuestionLevels.Normalise(facts.Level) != QuestionLevels.HoldName) return null;
         if (facts.Terminal || facts.Deferred || facts.Dangerous) return null;
 

@@ -234,6 +234,50 @@ public class QuestionSettleJobTests
     }
 
     [Fact]
+    public async Task ALevelAPersonSetsAfterSettling_IsNotSettledAgain_OnAnyLaterSweep()
+    {
+        var (w, job, time) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddHours(-2));
+        await job.RunAsync(default);
+
+        // What QuestionLevelController writes for a person's change.
+        var row = await w.Db.Comments.SingleAsync(c => c.Id == question.Id);
+        row.Level = QuestionLevels.HoldName;
+        row.SettledAt = null;
+        row.PersonLevelAt = time.GetUtcNow();
+        await w.Db.SaveChangesAsync();
+        time.Advance(TimeSpan.FromHours(3));
+        await job.RunAsync(default);
+        await job.RunAsync(default);
+
+        var read = await ReadAsync(w, question);
+        Assert.Equal(QuestionLevels.HoldName, read.Level);
+        Assert.Null(read.SettledAt);
+        Assert.Single(await LevelEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task AQuestionAPersonSetALevelOn_ThatWasNeverSettled_IsLeftAtHold()
+    {
+        var (w, job, time) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddHours(-2));
+        var row = await w.Db.Comments.SingleAsync(c => c.Id == question.Id);
+        row.PersonLevelAt = Now.AddMinutes(-30);
+        await w.Db.SaveChangesAsync();
+
+        await job.RunAsync(default);
+        time.Advance(TimeSpan.FromHours(3));
+        await job.RunAsync(default);
+
+        var read = await ReadAsync(w, question);
+        Assert.Equal(QuestionLevels.HoldName, QuestionLevels.Normalise(read.Level));
+        Assert.Null(read.SettledAt);
+        Assert.Empty(await LevelEventsAsync(w));
+    }
+
+    [Fact]
     public async Task ASettledQuestion_ReadsAsALookBack_AtBothLevels()
     {
         foreach (var level in new[] { QuestionLevels.BuildName, QuestionLevels.MergeName })
