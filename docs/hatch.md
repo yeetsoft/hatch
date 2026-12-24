@@ -819,7 +819,9 @@ shaping tickets a day.*
 How many areas climb at once is another: `AreasClimbingAtOnce` (default 3, `ProjectClimbs.DefaultAtOnce`; 1 to
 100). It is written only through `PUT /projects/{id}/climbs` (`ProjectsController.PutClimbs`, body
 `ProjectClimbsWriteRequest(AtOnce)`), guarded and answered as `PutShaping` is, and `ProjectDto` carries it as
-`areasClimbingAtOnce`. `ClimbStanding` hands it to `ClimbVerdict.Judge` as the number of places.
+`areasClimbingAtOnce`. `ClimbStanding` hands it to `ClimbVerdict.Judge` as the number of places. The project
+dialog's owner-only field is **Areas climbing at once**, under **Climbs**; anyone else reads *Up to N areas climb at
+once.*
 
 `ShapingJob` (every fifteen minutes, `FeedJob`'s shell) and the route that asks share one filing path,
 `ShapingFiler.FileDueAsync`, so they cannot disagree. The job's one read is the projects with an

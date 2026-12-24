@@ -16,6 +16,7 @@ import {
   projectLandingDiff,
   projectDecisionsLimitDiff,
   projectShapingDiff,
+  projectClimbsDiff,
   projectQuestionClockDiff,
   projectFeedDiff,
   feedWaitsForPerson,
@@ -135,6 +136,7 @@ describe('openProjectDraft', () => {
       feedDailyLimit: 1,
       decisionsLimit: null,
       shapingDailyLimit: 5,
+      areasClimbingAtOnce: 3,
       questionClock: { easyMinutes: null, hardMinutes: null, level: null, awayEasyMinutes: null, awayHardMinutes: null },
     });
     expect(draft.decisionsLimit).toBe('');
@@ -1721,6 +1723,58 @@ describe('projectShapingDiff', () => {
   it('leaves 0 and 101 for the server to refuse', () => {
     expect(projectShapingDiff(withLimit('0', 12))).toEqual({ dailyLimit: 0 });
     expect(projectShapingDiff(withLimit('101', 12))).toEqual({ dailyLimit: 101 });
+  });
+});
+
+describe('projectClimbsDiff', () => {
+  const bare = {
+    id: 1,
+    key: 'AER',
+    name: 'Aerial',
+    color: null,
+    icon: null,
+    repositories: [],
+    landing: 'pull-request',
+    checksRequired: true,
+    onePullRequest: false,
+    autoHealBugEnabled: false,
+    onePullRequestPolicy: 'optional',
+    runnerTags: [],
+    reflectionCadenceDays: null,
+  } as unknown as Project;
+  const withNumber = (typed: string | undefined, held: number | undefined): ProjectDraft => ({
+    ...openProjectDraft({ ...bare, areasClimbingAtOnce: held }),
+    areasClimbingAtOnce: typed,
+  });
+
+  it('opens as the held number, and as 3 where the server predates the field', () => {
+    expect(openProjectDraft(bare).areasClimbingAtOnce).toBe('3');
+    expect(openProjectDraft({ ...bare, areasClimbingAtOnce: 7 }).areasClimbingAtOnce).toBe('7');
+  });
+
+  it('is null when the box is untouched, with and without a held number', () => {
+    expect(projectClimbsDiff(withNumber('3', undefined))).toBeNull();
+    expect(projectClimbsDiff(withNumber('7', 7))).toBeNull();
+  });
+
+  it('is null for a draft that carries no number at all, as the older literals do', () => {
+    expect(projectClimbsDiff(withNumber(undefined, undefined))).toBeNull();
+  });
+
+  it('carries the number once it differs, trimmed', () => {
+    expect(projectClimbsDiff(withNumber('5', undefined))).toEqual({ atOnce: 5 });
+    expect(projectClimbsDiff(withNumber(' 20 ', 7))).toEqual({ atOnce: 20 });
+  });
+
+  it('sends 0 for text that is no whole number, a blank box included, so the server says why', () => {
+    expect(projectClimbsDiff(withNumber('', 7))).toEqual({ atOnce: 0 });
+    expect(projectClimbsDiff(withNumber('2.5', 7))).toEqual({ atOnce: 0 });
+    expect(projectClimbsDiff(withNumber('abc', undefined))).toEqual({ atOnce: 0 });
+  });
+
+  it('leaves 0 and 101 for the server to refuse', () => {
+    expect(projectClimbsDiff(withNumber('0', 7))).toEqual({ atOnce: 0 });
+    expect(projectClimbsDiff(withNumber('101', 7))).toEqual({ atOnce: 101 });
   });
 });
 
