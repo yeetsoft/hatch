@@ -47,6 +47,7 @@ internal static class ReadinessReads
                 c.Id,
                 AreaId = c.AreaId!.Value,
                 Level = c.Level!.Value,
+                c.PlacedByKey,
                 c.Name,
                 c.Statement,
                 c.HowToTell,
@@ -99,7 +100,7 @@ internal static class ReadinessReads
                     ? new AmbitionRef(ambitionId, c.AmbitionProjectId!.Value, c.AmbitionStatusId!.Value, number)
                     : null;
 
-                return (AreaId: c.AreaId, Capability: new ReadinessCapabilityDto(
+                return (AreaId: c.AreaId, Draft: c.PlacedByKey, Capability: new ReadinessCapabilityDto(
                     c.Id, CapabilityShortName.Of(c.Name, c.Statement), c.Statement, c.HowToTell, c.Level,
                     newest.GetValueOrDefault(c.Id)?.Verdict ?? EfHatchCapabilityVerdict.NotChecked,
                     CapabilityStage.Of(statuses, holds, epics.Select(e => e.StatusId).ToList()), waits,
@@ -124,7 +125,7 @@ internal static class ReadinessReads
         var hasChildren = areas.Where(a => a.ParentId is not null).Select(a => a.ParentId!.Value).ToHashSet();
 
         int? LevelOf(EfHatchArea area) =>
-            AreaLevel.OfArea(read[area.Id].Select(r => (r.Capability.Level, r.Holds)).ToList(), hasChildren.Contains(area.Id));
+            AreaLevel.OfAreaDrafts(read[area.Id].Select(r => (r.Capability.Level, r.Holds, r.Draft)).ToList(), hasChildren.Contains(area.Id));
 
         // The ambitions driving a capability in some goal's gap: the only ones whose stage is asked. A read where
         // none does sends no statement for them.

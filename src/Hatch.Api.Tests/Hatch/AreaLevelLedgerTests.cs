@@ -45,6 +45,61 @@ public class AreaLevelLedgerTests
         Assert.Equal(before + 1, (await h.RowsAsync(area)).Count);
     }
 
+    // ---- A draft never raises a level ----
+
+    [Fact]
+    public async Task ADraftThatMovesNothing_WritesNoRow_AndAPersonReplacingItWritesTheRiseIfItMovedTheLevel()
+    {
+        var h = New();
+        var area = await h.AreaAsync("Alerts");
+        foreach (var level in new[] { 1, 2, 3, 4 })
+        {
+            var proven = await h.CapabilityAsync(area, level);
+            await h.JudgeAsync(proven, EfHatchCapabilityVerdict.Holds);
+        }
+        var before = (await h.RowsAsync(area)).Count;
+        Assert.Equal(4, (await h.RowsAsync(area))[^1].Level);
+
+        // A key drafts a capability at 9: the level is as it was, so there is no row.
+        h.Caller.Person = null;
+        h.Caller.ApiKey = new EfApiKey { Name = "hatch", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Start };
+        var draft = await h.CapabilityAsync(area, 9);
+        Assert.Equal(before, (await h.RowsAsync(area)).Count);
+
+        // A person places it where it already is: it is theirs now, and counts - the area stops at 9, so reads 8.
+        h.Caller.ApiKey = null;
+        h.Caller.Person = h.Person;
+        h.Time.Advance(TimeSpan.FromDays(1));
+        var row = await h.Db.Capabilities.SingleAsync(c => c.Id == draft);
+        var (refusal, changed) = await CapabilityWrites.EditAsync(
+            h.Db, h.Caller, h.Time, row, null, new CapabilityPatchRequest { AreaId = area, Level = 9 }, default);
+
+        Assert.Null(refusal);
+        Assert.True(changed);
+        var last = (await h.RowsAsync(area))[^1];
+        Assert.Equal((8, AreaLevelCause.Placed, draft), (last.Level, last.Cause, last.CapabilityId));
+        Assert.Equal(before + 1, (await h.RowsAsync(area)).Count);
+    }
+
+    [Fact]
+    public async Task ADraftThatDoesNotHold_BelowTheProvenLevels_HoldsTheAreaDown_AndWritesTheRow()
+    {
+        var h = New();
+        var area = await h.AreaAsync("Alerts");
+        foreach (var level in new[] { 1, 3, 4 })
+        {
+            var proven = await h.CapabilityAsync(area, level);
+            await h.JudgeAsync(proven, EfHatchCapabilityVerdict.Holds);
+        }
+
+        h.Caller.Person = null;
+        h.Caller.ApiKey = new EfApiKey { Name = "hatch", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Start };
+        var draft = await h.CapabilityAsync(area, 2);
+
+        var last = (await h.RowsAsync(area))[^1];
+        Assert.Equal((1, AreaLevelCause.Placed, draft), (last.Level, last.Cause, last.CapabilityId));
+    }
+
     // ---- 2: a capability that stops holding ----
 
     [Fact]

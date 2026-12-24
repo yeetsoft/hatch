@@ -188,40 +188,46 @@ public class IssueThreadController(
         var authorKind = await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person;
         var now = time.GetUtcNow();
 
-        var comment = new EfHatchComment
+        EfHatchComment comment;
+        if (kind == EfHatchComment.Question)
         {
-            IssueId = issueId,
-            Author = actor,
-            AuthorKind = authorKind,
-            Body = body,
-            Kind = kind,
-            AnswersId = request.AnswersId,
-            Options = Questions.WriteOptions(Trimmed(request.Options)),
-            Undo = undo,
-            CreatedAt = now,
-        };
-        db.Comments.Add(comment);
-
-        // The event carries no copy of the body - the comment row is the record,
-        // and duplicating it here would mean an edit could make the two disagree.
-        // An answer carries the question's id, because "when did this stop
-        // waiting on somebody" is the question the trail gets asked.
-        db.IssueEvents.Add(new EfHatchIssueEvent
+            comment = QuestionAsks.Stage(
+                db, issueId, actor, authorKind, body, Questions.WriteOptions(Trimmed(request.Options)), undo, level: null, now);
+        }
+        else
         {
-            IssueId = issueId,
-            Actor = actor,
-            Kind = kind switch
+            comment = new EfHatchComment
             {
-                EfHatchComment.Question => EfHatchIssueEvent.Asked,
-                EfHatchComment.Message => EfHatchIssueEvent.Messaged,
-                EfHatchComment.Repeat => EfHatchIssueEvent.RepeatAsked,
-                _ => EfHatchIssueEvent.Commented,
-            },
-            Payload = kind == EfHatchComment.Repeat
-                ? JsonSerializer.Serialize(new { askedBy = TodoOrigin.AskedByPayload(askedBy), meeting })
-                : null,
-            At = now,
-        });
+                IssueId = issueId,
+                Author = actor,
+                AuthorKind = authorKind,
+                Body = body,
+                Kind = kind,
+                AnswersId = request.AnswersId,
+                Options = Questions.WriteOptions(Trimmed(request.Options)),
+                Undo = undo,
+                CreatedAt = now,
+            };
+            db.Comments.Add(comment);
+
+            // The event carries no copy of the body - the comment row is the record,
+            // and duplicating it here would mean an edit could make the two disagree.
+            db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issueId,
+                Actor = actor,
+                Kind = kind switch
+                {
+                    EfHatchComment.Message => EfHatchIssueEvent.Messaged,
+                    EfHatchComment.Repeat => EfHatchIssueEvent.RepeatAsked,
+                    _ => EfHatchIssueEvent.Commented,
+                },
+                Payload = kind == EfHatchComment.Repeat
+                    ? JsonSerializer.Serialize(new { askedBy = TodoOrigin.AskedByPayload(askedBy), meeting })
+                    : null,
+                At = now,
+            });
+        }
 
         if (kind == EfHatchComment.Question)
         {

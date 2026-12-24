@@ -4781,6 +4781,13 @@ public class EfHatchCapability
     /// <summary>The readiness level it is written at, 1 to 9: see <see cref="ReadinessScale"/>. Null exactly where <see cref="AreaId"/> is.</summary>
     public int? Level { get; set; }
 
+    /// <summary>
+    /// True where a key was the last to place the capability: its area and level are a draft, which
+    /// never lifts its area while it does not hold. A person's placement clears it; editing the words
+    /// does not. A row from before the column reads false, a person's.
+    /// </summary>
+    public bool PlacedByKey { get; set; }
+
     [MaxLength(MaxStatementLength)]
     public required string Statement { get; set; }
 

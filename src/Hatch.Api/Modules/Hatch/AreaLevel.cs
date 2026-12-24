@@ -14,9 +14,27 @@ namespace Hatch.Api.Modules.Hatch;
 public static class AreaLevel
 {
     /// <summary>The area's level, 0 to 9, from each capability's level and whether its newest verdict holds.</summary>
-    public static int Of(IEnumerable<(int Level, bool Holds)> capabilities)
+    public static int Of(IEnumerable<(int Level, bool Holds)> capabilities) =>
+        Read(capabilities.Where(c => ReadinessScale.IsWritable(c.Level)).ToList());
+
+    /// <summary>
+    /// The area's level where a capability a key last placed - a draft - cannot lift it. It is the lower
+    /// of the level read over every capability and the level read without the drafts that do not hold:
+    /// such a draft can still hold the area down, as any unproven capability does, but never raise it.
+    /// A draft that holds counts like any other.
+    /// </summary>
+    public static int OfDrafts(IEnumerable<(int Level, bool Holds, bool Draft)> capabilities)
     {
         var written = capabilities.Where(c => ReadinessScale.IsWritable(c.Level)).ToList();
+
+        return Math.Min(
+            Read(written.Select(c => (c.Level, c.Holds)).ToList()),
+            Read(written.Where(c => !(c.Draft && !c.Holds)).Select(c => (c.Level, c.Holds)).ToList()));
+    }
+
+    /// <summary>The level of capabilities already known to be written, drafts not told apart.</summary>
+    private static int Read(List<(int Level, bool Holds)> written)
+    {
         if (written.Count == 0) return 0;
 
         return StoppedAt(written) is { } first ? first - 1 : written.Max(c => c.Level);
@@ -26,10 +44,14 @@ public static class AreaLevel
     /// An area's level, or null for a heading: an area with nothing of its own written and areas
     /// under it has no level. The one place that test is made - the read and the ledger both ask it.
     /// </summary>
-    public static int? OfArea(IEnumerable<(int Level, bool Holds)> own, bool hasChildren)
+    public static int? OfArea(IEnumerable<(int Level, bool Holds)> own, bool hasChildren) =>
+        OfAreaDrafts(own.Select(c => (c.Level, c.Holds, Draft: false)), hasChildren);
+
+    /// <summary>As <see cref="OfArea"/>, with drafts told apart: see <see cref="OfDrafts"/>.</summary>
+    public static int? OfAreaDrafts(IEnumerable<(int Level, bool Holds, bool Draft)> own, bool hasChildren)
     {
         var written = own.Where(c => ReadinessScale.IsWritable(c.Level)).ToList();
-        return written.Count == 0 && hasChildren ? null : Of(written);
+        return written.Count == 0 && hasChildren ? null : OfDrafts(written);
     }
 
     /// <summary>

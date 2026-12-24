@@ -96,6 +96,14 @@ describe('how many are named', () => {
   });
 });
 
+describe('a stop after a gap', () => {
+  it('names the level it stops at as given, not the level above the area', () => {
+    const draft = cap(1, { level: 9 });
+    const area = { level: 4, stops: { level: 9, levelName: 'Shown in operation', blockers: [blocker(draft)] }, capabilities: [draft] };
+    expect(sentenceText(area)).toBe('To TRL 9: Capability 1 has not been checked.');
+  });
+});
+
 describe('the sentences where no capability is named', () => {
   it('says nothing is written above the level', () => {
     const area = { level: 7, stops: null, capabilities: [cap(1, { level: 7, state: 'holds' })] };

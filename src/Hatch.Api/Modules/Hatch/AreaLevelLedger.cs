@@ -39,7 +39,7 @@ internal static class AreaLevelLedger
 
         var capabilities = await db.Capabilities.AsNoTracking()
             .Where(c => c.AreaId != null && ids.Contains(c.AreaId.Value) && c.Level != null)
-            .Select(c => new { c.Id, AreaId = c.AreaId!.Value, Level = c.Level!.Value })
+            .Select(c => new { c.Id, AreaId = c.AreaId!.Value, Level = c.Level!.Value, c.PlacedByKey })
             .ToListAsync(ct);
 
         var newest = await CapabilityWrites.NewestVerdictsAsync(db, capabilities.Select(c => c.Id), ct);
@@ -55,11 +55,11 @@ internal static class AreaLevelLedger
         foreach (var area in areas)
         {
             var standing = owned[area.Id]
-                .Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds))
+                .Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds, Draft: c.PlacedByKey))
                 .ToList();
 
             // A heading has no level, so nothing to write until it has one.
-            if (AreaLevel.OfArea(standing, headings.Contains(area.Id)) is not { } level) continue;
+            if (AreaLevel.OfAreaDrafts(standing, headings.Contains(area.Id)) is not { } level) continue;
             if (lastLevel.TryGetValue(area.Id, out var was) && was == level) continue;
 
             db.AreaLevels.Add(new EfHatchAreaLevel

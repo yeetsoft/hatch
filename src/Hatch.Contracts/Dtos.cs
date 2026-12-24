@@ -5522,7 +5522,8 @@ public record PersonVisitDto(string Page, DateTimeOffset VisitedAt);
 /// <param name="Name">An optional short name: one line, at most 60 characters once trimmed. Left out or blank, the capability has none.</param>
 /// <remarks>
 /// <c>AreaId</c> and <c>Level</c> place it in an area of its project, and go together: both set, or both
-/// left out. A person's call: a key that sends either is refused.
+/// left out. A key's placement is refused at or below its area's goal, and is a draft: it never lifts the
+/// area's level while it does not hold. A person is never refused.
 /// </remarks>
 public record CapabilityCreateRequest(string Statement, string HowToTell, int? Position = null, string? Name = null)
 {
@@ -5546,7 +5547,8 @@ public record CapabilityCreateRequest(string Statement, string HowToTell, int? P
 /// <remarks>
 /// <c>AreaId</c> and <c>Level</c> place it, move it between levels or areas, or - both <c>null</c> - take
 /// it out of its area. Left out, the placement is left alone; sent, the two are set together or both
-/// <c>null</c>. A person's call: a key that sends either is refused.
+/// <c>null</c>. A key is refused where a level it touches - the row's now, or the one asked for - is at or below
+/// its area's goal; a person is never refused. A key's placement is a draft, and a person's clears that.
 /// </remarks>
 public record CapabilityPatchRequest(string? Statement = null, string? HowToTell = null, string? Name = null)
 {

@@ -19,7 +19,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// drives. Each writes a <see cref="EfHatchProjectEvent"/>; with an ambition it
 /// also writes the issue event the ambition's change reading needs, exactly as it
 /// always has. The key gate is the caller's to apply, and only where an ambition
-/// drives the row: <see cref="GateAsync"/>. A reorder is not here: it changes no
+/// drives the row: <see cref="GateAsync"/>. The area's goal is checked here, in each write, since it reads
+/// the row's own placement and the one asked for (<see cref="GateEndsAsync"/>). A reorder is not here: it changes no
 /// capability and writes no project history.
 /// </remarks>
 internal static class CapabilityWrites
@@ -62,19 +63,42 @@ internal static class CapabilityWrites
     }
 
     /// <summary>
-    /// A key, and a capability that sits in an area: whatever it asks of the row, a person
-    /// decides. Check it once the row is loaded. A verdict is not gated by it.
+    /// A key, and a write that touches an (area, level) at or below that area's goal: whatever it asks
+    /// of the row, a person decides. An end is where the row stands, or is put - a move touches both, and
+    /// is refused out of the goal's range as it is into it. An area with no goal has no such level, and a
+    /// capability in no area is never gated. Checked once the placement is known to be good, so a bad area
+    /// is a 400 first. A person is never refused, and a verdict is not gated by it.
     /// </summary>
-    internal static async Task<ObjectResult?> GateInAreaAsync(ICallerIdentity caller, EfHatchCapability row, CancellationToken ct) =>
-        row.AreaId is not null && await caller.IsProgramAsync(ct)
-            ? Forbidden("a capability in an area is a person's call, not an agent's")
-            : null;
+    private static async Task<ObjectResult?> GateEndsAsync(
+        HatchContext db, ICallerIdentity caller, IEnumerable<(long? AreaId, int? Level)> ends, CancellationToken ct)
+    {
+        var touched = ends
+            .Where(e => e.AreaId is not null && e.Level is not null)
+            .Select(e => (AreaId: e.AreaId!.Value, Level: e.Level!.Value))
+            .Distinct()
+            .ToList();
+        if (touched.Count == 0 || !await caller.IsProgramAsync(ct)) return null;
 
-    /// <summary>A key that sends <c>areaId</c> or <c>level</c> at all, null or not.</summary>
-    private static async Task<ObjectResult?> GatePlacementAsync(ICallerIdentity caller, bool placementSent, CancellationToken ct) =>
-        placementSent && await caller.IsProgramAsync(ct)
-            ? Forbidden("placing a capability in an area is a person's call, not an agent's")
-            : null;
+        var ids = touched.Select(e => e.AreaId).Distinct().ToList();
+        var areas = (await db.Areas.AsNoTracking()
+                .Where(a => ids.Contains(a.Id) && a.GoalLevel != null)
+                .Select(a => new { a.Id, a.Name, a.ProjectId, Goal = a.GoalLevel!.Value })
+                .ToListAsync(ct))
+            .ToDictionary(a => a.Id);
+
+        foreach (var (areaId, level) in touched)
+        {
+            if (!areas.TryGetValue(areaId, out var area) || level > area.Goal) continue;
+
+            // The word the project's readers use for a level: its own ladder's, or the house TRL.
+            var ladder = await db.ProjectLadders.AsNoTracking().FirstOrDefaultAsync(l => l.ProjectId == area.ProjectId, ct);
+            var label = ladder is not null && !LadderDto.IsEmpty(LadderWrites.Read(ladder)) ? "Level" : "TRL";
+
+            return Forbidden($"{label} {level} is within {area.Name}'s goal of {label} {area.Goal}, so writing there is a person's call, not an agent's");
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// A placement as sent: both set, or both null. The area must be one of the project's, the level
@@ -136,8 +160,8 @@ internal static class CapabilityWrites
         if (TooLong(statement, howToTell) is { } tooLong) return (tooLong, null);
         var name = NameOrNull(request.Name);
         if (BadName(name) is { } badName) return (badName, null);
-        if (await GatePlacementAsync(caller, request.PlacementSent, ct) is { } gatedPlacement) return (gatedPlacement, null);
         if (await CheckPlacementAsync(db, projectId, request.AreaId, request.Level, ct) is { } badPlacement) return (badPlacement, null);
+        if (await GateEndsAsync(db, caller, [(request.AreaId, request.Level)], ct) is { } gatedPlacement) return (gatedPlacement, null);
 
         var rows = ambition is null ? [] : await RowsAsync(db, ambition.Id, ct);
         int? placed = null;
@@ -150,6 +174,7 @@ internal static class CapabilityWrites
 
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
+        var byKey = await caller.IsProgramAsync(ct);
 
         // The row first, so its id is there for the events: two saves, one transaction.
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
@@ -169,6 +194,7 @@ internal static class CapabilityWrites
             Name = name,
             AreaId = request.AreaId,
             Level = request.Level,
+            PlacedByKey = byKey,
             CreatedBy = actor,
             CreatedAt = now,
             UpdatedAt = now,
@@ -215,7 +241,6 @@ internal static class CapabilityWrites
         if (BadName(name) is { } badName) return (badName, false);
 
         // Left out keeps the placement; sent, it is both set or both null, null taking it out.
-        if (await GatePlacementAsync(caller, request.PlacementSent, ct) is { } gatedPlacement) return (gatedPlacement, false);
         var projectId = ProjectOf(row, ambition);
         var areaId = row.AreaId;
         var level = row.Level;
@@ -226,10 +251,18 @@ internal static class CapabilityWrites
             level = request.Level;
         }
 
+        // A key is refused wherever the row stands now, and wherever it is put: words included.
+        if (await GateEndsAsync(db, caller, [(row.AreaId, row.Level), (areaId, level)], ct) is { } gatedEnds) return (gatedEnds, false);
+
         var wordsChanged = statement != row.Statement || howToTell != row.HowToTell;
         var nameChanged = name != row.Name;
         var placementChanged = areaId != row.AreaId || level != row.Level;
-        if (!wordsChanged && !nameChanged && !placementChanged) return (null, false);
+
+        // Who placed it last: whoever sends a placement, even the one already there. A person re-sending
+        // a key's draft takes it over, which can move the area's level though the placement did not move.
+        var byKey = await caller.IsProgramAsync(ct);
+        var flagChanged = request.PlacementSent && row.PlacedByKey != byKey;
+        if (!wordsChanged && !nameChanged && !placementChanged && !flagChanged) return (null, false);
 
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
@@ -237,7 +270,7 @@ internal static class CapabilityWrites
 
         // A placement saves, then records the levels it moved, then saves again: one transaction.
         var wasIn = row.AreaId;
-        await using var transaction = placementChanged && db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        await using var transaction = (placementChanged || flagChanged) && db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
 
         if (wordsChanged || nameChanged)
         {
@@ -279,10 +312,11 @@ internal static class CapabilityWrites
         row.Name = name;
         row.AreaId = areaId;
         row.Level = level;
+        if (request.PlacementSent) row.PlacedByKey = byKey;
         row.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 
-        if (placementChanged)
+        if (placementChanged || flagChanged)
         {
             // An area the capability left is Removed, one it came to is Placed; one it stayed in at another level is Placed.
             if (wasIn is { } left && left != areaId)
@@ -296,11 +330,16 @@ internal static class CapabilityWrites
         return (null, true);
     }
 
-    /// <summary>Removes a capability, and closes the gap in its ambition's order where an ambition drives it.</summary>
-    internal static async Task DeleteAsync(
+    /// <summary>
+    /// Removes a capability, and closes the gap in its ambition's order where an ambition drives it. Refused,
+    /// and nothing written, where a key asks it of a row at or below its area's goal.
+    /// </summary>
+    internal static async Task<ObjectResult?> DeleteAsync(
         HatchContext db, ICallerIdentity caller, TimeProvider time,
         EfHatchCapability row, EfHatchIssue? ambition, CancellationToken ct)
     {
+        if (await GateEndsAsync(db, caller, [(row.AreaId, row.Level)], ct) is { } gatedEnd) return gatedEnd;
+
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
         var position = PositionOf(row);
@@ -335,6 +374,8 @@ internal static class CapabilityWrites
             await db.SaveChangesAsync(ct);
             if (transaction is not null) await transaction.CommitAsync(ct);
         }
+
+        return null;
     }
 
     /// <summary>Records a verdict on a capability. Never gated: a key may record one in any column.</summary>

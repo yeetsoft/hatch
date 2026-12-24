@@ -5187,15 +5187,17 @@ A key is `403` on both, and a heading takes no goal and reads none.
   the names after. The rows go with their area, filtered by project as the area is. Hatch never
   fetches a number; whoever holds it posts it. `GET /areas/{id}/numbers` reads one area's history,
   oldest first and then by name, narrowed by `?name=`, `?from=` and `?to=`.
-- **Who may write.** A person writes areas and places capabilities. A key posts numbers, reads every
-  area, adds an area (at the top level or under a top-level area with no goal, last among its
-  siblings, with no position) and renames one that has no goal, setting or clearing its summary
-  too; `AreaWrites` refuses the rest of a key's add and edit before it writes, so a `PATCH` is
-  refused whole. It is refused every other area write (removing, moving, ordering, a note and a
-  goal), each placement, and each patch or delete of a
-  capability that sits in an area, by `/issues/{key}/capabilities` or by
-  `/capabilities/{id}`, with `403` and a sentence. A key's verdict on a capability in an
-  area is accepted, and a reorder of an ambition's list stays gated by the column alone.
+- **Who may write.** A person writes areas and goals. A key posts numbers, reads every area, adds an
+  area (at the top level or under a top-level area with no goal, last among its siblings, with no
+  position) and renames one that has no goal, setting or clearing its summary too; `AreaWrites`
+  refuses the rest of a key's add and edit before it writes, so a `PATCH` is refused whole. It is
+  refused every other area write (removing, moving, ordering, a note and a goal) with `403` and a
+  sentence. A key writes a capability in an area wherever every level the write touches is above the area's goal (any level where the area has none): `CapabilityWrites.GateEndsAsync`
+  checks each end - the row's own, and the one asked for - after the placement is known to be good,
+  and answers `403` with `TRL 4 is within Billing's goal of TRL 6, ...` (`Level` on a laddered
+  project), by `/issues/{key}/capabilities`, `/projects/{id}/capabilities` or `/capabilities/{id}`. A driven
+  row meets `GateAsync` first. A person is never refused, a key's verdict is accepted, and a reorder
+  of an ambition's list stays gated by the column alone.
 - **History.** `area_added`, `area_renamed`, `area_moved`, `area_removed`, `goal_set`,
   `goal_cleared`, `goal_slotted`, `note_set` and `note_cleared` go to
   [ProjectEvents](#projectevents) with the area on them (a note's payload is `{ id, from, to }`,
@@ -5211,7 +5213,11 @@ A key is `403` on both, and a heading takes no goal and reads none.
   capability holds; 0 with none written. A capability holds by its newest verdict, so
   one with none does not, and a level outside 1 to 9 is ignored. It is **evidence only**:
   nobody types a level, no floor sits under one, and the read works it out afresh, so a
-  verdict that turns a capability away lowers its area on the next read. What is stored is
+  verdict that turns a capability away lowers its area on the next read. **A draft never raises it:**
+  `EfHatchCapability.PlacedByKey` is true where a key last placed the row (a person's placement, even
+  to the same place, clears it; a words edit leaves it; old rows read false), and `AreaLevel.OfDrafts`
+  reads the lower of the level over every row and the level without the drafts that do not hold, so a
+  draft can hold an area down and never lift it. A goal is read by no part of this. What is stored is
   only the history of when it changed: see the next bullet. Each area is read on its own
   and nothing rolls up. An area with areas under it and no capability of its own is a
   **heading** and reads no level; one with neither reads 0.
@@ -5250,7 +5256,7 @@ A key is `403` on both, and a heading takes no goal and reads none.
 
 ### Capability
 
-`EfHatchCapability` — `Id`, `ProjectId`, `IssueId`, `AreaId`, `Level`, `Position`,
+`EfHatchCapability` — `Id`, `ProjectId`, `IssueId`, `AreaId`, `Level`, `PlacedByKey`, `Position`,
 `Statement`, `HowToTell`, `Name`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing that has to
 be true of a project, and the line that says how anyone would tell. It belongs
 to a project; an [ambition](#issue) may drive it.
