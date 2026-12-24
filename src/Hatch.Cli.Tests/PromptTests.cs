@@ -789,6 +789,57 @@ public sealed class PromptTests
         Assert.DoesNotContain("## Where this ticket came from", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
     }
 
+    private static WorkClimbLevelDto AClimb(string? brief = "Send one.") =>
+        new(3, "Alerts", 2, "Proved", "It is shown.", brief);
+
+    private static string ClimbSection(WorkClimbLevelDto climb, string specification = "")
+    {
+        var prompt = Prompt.Compose(Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12", specification: specification), climb: climb, nextBriefLimit: 10_000));
+
+        var start = prompt.IndexOf("## The area and level this ticket was filed for", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        var end = prompt.IndexOf("## How long the brief may be", StringComparison.Ordinal);
+        Assert.True(end > start);
+        return prompt[start..end];
+    }
+
+    private const string ClimbLead =
+        "## The area and level this ticket was filed for\n\n" +
+        "A climb filed this ticket to bring the area Alerts (#3) to TRL 2 (Proved).\n" +
+        "What the level means: It is shown.\n\n";
+
+    [Fact]
+    public void A_ticket_a_climb_filed_is_handed_the_level_and_its_brief_quoted()
+    {
+        Assert.Equal(
+            ClimbLead +
+            "The level's brief, as the project's ladder reads now:\n\n" +
+            "> # Show it\n>\n> Send one.\n\n",
+            ClimbSection(AClimb("# Show it\r\n\r\nSend one."), specification: "Something else."));
+    }
+
+    [Fact]
+    public void A_brief_the_specification_holds_is_not_repeated()
+    {
+        Assert.Equal(
+            ClimbLead + "The level's brief is already in the Specification above, word for word.\n\n",
+            ClimbSection(AClimb("# Show it\n\nSend one."), specification: "Bring it on.\r\n\r\n# Show it\r\n\r\nSend one.\r\n"));
+    }
+
+    [Fact]
+    public void A_level_with_no_brief_ends_after_its_meaning()
+    {
+        Assert.Equal(ClimbLead, ClimbSection(AClimb(brief: null)));
+    }
+
+    [Fact]
+    public void A_ticket_no_climb_filed_has_no_area_and_level_section()
+    {
+        Assert.DoesNotContain(
+            "## The area and level this ticket was filed for", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_shaping_dispatch_lists_each_dream_in_full_after_the_principles()
     {

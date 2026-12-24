@@ -1586,7 +1586,8 @@ public record IssueDto(
     string? CodingModel = null,
     string? CodingEffort = null,
     string? CodingPickBy = null,
-    HumanNoteDto? HumanNote = null)
+    HumanNoteDto? HumanNote = null,
+    IssueClimbLevelDto? ClimbLevel = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -5233,6 +5234,15 @@ public record HumanNoteDto(string? Do, int? Minutes, string? With)
 }
 
 /// <summary>
+/// The area and level a climb filed an issue for - see <see cref="IssueDto.ClimbLevel"/>. Read from the climb's
+/// record each time; nothing is copied onto the issue.
+/// </summary>
+/// <param name="AreaName">The area's name as it reads now.</param>
+/// <param name="Level">The level the issue was filed for, 1 to 9.</param>
+/// <param name="LevelName">The project ladder's name for the level, else the house's.</param>
+public record IssueClimbLevelDto(long AreaId, string AreaName, int Level, string LevelName);
+
+/// <summary>
 /// The sentence an increment leaves behind it, saying why it left this ticket
 /// where it found it - see <see cref="EfHatchIssue.StalledAt"/>.
 /// </summary>
@@ -6233,6 +6243,11 @@ public record DreamRemandResultDto(
 /// can tell a session to make one or to send none. Null on an older board's answer,
 /// and the prompt then says nothing.
 /// </param>
+/// <param name="Climb">
+/// The area and level a climb filed the issue for, with what the level means and
+/// its brief as the project's ladder reads when the answer is built. Null on a
+/// hop, on an issue no climb filed, and on an older board's answer.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -6280,7 +6295,8 @@ public record WorkDto(
     WorkModelChoiceDto? ModelChoice = null,
     IReadOnlyList<WorkServedCapabilityDto>? Serving = null,
     WorkChatOriginDto? ChatOrigin = null,
-    bool? KeysPickModels = null);
+    bool? KeysPickModels = null,
+    WorkClimbLevelDto? Climb = null);
 
 /// <summary>
 /// One capability an epic serves, for the session that verifies the epic: asked
@@ -6357,6 +6373,17 @@ public record WorkShapingDto(IReadOnlyList<WorkDreamDto> Dreams);
 /// <param name="Provider">The chat service, as the workspace names it.</param>
 /// <param name="ChannelName">The channel's name when the ticket was filed, or null where it could not be named.</param>
 public record WorkChatOriginDto(string Provider, string? ChannelName);
+
+/// <summary>
+/// The area and level a climb filed the dispatched issue for, with what the level
+/// means on the project's ladder. See <see cref="WorkDto.Climb"/>.
+/// </summary>
+/// <param name="AreaName">The area's name as it reads now.</param>
+/// <param name="Level">The level the issue was filed for, 1 to 9.</param>
+/// <param name="LevelName">The ladder's name for the level, else the house's.</param>
+/// <param name="Meaning">The ladder's meaning for the level, else the house's.</param>
+/// <param name="Brief">The ladder's brief for the level, or null where it has none.</param>
+public record WorkClimbLevelDto(long AreaId, string AreaName, int Level, string LevelName, string Meaning, string? Brief);
 
 /// <summary>
 /// What a person changed since the issue was last broken down: each text as it
