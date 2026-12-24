@@ -7871,6 +7871,20 @@ input.hatch-inline-title-input {
   .hatch-ambition-report-share .hatch-menu__item {
     min-height: 44px;
   }
+
+  /* WebKit ignores that height on a natively drawn select. */
+  .hatch-ambition-report-control select {
+    appearance: none;
+    padding-right: var(--sp-8);
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      right 1rem center,
+      right 0.7rem center;
+    background-size: 0.3rem 0.3rem;
+    background-repeat: no-repeat;
+  }
 }
 
 /* What the report is of on the left, the day and the period on the right. A
@@ -8157,21 +8171,11 @@ input.hatch-inline-title-input {
     min-height: 44px;
   }
 
-  .hatch-report-schedule__tick,
-  .hatch-report-schedule-attach__tick {
-    min-height: 44px;
-  }
-}
-
-/* The flow and readiness fields are the progress report's, with one difference: a select has no .hatch-btn to inherit
-   44px from, and WebKit ignores a height on a natively drawn select, so the native face goes and the arrow
-   is drawn here. */
-@media (pointer: coarse) {
-  .hatch-flow-schedule-fields .hatch-report-schedule-field select,
-  .hatch-readiness-schedule-fields .hatch-report-schedule-field select {
+  /* A select has no .hatch-btn to inherit 44px from, and WebKit ignores a height on a natively drawn
+     select, so the native face goes and the arrow is drawn here. */
+  .hatch-report-schedule-field select {
     appearance: none;
-    min-height: 44px;
-    padding-right: 2rem;
+    padding-right: var(--sp-8);
     background-image:
       linear-gradient(45deg, transparent 50%, var(--muted) 50%),
       linear-gradient(135deg, var(--muted) 50%, transparent 50%);
@@ -8180,6 +8184,11 @@ input.hatch-inline-title-input {
       right 0.7rem center;
     background-size: 0.3rem 0.3rem;
     background-repeat: no-repeat;
+  }
+
+  .hatch-report-schedule__tick,
+  .hatch-report-schedule-attach__tick {
+    min-height: 44px;
   }
 }
 
