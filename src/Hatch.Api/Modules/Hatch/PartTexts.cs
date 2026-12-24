@@ -41,7 +41,11 @@ public record PartFindingNote(string Check, string Sentence, bool Closed);
 /// <summary>Something that happened to a ticket the notebook names.</summary>
 public record PartEventNote(string Key, string Kind, string Actor, DateTimeOffset At);
 
+/// <summary>Where a ticket stands that its events do not say: its own priority, and how old each open question is.</summary>
+public record PartTicketState(string Priority, IReadOnlyList<TimeSpan> OpenQuestions);
+
 /// <summary>Everything a glance's text is built from, already loaded.</summary>
+/// <param name="States">By ticket key, where a watched ticket stands now. Read only for a ticket its events name.</param>
 public record PartGlance(
     DateTimeOffset Now,
     IReadOnlyList<PartWake> WokeBy,
@@ -50,7 +54,8 @@ public record PartGlance(
     IReadOnlyList<PartFindingNote> Findings,
     IReadOnlyList<PartEventNote> Events,
     IReadOnlyList<WaitingItemDto> Items,
-    IReadOnlyList<PartNote> Notes);
+    IReadOnlyList<PartNote> Notes,
+    IReadOnlyDictionary<string, PartTicketState>? States = null);
 
 /// <summary>A comment on a ticket a longer look reads, a question and its answer among them.</summary>
 public record PartTicketComment(long Id, string Author, string Kind, DateTimeOffset At, string Body, long? AnswersId);
@@ -61,7 +66,7 @@ public record PartTicketEvent(string Kind, string Actor, DateTimeOffset At);
 /// <summary>A ticket as a longer look reads it, already loaded. Comments and events oldest first.</summary>
 public record PartTicket(
     string Title, string Column, string Brief,
-    IReadOnlyList<PartTicketComment> Comments, IReadOnlyList<PartTicketEvent> Events);
+    IReadOnlyList<PartTicketComment> Comments, IReadOnlyList<PartTicketEvent> Events, PartTicketState? State = null);
 
 /// <summary>
 /// The words a part's pass is given. Pure: what it says is what it is handed.
@@ -189,6 +194,12 @@ public static class PartTexts
         Line(text, $"ticket: {key}");
         Line(text, $"title: {ticket.Title}");
         Line(text, $"column: {ticket.Column}");
+        if (ticket.State is { } state)
+        {
+            Line(text, $"priority: {state.Priority}");
+            Line(text, "open questions: " + Asked(state.OpenQuestions));
+        }
+
         Line(text, "");
         Line(text, ticket.Brief);
 
@@ -231,6 +242,15 @@ public static class PartTexts
         lines.AddRange(glance.Findings.Select(f => ("goose", $"finding {(f.Closed ? "closed" : "opened")} ({f.Check}): {f.Sentence}")));
         lines.AddRange(glance.Events.Select(e => (e.Key, $"{e.Kind} by {e.Actor} at {Stamp(e.At)}")));
 
+        // Where a ticket stands now, one line after its last event, and only while the list stays within a text's size.
+        foreach (var (key, state) in glance.States ?? new Dictionary<string, PartTicketState>())
+        {
+            var last = lines.FindLastIndex(l => l.From == key);
+            if (last < 0 || lines.Count >= MaxChanges) continue;
+
+            lines.Insert(last + 1, (key, $"now: priority {state.Priority}; open questions {Asked(state.OpenQuestions)}"));
+        }
+
         if (lines.Count == 0)
         {
             Line(text, "Nothing.");
@@ -267,6 +287,15 @@ public static class PartTexts
 
         if (items.Count > MaxItems) Line(text, $"And {items.Count - MaxItems} more, lower on the list.");
     }
+
+    /// <summary>"none", or how many are open and how old each is, oldest first.</summary>
+    private static string Asked(IReadOnlyList<TimeSpan> ages) =>
+        ages.Count == 0 ? "none" : string.Create(CultureInfo.InvariantCulture, $"{ages.Count}, asked {string.Join(" and ", ages.Select(Age))} ago");
+
+    private static string Age(TimeSpan age) =>
+        age < TimeSpan.FromHours(1) ? $"{Math.Max(0, (int)age.TotalMinutes)}m"
+        : age < TimeSpan.FromHours(48) ? $"{(int)age.TotalHours}h"
+        : $"{(int)age.TotalDays}d";
 
     private static string Stamp(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 

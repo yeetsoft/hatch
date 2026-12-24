@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Chat;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -9,7 +10,8 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>What an action needs to read the board, ask a person's right and do the thing: the parts a request or a job holds.</summary>
 public sealed record PartActionHost(
-    HatchContext Db, ChatLinkRoster Roster, IOptions<AuthOptions> Auth, IssueMoves Moves, IActorDirectory Actors);
+    HatchContext Db, ChatLinkRoster Roster, IOptions<AuthOptions> Auth, IssueMoves Moves, IActorDirectory Actors,
+    ChatOutbox? ChatOutbox = null, ChatLinks? Links = null);
 
 /// <summary>
 /// One kind of thing the part may propose, and the rules that are the same whoever asks: whether a person
@@ -59,8 +61,8 @@ public abstract class PartAction
     /// <summary>What the board holds now that <see cref="StillFitsAsync"/> and <see cref="UndoAsync"/> need later, as JSON.</summary>
     public abstract Task<string> BasisAsync(PartActionHost host, EfHatchIssue issue, CancellationToken ct);
 
-    /// <summary>Null where this may be proposed on the ticket at all, else why not.</summary>
-    public virtual Task<string?> ProposableAsync(PartActionHost host, EfHatchIssue issue, CancellationToken ct) =>
+    /// <summary>Null where this may be proposed on the ticket with these arguments at all, else why not.</summary>
+    public virtual Task<string?> ProposableAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct) =>
         Task.FromResult<string?>(null);
 
     /// <summary>Null where the board is still as it was when the action was proposed, else why not.</summary>
@@ -111,7 +113,8 @@ public static class PartActions
     /// <summary>The start of the actor the part writes under. A pass is not woken by what the part itself wrote.</summary>
     public const string ActorPrefix = "Chief of Staiff";
 
-    public static IReadOnlyList<PartAction> All { get; } = [new SetHumanWork(), new ReorderCard(), new StartAmbition()];
+    public static IReadOnlyList<PartAction> All { get; } =
+        [new SetHumanWork(), new ReorderCard(), new StartAmbition(), new AskQuestion(), new SetPriority()];
 
     public static PartAction? Find(string? kind) => All.FirstOrDefault(a => a.Kind == kind);
 
@@ -417,7 +420,7 @@ public sealed class StartAmbition : PartAction
             PreApprovalLevels.Name(tree.EffectivePreApproval(issue.Id).Level)));
     }
 
-    public override async Task<string?> ProposableAsync(PartActionHost host, EfHatchIssue issue, CancellationToken ct)
+    public override async Task<string?> ProposableAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct)
     {
         if (issue.Type != Ambition) return "it is not an ambition";
 
@@ -441,7 +444,7 @@ public sealed class StartAmbition : PartAction
     public override async Task<string?> StillFitsAsync(
         PartActionHost host, EfHatchIssue issue, string with, string basis, CancellationToken ct)
     {
-        if (await ProposableAsync(host, issue, ct) is { } why) return why;
+        if (await ProposableAsync(host, issue, with, ct) is { } why) return why;
 
         return Read<StartBasis>(basis) == Read<StartBasis>(await BasisAsync(host, issue, ct))
             ? null
@@ -483,4 +486,224 @@ public sealed class StartAmbition : PartAction
         Task.FromResult<string?>("it cannot be undone");
 
     private sealed record StartBasis(int Capabilities, int Limit, decimal? BudgetUsd, string PreApproval);
+}
+
+/// <summary>
+/// Asks a question on a ticket, as <c>POST /api/issues/{key}/comments</c> does for a person: a question at the
+/// strictest level, so nothing builds or merges on the ticket until a person answers it. It has no undo, so it is
+/// only ever proposed. The question is asked as the person who pressed.
+/// </summary>
+/// <remarks>
+/// Unlike the board's own question about human work, an answer has no effect of its own: a person reads it.
+/// The bounds are the comments route's own (<c>IssueThreadController.InvalidOptions</c>), with the question held
+/// to what every other text the part writes is held to.
+/// </remarks>
+public sealed class AskQuestion : PartAction
+{
+    public const string Name = "ask-question";
+
+    public override string Kind => Name;
+
+    public override string Words => "Ask the question";
+
+    public override string Grounds =>
+        "ask a person a question on the ticket, where the text shows a decision only a person can make, and name the choices";
+
+    public override string WithShape =>
+        "{\"question\":\"\",\"options\":[{\"label\":\"\",\"detail\":\"\"}],\"recommend\":0}"
+        + $" (2 to {QuestionOptionDto.MaxPerQuestion} options; recommend is the index of the one you would take)";
+
+    public override bool Undoable => false;
+
+    // A key's question comment is accepted there today. The part never sends one: only a person's press reaches DoAsync.
+    public override string Writes => "POST /api/issues/{key}/comments";
+
+    public override string? CheckWith(JsonElement? with)
+    {
+        var shape = $"{Kind} takes with as {WithShape}";
+        if (with is not { ValueKind: JsonValueKind.Object } given) return shape;
+
+        var known = new[] { "question", "options", "recommend" };
+        if (given.EnumerateObject().Any(p => !known.Contains(p.Name))) return shape;
+
+        if (!given.TryGetProperty("question", out var question) || question.ValueKind != JsonValueKind.String) return shape;
+        if (string.IsNullOrWhiteSpace(question.GetString())) return "question is required";
+        if (question.GetString()!.Trim().Length > PartAnswer.MaxTextLength)
+            return $"question is at most {PartAnswer.MaxTextLength} characters";
+        if (question.GetString()!.Contains('\0')) return "question holds a zero character";
+
+        if (!given.TryGetProperty("options", out var options) || options.ValueKind != JsonValueKind.Array) return shape;
+        var offered = options.EnumerateArray().ToList();
+        if (offered.Count < 2) return "a question with fewer than two options is not a question - offer two or more";
+        if (offered.Count > QuestionOptionDto.MaxPerQuestion) return $"at most {QuestionOptionDto.MaxPerQuestion} options";
+
+        var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var option in offered)
+        {
+            if (option.ValueKind != JsonValueKind.Object
+                || option.EnumerateObject().Any(p => p.Name is not ("label" or "detail"))
+                || !option.TryGetProperty("label", out var label) || label.ValueKind != JsonValueKind.String)
+                return shape;
+
+            var text = label.GetString()!.Trim();
+            if (text.Length == 0) return "every option needs a label";
+            if (text.Length > QuestionOptionDto.MaxLabelLength)
+                return $"an option label is at most {QuestionOptionDto.MaxLabelLength} characters";
+            if (!labels.Add(text)) return $"two options are both called \"{text}\"";
+            if (text.Contains('\0')) return "an option label holds a zero character";
+
+            if (!option.TryGetProperty("detail", out var detail) || detail.ValueKind == JsonValueKind.Null) continue;
+            if (detail.ValueKind != JsonValueKind.String) return shape;
+            if (detail.GetString()!.Length > QuestionOptionDto.MaxDetailLength)
+                return $"an option detail is at most {QuestionOptionDto.MaxDetailLength} characters";
+            if (detail.GetString()!.Contains('\0')) return "an option detail holds a zero character";
+        }
+
+        return given.TryGetProperty("recommend", out var recommend)
+            && recommend.ValueKind == JsonValueKind.Number && recommend.TryGetInt32(out var at) && at >= 0 && at < offered.Count
+                ? null
+                : $"recommend is the index of an option, 0 to {offered.Count - 1}";
+    }
+
+    public override string Sentence(string key, string title, string with, string basis)
+    {
+        var ask = $"Ask on {key}, \"{title}\"";
+        return Read<Args>(with) is { Question: { } question, Options: { } options }
+            ? $"{ask}: {question.Trim()} Options: {string.Join("; ", options.Select(o => o.Label?.Trim()))}."
+            : ask;
+    }
+
+    public override async Task<string> BasisAsync(PartActionHost host, EfHatchIssue issue, CancellationToken ct) =>
+        Write(new AskBasis((await QuestionAsks.OpenBodiesAsync(host.Db, issue.Id, ct)).Count));
+
+    public override async Task<string?> StillFitsAsync(
+        PartActionHost host, EfHatchIssue issue, string with, string basis, CancellationToken ct)
+    {
+        if (Read<AskBasis>(basis) is not { } before) return null;
+
+        var now = (await QuestionAsks.OpenBodiesAsync(host.Db, issue.Id, ct)).Count;
+        return now == before.Open ? null : $"the ticket's open questions have changed since: it holds {now} now";
+    }
+
+    public override async Task<bool> AlreadySoAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct) =>
+        Read<Args>(with)?.Question?.Trim() is { } asked
+        && (await QuestionAsks.OpenBodiesAsync(host.Db, issue.Id, ct)).Any(b => string.Equals(b.Trim(), asked, StringComparison.Ordinal));
+
+    public override async Task<string?> DoAsync(
+        PartActionHost host, EfHatchIssue issue, string with, Guid personId, string actorName, DateTimeOffset now, CancellationToken ct)
+    {
+        if (Read<Args>(with) is not { Question: { } question, Options: { } options, Recommend: { } at })
+            return "what it was to ask was not kept";
+
+        var offered = options.Select((o, i) => new QuestionOptionDto(
+            o.Label!.Trim(), string.IsNullOrWhiteSpace(o.Detail) ? null : o.Detail.Trim(), Recommended: i == at)).ToList();
+
+        // At the strictest level, so nothing builds or merges until it is answered. No effect is stored on an answer.
+        var asked = QuestionAsks.Stage(
+            host.Db, issue.Id, actorName, ActorKind.Person, question.Trim(), Questions.WriteOptions(offered), undo: null,
+            QuestionLevels.HoldName, now);
+
+        // The message needs the question's id, which it has once saved: still inside the press's own transaction.
+        await host.Db.SaveChangesAsync(ct);
+        await HumanWorkAsks.QueueChatAsync(host.Db, host.ChatOutbox, host.Links, issue, asked, ct);
+        return null;
+    }
+
+    public override Task<string?> UndoAsync(
+        PartActionHost host, EfHatchIssue issue, string with, string basis, string actorName, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult<string?>("it cannot be undone");
+
+    private sealed record AskBasis(int Open);
+
+    private sealed record Args(string? Question, List<ArgOption>? Options, int? Recommend);
+
+    private sealed record ArgOption(string? Label, string? Detail);
+}
+
+/// <summary>
+/// Pauses a ticket, or lifts its pause, as <c>PUT /api/issues/{key}/priority</c> does for a person. A pause only:
+/// the part never raises a ticket, so it cannot put work at the front. The change is written as the person who
+/// pressed, and a person's undo puts back the level and who set it.
+/// </summary>
+public sealed class SetPriority : PartAction
+{
+    public const string Name = "set-priority";
+
+    public const string Pause = PriorityLevels.PausedName;
+    public const string Lift = PriorityLevels.InheritName;
+
+    private static readonly string[] Levels = [Pause, Lift];
+
+    public override string Kind => Name;
+
+    public override string Words => "Set the priority";
+
+    public override string Grounds =>
+        "pause a ticket whose work should wait, or lift a pause where the text shows the wait is over";
+
+    public override string WithShape => $"{{\"level\":\"{string.Join('|', Levels)}\"}}";
+
+    public override bool Undoable => true;
+
+    // The route takes no key, so a key gets a refusal there.
+    public override string Writes => "PUT /api/issues/{key}/priority";
+
+    public override string? CheckWith(JsonElement? with) =>
+        with is { ValueKind: JsonValueKind.Object } given
+        && given.EnumerateObject().Count() == 1
+        && given.TryGetProperty("level", out var level)
+        && level.ValueKind == JsonValueKind.String
+        && Levels.Contains(level.GetString())
+            ? null
+            : $"{Kind} takes with as {WithShape}";
+
+    public override string Sentence(string key, string title, string with, string basis) =>
+        LevelOf(with) == Lift ? $"Lift the pause on {key}, \"{title}\"" : $"Pause {key}, \"{title}\"";
+
+    public override Task<string> BasisAsync(PartActionHost host, EfHatchIssue issue, CancellationToken ct) =>
+        Task.FromResult(Write(new PriorityBasis(issue.Priority, issue.PrioritySetBy)));
+
+    // Lifting only undoes a pause: from any other level it could raise a ticket, even to the front.
+    public override Task<string?> ProposableAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct) =>
+        Task.FromResult<string?>(LevelOf(with) == Lift && issue.Priority != PriorityLevels.Paused ? "it is not paused" : null);
+
+    public override Task<string?> StillFitsAsync(
+        PartActionHost host, EfHatchIssue issue, string with, string basis, CancellationToken ct) =>
+        Task.FromResult(Read<PriorityBasis>(basis) is { } before && before.Level != issue.Priority
+            ? $"its priority has changed since: it is {PriorityLevels.OwnName(issue.Priority)} now"
+            : null);
+
+    public override Task<bool> AlreadySoAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct) =>
+        Task.FromResult(issue.Priority == Target(with));
+
+    public override Task<string?> DoAsync(
+        PartActionHost host, EfHatchIssue issue, string with, Guid personId, string actorName, DateTimeOffset now, CancellationToken ct)
+    {
+        var target = Target(with);
+        if (target is null && issue.Priority != PriorityLevels.Paused)
+            return Task.FromResult<string?>("it is not paused, so there is no pause to lift");
+
+        // Names the person and the actor itself: the ambient caller of a press is not who the press names.
+        PriorityWrites.Stage(issue, target, target is null ? null : personId, actorName, now);
+        return Task.FromResult<string?>(null);
+    }
+
+    public override Task<string?> UndoAsync(
+        PartActionHost host, EfHatchIssue issue, string with, string basis, string actorName, DateTimeOffset now, CancellationToken ct)
+    {
+        if (issue.Priority != Target(with))
+            return Task.FromResult<string?>($"its priority is {PriorityLevels.OwnName(issue.Priority)} now, not what the part set");
+        if (Read<PriorityBasis>(basis) is not { } before) return Task.FromResult<string?>("what it held before was not kept");
+
+        PriorityWrites.Stage(issue, before.Level, before.SetBy, actorName, now);
+        return Task.FromResult<string?>(null);
+    }
+
+    private sealed record PriorityBasis(int? Level, Guid? SetBy);
+
+    private sealed record Args(string? Level);
+
+    private static string? LevelOf(string with) => Read<Args>(with)?.Level;
+
+    private static int? Target(string with) => LevelOf(with) == Lift ? null : PriorityLevels.Paused;
 }

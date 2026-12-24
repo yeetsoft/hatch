@@ -1,5 +1,6 @@
 using Hatch.Api.Common;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Chat;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -50,7 +51,7 @@ public sealed record PartPressResult(PartPressCase Case, string? Why, EfHatchPar
 /// </remarks>
 public sealed class PartProposals(
     HatchContext db, ChatLinkRoster roster, IOptions<AuthOptions> auth, TimeProvider time, IssueMoves moves,
-    IActorDirectory actors)
+    IActorDirectory actors, ChatOutbox? chatOutbox = null, ChatLinks? links = null)
 {
     /// <summary>The most open proposals one person is given.</summary>
     public const int MostOpenPerPerson = 3;
@@ -65,7 +66,7 @@ public sealed class PartProposals(
         return query.Where(p => p.EndedAt >= cutoff);
     }
 
-    private PartActionHost Host => new(db, roster, auth, moves, actors);
+    private PartActionHost Host => new(db, roster, auth, moves, actors, chatOutbox, links);
 
     /// <summary>
     /// Turns the proposals of a pass that has just ended into rows, in the caller's transaction, and saves them.
@@ -124,7 +125,7 @@ public sealed class PartProposals(
                 continue;
             }
 
-            if (await action.ProposableAsync(Host, issue, ct) is { } no)
+            if (await action.ProposableAsync(Host, issue, args, ct) is { } no)
             {
                 dropped.Add($"{label}: {no}");
                 continue;
@@ -168,6 +169,12 @@ public sealed class PartProposals(
 
             // Its person is the project's only live owner; where there is not exactly one, whoever may do it.
             var person = owners.GetValueOrDefault(issue.ProjectId) is { Count: 1 } only ? only[0] : (Guid?)null;
+            if (person is { } chosen && !await PersonScope.SeesAsync(db, auth, chosen, issue.ProjectId, ct))
+            {
+                dropped.Add($"{label}: {names.GetValueOrDefault(chosen, "the owner")} cannot see the project");
+                continue;
+            }
+
             var count = held.GetValueOrDefault(person ?? Guid.Empty);
             if (count >= MostOpenPerPerson)
             {

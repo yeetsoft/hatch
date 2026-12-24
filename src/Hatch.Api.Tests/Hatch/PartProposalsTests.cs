@@ -66,6 +66,29 @@ public class PartProposalsTests
         Assert.Empty(await w.RowsAsync());
     }
 
+    [Fact]
+    public async Task AProposal_ForAnOwnerWhoCannotSeeTheProject_IsDropped()
+    {
+        var w = await World.NewAsync();
+        var issue = await w.IssueAsync();
+        w.Db.PersonScopes.Add(new EfHatchPersonScope { PersonId = w.Ann.Id, Mode = PersonScopeMode.None, UpdatedBy = "test", UpdatedAt = World.Now });
+        await w.Db.SaveChangesAsync();
+        var walled = PartTestWorld.Proposals(w.Db, w.Time, w.AppDb, wallOn: true);
+        var proposed = new[] { new PartProposal(Kind, issue.Key, "because") };
+
+        var why = await walled.PlanAsync(7, proposed, w.Time.GetUtcNow(), default);
+
+        Assert.Contains($"{Kind} on {issue.Key}: Ann cannot see the project", why);
+        Assert.Empty(await w.RowsAsync());
+
+        // With the project in their scope again, it is theirs.
+        w.Db.PersonScopes.RemoveRange(w.Db.PersonScopes);
+        await w.Db.SaveChangesAsync();
+
+        Assert.Null(await walled.PlanAsync(7, proposed, w.Time.GetUtcNow(), default));
+        Assert.Equal(w.Ann.Id, Assert.Single(await w.RowsAsync()).ForPersonId);
+    }
+
     // ---- 2. who sets a level, and what has no undo ----
 
     [Fact]

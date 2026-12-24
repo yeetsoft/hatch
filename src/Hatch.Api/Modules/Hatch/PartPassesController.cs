@@ -329,7 +329,11 @@ public class PartPassesController(
         comments.Reverse();
         events.Reverse();
 
-        return new PartTicket(issue.Title, issue.Status!.Name, IssueBrief.Text(issue), comments, events);
+        var state = new PartTicketState(
+            PriorityLevels.OwnName(issue.Priority),
+            (await QuestionAsks.OpenAskedAtAsync(db, issue.Id, ct)).Select(at => time.GetUtcNow() - at).ToList());
+
+        return new PartTicket(issue.Title, issue.Status!.Name, IssueBrief.Text(issue), comments, events, state);
     }
 
     // Postgres keeps no zero character in a text, and a long error is not worth the whole of it.
