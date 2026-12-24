@@ -504,6 +504,7 @@ public class ScopeRouteMatrixTests
         ("AreasController.PutGoal", Lookup(t => Put($"/api/areas/{t.AreaId}/goal", new { level = 5 }))),
         ("AreaSlotController.PostSlot", Lookup(t => Post($"/api/areas/{t.AreaId}/goal/slot", null))),
         ("AreasController.DeleteGoal", Lookup(t => Delete($"/api/areas/{t.AreaId}/goal")) with { Destructive = true }),
+        ("AreaNumbersController.GetNumbers", Lookup(t => Get($"/api/areas/{t.AreaId}/numbers"))),
         ("AreasController.DeleteArea", Lookup(t => Delete($"/api/areas/{t.AreaId}")) with { Destructive = true }),
         ("AreasController.GetEvents", Lookup(t => Get($"/api/areas/{t.AreaId}/events"))),
         ("AreasController.PutNote", Lookup(t => Put($"/api/areas/{t.AreaId}/note", new { text = "a note" }))),

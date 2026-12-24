@@ -291,6 +291,7 @@ public class ScopeListMatrixTests
         "AreasController.PutOrder",
         "AreaSlotController.PostSlot",
         "AreaNumbersController.DeleteNumbers",
+        "AreaNumbersController.GetNumbers",
         "AreaNumbersController.PostNumbers",
         "AreaNumbersController.PutNumber",
         "IssueChangeDecisionController.PostDecision",

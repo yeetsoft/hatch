@@ -5183,7 +5183,8 @@ A key is `403` on both, and a heading takes no goal and reads none.
   value is `numeric(19,4)`. A project holds at most ten different names over every row it holds: no
   index can hold that, so `AreaNumberWrites` locks the project's row `FOR NO KEY UPDATE` and reads
   the names after. The rows go with their area, filtered by project as the area is. Hatch never
-  fetches a number; whoever holds it posts it.
+  fetches a number; whoever holds it posts it. `GET /areas/{id}/numbers` reads one area's history,
+  oldest first and then by name, narrowed by `?name=`, `?from=` and `?to=`.
 - **Who may write.** A person writes areas and places capabilities. A key posts numbers, reads every
   area and is refused each other area write, each placement, and each patch or delete of a
   capability that sits in an area, by `/issues/{key}/capabilities` or by
@@ -5237,7 +5238,9 @@ A key is `403` on both, and a heading takes no goal and reads none.
   each area `levelThen`, the level it stood at then, and `movedAt`, when it last changed where that
   differs from now - one more statement, the whole history of the areas read, grouped in memory. A capability is read in its **area's** project, never its own
   `ProjectId`, which an older row leaves null. A key may read it, and `hatch readiness`
-  prints it.
+  prints it. Each area also carries `numbers`: for each name, the latest day's value and the values on
+  exactly the days 7 and 28 before it. `AreaNumberReads` reads them in one statement, at most three
+  rows for each area and name, so the rows read do not grow with the days kept.
 
 ### Capability
 
@@ -6366,6 +6369,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/areas/{id}/goal` | PUT, DELETE | **person** - set the level an area is aimed at, above the one it stands at, with an optional day; clear it. `400` for a heading, an area at 9 or a level at or below its own |
 | `/areas/{id}/goal/slot` | POST | **person** - put the goal's gap on the board: file one ambition and join the gap's capabilities that have nothing behind them. `201`; `400` for no goal, a goal met or nothing left to take on |
 | `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
+| `/areas/{id}/numbers` | GET | The area's [numbers](#area), oldest first and then by name; `?name=`, `?from=` and `?to=` narrow it. `400` for a bad day or a `from` after `to`, `404` for an area the caller cannot see. Open to a key |
 | `/areas/{id}/numbers/{name}/{day}` | PUT | Post [one number](#area) on an area, replacing what was there. Open to a key |
 | `/projects/{id}/numbers` | POST | Post 1 to 1,000 numbers on a project's areas, all or none. Open to a key |
 | `/projects/{id}/numbers/{name}` | DELETE | Remove every value of one name in the project, on every area; answers `{ removed }` and writes one `numbers_removed` project event where any went. Open to a key |
