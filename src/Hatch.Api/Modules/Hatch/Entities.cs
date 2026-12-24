@@ -3831,6 +3831,37 @@ public class EfHatchScreeningPitch
 }
 
 /// <summary>
+/// One time an area's shaping was asked for: which area, who asked and when, and the
+/// <c>shaping</c> ticket filed for it once there is one. A session on that ticket reads
+/// its area from this row, so a shaping with no row names no area. The row goes when its
+/// area or its ticket goes.
+/// </summary>
+[Table("AreaShapings")]
+public class EfHatchAreaShaping
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public required long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string RequestedBy { get; set; }
+
+    public required DateTimeOffset RequestedAt { get; set; }
+
+    /// <summary>The ticket, or null until one is filed.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>When the ticket was filed, or null with <see cref="IssueId"/>.</summary>
+    public DateTimeOffset? FiledAt { get; set; }
+}
+
+/// <summary>
 /// What a runner found when it merged an issue's branch against the trunk of
 /// one repository, and what it was looking at when it did.
 ///
@@ -4678,6 +4709,72 @@ public class EfHatchAreaLevel
 }
 
 /// <summary>
+/// One climb of an area: the stretch from a goal being set on it to that goal being met, lowered or cleared.
+/// Written by <c>AreaWrites.SetGoalAsync</c> and <c>ClearGoalAsync</c> in the same save as the goal. At most one is
+/// open (<see cref="EndedAt"/> null) per area: the database holds that. The rows go with their area.
+/// </summary>
+[Table("AreaClimbs")]
+public class EfHatchAreaClimb
+{
+    /// <summary>One of the three reasons a climb ends: <see cref="EndedWhy"/>.</summary>
+    public const string Cleared = "cleared";
+    public const string Lowered = "lowered";
+    public const string Met = "met";
+
+    /// <summary>Made in code, so the <c>climb_started</c> event can carry it in the save that writes the row.</summary>
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid Id { get; set; }
+
+    public required int ProjectId { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    /// <summary>The person who raised the goal, where one did. Null for a key.</summary>
+    public Guid? RaisedBy { get; set; }
+
+    /// <summary>Their name, kept as text so it still reads after the person is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string RaisedByName { get; set; }
+
+    public required DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>When the job placed the climb's levels; null until it does.</summary>
+    public DateTimeOffset? PlacedAt { get; set; }
+
+    /// <summary>When the climb ended; null while it is open.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>One of <see cref="Cleared"/>, <see cref="Lowered"/>, <see cref="Met"/>; null while open.</summary>
+    [MaxLength(16)]
+    public string? EndedWhy { get; set; }
+}
+
+/// <summary>
+/// One issue filed for one level of a climb. One row per climb and level. Written by the job that files the climb.
+/// </summary>
+[Table("AreaClimbIssues")]
+public class EfHatchAreaClimbIssue
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public Guid ClimbId { get; set; }
+    public EfHatchAreaClimb? Climb { get; set; }
+
+    public required long IssueId { get; set; }
+
+    public required int ProjectId { get; set; }
+
+    public required long AreaId { get; set; }
+
+    /// <summary>The level the issue is for, 1 to 9.</summary>
+    public required int Level { get; set; }
+
+    public required DateTimeOffset FiledAt { get; set; }
+}
+
+/// <summary>
 /// One number posted on an area: what <see cref="Name"/> read on <see cref="Day"/> - see
 /// <see cref="AreaNumberWrites"/>. One row per area, name and day, so posting it again replaces
 /// it. Whoever holds the number posts it; Hatch never fetches one.
@@ -4834,6 +4931,16 @@ public class EfHatchProjectEvent
     public const string AreaRemoved = "area_removed";
     public const string GoalSet = "goal_set";
     public const string GoalCleared = "goal_cleared";
+
+    /// <summary>A goal opened a climb on the area: <c>{ climbId, goal, raisedBy }</c>.</summary>
+    public const string ClimbStarted = "climb_started";
+
+    /// <summary>A climb ended: <c>{ climbId, why }</c>, <c>why</c> one of <c>cleared</c>, <c>lowered</c>, <c>met</c>.</summary>
+    public const string ClimbEnded = "climb_ended";
+
+    /// <summary>A climb's level was filed as an issue: <c>{ climbId, level, issueKey }</c>. Written by the job.</summary>
+    public const string LevelFiled = "level_filed";
+
     public const string GoalSlotted = "goal_slotted";
     public const string NoteSet = "note_set";
     public const string NoteCleared = "note_cleared";
@@ -9454,8 +9561,12 @@ public class EfHatchPartProposal
     [MaxLength(EfHatchPartLevel.MaxKindLength)]
     public required string Kind { get; set; }
 
-    public long IssueId { get; set; }
+    /// <summary>The ticket it is about, or null for a kind whose subject is a project, a runner or a finding: see <see cref="Subject"/>.</summary>
+    public long? IssueId { get; set; }
     public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>What a proposal with no ticket is about, as the answer named it: <c>project:KEY</c>, <c>finding:ID</c> or <c>runner:NAME:SESSIONID</c>. Null where it has a ticket.</summary>
+    public string? Subject { get; set; }
 
     /// <summary>The part's own words for why.</summary>
     public required string Reason { get; set; }

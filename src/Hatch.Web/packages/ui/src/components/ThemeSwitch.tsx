@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTheme } from '../theme/useTheme';
 import type { ThemeChoice } from '../theme/themeContext';
 import { checkSeed, rollSeed } from '../theme/randomPalette';
 import { shareLink } from '../theme/sharedSeed';
+import { endTrying, holidayLine, setHolidaysOn, watchHolidayLine, type HolidayLine } from '../theme/holiday/store';
 import { COPY_SHAPES, DIE_SHAPES, LINK_SHAPES } from './themePickerIcons';
 import { PickerIcon } from './PickerIcon';
 import { PaletteConfigurator } from './PaletteConfigurator';
@@ -20,6 +21,50 @@ const CHOICES: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ];
+
+/**
+ * The Holidays line: a switch, the note beside it at the line's far end, and while a look is being tried a button
+ * to end it. Every word is `holidayLine`'s; this only draws it. Nothing for a line that is not drawn.
+ *
+ * Its label does not carry Random's class: two browser test classes select that one strictly.
+ */
+export function HolidaysLine({
+  line,
+  onSwitch,
+  onTakeOff,
+}: {
+  line: HolidayLine;
+  onSwitch: (on: boolean) => void;
+  onTakeOff: () => void;
+}) {
+  const noteId = useId();
+  if (!line.drawn) return null;
+  return (
+    <div className="hatch-theme-picker__line hatch-theme-picker__holidays">
+      <label className="hatch-theme-picker__holidays-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-describedby={noteId}
+          checked={line.on}
+          onChange={(event) => onSwitch(event.target.checked)}
+        />
+        <span className="hatch-theme-picker__track" aria-hidden="true" />
+        <span>Holidays</span>
+      </label>
+      <span id={noteId} className="hatch-theme-picker__today">
+        {line.parts.map((part, index) =>
+          part.strong ? <strong key={index}>{part.text}</strong> : <Fragment key={index}>{part.text}</Fragment>,
+        )}
+      </span>
+      {line.trying ? (
+        <button type="button" className="hatch-theme-picker__button hatch-theme-picker__button--text" onClick={onTakeOff}>
+          Take it off
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * The control for the mechanism Phase 1 shipped: `auto` defers to the OS,
@@ -61,6 +106,14 @@ export function ThemeSwitch({
   const tuneRef = useRef<HTMLButtonElement>(null);
   const wasTuning = useRef(false);
   const random = palette !== null;
+  const [line, setLine] = useState(() => holidayLine(new Date()));
+
+  /* The answer lives in this browser's storage and the store tells us when it moves: a press here, midnight, a
+     hold. Re-read on each. */
+  useEffect(() => {
+    setLine(holidayLine(new Date()));
+    return watchHolidayLine(() => setLine(holidayLine(new Date())));
+  }, []);
 
   /* A roll, a Random toggle or a paste elsewhere moves the seed under the
      field; what was typed gives way to it. Layout, not passive: a roll and the
@@ -204,6 +257,7 @@ export function ThemeSwitch({
       <span className="hatch-theme-picker__message hatch-theme-picker__status" role="status">
         {copied}
       </span>
+      <HolidaysLine line={line} onSwitch={(on) => setHolidaysOn(on)} onTakeOff={() => endTrying()} />
       <PaletteConfigurator open={tuning} onClose={() => setTuning(false)} />
     </div>
   );

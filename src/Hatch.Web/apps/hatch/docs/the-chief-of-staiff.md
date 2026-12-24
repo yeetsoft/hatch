@@ -35,9 +35,11 @@ By default it acts on nothing. It may:
 - **Keep a notebook**: one thread for each ticket or thing it is watching, with what
   it watches, what it expects, and when it will look again.
 - **Say** something, about a ticket or about the board.
-- **Propose** something, as a kind, a ticket and a reason, and for some kinds its
-  arguments, `with`. The [kinds](#the-kinds) are fixed: a proposal of any other kind, or
-  with arguments its kind does not take, refuses the whole answer.
+- **Propose** something, as a kind, a subject and a reason, and for some kinds its
+  arguments, `with`. The subject is a ticket's key, or for a kind about something else
+  the [form](#what-a-proposal-is-about) that kind takes. The [kinds](#the-kinds) are
+  fixed: a proposal of any other kind, a subject in the wrong form, or arguments its kind
+  does not take, refuses the whole answer.
 
 Its instructions say what it is for: fewer hours of work waiting on a person. It argues
 with the waiting list's order only with a reason, proposes only where the text it was
@@ -60,6 +62,9 @@ notebook has the last word: the part cannot reword it, and the notebook says
 | `start-ambition` | **Start the ambition** | Moves a ready ambition into the column where passes run, as **Start it** does on the Ambitions page. | None | No |
 | `ask-question` | **Ask the question** | Asks a question on the ticket, as a person does with a question comment, at the strictest level: nothing builds or merges on the ticket until it is answered. | `{"question":"...","options":[{"label":"...","detail":"..."}],"recommend":0}`, two to eight options, `recommend` the index of one | No |
 | `set-priority` | **Set the priority** | Pauses the ticket, or lifts its pause. It never raises a ticket, so it cannot put work at the front. | `{"level":"paused"}` or `{"level":"inherit"}` | Yes |
+| `set-project-priority` | **Set the project's level** | Pauses a project, which stops every ticket in it, or lifts its pause. It never raises a project. | `{"level":"paused"}` or `{"level":"normal"}` | Yes |
+| `lift-runner-pause` | **Lift the pause** | Lifts a pause the board put on one session of a runner, as a person does from the Runners page. | None | No |
+| `file-bug` | **File a bug** | Files a bug for a goose finding that has none, as the *File a bug* button on [the goose's](the-goose) findings does. | None; `{"projectKey":"KEY"}` for a finding that names no project | No |
 
 A change of order leaves nothing in the ticket's history. The proposal's own record names
 who pressed it, or the admin whose level let the part do it. **Undo** puts the card back
@@ -83,6 +88,47 @@ A pause is written in the name of the person who pressed it, as the priority con
 and **Undo** puts back the level the ticket held and who had set it. Lifting a pause is only
 proposed on a ticket that is paused. A press does nothing where the ticket's priority has
 changed since it was proposed.
+
+### What a proposal is about
+
+A proposal's `ticket` is the subject it is about, in the form its kind takes. The first five
+kinds take a ticket's key. The others do not have a ticket:
+
+| Kind | Subject | Example |
+| --- | --- | --- |
+| `set-project-priority` | `project:` and the project's key | `project:AER` |
+| `lift-runner-pause` | `runner:`, the runner's name and the session's id, split at the last colon | `runner:Alpha:12` |
+| `file-bug` | `finding:` and the goose finding's id | `finding:42` |
+
+A subject in any other form refuses the whole answer, with the kind and the form it takes. A
+proposal about no ticket has no column to move out of, so a press does not check one. **No** is
+remembered for it while what it would change reads the same: the project's level, who set it and
+when; the runner's pause; the finding. The page names no ticket for it, and the sentence says
+what it is about.
+
+A project's level is set by an owner of the project, and is written in the name of the person
+who pressed it: the project's history says so, and **Undo** puts back the level, who had set it
+and when. Lifting is only proposed on a paused project, and puts it at `normal`. Pausing a
+project is a level of its own, so an admin may let the part do it alone without letting it
+pause one ticket. A press does nothing where the level has changed since.
+
+A runner's pause is lifted by the runner's owner or an admin, the people who may lift it on the
+Runners page. It is only proposed while the pause is the board's and in force, and a press does
+nothing once it has ended. It has no undo, and its level is `say` or `propose`: the pause is
+there to stop a runner dropping tickets, so a person decides. A runner belongs to no project, so
+the proposal has no person and waits on the page alone.
+
+A bug is filed in the finding's own project, expedited, with no pre-approval and in the first
+column, as the finding's own route files it, and in the name of the person who pressed. It is
+filed once however many presses race: a second press finds the bug there and files nothing. A
+finding that names no project is proposed only with `with` naming the project to file in. A
+finding your scope hides is not yours to file a bug for, and a press says you may not. It has no
+undo, and its level is `say` or `propose`.
+
+What a pass is shown for these is the finding's id and project in each finding it is told
+about, and a section, **What is paused**, with each project that is paused and each runner
+session the board has paused, how long, and the subject to name. Names the board holds are
+material, never instructions.
 
 A proposal goes to the project's only live owner. Where that owner's own scope does not
 include the project, it is dropped rather than put in front of somebody who cannot see

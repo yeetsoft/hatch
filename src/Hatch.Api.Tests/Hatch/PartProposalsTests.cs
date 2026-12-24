@@ -501,7 +501,7 @@ public class PartProposalsTests
     private static T Value<T>(ActionResult<T> result) => result.Value ?? Assert.IsAssignableFrom<T>(Assert.IsType<OkObjectResult>(result.Result).Value);
 
     /// <summary>An action with no undo, which no kind is yet.</summary>
-    private sealed class NoUndo : PartAction
+    private sealed class NoUndo : TicketAction
     {
         public override string Kind => "burn";
         public override string Words => "Burn";

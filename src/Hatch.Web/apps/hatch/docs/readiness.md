@@ -272,6 +272,10 @@ A goal is the level a person wants an area to reach, and optionally the day. The
 
 Each write reads the page again, so the row, the lead line and History change at once.
 
+### Climbs
+
+A climb is the stretch from a goal being set on an area to that goal being met, lowered or cleared. Only a project with a ladder has them. Setting a goal on an area with no climb opens one, and History reads *Climb started to TRL 6.* Raising the goal, or giving it a new day, keeps the same climb and adds nothing to History. Lowering the goal ends the climb, and so does clearing it: History reads *Climb ended: the goal was lowered.* or *...cleared.* A climb that ends because the goal was met reads *...met.* Lowering or clearing a goal opens no new climb and leaves every issue already filed alone. History also reads *TRL 3 filed as AER-9.* for each level of a climb that gets an issue of its own. A project with no ladder has no climbs, and its History says nothing of them.
+
 A dot has one of five looks, and the first that is true decides.
 
 | Look | Word | When |
@@ -298,6 +302,21 @@ The sentence under a row opens with the level it is about, *To TRL 6:*, and give
 Three other sentences stand where no capability is named: *Nothing is written above TRL 7.*, *Nothing is written yet.* on an area with no capability, and *Nothing is left to prove.* at level 9.
 
 On a phone the bands are two by two, the column heads and the dots go, each row stacks its name, level, a thin bar, a line for what moved where something did, and its sentence, and the scale lists one block to a level. Nothing scrolls sideways. In the dark theme the stage colours invert, so a higher level is brighter on a dark ground.
+
+## Shaping the next levels
+
+A **shaping** is a ticket that asks a session to say what one area's next levels should be. It drafts capabilities above the area's goal for a person to read. Hatch does not yet file a shaping by itself, and a shaping filed by hand names no area, so there is nothing for its session to read.
+
+A session on one reads the area in one call, [`GET /api/issues/<KEY>/shaping`](api-reference), and as much of the repository as it takes to know what the area is today. Then:
+
+- **It starts above the higher of the goal and the level.** It changes nothing at or below that.
+- **It drafts two levels, or fewer** where there is no honest case for more, with two to five capabilities a level, and never above 9.
+- **Each draft can be checked.** It has a short name, a statement and a how-to-tell line.
+- **It leaves out the ladder's standard capabilities.** Raising the goal writes those.
+- **It works on the drafts already there** rather than writing beside them, and leaves alone any whose words a person has changed.
+- **It stops where a write is refused** for being within the goal, since a person has raised the goal meanwhile.
+
+A draft is a key's placement, so it never lifts the area's level while it does not hold. The session files nothing and judges nothing. It writes on the ticket each draft and why, what it left out, and what the area would need from a person first.
 
 ## The readiness file
 

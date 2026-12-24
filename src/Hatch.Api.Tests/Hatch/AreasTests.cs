@@ -1362,7 +1362,7 @@ public class AreasTests
             Db = db,
             Caller = caller,
             Time = time,
-            Areas = new AreasController(db, caller, time),
+            Areas = new AreasController(db, actors, caller, time),
             Projects = new ProjectCapabilitiesController(db, caller, time),
             ById = new CapabilitiesController(db, caller, time),
             Ambitions = new IssueCapabilitiesController(db, caller, time),

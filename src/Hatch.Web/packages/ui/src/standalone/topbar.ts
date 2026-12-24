@@ -45,8 +45,17 @@ import { COPY_SHAPES, DIE_SHAPES, LINK_SHAPES, PICKER_ICON_VIEWBOX, type IconSha
 import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
 
 import { costumeNodes, type SvgNode } from '../theme/holiday/egg';
-import { eggOf } from '../theme/holiday/looks';
-import { applyLook, applySharedHoliday, shownLook, watchLook } from '../theme/holiday/store';
+import { emblemOf, eggOf } from '../theme/holiday/looks';
+import {
+  applyLook,
+  applySharedHoliday,
+  endTrying,
+  holidayLine,
+  setHolidaysOn,
+  shownLook,
+  watchHolidayLine,
+  watchLook,
+} from '../theme/holiday/store';
 
 import '../tokens.css';
 import '../theme/holiday/holiday.css';
@@ -107,6 +116,9 @@ let menuSeq = 0;
 /* And for the refusal a seed field points at with aria-describedby. */
 let messageSeq = 0;
 
+/* And for the note the Holidays switch points at with aria-describedby. */
+let noteSeq = 0;
+
 /* And for the gradient each bar's egg owns. */
 let markSeq = 0;
 
@@ -125,7 +137,7 @@ function svgElement(node: SvgNode): SVGElement {
     one gradient over HATCH_MARK_BOUNDS in user space, its stops reading
     --hatch-mark-from and --hatch-mark-to. Each call gets its own gradient id,
     so two bars on one page never share one. In a holiday look it wears that
-    look's costume, from the same nodes <HatchMark> draws. Decoration:
+    look's costume and emblem, from the same nodes <HatchMark> draws. Decoration:
     aria-hidden, and the name beside it is the link's accessible name. */
 function hatchMark(): SVGSVGElement {
   const id = `hatch-mark-standalone-${++markSeq}`;
@@ -139,10 +151,10 @@ function hatchMark(): SVGSVGElement {
   svg.setAttribute('focusable', 'false');
   const holiday = document.documentElement.getAttribute('data-holiday');
   const costume = holiday ? eggOf(holiday) : undefined;
-  if (costume) {
-    /* A hat or a sparkle may rise past the box. */
+  if (holiday && costume) {
+    /* A hat, a sparkle or an emblem may reach past the box. */
     svg.setAttribute('style', 'overflow:visible');
-    svg.append(...costumeNodes(costume, id).map(svgElement));
+    svg.append(...[...costumeNodes(costume, id), ...(emblemOf(holiday) ?? [])].map(svgElement));
     return svg;
   }
   const defs = document.createElementNS(SVG_NS, 'defs');
@@ -202,6 +214,61 @@ function pickerIcon(shapes: IconShape[]): SVGSVGElement {
     svg.appendChild(element);
   }
   return svg;
+}
+
+/**
+ * The Holidays line of ThemeSwitch.tsx, in DOM calls. Always built, and hidden while `holidayLine` says it is not
+ * drawn, so a hold or a write that makes it drawable has a line to show. Every word comes from `holidayLine`;
+ * a press writes through the store, which tells every bar to redraw.
+ */
+function holidaysLine(): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'hatch-theme-picker__line hatch-theme-picker__holidays';
+
+  const label = document.createElement('label');
+  label.className = 'hatch-theme-picker__holidays-switch';
+  const toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  toggle.setAttribute('role', 'switch');
+  const track = document.createElement('span');
+  track.className = 'hatch-theme-picker__track';
+  track.setAttribute('aria-hidden', 'true');
+  const text = document.createElement('span');
+  text.textContent = 'Holidays';
+  label.append(toggle, track, text);
+
+  const note = document.createElement('span');
+  note.className = 'hatch-theme-picker__today';
+  note.id = `hatch-holidays-note-${(noteSeq += 1)}`;
+  toggle.setAttribute('aria-describedby', note.id);
+
+  const takeOff = document.createElement('button');
+  takeOff.type = 'button';
+  takeOff.className = 'hatch-theme-picker__button hatch-theme-picker__button--text';
+  takeOff.textContent = 'Take it off';
+
+  const render = () => {
+    const now = holidayLine(new Date());
+    line.hidden = !now.drawn;
+    toggle.checked = now.on;
+    note.replaceChildren(
+      ...now.parts.map((part) => {
+        if (!part.strong) return document.createTextNode(part.text);
+        const strong = document.createElement('strong');
+        strong.textContent = part.text;
+        return strong;
+      }),
+    );
+    takeOff.hidden = !now.trying;
+  };
+
+  toggle.addEventListener('change', () => setHolidaysOn(toggle.checked));
+  takeOff.addEventListener('click', () => endTrying());
+  watchHolidayLine(render);
+  render();
+
+  line.append(label, note, takeOff);
+  return line;
 }
 
 /** How long "Seed copied" stays up, as in ThemeSwitch.tsx. */
@@ -400,7 +467,7 @@ function themeSwitch(): HTMLDivElement {
 
   const picker = document.createElement('div');
   picker.className = 'hatch-theme-picker';
-  picker.append(fieldset, ...paletteLine());
+  picker.append(fieldset, ...paletteLine(), holidaysLine());
   return picker;
 }
 
