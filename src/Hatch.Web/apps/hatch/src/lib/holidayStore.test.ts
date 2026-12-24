@@ -81,9 +81,8 @@ describe('currentLook', () => {
     expect(currentLook(CHRISTMAS, env({ local: { 'hatch.holidays.kept': '[]' } }))).toBeNull();
   });
 
-  it('lets a kept observance on, if it had a look', () => {
-    // Memorial Day has no look file, so keeping it still gives none.
-    expect(currentLook(MEMORIAL, env({ local: { 'hatch.holidays.kept': '["memorial-day"]' } }))).toBeNull();
+  it('gives a kept observance its look', () => {
+    expect(currentLook(MEMORIAL, env({ local: { 'hatch.holidays.kept': '["memorial-day"]' } }))).toBe('memorial-day');
   });
 
   it('falls back to the defaults for a kept list that is absent or unreadable', () => {

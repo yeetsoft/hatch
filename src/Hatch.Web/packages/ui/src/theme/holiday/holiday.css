@@ -1,7 +1,7 @@
-/* The winter holiday looks.
+/* The holiday looks: four winter days, then the seven quiet ones.
    ---------------------------------------------------------------------------
    Nothing here applies until <html data-holiday="..."> is set (see store.ts).
-   Each look is two things:
+   A winter look is two things:
 
    - the bar: --chrome, --chrome-end and --chrome-glow, authored for light and
      dark. The selectors carry the weight of tokens.css's own palette blocks
@@ -10,6 +10,9 @@
      tint and hue. Inside @media screen so printing keeps the house paper, and
      under :where so they add no weight: a seeded palette, last in <head>,
      still wins a tie.
+
+   A quiet look, for an observance, is the bar alone: it has no paper rules,
+   so the paper stays the house's or the person's own.
 
    One rule per selector, so holidayLooks.test.ts finds each by its text. The
    fixed marks (--on-chrome-warn, the assistant shells) are not restated: a
@@ -30,6 +33,14 @@
   --holiday-rose: #ff8fb1;
   --holiday-ice: #7fd8ff;
   --holiday-sun: #fff3c4;
+  /* The quiet looks' emblems. */
+  --holiday-straw: #ffd97a;
+  --holiday-poppy: #d8343a;
+  --holiday-poppy-deep: #c22a30;
+  --holiday-coal: #1a1a1a;
+  --holiday-leaf: #e59a3c;
+  --holiday-bark: #7a4a14;
+  --holiday-cobalt: #2a57c5;
 }
 
 /* Christmas Eve: The night flight. */
@@ -246,4 +257,151 @@
     --line: #433f3d;
     --line-strong: #504c4a;
   }
+}
+
+/* Martin Luther King Jr. Day: deep slate blue. */
+:root[data-holiday='mlk-day'] {
+  --chrome: #22304f;
+  --chrome-end: #2f2a5a;
+  --chrome-glow: #d6e2ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='mlk-day']:not([data-theme='light']) {
+    --chrome: #151e33;
+    --chrome-end: #1d1a3a;
+    --chrome-glow: #d6e2ff;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='mlk-day'] {
+  --chrome: #151e33;
+  --chrome-end: #1d1a3a;
+  --chrome-glow: #d6e2ff;
+}
+
+/* Presidents' Day: navy into oxblood. */
+:root[data-holiday='presidents-day'] {
+  --chrome: #14285c;
+  --chrome-end: #5a1626;
+  --chrome-glow: #f1e3c0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='presidents-day']:not([data-theme='light']) {
+    --chrome: #0d1a3d;
+    --chrome-end: #3b0e19;
+    --chrome-glow: #f1e3c0;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='presidents-day'] {
+  --chrome: #0d1a3d;
+  --chrome-end: #3b0e19;
+  --chrome-glow: #f1e3c0;
+}
+
+/* Memorial Day: deep navy. */
+:root[data-holiday='memorial-day'] {
+  --chrome: #0f2148;
+  --chrome-end: #1c2f5e;
+  --chrome-glow: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='memorial-day']:not([data-theme='light']) {
+    --chrome: #0a1630;
+    --chrome-end: #131f3f;
+    --chrome-glow: #ffffff;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='memorial-day'] {
+  --chrome: #0a1630;
+  --chrome-end: #131f3f;
+  --chrome-glow: #ffffff;
+}
+
+/* Juneteenth: deep red into deep blue. */
+:root[data-holiday='juneteenth'] {
+  --chrome: #7a1524;
+  --chrome-end: #142a66;
+  --chrome-glow: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='juneteenth']:not([data-theme='light']) {
+    --chrome: #520e18;
+    --chrome-end: #0d1c44;
+    --chrome-glow: #ffffff;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='juneteenth'] {
+  --chrome: #520e18;
+  --chrome-end: #0d1c44;
+  --chrome-glow: #ffffff;
+}
+
+/* Labor Day: workwear blue. */
+:root[data-holiday='labor-day'] {
+  --chrome: #1f4a78;
+  --chrome-end: #2a3f66;
+  --chrome-glow: #ffd97a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='labor-day']:not([data-theme='light']) {
+    --chrome: #143150;
+    --chrome-end: #1c2a44;
+    --chrome-glow: #ffd97a;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='labor-day'] {
+  --chrome: #143150;
+  --chrome-end: #1c2a44;
+  --chrome-glow: #ffd97a;
+}
+
+/* Columbus Day / Indigenous Peoples' Day: autumn umber. */
+:root[data-holiday='second-monday-of-october'] {
+  --chrome: #5a3418;
+  --chrome-end: #3f3a1c;
+  --chrome-glow: #ffd9a0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='second-monday-of-october']:not([data-theme='light']) {
+    --chrome: #3b220f;
+    --chrome-end: #2a2712;
+    --chrome-glow: #ffd9a0;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='second-monday-of-october'] {
+  --chrome: #3b220f;
+  --chrome-end: #2a2712;
+  --chrome-glow: #ffd9a0;
+}
+
+/* Veterans Day: deep olive into navy. */
+:root[data-holiday='veterans-day'] {
+  --chrome: #3a4420;
+  --chrome-end: #14285c;
+  --chrome-glow: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='veterans-day']:not([data-theme='light']) {
+    --chrome: #262d15;
+    --chrome-end: #0d1a3d;
+    --chrome-glow: #ffffff;
+  }
+}
+
+:root[data-theme='dark'][data-holiday='veterans-day'] {
+  --chrome: #262d15;
+  --chrome-end: #0d1a3d;
+  --chrome-glow: #ffffff;
 }
