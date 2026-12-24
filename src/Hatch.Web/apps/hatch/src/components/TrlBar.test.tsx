@@ -68,3 +68,17 @@ describe('TrlBar', () => {
     expect(draw(5)).not.toContain('goal ');
   });
 });
+
+describe('TrlBar for a project with a ladder', () => {
+  it('says Level and the ladder\'s stage name to a screen reader', () => {
+    const html = renderToStaticMarkup(<TrlBar level={2} counts={counts} label="Level" stageName="Ideas" />);
+
+    expect(html).toContain('aria-label="Level 2 of 9, Ideas;');
+  });
+
+  it('keeps the colour of the house stage', () => {
+    const html = renderToStaticMarkup(<TrlBar level={2} counts={counts} label="Level" stageName="Ideas" />);
+
+    expect(cells(html).slice(0, 2)).toEqual([filled('concept'), filled('concept')]);
+  });
+});
