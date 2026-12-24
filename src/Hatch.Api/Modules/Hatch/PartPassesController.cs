@@ -23,7 +23,8 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/parts/passes")]
 public class PartPassesController(
-    HatchContext db, ICallerIdentity caller, TimeProvider time, PartNotebook notebook, RunnerWake? wake = null) : ControllerBase
+    HatchContext db, ICallerIdentity caller, TimeProvider time, PartNotebook notebook, PartProposals plans,
+    RunnerWake? wake = null) : ControllerBase
 {
     /// <summary>The outcome a runner gives a stage its model answered.</summary>
     public const string Answered = "answered";
@@ -123,6 +124,7 @@ public class PartPassesController(
         var open = db.PartPasses.Where(p => p.Id == pass.Id && p.EndedAt == null);
         var again = pass.Stage == EfHatchPartPass.Glance && answer.Read.Count > 0;
         int written;
+        string? dropped = null;
         if (again)
         {
             var text = PartTexts.Look(pass.Head, after, await TicketsAsync(answer.Read, ct));
@@ -140,10 +142,14 @@ public class PartPassesController(
         {
             // A longer look's own read is not followed, so what the glance asked for stays on the record.
             var asked = pass.Stage == EfHatchPartPass.Look ? pass.Read : read;
+
+            // In the pass's own transaction: its proposals stand with its end, or not at all. What it dropped is its Why.
+            dropped = await plans.PlanAsync(pass.Id, answer.Propose, now, ct);
             written = await open.ExecuteUpdateAsync(s => s
                 .SetProperty(p => p.NotebookAfter, after)
                 .SetProperty(p => p.Say, say)
                 .SetProperty(p => p.Proposals, proposals)
+                .SetProperty(p => p.Why, dropped)
                 .SetProperty(p => p.Read, asked)
                 .SetProperty(p => p.EndedAt, (DateTimeOffset?)now)
                 .SetProperty(p => p.Outcome, EfHatchPartPass.Done), ct);
@@ -155,7 +161,7 @@ public class PartPassesController(
         if (transaction is not null) await transaction.CommitAsync(ct);
         if (again) wake?.Raise(key.Id, RunnerWaitKind.Passes);
 
-        return new PartPassEndDto(again ? null : EfHatchPartPass.Done, null, again);
+        return new PartPassEndDto(again ? null : EfHatchPartPass.Done, dropped, again);
     }
 
     /// <summary>Everything about one pass, its texts exactly as stored.</summary>

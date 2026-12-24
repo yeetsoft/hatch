@@ -246,6 +246,48 @@ public class PartJobTests
     }
 
     [Fact]
+    public async Task WhatThePartItselfWroteToAWatchedTicket_DoesNotWakeIt()
+    {
+        var b = await Board.NewAsync();
+        var watched = await b.H.FileAsync("task", "watched", b.H.Inbox);
+        await b.ThreadAsync(issue: watched.Id, lookAt: Now.AddDays(7));
+        await b.AskAsync();
+        await b.LookAsync();
+        await b.EndAsync(EfHatchPartPass.Done);
+
+        await b.EventAsync(watched.Id, PartActions.ActorFor("Ada"));
+        b.H.Time.Advance(TimeSpan.FromMinutes(15));
+        await b.LookAsync();
+        Assert.Single(await b.PassesAsync());
+
+        await b.EventAsync(watched.Id, "Chiefly someone else");
+        b.H.Time.Advance(TimeSpan.FromMinutes(15));
+        await b.LookAsync();
+        Assert.Equal(2, (await b.PassesAsync()).Count);
+    }
+
+    [Fact]
+    public async Task EachLook_EndsTheProposalsThatRanOut_EvenWhenItMakesNoPass()
+    {
+        var b = await Board.NewAsync();
+        var issue = await b.H.FileAsync("task", "to propose on", b.H.Inbox);
+        b.H.Db.PartProposals.Add(new EfHatchPartProposal
+        {
+            PassId = 1, Kind = SetHumanWork.Name, IssueId = issue.Id, Reason = "r", StatusIdAtProposal = issue.StatusId, CreatedAt = Now,
+        });
+        await b.H.Db.SaveChangesAsync();
+
+        await b.LookAsync();
+        Assert.Equal(EfHatchPartProposal.Open, (await b.H.Db.PartProposals.AsNoTracking().SingleAsync()).State);
+
+        b.H.Time.Advance(EfHatchPartProposal.Lifetime);
+        await b.LookAsync();
+
+        Assert.Equal(EfHatchPartProposal.Expired, (await b.H.Db.PartProposals.AsNoTracking().SingleAsync()).State);
+        Assert.Empty(await b.PassesAsync());
+    }
+
+    [Fact]
     public async Task AGooseFindingClosedSince_WakesIt()
     {
         var b = await Board.NewAsync();
@@ -611,7 +653,8 @@ public class PartJobTests
         {
             await using var db = Open();
             var job = new PartJob(
-                db, H.NewWaiting(db), Gate, Options.Create(new HatchOptions { GooseKeepDays = keepDays }), H.Time, new Unfailing(), Wake);
+                db, H.NewWaiting(db), Gate, Options.Create(new HatchOptions { GooseKeepDays = keepDays }), H.Time, new Unfailing(),
+                PartTestWorld.Proposals(db, H.Time), Wake);
             await job.RunAsync(default);
         }
 
@@ -676,10 +719,10 @@ public class PartJobTests
             await db.SaveChangesAsync();
         }
 
-        public async Task EventAsync(long issueId)
+        public async Task EventAsync(long issueId, string actor = "someone")
         {
             await using var db = Open();
-            db.IssueEvents.Add(new EfHatchIssueEvent { IssueId = issueId, Actor = "someone", Kind = "commented", At = H.Time.GetUtcNow() });
+            db.IssueEvents.Add(new EfHatchIssueEvent { IssueId = issueId, Actor = actor, Kind = "commented", At = H.Time.GetUtcNow() });
             await db.SaveChangesAsync();
         }
     }

@@ -20,8 +20,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// lost or failed pass handled nothing, so what woke it wakes the next one; a
 /// refused one is not repeated.</para>
 ///
-/// <para>Nothing written here is on the waiting list, a finding or an event, so
-/// the part's own work never wakes it.</para>
+/// <para>Nothing written here is on the waiting list or a finding, and what the
+/// part writes to a ticket is under an actor starting <see cref="PartActions.ActorPrefix"/>,
+/// which the events it wakes for leave out: its own work never wakes it. A proposal
+/// open past <see cref="EfHatchPartProposal.Lifetime"/> is ended in each look.</para>
 ///
 /// <para>Two looks never run at once, on this instance or another, as
 /// <see cref="GooseJob"/>'s sweeps do not. A job's context has no request, so it
@@ -30,7 +32,7 @@ namespace Hatch.Api.Modules.Hatch;
 [DisallowConcurrentExecution]
 public class PartJob(
     HatchContext db, Waiting waiting, IPartLock gate, IOptions<HatchOptions> options, TimeProvider time,
-    ILogger<PartJob> logger, RunnerWake? wake = null) : IAppJob
+    ILogger<PartJob> logger, PartProposals proposals, RunnerWake? wake = null) : IAppJob
 {
     public const int IntervalSeconds = 60;
 
@@ -87,6 +89,7 @@ public class PartJob(
 
         var now = time.GetUtcNow();
         await EndLostAsync(part, now, ct);
+        await proposals.ExpireAsync(now, ct);
 
         // Stamped before anything is cleared, so a part older than this column keeps the oldest pass it still has.
         part.FirstPassAt ??= await db.PartPasses
@@ -248,7 +251,7 @@ public class PartJob(
 
         var ids = keys.Keys.ToList();
         var rows = await db.IssueEvents.AsNoTracking()
-            .Where(e => e.Id > since && ids.Contains(e.IssueId))
+            .Where(e => e.Id > since && ids.Contains(e.IssueId) && !e.Actor.StartsWith(PartActions.ActorPrefix))
             .OrderByDescending(e => e.Id)
             .Take(PartTexts.MaxChanges)
             .Select(e => new { e.IssueId, e.Kind, e.Actor, e.At })

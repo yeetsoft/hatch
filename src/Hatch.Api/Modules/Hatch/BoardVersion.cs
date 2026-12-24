@@ -156,7 +156,7 @@ public sealed class BoardVersion
         typeof(EfHatchCapabilityLink), typeof(EfHatchChangeOutcome),
         typeof(EfHatchPlaybookFile), typeof(EfHatchChangelogFile),
         typeof(EfHatchVerdict), typeof(EfHatchGooseRun), typeof(EfHatchGooseSighting), typeof(EfHatchGooseFinding),
-        typeof(EfHatchPart), typeof(EfHatchPartThread), typeof(EfHatchPartPass), typeof(EfHatchPartLook),
+        typeof(EfHatchPart), typeof(EfHatchPartThread), typeof(EfHatchPartPass), typeof(EfHatchPartLook), typeof(EfHatchPartLevel), typeof(EfHatchPartProposal),
         // Kept figures of past weeks, written by a read of the weeks alone.
         typeof(EfHatchWaitWeek),
         typeof(EfHatchRunner), typeof(EfHatchRunnerSession), typeof(EfHatchRunnerState),

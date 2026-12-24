@@ -13,8 +13,8 @@ using NpgsqlTypes;
 namespace Hatch.Api.Modules.Hatch.Migrations
 {
     [DbContext(typeof(HatchContext))]
-    [Migration("20261224130548_AddWaitWeeks")]
-    partial class AddWaitWeeks
+    [Migration("20261224123410_AddPartProposals")]
+    partial class AddPartProposals
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -3209,9 +3209,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
 
-                    b.Property<DateTimeOffset?>("FirstPassAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<int>("GapMinutes")
                         .HasColumnType("integer");
 
@@ -3240,6 +3237,43 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsUnique();
 
                     b.ToTable("Parts", "hatch");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPartLevel", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SetBy")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<Guid?>("SetById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind")
+                        .IsUnique();
+
+                    b.ToTable("PartLevels", "hatch");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPartLook", b =>
@@ -3376,6 +3410,71 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("PartPasses", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPartProposal", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("ActedForId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EndedBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("EndedWhy")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ForPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("IssueId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<long>("PassId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long>("StatusIdAtProposal")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PassId");
+
+                    b.HasIndex("IssueId", "Kind");
+
+                    b.HasIndex("State", "CreatedAt");
+
+                    b.ToTable("PartProposals", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPartThread", b =>
                 {
                     b.Property<long>("Id")
@@ -3437,22 +3536,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasIndex("PartId", "ClosedAt", "LookAt");
 
                     b.ToTable("PartThreads", "hatch");
-                });
-
-            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPersonAway", b =>
-                {
-                    b.Property<Guid>("PersonId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("SetAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("Until")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("PersonId");
-
-                    b.ToTable("PersonAways", "hatch");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPersonClock", b =>
@@ -4196,12 +4279,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<DateTimeOffset?>("QuestionClockAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<int?>("QuestionClockAwayEasyMinutes")
-                        .HasColumnType("integer");
-
-                    b.Property<int?>("QuestionClockAwayHardMinutes")
-                        .HasColumnType("integer");
 
                     b.Property<string>("QuestionClockBy")
                         .HasMaxLength(240)
@@ -5724,34 +5801,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("Verdicts", "hatch");
                 });
 
-            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWaitWeek", b =>
-                {
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset>("WeekStart")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("PersonSeconds")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("Rule")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("SpanSeconds")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("Tickets")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Waited")
-                        .HasColumnType("integer");
-
-                    b.HasKey("ProjectId", "WeekStart");
-
-                    b.ToTable("WaitWeeks", "hatch");
-                });
-
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWipLimit", b =>
                 {
                     b.Property<int>("Id")
@@ -6843,6 +6892,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Part");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPartProposal", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
+                        .WithMany()
+                        .HasForeignKey("IssueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Issue");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPartThread", b =>
                 {
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
@@ -7177,17 +7237,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Playbook");
 
                     b.Navigation("Status");
-                });
-
-            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWaitWeek", b =>
-                {
-                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkLogEntry", b =>

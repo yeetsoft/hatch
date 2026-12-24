@@ -70,7 +70,8 @@ public class PartJobLockTests
 
     private static PartJob Job(IServiceProvider services, IPartLock gate) => new(
         services.GetRequiredService<HatchContext>(), services.GetRequiredService<Waiting>(), gate,
-        Options.Create(new HatchOptions()), TimeProvider.System, NullLogger<PartJob>.Instance);
+        Options.Create(new HatchOptions()), TimeProvider.System, NullLogger<PartJob>.Instance,
+        services.GetRequiredService<PartProposals>());
 
     /// <summary>The real lock, held until the case lets go.</summary>
     private sealed class BlockingLock : IPartLock

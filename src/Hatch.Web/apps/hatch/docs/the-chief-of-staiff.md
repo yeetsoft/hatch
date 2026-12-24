@@ -29,18 +29,55 @@ write, as on the other settings.
 
 ## What it may do
 
-For now it acts on nothing. It may:
+By default it acts on nothing. It may:
 
 - **Read the board**, and ask to read a ticket in full.
 - **Keep a notebook**: one thread for each ticket or thing it is watching, with what
   it watches, what it expects, and when it will look again.
 - **Say** something, about a ticket or about the board.
-- **Propose** something, as a kind, a ticket and a reason.
+- **Propose** something, as a kind, a ticket and a reason. The kinds are fixed: a
+  proposal of any other kind refuses the whole answer. Today the one kind is
+  `set-human-work` ("Set as human work").
 
 A proposal is only a proposal. Anything real that it does later is a ticket on the
 board, and what cannot be undone it proposes. A person who corrects a thread in its
 notebook has the last word: the part cannot reword it, and the notebook says
 "Corrected by" that person.
+
+### Levels
+
+An admin sets how far the part may go with each kind of action, and only an admin: a key
+never sets one, so the part cannot widen its own. A kind with no level set is at
+`propose`.
+
+- `say`: the part's words are shown, and no proposal is stored.
+- `propose`: a proposal is stored and waits for a person. Nothing changes until one presses **Do**.
+- `do-and-report`: the part does it when its pass ends. A report to the people it concerns
+  comes with the Slack message.
+- `do`: the same on the board; the part does it when its pass ends.
+
+At the two levels that act, the ticket's history names the actor as
+`Chief of Staiff, for <admin>`, the admin who set the level, and **Undo** puts it back, as
+the person who presses it. If that admin may no longer do the thing, a proposal is stored
+instead. A kind that cannot be undone stays at `propose` or below: the API refuses a higher
+level with that reason.
+
+### What happens to a proposal
+
+A proposal is for the project's only live owner where there is one, else for anybody who
+may do the thing. A press by a person who may do it puts the change on the ticket in their
+name. It does it once however many presses race, and it does nothing, and says why, when
+the ticket has changed column or its human work has changed since it was proposed. A press
+by a person who may not leaves it open.
+
+- A person with three open proposals is given no fourth. The pass's reason says which ones
+  it dropped.
+- **No** is remembered: the part does not propose the same kind on the same ticket again
+  while the ticket stays in the column it was in. Putting an action back is remembered the same way.
+- An open proposal ends after three days, or as soon as the ticket already is as asked. The
+  end is kept as its state: `pressed`, `declined`, `expired`, `stale`, `done-alone` or `undone`.
+- What the part writes to a ticket does not wake it: events by `Chief of Staiff` are left out
+  of what it is woken for.
 
 ## The page
 

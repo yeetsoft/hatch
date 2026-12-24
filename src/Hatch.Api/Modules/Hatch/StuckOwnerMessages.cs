@@ -76,6 +76,30 @@ public class StuckOwnerMessages(
     /// <summary>The subject of a ticket told before its message was kept current. Still told, never edited.</summary>
     internal static string OldSubjectOf(long issueId) => $"stuck:{issueId}";
 
+    /// <summary>
+    /// The live owners of each of <paramref name="projects"/>, in the order they are named, and every live owner's name.
+    /// The query filter is for a request's own scope, which a background sweep has none of, so it is passed.
+    /// </summary>
+    internal static async Task<(Dictionary<int, List<Guid>> Owners, Dictionary<Guid, string> Names)> LiveOwnersAsync(
+        HatchContext db, ChatLinkRoster roster, IReadOnlyCollection<int> projects, CancellationToken ct)
+    {
+        var owners = (await db.ProjectMembers.IgnoreQueryFilters()
+            .Where(m => m.Role == ProjectMemberRole.Owner && projects.Contains(m.ProjectId))
+            .Select(m => new { m.ProjectId, m.PersonId })
+            .ToListAsync(ct)).GroupBy(m => m.ProjectId).ToDictionary(g => g.Key, g => g.Select(m => m.PersonId).Distinct().ToList());
+
+        var everyone = owners.Values.SelectMany(p => p).Distinct().ToList();
+        var live = await roster.LiveAsync(everyone, ct);
+        var names = await roster.NamesAsync(everyone.Where(live.Contains).ToList(), ct);
+        var liveOwners = owners.ToDictionary(
+            o => o.Key,
+            o => o.Value.Where(live.Contains)
+                .OrderBy(id => names.GetValueOrDefault(id, ""), StringComparer.Ordinal).ThenBy(id => id)
+                .ToList());
+
+        return (liveOwners, names);
+    }
+
     /// <summary>The most owners the channel post names before it says how many more.</summary>
     internal const int MostOwners = 10;
 
@@ -98,22 +122,9 @@ public class StuckOwnerMessages(
         var fresh = over.Where(t => !told.Contains(SubjectOf(t.IssueId)) && !told.Contains(OldSubjectOf(t.IssueId))).ToList();
         if (fresh.Count == 0) return Plan.Empty;
 
-        // 2. The live owners of each project. The query filter is for a request's
-        // own scope, which a background sweep has none of.
+        // 2. The live owners of each project.
         var projects = fresh.Select(t => t.ProjectId).Distinct().ToList();
-        var owners = (await db.ProjectMembers.IgnoreQueryFilters()
-            .Where(m => m.Role == ProjectMemberRole.Owner && projects.Contains(m.ProjectId))
-            .Select(m => new { m.ProjectId, m.PersonId })
-            .ToListAsync(ct)).GroupBy(m => m.ProjectId).ToDictionary(g => g.Key, g => g.Select(m => m.PersonId).Distinct().ToList());
-
-        var everyone = owners.Values.SelectMany(p => p).Distinct().ToList();
-        var live = await roster.LiveAsync(everyone, ct);
-        var names = await roster.NamesAsync(everyone.Where(live.Contains).ToList(), ct);
-        var liveOwners = owners.ToDictionary(
-            o => o.Key,
-            o => o.Value.Where(live.Contains)
-                .OrderBy(id => names.GetValueOrDefault(id, ""), StringComparer.Ordinal).ThenBy(id => id)
-                .ToList());
+        var (liveOwners, names) = await LiveOwnersAsync(db, roster, projects, ct);
 
         // 3. The workspaces each project is bound to, and each one's confirmed links. Each
         // workspace is read once per sweep: ConfirmedAsync is the one read for who may be written to.
