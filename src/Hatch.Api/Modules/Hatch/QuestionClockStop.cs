@@ -26,7 +26,7 @@ public enum QuestionClockStopOutcome
 /// <summary>
 /// Stops an open question's clock, so <see cref="QuestionSettling.Forecast"/> waits for a person
 /// instead of a sweep. No HTTP of its own - <see cref="QuestionClockController"/> calls it, and so
-/// will HA-4001's Slack press.
+/// does <see cref="QuestionPresses.StopClockAsync"/> for a press in chat.
 /// </summary>
 /// <remarks>
 /// Any open, unanswered, unsettled question may be stopped, whatever level or grade it carries - a
@@ -76,13 +76,17 @@ public static class QuestionClockStop
 
         if (chatOutbox is not null && links is not null)
         {
+            // Saved first, inside the transaction, so the note reads the clock as stopped.
+            await db.SaveChangesAsync(ct);
+
             var issue = await db.Issues.AsNoTracking()
                 .Where(i => i.Id == issueId)
                 .Select(i => new { i.Title, i.ProjectId, ProjectKey = i.Project!.Key, i.Number })
                 .FirstAsync(ct);
             var content = QuestionChatContent.Build(
                 links, questionId, IssueKey.Format(issue.ProjectKey, issue.Number), issue.Title, row.Body,
-                Questions.ReadOptions(row.Options), QuestionLevels.Normalise(row.Level));
+                Questions.ReadOptions(row.Options), QuestionLevels.Normalise(row.Level),
+                settle: await QuestionSettleNotes.ReadAsync(db, now, questionId, ct));
             await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{questionId}", issue.ProjectId, content, ct);
         }
 

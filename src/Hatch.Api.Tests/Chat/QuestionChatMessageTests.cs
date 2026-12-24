@@ -1,9 +1,11 @@
+using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -151,6 +153,175 @@ public class QuestionChatMessageTests
         var rows = await h.Db.ChatMessages.OrderBy(m => m.RoomId).ToListAsync();
         Assert.Equal([h.QuestionsRoom, otherRoom], rows.Select(m => m.RoomId).OrderBy(id => id));
         Assert.All(rows, m => Assert.Equal($"comment:{asked.Id}", m.Subject));
+    }
+
+    [Fact]
+    public async Task AQueuedQuestion_SaysWhenItGoesAhead_AndOffersToStopTheClock()
+    {
+        var h = await NewAsync();
+        await StartClockAsync(h.Db, h.ProjectId);
+
+        var asked = Value(await h.Thread.AddComment(h.Key, EasyQuestion(), default));
+
+        var content = ChatMessageContent.Read((await h.Db.ChatMessages.SingleAsync()).Content)!;
+        Assert.Contains("Goes ahead on \"leaf-weighted\" at 13:00 UTC. Easy to undo.", SlackChatProvider.Format(content));
+        Assert.Equal(new ChatAction(ChatClockAction.Write(asked.Id), "Stop the clock"), content.Actions![^1]);
+    }
+
+    [Fact]
+    public async Task AQueuedQuestion_WithNoClock_SaysItWaits()
+    {
+        var h = await NewAsync();
+
+        Value(await h.Thread.AddComment(h.Key, EasyQuestion(), default));
+
+        var content = ChatMessageContent.Read((await h.Db.ChatMessages.SingleAsync()).Content)!;
+        Assert.Contains("No wait is set, so it waits for you.", SlackChatProvider.Format(content));
+        Assert.DoesNotContain(content.Actions!, a => a.Label == "Stop the clock");
+    }
+
+    [Fact]
+    public async Task ALevelSetBackToHold_SaysAPersonSetIt_AsSaved()
+    {
+        var h = await NewAsync();
+        await StartClockAsync(h.Db, h.ProjectId);
+        var asked = Value(await h.Thread.AddComment(h.Key, EasyQuestion(), default));
+
+        Value(await h.Level.PutQuestionLevel(h.Key, asked.Id, new QuestionLevelRequest(QuestionLevels.BuildName), default));
+        var raised = SlackChatProvider.Format(ChatMessageContent.Read((await h.Db.ChatMessages.SingleAsync()).Content)!);
+        Value(await h.Level.PutQuestionLevel(h.Key, asked.Id, new QuestionLevelRequest(QuestionLevels.HoldName), default));
+        var held = ChatMessageContent.Read((await h.Db.ChatMessages.SingleAsync()).Content)!;
+
+        Assert.DoesNotContain("Goes ahead on", raised);
+        Assert.Contains("A person set its level, so it waits for you.", SlackChatProvider.Format(held));
+        Assert.DoesNotContain(held.Actions!, a => a.Label == "Stop the clock");
+    }
+
+    [Fact]
+    public async Task ALinkedPersonsPress_StopsTheClockAsThem_AndEditsTheMessage()
+    {
+        var t = await PressedAsync();
+        var events = await t.Db.IssueEvents.CountAsync();
+
+        await t.Handler.HandleAsync(t.World.WorkspaceId, t.World.PressClock(), default);
+
+        Assert.Empty(t.Provider.Replies);
+        var stop = await t.Db.IssueEvents.SingleAsync(e => e.Kind == EfHatchIssueEvent.QuestionClockStopped);
+        Assert.Equal(t.World.PersonName, stop.Actor);
+        Assert.Equal(events + 1, await t.Db.IssueEvents.CountAsync());
+        Assert.NotNull((await t.Db.Comments.SingleAsync(c => c.Id == t.World.QuestionId)).ClockStoppedAt);
+
+        var rows = await t.Db.ChatMessages.ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row =>
+        {
+            var content = ChatMessageContent.Read(row.Content)!;
+            Assert.Equal(2, row.Revision);
+            Assert.Contains("The clock is stopped. It waits for you.", SlackChatProvider.Format(content));
+            Assert.DoesNotContain(content.Actions!, a => a.Id == ChatClockAction.Write(t.World.QuestionId));
+        });
+    }
+
+    [Fact]
+    public async Task ASecondPressOnAStoppedClock_WritesNothing_AndSaysNothing()
+    {
+        var t = await PressedAsync();
+        await t.Handler.HandleAsync(t.World.WorkspaceId, t.World.PressClock(), default);
+        var before = await PressWorld.SnapshotAsync(t.Db);
+
+        await t.Handler.HandleAsync(t.World.WorkspaceId, t.World.PressClock(), default);
+
+        Assert.Empty(t.Provider.Replies);
+        Assert.Equal(before, await PressWorld.SnapshotAsync(t.Db));
+    }
+
+    [Theory]
+    [InlineData("no-link", "Link your Slack account to answer from here")]
+    [InlineData("cannot-see", "Your Hatch account cannot see this project")]
+    [InlineData("answered", "This question already has an answer")]
+    [InlineData("settled", "The work already went ahead on this question")]
+    [InlineData("not-ours", "This button no longer works")]
+    [InlineData("no-question", "This button no longer works")]
+    public async Task ARefusedStop_WritesNothing_AndTellsThePresserWhy(string refusal, string title)
+    {
+        var t = await PressedAsync(wallOn: refusal == "cannot-see");
+        var press = t.World.PressClock();
+        switch (refusal)
+        {
+            case "no-link":
+                press = t.World.PressClock(member: "U404");
+                break;
+            case "cannot-see":
+                var other = await new ChatOutboxSeed(t.Db, PressWorld.Now).ProjectAsync("OTH");
+                t.Db.PersonScopes.Add(new EfHatchPersonScope { PersonId = t.World.Person, Mode = PersonScopeMode.Some, UpdatedBy = "test", UpdatedAt = PressWorld.Now });
+                t.Db.PersonScopeProjects.Add(new EfHatchPersonScopeProject { PersonId = t.World.Person, ProjectId = other });
+                break;
+            case "answered":
+                t.Db.Comments.Add(new EfHatchComment
+                {
+                    IssueId = t.World.IssueId, Author = "Grace", AuthorKind = ActorKind.Person, Body = "child-weighted",
+                    Kind = EfHatchComment.Answer, AnswersId = t.World.QuestionId, CreatedAt = PressWorld.Now,
+                });
+                break;
+            case "settled":
+                (await t.Db.Comments.SingleAsync(c => c.Id == t.World.QuestionId)).SettledAt = PressWorld.Now;
+                break;
+            case "not-ours":
+                press = press with { MessageId = "1.1" };
+                break;
+            default:
+                press = press with { ActionId = ChatClockAction.Write(t.World.QuestionId + 1000) };
+                break;
+        }
+        await t.Db.SaveChangesAsync();
+        var before = await PressWorld.SnapshotAsync(t.Db);
+
+        await t.Handler.HandleAsync(t.World.WorkspaceId, press, default);
+
+        Assert.Equal(title, Assert.Single(t.Provider.Replies).Content.Title);
+        Assert.Equal(before, await PressWorld.SnapshotAsync(t.Db));
+        Assert.Null((await t.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == t.World.QuestionId)).ClockStoppedAt);
+    }
+
+    [Fact]
+    public async Task AnAnswerButtonsPress_IsNotTheStopHandlers()
+    {
+        var t = await PressedAsync();
+        var before = await PressWorld.SnapshotAsync(t.Db);
+
+        await t.Handler.HandleAsync(t.World.WorkspaceId, t.World.Press(), default);
+
+        Assert.Empty(t.Provider.Replies);
+        Assert.Equal(before, await PressWorld.SnapshotAsync(t.Db));
+    }
+
+    private static CommentCreateRequest EasyQuestion() => new(
+        "leaf-weighted or child-weighted?", EfHatchComment.Question,
+        Options: [new QuestionOptionDto("leaf-weighted", Recommended: true), new QuestionOptionDto("child-weighted")],
+        Undo: QuestionUndo.Easy);
+
+    private static async Task StartClockAsync(HatchContext db, int projectId)
+    {
+        var project = await db.Projects.SingleAsync(p => p.Id == projectId);
+        project.QuestionClockEasyMinutes = 60;
+        project.QuestionClockLevel = QuestionLevels.BuildName;
+        await db.SaveChangesAsync();
+    }
+
+    private sealed record Pressed(
+        HatchContext Db, PressWorld World, FakeChatProvider Provider, QuestionClockPressHandler Handler);
+
+    private static async Task<Pressed> PressedAsync(bool wallOn = false)
+    {
+        var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var appDb = RosterSeed.NewAppDb();
+        var world = await PressWorld.SeedAsync(db, appDb);
+        var provider = new FakeChatProvider();
+        var handler = new QuestionClockPressHandler(
+            PressWorld.Presses(db, appDb, wallOn), provider, new ChatLinks(Options.Create(new HatchOptions())),
+            NullLogger<QuestionClockPressHandler>.Instance);
+
+        return new Pressed(db, world, provider, handler);
     }
 
     private static T Value<T>(ActionResult<T> result) =>

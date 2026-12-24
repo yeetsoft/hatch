@@ -461,13 +461,22 @@ public class QueryFilterAuditTests
             + "the caller may not see (not found), and so the report posted to the room covers all it carries. What "
             + "leaves is the ids, to a context bounded to them; none reaches the response."
             + " List: a room that carries only a list must read as one the caller cannot see and not as one that carries none, so a list's id is kept; the report is then composed in a context bounded to these ids, which hides the list, so no list content leaves."),
-        ["QuestionPresses.AnswerForAsync"] = (2, ListRule.LeftOut,
-            "The question a press names, and the answers it already has. A press is handled by the listener with no "
-            + "request behind it, so the context would hide no project from it anyway; the reads go past the filters "
-            + "so that stays true whoever runs it. Who may answer is decided apart, by PersonScope for the linked "
-            + "person, before anything is written. What leaves is a case, the issue key, and for an answered question "
-            + "its latest answer, and only once the person is known to see the project."
+        ["QuestionPresses.AnswerForAsync"] = (1, ListRule.LeftOut,
+            "The question a press names. A press is handled by the listener with no request behind it, so the context "
+            + "would hide no project from it anyway; the read goes past the filters so that stays true whoever runs it. "
+            + "Who may answer is decided apart, by PersonScope for the linked person, before anything is written. What "
+            + "leaves is a case and the issue key."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionPresses.StopClockAsync"] = (1, ListRule.LeftOut,
+            "The question a press on Stop the clock names, read past the filters for the same reason as an answer's "
+            + "press. Who may stop it is decided apart, by PersonScope for the linked person, before anything is "
+            + "written. What leaves is a case and the issue key."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionPresses.AlreadyAnsweredAsync"] = (1, ListRule.LeftOut,
+            "The answers a question already has, for the reply to a press that came too late. Both presses reach it "
+            + "only after the person is known to see the project, or after the stop has found an answer on a question "
+            + "they may see. What leaves is the latest answer."
+            + " List: the question was read narrowed to boards, and this read is too."),
         ["QuestionPresses.OursAsync"] = (1, ListRule.LeftOut,
             "The queued row that proves Hatch sent the message a press was made on, matched on its room and message. "
             + "Only whether one exists leaves it, to the check that turns a press on any other message away before "
@@ -476,7 +485,7 @@ public class QueryFilterAuditTests
             + " List: the read is narrowed to boards, so no row about a list's issue is counted."),
         ["QuestionPresses.InTicketMessageAsync"] = (1, ListRule.LeftOut,
             "The queued row that proves a press is on a ticket's own direct message, matched to the presser's own link, "
-            + "conversation and message. It is AnswerAsync's ownership check for a press outside a room, read past the "
+            + "conversation and message. It is a press's ownership check outside a room, read past the "
             + "filters for the same reason. What leaves is a yes or a no."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["FindingMessages.LinksAsync"] = (1, ListRule.LeftOut,
