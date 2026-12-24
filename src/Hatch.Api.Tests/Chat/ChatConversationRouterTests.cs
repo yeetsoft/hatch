@@ -277,6 +277,86 @@ public class ChatConversationRouterTests
     }
 
     [Fact]
+    public async Task AReplyInAnOpenRunsThread_IsARunReply_OnceTheRunHasSentAnItem_AndTheSameMessageAgainIsHandled()
+    {
+        var w = await DirectConversationWorld.NewAsync(database: false);
+        await w.RunnerAsync("Nimbus");
+        var now = w.Time.GetUtcNow();
+        var run = new EfHatchChatWaitingRun
+        {
+            WorkspaceId = w.Workspace, LinkId = w.LinkId, PersonId = w.Ann.Id, ChannelId = DirectConversationWorld.Channel,
+            ThreadId = "1.10", StartedAt = now, EndsAt = now.AddMinutes(5),
+        };
+        w.Db.ChatWaitingRuns.Add(run);
+        await w.Db.SaveChangesAsync();
+
+        // Nothing sent yet: there is no item for the words to be about.
+        Assert.False((await DecideAsync(w, w.Said("hm", id: "1.30", thread: "1.10"))).Takes);
+
+        var item = new EfHatchChatWaitingRunItem
+        {
+            RunId = run.Id, Kind = WaitingKinds.Review, IssueKey = "P-1", State = EfHatchChatWaitingRunItem.Sent, MessageId = "ts-1",
+            SentAt = now, ExpiresAt = now.AddDays(1),
+        };
+        w.Db.ChatWaitingRunItems.Add(item);
+        await w.Db.SaveChangesAsync();
+
+        var decision = await DecideAsync(w, w.Said("hm", id: "1.31", thread: "1.10"));
+        Assert.Equal(ChatConversationRoute.RunReply, decision.Route);
+        Assert.Equal(item.Id, decision.Item?.Id);
+        Assert.Equal(run.Id, decision.OpenRun?.Id);
+        Assert.True(decision.Takes);
+
+        // The router only reads: asking again changes nothing, and a top-level message is not a reply.
+        Assert.Equal(ChatConversationRoute.RunReply, (await DecideAsync(w, w.Said("hm", id: "1.31", thread: "1.10"))).Route);
+        Assert.False((await DecideAsync(w, w.Said("hm", id: "1.32"))).Route == ChatConversationRoute.RunReply);
+
+        item.ReplyMessageId = "1.31";
+        await w.Db.SaveChangesAsync();
+        Assert.Equal(ChatConversationRoute.Handled, (await DecideAsync(w, w.Said("hm", id: "1.31", thread: "1.10"))).Route);
+        Assert.Equal(ChatConversationRoute.RunReply, (await DecideAsync(w, w.Said("hm again", id: "1.33", thread: "1.10"))).Route);
+
+        // An item that is settled, or whose day is up, is not one to reply about.
+        item.State = EfHatchChatWaitingRunItem.Done;
+        await w.Db.SaveChangesAsync();
+        Assert.False((await DecideAsync(w, w.Said("late", id: "1.34", thread: "1.10"))).Takes);
+        item.State = EfHatchChatWaitingRunItem.Sent;
+        await w.Db.SaveChangesAsync();
+        w.Time.Advance(TimeSpan.FromDays(2));
+        Assert.False((await DecideAsync(w, w.Said("later", id: "1.35", thread: "1.10"))).Takes);
+    }
+
+    [Fact]
+    public async Task AReplyInAThreadThatCarriesAConversation_StaysAJoin_EvenWhereARunIsOpenThere()
+    {
+        var w = await DirectConversationWorld.NewAsync(database: false);
+        var key = await w.RunnerAsync("Nimbus");
+        var now = w.Time.GetUtcNow();
+        var conversation = new EfHatchConversation { Id = Guid.NewGuid(), ApiKeyId = key.Id, CreatedAt = now, UpdatedAt = now };
+        w.Db.Add(conversation);
+        var run = new EfHatchChatWaitingRun
+        {
+            WorkspaceId = w.Workspace, LinkId = w.LinkId, PersonId = w.Ann.Id, ChannelId = DirectConversationWorld.Channel,
+            ThreadId = "1.10", StartedAt = now, EndsAt = now.AddMinutes(5),
+        };
+        w.Db.ChatWaitingRuns.Add(run);
+        await w.Db.SaveChangesAsync();
+        w.Db.ChatWaitingRunItems.Add(new EfHatchChatWaitingRunItem
+        {
+            RunId = run.Id, Kind = WaitingKinds.Review, IssueKey = "P-1", State = EfHatchChatWaitingRunItem.Sent, MessageId = "ts-1",
+            SentAt = now, ExpiresAt = now.AddDays(1),
+        });
+        w.Db.ChatConversations.Add(new EfHatchChatConversation
+        {
+            WorkspaceId = w.Workspace, ChannelId = DirectConversationWorld.Channel, ThreadId = "1.10", MemberId = "U1",
+            ConversationId = conversation.Id, CreatedAt = now,
+        });
+        await w.Db.SaveChangesAsync();
+
+        Assert.Equal(ChatConversationRoute.Join, (await DecideAsync(w, w.Said("hm", id: "1.31", thread: "1.10"))).Route);
+    }
+
+    [Fact]
     public void AMessagesWords_AreItsTitleBodyAndLinesInOneRun_AndAreCut()
     {
         var content = new ChatMessageContent(
