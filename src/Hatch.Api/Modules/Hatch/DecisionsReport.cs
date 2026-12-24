@@ -4,7 +4,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// The decisions a person owed across a window: per board project and for the
 /// board, how many questions and pull requests stood waiting at the end of each
 /// step and how long the oldest had waited, then, over the whole window, how many
-/// questions were asked, answered and let lapse, how long answers took, how many
+/// questions were asked, answered and let lapse, how many the board settled and
+/// how many of those were overturned, how long answers took, how many
 /// pull requests were approved, and who answered and approved them.
 ///
 /// Pure in the way <see cref="ReworkReport"/> is: rows in, a record out, with no
@@ -19,7 +20,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// attention count, so a pull request held by a conflict or a failed build counts
 /// here at the end of a window and not on the live tile.</para>
 /// <para>Question counts are <see cref="FlowReport"/>'s: asked, answered and lapsed
-/// by the instant of each, inside <c>[start, end)</c>.</para>
+/// by the instant of each, inside <c>[start, end)</c>. Settled counts the same way.
+/// Overturned is read over the settled ones and has no window of its own: an
+/// overturn after <c>end</c> still counts.</para>
 /// <para>The board row sums the project rows. Counts add, the oldest is the
 /// largest, who answered and who approved add by name and kind, and the median
 /// and 90th percentile are read over every wait pooled, since a median cannot be
@@ -47,7 +50,7 @@ public static class DecisionsReport
 
     /// <summary>The window-wide half of one row.</summary>
     public sealed record Window(
-        int Asked, int Answered, int Lapsed, long? MedianWaitSeconds, long? P90WaitSeconds,
+        int Asked, int Answered, int Lapsed, int Settled, int Overturned, long? MedianWaitSeconds, long? P90WaitSeconds,
         IReadOnlyList<ActorCount> AnsweredBy, int Approved, IReadOnlyList<ActorCount> ApprovedBy);
 
     /// <summary>A project's row, or the board's: id, key and limit are null on the board row.</summary>
@@ -141,6 +144,12 @@ public static class DecisionsReport
                 }
 
                 if (q.LapsedAt is { } lapsedAt && lapsedAt >= start && lapsedAt < end) tally.Lapsed++;
+
+                if (q.SettledAt is { } settledAt && settledAt >= start && settledAt < end)
+                {
+                    tally.Settled++;
+                    if (q.OverturnedAt is not null) tally.Overturned++;
+                }
             }
 
             if (review is not { } reviewColumn) continue;
@@ -182,7 +191,7 @@ public static class DecisionsReport
             steps.Add(new Step(starts[k], reads[k], t.Questions[k], t.PullRequests[k], t.Oldest[k]));
 
         var window = new Window(
-            t.Asked, t.Answered, t.Lapsed, FlowReport.Median(t.Waits), FlowReport.Percentile90(t.Waits),
+            t.Asked, t.Answered, t.Lapsed, t.Settled, t.Overturned, FlowReport.Median(t.Waits), FlowReport.Percentile90(t.Waits),
             Counted(t.AnsweredBy), t.Approved, Counted(t.ApprovedBy));
 
         return new Row(id, key, limit, steps, window);
@@ -203,7 +212,7 @@ public static class DecisionsReport
         public int[] Questions { get; } = new int[steps];
         public int[] PullRequests { get; } = new int[steps];
         public long?[] Oldest { get; } = new long?[steps];
-        public int Asked, Answered, Lapsed, Approved;
+        public int Asked, Answered, Lapsed, Settled, Overturned, Approved;
         public List<long> Waits { get; } = [];
         public List<(string Name, string Kind)> AnsweredBy { get; } = [];
         public List<(string Name, string Kind)> ApprovedBy { get; } = [];
@@ -220,6 +229,8 @@ public static class DecisionsReport
             Asked += other.Asked;
             Answered += other.Answered;
             Lapsed += other.Lapsed;
+            Settled += other.Settled;
+            Overturned += other.Overturned;
             Approved += other.Approved;
             Waits.AddRange(other.Waits);
             AnsweredBy.AddRange(other.AnsweredBy);

@@ -317,6 +317,7 @@ public static class Questions
                 c.Level,
                 c.Undo,
                 c.SettledAt,
+                c.OverturnedAt,
                 c.SettledOn,
                 c.CreatedAt,
                 c.IssueId,
@@ -382,7 +383,8 @@ public static class Questions
             // The board's settle stands only above hold: a level lowered since is a person's.
             SettledOn: r.SettledAt is not null && QuestionLevels.Normalise(r.Level) != QuestionLevels.HoldName
                 ? r.SettledOn
-                : null)).ToList();
+                : null,
+            OverturnedAt: r.OverturnedAt)).ToList();
     }
 }
 

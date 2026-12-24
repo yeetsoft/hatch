@@ -133,6 +133,21 @@ public class QuestionTrailTests
     }
 
     [Fact]
+    public async Task ASettledAndOverturnedQuestion_CarriesBothInstants()
+    {
+        var b = await NewAsync();
+        var asked = await AskAsync(b, From.AddDays(-5));
+        asked.SettledAt = From.AddDays(1);
+        asked.OverturnedAt = From.AddDays(2);
+        await b.Db.SaveChangesAsync();
+        await AnswerAsync(b, asked, "bo", From.AddDays(2));
+
+        var read = Assert.Single(await QuestionTrail.ReadAsync(b.Db, From, To, default));
+
+        Assert.Equal((From.AddDays(1), From.AddDays(2)), (read.SettledAt, read.OverturnedAt));
+    }
+
+    [Fact]
     public async Task AQuestionThatLapsedInTheRange_IsLapsed_WhateverTheFlag()
     {
         var b = await NewAsync();

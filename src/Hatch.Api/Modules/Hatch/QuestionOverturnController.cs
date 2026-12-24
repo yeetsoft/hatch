@@ -70,7 +70,8 @@ public class QuestionOverturnController(
         if (answer.Length > EfHatchComment.MaxBodyLength)
             return BadRequest($"an answer is at most {EfHatchComment.MaxBodyLength} characters");
 
-        var question = await db.Comments.AsNoTracking().FirstOrDefaultAsync(
+        // Tracked: the overturn stamps it, in the same save as the answer.
+        var question = await db.Comments.FirstOrDefaultAsync(
             c => c.Id == id && c.IssueId == issue.Id && c.Kind == EfHatchComment.Question, ct);
         if (question is null) return BadRequest($"comment {id} is not a question on {key}");
 
@@ -171,6 +172,7 @@ public class QuestionOverturnController(
             // concurrency token, so a second request that read the same number
             // fails here rather than writing a second AER-12.
             project.NextIssueNumber++;
+            question.OverturnedAt = now;
             db.Comments.Add(comment);
             db.IssueEvents.Add(answered);
             db.Issues.Add(task);

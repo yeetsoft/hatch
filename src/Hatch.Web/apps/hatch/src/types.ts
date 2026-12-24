@@ -1329,6 +1329,8 @@ export interface Question {
   /** The option the board went ahead on, only while its settle stands: the
       recommended one, or where that needed a person, the one that does not. */
   settledOn?: string | null;
+  /** When a person overturned this question, or null where nobody has. */
+  overturnedAt?: string | null;
 }
 
 /** What overturning a look-back question answers with: the question, now
@@ -3478,6 +3480,10 @@ export interface DecisionsOwedWindow {
   asked: number;
   answered: number;
   lapsed: number;
+  /** Questions the board settled in the window. */
+  settled: number;
+  /** Of the settled, the ones a person has overturned, at any time up to the read. */
+  overturned: number;
   /** Null when no question was answered: a wait with nothing behind it. */
   medianWaitSeconds: number | null;
   p90WaitSeconds: number | null;

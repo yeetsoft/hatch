@@ -23,11 +23,13 @@ public static class FlowReport
     /// answered it itself by lapsing it, and is only set where no person has.
     /// <paramref name="AnsweredBy"/> and <paramref name="AnsweredByKind"/> name who
     /// wrote that first answer; the kind is null on a note the board wrote or an
-    /// older row that kept none.
+    /// older row that kept none. <paramref name="SettledAt"/> is when the board let the work go
+    /// ahead on it, and <paramref name="OverturnedAt"/> when a person overturned it.
     /// </summary>
     public sealed record Question(
         long IssueId, long Id, DateTimeOffset AskedAt, DateTimeOffset? AnsweredAt, DateTimeOffset? LapsedAt = null,
-        string? AnsweredBy = null, string? AnsweredByKind = null);
+        string? AnsweredBy = null, string? AnsweredByKind = null,
+        DateTimeOffset? SettledAt = null, DateTimeOffset? OverturnedAt = null);
 
     /// <summary>One work-log session against an issue.</summary>
     public sealed record Session(long IssueId, DateTimeOffset EndedAt, bool IsError);

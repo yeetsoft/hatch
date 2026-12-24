@@ -131,6 +131,21 @@ public class DecisionsOwedPageTests(ITestOutputHelper output)
                 Assert.Contains("Approved", text, StringComparison.Ordinal);
                 Assert.Contains(person, text, StringComparison.Ordinal);
 
+                // Settled and Overturned stand after Lapsed, two and one on both rows, with a line saying what they are.
+                Assert.Equal(
+                    "Lapsed,Settled,Overturned",
+                    await harness.EvaluateAsync<string>(
+                        deadline,
+                        "reading the headings",
+                        "() => [...document.querySelectorAll('main table')[0].querySelectorAll('thead th')].slice(3, 6).map(c => c.textContent).join()"));
+                Assert.Equal(
+                    "2/1 2/1",
+                    await harness.EvaluateAsync<string>(
+                        deadline,
+                        "reading the settled counts",
+                        "() => [...document.querySelectorAll('main table')[0].querySelectorAll('tbody tr')].map(r => `${r.cells[4].textContent}/${r.cells[5].textContent}`).join(' ')"));
+                Assert.Contains("Settled: the board let the question go ahead", text, StringComparison.Ordinal);
+
                 // The page fits the phone: the tables scroll inside themselves, not the document.
                 Assert.True(
                     await harness.EvaluateAsync<bool>(
@@ -185,6 +200,7 @@ public class DecisionsOwedPageTests(ITestOutputHelper output)
     /// <summary>
     /// What waited on a person: a question answered by a person, one answered by a key, one still open,
     /// a pull request in review, and one pull request approved out of review into a protected column.
+    /// The board settled both answered questions, and the person overturned one of them.
     /// The project's limit is set on its row, as the dialog would.
     /// </summary>
     private static async Task SeedAsync(IServiceProvider services, string person)
@@ -225,6 +241,9 @@ public class DecisionsOwedPageTests(ITestOutputHelper output)
         var byPerson = Ask(now.AddDays(-5));
         var byKey = Ask(now.AddDays(-3));
         var open = Ask(now.AddDays(-1));
+        byPerson.SettledAt = byPerson.CreatedAt.AddHours(1);
+        byPerson.OverturnedAt = byPerson.CreatedAt.AddHours(2);
+        byKey.SettledAt = byKey.CreatedAt.AddHours(1);
         db.Comments.AddRange(byPerson, byKey, open);
         await db.SaveChangesAsync();
 
