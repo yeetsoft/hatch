@@ -63,6 +63,57 @@ public sealed class ReadinessCommandTests : RepoFixture
             h.Said);
     }
 
+    private static readonly DateTimeOffset Asked = new(2026, 12, 13, 9, 30, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void A_shaping_prints_after_the_goal_and_before_the_note_waiting_or_under_way_and_under_a_heading()
+    {
+        var waiting = AnArea(1, null, "Alerts", 4, "Works in the lab", note: "Soon.", noteBy: "ada", noteAt: Asked) with
+        {
+            Goal = new ReadinessGoalDto(5, "Works in a relevant setting", null, false, false, false, []),
+            Shaping = new ReadinessShapingDto("waiting", 3, null, "ada", Asked),
+        };
+        var underWay = AnArea(2, 1, "Email", 0, "Not yet at level 1") with
+        {
+            Shaping = new ReadinessShapingDto("under_way", null, "HA-41", "a person", Asked),
+        };
+        var heading = AnArea(3, null, "Operations", null, null) with
+        {
+            Shaping = new ReadinessShapingDto("waiting", 1, null, "grace\nh", Asked),
+        };
+
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [waiting, underWay, heading] }]);
+
+        Assert.Equal(
+            [
+                "HA Alerts  TRL 4  Works in the lab",
+                "  nothing is written above TRL 4",
+                "  goal TRL 5  Works in a relevant setting",
+                "  shaping  waiting, third  asked by ada 13 Dec 2026",
+                "  ada, 13 Dec 2026: Soon.",
+                "  HA Email  TRL 0  Not yet at level 1",
+                "    nothing is written above TRL 0",
+                "    shaping  under way  HA-41  asked by a person 13 Dec 2026",
+                "Operations",
+                "  shaping  waiting, first  asked by grace h 13 Dec 2026",
+            ],
+            lines);
+    }
+
+    [Fact]
+    public void A_project_starts_with_its_shaping_pace_where_asks_wait_or_the_limit_is_not_the_default()
+    {
+        static string First(ReadinessProjectShapingDto pace) =>
+            ReadinessCommand.Draw([Hatch with { Areas = [], Shaping = pace }])[0];
+
+        var next = new DateTimeOffset(2026, 12, 25, 13, 0, 0, TimeSpan.FromHours(1));
+
+        Assert.Equal("HA shaping  limit 5 a day  3 waiting  next may be filed after 2026-12-25 12:00 UTC", First(new(5, 3, next)));
+        Assert.Equal("HA shaping  limit 5 a day  1 waiting", First(new(5, 1, null)));
+        Assert.Equal("HA shaping  limit 2 a day  0 waiting", First(new(2, 0, null)));
+        Assert.Equal("HA has no areas", First(new(5, 0, null)));
+    }
+
     [Fact]
     public async Task Each_area_prints_its_level_and_what_stops_the_next_one()
     {

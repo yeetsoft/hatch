@@ -1440,6 +1440,23 @@ HA Alerts  TRL 4  Works in the lab
     nothing is written at TRL 7 or above, so the goal cannot be met
 ```
 
+An area asked for its [next levels](readiness#shaping-the-next-levels) says where that stands, after
+its goal and before its note, and a heading says it under its name. A waiting ask gives its place in
+the project's filing order, and one under way gives its ticket. Both end with who asked and the day in
+UTC. The place is in words to tenth and in figures after (`11th`). Where an ask waits, or the project's
+daily limit is not five, its block starts with a line for the limit and the count, and where the day's
+limit is filed, with when the next may be filed:
+
+```
+HA shaping  limit 5 a day  3 waiting  next may be filed after 2026-12-25 12:00 UTC
+HA Alerts  TRL 4  Works in the lab
+  nothing is written above TRL 4
+  shaping  waiting, third  asked by ada 13 Dec 2026
+  HA Email alerts  TRL 9  Proven in operation
+    at TRL 9
+    shaping  under way  HA-41  asked by a person 12 Dec 2026
+```
+
 ### ladder
 
 ```

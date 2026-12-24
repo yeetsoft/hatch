@@ -5313,7 +5313,12 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   `ProjectId`, which an older row leaves null. A key may read it, and `hatch readiness`
   prints it. Each area also carries `numbers`: for each name, the latest day's value and the values on
   exactly the days 7 and 28 before it. `AreaNumberReads` reads them in one statement, at most three
-  rows for each area and name, so the rows read do not grow with the days kept.
+  rows for each area and name, so the rows read do not grow with the days kept. Each area also carries
+  `shaping`: `waiting`, with its `place` in the order `ShapingFiler.FilingOrder` files in, or
+  `under_way`, with its ticket's key, while the ticket is left of review; and who asked and when.
+  Each project carries its daily limit, its waiting count and `nextMayFileAt`, from
+  `ShapingVerdict.Judge`. One statement reads the asks, returning only those waiting, filed in the last
+  day or with an open ticket, so the rows returned do not grow with the shapings ever filed.
 
 ### Capability
 
