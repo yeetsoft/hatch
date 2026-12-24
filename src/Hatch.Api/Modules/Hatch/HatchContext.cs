@@ -235,6 +235,12 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The goose's record of its sweeps. Belongs to no project, so it has no query filter.</summary>
     public DbSet<EfHatchGooseRun> GooseRuns => Set<EfHatchGooseRun>();
 
+    /// <summary>The board's part. Belongs to no project, so it has no query filter.</summary>
+    public DbSet<EfHatchPart> Parts => Set<EfHatchPart>();
+
+    /// <summary>What the part is watching - see <see cref="EfHatchPartThread"/>. Filtered by its ticket's project, where it has one.</summary>
+    public DbSet<EfHatchPartThread> PartThreads => Set<EfHatchPartThread>();
+
     /// <summary>When a <see cref="FindingCheck"/>'s condition began, before it stands long enough to open a <see cref="GooseFindings"/> row.</summary>
     public DbSet<EfHatchGooseSighting> GooseSightings => Set<EfHatchGooseSighting>();
 
@@ -722,6 +728,22 @@ public class HatchContext : DbContext, IModuleContext
             e.HasOne(t => t.Issue)
                 .WithMany()
                 .HasForeignKey(t => t.IssueId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A part's thread goes with its part, and with its ticket where it has
+        // one. A free-standing thing has no ticket and no cascade from one.
+        modelBuilder.Entity<EfHatchPartThread>(e =>
+        {
+            e.HasOne(t => t.Part)
+                .WithMany()
+                .HasForeignKey(t => t.PartId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(t => t.Issue)
+                .WithMany()
+                .HasForeignKey(t => t.IssueId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -1869,6 +1891,10 @@ public class HatchContext : DbContext, IModuleContext
             || (e.Issue!.Project!.Kind == List && (Lists.Contains(e.Issue!.ProjectId) || HeldTodos.Contains(e.IssueId))));
         modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchPartThread>().HasQueryFilter(e =>
+            e.IssueId == null
+            || (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         // A capability belongs to a project; an older build's row has none and reads as its ambition's.
         modelBuilder.Entity<EfHatchCapability>().HasQueryFilter(e =>

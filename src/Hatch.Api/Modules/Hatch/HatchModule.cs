@@ -287,6 +287,7 @@ public static class HatchModule
         // Scoped like the two jobs above. The lock is a singleton because it
         // holds no state, only takes a connection of its own per sweep.
         services.AddScoped<IAppJob, GooseJob>();
+        services.AddScoped<PartNotebook>();
         services.AddSingleton<IGooseLock, PostgresGooseLock>();
         services.AddSingleton<GooseWatch>();
 
