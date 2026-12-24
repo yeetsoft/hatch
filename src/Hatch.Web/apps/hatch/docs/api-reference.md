@@ -4178,7 +4178,9 @@ under v1, or where the limit is `max`. `gc` is the garbage collector's
 `threads` and the work `queued` for one. `pools` has `hatch` and `quartz`, each
 the configured `size` and the connections `inUse` and `idle` as the database
 driver counts them: those two are null until the pool has been opened, and a
-pool with no connection string is null. `answered503` counts the requests
+pool with no connection string is null. `hatch` also has `waiting`, the requests
+held for a connection now, `0` when none is; `quartz` has no `waiting`, since
+the scheduler opens its own connections. `answered503` counts the requests
 answered `503` for a full pool since the process started. It runs no statement
 and carries no connection string, database host or password. The same callers
 may read it as `/diagnostics/requests`. [Sizing the

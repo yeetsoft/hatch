@@ -97,6 +97,10 @@ public static class HatchModule
             check.ListenForCollections();
             return check;
         });
+
+        // One line a minute on how the copy stands, so the log shows it up to a crash (HA-3895).
+        services.AddSingleton<IProcessPressure>(sp => sp.GetRequiredService<ProcessPressure>());
+        services.AddSingleton<IRequestWatchCheck, PressureLogCheck>();
         services.AddHostedService<RequestWatch>();
 
         // Wakes a runner's waiting conversation-turns polls at once on this copy; another copy is seen at the next look.

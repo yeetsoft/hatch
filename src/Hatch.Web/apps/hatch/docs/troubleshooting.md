@@ -1050,6 +1050,33 @@ CPU, memory, threads or database connections.
   the ceiling on purpose: the console logger writes from a background queue, so
   a line logged an instant before a crash may never reach the log. The setting
   is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Read how the copy stood before a crash.** Every minute the API writes one
+  Information line (`Hatch__PressureLogSeconds`, default `60`, `0` for none),
+  so the log shows how it stood up to the moment it died, though its memory
+  died with it:
+
+  ```
+  docker compose logs api | grep "Pressure:"
+  ```
+
+  For example: *Pressure: heap 943718400 bytes (82%), GC paused 3.5%, pool 30
+  of 30 in use, 0 idle, 12 waiting, quartz 1 in use, 2 idle, 41 threads, 0
+  queued, 7 in flight, 1840 requests in 60s: GET api/board=900; GET
+  api/issues=410; ...*. The fields, by their structured-log names:
+  `HeapBytes` and `HeapPercent` (of the ceiling the runtime holds the heap to,
+  as in the line above); `GcPausePercent`, the share of the interval, not of
+  the time since start, so an interval with no pause reads `0`; `PoolSize`,
+  `PoolInUse`, `PoolIdle` and `PoolWaiting` for the main database pool, where
+  `PoolWaiting` is the requests held for a connection now; `QuartzInUse` and
+  `QuartzIdle` for the scheduler's pool; `Threads` and `Queued` for the thread
+  pool; `InFlight`, the requests running now; `Requests` and `Seconds`, the
+  requests made since the line before and how long ago that was; and `Routes`.
+  `Routes` names the ten routes with the most requests in the interval as
+  `METHOD route=count`, then `and N more=count` for the rest, so `Requests`
+  is always the sum of every route, fast ones included. Routes are named by
+  pattern and never by path. A pool the API has not opened reads `0`. The
+  first line covers the time since the API started. The setting is in [what the
+  API reads](deployment-overview#what-the-api-reads).
 - **Rows are counted as they are read.** `rows` is the rows the request's
   commands handed back, added as each is read and not when the reader closes,
   so a request that was cancelled or threw part-way shows the rows it read

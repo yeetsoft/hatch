@@ -557,27 +557,62 @@ internal sealed class RowCountingReader(DbDataReader inner, ScanTally tally) : D
 /// </summary>
 public sealed class ConnectionTimer : DbConnectionInterceptor
 {
+    private static long waiting;
+
     public static ConnectionTimer Instance { get; } = new();
+
+    /// <summary>
+    /// The opens in progress now, through EF, across every request: each is
+    /// either holding for a free pooled connection or opening a new one, and
+    /// a quick one is counted for the instant it takes. Connections Quartz
+    /// opens on its own are not seen here. With the pool full, this is the
+    /// number of callers held for a connection.
+    /// </summary>
+    public static long Waiting => Interlocked.Read(ref waiting);
 
     private static void Add(TimeSpan duration) =>
         ScanTally.Current?.AddConnectionWait(StatementCounter.ToStopwatchTicks(duration));
 
-    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData) =>
+    // The count is moved before Add, so a throw out of Add cannot leak one.
+    public override InterceptionResult ConnectionOpening(
+        DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
+    {
+        Interlocked.Increment(ref waiting);
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+        DbConnection connection, ConnectionEventData eventData, InterceptionResult result,
+        CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref waiting);
+        return ValueTask.FromResult(result);
+    }
+
+    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+    {
+        Interlocked.Decrement(ref waiting);
         Add(eventData.Duration);
+    }
 
     public override Task ConnectionOpenedAsync(
         DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
     {
+        Interlocked.Decrement(ref waiting);
         Add(eventData.Duration);
         return Task.CompletedTask;
     }
 
-    public override void ConnectionFailed(DbConnection connection, ConnectionErrorEventData eventData) =>
+    public override void ConnectionFailed(DbConnection connection, ConnectionErrorEventData eventData)
+    {
+        Interlocked.Decrement(ref waiting);
         Add(eventData.Duration);
+    }
 
     public override Task ConnectionFailedAsync(
         DbConnection connection, ConnectionErrorEventData eventData, CancellationToken cancellationToken = default)
     {
+        Interlocked.Decrement(ref waiting);
         Add(eventData.Duration);
         return Task.CompletedTask;
     }
