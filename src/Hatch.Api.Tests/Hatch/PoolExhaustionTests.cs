@@ -175,12 +175,19 @@ public class PoolExhaustionTests
             Assert.Equal(PoolSize, held.Count);
 
             var waiting = client.GetAsync("/api/issues");
+
+            // The count of callers held for a connection, which the pressure line and the diagnostics answer carry.
+            // A count only: the length of the wait is known failure #134 and is not asserted on.
+            var pressure = factory.Services.GetRequiredService<ProcessPressure>();
+            await PollAsync(() => pressure.Read().Hatch!.Waiting >= 1, "a caller counted as waiting for a connection");
+
             await Task.Delay(1000);
             foreach (var db in held) await db.DisposeAsync();
             held.Clear();
 
             using var response = await waiting;
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            await PollAsync(() => pressure.Read().Hatch!.Waiting == 0, "the waiting count back at 0");
 
             // Read off the services rather than over the route: while the pool
             // was full, the wall's key lookup would have found it full too.
@@ -195,6 +202,17 @@ public class PoolExhaustionTests
             await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
             await factory.DisposeAsync();
             await MinimalDatabases.DropAsync(hatch, quartz);
+        }
+    }
+
+    /// <summary>Waits up to five seconds for <paramref name="condition"/>, and fails with what it was waiting for.</summary>
+    private static async Task PollAsync(Func<bool> condition, string what)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (!condition())
+        {
+            Assert.True(DateTimeOffset.UtcNow < deadline, $"never saw {what}");
+            await Task.Delay(25);
         }
     }
 

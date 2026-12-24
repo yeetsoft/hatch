@@ -69,9 +69,10 @@ public class IdleRunnerMinuteTests
     //                    TakeoverWaitSeconds (Hatch.Cli/GoToWork.Takeover.cs) are both 20 seconds,
     //                    and a call is asked again the moment it answers: 3 a minute each.
     //   work/review      MergeTrain.ClockAsync ticks every mergeInterval seconds (5; GoToWork.cs) and the
-    //                    poll asks once at the 60 second --interval: 13 a minute. A runner that drives
-    //                    no train will ask more slowly once a later story lands; that story edits the
-    //                    "drives nothing" line, which is the one in the total.
+    //                    poll asks once at the 60 second --interval. A runner that drives a train keeps
+    //                    that tick: 12 + 1 = 13 a minute. One the board has told it drives nothing waits
+    //                    MergeTrain.IdleInterval (30 seconds; MergeTrain.WaitAfterTick) between ticks:
+    //                    2 + 1 = 3 a minute, and that "drives nothing" line is the one in the total.
     //   runners/{name}   MergeTrain.AskAsync waits Readout.DriveBound / 3, and DefaultDriveBound is 90
     //                    seconds: 2 a minute.
     //   runners/sessions the beat, once a minute.
@@ -99,14 +100,14 @@ public class IdleRunnerMinuteTests
         [Next] = (3, 14),
         [Takeover] = (3, 12),
         [ReviewDrivingATrain] = (13, 10),
-        [ReviewDrivingNothing] = (13, 10),
+        [ReviewDrivingNothing] = (3, 10),
         [Runner] = (2, 17),
         [Beat] = (1, 25),
         [Queue] = (1, 47),
     };
 
     /// <summary>The statements one idle runner sends in a minute: each line's calls times its statements, every line but <see cref="NotInTheTotal"/>.</summary>
-    private const int TotalPerMinute = 314;
+    private const int TotalPerMinute = 214;
 
     private const string Machine = "box-0:/work";
     private const string RunnerName = "runner-0";
