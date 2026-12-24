@@ -11,14 +11,14 @@ internal static class FirstFirings
     /// <summary>
     /// Everything ReflectionCadence, Feed, Screening, Backup, Goose, ChatSend, ChatReport, ChatReadiness, ServingBuildsPrune,
     /// ChatFiledReplySync and
-    /// ChatConversationRelay, QuestionSettle and AwayQuestion are registered under - the jobs, and so the triggers, this group is left holding.
+    /// ChatConversationRelay, QuestionSettle, AwayQuestion and AwayReturn are registered under - the jobs, and so the triggers, this group is left holding.
     /// </summary>
     internal const string JobGroup = "Hatch.Api";
 
     /// <summary>
     /// ReflectionCadence's, Feed's, Screening's, Backup's, the goose's, ChatSend's, ChatReport's, ChatReadiness's, ServingBuildsPrune's,
     /// ChatFiledReplySync's and
-    /// ChatConversationRelay's, QuestionSettle's and AwayQuestion's triggers start now, so their first firings land inside the few hundred milliseconds
+    /// ChatConversationRelay's, QuestionSettle's, AwayQuestion's and AwayReturn's triggers start now, so their first firings land inside the few hundred milliseconds
     /// between /health/ready answering and this host being disposed. Disposed
     /// mid-firing, Quartz fails to build the job from a service provider that
     /// is already gone and says so at Error - the test's own teardown, not a
@@ -70,6 +70,7 @@ internal static class FirstFirings
             new TriggerKey("ChatConversationRelay_Trigger", JobGroup),
             new TriggerKey("QuestionSettle_Trigger", JobGroup),
             new TriggerKey("AwayQuestion_Trigger", JobGroup),
+            new TriggerKey("AwayReturn_Trigger", JobGroup),
         };
         using var capped = new CancellationTokenSource(cap);
         var token = capped.Token;
