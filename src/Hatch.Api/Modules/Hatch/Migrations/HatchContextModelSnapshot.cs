@@ -241,6 +241,45 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("AreaNumbers", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchAreaShaping", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AreaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("FiledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("IssueId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AreaId");
+
+                    b.HasIndex("IssueId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("AreaShapings", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchAttachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3610,7 +3649,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<Guid?>("ForPersonId")
                         .HasColumnType("uuid");
 
-                    b.Property<long>("IssueId")
+                    b.Property<long?>("IssueId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Kind")
@@ -3632,6 +3671,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<long>("StatusIdAtProposal")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
@@ -6391,6 +6433,32 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Area");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchAreaShaping", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchArea", "Area")
+                        .WithMany()
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
+                        .WithMany()
+                        .HasForeignKey("IssueId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Area");
+
+                    b.Navigation("Issue");
+
+                    b.Navigation("Project");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchAttachment", b =>
                 {
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
@@ -7149,8 +7217,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
                         .WithMany()
                         .HasForeignKey("IssueId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Issue");
                 });

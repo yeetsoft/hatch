@@ -1,6 +1,7 @@
 /* holiday.css against the design: for every look with a file in
-   packages/ui/src/theme/holiday/looks, the bar's contrast in both themes, the
-   two dark bar rules equal, and the paper equal to what the engine derives.
+   packages/ui/src/theme/holiday/looks, the bar's contrast in both themes and
+   the two dark bar rules equal; for a look with a paper, the paper equal to
+   what the engine derives, and for one without, no paper rule at all.
    Looks are found by directory, so a look added later needs no edit here. */
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs';
@@ -87,18 +88,27 @@ describe('holiday.css', () => {
       expect(barRule(id, 'dark', 'media')).toEqual(barRule(id, 'dark', 'attr'));
     });
 
-    it('keeps the two dark paper rules equal', () => {
-      expect(paperRule(id, 'dark', 'media')).toEqual(paperRule(id, 'dark', 'attr'));
-    });
+    const paper = look.paper;
+    if (paper) {
+      it('keeps the two dark paper rules equal', () => {
+        expect(paperRule(id, 'dark', 'media')).toEqual(paperRule(id, 'dark', 'attr'));
+      });
 
-    it.each(['light', 'dark'] as const)('derives its %s paper from its tint and hue', (theme) => {
-      const block = blocks[theme];
-      const primaryHue = hexToOklch(block['--primary']).h;
-      const derived = derivePalette({ ...IDENTITY, tint: look.paper.tint, tintHue: look.paper.hue - primaryHue }, block);
-      const written = paperRule(id, theme);
-      expect(Object.keys(written).sort()).toEqual([...PAPER_TOKENS].sort());
-      for (const token of PAPER_TOKENS) expect(written[token], `${id} ${theme} ${token}`).toBe(derived[token]);
-    });
+      it.each(['light', 'dark'] as const)('derives its %s paper from its tint and hue', (theme) => {
+        const block = blocks[theme];
+        const primaryHue = hexToOklch(block['--primary']).h;
+        const derived = derivePalette({ ...IDENTITY, tint: paper.tint, tintHue: paper.hue - primaryHue }, block);
+        const written = paperRule(id, theme);
+        expect(Object.keys(written).sort()).toEqual([...PAPER_TOKENS].sort());
+        for (const token of PAPER_TOKENS) expect(written[token], `${id} ${theme} ${token}`).toBe(derived[token]);
+      });
+    } else {
+      it('has no paper rule', () => {
+        expect(() => paperRule(id, 'light')).toThrow(': 0 rules');
+        expect(() => paperRule(id, 'dark', 'media')).toThrow(': 0 rules');
+        expect(() => paperRule(id, 'dark', 'attr')).toThrow(': 0 rules');
+      });
+    }
 
     describe.each(['light', 'dark'] as const)('the %s bar', (theme) => {
       const block = blocks[theme];

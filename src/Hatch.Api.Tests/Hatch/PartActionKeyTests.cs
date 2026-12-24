@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -20,7 +22,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// person's press does, or code at a level an admin set. A new kind of action fails here until what a key gets
 /// at its write is named.
 /// </summary>
-public class PartActionKeyTests
+public partial class PartActionKeyTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
 
@@ -91,6 +93,56 @@ public class PartActionKeyTests
             Assert.Empty(await p.Db.IssueEvents.AsNoTracking().Where(e => e.Kind == EfHatchIssueEvent.PriorityChanged).ToListAsync());
             await Task.CompletedTask;
         },
+
+        // The route refuses a key with its own sentence, ahead of anything it reads, so the project is as it was.
+        [SetProjectPriority.Name] = async p =>
+        {
+            var project = await p.Db.Projects.AsNoTracking().SingleAsync();
+            var projects = new ProjectsController(
+                p.Db, new FakeTimeProvider(Now), p.Caller, new StubActorDirectory(), new ProjectAccess(p.Db, new StubActorDirectory()),
+                NullLogger<ProjectsController>.Instance, new RankService(p.Db), TestClaims.With());
+
+            var answer = await projects.PutPriority(project.Id, new ProjectPriorityWriteRequest(ProjectPriorities.Paused), default);
+
+            var refused = Assert.IsType<ObjectResult>(answer.Result);
+            Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+            Assert.Equal(ProjectPriorities.Normal, (await p.Db.Projects.AsNoTracking().SingleAsync()).Priority);
+            Assert.Empty(await p.Db.ProjectEvents.AsNoTracking().ToListAsync());
+        },
+
+        // A runner's pause is a person's to lift: the route asks whether the caller is a program, before it reads a thing.
+        [LiftRunnerPause.Name] = async p =>
+        {
+            var session = new EfHatchRunnerSession
+            {
+                ApiKeyId = p.Caller.ApiKey!.Id, Kind = "loop", State = EfHatchRunner.Running, StartedAt = Now, LastSeenAt = Now,
+                AgentDownUntil = Now.AddMinutes(30), AgentDownKind = RunnerAgentDownKinds.BoardPaused,
+            };
+            p.Db.RunnerSessions.Add(session);
+            await p.Db.SaveChangesAsync();
+
+            // Nothing past the caller is touched on the way to the refusal.
+            var runners = new RunnersController(
+                p.Db, null!, null!, p.Caller, null!, new FakeTimeProvider(Now), Options.Create(new AuthOptions()), null!, null!,
+                null!, null!, null!, null!, null!, null!, null!, NullLogger<RunnersController>.Instance);
+
+            var refused = Assert.IsType<ObjectResult>(await runners.DeleteRunnerSessionPause(p.Caller.ApiKey.Name, session.Id, default));
+
+            Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+            var held = await p.Db.RunnerSessions.AsNoTracking().SingleAsync();
+            Assert.Equal((RunnerAgentDownKinds.BoardPaused, session.AgentDownUntil), (held.AgentDownKind, held.AgentDownUntil));
+        },
+
+        // The route takes no key: the gate refuses it before the filer runs, so no bug is filed.
+        [FileBug.Name] = async p =>
+        {
+            var gate = typeof(GooseFindingBugController).GetMethod(nameof(GooseFindingBugController.PostBug))!
+                .GetCustomAttributes<RequireRoleAttribute>(inherit: false).Single();
+
+            Assert.False(gate.AcceptKey);
+            Assert.Empty(await p.Db.Issues.AsNoTracking().Where(i => i.Type == "bug").ToListAsync());
+            await Task.CompletedTask;
+        },
     };
 
     public static TheoryData<string> Kinds => new(PartActions.All.Select(a => a.Kind));
@@ -137,12 +189,21 @@ public class PartActionKeyTests
     {
         var (verb, path) = (writes.Split(' ')[0], writes.Split(' ')[1]);
 
+        // A controller may carry its route on the class or spell it whole on each action; a parameter's constraint
+        // (`{id:int}`) is not part of the path a person reads.
+        static string Spelled(MethodInfo m, HttpMethodAttribute h) =>
+            Constraint().Replace(
+                "/" + string.Join('/', new[] { m.DeclaringType!.GetCustomAttribute<RouteAttribute>()?.Template, h.Template }.Where(t => !string.IsNullOrEmpty(t))),
+                "{$1}");
+
         return typeof(HatchContext).Assembly.GetTypes()
-            .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && t.GetCustomAttribute<RouteAttribute>() is not null)
+            .Where(t => typeof(ControllerBase).IsAssignableFrom(t))
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-            .FirstOrDefault(m => m.GetCustomAttributes<HttpMethodAttribute>().Any(h =>
-                h.HttpMethods.Contains(verb) && "/" + m.DeclaringType!.GetCustomAttribute<RouteAttribute>()!.Template + "/" + h.Template == path));
+            .FirstOrDefault(m => m.GetCustomAttributes<HttpMethodAttribute>().Any(h => h.HttpMethods.Contains(verb) && Spelled(m, h) == path));
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\{(\w+):[^}]+\}")]
+    private static partial System.Text.RegularExpressions.Regex Constraint();
 
     private sealed class Probe
     {
@@ -150,6 +211,7 @@ public class PartActionKeyTests
         public required IssueHumanWorkController HumanWork { get; init; }
         public required IssueMoves Moves { get; init; }
         public required IssueThreadController Thread { get; init; }
+        public required StubCallerIdentity Caller { get; init; }
         public string Key => "AER-1";
 
         public Task<EfHatchIssue> IssueAsync(bool tracked = false) =>
@@ -174,6 +236,7 @@ public class PartActionKeyTests
             return new Probe
             {
                 Db = db,
+                Caller = caller,
                 HumanWork = new IssueHumanWorkController(db, new StubActorDirectory(), TestClaims.With(), caller, new FakeTimeProvider(Now)),
                 Moves = PartTestWorld.Moves(db, new FakeTimeProvider(Now)),
                 Thread = new IssueThreadController(db, caller, new FakeTimeProvider(Now)),

@@ -115,6 +115,10 @@ describe('currentLook', () => {
     expect(currentLook(CHRISTMAS, env({ local: answer(true, { 'christmas-eve': false }) }))).toBe('christmas-day');
   });
 
+  it('gives an observance its look once an admin has switched it on', () => {
+    expect(currentLook(MEMORIAL, env({ local: answer(true, { 'memorial-day': true }) }))).toBe('memorial-day');
+  });
+
   it('gives an id the browser has no look for no say over any other', () => {
     expect(currentLook(CHRISTMAS, env({ local: answer(true, { 'a-holiday-from-next-year': true }) }))).toBe('christmas-day');
   });

@@ -1578,26 +1578,8 @@ public class ProjectsController(
         if (!ProjectPriorities.All.Contains(request.Priority))
             return BadRequest($"\"{request.Priority}\" is not a project level - {string.Join(", ", ProjectPriorities.All.SkipLast(1))} or {ProjectPriorities.All[^1]}");
 
-        if (request.Priority != project.Priority)
+        if (ProjectPriorityWrites.Stage(db, project, request.Priority, await caller.ActorNameAsync(ct), time.GetUtcNow()))
         {
-            var was = project.Priority;
-            var since = project.PriorityAt;
-            var now = time.GetUtcNow();
-            project.Priority = request.Priority;
-            var actor = await caller.ActorNameAsync(ct);
-            project.PriorityBy = actor;
-            project.PriorityAt = now;
-
-            // The row keeps only the level in force, so each change leaves one event: what a pause read
-            // folds to know when a project was paused. It names no area or capability.
-            db.ProjectEvents.Add(new EfHatchProjectEvent
-            {
-                ProjectId = id,
-                Actor = actor,
-                Kind = EfHatchProjectEvent.PriorityChanged,
-                Payload = JsonSerializer.Serialize(new { from = was, to = request.Priority, since }),
-                At = now,
-            });
             await db.SaveChangesAsync(ct);
             logger.LogInformation("Project {ProjectKey} level set to {Priority} by {Actor}", project.Key, project.Priority, project.PriorityBy);
         }

@@ -80,7 +80,7 @@ public static class Columns
             : Advance(statuses, from);
 
     /// <summary>
-    /// The review column a brainstorm, a reflection or a screening standing in
+    /// The review column a brainstorm, a reflection, a screening or a shaping standing in
     /// <paramref name="from"/> may be aimed at instead of <see cref="Target"/>:
     /// <see cref="AwaitingReview"/>, when <paramref name="from"/> is on the board,
     /// is not terminal or deferred, is not the review column itself, stands left
@@ -88,8 +88,8 @@ public static class Columns
     /// that column. Null otherwise.
     /// </summary>
     /// <remarks>
-    /// <para>These three types file their work as tickets, as verdicts and as comments rather than as
-    /// code, so their one row runs from the breakdown column straight to review.
+    /// <para>These four types file their work as tickets, as verdicts, as drafts and as comments rather
+    /// than as code, so their one row runs from the breakdown column straight to review.
     /// The rule is written once, here, for the scan, the named dispatch and the
     /// unreachable-row flag to share. Whether a ticket takes the route is
     /// <see cref="ReachesReview"/>'s question, asked of the row's types. Nothing
@@ -107,14 +107,14 @@ public static class Columns
 
     /// <summary>
     /// Whether a row's <paramref name="types"/> name <paramref name="type"/>, which
-    /// must be <c>brainstorm</c>, <c>reflection</c> or <c>screening</c> - the three types that run
-    /// to the review column from the breakdown column. Empty types do not count:
-    /// a row that covers everything is not one an operator wrote for these three,
+    /// must be <c>brainstorm</c>, <c>reflection</c>, <c>screening</c> or <c>shaping</c> - the four
+    /// types that run to the review column from the breakdown column. Empty types do not count:
+    /// a row that covers everything is not one an operator wrote for these four,
     /// and counting it would take every default-types row on that edge out of the
     /// unreachable flag.
     /// </summary>
     public static bool ReachesReview(string types, string type) =>
-        type is "brainstorm" or "reflection" or "screening" && EfHatchPlaybook.SplitTypes(types).Contains(type);
+        type is "brainstorm" or "reflection" or "screening" or "shaping" && EfHatchPlaybook.SplitTypes(types).Contains(type);
 
     /// <summary>
     /// The last stop before shipped: the column immediately left of the first
@@ -211,9 +211,9 @@ public static class Columns
     /// its first epic and a parent after. A row that answers questions or works
     /// out changes is reachable there and nowhere else.</para>
     ///
-    /// <para>A brainstorm, a reflection or a screening is the other: standing left of the implementation
-    /// column it is aimed at the review column (<see cref="ReviewReach"/>), so a plain row on
-    /// that edge is reachable when its <paramref name="types"/> name one of the three. Empty
+    /// <para>A brainstorm, a reflection, a screening or a shaping is the other: standing left of the
+    /// implementation column it is aimed at the review column (<see cref="ReviewReach"/>), so a plain row
+    /// on that edge is reachable when its <paramref name="types"/> name one of the four. Empty
     /// types do not count, and a row naming any other type there keeps the sentence.</para>
     ///
     /// <para>It reads the list it is handed, with no database call.</para>
@@ -243,12 +243,13 @@ public static class Columns
 
         if (ambitionRuns && !isCheck && !shapesAmbition && !designs) return null;
 
-        // A brainstorm, a reflection or a screening runs from the breakdown column to review, where
-        // the scan aims it (Dispatch.RunsToReview): a plain row naming one of the three on
-        // that edge is reachable. A check or a flagged row never is.
+        // A brainstorm, a reflection, a screening or a shaping runs from the breakdown column to
+        // review, where the scan aims it (Dispatch.RunsToReview): a plain row naming one of the
+        // four on that edge is reachable. A check or a flagged row never is.
         if (!isCheck && !shapesAmbition && !designs
             && ReviewReach(statuses, from)?.Id == toStatusId
-            && (ReachesReview(types, "brainstorm") || ReachesReview(types, "reflection") || ReachesReview(types, "screening"))) return null;
+            && (ReachesReview(types, "brainstorm") || ReachesReview(types, "reflection")
+                || ReachesReview(types, "screening") || ReachesReview(types, "shaping"))) return null;
 
         var target = Target(statuses, from);
         if (target?.Id == toStatusId) return null;
