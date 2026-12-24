@@ -61,10 +61,21 @@ public class QuestionSettleJob(
         // Projects that have a clock. The smallest wait of each is the earliest a question of theirs can settle.
         var clocks = await db.Projects.AsNoTracking()
             .Where(p => p.QuestionClockLevel != null)
-            .Select(p => new { p.Id, p.QuestionClockEasyMinutes, p.QuestionClockHardMinutes })
+            .Select(p => new
+            {
+                p.Id, p.QuestionClockEasyMinutes, p.QuestionClockHardMinutes,
+                p.QuestionClockAwayEasyMinutes, p.QuestionClockAwayHardMinutes,
+            })
             .ToListAsync(ct);
+
+        // The least of all four waits, so a question waiting on the away pair is not filtered out early:
+        // each candidate is checked whole, against the pair in force, by ReadAsync.
         var shortest = clocks
-            .Select(c => (c.Id, Wait: new[] { c.QuestionClockEasyMinutes, c.QuestionClockHardMinutes }.Where(m => m is not null).Min()))
+            .Select(c => (c.Id, Wait: new[]
+            {
+                c.QuestionClockEasyMinutes, c.QuestionClockHardMinutes,
+                c.QuestionClockAwayEasyMinutes, c.QuestionClockAwayHardMinutes,
+            }.Where(m => m is not null).Min()))
             .Where(c => c.Wait is not null)
             .ToDictionary(c => c.Id, c => c.Wait!.Value);
         if (shortest.Count == 0) return;
@@ -144,17 +155,23 @@ public class QuestionSettleJob(
                 IssueTitle = c.Issue.Title,
                 Easy = c.Issue.Project.QuestionClockEasyMinutes,
                 Hard = c.Issue.Project.QuestionClockHardMinutes,
+                AwayEasy = c.Issue.Project.QuestionClockAwayEasyMinutes,
+                AwayHard = c.Issue.Project.QuestionClockAwayHardMinutes,
                 ClockLevel = c.Issue.Project.QuestionClockLevel,
             })
             .FirstOrDefaultAsync(ct);
         if (q is null) return null;
 
         var dangerous = (await QuestionDanger.AmongAsync(db, [q.IssueId], ct)).Contains(q.IssueId);
+
+        // Read against now each time, so the owners coming back changes the very next sweep and nothing is stored.
+        var ownersAway = (q.AwayEasy is not null || q.AwayHard is not null)
+            && (await QuestionOwnersAway.ProjectsAsync(db, [q.ProjectId], now, ct)).Contains(q.ProjectId);
         var settling = QuestionSettling.Decide(
             new QuestionSettling.Facts(
                 q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous,
                 q.ClockStoppedAt is not null, q.PersonLevelAt),
-            new QuestionSettling.Clock(q.Easy, q.Hard, q.ClockLevel),
+            QuestionSettling.ClockFor(q.Easy, q.Hard, q.AwayEasy, q.AwayHard, q.ClockLevel, ownersAway),
             now);
 
         return new Read(q.IssueId, q.ProjectId, q.ProjectKey, q.Number, q.IssueTitle, q.Body, q.Options, settling);
