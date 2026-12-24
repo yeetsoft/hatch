@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -28,16 +29,44 @@ public static class ShapingFiler
     private const int MintAttempts = 5;
 
     /// <summary>
+    /// Takes the project's turn at its shaping asks, which the ask, the filing and the withdrawal each
+    /// take before reading what they decide on: what two of them decide is a rule over many rows, which
+    /// no index can hold. The turn is a lock on the project's row, the one <see cref="AreaNumberWrites"/>
+    /// takes. Returns the transaction this call began, for the caller to commit, or null where one is
+    /// already open (its owner commits) or the database has none to begin.
+    /// </summary>
+    internal static async Task<IDbContextTransaction?> TakeTurnAsync(HatchContext db, int projectId, CancellationToken ct)
+    {
+        var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM hatch.\"Projects\" WHERE \"Id\" = {projectId} FOR NO KEY UPDATE", ct);
+        }
+
+        return transaction;
+    }
+
+    /// <summary>
     /// Files as many of the project's waiting asks as the day's limit allows, the oldest ask first and
     /// then in the order the areas stand on the chart. An area that has since become a heading, or
     /// reached the top of the scale, has its ask dropped instead, and that does not count against
-    /// the limit. A ticket and the stamp on its ask are one save, so an ask another firing took
-    /// first (<see cref="EfHatchAreaShaping.FiledAt"/> is a concurrency token) files nothing twice.
-    /// Where no playbook row would run a shaping, nothing is filed.
+    /// the limit. Filings for one project take turns (<see cref="TakeTurnAsync"/>), so two at once do
+    /// not pass the limit between them. A ticket and the stamp on its ask are one save, so an ask another
+    /// firing took first (<see cref="EfHatchAreaShaping.FiledAt"/> is a concurrency token) files nothing
+    /// twice. Where no playbook row would run a shaping, nothing is filed.
     /// </summary>
     public static async Task<IReadOnlyList<ShapingFiling>> FileDueAsync(
         HatchContext db, RankService ranks, EfHatchProject project, DateTimeOffset now, CancellationToken ct)
     {
+        await using var transaction = await TakeTurnAsync(db, project.Id, ct);
+
+        // Read again inside the turn: a stale NextIssueNumber would be taken for another firing's ticket.
+        await db.Entry(project).ReloadAsync(ct);
+
         var read = await ShapingStanding.ReadAsync(db, project, now, ct);
         var done = new List<ShapingFiling>();
         if (read.Waiting.Count == 0 || read.Row is not { } playbook || read.Verdict.MayFile == 0) return done;
@@ -57,6 +86,7 @@ public static class ShapingFiler
             if (result.Kind == ShapingFilingKind.Filed) filed++;
         }
 
+        if (transaction is not null) await transaction.CommitAsync(ct);
         return done;
     }
 

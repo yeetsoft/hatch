@@ -832,6 +832,12 @@ who asked and when - never an email - and in the same save sets the row's `Issue
 `UPDATE ... WHERE FiledAt IS NULL`, the ticket rolls back with it, and the filer moves on. With no row to run a
 shaping, nothing is filed and the asks wait.
 
+The ask, the job and the withdrawal take turns for each project: each locks the project's row
+(`ShapingFiler.TakeTurnAsync`, `FOR NO KEY UPDATE`) before reading what it decides on, and holds it to the end.
+So two filings at once do not pass the day's limit, two asks for one area make one row (the other answers
+`already`), and a withdrawal that meets a filing answers `409` naming the ticket. The ask holds one turn from its
+check through its filing, so a filing that throws rolls the ask back with it.
+
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)
 are a sixth and seventh field, written through their own route, `PUT

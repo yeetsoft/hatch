@@ -1,14 +1,20 @@
+using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Tests.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// The half of <see cref="ShapingJob"/> the database owns: the filer's queries in real SQL, and two copies of
-/// Hatch looking at one waiting ask filing it once, because the filed stamp is a concurrency token. Skips
-/// without a Postgres; run it with <c>make test-api-db</c>.
+/// The half of shaping the database owns: the filer's queries in real SQL, two copies of Hatch looking at one
+/// waiting ask filing it once, and asks, filings and withdrawals for one project taking turns for a lock on
+/// its row, which EF's in-memory provider has no way to take. Skips without a Postgres; run it with
+/// <c>make test-api-db</c>.
 /// </summary>
 public class ShapingJobDatabaseTests
 {
@@ -61,6 +67,84 @@ public class ShapingJobDatabaseTests
     }
 
     [SkippableFact]
+    public async Task TwoFilingsAtOnce_FileTheDaysLimit_AndNoMore()
+    {
+        var connection = await PrepareAsync();
+        await using var seedDb = Open(connection);
+        await SeedAsync(seedDb, areas: 12, limit: 5);
+
+        await using var holder = Open(connection);
+        await using var held = await HoldShapingWritesAsync(holder);
+
+        await using var first = Open(connection);
+        await using var second = Open(connection);
+        var runs = new[] { first, second }.Select(db => Task.Run(() => RunJobAsync(db))).ToArray();
+
+        await AssertStillWaitingAsync(runs);
+        await held.CommitAsync();
+        await Task.WhenAll(runs);
+
+        await using var read = Open(connection);
+        Assert.Equal(5, (await Shapings(read)).Count);
+        Assert.Equal(5, await read.AreaShapings.CountAsync(s => s.IssueId != null));
+        Assert.Equal(7, await read.AreaShapings.CountAsync(s => s.IssueId == null));
+        Assert.Equal(5, await read.ProjectEvents.CountAsync(e => e.Kind == EfHatchProjectEvent.ShapingFiled));
+    }
+
+    [SkippableFact]
+    public async Task TwoAsksAtOnce_ForOneArea_MakeOneAskAndOneTicket()
+    {
+        var connection = await PrepareAsync();
+        await using var seedDb = Open(connection);
+        await SeedAsync(seedDb, areas: 1, limit: 5, asked: false);
+        var area = await seedDb.Areas.SingleAsync();
+
+        await using var holder = Open(connection);
+        await using var held = await HoldShapingWritesAsync(holder);
+
+        await using var first = Open(connection);
+        await using var second = Open(connection);
+        var asks = new[] { first, second }.Select(db => Task.Run(() =>
+            Controller(db).PostShape(area.ProjectId, new([area.Id]), new RankService(db), CancellationToken.None))).ToArray();
+
+        await AssertStillWaitingAsync(asks);
+        await held.CommitAsync();
+        var answers = await Task.WhenAll(asks);
+
+        Assert.Equal(["already", "filed"], answers.Select(a => Assert.Single(a.Value!).Outcome).Order());
+        await using var read = Open(connection);
+        Assert.Equal(1, await read.AreaShapings.CountAsync());
+        Assert.Equal(["Area 1: next levels"], await Shapings(read));
+        Assert.Equal(1, await read.ProjectEvents.CountAsync(e => e.Kind == EfHatchProjectEvent.ShapingAsked));
+    }
+
+    [SkippableFact]
+    public async Task AWithdrawalRacingAFiling_IsToldTheTicket()
+    {
+        var connection = await PrepareAsync();
+        await using var seedDb = Open(connection);
+        await SeedAsync(seedDb, areas: 1, limit: 5);
+        var area = await seedDb.Areas.SingleAsync();
+
+        await using var holder = Open(connection);
+        await using var held = await HoldShapingWritesAsync(holder);
+
+        await using var filing = Open(connection);
+        var run = Task.Run(() => RunJobAsync(filing));
+        await AssertStillWaitingAsync(run);
+
+        await using var withdrawing = Open(connection);
+        var delete = Task.Run(() => Controller(withdrawing).DeleteShape(area.Id, CancellationToken.None));
+        await AssertStillWaitingAsync(run, delete);
+
+        await held.CommitAsync();
+        await run;
+
+        var conflict = Assert.IsType<ConflictObjectResult>(await delete);
+        Assert.StartsWith("HA-1 is already filed for Area 1", (string)conflict.Value!);
+    }
+
+    [SkippableFact]
     public async Task WithNothingAsked_TheJobSendsOneStatement()
     {
         var connection = await PrepareAsync();
@@ -77,7 +161,33 @@ public class ShapingJobDatabaseTests
     private static async Task<List<string>> Shapings(HatchContext db) =>
         await db.Issues.Where(i => i.Type == "shaping").OrderBy(i => i.Number).Select(i => i.Title).ToListAsync();
 
-    private static async Task SeedAsync(HatchContext db, int areas, int limit)
+    private static Task RunJobAsync(HatchContext db) =>
+        new ShapingJob(db, new RankService(db), new FakeTimeProvider(Start), NullLogger<ShapingJob>.Instance).RunAsync(CancellationToken.None);
+
+    private static AreasController Controller(HatchContext db) => new(
+        db,
+        new StubActorDirectory(),
+        new StubCallerIdentity { Person = new EfPerson { Name = "Ada", CreatedAt = Start, UpdatedAt = Start } },
+        new FakeTimeProvider(Start));
+
+    /// <summary>
+    /// Holds every write to the asks until the returned transaction commits, while reads of them pass. Two calls
+    /// started under it have both read all they are going to read before either writes, unless they take turns.
+    /// </summary>
+    private static async Task<IDbContextTransaction> HoldShapingWritesAsync(HatchContext db)
+    {
+        var held = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync("LOCK TABLE hatch.\"AreaShapings\" IN SHARE MODE");
+        return held;
+    }
+
+    private static async Task AssertStillWaitingAsync(params Task[] calls)
+    {
+        var finished = Task.WhenAny(calls);
+        Assert.NotSame(finished, await Task.WhenAny(finished, Task.Delay(TimeSpan.FromSeconds(2))));
+    }
+
+    private static async Task SeedAsync(HatchContext db, int areas, int limit, bool asked = true)
     {
         var draft = new EfHatchStatus { Name = "draft", SortOrder = 10 };
         var review = new EfHatchStatus { Name = "in review", SortOrder = 20 };
@@ -96,6 +206,7 @@ public class ShapingJobDatabaseTests
             var area = new EfHatchArea { ProjectId = project.Id, Position = i, Name = $"Area {i}", CreatedBy = "operator", CreatedAt = Start, UpdatedAt = Start };
             db.Add(area);
             await db.SaveChangesAsync();
+            if (!asked) continue;
             db.AreaShapings.Add(new EfHatchAreaShaping { ProjectId = project.Id, AreaId = area.Id, RequestedBy = "Ada", RequestedAt = Start.AddMinutes(i - 10) });
             await db.SaveChangesAsync();
         }
