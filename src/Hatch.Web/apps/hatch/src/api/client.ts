@@ -206,6 +206,7 @@ import type {
   PartThreadPatchRequest,
   PartWriteRequest,
   WaitingItem,
+  WaitWeeks,
   TrunkBuildBugRequest,
   TimeSplit,
   Utilization,
@@ -1402,6 +1403,22 @@ export const putStaiff = (request: PartWriteRequest) =>
 
 /** What waits on the caller, the item that holds the most first. */
 export const getWaitingForMe = () => fetchJson<{ items: WaitingItem[] }>('/api/waiting?for=me');
+
+/** The projects a read is narrowed to, as a query: empty for every project. */
+const projectQuery = (projectIds: number[] | undefined): string => {
+  const params = new URLSearchParams();
+  for (const id of projectIds ?? []) params.append('projectId', String(id));
+  const qs = params.toString();
+  return qs ? '?' + qs : '';
+};
+
+/** Everything that waits on any person, in the projects named or in all of them. */
+export const getWaiting = (projectIds?: number[]) =>
+  fetchJson<{ items: WaitingItem[] }>('/api/waiting' + projectQuery(projectIds));
+
+/** The hours finished tickets waited on a person, week by week, for the last twelve weeks. */
+export const getWaitWeeks = (projectIds?: number[]) =>
+  fetchJson<WaitWeeks>('/api/reports/time-split/weeks' + projectQuery(projectIds));
 
 /** Files the bug a goose finding's *File a bug* button asks for, or answers the
     one already filed - see GooseFindingBugController. Person-only, as

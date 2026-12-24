@@ -386,6 +386,51 @@ public class PartJobTests
         Assert.Equal(1, Assert.Single(await b.LooksAsync()).Looks);
     }
 
+    [Fact]
+    public async Task TheFirstPass_IsStampedOnce_AndOutlastsThePassItself()
+    {
+        var b = await Board.NewAsync(keepDays: 1);
+        await b.LookAsync();
+        Assert.Null((await b.PartNowAsync()).FirstPassAt);
+
+        await b.AskAsync();
+        await b.LookAsync();
+        var first = b.H.Time.GetUtcNow();
+        Assert.Equal(first, (await b.PartNowAsync()).FirstPassAt);
+        await b.EndAsync(EfHatchPartPass.Done);
+
+        b.H.Time.Advance(TimeSpan.FromDays(3));
+        await b.AskAsync();
+        await b.LookAsync();
+        await b.EndAsync(EfHatchPartPass.Done);
+        b.H.Time.Advance(TimeSpan.FromDays(3));
+        await b.LookAsync();
+
+        Assert.DoesNotContain(await b.PassesAsync(), p => p.CreatedAt == first);
+        Assert.Equal(first, (await b.PartNowAsync()).FirstPassAt);
+    }
+
+    [Fact]
+    public async Task APartWithPassesAndNoStamp_TakesItsOldestPassBeforeAnyIsCleared()
+    {
+        var b = await Board.NewAsync(keepDays: 1);
+        await b.AskAsync();
+        await b.LookAsync();
+        var first = b.H.Time.GetUtcNow();
+        await b.EndAsync(EfHatchPartPass.Done);
+        b.H.Time.Advance(TimeSpan.FromMinutes(20));
+        await b.AskAsync();
+        await b.LookAsync();
+        await b.EndAsync(EfHatchPartPass.Done);
+        await b.PartAsync(p => p.FirstPassAt = null);
+
+        b.H.Time.Advance(TimeSpan.FromDays(3));
+        await b.LookAsync();
+
+        Assert.Single(await b.PassesAsync());
+        Assert.Equal(first, (await b.PartNowAsync()).FirstPassAt);
+    }
+
     // ---- The text ----
 
     [Fact]
@@ -600,6 +645,12 @@ public class PartJobTests
             pass.Outcome = outcome;
             also?.Invoke(pass);
             await db.SaveChangesAsync();
+        }
+
+        public async Task<EfHatchPart> PartNowAsync()
+        {
+            await using var db = Open();
+            return await db.Parts.SingleAsync();
         }
 
         public async Task PartAsync(Action<EfHatchPart> with)

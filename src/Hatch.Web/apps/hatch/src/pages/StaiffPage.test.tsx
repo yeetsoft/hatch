@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { staiffCoversWholeBoardWords } from '../lib/staiff';
+import { staiffCoversWholeBoardWords, weeksHeadingWords } from '../lib/staiff';
 import { StaiffPage } from './StaiffPage';
 
 /* No DOM and no effects: react-dom/server draws the page before any read
@@ -25,6 +25,8 @@ vi.mock('../api/client', () => {
     getStaiffLooks: track('looks'),
     getStaiffThreads: track('threads'),
     getWaitingForMe: track('waiting'),
+    getWaiting: track('waiting-all'),
+    getWaitWeeks: track('weeks'),
   };
 });
 
@@ -45,12 +47,14 @@ describe('StaiffPage', () => {
     const out = html();
     expect(out).toContain('Chief of Staiff');
     expect(out).not.toContain(staiffCoversWholeBoardWords());
+    expect(out).toContain(weeksHeadingWords());
   });
 
   it('gives a narrowed caller the one line and no call', () => {
     mode = 'some';
     const out = html();
     expect(out).toContain(staiffCoversWholeBoardWords());
+    expect(out).not.toContain(weeksHeadingWords());
     expect(calls.list).toEqual([]);
   });
 });

@@ -3472,7 +3472,8 @@ public record WaitingItemDto(
 /// <param name="Title">Its title.</param>
 /// <param name="Do">What to do on it: its own sentence, or its title and that nobody has written one.</param>
 /// <param name="Minutes">About how long it takes: its own, else the kind's.</param>
-public record WaitingTicketDto(string Key, string Title, string Do, int Minutes);
+/// <param name="Since">When it began to wait. The item's own <see cref="WaitingItemDto.Since"/> is the earliest of these.</param>
+public record WaitingTicketDto(string Key, string Title, string Do, int Minutes, DateTimeOffset? Since = null);
 
 /// <summary>One more reason a ticket waits, beside the one that made it an item.</summary>
 /// <param name="Kind">One of <see cref="WaitingKinds.All"/>.</param>
@@ -7273,6 +7274,25 @@ public record TimeSplitReasonDto(string Reason, double TotalHours, double Share,
 /// <param name="Tickets">How many finished tickets the row counts.</param>
 /// <param name="Reasons">One entry per reason, in the order the first to hold wins.</param>
 public record TimeSplitRowDto(int? ProjectId, string? Key, int Tickets, IReadOnlyList<TimeSplitReasonDto> Reasons);
+
+/// <summary>
+/// One week of the hours work waited on a person: the tickets finished in it.
+/// </summary>
+/// <param name="From">The Monday 00:00 UTC the week began on.</param>
+/// <param name="To">The next Monday 00:00 UTC, not part of the week.</param>
+/// <param name="Finished">False for the week that is not over, whose figures are so far.</param>
+/// <param name="PersonHours">The hours the week's tickets waited on a person, to two places.</param>
+/// <param name="Tickets">How many tickets finished in the week.</param>
+/// <param name="Waited">How many of them waited on a person at all.</param>
+/// <param name="Share">The fraction of those tickets' time that was waiting on a person, between zero and one.</param>
+/// <param name="FirstPass">Whether the board's part made its first pass in this week. Always false for a caller who does not see the whole board.</param>
+public record WaitWeekDto(
+    DateTimeOffset From, DateTimeOffset To, bool Finished, double PersonHours, int Tickets, int Waited, double Share,
+    bool FirstPass);
+
+/// <summary>The last twelve weeks, oldest first, the current one last.</summary>
+/// <param name="Weeks">One entry a week, a week with nothing finished among them.</param>
+public record WaitWeeksDto(IReadOnlyList<WaitWeekDto> Weeks);
 
 /// <summary>One finished ticket and how its time divided.</summary>
 /// <param name="Key">The ticket's display key, such as <c>AER-12</c>.</param>

@@ -247,6 +247,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The looks that made no pass - see <see cref="EfHatchPartLook"/>.</summary>
     public DbSet<EfHatchPartLook> PartLooks => Set<EfHatchPartLook>();
 
+    /// <summary>The kept figures of finished weeks - see <see cref="EfHatchWaitWeek"/>.</summary>
+    public DbSet<EfHatchWaitWeek> WaitWeeks => Set<EfHatchWaitWeek>();
+
     /// <summary>When a <see cref="FindingCheck"/>'s condition began, before it stands long enough to open a <see cref="GooseFindings"/> row.</summary>
     public DbSet<EfHatchGooseSighting> GooseSightings => Set<EfHatchGooseSighting>();
 
@@ -775,6 +778,17 @@ public class HatchContext : DbContext, IModuleContext
             .WithMany()
             .HasForeignKey(l => l.PartId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // One row a project and week, and it goes with its project.
+        modelBuilder.Entity<EfHatchWaitWeek>(e =>
+        {
+            e.HasKey(w => new { w.ProjectId, w.WeekStart });
+
+            e.HasOne(w => w.Project)
+                .WithMany()
+                .HasForeignKey(w => w.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // Cascade both ways, as for a thread: a remand means nothing without
         // the dream or the issue. Deleting the dream removes the rows and moves
@@ -1836,6 +1850,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchArea>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchWaitWeek>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         // No navigation to its project (the area's is the same one), so the rule is asked of the project's own row.

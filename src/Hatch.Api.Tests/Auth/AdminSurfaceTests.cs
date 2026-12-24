@@ -360,6 +360,7 @@ public class AdminSurfaceTests
         // entitled to know how long it has been so.
         "WipReportController.GetWipReport",
         "TimeSplitController.GetTimeSplit",
+        "TimeSplitController.GetWeeks",
 
         // Each area's level and what stops the next one: a read, key-accepting
         // and open to a person - see ReadinessController.
@@ -1631,6 +1632,7 @@ public class AdminSurfaceTests
         "WipController.GetWip",
         "WipReportController.GetWipReport",
         "TimeSplitController.GetTimeSplit",
+        "TimeSplitController.GetWeeks",
         "WorkController.ClosedWork",
         "WorkController.GetFinishedPullRequests",
         "WorkController.GetNextWork",

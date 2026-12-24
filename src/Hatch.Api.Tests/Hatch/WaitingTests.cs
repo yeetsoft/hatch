@@ -541,6 +541,7 @@ public class WaitingTests
         Assert.Equal(["Write to company B.", "Write to company A."], group.Tickets!.Select(t => t.Do));
         Assert.Equal([20, 15], group.Tickets!.Select(t => t.Minutes));
         Assert.Equal(["Letter to company B", "Letter to company A"], group.Tickets!.Select(t => t.Title));
+        Assert.Equal<DateTimeOffset?>([Now.AddDays(-1), Now.AddDays(-2)], group.Tickets!.Select(t => t.Since));
 
         // What any of them holds, once: the two letters and the ticket that waits on one.
         Assert.Equal(3, group.Holds);

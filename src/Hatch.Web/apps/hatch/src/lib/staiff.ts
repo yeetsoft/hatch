@@ -20,6 +20,7 @@ import type {
   PartThreadPatchRequest,
   PartWriteRequest,
   WaitingItem,
+  WaitWeek,
 } from '../types';
 
 const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -494,3 +495,53 @@ export function askedWords(part: Pick<Part, 'askedAt' | 'askedBy'>, now: Date): 
 /** What deleting a thread asks first: there is no undo button. */
 export const deleteThreadQuestion = (t: Pick<PartThread, 'ticket' | 'thing'>): string =>
   `Delete the thread on ${threadSubject(t)}? The part will not open it again for a while.`;
+
+// ---- Hours waited, week by week ----
+
+export const weeksHeadingWords = (): string => 'Hours waited, week by week';
+
+export const weeksWhatTheyAreWords = (): string =>
+  'For the tickets finished in each week, the hours they had waited on a person. Weeks start Monday 00:00 UTC.';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The day a week began, "5 Jan": read in UTC, where the week is cut, not on the reader's own day. */
+export function weekWords(from: string): string {
+  const day = new Date(from);
+  return `${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}`;
+}
+
+/** Hours to one place, "41.5 h", and none where there is nothing to say after the point: "0 h". */
+export const waitedHoursWords = (hours: number): string => `${Math.round(hours * 10) / 10} h`;
+
+export const shareWords = (share: number): string => `${Math.round(share * 100)}%`;
+
+/** How long a week's bar is, as a percentage of the longest of them. */
+export function barPercent(week: Pick<WaitWeek, 'personHours'>, weeks: Pick<WaitWeek, 'personHours'>[]): number {
+  const most = Math.max(0, ...weeks.map((w) => w.personHours));
+  return most === 0 ? 0 : (week.personHours / most) * 100;
+}
+
+/**
+ * The tickets on the waiting list and the hours they have waited so far. An item
+ * with no ticket is left out; one done in a single sitting counts each of its
+ * tickets.
+ */
+export function openWaits(items: WaitingItem[], now: Date): { tickets: number; hours: number } {
+  const since = items
+    .filter((item) => item.key !== null)
+    .flatMap((item) => (item.tickets ? item.tickets.map((t) => t.since ?? item.since) : [item.since]));
+  const ms = since.reduce((sum, at) => sum + Math.max(0, now.getTime() - Date.parse(at)), 0);
+
+  return { tickets: since.length, hours: ms / 3_600_000 };
+}
+
+/** What the chart leaves out: the tickets still waiting. */
+export function openWaitsWords(items: WaitingItem[], now: Date): string {
+  const { tickets, hours } = openWaits(items, now);
+  if (tickets === 0) return 'No ticket is on the waiting list now.';
+
+  const whose = tickets === 1 ? '1 ticket on the waiting list is' : `${tickets} tickets on the waiting list are`;
+  const theyAre = tickets === 1 ? 'It is' : 'They are';
+  return `${whose} still waiting, ${waitedHoursWords(hours)} so far. ${theyAre} not in the chart.`;
+}

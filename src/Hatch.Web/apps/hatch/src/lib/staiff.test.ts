@@ -33,6 +33,12 @@ import {
   timeline,
   wakeWords,
   waitingShown,
+  barPercent,
+  openWaits,
+  openWaitsWords,
+  shareWords,
+  waitedHoursWords,
+  weekWords,
 } from './staiff';
 import { staiffStoppedWords, whySentence } from './attention';
 import { agoWords } from './goose';
@@ -356,5 +362,60 @@ describe('the settings form', () => {
     expect(askedWords(part(), NOW)).toBeNull();
     expect(askedWords(part({ askedAt: ago(2), askedBy: 'Ada' }), NOW)).toBe(`Ada asked for a look ${agoWords(ago(2), NOW)}`);
     expect(askedWords(part({ askedAt: ago(2), askedBy: null }), NOW)).toMatch(/^Someone asked/);
+  });
+});
+
+describe('hours waited, week by week', () => {
+  const now = new Date('2026-01-21T12:00:00Z');
+  const item = (key: string | null, since: string, tickets?: WaitingItem['tickets']): WaitingItem => ({
+    kind: 'review',
+    key,
+    projectKey: null,
+    title: 'a',
+    do: 'b',
+    why: 'c',
+    since,
+    minutes: 1,
+    holds: 1,
+    frees: 1,
+    clearedBy: 'person',
+    also: [],
+    tickets,
+  });
+
+  it('names a week by the day it began in UTC', () => {
+    expect(weekWords('2026-01-05T00:00:00Z')).toBe('5 Jan');
+    expect(weekWords('2026-12-28T00:00:00+00:00')).toBe('28 Dec');
+  });
+
+  it('writes hours to one place and a share as a whole percent', () => {
+    expect(waitedHoursWords(0)).toBe('0 h');
+    expect(waitedHoursWords(41.46)).toBe('41.5 h');
+    expect(shareWords(0.333)).toBe('33%');
+  });
+
+  it('draws the longest week full, and none where no week waited', () => {
+    expect(barPercent({ personHours: 5 }, [{ personHours: 5 }, { personHours: 20 }])).toBe(25);
+    expect(barPercent({ personHours: 0 }, [{ personHours: 0 }])).toBe(0);
+  });
+
+  it('sums the open tickets, each ticket of a grouped item for itself, and leaves out what has no ticket', () => {
+    const grouped = item('AA-2', '2026-01-21T08:00:00Z', [
+      { key: 'AA-2', title: 'a', do: 'b', minutes: 1, since: '2026-01-21T08:00:00Z' },
+      { key: 'AA-3', title: 'a', do: 'b', minutes: 1, since: '2026-01-21T10:00:00Z' },
+    ]);
+    const items = [item('AA-1', '2026-01-21T11:00:00Z'), grouped, item(null, '2026-01-01T00:00:00Z')];
+
+    expect(openWaits(items, now)).toEqual({ tickets: 3, hours: 7 });
+    expect(openWaitsWords(items, now)).toBe(
+      '3 tickets on the waiting list are still waiting, 7 h so far. They are not in the chart.',
+    );
+  });
+
+  it('says one ticket in the singular, and none plainly', () => {
+    expect(openWaitsWords([item('AA-1', '2026-01-21T10:00:00Z')], now)).toBe(
+      '1 ticket on the waiting list is still waiting, 2 h so far. It is not in the chart.',
+    );
+    expect(openWaitsWords([], now)).toBe('No ticket is on the waiting list now.');
   });
 });

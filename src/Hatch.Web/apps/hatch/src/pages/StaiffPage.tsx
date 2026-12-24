@@ -5,6 +5,7 @@ import { askStaiffToLook, getStaiff, getStaiffLooks, getStaiffPasses, getStaiffT
 import { StaiffPass } from '../components/StaiffPass';
 import { StaiffSettings } from '../components/StaiffSettings';
 import { StaiffThread } from '../components/StaiffThread';
+import { StaiffWeeks } from '../components/StaiffWeeks';
 import { message } from '../lib/errors';
 import { adminSettingEditable } from '../lib/hatchSettings';
 import {
@@ -98,6 +99,9 @@ export function StaiffPage() {
       {error && <p className="text-danger">{error}</p>}
 
       {!coversWholeBoard && <p className="hatch-staiff-note">{staiffCoversWholeBoardWords()}</p>}
+
+      {/* Its own read, so the chart is there with the part on or off, and is not asked for on the minute. */}
+      {coversWholeBoard && <StaiffWeeks />}
 
       {top && (
         <section className="hatch-staiff-section" aria-labelledby="staiff-state">

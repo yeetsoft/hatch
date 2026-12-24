@@ -4130,6 +4130,42 @@ export interface WaitingItem {
   frees: number;
   clearedBy: string;
   also: { kind: string; why: string }[];
+  /** Where the item is several tickets done in one sitting, each of them; `key` is the first. */
+  tickets?: WaitingTicket[] | null;
+}
+
+/** One ticket of a grouped waiting item. Mirrors WaitingTicketDto. */
+export interface WaitingTicket {
+  key: string;
+  title: string;
+  do: string;
+  minutes: number;
+  /** When it began to wait; absent from a server that predates it. */
+  since?: string | null;
+}
+
+/** One week of the hours work waited on a person. Mirrors WaitWeekDto. */
+export interface WaitWeek {
+  /** The Monday 00:00 UTC the week began on. */
+  from: string;
+  /** The next Monday 00:00 UTC, not part of the week. */
+  to: string;
+  /** False for the week that is not over, whose figures are so far. */
+  finished: boolean;
+  personHours: number;
+  /** How many tickets finished in the week. */
+  tickets: number;
+  /** How many of them waited on a person at all. */
+  waited: number;
+  /** Between zero and one. */
+  share: number;
+  /** Whether the board's part made its first pass in this week. */
+  firstPass: boolean;
+}
+
+/** The last twelve weeks, oldest first, the current one last. Mirrors WaitWeeksDto. */
+export interface WaitWeeks {
+  weeks: WaitWeek[];
 }
 
 /** The goose's own state. Mirrors AttentionGooseDto. */
