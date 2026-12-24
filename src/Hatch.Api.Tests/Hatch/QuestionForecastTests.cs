@@ -1,0 +1,194 @@
+using Hatch.Api.Modules.Hatch;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// <see cref="QuestionSettling.Forecast"/>: when and on what a question will settle, or why it never
+/// will. No database and no clock: the rule takes the facts and answers at once, with no <c>now</c>.
+/// </summary>
+public class QuestionForecastTests
+{
+    private static readonly DateTimeOffset CreatedAt = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly string Recommended = Questions.WriteOptions(
+        [new QuestionOptionDto("per-node", Recommended: true), new QuestionOptionDto("global")])!;
+
+    private static readonly QuestionSettling.Clock Clock = new(EasyMinutes: 60, HardMinutes: 1440, Level: QuestionLevels.BuildName);
+
+    private static QuestionSettling.Facts Facts(
+        string? level = null, string? undo = QuestionUndo.Easy, string? options = null,
+        bool answered = false, DateTimeOffset? settledAt = null, bool terminal = false, bool deferred = false,
+        bool dangerous = false, bool clockStopped = false) =>
+        new(level, undo, options ?? Recommended, CreatedAt, answered, settledAt, terminal, deferred, dangerous, clockStopped);
+
+    // ---- Null: nothing left to forecast ----
+
+    [Fact]
+    public void AnAnsweredQuestion_ForecastsNothing() =>
+        Assert.Null(QuestionSettling.Forecast(Facts(answered: true), Clock));
+
+    [Fact]
+    public void AQuestionAlreadySettled_ForecastsNothing() =>
+        Assert.Null(QuestionSettling.Forecast(Facts(settledAt: CreatedAt.AddHours(1)), Clock));
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public void APersonSetLevel_ForecastsNothing(string level) =>
+        Assert.Null(QuestionSettling.Forecast(Facts(level: level), Clock));
+
+    [Fact]
+    public void ATicketInATerminalOrDeferredColumn_ForecastsNothing()
+    {
+        Assert.Null(QuestionSettling.Forecast(Facts(terminal: true), Clock));
+        Assert.Null(QuestionSettling.Forecast(Facts(deferred: true), Clock));
+    }
+
+    // ---- Settling: an At, a grade, a wait, a level, an option ----
+
+    [Fact]
+    public void AnEasyQuestion_ForecastsAtTheCreatedTimePlusTheEasyWait()
+    {
+        var forecast = QuestionSettling.Forecast(Facts(), Clock);
+
+        Assert.NotNull(forecast);
+        Assert.Null(forecast.Why);
+        Assert.Equal(CreatedAt.AddMinutes(60), forecast.At);
+        Assert.Equal(QuestionUndo.Easy, forecast.Grade);
+        Assert.Equal(60, forecast.WaitMinutes);
+        Assert.Equal(QuestionLevels.BuildName, forecast.Level);
+        Assert.Equal("per-node", forecast.Option);
+        Assert.False(forecast.NeedsPerson);
+    }
+
+    [Fact]
+    public void AHardQuestion_ForecastsAtTheCreatedTimePlusTheHardWait_OnTheMergeClock()
+    {
+        var clock = Clock with { Level = QuestionLevels.MergeName };
+
+        var forecast = QuestionSettling.Forecast(Facts(undo: QuestionUndo.Hard), clock);
+
+        Assert.NotNull(forecast);
+        Assert.Null(forecast.Why);
+        Assert.Equal(CreatedAt.AddMinutes(1440), forecast.At);
+        Assert.Equal(QuestionUndo.Hard, forecast.Grade);
+        Assert.Equal(1440, forecast.WaitMinutes);
+        Assert.Equal(QuestionLevels.MergeName, forecast.Level);
+    }
+
+    // ---- Why, first match wins ----
+
+    [Fact]
+    public void AStoppedClock_ReadsStopped_EvenWhenEverythingElseWouldSettle()
+    {
+        var forecast = QuestionSettling.Forecast(Facts(clockStopped: true), Clock);
+
+        Assert.NotNull(forecast);
+        Assert.Equal(QuestionSettling.WhyCodes.Stopped, forecast.Why);
+        Assert.Null(forecast.At);
+        Assert.Equal("The clock is stopped. It waits for you.", QuestionSettling.Sentence(forecast.Why));
+    }
+
+    [Fact]
+    public void AProjectWithNoClockLevel_ReadsNoWait()
+    {
+        var forecast = QuestionSettling.Forecast(Facts(), Clock with { Level = null });
+
+        Assert.Equal(QuestionSettling.WhyCodes.NoWait, forecast!.Why);
+        Assert.Null(forecast.Level);
+        Assert.Equal("No wait is set, so it waits for you.", QuestionSettling.Sentence(forecast.Why));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("[]")]
+    [InlineData("not json")]
+    public void NoRecommendation_ReadsNoRecommendation(string? options)
+    {
+        var forecast = QuestionSettling.Forecast(Facts() with { Options = options }, Clock);
+
+        Assert.Equal(QuestionSettling.WhyCodes.NoRecommendation, forecast!.Why);
+        Assert.Null(forecast.Option);
+        Assert.False(forecast.NeedsPerson);
+        Assert.Equal("Nothing is recommended, so it waits for you.", QuestionSettling.Sentence(forecast.Why));
+    }
+
+    [Fact]
+    public void OptionsWithNoneRecommended_ReadsNoRecommendation()
+    {
+        var unrecommended = Questions.WriteOptions([new QuestionOptionDto("a"), new QuestionOptionDto("b")]);
+
+        var forecast = QuestionSettling.Forecast(Facts(options: unrecommended), Clock);
+
+        Assert.Equal(QuestionSettling.WhyCodes.NoRecommendation, forecast!.Why);
+    }
+
+    [Fact]
+    public void ARecommendationThatNeedsAPerson_ReadsNeedsPerson_AndCarriesTheFlag()
+    {
+        var needsPerson = Questions.WriteOptions([new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true)]);
+
+        var forecast = QuestionSettling.Forecast(Facts(options: needsPerson), Clock);
+
+        Assert.Equal(QuestionSettling.WhyCodes.NeedsPerson, forecast!.Why);
+        Assert.True(forecast.NeedsPerson);
+        Assert.Equal("by hand", forecast.Option);
+        Assert.Equal("The recommendation needs a person, so it waits for you.", QuestionSettling.Sentence(forecast.Why));
+    }
+
+    [Fact]
+    public void DangerousWork_ReadsDangerous()
+    {
+        var forecast = QuestionSettling.Forecast(Facts(dangerous: true), Clock);
+
+        Assert.Equal(QuestionSettling.WhyCodes.Dangerous, forecast!.Why);
+        Assert.Equal("The ticket is flagged dangerous, so it waits for you.", QuestionSettling.Sentence(forecast.Why));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("risky")]
+    public void AQuestionWithNoGrade_ReadsNoGrade(string? undo)
+    {
+        var forecast = QuestionSettling.Forecast(Facts(undo: undo), Clock);
+
+        Assert.Equal(QuestionSettling.WhyCodes.NoGrade, forecast!.Why);
+        Assert.Null(forecast.Grade);
+        Assert.Null(forecast.WaitMinutes);
+        Assert.Equal("Nobody said how hard it is to undo, so it waits for you.", QuestionSettling.Sentence(forecast.Why!));
+    }
+
+    [Fact]
+    public void AGradeWithNoWaitSetForIt_ReadsNoWait()
+    {
+        var hardOnly = Clock with { EasyMinutes = null };
+
+        var forecast = QuestionSettling.Forecast(Facts(), hardOnly);
+
+        Assert.Equal(QuestionSettling.WhyCodes.NoWait, forecast!.Why);
+        Assert.Equal(QuestionUndo.Easy, forecast.Grade);
+        Assert.Null(forecast.WaitMinutes);
+    }
+
+    // ---- Precedence ----
+
+    [Fact]
+    public void Stopped_OutranksEveryOtherReason()
+    {
+        var needsPerson = Questions.WriteOptions([new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true)]);
+
+        var forecast = QuestionSettling.Forecast(
+            Facts(options: needsPerson, dangerous: true, undo: null, clockStopped: true), Clock with { Level = null });
+
+        Assert.Equal(QuestionSettling.WhyCodes.Stopped, forecast!.Why);
+    }
+
+    [Fact]
+    public void Dangerous_OutranksNoGrade()
+    {
+        var forecast = QuestionSettling.Forecast(Facts(undo: null, dangerous: true), Clock);
+
+        Assert.Equal(QuestionSettling.WhyCodes.Dangerous, forecast!.Why);
+    }
+}

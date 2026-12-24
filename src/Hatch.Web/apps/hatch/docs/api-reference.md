@@ -1570,10 +1570,11 @@ one; `404` for no such key.
 | GET | `/waiting` | key | Everything that waits on a person as one ranked list: what each holds, what it frees, and who can clear it. `?for=me` keeps what the caller can clear; `?projectId=` narrows it |
 | POST | `/issues/{key}/messages/deliver` | key | Marks messages read; answers with the ones this call marked |
 | PUT | `/issues/{key}/questions/{id}/level` | **person** | Sets an open question's level, `{ "level": "build" }` |
+| PUT | `/issues/{key}/questions/{id}/clock` | **person** | Stops an open question's clock, `{ "stopped": true }` |
 | POST | `/issues/{key}/questions/{id}/overturn` | key | Answers a look-back question against the loop and files the rework, `{ "answer": "..." }` |
 | POST | `/issues/{key}/questions/{id}/promote` | **person** | Turns an answered question's answer into a principle of the ambition above it, `{ "principle": "..." }` |
 
-Nine of the eleven are a key's; the level and the promote are a person's. Both question routes take `?open=` (default `true`):
+Nine of the twelve are a key's; the level, the clock and the promote are a person's. Both question routes take `?open=` (default `true`):
 open is unanswered and either not terminal or asked at `merge`, which stays
 open on a closed issue until it is answered; a deferred column leaves out every
 question, at every level, until the issue moves back out; `open=false` is every question,
@@ -1678,8 +1679,17 @@ whose answers are all a key's at `build` or `merge`, or one the board settled (`
 at `build` or `merge` with no answer - and an optional `AmbitionKey`, the key of the
 ambition above the question's issue at any depth, null where none stands above it,
 derived when read. It ends with an optional `Undo`, `easy` or `hard`, null where
-the asker said nothing, and an optional `SettledAt`, when the board settled the question
-after it waited past its project's [question clock](#projects), null where it never did. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
+the asker said nothing, an optional `SettledAt`, when the board settled the question
+after it waited past its project's [question clock](#projects), null where it never did,
+and an optional `Settle`, the forecast the sweep itself decides by
+([when a question waits too long](questions-and-decisions#when-a-question-waits-too-long)) -
+null on an answered question, since there is nothing left to forecast. `QuestionSettleDto` is
+`At` and `Option`, where it will settle; `Why` and `WhyText`, a sentence, where it never will
+(`stopped`, `no-wait`, `no-recommendation`, `needs-person`, `dangerous` or `no-grade`); `StoppedAt`,
+when a person stopped the clock, null where nobody has; `NeedsPerson`, the recommended option's
+flag, true whether or not this settles; and `WaitMinutes`, the wait it is reckoning from while
+open, or the wait it actually settled on once settled (null on one settled before the column
+existed). A settled question's `Settle` carries only `WaitMinutes` and `NeedsPerson`. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
 optional `Payload`, `At`, an optional `ArrivedAt` and an optional `For`, the name of the person whose conversation wrote it. `MessageDeliverRequest` is an optional `Ids` - exact
 ids, or null for every unread one; ids that are not unread messages on the
 issue are ignored rather than refused.
@@ -1698,6 +1708,15 @@ person as actor. The board writes the same event when it settles a question that
 too long, with the board (`Hatch`) as actor and the payload
 `{ questionId, from: "hold", to, settled: true, grade, waitMinutes }`: `to` is the project's
 clock level, `grade` is `easy` or `hard`, and `waitMinutes` is the wait that had passed.
+
+`PUT /issues/{key}/questions/{id}/clock` takes a `QuestionClockRequest`, one `Stopped`, and
+answers with that question's `QuestionDto`. It is a person's: a key gets `403` with
+`key_not_accepted`, and nothing is written. `Stopped: false` is `400` with a sentence - a
+stopped clock is never restarted, so there is nothing this route can do with it. It also `400`s
+for a comment that is not a question on that issue, one already answered, and one already
+settled. Stopping an already-stopped clock is `200` and writes nothing a second time. A stop
+writes a `question_clock_stopped` event, payload `{ questionId }`, with the person as actor, and
+queues the question's chat message again at its current level, as the level route does.
 
 `POST /issues/{key}/questions/{id}/overturn` takes a `QuestionOverturnRequest`, one `Answer`:
 an option's label, or a sentence in prose. It is for a look back, accepted in either of two

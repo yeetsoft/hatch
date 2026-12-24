@@ -15,7 +15,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// <para>A job has no request, so it reads every project's questions and no list is left out of what it
-/// sees (docs/hatch.md, "How scope is enforced"). It never takes <c>IgnoreQueryFilters</c>.</para>
+/// sees (docs/hatch.md, "How scope is enforced"). It takes no <c>IgnoreQueryFilters</c> of its own;
+/// <see cref="QuestionDanger"/>'s ancestor walk does, so a question's own scoped read comes to the
+/// same dangerous answer this sweep does.</para>
 ///
 /// <para>Each question is settled alone, in a transaction. On Postgres the transaction first locks the
 /// question's own row, so another sweep, a person changing the level, and an answer being written each wait
@@ -76,6 +78,7 @@ public class QuestionSettleJob(
         var candidates = await db.Comments.AsNoTracking()
             .Where(c => c.Kind == EfHatchComment.Question
                 && c.SettledAt == null
+                && c.ClockStoppedAt == null
                 && c.Undo != null
                 && (c.Level == null || c.Level == QuestionLevels.HoldName)
                 && c.CreatedAt <= earliest
@@ -129,6 +132,7 @@ public class QuestionSettleJob(
                 c.Options,
                 c.CreatedAt,
                 c.SettledAt,
+                c.ClockStoppedAt,
                 Answered = db.Comments.Any(a => a.AnswersId == c.Id),
                 Terminal = c.Issue!.Status!.IsTerminal,
                 Deferred = c.Issue.Status.IsDeferred,
@@ -143,34 +147,15 @@ public class QuestionSettleJob(
             .FirstOrDefaultAsync(ct);
         if (q is null) return null;
 
-        var dangerous = await DangerousAsync(q.IssueId, ct);
+        var dangerous = (await QuestionDanger.AmongAsync(db, [q.IssueId], ct)).Contains(q.IssueId);
         var settling = QuestionSettling.Decide(
-            new QuestionSettling.Facts(q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous),
+            new QuestionSettling.Facts(
+                q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous,
+                q.ClockStoppedAt is not null),
             new QuestionSettling.Clock(q.Easy, q.Hard, q.ClockLevel),
             now);
 
         return new Read(q.IssueId, q.ProjectId, q.ProjectKey, q.Number, q.IssueTitle, q.Body, q.Options, settling);
-    }
-
-    /// <summary>Whether the issue or an ancestor carries a dangerous flag. Stops at a loop.</summary>
-    private async Task<bool> DangerousAsync(long issueId, CancellationToken ct)
-    {
-        var seen = new HashSet<long>();
-        long? at = issueId;
-
-        while (at is { } id && seen.Add(id))
-        {
-            var row = await db.Issues.AsNoTracking()
-                .Where(i => i.Id == id)
-                .Select(i => new { i.Dangerous, i.ParentId })
-                .FirstOrDefaultAsync(ct);
-            if (row is null) return false;
-            if (!string.IsNullOrEmpty(row.Dangerous)) return true;
-
-            at = row.ParentId;
-        }
-
-        return false;
     }
 
     /// <summary>Settles one question on its own, or finds it no longer settles and writes nothing.</summary>
@@ -194,6 +179,7 @@ public class QuestionSettleJob(
         var row = await db.Comments.FirstAsync(c => c.Id == id, ct);
         row.Level = settling.Level;
         row.SettledAt = now;
+        row.SettledWaitMinutes = settling.WaitMinutes;
 
         db.IssueEvents.Add(new EfHatchIssueEvent
         {

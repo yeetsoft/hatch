@@ -3274,6 +3274,11 @@ public record CommentCreateRequest(
 /// When the board settled the question, moving it to its project's question-clock level after it
 /// waited too long, or null where it never did - see <see cref="EfHatchComment.SettledAt"/>.
 /// </param>
+/// <param name="Settle">
+/// When and on which option the sweep will settle this question, or why it never will - see
+/// <see cref="QuestionSettling.Forecast"/>. Filled only for an unanswered question; null on one
+/// already answered.
+/// </param>
 public record QuestionDto(
     long Id,
     string IssueKey,
@@ -3288,7 +3293,42 @@ public record QuestionDto(
     bool LookBack = false,
     string? AmbitionKey = null,
     string? Undo = null,
-    DateTimeOffset? SettledAt = null);
+    DateTimeOffset? SettledAt = null,
+    QuestionSettleDto? Settle = null);
+
+/// <summary>
+/// When an open question will settle, and on which option, or why it never will - what
+/// <see cref="QuestionSettling.Forecast"/> decides and <see cref="Questions.ProjectAsync"/> reads
+/// onto <see cref="QuestionDto.Settle"/>. The Ballot (HA-4000) and Slack (HA-4001) read this.
+/// </summary>
+/// <param name="At">When the sweep will settle it, or null where it never will.</param>
+/// <param name="Option">The label of the option it will settle on, or null where it never will.</param>
+/// <param name="NeedsPerson">
+/// Whether the recommended option needs a person to do something - true whether or not this
+/// settles, since a fallback may still carry the work on.
+/// </param>
+/// <param name="Why">
+/// Why it never settles, one of <c>stopped</c>, <c>no-wait</c>, <c>no-recommendation</c>,
+/// <c>needs-person</c>, <c>dangerous</c> or <c>no-grade</c> - or null where it will.
+/// </param>
+/// <param name="WhyText">The sentence for <paramref name="Why"/>, or null where it will settle.</param>
+/// <param name="StoppedAt">When a person stopped the clock, or null where nobody has.</param>
+/// <param name="WaitMinutes">
+/// On a settled question: the wait, in minutes, it actually settled on - null on one settled
+/// before this column existed. On an open one: the wait the forecast is reckoning from, or null
+/// where none applies.
+/// </param>
+public record QuestionSettleDto(
+    DateTimeOffset? At,
+    string? Option,
+    bool NeedsPerson,
+    string? Why,
+    string? WhyText,
+    DateTimeOffset? StoppedAt,
+    int? WaitMinutes);
+
+/// <summary>Whether to stop a question's clock - see <see cref="EfHatchComment.ClockStoppedAt"/>. What <c>PUT .../clock</c> takes.</summary>
+public record QuestionClockRequest(bool Stopped);
 
 /// <summary>
 /// What a person decides against the loop on a look-back question - an

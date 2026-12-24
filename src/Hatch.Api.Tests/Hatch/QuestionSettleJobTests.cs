@@ -264,6 +264,60 @@ public class QuestionSettleJobTests
             "_🔨 Work goes ahead but won't merge until someone answers._",
             SlackChatProvider.Format(ChatMessageContent.Read(after.Content)!));
     }
+
+    // ---- The forecast the sweep itself decides by ----
+
+    [Fact]
+    public async Task AQuestionAskedTwentyMinutesAgo_ForecastsFortyMinutesOnAtPerNode()
+    {
+        var (w, _, _) = await NewAsync(easy: 60, hard: 1440, level: QuestionLevels.BuildName);
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddMinutes(-20));
+
+        var read = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default));
+
+        Assert.Equal(Now.AddMinutes(40), read.Settle!.At);
+        Assert.Equal("per-node", read.Settle.Option);
+        Assert.Null(read.Settle.Why);
+    }
+
+    [Fact]
+    public async Task AStoppedClock_ReadsStopped_AndStaysAtHoldPastItsWait_WhileASiblingSettles()
+    {
+        var (w, job, time) = await NewAsync(easy: 60, hard: 1440, level: QuestionLevels.BuildName);
+        var issue = await w.IssueAsync();
+        var stopped = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddMinutes(-20));
+        var sibling = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddMinutes(-20));
+
+        var outcome = await QuestionClockStop.StopAsync(w.Db, issue.Id, stopped.Id, "Nathan", Now, null, null, default);
+        Assert.Equal(QuestionClockStopOutcome.Stopped, outcome);
+
+        var readAfterStop = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default), q => q.Id == stopped.Id);
+        Assert.Equal(QuestionSettling.WhyCodes.Stopped, readAfterStop.Settle!.Why);
+        Assert.Null(readAfterStop.Settle.At);
+
+        time.Advance(TimeSpan.FromMinutes(41));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, stopped)).SettledAt);
+        var siblingRow = await ReadAsync(w, sibling);
+        Assert.Equal(QuestionLevels.BuildName, siblingRow.Level);
+        Assert.Equal(60, siblingRow.SettledWaitMinutes);
+    }
+
+    [Fact]
+    public async Task ADangerousAncestor_ReadsDangerousInTheForecast()
+    {
+        var (w, _, _) = await NewAsync();
+        var epic = await w.IssueAsync("epic", dangerous: "deletes a database");
+        var task = await w.IssueAsync("task", parentId: epic.Id);
+        var question = await w.AskAsync(task, QuestionUndo.Easy, Now.AddDays(-2));
+
+        var read = Assert.Single(await Questions.ForIssueAsync(w.Db, task.Id, default));
+
+        Assert.Equal(QuestionSettling.WhyCodes.Dangerous, read.Settle!.Why);
+        Assert.Null(read.Settle.At);
+    }
 }
 
 /// <summary>A project, its columns and a clock on a context, and the questions a sweep reads - shared by the sweep's tests.</summary>

@@ -261,6 +261,25 @@ a person may keep or overturn it. A settled question at `build` is still on the
 waiting list (`GET /api/waiting`), since its merge waits on that press; one at `merge` is
 not, as nothing waits on it.
 
+Every open question's own read carries the forecast the sweep itself decides by, in
+`settle`: where it will settle, `at` and `option`; where it never will, `why`, a
+sentence (`whyText`) saying so, and `stoppedAt` where a person stopped the clock. Either
+way it carries `needsPerson`, the recommended option's own flag, true whether or not this
+settles. `why` is one of `stopped` (a person has stopped the clock), `no-wait` (the
+project has no clock, or none for this grade), `no-recommendation`, `needs-person`,
+`dangerous` (the ticket or an ancestor is flagged) or `no-grade` (nobody said how hard the
+recommendation is to undo) - the first of these that applies. A question already settled
+carries only the wait it settled on and `needsPerson`; an answered question carries none
+of this, since there is nothing left to forecast.
+
+A person can stop a question's clock, with `PUT
+/api/issues/{key}/questions/{id}/clock`, `{ "stopped": true }`; a key cannot. A stopped
+clock never settles - its forecast reads `stopped` - and is never restarted: the only way
+past it is an answer. Stopping an already-stopped clock writes nothing a second time. The
+event is `question_clock_stopped`, payload `{ questionId }`, with the person as actor, and
+it requeues the question's chat message at its current level, the same as a level change
+does.
+
 ## What a session may answer
 
 An ambition standing in the implementation column can be sent to answer one open

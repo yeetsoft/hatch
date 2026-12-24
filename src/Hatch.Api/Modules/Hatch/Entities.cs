@@ -3188,6 +3188,21 @@ public class EfHatchComment
     public DateTimeOffset? SettledAt { get; set; }
 
     /// <summary>
+    /// When a person stopped this question's clock - see
+    /// <see cref="QuestionClockController"/> and <see cref="QuestionClockStop"/>. Null while
+    /// running. A stopped clock never settles (<see cref="QuestionSettling.Forecast"/>) and is
+    /// never restarted - the only way past it is an answer. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? ClockStoppedAt { get; set; }
+
+    /// <summary>
+    /// The wait, in minutes, the question actually settled on - the clock grade's wait at the
+    /// moment <see cref="QuestionSettleJob"/> settled it. Null on everything not settled, and on
+    /// a question settled before this column existed.
+    /// </summary>
+    public int? SettledWaitMinutes { get; set; }
+
+    /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while
     /// it has not been. Written once, by a conditional <c>UPDATE</c> whose
     /// <c>WHERE</c> repeats "and still null" - see
@@ -5132,6 +5147,12 @@ public class EfHatchIssueEvent
     /// <c>from</c> and <c>to</c>.
     /// </summary>
     public const string QuestionLevelChanged = "question_level_changed";
+
+    /// <summary>
+    /// A person stopped a question's clock - see <see cref="EfHatchComment.ClockStoppedAt"/>
+    /// and <see cref="QuestionClockStop"/>. The payload is <c>{ questionId }</c>.
+    /// </summary>
+    public const string QuestionClockStopped = "question_clock_stopped";
 
     /// <summary>
     /// `POST /issues/{key}/questions/{id}/promote` turned an answered
