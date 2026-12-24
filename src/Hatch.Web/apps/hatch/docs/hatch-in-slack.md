@@ -1598,7 +1598,8 @@ its links are always kept.
 
 ### Who may press
 
-A button answers the question as the person who pressed it, so the person needs
+A button, in a room or in a [stuck ticket's direct message](#a-stuck-ticket),
+answers the question as the person who pressed it, so the person needs
 two things: a confirmed link between their Slack account and their Hatch
 account (see [Link your Slack account](#link-your-slack-account)), and a Hatch
 account that can see the issue's project. Anyone else in the room can see the
@@ -1678,8 +1679,8 @@ direct message about a stuck ticket, so the ticket goes to the project's
 blockers channel instead, by the same rules as for any other project, with you
 still tagged there. Each switch saves on its own and leaves the other alone.
 Hatch reads it when a ticket is about to be told: turning it off takes back
-nothing already sent, and turning it on sends nothing about a ticket already
-told. See [A stuck ticket](#a-stuck-ticket).
+nothing already sent, which is still edited as its ticket changes, and turning
+it on sends nothing about a ticket already told. See [A stuck ticket](#a-stuck-ticket).
 
 A linked row of a person with two or more runners also has a menu, **Runner for
 Slack conversations**: **Ask me each time**, or one of your runners by name with
@@ -1825,8 +1826,55 @@ in the board's first column is never told, since it is still being written.
   the line is left out. Approvers are not named. More than ten owners show ten,
   then how many more.
 - **Once.** Each ticket is told once, ever, in one of the two places. It is not
-  told again when it sticks again, for a second reason, or for a new owner, and
-  the message is never edited.
+  told again when it sticks again, for a second reason, or for a new owner.
+  The one message is then edited to stay true.
+
+The direct message is the ticket's one message to that person. It is built from
+the ticket's item in the waiting list (`GET /api/waiting`): what to do, every
+reason the ticket waits, since when, and how many tickets it holds and frees. A
+goose finding on the ticket and an open question on it are both reasons.
+
+```
+DEMO-12 The export page will not load
+Pick an option for the question on DEMO-12.
+Should the export keep the old column order?
+1 unanswered question - it is waiting on a person, not on an agent
+Since 2026-01-05 09:30 UTC
+Holds 3 tickets, frees 2
+Answer in Hatch
+```
+
+An open question with options shows its buttons under the message, the
+recommended one first. A press answers it as the person, on the terms under
+[Who may press](#who-may-press). With several such questions, the buttons are the
+oldest one's, and the next gets them once that one is answered. Where the
+question says more than the reason line does, the message carries it in full. In
+a workspace with no app-level token the options are a numbered list instead.
+
+- **It is edited when a reason is added or goes**, within a minute, by the same
+  sweep that watches for stuck tickets. An answer given anywhere takes the
+  buttons off the same way. A sweep that changes nothing edits nothing, and
+  Slack makes no sound for an edit.
+- **It says when the wait ends.** When nothing about the ticket waits on a
+  person, the reasons and buttons go and one line says how it ended and when:
+
+  ```
+  DEMO-12 The export page will not load
+  Ended: answered by Sam at 2026-01-05 11:10 UTC.
+  ```
+
+  It can also read *moved to Done by Sam*, or *nothing waits on a person now*.
+  If the ticket waits again, the same message is edited back.
+- **Who it is left alone for.** A person who has left Hatch, or can no longer
+  see the project, gets no edit, since an edit carries the ticket's words. A
+  message Slack will not let Hatch edit is tried again and then given up on; it
+  is never sent as a new one.
+- **A ticket the waiting list leaves out**, such as one stuck only for a look
+  back, is still told: the message gives the stuck check's reason and since
+  when, and the next sweep ends it.
+
+The channel post says the ticket is stuck, the queue's sentence for why, since
+when and who owns the project:
 
 ```
 DEMO-12 is stuck: The export page will not load
@@ -1835,12 +1883,20 @@ Since 2026-01-05 09:30 UTC
 Owners: @ada, Grace Hopper
 ```
 
+It keeps those words while the ticket waits, and has no list of reasons and no
+buttons. When the wait ends it gains the same *Ended:* line, and loses it if the
+ticket waits again.
+
 The key links to the ticket; with no public address set, the message has no
-link. The second line is the sentence the queue gives for the ticket. For a step
-no live runner can take, it says that, then why each runner cannot. *Since* is
-when the goose first saw the ticket stuck. A title or a name is sent as plain
-text, so `<@U123>`, `<!channel>` and `&` show as typed and ping nobody. The direct
-message is the first three lines only.
+link. In the post, the second line is the sentence the queue gives for the
+ticket. For a step no live runner can take, it says that, then why each runner
+cannot. *Since* is when the goose first saw the ticket stuck; in the direct
+message it is when the wait the list puts first began. A title or a name is sent
+as plain text, so `<@U123>`, `<!channel>` and `&` show as typed and ping nobody.
+
+A message sent before Hatch kept these current is left as it was, and its ticket
+is not told again. `Hatch__GooseStuckMinutes` at `0` sends nothing and edits
+nothing.
 
 ### When Slack refuses a direct message
 

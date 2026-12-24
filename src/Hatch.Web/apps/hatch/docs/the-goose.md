@@ -415,7 +415,9 @@ never a time, so two sweeps with the same stuck set fold into one run. `0`
 turns the check off and clears every row it holds.
 
 **Who is told.** Each ticket past the bound is told once (`StuckOwnerMessages`,
-HA-3550 and HA-3551), in one of two places. A project's only owner hears of it in
+HA-3550 and HA-3551), in one of two places. That one message is then edited by
+this check's own sweep as the ticket's reasons change and when nothing about it
+waits any more (HA-3968). A project's only owner hears of it in
 one direct message. The owner is the one person with the role `owner` on the project
 who is still in Hatch, with a confirmed Slack link in a workspace the project is
 bound to - the oldest, by `ConfirmedAt` then `Id`, where there are two; an approver
@@ -427,7 +429,8 @@ named and those linked in that workspace tagged. The room's switches do not matt
 but a room on chosen projects needs this one chosen. Hatch makes no room: with none,
 nothing is queued and nothing is remembered, so the ticket is told once a room is
 added if it is still stuck. `ChatSubjects` remembers the ticket by its id
-(`stuck:{id}`), as `direct` or `blocker`, only when a message is queued, so a ticket
+(`ticket:{id}`, or `stuck:{id}` for one told before its message was kept current
+and never edited), as `direct` or `blocker`, only when a message is queued, so a ticket
 is never told twice, in either place: not when it sticks again, not for a second
 reason, not for a new owner. The run adds *"; 1 told, 2 with nowhere to go"* to
 `Looked` when either is more than none; *nowhere to go* means neither a person nor a

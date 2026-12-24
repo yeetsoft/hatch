@@ -48,23 +48,7 @@ public static class QuestionChatContent
 
         if (answerBody is null)
         {
-            if (hasOptions)
-            {
-                // The recommended option first, green where it is the only one. Each button keeps its
-                // option's own place in its action id, so a press reads the stored list as it always did.
-                var single = options!.Count(o => o.Recommended) == 1;
-                actions = options
-                    .Select((o, i) => (o, i))
-                    .OrderBy(x => x.o.Recommended ? 0 : 1)
-                    .Select(x => new ChatAction(
-                        ChatPressAction.Write(questionId, x.i),
-                        x.o.Recommended ? $"{x.o.Label} (recommended)" : x.o.Label,
-                        Primary: single && x.o.Recommended))
-                    .ToList();
-
-                inPlaceOfActions = options.Select((o, i) => (IReadOnlyList<ChatSpan>)
-                    [new ChatSpan($"{i + 1}. "), new ChatSpan(o.Label, Bold: o.Recommended), .. Recommended(o)]).ToList();
-            }
+            if (hasOptions) (actions, inPlaceOfActions) = Buttons(questionId, options!);
 
             rich.Add([new ChatSpan(LevelSentence(level), Italic: true), new ChatSpan(" · "), new ChatSpan("Answer in Hatch", Url: ballot)]);
         }
@@ -104,6 +88,31 @@ public static class QuestionChatContent
             Rich: rich,
             InPlaceOfActions: inPlaceOfActions,
             Reaction: new ChatReaction(AnsweredReaction, On: answerBody is not null));
+    }
+
+    /// <summary>
+    /// An open question's buttons, and the numbered list that stands in for them where buttons cannot go. The
+    /// recommended option comes first, green where it is the only one. Each button keeps its option's own place
+    /// in its action id, so a press reads the stored list as it always did. A ticket's own direct message draws
+    /// them here too, so a press means the same on both.
+    /// </summary>
+    public static (List<ChatAction> Actions, List<IReadOnlyList<ChatSpan>> InPlaceOfActions) Buttons(
+        long questionId, IReadOnlyList<QuestionOptionDto> options)
+    {
+        var single = options.Count(o => o.Recommended) == 1;
+        var actions = options
+            .Select((o, i) => (o, i))
+            .OrderBy(x => x.o.Recommended ? 0 : 1)
+            .Select(x => new ChatAction(
+                ChatPressAction.Write(questionId, x.i),
+                x.o.Recommended ? $"{x.o.Label} (recommended)" : x.o.Label,
+                Primary: single && x.o.Recommended))
+            .ToList();
+
+        var inPlaceOfActions = options.Select((o, i) => (IReadOnlyList<ChatSpan>)
+            [new ChatSpan($"{i + 1}. "), new ChatSpan(o.Label, Bold: o.Recommended), .. Recommended(o)]).ToList();
+
+        return (actions, inPlaceOfActions);
     }
 
     private static IEnumerable<ChatSpan> Recommended(QuestionOptionDto option) =>

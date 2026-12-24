@@ -8,7 +8,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// HA-3549's own summary of a run. It opens no finding, since it names no one
 /// bug to fix: a ticket is stuck for as many reasons as there are checks above,
 /// and a person reading the run wants the list and the clock, not a room
-/// message per ticket. Each ticket is told once, to its project's only owner or its blockers channel: see <see cref="StuckOwnerMessages"/>.
+/// message per ticket. Each ticket is told once, to its project's only owner or its blockers channel, and that
+/// message is kept current: see <see cref="StuckOwnerMessages"/>.
 /// </summary>
 /// <remarks>
 /// <para><b>What counts, by issue id.</b> Three sources, unioned:</para>
@@ -73,6 +74,7 @@ public sealed class GooseStuckCheck(
             .Select(r => new StuckOwnerMessages.StuckTicket(r.IssueId, r.Key, r.ProjectId, r.Title, r.Reason, r.Began))
             .ToList();
         var plan = await owners.PlanAsync(past, ct);
+        var waits = await owners.ReadWaitsAsync(plan, ct);
 
         // ---- Mutate. ----
 
@@ -94,7 +96,8 @@ public sealed class GooseStuckCheck(
             db.GooseSightings.Remove(stale);
 
         // Queued after the sighting changes, so the roster's own save never lands mid-change.
-        var told = await owners.QueueAsync(plan, ct);
+        var told = await owners.QueueAsync(plan, waits, ct);
+        await owners.ReconcileAsync(waits, ct);
         var heard = told == 0 && plan.NowhereToGo == 0 ? "" : $"; {told} told, {plan.NowhereToGo} with nowhere to go";
 
         return new GooseObservation(Looked(candidates, began, now, bound) + heard, Concluded(candidates, began, now, bound));
