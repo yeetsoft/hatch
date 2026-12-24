@@ -975,6 +975,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         return Client.GetAsync<ReadinessDto>($"/api/readiness{(query.Count == 0 ? "" : "?" + string.Join("&", query))}", ct);
     }
 
+    /// <summary>A project's ladder: the version, the ladder and its YAML, and who last changed it.</summary>
+    public Task<ProjectLadderDto?> LadderAsync(int projectId, CancellationToken ct) =>
+        Client.GetAsync<ProjectLadderDto>($"/api/projects/{projectId}/ladder", ct);
+
+    /// <summary>A project's ladder proposals in one state, or <c>all</c>, oldest first.</summary>
+    public async Task<List<LadderProposalDto>> LadderProposalsAsync(int projectId, string state, CancellationToken ct) =>
+        await Client.GetAsync<List<LadderProposalDto>>($"/api/projects/{projectId}/ladder/proposals?state={Uri.EscapeDataString(state)}", ct) ?? [];
+
     /// <summary>A new loose capability on a project: no ambition, so no position.</summary>
     public Task<CapabilityDto?> AddProjectCapabilityAsync(int projectId, CapabilityCreateRequest request, CancellationToken ct) =>
         Client.PostAsync<CapabilityDto>($"/api/projects/{projectId}/capabilities", request, ct);

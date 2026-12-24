@@ -54,6 +54,7 @@ public sealed class CliReferenceDocsTests
         ["dream"] = DreamCommand.DreamUsage,
         ["area"] = AreaCommands.AreaUsage,
         ["readiness"] = ReadinessCommand.ReadinessUsage,
+        ["ladder"] = LadderCommand.LadderUsage,
         ["known-failure"] = KnownFailureCommand.KnownFailureUsage,
         ["trunk"] = TrunkCommand.TrunkUsage,
         ["ask"] = QuestionCommands.AskUsage,
