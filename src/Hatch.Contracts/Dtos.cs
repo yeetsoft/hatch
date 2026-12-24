@@ -527,6 +527,18 @@ public record ProjectScreeningWriteRequest(bool? On);
 /// </summary>
 public record ProjectFeedWriteRequest(int? Floor, int? BatchSize = null, IReadOnlyList<int>? ColumnIds = null, string? Brief = null, int? DailyLimit = null);
 
+/// <summary>A write to how many area shapings the board files for a project in a day: 1 to 100.</summary>
+public record ProjectShapingWriteRequest(int DailyLimit);
+
+/// <summary>A person asking for the next levels of these areas to be shaped.</summary>
+public record AreaShapeRequest(IReadOnlyList<long>? AreaIds);
+
+/// <summary>
+/// What became of one area in an ask. <paramref name="Outcome"/> is <c>filed</c> (with its <paramref name="IssueKey"/>),
+/// <c>waiting</c> for the day's limit, <c>already</c> in flight, or <c>refused</c> with a <paramref name="Sentence"/>.
+/// </summary>
+public record AreaShapeOutcomeDto(long AreaId, string Outcome, string? IssueKey = null, string? Sentence = null);
+
 /// <summary>
 /// Where one project's feed stands - the verdict of <c>FeedStanding.ReadAsync</c>. A project with the
 /// feed off answers a null <paramref name="Floor"/> and <paramref name="Kind"/> 'off'.

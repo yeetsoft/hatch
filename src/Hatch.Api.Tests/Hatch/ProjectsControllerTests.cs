@@ -3019,6 +3019,71 @@ public class ProjectsControllerTests
     }
 
     [Fact]
+    public async Task AKey_Is403OnPutShaping()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutShaping(h.ProjectId, new ProjectShapingWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutShapingNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Contains("TST", Reason(result.Result));
+        Assert.Equal(ProjectShaping.DefaultDailyLimit, (await h.Db.Projects.FindAsync(created.Id))!.ShapingDailyLimit);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    [InlineData(101)]
+    public async Task AShapingLimitOutsideOneToAHundred_IsRefused_AndWritesNothing(int limit)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(limit), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(ProjectShaping.DefaultDailyLimit, (await h.Db.Projects.FindAsync(created.Id))!.ShapingDailyLimit);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(100)]
+    public async Task AnOwner_SetsTheShapingLimit_AndTheSameValueAgainWritesNothing(int limit)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.IsType<ProjectDto>(Value(await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(limit), default)));
+        Assert.Equal(limit, (await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id)).ShapingDailyLimit);
+
+        h.Db.ChangeTracker.Clear();
+        Assert.IsType<ProjectDto>(Value(await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(limit), default)));
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+    }
+
+    [Fact]
+    public async Task APutShapingOnNoProject_Is404()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Projects.PutShaping(999_999, new ProjectShapingWriteRequest(8), default)).Result);
+    }
+    [Fact]
     public async Task ANonOwnerApprover_Is403OnPutFeedNamingTheProjectKey()
     {
         var h = await NewAsync();

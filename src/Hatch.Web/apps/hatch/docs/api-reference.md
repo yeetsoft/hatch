@@ -77,6 +77,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/reflection` | **person** | Sets `reflectionCadenceDays` |
 | PUT | `/projects/{id}/feed` | **person** | Sets the project's feed setting: `floor` (null turns it off), `batchSize`, `columnIds`, `brief` and `dailyLimit`; owner only |
 | PUT | `/projects/{id}/screening` | **person** | Sets whether runners read the project's pitches from outside: `{ on }`; owner only, never a key |
+| PUT | `/projects/{id}/shaping` | **person** | Sets how many `shaping` tickets the board files for the project in a day: `{ dailyLimit }`, 1 to 100, default 5; owner only, never a key |
 | POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control; its text is the issue's Specification, naming no writer, with an empty description |
 | PUT | `/projects/{id}/runner-tags` | **person** | Replaces the whole list of runner tags |
 | PUT | `/projects/{id}/binds-tracker` | **person** | Sets `bindsTracker`, clearing it elsewhere |
@@ -2572,6 +2573,8 @@ written either. Two yeses at once file one epic.
 | GET | `/projects/{id}/areas` | A project's areas in order, each top-level area followed by those under it, each with how many capabilities it holds at each level |
 | POST | `/projects/{id}/areas` | **person** - adds an area, under `parentId` where given, last among its siblings or at a position |
 | PUT | `/projects/{id}/areas/order` | **person** - puts the areas under one parent (`null` for the top level) in the order the body names |
+| POST | `/projects/{id}/areas/shape` | **person** - asks for the next levels of the areas in `{ areaIds }`, and files what the project's daily shaping limit allows. Answers one `{ areaId, outcome, issueKey, sentence }` for each area, in the order sent: `outcome` is `filed` (with `issueKey`), `waiting` (the limit is filed; Hatch files it as room opens), `already` (a shaping is on its way) or `refused` (not in this project, a heading, or at level 9; with a `sentence`). `400` for no area or a project with no `shaping` playbook row; a key is `403` |
+| DELETE | `/areas/{id}/shape` | **person** - withdraws an ask whose ticket is not filed yet; `204`, also where none waits; `409` naming the ticket where it is already filed and on its way |
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
 | PUT | `/areas/{id}/goal` | **person** - sets the level an area is aimed at, above the one it stands at, and optionally the day it is for; in a project with a ladder it also opens, keeps or ends the area's climb in the same save |

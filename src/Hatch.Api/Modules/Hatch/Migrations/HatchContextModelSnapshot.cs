@@ -253,6 +253,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset?>("FiledAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<long?>("IssueId")
@@ -4574,6 +4575,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<int>("ShapingDailyLimit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(5);
 
                     b.Property<bool>("StoriesOnEpics")
                         .ValueGeneratedOnAdd()

@@ -296,6 +296,10 @@ public static class HatchModule
         // them. Scoped for the same reason as FeedJob, and a module's own.
         services.AddScoped<IAppJob, ScreeningJob>();
 
+        // Files the shapings that owners asked for, at the pace each project sets. Scoped for
+        // the same reason as FeedJob, and a module's own.
+        services.AddScoped<IAppJob, ShapingJob>();
+
         // Scoped like ReflectionCadenceJob, though it holds only singletons: a
         // module's own job, not one of Program.cs's house jobs. Its "on start,
         // then daily" is JobsInit's, not a trigger of its own.
