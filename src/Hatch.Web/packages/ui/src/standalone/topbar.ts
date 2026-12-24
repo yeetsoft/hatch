@@ -45,7 +45,7 @@ import { COPY_SHAPES, DIE_SHAPES, LINK_SHAPES, PICKER_ICON_VIEWBOX, type IconSha
 import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
 
 import { costumeNodes, type SvgNode } from '../theme/holiday/egg';
-import { eggOf } from '../theme/holiday/looks';
+import { emblemOf, eggOf } from '../theme/holiday/looks';
 import {
   applyLook,
   applySharedHoliday,
@@ -137,7 +137,7 @@ function svgElement(node: SvgNode): SVGElement {
     one gradient over HATCH_MARK_BOUNDS in user space, its stops reading
     --hatch-mark-from and --hatch-mark-to. Each call gets its own gradient id,
     so two bars on one page never share one. In a holiday look it wears that
-    look's costume, from the same nodes <HatchMark> draws. Decoration:
+    look's costume and emblem, from the same nodes <HatchMark> draws. Decoration:
     aria-hidden, and the name beside it is the link's accessible name. */
 function hatchMark(): SVGSVGElement {
   const id = `hatch-mark-standalone-${++markSeq}`;
@@ -151,10 +151,10 @@ function hatchMark(): SVGSVGElement {
   svg.setAttribute('focusable', 'false');
   const holiday = document.documentElement.getAttribute('data-holiday');
   const costume = holiday ? eggOf(holiday) : undefined;
-  if (costume) {
-    /* A hat or a sparkle may rise past the box. */
+  if (holiday && costume) {
+    /* A hat, a sparkle or an emblem may reach past the box. */
     svg.setAttribute('style', 'overflow:visible');
-    svg.append(...costumeNodes(costume, id).map(svgElement));
+    svg.append(...[...costumeNodes(costume, id), ...(emblemOf(holiday) ?? [])].map(svgElement));
     return svg;
   }
   const defs = document.createElementNS(SVG_NS, 'defs');
