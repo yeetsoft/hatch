@@ -130,6 +130,7 @@ The issue page and the board's peek draw the two texts the same way, in the same
 - Once a specification exists, the description is folded when the page opens, and a press opens it. The page remembers that choice for every issue that has both texts, apart from the choice it remembers for issues that have a description alone. The peek does not fold anything.
 - Each text has its own editor, and saving one sends that text alone. After a person saves the specification, its heading says a person edited it without a reload.
 - The History section draws a specification edit as it draws a description edit.
+- The History section shows the newest hundred events; "Show older events" under it reads the next hundred and draws them below, until a page comes back short.
 
 ## Tickets filed before the texts were kept apart
 
