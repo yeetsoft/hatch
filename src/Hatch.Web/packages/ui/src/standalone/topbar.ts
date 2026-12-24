@@ -45,6 +45,7 @@ import { COPY_SHAPES, DIE_SHAPES, LINK_SHAPES, PICKER_ICON_VIEWBOX, type IconSha
 import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
 
 import '../tokens.css';
+import '../theme/holiday/holiday.css';
 import './topbar.css';
 import '../components/TopBar.css';
 import '../components/ThemeSwitch.css';

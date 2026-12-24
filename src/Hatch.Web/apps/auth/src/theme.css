@@ -1,4 +1,5 @@
 @import '@hatch/ui/tokens.css';
+@import '@hatch/ui/holiday.css';
 @import '@hatch/ui/base.css';
 
 /* The two rules base.css leaves to the app: a full-height root, so the card can
