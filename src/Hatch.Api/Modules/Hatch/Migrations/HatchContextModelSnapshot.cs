@@ -4494,6 +4494,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
 
+                    b.Property<DateTimeOffset?>("ForgeUntil")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ForgeWhy")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");

@@ -1151,7 +1151,7 @@ public sealed class Dispatch(
             foreach (var session in runner.Sessions)
             {
                 if (!IsLiveSession(session, runner.Config, now, liveSince)) continue;
-                peers.Add(new Peer($"session:{session.Id}", runner.Name, session.Where ?? "", await RunnerDeclaration.OfAsync(runner, [session], actors, ct), session.LastSeenAt, session.Pulling));
+                peers.Add(new Peer($"session:{session.Id}", runner.Name, session.Where ?? "", await RunnerDeclaration.OfAsync(runner, [session], actors, ct, now), session.LastSeenAt, session.Pulling));
             }
         }
 

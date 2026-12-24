@@ -6334,7 +6334,7 @@ public class EfHatchRunner
     /// <summary>Room for what git said where signing fails: one line, on the terms <see cref="MaxAgentDownLineLength"/> has.</summary>
     public const int MaxSigningWhyLength = RunnerSigning.MaxWhyLength;
 
-    /// <summary>Room for <see cref="RunnerForge.Works"/> and <see cref="RunnerForge.Fails"/>, both five characters; the same eight signing has.</summary>
+    /// <summary>Room for <see cref="RunnerForge.Works"/>, <see cref="RunnerForge.Fails"/> and <see cref="RunnerForge.Limited"/>, the longest being <c>limited</c> at seven; the same eight signing has.</summary>
     public const int MaxForgeLength = 8;
 
     /// <summary>Room for what the forge said where its sign-in fails: one line, on the terms <see cref="MaxSigningWhyLength"/> has.</summary>
@@ -7087,6 +7087,13 @@ public class EfHatchRunnerSession
     /// <summary>What the forge said, where <see cref="Forge"/> is <c>fails</c>; null otherwise.</summary>
     [MaxLength(EfHatchRunner.MaxForgeWhyLength)]
     public string? ForgeWhy { get; set; }
+
+    /// <summary>
+    /// When the forge lifts the limit, where <see cref="Forge"/> is <c>limited</c>; null otherwise.
+    /// A loop that stops beating keeps its row, so a time in the past means no limit: read it
+    /// through <see cref="RunnerDeclaration.ForgeAt"/>.
+    /// </summary>
+    public DateTimeOffset? ForgeUntil { get; set; }
 
     /// <summary>
     /// The project keys this session's last heartbeat was answered with as the

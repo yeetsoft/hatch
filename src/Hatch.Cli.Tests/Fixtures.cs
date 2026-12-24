@@ -112,7 +112,8 @@ public static class Fixtures
         WorkSinceBreakdownDto? sinceBreakdown = null,
         IReadOnlyList<WorkFileDto>? files = null,
         WorkModelChoiceDto? modelChoice = null,
-        WorkChatOriginDto? chatOrigin = null) =>
+        WorkChatOriginDto? chatOrigin = null,
+        bool? keysPickModels = null) =>
         new(
             Issue: issue ?? Issue(key, localModel: localModel),
             FromStatus: Status(3, from),
@@ -151,7 +152,8 @@ public static class Fixtures
             SinceBreakdown: sinceBreakdown,
             Files: files,
             ModelChoice: modelChoice,
-            ChatOrigin: chatOrigin);
+            ChatOrigin: chatOrigin,
+            KeysPickModels: keysPickModels);
 
     /// <summary>The dispatch of an issue in review whose branch conflicts: review to itself, with the board's verdict on it.</summary>
     public static WorkDto ConflictWork(

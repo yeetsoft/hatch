@@ -127,7 +127,8 @@ public sealed record RunnerDeclaration(
     /// lone unbound runner already reads.
     /// </remarks>
     public static async Task<RunnerDeclaration> OfAsync(
-        Runner runner, IReadOnlyList<EfHatchRunnerSession> live, IActorDirectory actors, CancellationToken ct)
+        Runner runner, IReadOnlyList<EfHatchRunnerSession> live, IActorDirectory actors, CancellationToken ct,
+        DateTimeOffset? now = null)
     {
         var beat = runner.Beat;
         if (live.Count == 0 && beat is not null) return await OfAsync(beat, actors, ct, runner.Config);
@@ -179,7 +180,9 @@ public sealed record RunnerDeclaration(
             config is null ? [] : RunnerStatusIdsColumn.Read(config.StatusIds),
             config?.Preferred ?? false,
             SigningOf(runner.Name, live),
-            ForgeDeclarationOf(runner.Name, live));
+            // Dispatch folds a forge that fails alone, so a caller with no time to give
+            // reads a limit as standing, which changes nothing there.
+            ForgeDeclarationOf(runner.Name, live, now ?? DateTimeOffset.UnixEpoch));
     }
 
     /// <summary>
@@ -196,21 +199,44 @@ public sealed record RunnerDeclaration(
 
     /// <summary>
     /// What a runner's live loop sessions say about its forge sign-in: the worst of their
-    /// answers, see <see cref="RunnerForge.Worst"/>. Null when none said. Read by the
-    /// runners page, by dispatch through <see cref="ForgeDeclarationOf"/>, and by the merge
-    /// train's driver election, which leaves out a runner that says
+    /// answers, see <see cref="RunnerForge.Worst"/>, as of <paramref name="now"/>: a limit
+    /// whose time has passed is no answer. Where the worst is <see cref="RunnerForge.Limited"/>,
+    /// <c>Until</c> is the latest time among the loops that said so. Null when none said.
+    /// Read by the runners page, by dispatch through <see cref="ForgeDeclarationOf"/>, and by
+    /// the merge train's driver election, which leaves out a runner that says
     /// <see cref="RunnerForge.Fails"/> (the <c>forge</c> test of <see cref="DriverWalk"/>).
     /// </summary>
-    internal static (string State, string? Why)? ForgeOf(IEnumerable<EfHatchRunnerSession> live) =>
-        RunnerForge.Worst(live.Where(s => s.Kind == EfHatchRunner.LoopKind).Select(s => (s.Forge, s.ForgeWhy)));
+    internal static (string State, string? Why, DateTimeOffset? Until)? ForgeOf(
+        IEnumerable<EfHatchRunnerSession> live, DateTimeOffset now)
+    {
+        var loops = live.Where(s => s.Kind == EfHatchRunner.LoopKind).Select(s => (Session: s, Said: ForgeAt(s, now))).ToList();
+        var worst = RunnerForge.Worst(loops.Select(l => (l.Said.State, l.Said.Why)));
+        if (worst is not { } w) return null;
+        DateTimeOffset? until = w.State == RunnerForge.Limited
+            ? loops.Where(l => l.Said.State == RunnerForge.Limited).Max(l => l.Said.Until)
+            : null;
+        return (w.State, w.Why, until);
+    }
+
+    /// <summary>
+    /// What one session's last beat says of its forge as of <paramref name="now"/>. A
+    /// <see cref="RunnerForge.Limited"/> whose time has passed, or that never had one, says
+    /// nothing: a loop that stops beating keeps its row, and its limit must not outlive the time.
+    /// </summary>
+    internal static (string? State, string? Why, DateTimeOffset? Until) ForgeAt(EfHatchRunnerSession session, DateTimeOffset now) =>
+        session.Forge != RunnerForge.Limited
+            ? (session.Forge, session.ForgeWhy, null)
+            : session.ForgeUntil is { } until && until > now
+                ? (RunnerForge.Limited, null, until)
+                : (null, null, null);
 
     /// <summary>
     /// <see cref="ForgeOf"/> as the declaration a pass judges: the runner's name, the worst
     /// word and its reason. No answer is kept as none, which folds nothing.
     /// </summary>
-    internal static ForgeDeclaration ForgeDeclarationOf(string runner, IEnumerable<EfHatchRunnerSession> live)
+    internal static ForgeDeclaration ForgeDeclarationOf(string runner, IEnumerable<EfHatchRunnerSession> live, DateTimeOffset now)
     {
-        var worst = ForgeOf(live);
+        var worst = ForgeOf(live, now);
         return new ForgeDeclaration(runner, worst?.State, worst?.Why);
     }
 
