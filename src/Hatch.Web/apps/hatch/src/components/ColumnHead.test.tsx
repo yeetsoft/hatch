@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { HolidayContext } from '@hatch/ui/holiday';
+import type { FlowRole } from '@hatch/ui';
 import { ColumnHead } from './ColumnHead';
 import type { Status } from '../types';
 
@@ -113,5 +115,60 @@ describe('ColumnHead', () => {
     expect(html).toContain('hatch-column-lock');
     expect(html).toContain('hatch-column-asking');
     expect(html).toContain('?2');
+  });
+});
+
+describe('ColumnHead with a holiday look', () => {
+  const props = { status: status({ name: 'In Progress' }), count: 3, asking: 0, doneHorizonHours: null };
+
+  const worn = (look: string | null, flow?: FlowRole) =>
+    renderToStaticMarkup(
+      <HolidayContext.Provider value={look}>
+        <MemoryRouter>
+          <ColumnHead {...props} flow={flow} />
+        </MemoryRouter>
+      </HolidayContext.Provider>,
+    );
+
+  const iconOf = (html: string) => html.match(/<svg class="hatch-flow-icon".*?<\/svg>/)?.[0];
+  /** The words and the count a column head reads aloud: everything but the pictures. */
+  const text = (html: string) => html.replace(/<svg.*?<\/svg>/g, '').replace(/<span class="hatch-status-dot"[^>]*><\/span>/g, '');
+
+  it('draws the dot and no icon with no look on', () => {
+    const html = worn(null, 'inFlight');
+
+    expect(html).toContain('hatch-status-dot');
+    expect(html).not.toContain('hatch-flow-icon');
+  });
+
+  it('draws the look\'s icon in place of the dot, aria-hidden, with the same name and count', () => {
+    const html = worn('christmas-eve', 'inFlight');
+
+    expect(iconOf(html)).toContain('aria-hidden="true"');
+    expect(iconOf(html)).toContain('viewBox="0 0 16 16"');
+    expect(html).not.toContain('hatch-status-dot');
+    expect(text(html)).toBe(text(worn(null, 'inFlight')));
+    expect(html).toContain('In Progress');
+  });
+
+  it('draws a different picture for a New Year look', () => {
+    const christmas = iconOf(worn('christmas-eve', 'inFlight'));
+    const newYear = iconOf(worn('new-years-day', 'inFlight'));
+
+    expect(newYear).toBeDefined();
+    expect(newYear).not.toBe(christmas);
+  });
+
+  it('draws a different picture for each role', () => {
+    const pictures = (['waiting', 'inFlight', 'delivered'] as const).map((role) => iconOf(worn('christmas-day', role)));
+
+    expect(new Set(pictures).size).toBe(3);
+  });
+
+  it('keeps the dot on a column with no part in the flow', () => {
+    const html = worn('christmas-eve');
+
+    expect(html).toContain('hatch-status-dot');
+    expect(html).not.toContain('hatch-flow-icon');
   });
 });
