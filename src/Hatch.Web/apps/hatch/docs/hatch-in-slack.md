@@ -888,6 +888,16 @@ The line follows the level:
 - `build`: **🔨 Work goes ahead but won't merge until someone answers.**
 - `merge`: **🚀 Work goes ahead and merges. The answer is checked afterwards.**
 
+When the board [settles a question](questions-and-decisions#when-a-question-waits-too-long)
+that waited too long, the message is sent again with a line above that one saying
+what it went ahead on, and a second where the recommendation needed a person:
+
+```
+The board went ahead on "skip".
+The recommendation needed a person, and nobody was there.
+🔨 Work goes ahead but won't merge until someone answers. · Answer in Hatch
+```
+
 With no app-level token there are no buttons, so the options are listed
 instead, numbered, the recommended one in bold:
 
@@ -1954,16 +1964,47 @@ The next item is the highest in your own list that fits the time left and that a
 button can finish. Your own list is what you can clear, in the projects you can
 see: the same as the waiting list with `for=me`, kept to your projects.
 
-Today a run gives out **a question with options**. Each option is a button, the
-recommended one first and green. A button's label is cut to fit, so the options
-are written out in full above the buttons. A ticket with a second question gives
-it as the next item. Every other kind of waiting is not given out yet, and is
-counted in the last message.
+A run gives out five kinds of item. Every other kind of waiting is not given out
+yet, and is counted in the last message.
+
+| What waits | Buttons | What a press does |
+| --- | --- | --- |
+| A question with options | One for each option, the recommended one first and green | Answers the question |
+| A review | **Approve**, and a link button to the pull request | Moves the ticket on from the review column |
+| A finished ticket | **Close** | Moves the ticket into the done column to its right |
+| Human work | **Done**, or one **Done** for each ticket where several are done in one sitting | Moves the ticket into the done column, as **Close** does |
+| An ambition | **Start it** | Moves the ticket into the implementation column |
+
+A button's label is cut to fit, so the options of a question are written out in
+full above the buttons. A ticket with a second question gives it as the next item.
 
 A press does what the page does, as you: the answer is on the ticket in your
 name, marked as given in Slack, and Hatch checks what the page would check. Then
 the item's message is edited to say what was done, and the next item is sent. An
 item somebody else cleared first says so, and the next one follows.
+
+A button that moves a ticket runs the same move as dragging the card on the
+board, as you, with the same refusals: a column that is full refuses it, and
+nothing moves. Nothing is overridden from Slack. A ticket somebody moved since the
+item was sent is left where it is, and the item says so.
+
+An item is given only to a person who may make its move. Where the column after
+review is protected, that is an owner or approver of the project, so anybody else
+is not given the review. A review is also given only where the ticket has a pull
+request, so there is something to read; the link button opens it and does nothing
+else. If your role changes after the message was sent, the press is refused and
+nothing moves.
+
+Here is a review:
+
+```
+Review the pull request for HA-12.
+It waits for a person.
+Holds 3 tickets, about 10 minutes
+Moves HA-12 from In Review into Approved.
+HA-12
+[Approve]  [Pull request]  [Later]
+```
 
 ### Ending a run
 

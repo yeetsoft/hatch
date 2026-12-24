@@ -19,7 +19,7 @@ public static class ChatWaitingRunContent
         lines.AddRange(offer.Lines);
 
         var actions = offer.Buttons
-            .Select(b => new ChatAction(ChatRunAction.Write(itemId, b.Verb), b.Label, b.Primary))
+            .Select(b => new ChatAction(ChatRunAction.Write(itemId, b.Verb), b.Label, b.Primary, b.Url))
             .Append(new ChatAction(ChatRunAction.Write(itemId, ChatRunAction.Later), "Later"))
             .ToList();
 

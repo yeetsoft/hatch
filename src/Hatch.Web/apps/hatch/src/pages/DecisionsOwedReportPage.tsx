@@ -136,6 +136,8 @@ function WindowRow({ row, project }: { row: DecisionsOwedRow; project: Project |
       <td className="hatch-decisions-cell">{w.asked}</td>
       <td className="hatch-decisions-cell">{w.answered}</td>
       <td className="hatch-decisions-cell">{w.lapsed}</td>
+      <td className="hatch-decisions-cell">{w.settled}</td>
+      <td className="hatch-decisions-cell">{w.overturned}</td>
       <td className="hatch-decisions-cell">{waitWords(w.medianWaitSeconds)}</td>
       <td className="hatch-decisions-cell">{waitWords(w.p90WaitSeconds)}</td>
       <td className="hatch-decisions-cell">{w.approved}</td>
@@ -232,6 +234,8 @@ export function DecisionsBody({ answer, projects, now }: BodyProps) {
             <th scope="col">Asked</th>
             <th scope="col">Answered</th>
             <th scope="col">Lapsed</th>
+            <th scope="col">Settled</th>
+            <th scope="col">Overturned</th>
             <th scope="col">Median wait</th>
             <th scope="col">90th percentile wait</th>
             <th scope="col">Approved</th>
@@ -244,6 +248,11 @@ export function DecisionsBody({ answer, projects, now }: BodyProps) {
           <WindowRow row={answer.board} project={undefined} />
         </tbody>
       </Table>
+
+      <p className="text-muted">
+        Settled: the board let the question go ahead on its recommendation after it waited too long. Overturned: how many of those
+        a person then overturned.
+      </p>
 
       <h2 className="hatch-decisions-heading">Who answered and approved</h2>
 

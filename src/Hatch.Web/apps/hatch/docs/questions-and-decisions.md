@@ -36,10 +36,10 @@ without a person. There is at most one, it is never the recommended option, and
 it is only allowed beside a recommendation that needs a person. Each is a
 refusal with a sentence and nothing written when it breaks those rules. A question
 asked with none of them is accepted as it always was, and reads as nothing said;
-the board will treat that as never settling on its own. The marks are shown:
-*easy to undo* or *hard to undo* under the question, and *needs a person* or
-*goes on without a person* beside an option. The board reads them too, when it
-settles a question that has waited too long ([below](#when-a-question-waits-too-long)).
+the board treats that as never settling on its own. The marks are shown, *easy to
+undo* or *hard to undo* under the question and *needs a person* or *goes on
+without a person* beside an option, and the board reads them [when a question
+waits too long](#when-a-question-waits-too-long).
 
 A fault of the runner's own machine is not a question either: a tool or a
 sign-in the runner lacks is not a choice between named things. The session is
@@ -254,8 +254,10 @@ question only when all of this holds:
   time, a hard one the hard time. A grade with no time set never settles, and a
   question with no grade never does.
 - Its ticket stands outside a terminal and a deferred column.
-- It has a recommended option that needs no person. A recommendation marked as
-  needing one is left to a person, even where another option goes on without.
+- It has a recommended option that needs no person, or one that does and another
+  option that goes on without one. A recommendation marked as needing a person is
+  never taken: the board takes the fallback instead, and where there is none the
+  question holds.
 - Neither the ticket nor any ancestor above it is flagged dangerous.
 
 Nothing else changes about how work is sent. The dispatcher already reads a
@@ -266,14 +268,25 @@ person presses; at `merge` it merges too. A question a person lowers back to
 not list it as its decision: a level a person sets is theirs, whatever level it is
 set to next.
 
+The option the board goes ahead on is the recommendation, or the fallback where the
+recommendation needs a person. The wait is the grade's either way, although the
+grade was given for the recommendation. The ticket's history and the chat message
+name the option, and say so where the recommendation needed a person.
+
 The event's actor is the board, not a person, and its payload is
-`{ questionId, from: "hold", to, settled: true, grade, waitMinutes }`. A person
-setting a level writes the same event without the last three fields.
+`{ questionId, from: "hold", to, settled: true, grade, waitMinutes, option, needsPerson }`:
+`option` is the label taken, and `needsPerson` is true where the recommendation needed
+a person. A person setting a level writes the same event with only the first three
+fields.
 
 From then on the question is a [look back](#looking-back): the board decided, and
 a person may keep or overturn it. A settled question at `build` is still on the
 waiting list (`GET /api/waiting`), since its merge waits on that press; one at `merge` is
 not, as nothing waits on it.
+
+Overturning a question stamps it (`overturnedAt` on the question). The
+[decisions owed report](watching-the-loop.md) counts, of the questions settled in
+its window, the ones that carry that mark.
 
 ## What a session may answer
 
@@ -406,13 +419,14 @@ A look-back question is one of three kinds, each already decided without you:
 - Settled by the board ([when a question waits too long](#when-a-question-waits-too-long)):
   at `build` or `merge` with nobody answering, because the board moved it there
   after it waited past its project's time. The work went ahead, or at `build` was
-  built, on the recommended option.
+  built, on the recommended option, or on the fallback where the recommendation
+  needed a person.
 
 The Ballot draws any of them apart from an open one. Where a session answered,
 *Answered by a session* names it, then the decision - the first line of its
 answer - then *Found in*, with the rest of that answer rendered as markdown.
-Where nobody answered at all, closed or settled, *Decided without you* names the recommended
-option instead. Either way, a line under it says what has happened since: the
+Where nobody answered at all, closed or settled, *Decided without you* names the option the
+board settled on, or else the recommended one. Either way, a line under it says what has happened since: the
 column the issue stands in, the day it closed, and whether its pull request
 merged or its work landed on the trunk. A clause the board has nothing for is
 left out. The pill still reads what it holds, as any question's does - usually
@@ -422,12 +436,14 @@ still open, and still holding live work beneath it.
 Two presses, on both Ballot views: the card, and the list by issue.
 
 - **Keep** agrees with the loop. It records the decision - the session's own
-  answer where one gave it, else the recommended option - as your own answer,
+  answer where one gave it, else the option the board settled on, else the
+  recommended one - as your own answer,
   exactly as pressing that option on an open question would, and the card
   moves on. It is disabled only where neither a session answered nor an option
   was recommended, since there is then nothing to keep.
 - **Overturn** disagrees. It shows the other options, where the question
-  offered any, and the box. Choosing one, or typing your own, and pressing
+  offered any - the recommendation among them where the board took the fallback -
+  and the box. Choosing one, or typing your own, and pressing
   **Overturn** records that as your answer and files one task to bring the
   work in line. The card names the task as a link, and **Next** moves on. A
   refused overturn shows the server's sentence on the card and keeps what you

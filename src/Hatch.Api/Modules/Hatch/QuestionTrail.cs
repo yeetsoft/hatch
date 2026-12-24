@@ -80,7 +80,7 @@ internal static class QuestionTrail
             askedQuery = askedQuery.Where(c => !allComments.Any(a => a.AnswersId == c.Id && a.CreatedAt < answeredFrom));
 
         var asked = await askedQuery
-            .Select(c => new { c.Id, c.IssueId, c.CreatedAt })
+            .Select(c => new { c.Id, c.IssueId, c.CreatedAt, c.SettledAt, c.OverturnedAt })
             .ToListAsync(ct);
 
         var answerQuery = allComments.AsNoTracking().Where(c => c.AnswersId != null);
@@ -160,7 +160,9 @@ internal static class QuestionTrail
                 earliestAnswer.TryGetValue(q.Id, out var answeredAt) ? answeredAt : null,
                 !earliestAnswer.ContainsKey(q.Id) && lapseAt.TryGetValue(q.Id, out var lapsedAt) ? lapsedAt : null,
                 firstAnswer.TryGetValue(q.Id, out var first) ? first.Author : null,
-                firstAnswer.TryGetValue(q.Id, out var firstKind) ? firstKind.AuthorKind : null))
+                firstAnswer.TryGetValue(q.Id, out var firstKind) ? firstKind.AuthorKind : null,
+                q.SettledAt,
+                q.OverturnedAt))
             .Concat(restored)
             .ToList();
     }

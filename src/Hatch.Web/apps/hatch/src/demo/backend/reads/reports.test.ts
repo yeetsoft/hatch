@@ -576,6 +576,35 @@ describe('GET /api/reports/decisions', () => {
     ]);
   });
 
+  it('counts what was settled in the window, and how many of those were overturned', async () => {
+    const settled = (id: number, settledAgo: number, overturnedAgo: number | null) => ({
+      ...questionOf(id, 'D-1', settledAgo + HOUR),
+      settledAt: before(settledAgo),
+      overturnedAt: overturnedAgo === null ? null : before(overturnedAgo),
+    });
+    const state = {
+      ...decisionsState,
+      questions: [
+        settled(1, 3 * DAY, null),
+        settled(2, 2 * DAY, DAY),
+        settled(3, DAY, null),
+        settled(4, 30 * DAY, DAY),
+      ],
+    } as unknown as DemoState;
+
+    const { body } = await readFrom<DecisionsOwed>(state, '/api/reports/decisions');
+
+    expect([body.board.window.settled, body.board.window.overturned]).toEqual([3, 1]);
+    expect([body.projects[0].window.settled, body.projects[0].window.overturned]).toEqual([3, 1]);
+  });
+
+  it('seeds the sample with settled and overturned questions, so the page shows both', async () => {
+    const { body } = await readFrom<DecisionsOwed>(createDemoState(NOW), '/api/reports/decisions');
+
+    expect(body.board.window.settled).toBe(2);
+    expect(body.board.window.overturned).toBe(1);
+  });
+
   it('reads a wait with nothing behind it as null', async () => {
     const { body } = await readFrom<DecisionsOwed>(blankState(), '/api/reports/decisions');
 

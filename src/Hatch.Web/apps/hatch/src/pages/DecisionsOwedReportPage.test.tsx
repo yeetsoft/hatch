@@ -11,6 +11,8 @@ function window(over: Partial<DecisionsOwedWindow> = {}): DecisionsOwedWindow {
     asked: 5,
     answered: 3,
     lapsed: 1,
+    settled: 0,
+    overturned: 0,
     medianWaitSeconds: 3 * 3600,
     p90WaitSeconds: 86400,
     answeredBy: [
@@ -103,6 +105,15 @@ describe('DecisionsBody', () => {
     expect(html).toContain('>Board<');
     expect(html).toContain('3 hours');
     expect(html).toContain('1 day');
+  });
+
+  it('shows Settled and Overturned after Lapsed, with a line saying what they are', () => {
+    const html = render(answer({ board: row(null, null, window({ lapsed: 4, settled: 13, overturned: 6 })) }));
+
+    expect(html).toMatch(/>Lapsed<\/th><th[^>]*>Settled<\/th><th[^>]*>Overturned<\/th>/);
+    expect(html).toMatch(/>4<\/td><td[^>]*>13<\/td><td[^>]*>6<\/td>/);
+    expect(html).toContain('Settled: the board let the question go ahead');
+    expect(html).toContain('Overturned: how many of those');
   });
 
   it('reads a wait with nothing behind it as none, never 0', () => {

@@ -467,11 +467,15 @@ ticket, the question, the recommended option with its detail, and the level
 with one sentence on what it means for this session. At `build`: build on the
 recommendation; the pull request waits in review until a person answers. At
 `merge`: build on it; it merges, and a person looks over the answer after.
+Where the board [settled the question](questions-and-decisions#when-a-question-waits-too-long)
+on the fallback because the recommendation needed a person, the session also
+reads *Going ahead on* with that option and its detail, and is told to build on
+it, not on the recommendation, and why.
 Then the session is told never to answer one of these and never to ask it
 again. A `hold` question never appears here: nothing is dispatched past it.
 
 The closing instructions add a paragraph asking the session to name each
-question it built past, by key and recommended option, in its comment on the
+question it built past, by key and the option it built on, in its comment on the
 ticket and in the work-log summary, so the look back has something to read.
 With no such question, neither the section nor the paragraph is written.
 

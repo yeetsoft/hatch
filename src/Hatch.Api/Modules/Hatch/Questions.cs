@@ -183,7 +183,8 @@ public static class Questions
 
     /// <summary>
     /// What the work went ahead on for a look-back: the first line of the first answer a key
-    /// gave, or else the label of the option recommended. Null where neither is there.
+    /// gave, or else the option the board settled on, or else the label of the option
+    /// recommended. Null where none is there.
     /// <see cref="Ballot"/> and the Ambitions page's changes read both say it from here, so
     /// they cannot word one decision two ways.
     /// </summary>
@@ -192,7 +193,7 @@ public static class Questions
         var programAnswer = question.Answers.FirstOrDefault(a => a.AuthorKind == ActorKind.Key);
         return programAnswer is not null
             ? FirstLine(programAnswer.Body)
-            : question.Options?.FirstOrDefault(o => o.Recommended)?.Label;
+            : question.SettledOn ?? question.Options?.FirstOrDefault(o => o.Recommended)?.Label;
     }
 
     /// <summary>The first non-blank line of a comment body, trimmed. Empty where the body is all blank.</summary>
@@ -316,6 +317,8 @@ public static class Questions
                 c.Level,
                 c.Undo,
                 c.SettledAt,
+                c.OverturnedAt,
+                c.SettledOn,
                 c.CreatedAt,
                 c.IssueId,
                 IssueClosedAt = c.Issue!.ClosedAt,
@@ -376,7 +379,12 @@ public static class Questions
                 r.SettledAt is not null),
             AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
             Undo: r.Undo,
-            SettledAt: r.SettledAt)).ToList();
+            SettledAt: r.SettledAt,
+            // The board's settle stands only above hold: a level lowered since is a person's.
+            SettledOn: r.SettledAt is not null && QuestionLevels.Normalise(r.Level) != QuestionLevels.HoldName
+                ? r.SettledOn
+                : null,
+            OverturnedAt: r.OverturnedAt)).ToList();
     }
 }
 

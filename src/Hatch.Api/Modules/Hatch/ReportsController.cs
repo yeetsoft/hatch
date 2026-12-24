@@ -482,6 +482,7 @@ public class ReportsController(
             row.Steps.Select(s => new DecisionsOwedStepDto(s.Start, s.End, s.Questions, s.PullRequests, s.OldestWaitSeconds)).ToList(),
             new DecisionsOwedWindowDto(
                 row.Window.Asked, row.Window.Answered, row.Window.Lapsed,
+                row.Window.Settled, row.Window.Overturned,
                 row.Window.MedianWaitSeconds, row.Window.P90WaitSeconds,
                 row.Window.AnsweredBy.Select(a => new DecisionActorDto(a.Name, a.Kind, a.Count)).ToList(),
                 row.Window.Approved,
