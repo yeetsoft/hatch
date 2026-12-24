@@ -34,6 +34,25 @@ public static class ChatWaitingRunContent
     public static ChatMessageContent Settled(ChatLinks links, string icon, string said, string? key) =>
         new($"{icon} {said}", null, [], TicketLinks(links, key));
 
+    /// <summary>The most of a reply's words the offer quotes; what is sent is the whole reply.</summary>
+    public const int MaxQuoted = 600;
+
+    /// <summary>A reply quoted back, with the ticket it would go on and one button: nothing is written until it is pressed.</summary>
+    public static ChatMessageContent Offer(ChatLinks links, string key, string words, long itemId) =>
+        new($"Send this on {key}?", "Nothing is written until you press the button. Your words go in as written.",
+            [Quote(words)], TicketLinks(links, key),
+            [new ChatAction(ChatRunAction.Write(itemId, ChatRunAction.Send), "Send as my answer", Primary: true)]);
+
+    /// <summary>What is said in place of an offer where a reply cannot be sent from here: the reason, and no button.</summary>
+    public static ChatMessageContent NoOffer(string reason) => new("There is no button for this reply", reason, [], []);
+
+    /// <summary>The words of a reply as one quoted block, cut for the message.</summary>
+    private static string Quote(string words)
+    {
+        var shown = words.Length <= MaxQuoted ? words : words[..(MaxQuoted - 1)].TrimEnd() + "…";
+        return string.Join('\n', shown.Split('\n').Select(l => "> " + l));
+    }
+
     /// <summary>The last message of a run: what was done, what that freed, what still waits, and why it ended.</summary>
     /// <param name="waiting">How many things wait on the person now, or null where the list could not be read.</param>
     public static ChatMessageContent Last(ChatLinks links, int done, int freed, int? waiting, string because)

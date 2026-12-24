@@ -19,6 +19,9 @@ public static class ChatRunAction
     /// <summary>The verb every item has: pass over it for the rest of the run.</summary>
     public const string Later = "later";
 
+    /// <summary>The verb of the button on the message that quotes a reply: send those words as the person's answer or comment. It sits on the offer, not on the item's message.</summary>
+    public const string Send = "send";
+
     /// <summary>The verb of a link button: Slack still posts a press of one, and the run lets it go by.</summary>
     public const string Link = "link";
 

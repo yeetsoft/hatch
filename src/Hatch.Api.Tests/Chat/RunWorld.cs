@@ -86,12 +86,15 @@ internal sealed class RunWorld
         var presses = new QuestionPresses(db, roster, answers, Options.Create(new AuthOptions { Enabled = wall }));
 
         var question = new QuestionFinisher(db, presses, roster, Links);
-        IWaitingFinisher[] finishers = moves ? [question, .. MoveFinishers(db, roster)] : [question, Stub];
+        var prose = new ProseQuestionFinisher(db);
+        IWaitingFinisher[] finishers = moves ? [question, prose, .. MoveFinishers(db, roster)] : [question, prose, Stub];
         Finishers ??= finishers;
         var run = new ChatWaitingRun(db, list, finishers, filer, W.Provider, Links, W.Time, NullLogger<ChatWaitingRun>.Instance);
         var router = new ChatConversationRouter(db, appDb, W.Conversations, W.Time);
-        return (run, new ChatWaitingRunStarter(router, run), new ChatWaitingRunPress(
-            db, finishers, run, filer, W.Provider, Links, W.Time, NullLogger<ChatWaitingRunPress>.Instance));
+        var auth = Options.Create(new AuthOptions { Enabled = wall });
+        var typed = new RunTypedWords(db, answers, roster, auth, Links, W.Time);
+        return (run, new ChatWaitingRunStarter(router, run, new ChatWaitingRunReply(db, run, filer, Links)), new ChatWaitingRunPress(
+            db, finishers, run, filer, typed, W.Provider, Links, W.Time, NullLogger<ChatWaitingRunPress>.Instance));
     }
 
     /// <summary>The finishers that move a ticket, over one context, as a request's scope would make them.</summary>
@@ -155,6 +158,10 @@ internal sealed class RunWorld
     public ChatWaitingRunPress PressOn(HatchContext db, AppDbContext appDb) =>
         Build(db, appDb, W.FilerFor(db, appDb), new HandBuiltList(db)).Press;
 
+    /// <summary>A run starter (which offers replies) on a context of its own, for two copies of a message that must not share one.</summary>
+    public ChatWaitingRunStarter StarterOn(HatchContext db, AppDbContext appDb) =>
+        Build(db, appDb, W.FilerFor(db, appDb), new HandBuiltList(db)).Starter;
+
     public string Key(int number) => IssueKey.Format(ProjectKey, number);
 
     /// <summary>A ticket with a question on it that has options, the first recommended. Returns the ticket's number and the question.</summary>
@@ -171,6 +178,24 @@ internal sealed class RunWorld
         await Db.SaveChangesAsync();
 
         return (number, issue, await AddQuestionAsync(issue, body, options));
+    }
+
+    /// <summary>A ticket with a question on it that has no options. Returns the ticket's number and the question.</summary>
+    public async Task<(int Number, EfHatchIssue Issue, EfHatchComment Question)> AskProseAsync(string body)
+    {
+        var (number, issue, question) = await AskAsync(body);
+        question.Options = null;
+        await Db.SaveChangesAsync();
+        return (number, issue, question);
+    }
+
+    /// <summary>The waiting item for a prose question, as the list would give it; it stands while the question is unanswered.</summary>
+    public WaitingItemDto ProseItem(EfHatchIssue issue, EfHatchComment question)
+    {
+        var item = Item(WaitingKinds.QuestionProse, Key(issue.Number), 1);
+        List.Extra.Add(item);
+        List.Stands = async i => i.Kind != WaitingKinds.QuestionProse || !await Db.Comments.AnyAsync(a => a.AnswersId == question.Id);
+        return item;
     }
 
     /// <summary>Another question on a ticket already filed, asked a little later than the last.</summary>

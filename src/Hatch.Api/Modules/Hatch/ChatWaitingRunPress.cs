@@ -23,7 +23,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// logged and dropped, with the type of the failure alone: the reply address is a credential.</para>
 /// </remarks>
 public sealed class ChatWaitingRunPress(
-    HatchContext db, IEnumerable<IWaitingFinisher> finishers, ChatWaitingRun run, ChatMentionFiler filer,
+    HatchContext db, IEnumerable<IWaitingFinisher> finishers, ChatWaitingRun run, ChatMentionFiler filer, RunTypedWords typed,
     IChatProvider provider, ChatLinks links, TimeProvider time, ILogger<ChatWaitingRunPress> logger) : IChatPressHandler
 {
     /// <summary>The first half of the advisory lock's key; the second is the item's id.</summary>
@@ -38,6 +38,9 @@ public sealed class ChatWaitingRunPress(
 
         public sealed record Settled(
             EfHatchChatWaitingRun Run, EfHatchChatWaitingRunItem Item, ChatMessageContent Edit, bool Finished) : Pressed;
+
+        /// <summary>A reply sent as the person's words: the offer's message is edited, and the item's too where it was settled.</summary>
+        public sealed record Typed(EfHatchChatWaitingRun Run, EfHatchChatWaitingRunItem Item, TypedOutcome.Written Written) : Pressed;
     }
 
     public async Task HandleAsync(int workspaceId, ChatPress press, CancellationToken ct)
@@ -56,6 +59,16 @@ public sealed class ChatWaitingRunPress(
                 await run.SettleMessageAsync(opened.Token, settled.Run, settled.Item.MessageId!, settled.Edit, ct);
                 await run.AdvanceAsync(opened.Token, settled.Run, settled.Finished ? settled.Item : null, ct);
                 break;
+
+            case Pressed.Typed sent:
+                if (await filer.OpenAsync(workspaceId, ct) is not { } workspace) return;
+
+                await run.SettleMessageAsync(workspace.Token, sent.Run, press.MessageId, sent.Written.OfferEdit, ct);
+                if (sent.Written.ItemEdit is { } edit && sent.Item.MessageId is { } itemMessage)
+                    await run.SettleMessageAsync(workspace.Token, sent.Run, itemMessage, edit, ct);
+                if (sent.Written.Advances)
+                    await run.AdvanceAsync(workspace.Token, sent.Run, sent.Written.Finished ? sent.Item : null, ct);
+                break;
         }
     }
 
@@ -71,8 +84,10 @@ public sealed class ChatWaitingRunPress(
         }
 
         var item = await db.ChatWaitingRunItems.Include(i => i.Run).FirstOrDefaultAsync(i => i.Id == target.ItemId, ct);
+        // The button that sends a reply is on the offer's message, which is not the item's own.
+        var carries = target.Verb == ChatRunAction.Send ? item?.OfferMessageId : item?.MessageId;
         if (item?.Run is not { } thread || thread.WorkspaceId != workspaceId || thread.ChannelId != press.ChannelId
-            || item.MessageId is null || item.MessageId != press.MessageId)
+            || carries is null || carries != press.MessageId)
             return new Pressed.Ignored();
 
         // A link button opens its page in the person's own browser, and Slack posts the press as well: nothing is done.
@@ -109,6 +124,25 @@ public sealed class ChatWaitingRunPress(
             if (transaction is not null) await transaction.CommitAsync(ct);
 
             return new Pressed.Settled(thread, item, ChatWaitingRunContent.Settled(links, "⏭️", "Left for later.", key), false);
+        }
+
+        if (target.Verb == ChatRunAction.Send)
+        {
+            // Null once it was sent: the button works once.
+            if (item.OfferText is null) return new Pressed.Reply(Say("This one is already sent", "Nothing more was changed."));
+
+            switch (await typed.SendAsync(item, link.PersonId, ct))
+            {
+                case TypedOutcome.Written written:
+                    if (transaction is not null) await transaction.CommitAsync(ct);
+                    return new Pressed.Typed(thread, item, written);
+
+                case TypedOutcome.Refused refused:
+                    return new Pressed.Reply(refused.Reply);
+
+                default:
+                    return new Pressed.Ignored();
+            }
         }
 
         if (finishers.FirstOrDefault(f => f.Handles(item.Kind)) is not { } finisher)
