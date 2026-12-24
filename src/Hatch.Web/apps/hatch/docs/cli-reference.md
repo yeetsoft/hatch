@@ -1759,10 +1759,10 @@ A model is `haiku`, `sonnet` or `opus`; an effort is `low`, `medium`, `high`,
 `xhigh` or `max`. The board judges the values. An empty value, or nothing after
 the colon, is refused and calls nothing.
 
-A key may write only where the project's owner turned
-[keys may set picks](people-roles-and-keys#owners-and-approvers) on, and then only
-to set a pick where there is none or to lower one. There is no clear, since a
-key cannot; a person clears a pick at the browser.
+A project's [keys may set picks](people-roles-and-keys#owners-and-approvers) is on
+by default, and an owner can turn it off. While it is on, a key may only set a
+pick where there is none or lower one. There is no clear, since a key cannot; a
+person clears a pick at the browser.
 
 ### omit
 
