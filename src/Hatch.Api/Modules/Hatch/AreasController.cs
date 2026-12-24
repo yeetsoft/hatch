@@ -153,6 +153,133 @@ public class AreasController(HatchContext db, IActorDirectory actors, ICallerIde
     private static ObjectResult GoalForbidden() => CapabilityWrites.Forbidden("setting a goal is a person's call, not an agent's");
 
     /// <summary>
+    /// A person asking for the next levels of these areas to be shaped. Each area, in the order sent, answers
+    /// <c>filed</c> (with its ticket's key), <c>waiting</c> for the project's daily limit, <c>already</c> in flight, or
+    /// <c>refused</c> with a sentence: not in this project, a heading, or already at the top of the scale. A key is
+    /// refused whole; so is a project no playbook row would run a shaping for.
+    /// </summary>
+    [HttpPost("api/projects/{id:int}/areas/shape")]
+    public async Task<ActionResult<AreaShapeOutcomeDto[]>> PostShape(
+        int id, AreaShapeRequest request, [FromServices] RankService ranks, CancellationToken ct)
+    {
+        if (!await IsVisibleBoardAsync(id, ct)) return NotFound();
+        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden("asking for next levels is a person's call, not an agent's");
+
+        var areaIds = (request.AreaIds ?? []).Distinct().ToList();
+        if (areaIds.Count == 0) return BadRequest("name at least one area to shape");
+
+        var project = await db.Projects.FirstAsync(p => p.Id == id, ct);
+        var playbooks = await db.Playbooks.Where(p => p.ProjectId == null || p.ProjectId == id).ToListAsync(ct);
+        if (Dispatch.MatchAreaShaping(playbooks, id) is null)
+            return BadRequest($"{project.Key} has no shaping playbook row - add one on the Playbooks page first");
+
+        var areas = await db.Areas.Where(a => a.ProjectId == id).ToListAsync(ct);
+        var inFlight = await ShapingStanding.InFlightAreaIdsAsync(db, id, ct);
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        var answers = new Dictionary<long, AreaShapeOutcomeDto>();
+        var asked = new List<(EfHatchArea Area, EfHatchAreaShaping Row)>();
+
+        foreach (var areaId in areaIds)
+        {
+            var area = areas.FirstOrDefault(a => a.Id == areaId);
+            if (area is null)
+            {
+                answers[areaId] = new(areaId, "refused", Sentence: $"area {areaId} is not an area of this project");
+                continue;
+            }
+
+            if (inFlight.Contains(area.Id))
+            {
+                answers[areaId] = new(areaId, "already", Sentence: $"{area.Name} already has a shaping on its way");
+                continue;
+            }
+
+            // A heading has no level of its own: nothing written on it, and areas under it.
+            var standing = await AreaWrites.StandingAsync(db, area.Id, ct);
+            if (standing is null)
+            {
+                answers[areaId] = new(areaId, "refused", Sentence: $"{area.Name} is a heading - it has no level, so there is nothing to shape");
+                continue;
+            }
+
+            if (Math.Max(area.GoalLevel ?? 0, standing.Value) >= ReadinessScale.MaxLevel)
+            {
+                answers[areaId] = new(areaId, "refused", Sentence: $"{area.Name} stands or aims at TRL {ReadinessScale.MaxLevel}, so there is nothing left to shape");
+                continue;
+            }
+
+            var row = new EfHatchAreaShaping { ProjectId = id, AreaId = area.Id, RequestedBy = actor, RequestedAt = now };
+            db.AreaShapings.Add(row);
+            asked.Add((area, row));
+        }
+
+        if (asked.Count > 0)
+        {
+            await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
+            // The rows first, so their ids are there for the events.
+            await db.SaveChangesAsync(ct);
+            foreach (var (area, row) in asked)
+                AreaWrites.Record(db, area, actor, EfHatchProjectEvent.ShapingAsked, new { shapingId = row.Id, by = actor }, now);
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+
+            var shapingIds = asked.ToDictionary(a => a.Row.Id, a => a.Area.Id);
+            var filings = await ShapingFiler.FileDueAsync(db, ranks, project, now, ct);
+            var byShaping = filings.ToDictionary(f => f.ShapingId);
+
+            var verdictSentence = (await ShapingStanding.ReadAsync(db, project, now, ct)).Verdict.Sentence;
+            foreach (var (shapingId, areaId) in shapingIds)
+            {
+                answers[areaId] = byShaping.GetValueOrDefault(shapingId) switch
+                {
+                    { Kind: ShapingFilingKind.Filed } filed => new(areaId, "filed", filed.IssueKey),
+                    { Kind: ShapingFilingKind.Withdrawn } => new(areaId, "refused", Sentence: "there is nothing left to shape in this area"),
+                    _ => new(areaId, "waiting", Sentence: verdictSentence),
+                };
+            }
+        }
+
+        return areaIds.Select(a => answers[a]).ToArray();
+    }
+
+    /// <summary>
+    /// Withdraws an ask for the area's next levels that has not been filed yet. An area with none waiting answers
+    /// <c>204</c> and writes nothing; one whose ticket is already on its way answers <c>409</c> naming the ticket.
+    /// </summary>
+    [HttpDelete("api/areas/{id:long}/shape")]
+    public async Task<IActionResult> DeleteShape(long id, CancellationToken ct)
+    {
+        if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
+        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden("withdrawing a request for next levels is a person's call, not an agent's");
+
+        var waiting = await db.AreaShapings.FirstOrDefaultAsync(s => s.AreaId == id && s.IssueId == null, ct);
+        if (waiting is null)
+        {
+            var inFlight = await ShapingStanding.InFlightAreaIdsAsync(db, area.ProjectId, ct);
+            if (!inFlight.Contains(id)) return NoContent();
+
+            var number = await db.AreaShapings.AsNoTracking()
+                .Where(s => s.AreaId == id && s.IssueId != null)
+                .OrderByDescending(s => s.FiledAt)
+                .Select(s => s.Issue!.Number)
+                .FirstAsync(ct);
+            var key = await db.Projects.AsNoTracking().Where(p => p.Id == area.ProjectId).Select(p => p.Key).FirstAsync(ct);
+            return Conflict($"{key}-{number} is already filed for {area.Name}, so the ask cannot be withdrawn");
+        }
+
+        AreaWrites.Record(db, area, await caller.ActorNameAsync(ct), EfHatchProjectEvent.ShapingWithdrawn,
+            new { shapingId = waiting.Id, why = "person" }, time.GetUtcNow());
+        db.AreaShapings.Remove(waiting);
+        await db.SaveChangesAsync(ct);
+
+        return NoContent();
+    }
+
+    /// <summary>
     /// What happened to the area, newest first: its events, and one <c>level_changed</c> for each row of its
     /// level history. Answers for one that has since been removed: 404 only where there is no event, no row and no area.
     /// </summary>

@@ -325,6 +325,10 @@ public class AdminSurfaceTests
         // switch; changing it is SettingsController's, and an admin's.
         "PeckController.GetPeck",
 
+        // Which holidays this installation keeps: read by any signed-in person or key, written by an admin.
+        "HolidaysController.GetHolidays",
+        "HolidaysController.PatchHolidays",
+
         // Closed top-level epics, bucketed over a range rather than split by
         // day; key-accepting and open to a person, like GetTimeline.
         "ReportsController.GetChangelogReport",
@@ -585,10 +589,12 @@ public class AdminSurfaceTests
         "AreasController.DeleteArea",
         "AreasController.DeleteGoal",
         "AreasController.DeleteNote",
+        "AreasController.DeleteShape",
         "AreasController.GetAreas",
         "AreasController.GetEvents",
         "AreasController.PatchArea",
         "AreasController.PostArea",
+        "AreasController.PostShape",
         "AreasController.PutGoal",
         "AreasController.PutNote",
         "AreasController.PutOrder",
@@ -1015,6 +1021,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutReflection",
         "ProjectsController.PutFeed",
         "ProjectsController.PutScreening",
+        "ProjectsController.PutShaping",
         "ProjectsController.PutRunnerTags",
         "ProjectsController.PutBindsTracker",
         "ProjectsController.PutStoriesOnEpics",
@@ -1346,6 +1353,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutReflection",
         "ProjectsController.PutFeed",
         "ProjectsController.PutScreening",
+        "ProjectsController.PutShaping",
         "ProjectsController.PutRunnerTags",
         "ProjectsController.PutBindsTracker",
         "ProjectsController.PutStoriesOnEpics",
@@ -1388,6 +1396,8 @@ public class AdminSurfaceTests
         "AttachmentsController.DeleteAttachment",
         "SettingsController.GetHatchSettings",
         "SettingsController.PutHatchSettings",
+        // Choosing holidays is an admin's to do, never a key's or a runner's. See HolidaysController.
+        "HolidaysController.PatchHolidays",
         // An admin's read of which lists exist: no key's, since a key has no business knowing a list is there.
         "ListsController.GetAllLists",
         "ServingBuildsController.Get",
@@ -1469,10 +1479,12 @@ public class AdminSurfaceTests
         "AreasController.DeleteArea",
         "AreasController.DeleteGoal",
         "AreasController.DeleteNote",
+        "AreasController.DeleteShape",
         "AreasController.GetAreas",
         "AreasController.GetEvents",
         "AreasController.PatchArea",
         "AreasController.PostArea",
+        "AreasController.PostShape",
         "AreasController.PutGoal",
         "AreasController.PutNote",
         "AreasController.PutOrder",
@@ -1571,6 +1583,7 @@ public class AdminSurfaceTests
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",
+        "HolidaysController.GetHolidays",
         "PeckController.GetPeck",
         "PitchesController.AddPitch",
         "PitchesController.AddPitchBatch",

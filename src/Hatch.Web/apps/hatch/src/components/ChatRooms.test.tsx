@@ -32,7 +32,7 @@ const card = (r: ChatRoom, extra: { busy?: boolean; test?: RoomTest; failure?: s
   renderToStaticMarkup(
     <RoomCard
       room={r}
-      boundProjects={BOUND}
+      boundProjects={BOUND} boundIds={BOUND.map((p) => p.id)}
       busy={extra.busy ?? false}
       test={extra.test}
       failure={extra.failure}
@@ -108,6 +108,7 @@ describe('a room card', () => {
       <RoomCard
         room={room({ allProjects: false })}
         boundProjects={[]}
+        boundIds={[]}
         busy={false}
         onPatch={noop}
         onTest={noop}
@@ -163,7 +164,7 @@ describe("a room card's report schedule", () => {
   });
   const withSchedule = (r: ChatRoom, schedule: ReturnType<typeof read>, bound: Project[] = BOUND) =>
     renderToStaticMarkup(
-      <RoomCard room={r} boundProjects={bound} busy={false} schedule={schedule} onPatch={noop} onTest={noop} onRemove={noop} />,
+      <RoomCard room={r} boundProjects={bound} boundIds={bound.map((p) => p.id)} busy={false} schedule={schedule} onPatch={noop} onTest={noop} onRemove={noop} />,
     );
   const sched = (over: Partial<ChatReportScheduleRow> = {}): ChatReportScheduleRow => ({
     roomId: 5,
@@ -178,6 +179,23 @@ describe("a room card's report schedule", () => {
     schedule: null,
     lastPost: null,
     ...over,
+  });
+
+  it('does not say it needs a project while the project list is still being read', () => {
+    const html = renderToStaticMarkup(
+      <RoomCard
+        room={room()}
+        boundProjects={[]}
+        boundIds={[1]}
+        busy={false}
+        schedule={read(sched())}
+        onPatch={noop}
+        onTest={noop}
+        onRemove={noop}
+      />,
+    );
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).not.toContain('needs a project');
   });
 
   it('draws no schedule where the card is given none', () => {
@@ -247,7 +265,7 @@ describe("a room card's flow schedule", () => {
   };
   const drawn = (r: ChatRoom, props: { flow?: ReturnType<typeof flow>; schedule?: typeof progress }) =>
     renderToStaticMarkup(
-      <RoomCard room={r} boundProjects={BOUND} busy={false} {...props} onPatch={noop} onTest={noop} onRemove={noop} />,
+      <RoomCard room={r} boundProjects={BOUND} boundIds={BOUND.map((p) => p.id)} busy={false} {...props} onPatch={noop} onTest={noop} onRemove={noop} />,
     );
 
   it('draws no flow line where the card is given none', () => {
@@ -307,7 +325,7 @@ describe("a room card's readiness schedule", () => {
     renderToStaticMarkup(
       <RoomCard
         room={r}
-        boundProjects={BOUND}
+        boundProjects={BOUND} boundIds={BOUND.map((p) => p.id)}
         busy={false}
         schedule={progress}
         flow={flow}

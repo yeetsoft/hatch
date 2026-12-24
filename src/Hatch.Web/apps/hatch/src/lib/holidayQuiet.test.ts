@@ -56,9 +56,9 @@ describe('the quiet looks', () => {
       }
     });
 
-    it('is plain on its day until switched on', () => {
+    it('is plain on its day until an admin switches it on', () => {
       expect(currentLook(DAYS[id], env())).toBeNull();
-      expect(currentLook(DAYS[id], env({ 'hatch.holidays.kept': JSON.stringify([id]) }))).toBe(id);
+      expect(currentLook(DAYS[id], env({ 'hatch.holidays.kept': JSON.stringify({ enabled: true, choices: { [id]: true } }) }))).toBe(id);
     });
   });
 

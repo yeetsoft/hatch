@@ -9,7 +9,8 @@ const CHRISTMAS = new Date(2026, 11, 25, 9);
 const ORDINARY = new Date(2026, 2, 3, 9);
 
 function stubPage(href = 'https://hatch.example/board', { forced = false, throwOnReplace = false } = {}) {
-  const local = new Map<string, string>();
+  /* The answer a page has already heard: looks on, nothing switched. Without one a page is plain. */
+  const local = new Map<string, string>([['hatch.holidays.kept', JSON.stringify({ enabled: true, choices: {} })]]);
   const session = new Map<string, string>();
   const attrs = new Map<string, string>();
   const state = { key: 'router-state' };

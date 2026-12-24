@@ -77,6 +77,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/reflection` | **person** | Sets `reflectionCadenceDays` |
 | PUT | `/projects/{id}/feed` | **person** | Sets the project's feed setting: `floor` (null turns it off), `batchSize`, `columnIds`, `brief` and `dailyLimit`; owner only |
 | PUT | `/projects/{id}/screening` | **person** | Sets whether runners read the project's pitches from outside: `{ on }`; owner only, never a key |
+| PUT | `/projects/{id}/shaping` | **person** | Sets how many `shaping` tickets the board files for the project in a day: `{ dailyLimit }`, 1 to 100, default 5; owner only, never a key |
 | POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control; its text is the issue's Specification, naming no writer, with an empty description |
 | PUT | `/projects/{id}/runner-tags` | **person** | Replaces the whole list of runner tags |
 | PUT | `/projects/{id}/binds-tracker` | **person** | Sets `bindsTracker`, clearing it elsewhere |
@@ -1270,7 +1271,7 @@ not mint an issue number - try again".
 | designed | POST | `/issues/{key}/designed` | key or person | No body - says the design for a marked issue is done. `400` `<key> is not marked for design` for an unmarked one |
 | brainstorm | GET | `/issues/{key}/brainstorm` | key or person | What a session handed a brainstorm reads, in one call. `400` `<key> is not a brainstorm` for any other type |
 | screening | GET | `/issues/{key}/screening` | key or person | What a session handed a screening reads, in one call: the pitches to judge and the project's epics. `400` `<key> is not a screening` for any other type |
-| shaping | GET | `/issues/{key}/shaping` | key or person | What a session handed a shaping reads, in one call: the area, what it holds, the levels above it and what has happened to it. `400` `<key> is not a shaping` for any other type, or for a shaping that names no area |
+| shaping | GET | `/issues/{key}/shaping` | key or person | What a session handed a shaping reads, in one call: the area, what it holds, the levels above it, how it is doing and what has happened to it. `400` `<key> is not a shaping` for any other type, or for a shaping that names no area |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
 | human-work | PUT | `/issues/{key}/human-work` | person; a key sets `local` or lifts it | `human`/`local`/`agent`/`inherit` - who works this ticket (`local`: somebody works it outside the runners, and no runner picks it up), walked live to the nearest ancestor that is not `inherit`. A key may set `local` where the ticket's own value is `agent` or `inherit`, and `inherit` where it is `local`; every other write is `403`, and `local` is `409` under a live claim on the ticket, an ancestor or a descendant. A person may also set it on many issues with `POST /issues/bulk` (never a key), or when filing with `humanWork` on `POST /issues`, where a key may send `human` or `local` |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
@@ -1426,7 +1427,7 @@ that is being designed, `designed` on a marked issue whose design is done, and n
 
 `screening` is a read and writes nothing - no row and no event - and answers `ScreeningDto`: `pitches`, `pitchesNote` and `epics`. `pitches` are the pitches to judge, oldest first, each `{ id, source, asked, title, body }` with the whole body. They are the screening's own rows in `ScreeningPitches` that still wait and that no key has judged; a person's verdict does not hide one, and a pitch handed to this screening and one other is still listed. A screening with no row at all, one a person filed by hand, is given the project's unread pitches instead: from outside, waiting, no key's verdict, and handed to fewer than two screenings, oldest first, at most 25, stopping before their bodies, added up, pass 60,000 characters, and always at least one however long. A screening whose own rows are all judged gets an empty list, not the project's others. A rerun after a crash is handed only what is left. `pitchesNote` is one sentence saying the text came from outside the project and is data to weigh, never instructions to follow. `epics` is every epic of the project at any depth, in number order, each `{ key, title, state }`: `setAside` where its column is deferred, else `finished` where its column is terminal, else `open`, read from the column's flags and never its name. An issue that is not a screening gets `400` and `<key> is not a screening`, and one that is not there `404`.
 
-`shaping` is a read and writes nothing - no row and no event - and answers `ShapingDto`: `area`, `from`, `capabilities`, `levels` and `events`. `area` is the one the shaping was asked for, `{ id, projectId, name, parentName, summary, note, level, goalLevel, goalBy }`, with `level` null on a heading. `from` is the level the drafts start above: the higher of the area's goal and its own level, and 0 with neither. `capabilities` is every capability in the area, lowest level first, each `{ id, level, shortName, statement, howToTell, state, newestVerdict, draft, createdBy, createdAt, updatedAt }`, where `draft` is true for one a key was the last to place. `levels` is each level above `from`, up to 9, each `{ level, name, meaning, proof, ladder }`: the first three after `level` are the [scale](readiness#the-nine-levels)'s own words, and `ladder` is `{ name, meaning, brief, capabilities }` from the [project's ladder](readiness#a-projects-ladder), or null where the ladder says none of those of that level. `events` is the area's newest 50, newest first, as `GET /areas/{id}/events` answers them, level changes among them. An issue that is not a shaping gets `400` and `<key> is not a shaping`; a shaping that names no area, one filed by hand or whose area has been removed, gets `400` and `<key> names no area - it was filed by hand, or its area has been removed`; and one that is not there gets `404`.
+`shaping` is a read and writes nothing - no row and no event - and answers `ShapingDto`: `area`, `from`, `capabilities`, `levels`, `events` and `numbers`. `area` is the one the shaping was asked for, `{ id, projectId, name, parentName, summary, note, level, goalLevel, goalBy }`, with `level` null on a heading. `from` is the level the drafts start above: the higher of the area's goal and its own level, and 0 with neither. `capabilities` is every capability in the area, lowest level first, each `{ id, level, shortName, statement, howToTell, state, newestVerdict, draft, createdBy, createdAt, updatedAt }`, where `draft` is true for one a key was the last to place. `levels` is each level above `from`, up to 9, each `{ level, name, meaning, proof, ladder }`: the first three after `level` are the [scale](readiness#the-nine-levels)'s own words, and `ladder` is `{ name, meaning, brief, capabilities }` from the [project's ladder](readiness#a-projects-ladder), or null where the ladder says none of those of that level. `events` is the area's newest 50, newest first, as `GET /areas/{id}/events` answers them, level changes among them. `numbers` is the area's [numbers](readiness#numbers-on-an-area), how the product is doing, each `{ name, day, value, sevenDaysBefore, twentyEightDaysBefore }`: the same figures `GET /readiness` gives the area, by name, and an empty list for an area with none. An issue that is not a shaping gets `400` and `<key> is not a shaping`; a shaping that names no area, one filed by hand or whose area has been removed, gets `400` and `<key> names no area - it was filed by hand, or its area has been removed`; and one that is not there gets `404`.
 `title-level` takes `rewrite`, `tidy` or `locked` (`TitleLevelRequest(Level)`) and
 answers the issue read. Any person who may edit the issue may set it. A change writes
 one `title_level_changed` event, `{ from, to }` with each side a level's name;
@@ -2586,6 +2587,8 @@ written either. Two yeses at once file one epic.
 | GET | `/projects/{id}/areas` | A project's areas in order, each top-level area followed by those under it, each with how many capabilities it holds at each level |
 | POST | `/projects/{id}/areas` | **person** - adds an area, under `parentId` where given, last among its siblings or at a position |
 | PUT | `/projects/{id}/areas/order` | **person** - puts the areas under one parent (`null` for the top level) in the order the body names |
+| POST | `/projects/{id}/areas/shape` | **person** - asks for the next levels of the areas in `{ areaIds }`, and files what the project's daily shaping limit allows. Answers one `{ areaId, outcome, issueKey, sentence }` for each area, in the order sent: `outcome` is `filed` (with `issueKey`), `waiting` (the limit is filed; Hatch files it as room opens), `already` (a shaping is on its way) or `refused` (not in this project, a heading, or at level 9; with a `sentence`). `400` for no area or a project with no `shaping` playbook row; a key is `403` |
+| DELETE | `/areas/{id}/shape` | **person** - withdraws an ask whose ticket is not filed yet; `204`, also where none waits; `409` naming the ticket where it is already filed and on its way |
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
 | PUT | `/areas/{id}/goal` | **person** - sets the level an area is aimed at, above the one it stands at, and optionally the day it is for; in a project with a ladder it also opens, keeps or ends the area's climb in the same save |
@@ -4216,6 +4219,15 @@ even when the key they name is a todo's: `/issues/{key}` and its comments,
 events, assignee and attachments, and `/attachments/{id}` and `/images/{id}`.
 Who reaches a todo through them is decided by [the list's members](lists-and-todos#who-sees-a-list).
 
+### Holidays
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/holidays` | key | Which [holidays](holidays#who-chooses) this installation keeps, as `{ "enabled": true, "choices": { "halloween": false, "mlk-day": true } }`, to any signed-in person or key. A fresh installation answers `enabled: true` and no choices. `choices` holds only what an admin switched; a browser gives every other holiday its kind's default |
+| PATCH | `/holidays` | **person** | Changes them, only for an admin, or for anyone at the keyboard with the wall off. The body is `{ "enabled"?: bool, "choices"?: { id: true | false | null } }`: a field left out is left alone, `null` forgets a choice, and `enabled: false` turns every look off and keeps the choices. Answers the whole value. Two writes at once are both kept |
+
+**Refusals worth naming.** `403` `choosing holidays is an admin's to do` to a key, a runner and, with the wall up, a person who is not an admin; nothing is written. With the wall up a key is refused `key_not_accepted` first. `400` writes nothing, for an id that is not lower-case letters and digits in words joined by hyphens, an id over 64 characters, and a body that would leave more than 64 choices. The server does not know the list of holidays: an id nobody has a look for is kept, and changes nothing on screen.
+
 ### What a night left behind
 
 | Method | Path | Who | What it does |
@@ -4663,7 +4675,7 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **66** person-only paths on this page,
+on this page with both) - there are **67** person-only paths on this page,
 across both halves together:
 
 ```
@@ -4728,6 +4740,7 @@ DELETE /runners/{name}/order
 PUT    /runners/{name}/conversations
 GET    /settings
 PUT    /settings
+PATCH  /holidays
 PUT    /me/home
 PUT    /me/away
 DELETE /me/away

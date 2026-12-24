@@ -109,6 +109,10 @@ public class AmbitionLatestChangePageTests(ITestOutputHelper output)
             // without deciding anything.
             await harness.ClickAsync(deadline, $"{LatestChange} .hatch-progress-row:has-text(\"{servesNothing}\") button:text-is(\"Shelve it\")");
             await harness.WaitForVisibleAsync(deadline, "[role=dialog]");
+            await harness.WaitForFunctionAsync(
+                deadline,
+                "waiting for the dialog to finish counting what is under the epic",
+                "() => { const d = document.querySelector('[role=dialog]'); return !!d && !d.textContent.includes('Counting what is under it'); }");
             var dialogText = await harness.EvaluateAsync<string>(
                 deadline, "reading the shelve dialog", "() => document.querySelector('[role=dialog]')?.textContent ?? ''");
             output.WriteLine($"shelve dialog: {dialogText}");

@@ -341,6 +341,7 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
           key={room.id}
           room={room}
           boundProjects={boundProjects}
+          boundIds={workspace.projectIds}
           busy={busyRooms.includes(room.id)}
           failure={roomFailures[room.id] || null}
           test={tests[room.id]}
@@ -427,6 +428,7 @@ const SWITCHES: readonly (readonly [field: 'changelog' | 'questions' | 'problems
 export function RoomCard({
   room,
   boundProjects,
+  boundIds,
   busy,
   failure,
   test,
@@ -440,6 +442,8 @@ export function RoomCard({
   room: ChatRoom;
   /** This workspace's bound projects, and only those: a room can choose from nothing else. */
   boundProjects: Project[];
+  /** The ids bound to this workspace, known before the project read answers. */
+  boundIds: number[];
   busy: boolean;
   failure?: string | null;
   test?: RoomTest;
@@ -457,7 +461,7 @@ export function RoomCard({
   const carriesNone = !room.allProjects && room.projectIds.length === 0;
   // A room with no project has no schedule row, and a report has nothing to say for it. Every bound
   // project with none bound carries none too, though the sentence above is for chosen projects only.
-  const noProject = room.allProjects ? boundProjects.length === 0 : room.projectIds.length === 0;
+  const noProject = room.allProjects ? boundIds.length === 0 : room.projectIds.length === 0;
   const waiting = test?.waiting ?? false;
 
   function tick(project: Project, on: boolean) {

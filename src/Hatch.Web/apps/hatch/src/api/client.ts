@@ -3,6 +3,7 @@ import { HttpError, refusalSentence } from '../lib/errors';
 import { READ_RETRY_DELAY_MS, retriesRead } from '../lib/readRetry';
 import type { PreApprovalOwn } from '../lib/preApproval';
 import type { PriorityOwn } from '../lib/priority';
+import type { HolidayAnswer } from '@hatch/ui/holiday';
 import { handledRefusal } from '@hatch/ui/signIn';
 import type {
   ActivityPage,
@@ -1471,6 +1472,10 @@ export const getMe = () => fetchJson<Me | undefined>('/api/me').then((me) => me 
 /** Whether Peck is on. Any signed-in person may read it; the bar asks once per
     page load to decide whether to draw its link. */
 export const getPeck = () => fetchJson<PeckState>('/api/peck');
+
+/** Which holidays this installation keeps. Any signed-in person or key may read it; each page asks once per load
+    and keeps the answer, so the looks follow what an admin chose. */
+export const getHolidays = () => fetchJson<HolidayAnswer>('/api/holidays');
 
 /** The person's running work session, if any. The board reads it to draw the clocked-in mark; a person with no
     role, or a key, is refused, and the mark reads that as not clocked in. */
