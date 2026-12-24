@@ -180,6 +180,24 @@ public interface IAgentAdapter
         throw new NotSupportedException($"{DisplayName} cannot hold a conversation yet");
 
     /// <summary>
+    /// Whether this agent can answer one text with no tools, no connector, no settings files and no key.
+    /// False names why. Only Claude can, since only its CLI has the flags that prove it.
+    /// </summary>
+    bool CanTakePass(out string refusal)
+    {
+        refusal = $"{DisplayName} cannot take a pass: only Claude can be started with no tools, no settings files and no connector";
+        return false;
+    }
+
+    /// <summary>What spawns one pass. Only an agent whose <see cref="CanTakePass"/> says true has one.</summary>
+    ProcessStartInfo BuildPass(PassRequest request, string directory) =>
+        throw new NotSupportedException($"{DisplayName} cannot take a pass");
+
+    /// <summary>The reader for the stream <see cref="BuildPass"/>'s process writes.</summary>
+    ITurnReader CreatePassReader(PassRequest request) =>
+        throw new NotSupportedException($"{DisplayName} cannot take a pass");
+
+    /// <summary>
     /// Whether the caller names a new agent session's id. False where the CLI
     /// makes its own and reports it in the stream, so no id may be made up for it.
     /// </summary>

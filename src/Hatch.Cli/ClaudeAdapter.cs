@@ -23,6 +23,14 @@ public sealed class ClaudeAdapter(
 
     private const string ToolsFlag = "--tools";
 
+    /// <summary>What a pass is started with besides <c>--tools</c>, each of which has to be listed for it to be the bare agent it is meant to be.</summary>
+    private static readonly string[] PassFlags =
+        ["--setting-sources", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"];
+
+    /// <summary>The names of the variables a pass is never given, besides every one that starts <c>HATCH_</c>.</summary>
+    private static readonly string[] PassStripped =
+        ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
+
     /// <summary>
     /// The variable that turns off the connectors signed in on the account.
     /// </summary>
@@ -78,6 +86,9 @@ public sealed class ClaudeAdapter(
     /// <summary>Whether the CLI's <c>--help</c> names <c>--exclude-dynamic-system-prompt-sections</c>.</summary>
     private bool _knowsStablePrompt;
 
+    /// <summary>The first flag a pass needs that the CLI's help does not list, or null where it lists all of them.</summary>
+    private string? _passMissing;
+
     public string Id => "claude";
 
     public string DisplayName => "Claude";
@@ -115,6 +126,9 @@ public sealed class ClaudeAdapter(
         var text = (help ?? RunHelp)(bin);
         _knowsTools = Lists(text, ToolsFlag);
         _knowsStablePrompt = Lists(text, StableSystemPromptFlag);
+
+        // Said nowhere: a loop that never takes a pass must not start warning.
+        _passMissing = PassFlags.FirstOrDefault(flag => !Lists(text, flag));
 
         var missing = new List<string>();
         if (!_knowsTools) missing.Add(ToolsFlag);
@@ -303,6 +317,57 @@ public sealed class ClaudeAdapter(
         refusal = $"this claude CLI does not list {ToolsFlag}, so a turn cannot be held to reading";
         return false;
     }
+
+    public bool CanTakePass(out string refusal)
+    {
+        if (!CanSpawn(out refusal)) return false;
+
+        if (!_knowsTools)
+            refusal = $"this claude CLI does not list {ToolsFlag}, so a pass cannot be started with no tools";
+        else if (_passMissing is not null)
+            refusal = $"this claude CLI does not list {_passMissing}, so a pass cannot be started bare";
+        else
+            return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// One text answered by an agent that can do nothing: no tools, no settings files, no connector, no slash
+    /// commands, no saved session, and an environment with no Hatch key and no forge token. Deliberately not
+    /// <see cref="Base"/>, which adds the checkout, the effort and the way to <c>hatch</c>. The prompt goes on stdin.
+    /// </summary>
+    public ProcessStartInfo BuildPass(PassRequest request, string directory)
+    {
+        var start = new ProcessStartInfo
+        {
+            FileName = Bin,
+            WorkingDirectory = directory,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+        };
+
+        foreach (var arg in new[]
+        {
+            "-p", "--model", request.Model, "--permission-mode", "dontAsk", ToolsFlag, "",
+            "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
+            "--no-session-persistence", "--output-format", "stream-json", "--verbose",
+        })
+            start.ArgumentList.Add(arg);
+
+        // The CLI's own sign-in (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY) stays: it is how the pass is answered.
+        // PATH stays too: with no tools the agent cannot run `hatch`, and that is the guarantee.
+        start.Environment[ConnectorsVariable] = "false";
+        foreach (var name in start.Environment.Keys.ToList())
+            if (name.StartsWith("HATCH_", StringComparison.OrdinalIgnoreCase) ||
+                PassStripped.Contains(name, StringComparer.OrdinalIgnoreCase))
+                start.Environment.Remove(name);
+
+        return start;
+    }
+
+    public ITurnReader CreatePassReader(PassRequest request) => new ConversationTurnReader();
 
     public ProcessStartInfo BuildConversationTurn(ConversationTurnRequest request)
     {
