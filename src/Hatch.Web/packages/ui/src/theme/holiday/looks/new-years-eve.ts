@@ -1,6 +1,8 @@
 /* The paper's tint: an OKLCH chroma and an absolute hue. holiday.css carries the figures it derives.
-   The egg wears a party hat, a little crooked, with confetti. */
+   The egg wears a party hat, a little crooked, with confetti. On the bar three fireworks are open, over more
+   confetti. */
 import { PARTY_CONE, svgNode, type EggCostume } from '../egg';
+import type { HolidayOrnament } from '../ornament';
 import { clock, rocket, burst } from '../flowIcons';
 
 const gold = { fill: 'var(--holiday-gold)' };
@@ -26,4 +28,43 @@ const egg: EggCostume = {
   ],
 };
 
-export default { id: 'new-years-eve', paper: { tint: 0.005, hue: 305 }, egg, icons: { waiting: clock, inFlight: rocket, delivered: burst } };
+/** A firework already open: `rays` spokes, and a dot between each pair. */
+function firework(cx: number, cy: number, r: number, colour: string, rays: number) {
+  const at = (a: number, out: number) => [(cx + out * Math.cos(a)).toFixed(1), (cy + out * Math.sin(a)).toFixed(1)];
+  const angle = (i: number) => (i * 2 * Math.PI) / rays;
+  const d = Array.from({ length: rays }, (_, i) => `M${at(angle(i), r * 0.34).join(' ')}L${at(angle(i), r).join(' ')}`).join('');
+  const dots = Array.from({ length: rays }, (_, i) => {
+    const [x, y] = at(angle(i) + Math.PI / rays, r * 0.86);
+    return svgNode('circle', { cx: x, cy: y, r: '.9' }, { fill: colour });
+  });
+  return svgNode('g', {}, undefined, [
+    svgNode('path', { d, fill: 'none', 'stroke-width': '1.3', 'stroke-linecap': 'round' }, { stroke: colour }),
+    ...dots,
+  ]);
+}
+
+/** Confetti, x, y and colour, in a 360 wide tile. */
+const bits = (
+  [
+    [20, 10, gold], [58, 36, rose], [96, 12, ice], [140, 38, gold], [182, 16, rose], [226, 34, ice],
+    [268, 9, gold], [310, 30, rose], [344, 14, ice],
+  ] as const
+).map(([x, y, colour], i) =>
+  svgNode(
+    'rect',
+    { x: String(x), y: String(y), width: '2.6', height: '2.6', rx: '.5', opacity: '.7', transform: `rotate(${i * 37} ${x + 1.3} ${y + 1.3})` },
+    colour,
+  ),
+);
+
+const ornament: HolidayOrnament = {
+  width: 190,
+  picture: [
+    firework(44, 24, 19, 'var(--holiday-champagne)', 12),
+    firework(104, 17, 13, 'var(--holiday-rose)', 10),
+    firework(152, 28, 16, 'var(--holiday-ice)', 12),
+  ],
+  texture: { tile: [360, 48], nodes: bits },
+};
+
+export default { id: 'new-years-eve', paper: { tint: 0.005, hue: 305 }, egg, ornament, icons: { waiting: clock, inFlight: rocket, delivered: burst } };

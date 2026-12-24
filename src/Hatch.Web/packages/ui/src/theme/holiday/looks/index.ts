@@ -1,5 +1,6 @@
 /* The looks that have a file. A holiday in the calendar with no file here is offered nowhere. */
 import type { EggCostume, SvgNode } from '../egg';
+import type { HolidayOrnament } from '../ornament';
 import christmasDay from './christmas-day';
 import christmasEve from './christmas-eve';
 import juneteenth from './juneteenth';
@@ -21,6 +22,8 @@ export interface HolidayLook {
   paper?: { tint: number; hue: number };
   /** What the bar's egg wears. An empty `over` is the plain egg in the holiday's warm white. */
   egg: EggCostume;
+  /** The bar's picture and texture. */
+  ornament?: HolidayOrnament;
   /** The mark beside a quiet look's egg. Apart from `egg`, so whatever draws the costume alone leaves it out. */
   emblem?: SvgNode[];
   /** What a column head wears in place of its dot, by the column's part in the flow. A quiet look has none. */
@@ -47,6 +50,8 @@ export const lookIds = (): string[] => LOOKS.map((look) => look.id);
 export const hasLook = (id: string): boolean => LOOKS.some((look) => look.id === id);
 
 export const eggOf = (id: string): EggCostume | undefined => LOOKS.find((look) => look.id === id)?.egg;
+
+export const ornamentOf = (id: string): HolidayOrnament | undefined => LOOKS.find((look) => look.id === id)?.ornament;
 
 export const emblemOf = (id: string): SvgNode[] | undefined => LOOKS.find((look) => look.id === id)?.emblem;
 

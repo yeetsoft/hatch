@@ -24,6 +24,11 @@ A winter look changes:
   Year's Day they are a clock, a rocket and a burst. With no look on, every
   column shows its dot.
 - The **New** button on the bar.
+- A texture under the whole bar: stars, a string of lights or confetti. New
+  Year's Day has none.
+- A picture just left of the bar's right-hand group: a sleigh, a tree and
+  presents, fireworks or a low sun. It shows only where the bar has free space,
+  so a phone does not draw it.
 - The paper: the page ground, the cards, the text, the muted text and the lines.
   Each takes a slight tint. Printing keeps the house paper.
 

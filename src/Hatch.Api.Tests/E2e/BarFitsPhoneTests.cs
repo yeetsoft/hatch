@@ -1141,7 +1141,7 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     /// Three more projects ride beside it, so the scope control is drawn, one at each level - ALP expedited, BET
     /// paused, GAM low - so all three glyphs ride inside the trigger: the widest bar.
     /// </summary>
-    private static async Task<string> FileAnIssueAsync(string baseUrl)
+    internal static async Task<string> FileAnIssueAsync(string baseUrl)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -1168,7 +1168,7 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     }
 
     /// <summary>The widest state, with Peck on and a session clocked in twelve hours.</summary>
-    private static async Task StubTheFullestBar(IBrowserContext context)
+    internal static async Task StubTheFullestBar(IBrowserContext context)
     {
         await StubTheSessionReads(context);
         await FulfilAsync(context, "**/api/peck", new { enabled = true });
