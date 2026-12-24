@@ -88,16 +88,7 @@ public class AreaSlotController(
         if (rows.Count == 0)
             return BadRequest($"every capability in the gap to TRL {goal.Level} already has work behind it - there is nothing to put on the board");
 
-        var position = 1;
-        foreach (var row in rows)
-        {
-            row.IssueId = ambition.Id;
-            row.Position = position++;
-            row.UpdatedAt = now;
-            ambition.Events.Add(CapabilityWrites.IssueEvent(actor, EfHatchIssueEvent.CapabilityAdded,
-                new { id = row.Id, position = row.Position, statement = row.Statement, howToTell = row.HowToTell, name = row.Name }, now));
-        }
-        ambition.UpdatedAt = now;
+        CapabilityWrites.Join(ambition, rows, actor, now);
 
         var carried = rows.Select(r => r.Id).ToList();
         db.ProjectEvents.Add(new EfHatchProjectEvent
