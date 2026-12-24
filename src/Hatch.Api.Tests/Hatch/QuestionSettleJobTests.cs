@@ -1,0 +1,339 @@
+using System.Text.Json;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Chat;
+using Hatch.Api.Tests.Chat;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// The sweep that settles waiting questions, on the in-memory provider: what it settles, what it leaves, what it
+/// writes, and that a second run changes nothing. The race between two sweeps is in
+/// <see cref="QuestionSettleJobDatabaseTests"/>, since only a real database can lock a row.
+/// </summary>
+public class QuestionSettleJobTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+
+    private static async Task<(QuestionSettleWorld World, QuestionSettleJob Job, FakeTimeProvider Time)> NewAsync(
+        int? easy = 60, int? hard = 1440, string? level = QuestionLevels.BuildName, ChatOutbox? outbox = null, ChatLinks? links = null)
+    {
+        var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var world = await QuestionSettleWorld.SeedAsync(db, Now, easy, hard, level);
+        var time = new FakeTimeProvider(Now);
+        return (world, new QuestionSettleJob(db, time, NullLogger<QuestionSettleJob>.Instance, outbox, links), time);
+    }
+
+    private static async Task<EfHatchComment> ReadAsync(QuestionSettleWorld w, EfHatchComment question) =>
+        await w.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == question.Id);
+
+    private static Task<List<EfHatchIssueEvent>> LevelEventsAsync(QuestionSettleWorld w) =>
+        w.Db.IssueEvents.AsNoTracking().Where(e => e.Kind == EfHatchIssueEvent.QuestionLevelChanged).ToListAsync();
+
+    [Fact]
+    public async Task AnEasyQuestionPastItsWait_IsSettledToTheProjectsLevel_WithOneEventFromTheBoard()
+    {
+        var (w, job, _) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddMinutes(-61));
+
+        await job.RunAsync(default);
+
+        var read = await ReadAsync(w, question);
+        Assert.Equal(QuestionLevels.BuildName, read.Level);
+        Assert.Equal(Now, read.SettledAt);
+
+        var e = Assert.Single(await LevelEventsAsync(w));
+        Assert.Equal(issue.Id, e.IssueId);
+        Assert.Equal(DecisionsReport.BoardName, e.Actor);
+        Assert.Equal(Now, e.At);
+        using var payload = JsonDocument.Parse(e.Payload!);
+        var root = payload.RootElement;
+        Assert.Equal(question.Id, root.GetProperty("questionId").GetInt64());
+        Assert.Equal("hold", root.GetProperty("from").GetString());
+        Assert.Equal("build", root.GetProperty("to").GetString());
+        Assert.True(root.GetProperty("settled").GetBoolean());
+        Assert.Equal("easy", root.GetProperty("grade").GetString());
+        Assert.Equal(60, root.GetProperty("waitMinutes").GetInt32());
+    }
+
+    [Fact]
+    public async Task AHardQuestion_WaitsTheHardWait_AndSettlesToMergeWhenTheClockSaysMerge()
+    {
+        var (w, job, _) = await NewAsync(level: QuestionLevels.MergeName);
+        var issue = await w.IssueAsync();
+        var young = await w.AskAsync(issue, QuestionUndo.Hard, Now.AddMinutes(-1439));
+        var old = await w.AskAsync(issue, QuestionUndo.Hard, Now.AddMinutes(-1441));
+
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, young)).SettledAt);
+        Assert.Equal(QuestionLevels.MergeName, (await ReadAsync(w, old)).Level);
+        var e = Assert.Single(await LevelEventsAsync(w));
+        using var payload = JsonDocument.Parse(e.Payload!);
+        Assert.Equal("hard", payload.RootElement.GetProperty("grade").GetString());
+        Assert.Equal(1440, payload.RootElement.GetProperty("waitMinutes").GetInt32());
+    }
+
+    [Fact]
+    public async Task FiftyNineMinutesWaits_AndSixtyOneSettles()
+    {
+        var (w, job, time) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddMinutes(-59));
+
+        await job.RunAsync(default);
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        await job.RunAsync(default);
+
+        Assert.Equal(Now.AddMinutes(2), (await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task AProjectWithNoClock_SettlesNothing_EvenAtSixtyOneDays()
+    {
+        var (w, job, _) = await NewAsync(easy: null, hard: null, level: null);
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddDays(-61));
+
+        await job.RunAsync(default);
+
+        var read = await ReadAsync(w, question);
+        Assert.Null(read.Level);
+        Assert.Null(read.SettledAt);
+        Assert.Empty(await LevelEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task ADangerousTicket_AndATicketUnderADangerousAncestor_StillHold()
+    {
+        var (w, job, _) = await NewAsync();
+        var flagged = await w.IssueAsync(dangerous: "runs a load test");
+        var epic = await w.IssueAsync("epic", dangerous: "deletes a database");
+        var story = await w.IssueAsync(parentId: epic.Id);
+        var task = await w.IssueAsync("task", parentId: story.Id);
+        var onFlagged = await w.AskAsync(flagged, QuestionUndo.Easy, Now.AddDays(-2));
+        var onTask = await w.AskAsync(task, QuestionUndo.Easy, Now.AddDays(-2));
+
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, onFlagged)).SettledAt);
+        Assert.Null((await ReadAsync(w, onTask)).SettledAt);
+        Assert.Empty(await LevelEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task AnAncestorLoop_DoesNotHangTheSweep_AndSettlesWhereNothingIsDangerous()
+    {
+        var (w, job, _) = await NewAsync();
+        var a = await w.IssueAsync();
+        var b = await w.IssueAsync(parentId: a.Id);
+        a.ParentId = b.Id;
+        await w.Db.SaveChangesAsync();
+        var question = await w.AskAsync(a, QuestionUndo.Easy, Now.AddDays(-1));
+
+        await job.RunAsync(default);
+
+        Assert.NotNull((await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task EveryOtherQuestion_IsLeftAlone()
+    {
+        var (w, job, _) = await NewAsync();
+        var live = await w.IssueAsync();
+        var closed = await w.IssueAsync(status: w.Done);
+        var parked = await w.IssueAsync(status: w.Deferred);
+        var old = Now.AddDays(-3);
+
+        var answered = await w.AskAsync(live, QuestionUndo.Easy, old);
+        w.Db.Comments.Add(new EfHatchComment
+        {
+            IssueId = live.Id, Author = "person", Body = "yes", Kind = EfHatchComment.Answer, AnswersId = answered.Id, CreatedAt = Now.AddDays(-2),
+        });
+        await w.Db.SaveChangesAsync();
+
+        var terminal = await w.AskAsync(closed, QuestionUndo.Easy, old);
+        var deferred = await w.AskAsync(parked, QuestionUndo.Easy, old);
+        var personBuild = await w.AskAsync(live, QuestionUndo.Easy, old, level: QuestionLevels.BuildName);
+        var personMerge = await w.AskAsync(live, QuestionUndo.Easy, old, level: QuestionLevels.MergeName);
+        var noGrade = await w.AskAsync(live, null, old);
+        var noRecommendation = await w.AskAsync(live, QuestionUndo.Easy, old, options: [new QuestionOptionDto("a"), new QuestionOptionDto("b")]);
+        var needsPerson = await w.AskAsync(live, QuestionUndo.Easy, old, options: [new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true)]);
+        var prose = await w.AskAsync(live, QuestionUndo.Easy, old, prose: true);
+
+        await job.RunAsync(default);
+
+        foreach (var question in new[] { answered, terminal, deferred, personBuild, personMerge, noGrade, noRecommendation, needsPerson, prose })
+            Assert.Null((await ReadAsync(w, question)).SettledAt);
+        Assert.Equal(QuestionLevels.BuildName, (await ReadAsync(w, personBuild)).Level);
+        Assert.Equal(QuestionLevels.MergeName, (await ReadAsync(w, personMerge)).Level);
+        Assert.Empty(await LevelEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task TwoRuns_WriteOneEvent_AndASettledQuestionKeepsItsFirstTime()
+    {
+        var (w, job, time) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddHours(-2));
+
+        await job.RunAsync(default);
+        time.Advance(TimeSpan.FromMinutes(5));
+        await job.RunAsync(default);
+
+        Assert.Single(await LevelEventsAsync(w));
+        Assert.Equal(Now, (await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task ALevelAPersonLowersAfterSettling_StaysAtHold()
+    {
+        var (w, job, time) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddHours(-2));
+        await job.RunAsync(default);
+
+        var row = await w.Db.Comments.SingleAsync(c => c.Id == question.Id);
+        row.Level = QuestionLevels.HoldName;
+        await w.Db.SaveChangesAsync();
+        time.Advance(TimeSpan.FromHours(3));
+        await job.RunAsync(default);
+
+        Assert.Equal(QuestionLevels.HoldName, (await ReadAsync(w, question)).Level);
+        Assert.Single(await LevelEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task ASettledQuestion_ReadsAsALookBack_AtBothLevels()
+    {
+        foreach (var level in new[] { QuestionLevels.BuildName, QuestionLevels.MergeName })
+        {
+            var (w, job, _) = await NewAsync(level: level);
+            var issue = await w.IssueAsync();
+            var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddHours(-2));
+            var before = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default));
+            Assert.False(before.LookBack);
+            Assert.Null(before.SettledAt);
+
+            await job.RunAsync(default);
+
+            var after = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default));
+            Assert.Equal(question.Id, after.Id);
+            Assert.Equal(level, after.Level);
+            Assert.True(after.LookBack);
+            Assert.Equal(Now, after.SettledAt);
+            Assert.Equal(QuestionStand.LookBack, (await Questions.StandingAsync(w.Db, question.Id, default))!.Stand);
+        }
+    }
+
+    [Fact]
+    public async Task SettlingRequeuesTheQuestionsChatMessage_AtTheNewLevel()
+    {
+        var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var time = new FakeTimeProvider(Now);
+        var seed = new ChatOutboxSeed(db, Now);
+        var projectId = await seed.ProjectAsync("HA");
+        var workspace = await seed.WorkspaceAsync("TACME", projectId);
+        await seed.RoomAsync(workspace, "C1", questions: true);
+        var world = await QuestionSettleWorld.SeedAsync(db, Now, 60, 1440, QuestionLevels.BuildName, projectId);
+        var links = new ChatLinks(Options.Create(new HatchOptions()));
+        var outbox = new ChatOutbox(db, time);
+        var job = new QuestionSettleJob(db, time, NullLogger<QuestionSettleJob>.Instance, outbox, links);
+
+        var issue = await world.IssueAsync();
+        var question = await world.AskAsync(issue, QuestionUndo.Easy, Now.AddHours(-2));
+        await outbox.QueueAsync(
+            ChatMessageKind.Question, $"comment:{question.Id}", projectId,
+            QuestionChatContent.Build(links, question.Id, $"HA-{issue.Number}", issue.Title, question.Body, Questions.ReadOptions(question.Options), QuestionLevels.HoldName),
+            default);
+        await db.SaveChangesAsync();
+        var before = await db.ChatMessages.SingleAsync();
+
+        await job.RunAsync(default);
+
+        var after = await db.ChatMessages.SingleAsync();
+        Assert.Equal(before.Id, after.Id);
+        Assert.Equal(2, after.Revision);
+        Assert.Contains(
+            "_🔨 Work goes ahead but won't merge until someone answers._",
+            SlackChatProvider.Format(ChatMessageContent.Read(after.Content)!));
+    }
+}
+
+/// <summary>A project, its columns and a clock on a context, and the questions a sweep reads - shared by the sweep's tests.</summary>
+internal sealed class QuestionSettleWorld
+{
+    public required HatchContext Db { get; init; }
+    public required int ProjectId { get; init; }
+    public required int Open { get; init; }
+    public required int Done { get; init; }
+    public required int Deferred { get; init; }
+
+    private int next = 1;
+
+    public static readonly IReadOnlyList<QuestionOptionDto> Recommended =
+        [new("per-node", "Cheaper to run.", Recommended: true), new("global")];
+
+    /// <summary>A project (or <paramref name="existingProject"/>) with a question clock, and a live, a done and a deferred column.</summary>
+    public static async Task<QuestionSettleWorld> SeedAsync(
+        HatchContext db, DateTimeOffset now, int? easy, int? hard, string? level, int? existingProject = null)
+    {
+        EfHatchProject project;
+        if (existingProject is { } id)
+        {
+            project = await db.Projects.SingleAsync(p => p.Id == id);
+        }
+        else
+        {
+            project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = now };
+            db.Projects.Add(project);
+        }
+
+        project.QuestionClockEasyMinutes = easy;
+        project.QuestionClockHardMinutes = hard;
+        project.QuestionClockLevel = level;
+
+        var open = new EfHatchStatus { Name = "in progress", SortOrder = 30 };
+        var done = new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true };
+        var deferred = new EfHatchStatus { Name = "shelved", SortOrder = 50, IsDeferred = true };
+        db.AddRange(open, done, deferred);
+        await db.SaveChangesAsync();
+
+        return new QuestionSettleWorld { Db = db, ProjectId = project.Id, Open = open.Id, Done = done.Id, Deferred = deferred.Id };
+    }
+
+    public async Task<EfHatchIssue> IssueAsync(string type = "story", int? status = null, long? parentId = null, string? dangerous = null)
+    {
+        var issue = new EfHatchIssue
+        {
+            ProjectId = ProjectId, Number = next++, Type = type, Title = $"issue {next}", Description = "",
+            StatusId = status ?? Open, Rank = 1024, ParentId = parentId, Dangerous = dangerous,
+            CreatedBy = "person", CreatedAt = DateTimeOffset.UnixEpoch, UpdatedAt = DateTimeOffset.UnixEpoch,
+        };
+        Db.Issues.Add(issue);
+        await Db.SaveChangesAsync();
+        return issue;
+    }
+
+    /// <summary>A question at hold, as an agent asks it: with a recommendation unless <paramref name="options"/> or <paramref name="prose"/> says otherwise.</summary>
+    public async Task<EfHatchComment> AskAsync(
+        EfHatchIssue issue, string? undo, DateTimeOffset at, string? level = null,
+        IReadOnlyList<QuestionOptionDto>? options = null, bool prose = false)
+    {
+        var question = new EfHatchComment
+        {
+            IssueId = issue.Id, Author = "hatch-agent", Body = "per-node or global?", Kind = EfHatchComment.Question,
+            Level = level, Undo = undo, CreatedAt = at,
+            Options = prose ? null : Questions.WriteOptions(options ?? Recommended),
+        };
+        Db.Comments.Add(question);
+        await Db.SaveChangesAsync();
+        return question;
+    }
+}

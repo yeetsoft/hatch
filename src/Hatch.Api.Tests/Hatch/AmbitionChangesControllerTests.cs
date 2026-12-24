@@ -288,6 +288,30 @@ public class AmbitionChangesControllerTests
         Assert.Equal("the first store", line.WentAheadOn);
     }
 
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task AnUnansweredQuestionTheBoardSettledInsideTheWindow_IsDecided_DatedBySettling(string level)
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition", "a", At(1));
+        var epic = await h.FileAsync("epic", "e", At(2), parentId: ambition.Id);
+        var settled = await h.AskAsync(epic, "which store?", At(7), level: level,
+            options: [new QuestionOptionDto("the other store"), new QuestionOptionDto("the first store", Recommended: true)]);
+        settled.SettledAt = At(8, 10);
+        var before = await h.AskAsync(epic, "settled before the window", At(3), level: level,
+            options: [new QuestionOptionDto("yes", Recommended: true)]);
+        before.SettledAt = At(4);
+        await h.Db.SaveChangesAsync();
+
+        var line = Assert.Single((await h.ReadAsync(Since)).Lines);
+
+        Assert.Equal("decided", line.Kind);
+        Assert.Equal(At(8, 10), line.At);
+        Assert.Equal(h.Key(epic), line.IssueKey);
+        Assert.Equal("the first store", line.WentAheadOn);
+    }
+
     [Fact]
     public async Task ADecisionOnAnEpicAPersonMovedToDone_IsNotDecided_AndOneTheBoardClosedStays()
     {

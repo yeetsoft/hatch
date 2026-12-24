@@ -80,7 +80,7 @@ public class QuestionOverturnController(
             .Select(a => new { a.AuthorKind, a.Body })
             .ToListAsync(ct);
 
-        if (!Questions.IsLookBack(question.Level, issue.Status!.IsTerminal, answers.Select(a => a.AuthorKind).ToList()))
+        if (!Questions.IsLookBack(question.Level, issue.Status!.IsTerminal, answers.Select(a => a.AuthorKind).ToList(), question.SettledAt is not null))
         {
             if (answers.Any(a => a.AuthorKind != ActorKind.Key))
                 return BadRequest($"question {id} is already answered, so there is nothing to overturn");

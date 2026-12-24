@@ -1719,6 +1719,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
 
+                    b.Property<DateTimeOffset?>("SettledAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Undo")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
