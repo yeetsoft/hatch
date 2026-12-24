@@ -240,7 +240,8 @@ public sealed class RequestTable
 /// <summary>
 /// Adds each request to the <see cref="RequestTable"/> under its method and
 /// route pattern, and writes one Information line for a request slower than
-/// <see cref="HatchOptions.SlowRequestMs"/>. Placed straight after
+/// <see cref="HatchOptions.SlowRequestMs"/>. It also lists the request in
+/// <see cref="RequestsInFlight"/> while it runs. Placed straight after
 /// <see cref="ScanTallyMiddleware"/>, so the tally it reads is still current.
 /// A 503 the pool-exhausted middleware answers runs ahead of both and is not
 /// counted.
@@ -248,6 +249,7 @@ public sealed class RequestTable
 public sealed class RequestTableMiddleware(
     RequestDelegate next,
     RequestTable table,
+    RequestsInFlight inFlight,
     IOptions<HatchOptions> options,
     ILogger<RequestTableMiddleware> logger)
 {
@@ -257,6 +259,15 @@ public sealed class RequestTableMiddleware(
         var original = context.Features.Get<IHttpResponseBodyFeature>();
         var counter = original is null ? null : new CountingBodyFeature(original);
         if (counter is not null) context.Features.Set<IHttpResponseBodyFeature>(counter);
+
+        // Listed before the delegate and taken off first thing after it, so the
+        // watch sees a request that never ends. The route is the tally's, read
+        // at the start, and never the path.
+        var running = inFlight.Add(
+            RequestTable.Method(context.Request.Method),
+            ScanTally.Current?.Route ?? RequestTable.Unrouted,
+            ScanTally.Current,
+            context.GetEndpoint()?.Metadata.GetMetadata<HeldOpenAttribute>()?.Allowance ?? TimeSpan.Zero);
 
         var failed = false;
         try
@@ -269,6 +280,8 @@ public sealed class RequestTableMiddleware(
         }
         finally
         {
+            inFlight.Remove(running);
+
             if (counter is not null) context.Features.Set(original);
 
             var elapsed = Stopwatch.GetTimestamp() - started;

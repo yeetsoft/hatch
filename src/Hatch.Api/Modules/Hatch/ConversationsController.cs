@@ -199,6 +199,7 @@ public class ConversationsController(
     /// where none does, it answers an empty list.
     /// </summary>
     [HttpGet("{id:guid}/events")]
+    [HeldOpen(MaxWaitSeconds)]
     public async Task<ActionResult<IReadOnlyList<ConversationEventDto>>> Events(
         Guid id, [FromQuery] long after = 0, [FromQuery] int wait = 0, CancellationToken ct = default)
     {

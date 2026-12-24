@@ -998,6 +998,23 @@ CPU, memory, threads or database connections.
   It names the route pattern and never the path, it gives the status the
   request answered (a request that threw reads 500), and the bytes are those
   sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Find one that has not finished.** The line above is written when a request
+  ends, so a request that never ends writes none. One still running past
+  `Hatch__LongRequestMs` (default `10000`, `0` for none) writes one Warning
+  line while it runs, within about a second of passing it, and never a second:
+
+  ```
+  docker compose logs api | grep "Request still running"
+  ```
+
+  For example: *Request still running api/board: GET, 12040 ms so far, 3
+  statements, 48210 rows read*. It names the route pattern and never the path,
+  and the statements and rows are those read so far, so a count that is still
+  climbing when you look again is a request that is working, and one that is
+  not is waiting. A request that waits on purpose, a conversation's events or a
+  runner's turns or takeover poll, which wait up to 25 seconds, gets that wait
+  on top, so it writes no line until it has run past 25 seconds plus the bound.
+  The setting is in [what the API reads](deployment-overview#what-the-api-reads).
 - **Rows are counted as they are read.** `rows` is the rows the request's
   commands handed back, added as each is read and not when the reader closes,
   so a request that was cancelled or threw part-way shows the rows it read
