@@ -178,6 +178,7 @@ const TYPE_PLURALS: Record<IssueType, string> = {
   reflection: 'reflections',
   brainstorm: 'brainstorms',
   screening: 'screenings',
+  shaping: 'shapings',
   story: 'stories',
   task: 'tasks',
   bug: 'bugs',

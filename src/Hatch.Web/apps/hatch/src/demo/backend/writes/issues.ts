@@ -9,7 +9,7 @@ import type { DemoState } from '../state';
 import { asRecord, intField, textField } from './body';
 import { addEvent, issueOf, nowIso, numberOf, withIssue } from './shared';
 
-const BOARD_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'story', 'task', 'bug'];
+const BOARD_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug'];
 const MAX_TITLE = 300;
 const MAX_TEXT = 200_000;
 const STEP = 10;

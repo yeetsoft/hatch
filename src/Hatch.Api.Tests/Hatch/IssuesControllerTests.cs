@@ -1828,6 +1828,92 @@ public class IssuesControllerTests
     }
 
     [Fact]
+    public async Task AShaping_IsFiledWithNoParent_AndARefusalNamesItWhenGivenOne()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "a plan");
+
+        var filed = await h.CreateAsync("shaping", "levels for Search");
+        Assert.Equal("shaping", filed.Type);
+        Assert.Null(filed.ParentKey);
+
+        var withParent = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "shaping", "under a plan", null, "AER-1", null, null), default);
+        Assert.Contains("a shaping takes no parent", Reason(withParent.Result));
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    [InlineData("reflection")]
+    [InlineData("ambition")]
+    public async Task AnIssue_FiledUnderAShaping_IsRefused(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("shaping", "levels for Search");
+
+        var under = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, type, "under the shaping", null, "AER-1", null, null), default);
+
+        var reason = Reason(under.Result);
+        Assert.Contains(type == "ambition" ? "an ambition takes no parent" : "not a shaping", reason);
+    }
+
+    [Fact]
+    public async Task AStory_WithAParent_IsRefusedAsAShaping()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-2", Patch(type: "shaping"), default);
+
+        Assert.Contains("a shaping takes no parent", Reason(result.Result));
+        Assert.Equal("story", Value(await h.Issues.GetIssue("AER-2", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_WithAStoryChild_IsRefusedAsAShaping_NamingTheFirstChild()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+        await h.CreateAsync("task", "a task", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-1", Patch(type: "shaping"), default);
+
+        var reason = Reason(result.Result);
+        Assert.Contains("AER-2 is a story, which cannot hang under a shaping", reason);
+        Assert.DoesNotContain("AER-3", reason);
+        Assert.Equal("epic", Value(await h.Issues.GetIssue("AER-1", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpicWithNeitherParentNorChild_RetypesToAShaping_AndBack()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+
+        Assert.Equal("shaping", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "shaping"), default)).Type);
+        Assert.Equal("epic", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "epic"), default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_CanBeRetypedToAShaping_WhileItsParentIsCleared()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("epic", "a part", parentKey: "AER-1");
+
+        var result = Value(await h.Issues.PatchIssue("AER-2", Patch(type: "shaping", parentKey: ""), default));
+
+        Assert.Equal("shaping", result.Type);
+        Assert.Null(result.ParentKey);
+    }
+
+    [Fact]
     public async Task AnEpicOfEpics_RetypesToAnAmbition_WithOneEventAndItsDescriptionUntouched()
     {
         var h = await NewAsync();
@@ -5597,7 +5683,7 @@ public class IssuesControllerTests
 
         var result = await h.Issues.SearchIssues(null, "epicc", null, null, null, null, null, default);
 
-        Assert.Contains("epic, reflection, brainstorm, screening, story, task, bug", Reason(result.Result));
+        Assert.Contains("epic, reflection, brainstorm, screening, shaping, story, task, bug", Reason(result.Result));
     }
 
     [Fact]

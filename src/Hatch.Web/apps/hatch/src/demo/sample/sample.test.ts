@@ -22,9 +22,9 @@ describe('the board', () => {
     expect(resolved.statuses.filter((s) => s.isTerminal).map((s) => s.name)).toEqual(['Done']);
   });
 
-  it('has every issue type but the screening, and about forty issues', () => {
-    // Nothing files a screening yet (HA-3730), and a sample one would shift the CAFE- keys the write tests name.
-    for (const type of ISSUE_TYPES.filter((t) => t !== 'screening')) {
+  it('has every issue type but the screening and the shaping, and about forty issues', () => {
+    // Nothing files a screening or a shaping yet (HA-3730, HA-3863), and a sample one would shift the CAFE- keys the write tests name.
+    for (const type of ISSUE_TYPES.filter((t) => t !== 'screening' && t !== 'shaping')) {
       expect(resolved.issues.some((issue) => issue.type === type), type).toBe(true);
     }
     expect(resolved.issues.length).toBeGreaterThanOrEqual(38);
