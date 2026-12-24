@@ -5,6 +5,7 @@
 import { TOP_LEVEL } from './trl';
 import { lookOf } from './readiness';
 import { boardSentence } from './readinessGoal';
+import type { LevelLabel } from './readinessLadder';
 import type { ReadinessArea, ReadinessBlocker, ReadinessCapability } from '../types';
 
 /** A piece of the sentence; a `name` is a capability's, drawn at weight 600. */
@@ -43,19 +44,19 @@ export function phraseOf(blocker: ReadinessBlocker, cap: ReadinessCapability | u
 }
 
 /** The sentence under an area's row, or null for a heading, which has none. */
-export function sentenceOf(area: Pick<ReadinessArea, 'level' | 'stops' | 'capabilities' | 'goal'>): SentencePart[] | null {
+export function sentenceOf(area: Pick<ReadinessArea, 'level' | 'stops' | 'capabilities' | 'goal'>, label: LevelLabel = 'TRL'): SentencePart[] | null {
   if (area.level === null) return null;
 
   if (area.stops === null) {
     if (area.capabilities.length === 0) return [{ text: 'Nothing is written yet.' }];
     if (area.level >= TOP_LEVEL) return [{ text: 'Nothing is left to prove.' }];
-    return [{ text: `Nothing is written above TRL ${area.level}.` }];
+    return [{ text: `Nothing is written above ${label} ${area.level}.` }];
   }
 
   const { level, blockers } = area.stops;
   const byId = new Map(area.capabilities.map((c) => [c.id, c]));
   const phrase = (blocker: ReadinessBlocker) => phraseOf(blocker, byId.get(blocker.capabilityId));
-  const parts: SentencePart[] = [{ text: `To TRL ${level}: ` }];
+  const parts: SentencePart[] = [{ text: `To ${label} ${level}: ` }];
 
   /* Two are named. Where three or more stop the level, the first is named and the rest counted. */
   const named = blockers.length > NAMED ? blockers.slice(0, 1) : blockers;
@@ -74,5 +75,5 @@ export function sentenceOf(area: Pick<ReadinessArea, 'level' | 'stops' | 'capabi
 }
 
 /** The sentence as one string. */
-export const sentenceText = (area: Parameters<typeof sentenceOf>[0]): string | null =>
-  sentenceOf(area)?.map((p) => p.text).join('') ?? null;
+export const sentenceText = (area: Parameters<typeof sentenceOf>[0], label: LevelLabel = 'TRL'): string | null =>
+  sentenceOf(area, label)?.map((p) => p.text).join('') ?? null;

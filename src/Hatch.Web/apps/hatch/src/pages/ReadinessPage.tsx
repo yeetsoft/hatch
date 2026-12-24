@@ -16,6 +16,8 @@ import { dayOf } from '../lib/ambitionLanes';
 import { holdFirstRead, shouldRecord, shownBasis } from '../lib/ambitionVisit';
 import type { HeldVisit } from '../lib/ambitionVisit';
 import { areasOf, inScope, leadParts, levelCounts } from '../lib/readiness';
+import { labelOf } from '../lib/readinessLadder';
+import type { LevelLabel } from '../lib/readinessLadder';
 import { mayShape } from '../lib/readinessShaping';
 import { canSetSchedule } from '../lib/reportSchedule';
 import { sinceFor, sinceHead, sinceInAddress, sincePressLabel, withoutSince } from '../lib/readinessSince';
@@ -141,16 +143,17 @@ export function ReadinessFailed({ error, onRetry }: { error: string; onRetry: ()
 }
 
 /** The page's heading: the title and a line ending in the link that opens the scale. */
-export function ReadinessHeader({ actions }: { actions?: ReactNode } = {}) {
+export function ReadinessHeader({ actions, laddered = false }: { actions?: ReactNode; /** One project is shown and it has a ladder. */ laddered?: boolean } = {}) {
   return (
     <PageHeader
       title="Readiness"
       description={
         <>
-          Where each area of the product stands on the nine-level Technology Readiness scale, read from the capabilities
-          that hold.{' '}
+          {laddered
+            ? 'Where each area of the product stands on this project\u2019s nine levels, read from the capabilities that hold.'
+            : 'Where each area of the product stands on the nine-level Technology Readiness scale, read from the capabilities that hold.'}{' '}
           <a href="#about-trl" className="hatch-readiness-link" onClick={openScale}>
-            How TRL works
+            {laddered ? 'How the levels work' : 'How TRL works'}
           </a>
         </>
       }
@@ -192,6 +195,7 @@ export function ReadinessLead({
   offsetMinutes,
   since,
   onPaper = false,
+  label = 'TRL',
 }: {
   areas: readonly ReadinessArea[];
   readAt: string;
@@ -200,10 +204,12 @@ export function ReadinessLead({
   offsetMinutes: number;
   since?: string;
   onPaper?: boolean;
+  /** What a level is called: *Level* where one project is shown and it has a ladder. */
+  label?: LevelLabel;
 }) {
   return (
     <p className="hatch-readiness-lead">
-      {leadParts(areas, readAt, now, offsetMinutes, since, onPaper).map((segment, i) => (
+      {leadParts(areas, readAt, now, offsetMinutes, since, onPaper, label).map((segment, i) => (
         <span key={i} className="hatch-readiness-lead__part">
           {i > 0 && ' · '}
           {segment.map((p, j) =>
@@ -254,6 +260,9 @@ export function ReadinessBody({
   since?: { choice: SinceChoice; basis: ChangeBasis; onChoose: (choice: SinceChoice) => void };
 }) {
   const areas = areasOf(read.projects);
+  /* The shared parts - the heading, the lead line, the column heads, the bands and About - follow a ladder only where
+     exactly one project is shown. */
+  const one = read.projects.length === 1 ? read.projects[0] : null;
   const shape = canShape && onChanged !== undefined;
   const chooser = since !== undefined && read.projects.length > 0;
   const adder = shape && read.projects.length > 0;
@@ -265,6 +274,7 @@ export function ReadinessBody({
   return (
     <div className="hatch-page hatch-readiness-page">
       <ReadinessHeader
+        laddered={one?.ladder != null}
         actions={
           chooser || adder || downloader || poster ? (
             <>
@@ -289,7 +299,7 @@ export function ReadinessBody({
         }
       />
 
-      <ReadinessLead areas={areas} readAt={read.readAt} now={now} offsetMinutes={offsetMinutes} since={read.since} />
+      <ReadinessLead areas={areas} readAt={read.readAt} now={now} offsetMinutes={offsetMinutes} since={read.since} label={labelOf(one?.ladder)} />
 
       {read.projects.length === 0 ? (
         <EmptyState message="No project in scope has an area yet." />
@@ -309,7 +319,12 @@ export function ReadinessBody({
 
       <ReadinessLegend />
 
-      <ReadinessScale levels={read.levels} stages={read.stages} counts={levelCounts(areas)} />
+      <ReadinessScale
+        levels={read.levels}
+        stages={read.stages}
+        counts={levelCounts(areas)}
+        project={one ? { name: one.name, ladder: one.ladder } : undefined}
+      />
     </div>
   );
 }

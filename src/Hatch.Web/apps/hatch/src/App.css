@@ -9183,6 +9183,9 @@ input.hatch-inline-title-input {
 
 .hatch-trl-band__word {
   font-weight: 700;
+  /* A project's ladder may name a stage in up to forty characters. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .hatch-trl-band__range {
@@ -9484,6 +9487,7 @@ input.hatch-inline-title-input {
 }
 
 .hatch-readiness-row__level {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -9498,10 +9502,14 @@ input.hatch-inline-title-input {
 }
 
 .hatch-readiness-row__stage {
+  max-width: 100%;
   font-size: var(--t-micro);
   font-weight: 700;
   letter-spacing: 0.06em;
+  text-align: center;
   text-transform: uppercase;
+  /* A project's ladder may name a stage in up to forty characters: it wraps rather than widening the column. */
+  overflow-wrap: anywhere;
 }
 
 .hatch-readiness-row__stage--concept {
@@ -10418,6 +10426,12 @@ button.hatch-readiness-since-item[aria-current='true'] {
     grid-column: 2;
     grid-row: 1;
     align-items: flex-end;
+    /* Bounded, so a long stage name wraps beside the area's name and does not squeeze it away. */
+    max-width: 40vw;
+  }
+
+  .hatch-readiness-row__stage {
+    text-align: right;
   }
 
   .hatch-readiness-row__head,

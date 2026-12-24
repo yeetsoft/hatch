@@ -113,3 +113,17 @@ describe('the writes', () => {
     expect(await writeRemoveHere(9)).toBe('gone');
   });
 });
+
+describe('meansOf for a project with a ladder', () => {
+  it('heads the means with Level and the ladder\'s stage name', () => {
+    expect(meansOf({ ...level(3), label: 'Level', stageName: 'Ideas' }).head).toBe('Level 3, Ideas.');
+  });
+
+  it('carries an empty proof as it is, for the form to leave out', () => {
+    expect(meansOf({ ...level(3), label: 'Level', proof: '' }).proof).toBe('');
+  });
+
+  it('heads a house level with TRL and its stage word', () => {
+    expect(meansOf(level(6)).head).toBe('TRL 6, Beta.');
+  });
+});

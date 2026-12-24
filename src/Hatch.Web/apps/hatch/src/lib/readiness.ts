@@ -6,6 +6,7 @@ import { LOOK_WORDS, STAGES, TOP_LEVEL } from './trl';
 import type { DotLook, LookCounts, Stage } from './trl';
 import { dayOf } from './ambitionLanes';
 import { movedPart } from './readinessSince';
+import type { LevelLabel } from './readinessLadder';
 import type { ReadinessArea, ReadinessCapability, ReadinessLevel, ReadinessProject } from '../types';
 
 /** How a capability's dot is drawn. The first that is true decides: it holds; it held and no longer does; it waits on
@@ -126,13 +127,14 @@ export function leadParts(
   offsetMinutes: number,
   since?: string,
   onPaper = false,
+  label: LevelLabel = 'TRL',
 ): LeadPart[][] {
   const n = counted(areas).length;
   const median = medianOf(areas);
   const parts: LeadPart[][] = [];
 
-  if (n > 0) parts.push([{ text: `${n} ${n === 1 ? 'area' : 'areas'}`, strong: true }, { text: ` on the 1 to ${TOP_LEVEL} TRL scale` }]);
-  if (median !== null) parts.push([{ text: 'median ' }, { text: `TRL ${medianWords(median)}`, strong: true }]);
+  if (n > 0) parts.push([{ text: `${n} ${n === 1 ? 'area' : 'areas'}`, strong: true }, { text: ` on the 1 to ${TOP_LEVEL} ${label === 'TRL' ? 'TRL ' : ''}scale` }]);
+  if (median !== null) parts.push([{ text: 'median ' }, { text: `${label} ${medianWords(median)}`, strong: true }]);
   const { set, past } = goalCounts(areas);
   if (set > 0) {
     const goals: LeadPart[] = [{ text: `${set} ${set === 1 ? 'goal' : 'goals'}`, strong: true }];
@@ -157,7 +159,7 @@ export const inScope = (projects: readonly ReadinessProject[], ids: readonly num
   ids.length === 0 ? [...projects] : projects.filter((p) => ids.includes(p.id));
 
 /** The scale's level `n`, from the read's own words. */
-export const levelOf = (levels: readonly ReadinessLevel[], n: number): ReadinessLevel | undefined =>
+export const levelOf = <L extends ReadinessLevel>(levels: readonly L[], n: number): L | undefined =>
   levels.find((l) => l.level === n);
 
 /** The stage an area says it stands in, or null for a heading. Level 0 is in Concept, as the server says. */

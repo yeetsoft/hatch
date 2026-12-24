@@ -18,7 +18,8 @@ import {
 import { stageOf } from '../lib/trl';
 import { useLoaded } from '../lib/useLoaded';
 import { useWrite } from '../lib/useWrite';
-import type { Capability, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
+import type { ScaleLevel } from '../lib/readinessLadder';
+import type { Capability, ReadinessArea, ReadinessCapability } from '../types';
 
 /** What reads the page again once a write has gone through. It may be async. */
 export type Changed = () => Promise<void> | void;
@@ -64,7 +65,7 @@ export function LevelField({
   autoFocus = false,
   onChange,
 }: {
-  levels: readonly ReadinessLevel[];
+  levels: readonly ScaleLevel[];
   value: string;
   /** The area or capability the select is about, for its name. */
   of: string;
@@ -96,7 +97,13 @@ export function LevelField({
       </Field>
       {chosen && means && (
         <p className={`hatch-readiness-means hatch-readiness-means--${stageOf(chosen.level)?.id}`}>
-          <strong>{means.head}</strong> {means.meaning} <strong>What proves it:</strong> {means.proof}
+          <strong>{means.head}</strong> {means.meaning}
+          {means.proof !== '' && (
+            <>
+              {' '}
+              <strong>What proves it:</strong> {means.proof}
+            </>
+          )}
         </p>
       )}
     </>
@@ -118,7 +125,7 @@ export function CapabilityHereForm({
   onClose,
 }: {
   area: ReadinessArea;
-  levels: readonly ReadinessLevel[];
+  levels: readonly ScaleLevel[];
   /** The capability being edited, or left off to add one. */
   capability?: ReadinessCapability;
   onChanged: Changed;
@@ -223,7 +230,7 @@ export function BringInForm({
   onClose,
 }: {
   area: ReadinessArea;
-  levels: readonly ReadinessLevel[];
+  levels: readonly ScaleLevel[];
   onChanged: Changed;
   onClose: () => void;
 }) {
@@ -311,7 +318,7 @@ export function MoveToLevelForm({
   onClose,
 }: {
   area: ReadinessArea;
-  levels: readonly ReadinessLevel[];
+  levels: readonly ScaleLevel[];
   capability: ReadinessCapability;
   onChanged: Changed;
   onClose: () => void;
@@ -387,7 +394,7 @@ export function CapabilityFoot({
   onChanged,
 }: {
   area: ReadinessArea;
-  levels: readonly ReadinessLevel[];
+  levels: readonly ScaleLevel[];
   onChanged: Changed;
 }) {
   const [open, setOpen] = useState<'new' | 'existing' | null>(null);

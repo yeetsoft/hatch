@@ -5,6 +5,7 @@
 import { CLASS_OF } from './ambitionCards';
 import { holdsVerb } from './ambitionLanes';
 import type { CapabilityState } from '../types';
+import type { LevelLabel } from './readinessLadder';
 
 /** The levels of the scale, and so the cells of a bar. */
 export const TOP_LEVEL = 9;
@@ -70,9 +71,23 @@ function longDay(by: string): string {
 
 /** A bar as a screen reader hears it: "TRL 5 of 9, Prototype; goal 7 by 30 June; 7 capabilities: 4 hold, 1 in flight,
     2 not started." A goal met or past its day says so after its own words. */
-export function barLabel({ level, counts, goal }: { level: number; counts: LookCounts; goal?: BarGoal | null }): string {
+export function barLabel({
+  level,
+  counts,
+  goal,
+  label = 'TRL',
+  stageName,
+}: {
+  level: number;
+  counts: LookCounts;
+  goal?: BarGoal | null;
+  /** What a level is called: *Level* where the project has a ladder. */
+  label?: LevelLabel;
+  /** The stage as the project's ladder names it, where it does. */
+  stageName?: string;
+}): string {
   const stage = stageOf(level);
-  const stands = stage === null ? 'No level yet' : `TRL ${level} of ${TOP_LEVEL}, ${stage.word}`;
+  const stands = stage === null ? 'No level yet' : `${label} ${level} of ${TOP_LEVEL}, ${stageName ?? stage.word}`;
   const aims = goal ? `; goal ${goal.level}${goal.by === null ? '' : ` by ${longDay(goal.by)}`}${goal.met ? ', met' : goal.pastDate ? ', past its date' : ''}` : '';
 
   const counted = LOOKS.map((look) => ({ look, n: counts[look] ?? 0 })).filter(({ n }) => n > 0);

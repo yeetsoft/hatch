@@ -6,7 +6,7 @@ import { ThemeProvider } from '@hatch/ui';
 import { App } from '../App';
 import type { PrintedReadiness } from '../lib/printedReadiness';
 import { narrowRead } from '../lib/readinessNarrow';
-import type { ReadinessArea, ReadinessCapability, ReadinessLevel, ReadinessRead } from '../types';
+import type { ReadinessArea, ReadinessCapability, ReadinessLadder, ReadinessLevel, ReadinessRead } from '../types';
 import { PrintedReadinessSheet } from './ReadinessPrintPage';
 
 /* No DOM runner: the sheet is rendered from one object, so which parts each file holds, in what order and in what words
@@ -415,5 +415,103 @@ describe('the address', () => {
     expect(html).not.toContain('hatch-topbar');
     expect(html).not.toContain('hatch-app');
     expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('the files for a project with a ladder', () => {
+  /* Level 6 is named and given a meaning of the ladder's own, level 7 only renamed; Concept is Ideas. The fixture's scale
+     has no level 0, so the ladder's levels run 1 to 9 as the server sends them. */
+  const ladder: ReadinessLadder = {
+    version: 4,
+    stages: [
+      { stage: 'Concept', name: 'Ideas' },
+      { stage: 'Prototype', name: 'Prototype' },
+      { stage: 'Beta', name: 'Beta' },
+      { stage: 'Live', name: 'Live' },
+    ],
+    levels: LEVELS.map((l) => ({
+      level: l.level,
+      name: l.level === 6 ? 'Trial run' : l.level === 7 ? 'Out the door' : l.name,
+      meaning: l.level === 6 ? 'People outside the team use it.' : l.meaning,
+      nameFromLadder: l.level === 6 || l.level === 7,
+      meaningFromLadder: l.level === 6,
+      files: 'none',
+      design: false,
+      preApproved: false,
+    })),
+  };
+
+  const withLadder = (written: 'client' | 'team') => {
+    const project = { ...READ.projects[0], ladder };
+    const areas = project.areas.map((a) => ({
+      ...a,
+      levelName: a.level === 6 ? 'Trial run' : a.levelName,
+      stageName: a.levelStage === 'Concept' ? 'Ideas' : a.levelStage,
+      goal: a.goal && a.goal.level === 8 ? { ...a.goal, levelName: 'Complete and qualified' } : a.goal,
+    }));
+    return draw({ written, read: { ...READ, projects: [{ ...project, areas }] } as ReadinessRead });
+  };
+
+  describe('the client file', () => {
+    const html = withLadder('client');
+    const read = text(html);
+
+    it('says Level in the lead line, and calls the scale the project\'s', () => {
+      expect(read).toContain('4 areas on the 1 to 9 scale');
+      expect(read).toMatch(/median Level \d/);
+      expect(read).not.toContain('TRL');
+    });
+
+    it('names the bands and each row\'s stage by the ladder', () => {
+      expect(html).toContain('hatch-trl-band__word">Ideas<');
+      expect(html).toContain('hatch-readiness-row__stage hatch-readiness-row__stage--concept">Ideas<');
+    });
+
+    it('says Level in each goal line', () => {
+      expect(read).toContain('Level 8 Complete and qualified by 15 Jan 2027');
+      expect(read).toContain('Level 5 Works end to end by 1 Dec 2026');
+    });
+
+    it('ends with About the project\'s own levels, with no TRL and each level\'s own words', () => {
+      inOrder(read, ['What moved since 7 Dec', 'About Alpha’s levels', 'These are Alpha’s own levels, 1 to 9. It renames 2 of the nine.']);
+      expect(read).not.toContain('About TRL');
+      expect(read).toContain('6 Trial run Beta');
+      expect(read).toContain('People outside the team use it.');
+    });
+
+    it('prints no proof line under a meaning that is the ladder\'s, and one under a name that only changed', () => {
+      expect(read).not.toContain('Trial run is proved by something');
+      expect(read).toContain('Complete and qualified means something');
+      expect(read).toContain('Complete and qualified is proved by something');
+    });
+
+    it('lists a renamed stage with no house summary, and a stage it left with its summary', () => {
+      expect(read).toContain('Ideas 1 to 3.');
+      expect(read).not.toContain('On paper');
+      expect(read).toContain('Prototype 4 and 5. It runs');
+    });
+  });
+
+  describe('the team file', () => {
+    const html = withLadder('team');
+    const read = text(html);
+
+    it('says Level in the sentences and the goal lines', () => {
+      expect(read).toContain('To Level 6:');
+      expect(read).toContain('Level 8 Complete and qualified by 15 Jan 2027');
+      expect(read).not.toContain('TRL');
+    });
+
+    it('heads each level of the capabilities with the ladder\'s name', () => {
+      expect(html).toContain('6 Trial run');
+    });
+  });
+
+  it('reads as the house scale with no ladder', () => {
+    const read = text(draw());
+
+    expect(read).toContain('About TRL');
+    expect(read).toContain('4 areas on the 1 to 9 TRL scale');
   });
 });

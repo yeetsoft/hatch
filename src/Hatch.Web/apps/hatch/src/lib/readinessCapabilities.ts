@@ -8,10 +8,11 @@
 
 import { addProjectCapability, editCapabilityById, removeCapabilityById } from '../api/client';
 import type { Capability, ReadinessLevel } from '../types';
+import type { ScaleLevel } from './readinessLadder';
 import { message } from './errors';
 
 /** The levels a capability may be written at: every one but 0, where nothing holds yet. */
-export function levelChoices(levels: readonly ReadinessLevel[]): ReadinessLevel[] {
+export function levelChoices<L extends ReadinessLevel>(levels: readonly L[]): L[] {
   return levels.filter((level) => level.level > 0);
 }
 
@@ -22,8 +23,8 @@ export function levelLabel(level: ReadinessLevel): string {
 
 /** What stands under a level select, in the scale's own words: the level and its stage, what it means and what
     proves it. */
-export function meansOf(level: ReadinessLevel): { head: string; meaning: string; proof: string } {
-  return { head: `TRL ${level.level}, ${level.stage}.`, meaning: level.meaning, proof: level.proof };
+export function meansOf(level: ScaleLevel): { head: string; meaning: string; proof: string } {
+  return { head: `${level.label ?? 'TRL'} ${level.level}, ${level.stageName ?? level.stage}.`, meaning: level.meaning, proof: level.proof };
 }
 
 /** The capabilities in no area: what may be brought into one. */
