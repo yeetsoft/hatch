@@ -19,7 +19,12 @@ one of the runners' keys, by name; the part's passes are handed to that runner a
 to no other. With no runner named the part is off, and the page says what the part
 is and nothing more.
 
-This page only reads. The controls that name the runner arrive with the settings.
+An admin names the runner, the two models, the shortest gap between passes and the most
+passes in a day in **Settings**, at the foot of the page. The runner list holds the live
+runners, and a runner the part already has stays on it so a save never switches the part
+off by accident. Changing the runner ends an open pass as lost. Anyone else sees the same
+settings as text, with no control. With the wall off, the local person has no role and may
+write, as on the other settings.
 
 ## What it may do
 
@@ -44,11 +49,20 @@ reads from top to bottom:
 - **How the part stands**: on or off, the runner, how long ago the last pass was and
   how long ago the last look was. A part that has stopped says so in the danger
   colour with its reason. A part with no runner named says only what the part is.
+  While it is on, **Look now** asks it for a pass at its next look, the gap
+  notwithstanding, and a line says who asked and how long ago until it does. If the part
+  is off or has made all its passes for the day, the page shows the sentence the server
+  gave. A part with no runner shows only this section and Settings: no waiting list,
+  notebook, passes or Look now.
 - **What waits on you**: the first five things that wait on you, each with what it
   holds and frees and a link to its ticket.
 - **Notebook**: each thread, what it watches, what it expects, when it looks again,
-  and who corrected it where a person did.
+  and who corrected it where a person did. **Edit** changes what it watches, what it
+  expects and when it looks again, in place, and the row then says "Corrected by" you.
+  Only the fields you change are sent. **Delete** asks first and removes the thread; the
+  part is kept from opening it again for a while. A closed thread has neither button.
 - **Passes**, newest first.
+- **Settings**, last.
 
 A caller who reaches only some of the projects sees one line saying the page covers
 the whole board, and nothing else: what the part reads is the whole board's.

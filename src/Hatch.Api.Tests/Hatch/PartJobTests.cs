@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -492,6 +494,44 @@ public class PartJobTests
         Assert.Equal("a person asked", Assert.Single(row.WokeBy).Sentence);
         Assert.Equal(read!.Head + PartTexts.Notebook(read.NotebookBefore), read.GlanceText);
         Assert.DoesNotContain(logs.Messages, m => m.Contains("The part's look failed"));
+    }
+
+    // ---- What a person did on the page ----
+
+    [Fact]
+    public async Task ACorrectedThread_AndADeletedOne_ReachTheNextPass_AsTheNotebookItWasGiven()
+    {
+        var b = await Board.NewAsync();
+        await b.ThreadAsync(thing: "keep this", lookAt: Now.AddHours(2));
+        await b.ThreadAsync(thing: "drop this", lookAt: Now.AddHours(3));
+
+        long kept, dropped;
+        await using (var db = b.Open())
+        {
+            kept = (await db.PartThreads.SingleAsync(t => t.Thing == "keep this")).Id;
+            dropped = (await db.PartThreads.SingleAsync(t => t.Thing == "drop this")).Id;
+        }
+
+        // What the page's Save and Delete call: the routes, as a person's caller reaches them.
+        await using (var db = b.Open())
+        {
+            var caller = new StubCallerIdentity { Person = new EfPerson { Name = "Ada", CreatedAt = Now, UpdatedAt = Now } };
+            var routes = new PartsController(db, b.H.Keys, caller, b.H.Time, b.H.Sessions, b.H.Watch);
+
+            Assert.IsType<OkObjectResult>((await routes.PatchThread(kept, new PartThreadPatchRequest(Watching: "the words a person wrote"), default)).Result);
+            Assert.IsType<NoContentResult>(await routes.DeleteThread(dropped, default));
+        }
+
+        // "Look now" is the part's ask; the next look makes the pass.
+        await b.AskAsync();
+        await b.LookAsync();
+
+        var pass = Assert.Single(await b.PassesAsync());
+        Assert.Contains("the words a person wrote", pass.NotebookBefore);
+        Assert.Contains("\"corrected\":true", pass.NotebookBefore);
+        Assert.Contains("keep this", pass.NotebookBefore);
+        Assert.DoesNotContain("drop this", pass.NotebookBefore);
+        Assert.DoesNotContain("drop this", pass.GlanceText);
     }
 
     // ---- The harness ----
