@@ -240,6 +240,20 @@ the waits, and the dialog stays open with what was typed. Anyone else reads the
 waits and who set them there, with no control, or *Questions wait for a person*
 where none is set.
 
+**While every owner is away.** The same section holds a second pair, **While every
+owner is away**: an easy and a hard wait that replace the usual ones for as long as
+every owner of the project has an away date in the future (a project with no owner
+is never away). Each box left empty means the usual wait applies to that kind, so
+the pair can name one grade alone. The away pair uses the same level, and it may be
+set with the usual pair empty. It is saved with the rest of the waits as one
+setting: a save sends all four waits and the level, so changing only the usual pair
+keeps a saved away pair, and emptying all four clears the clock. Anyone who cannot
+edit the project reads the away pair in the one sentence the dialog already shows.
+When an owner is back, by clearing their away date or by its time passing, the
+next sweep judges the question by the usual wait again, counted from when it was
+asked. A question already settled stays settled. A person sets their own away
+date on Settings, under **Away**; see [people, roles and keys](people-roles-and-keys).
+
 Once a minute the board sweeps for questions that have waited past their project's
 time and settles each one. It moves the question to the clock's level, stamps when it
 did (`settledAt` on the question), writes one `question_level_changed` event, and

@@ -73,6 +73,7 @@ import { ladderDirty } from '../lib/ladderEditor';
 import { useLadderEditor } from '../lib/useLadderEditor';
 import { levelAfterPress } from '../lib/projectLevel';
 import { runnerTagsSentence } from '../lib/runnerTags';
+import { memberAwayText } from '../lib/awayUntil';
 import { questionWaitsSentence, type QuestionLevel, type Wait, type WaitUnit } from '../lib/questionWaits';
 import {
   hasOwner,
@@ -1036,13 +1037,13 @@ export function ProjectEditDialog({
             <>
               {(
                 [
-                  ['easy', 'Easy to undo'],
-                  ['hard', 'Hard to undo'],
+                  ['easy', 'Easy to undo', 'Empty is never.'],
+                  ['hard', 'Hard to undo', 'Empty is never.'],
                 ] as const
-              ).map(([kind, label]) => {
+              ).map(([kind, label, hint]) => {
                 const wait: Wait = draft.questionWaits![kind];
                 return (
-                  <Field key={kind} as="div" label={label} hint="Empty is never.">
+                  <Field key={kind} as="div" label={label} hint={hint}>
                     <div className="hatch-question-waits__wait">
                       <input
                         inputMode="decimal"
@@ -1050,6 +1051,39 @@ export function ProjectEditDialog({
                         placeholder={
                           project.questionClockEasyMinutes == null && project.questionClockHardMinutes == null ? '1' : 'never'
                         }
+                        value={wait.amount}
+                        onChange={(e) => writeWaits({ [kind]: { ...wait, amount: e.target.value } })}
+                      />
+                      <select
+                        aria-label={`${label}: unit`}
+                        value={wait.unit}
+                        onChange={(e) => writeWaits({ [kind]: { ...wait, unit: e.target.value as WaitUnit } })}
+                      >
+                        {(['minutes', 'hours', 'days'] as const).map((unit) => (
+                          <option key={unit} value={unit}>
+                            {wait.amount.trim() === '1' ? unit.slice(0, -1) : unit}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </Field>
+                );
+              })}
+              <h3 className="hatch-question-waits__away-title">While every owner is away</h3>
+              {(
+                [
+                  ['awayEasy', 'Easy to undo, away'],
+                  ['awayHard', 'Hard to undo, away'],
+                ] as const
+              ).map(([kind, label]) => {
+                const wait: Wait = draft.questionWaits![kind];
+                return (
+                  <Field key={kind} as="div" label={label} hint="Empty is the usual wait.">
+                    <div className="hatch-question-waits__wait">
+                      <input
+                        inputMode="decimal"
+                        aria-label={`${label}: how long`}
+                        placeholder="usual"
                         value={wait.amount}
                         onChange={(e) => writeWaits({ [kind]: { ...wait, amount: e.target.value } })}
                       />
@@ -1107,9 +1141,14 @@ export function ProjectEditDialog({
                   project.questionClockEasyMinutes,
                   project.questionClockHardMinutes,
                   project.questionClockLevel,
+                  project.questionClockAwayEasyMinutes,
+                  project.questionClockAwayHardMinutes,
                 )}
               </p>
-              {(project.questionClockEasyMinutes != null || project.questionClockHardMinutes != null) &&
+              {(project.questionClockEasyMinutes != null ||
+                project.questionClockHardMinutes != null ||
+                project.questionClockAwayEasyMinutes != null ||
+                project.questionClockAwayHardMinutes != null) &&
                 (project.questionClockBy || project.questionClockAt) && (
                   <p className="hatch-section-hint text-muted">
                     set by {project.questionClockBy ?? 'unknown'} on{' '}
@@ -1190,10 +1229,12 @@ export function ProjectEditDialog({
           const preApproveObj = preApprovalObjection(member);
           const saved = project.members.find((m) => m.personId === member.personId);
           const savedAccount = (saved?.forgeLogin ?? '').trim();
+          const memberAway = memberAwayText(saved?.awayUntil);
           return (
             <div key={member.personId}>
               <div className="hatch-inline-form">
                 <span>{member.name}</span>
+                {memberAway && <span className="text-muted">{memberAway}</span>}
                 {project.canAdminister ? (
                   <>
                     <select
