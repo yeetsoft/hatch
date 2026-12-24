@@ -162,6 +162,8 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(PlaybookFileRequest))]
 [JsonSerializable(typeof(DependencyFileRequest))]
 [JsonSerializable(typeof(ChangelogFileRequest))]
+[JsonSerializable(typeof(AreaCreateRequest))]
+[JsonSerializable(typeof(AreaPatchRequest))]
 [JsonSerializable(typeof(CapabilityCreateRequest))]
 [JsonSerializable(typeof(CapabilityPatchRequest))]
 [JsonSerializable(typeof(CapabilityOrderRequest))]
