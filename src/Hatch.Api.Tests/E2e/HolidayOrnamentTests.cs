@@ -63,13 +63,16 @@ public class HolidayOrnamentTests(ITestOutputHelper output)
         }
         """;
 
-    /// <summary>The fold step, and every HTML element of both sides with its box. An svg is one element: the egg's costume differs inside it.</summary>
+    /// <summary>
+    /// The fold step, and every HTML element of both sides with its box. An svg is one element: the egg's costume
+    /// differs inside it. A closed menu's panel is not the bar: the gear says a look is being tried only when one is.
+    /// </summary>
     private const string LayoutScript = """
         () => {
           const header = document.querySelector('header.hatch-topbar');
           const sides = [...header.querySelectorAll('.hatch-topbar__side')];
           const elements = [header, ...sides, ...sides.flatMap((side) => [...side.querySelectorAll('*')])]
-            .filter((e) => !e.ownerSVGElement);
+            .filter((e) => !e.ownerSVGElement && !e.closest('.hatch-menu__panel, .hatch-attention-panel'));
           return {
             step: document.querySelector('.hatch-app').dataset.barStep,
             counts: sides.map((side) => side.children.length),

@@ -204,6 +204,13 @@ in DOM calls with the class names the component declares
 and drives the store through `storePalette` and `applyPalette`. Tune, after the dice,
 opens `<PaletteConfigurator>`; the standalone bar draws no Tune, since it would bring React and the Modal onto a page that is not a Vite app.
 
+**Holidays in the gear.** One line after the palette's: a `Holidays` switch, a note
+at the line's far end, and **Take it off** while a look is being tried. Every word
+comes from `holidayLine()` in `theme/holiday/store.ts`, so `<HolidaysLine>` and the
+standalone bar's `holidaysLine()` draw the same thing; a press goes through
+`setHolidaysOn` or `endTrying`, and `watchHolidayLine` redraws every bar on the page.
+The line is `contain: inline-size`, so a long note wraps instead of widening the panel.
+
 Everything that reads the palette is told when it changes: `useTheme()` carries
 `palette`, `lastSeed` and `setPalette` beside `choice`, and the consumers that read computed
 colours (the Monaco editors, mermaid, the gallery's token values) depend on
