@@ -291,3 +291,20 @@ describe('a note on a row', () => {
     expect(bodyOf(phone, '.hatch-readiness-cap-form textarea')).toContain('min-height: 44px');
   });
 });
+
+describe('the draft mark', () => {
+  it('is the pill in size, dashed and unfilled, in tokens', () => {
+    const body = bodyOf(outside, '.hatch-readiness-detail__cap-draft');
+
+    expect(body).toContain('padding: 2px var(--sp-2);');
+    expect(body).toContain('border: 1px dashed var(--line);');
+    expect(body).toContain('border-radius: var(--r-pill);');
+    expect(body).toContain('color: var(--muted);');
+    expect(body).not.toContain('background');
+    expect(body).not.toContain('#');
+  });
+
+  it('wraps under a long name rather than squeeze it on a phone', () => {
+    expect(bodyOf(outside, '.hatch-readiness-detail__cap-head')).toContain('flex-wrap: wrap;');
+  });
+});

@@ -18,6 +18,7 @@ const cap = (id: number, over: Partial<ReadinessCapability> = {}): ReadinessCapa
   ambitionKey: null,
   ambitionTitle: null,
   servedBy: [],
+  draft: false,
   ...over,
 });
 
@@ -25,6 +26,7 @@ const blocker = (c: ReadinessCapability): ReadinessBlocker => ({
   capabilityId: c.id,
   shortName: c.shortName,
   state: c.state === 'holds' ? 'not_checked' : c.state,
+  draft: c.draft,
 });
 
 /** An area at level 5 stopped by `caps`, each at level 6. */
@@ -63,6 +65,19 @@ describe('the phrase for each capability that stops a level', () => {
 
   it('says one that was never checked', () => {
     expect(sentenceText(stoppedBy(cap(1)))).toBe('To TRL 6: Capability 1 has not been checked.');
+  });
+
+  it('says a draft that was never checked is a draft', () => {
+    expect(sentenceText(stoppedBy(cap(1, { draft: true })))).toBe('To TRL 6: Capability 1 is a draft.');
+  });
+
+  it.each([
+    [{ state: 'does_not_hold' as const }, 'does not hold yet'],
+    [{ state: 'cannot_tell' as const }, 'could not be told'],
+    [{ stage: 'building' }, 'is being built'],
+    [{ waitsOnPerson: true }, 'waits on a person'],
+  ])('reads a draft with more to say as before: %o', (over, words) => {
+    expect(sentenceText(stoppedBy(cap(1, { draft: true, ...over })))).toBe(`To TRL 6: Capability 1 ${words}.`);
   });
 
   it('puts the stopped-holding phrase ahead of the work being done on it', () => {

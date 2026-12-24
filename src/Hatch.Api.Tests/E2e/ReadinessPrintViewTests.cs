@@ -275,6 +275,15 @@ public class ReadinessPrintViewTests(ITestOutputHelper output)
             Assert.Equal(5, team.GetProperty("legendDots").GetArrayLength());
             Assert.True(team.GetProperty("rowDots").GetInt32() > 0, "the team's rows carry no dots");
             Assert.Contains("abc1234", team.GetProperty("words").GetString());
+            // HA-3923: the team's file marks the draft, and the client's, above, never named it.
+            Assert.Contains(LiveDraft, team.GetProperty("words").GetString());
+            Assert.Contains("Draft", team.GetProperty("words").GetString());
+            Assert.DoesNotContain(LiveDraft, words);
+            Assert.DoesNotContain("draft", words, StringComparison.OrdinalIgnoreCase);
+            await harness.EvaluateOnAsync<bool>(
+                deadline, "scrolling to the draft's mark", ".hatch-readiness-detail__cap-draft",
+                "(el) => { el.scrollIntoView({ block: 'center' }); return true; }");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, "readiness-print-live-team-draft")}");
             AssertAsked(asked);
 
             // An area left out takes everything under it: its row, its goal and its children's.
@@ -737,6 +746,7 @@ public class ReadinessPrintViewTests(ITestOutputHelper output)
     private const string LiveHeading = "Notifications";
     private const string LiveChild = "Email digests";
     private const string LiveOther = "Invoicing";
+    private const string LiveDraft = "Sends itself";
 
     private sealed record Live(long ProjectId, long HeadingId);
 
@@ -773,6 +783,14 @@ public class ReadinessPrintViewTests(ITestOutputHelper output)
             using var set = await http.PutAsJsonAsync($"/api/areas/{area}/goal", new { level, by }, Web);
             Assert.True(set.IsSuccessStatusCode, $"PUT the goal answered {(int)set.StatusCode}: {await set.Content.ReadAsStringAsync()}");
         }
+
+        // A key's capability above the goal, filed after it: a draft, which only the team's file names.
+        var minted = await PostAsync<CreateRunnerRequest, JsonElement>(http, "/api/runners", new CreateRunnerRequest("Marsh"));
+        using var asKey = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        asKey.DefaultRequestHeaders.Authorization = new("Bearer", minted.GetProperty("secret").GetString());
+        await PostAsync<object, CapabilityDto>(
+            asKey, $"/api/projects/{project.Id}/capabilities",
+            new { name = LiveDraft, statement = "A digest sends itself", howToTell = "Wait a day", areaId = digests.Id, level = 8 });
 
         return new Live(project.Id, heading.Id);
     }

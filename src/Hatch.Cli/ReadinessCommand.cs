@@ -21,6 +21,9 @@ public sealed class ReadinessCommand(Cli cli)
         "                                 ...and beside an area whose level moved after that day,",
         "                                 the level it stood at then: from 4",
         "",
+        "  An area with drafts - capabilities a key placed above the goal, or with no goal set,",
+        "  that do not hold - lists them on a line of their own.",
+        "",
         "  An area with a goal set shows it under the next level: the goal, its day and whether it",
         "  is met or past its date, then each capability that does not hold between the area and it.",
         "",
@@ -101,6 +104,7 @@ public sealed class ReadinessCommand(Cli cli)
                 var from = since && area.MovedAt is not null && area.LevelThen is { } then ? $"  from {then}" : "";
                 lines.Add($"{indent}{project.Key} {Folded(area.Name)}  {label} {level}  {area.LevelName}{from}");
                 lines.Add($"{indent}  {Next(level, area.Stops, label)}");
+                if (Drafts(area.Capabilities, label) is { } drafts) lines.Add($"{indent}  {drafts}");
                 if (area.Goal is { } goal) lines.AddRange(Goal(goal, indent, label));
 
                 // A heading keeps any note it had and does not print it.
@@ -127,6 +131,15 @@ public sealed class ReadinessCommand(Cli cli)
 
         if (goal.NothingWritten)
             yield return $"{indent}    nothing is written at {label} {goal.Level} or above, so the goal cannot be met";
+    }
+
+    /// <summary>The area's drafts on one line, by level then id, or null where it has none.</summary>
+    private static string? Drafts(IReadOnlyList<ReadinessCapabilityDto> capabilities, string label)
+    {
+        var drafts = capabilities.Where(c => c.Draft).OrderBy(c => c.Level).ThenBy(c => c.Id)
+            .Select(c => $"{label} {c.Level} #{c.Id} {Folded(c.ShortName)}")
+            .ToList();
+        return drafts.Count == 0 ? null : $"drafts: {string.Join("; ", drafts)}";
     }
 
     private static string Next(int level, ReadinessStopDto? stops, string label)

@@ -250,6 +250,107 @@ public class ReadinessTests
     }
 
     [Fact]
+    public async Task ADraft_IsMarkedOnTheCapabilityAndTheBlocker_UntilAGoalReachesItsLevel()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Billing");
+        await h.CapabilityAsync(area, 4, EfHatchCapabilityVerdict.Holds);
+        var draft = await h.CapabilityAsync(area, 8, draft: true);
+
+        async Task<(bool Capability, bool Blocker)> MarkedAsync()
+        {
+            var read = await h.ReadAsync();
+            return (read.Capability(draft).Draft, read.Area(area).Stops!.Blockers.Single(b => b.CapabilityId == draft).Draft);
+        }
+
+        // No goal, then one below it: a draft. At or past its level: agreed, with no other write.
+        Assert.Equal((true, true), await MarkedAsync());
+        await h.GoalAsync(area, 7, null);
+        Assert.Equal((true, true), await MarkedAsync());
+        await h.GoalAsync(area, 8, null);
+        Assert.Equal((false, false), await MarkedAsync());
+        await h.GoalAsync(area, 9, null);
+        Assert.Equal((false, false), await MarkedAsync());
+        await h.GoalAsync(area, 5, null);
+        Assert.Equal((true, true), await MarkedAsync());
+        var row = await h.Db.Areas.SingleAsync(a => a.Id == area);
+        row.GoalLevel = null;
+        await h.Db.SaveChangesAsync();
+        Assert.Equal((true, true), await MarkedAsync());
+    }
+
+    [Theory]
+    [InlineData(EfHatchCapabilityVerdict.DoesNotHold, true)]
+    [InlineData(EfHatchCapabilityVerdict.CannotTell, true)]
+    [InlineData(EfHatchCapabilityVerdict.Holds, false)]
+    public async Task ADraftStaysOne_UntilItHolds(string verdict, bool draft)
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Billing");
+        var capability = await h.CapabilityAsync(area, 8, verdict, draft: true);
+
+        Assert.Equal(draft, (await h.ReadAsync()).Capability(capability).Draft);
+    }
+
+    [Fact]
+    public async Task ACapabilityAPersonPlaced_IsNoDraft()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Billing");
+        var capability = await h.CapabilityAsync(area, 8, draft: true);
+
+        (await h.Db.Capabilities.SingleAsync(c => c.Id == capability)).PlacedByKey = false;
+        await h.Db.SaveChangesAsync();
+
+        var read = await h.ReadAsync();
+
+        Assert.False(read.Capability(capability).Draft);
+        Assert.False(read.Area(area).Stops!.Blockers.Single().Draft);
+    }
+
+    [Fact]
+    public async Task ADraftAboveAGoal_CannotLiftTheAreaToIt_SoNothingIsStillWrittenThere()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(area, 8, draft: true);
+        await h.GoalAsync(area, 7, null);
+
+        var goal = (await h.ReadAsync()).Area(area).Goal!;
+
+        Assert.True(goal.NothingWritten);
+        Assert.Empty(goal.Gap);
+    }
+
+    [SkippableFact]
+    public async Task ADraft_CostsTheReadNoStatement()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset - the count is of commands sent to a real Postgres. Run `make test-api-db`.");
+        var connectionString = await HatchDatabase.PrepareAsync();
+        var counter = new ReadCounter();
+        var h = await NewAsync(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).AddInterceptors(counter).Options);
+        var area = await h.AreaAsync("Billing");
+        await h.CapabilityAsync(area, 4, EfHatchCapabilityVerdict.Holds);
+        var capability = await h.CapabilityAsync(area, 8, draft: true);
+        await h.GoalAsync(area, 6, null);
+
+        async Task<int> CountAsync(bool draft)
+        {
+            (await h.Db.Capabilities.SingleAsync(c => c.Id == capability)).PlacedByKey = draft;
+            await h.Db.SaveChangesAsync();
+            var before = counter.Statements.Count;
+            Assert.Equal(draft, (await h.ReadAsync()).Capability(capability).Draft);
+            return counter.Statements.Count - before;
+        }
+
+        var with = await CountAsync(true);
+
+        Assert.True(with > 0, "the interceptor counted no commands");
+        Assert.Equal(await CountAsync(false), with);
+    }
+
+    [Fact]
     public async Task AnAreaAtZero_IsStoppedAtLevelOne()
     {
         var h = await NewAsync();
@@ -876,9 +977,9 @@ public class ReadinessTests
         }
     }
 
-    internal static async Task<Harness> NewAsync()
+    internal static async Task<Harness> NewAsync(DbContextOptions<HatchContext>? database = null)
     {
-        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var options = database ?? new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var db = new HatchContext(options);
 
         var a = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Start };

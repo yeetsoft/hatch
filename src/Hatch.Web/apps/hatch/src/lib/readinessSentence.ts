@@ -40,6 +40,7 @@ export function phraseOf(blocker: ReadinessBlocker, cap: ReadinessCapability | u
   if (cap && look === 'stopped' && cap.stoppedHoldingAt) return `stopped holding on ${day(cap.stoppedHoldingAt)}`;
   if (look === 'waiting') return 'waits on a person';
   if (cap && look === 'in-progress') return IN_FLIGHT[cap.stage] ?? 'is being built';
+  if (blocker.state === 'not_checked' && blocker.draft) return 'is a draft';
   return BY_VERDICT[blocker.state];
 }
 
