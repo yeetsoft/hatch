@@ -2457,6 +2457,8 @@ written either. Two yeses at once file one epic.
 | PUT | `/areas/{id}/note` | **person** - sets the area's note (`{ text }`, 1 to 300 characters once trimmed) and stamps who and when, on every save |
 | DELETE | `/areas/{id}/note` | **person** - clears the area's note; `204` too where there is none |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
+| PUT | `/areas/{id}/numbers/{name}/{day}` | Posts [one number](readiness#numbers-on-an-area) on an area, replacing what was there for that name and day. Open to a key |
+| POST | `/projects/{id}/numbers` | Posts 1 to 1,000 numbers on a project's areas, all or none. Open to a key |
 | GET | `/readiness` | What level each area of the caller's projects stands at, and what stops the next; `?projectId=` narrows it to one project, `404` for one the caller cannot see; `?since=` (an ISO 8601 instant, `400` if it is not one) adds what each area stood at then |
 | GET | `/readiness.pdf` | One project's readiness as a Letter-size PDF, as an attachment named for its project and the read's day; takes `projectId` (required), `since`, `offsetMinutes`, `written` (`client` or `team`) and a repeatable `leaveOut` (an area's id, with every area under it); a `400` with a sentence for an argument it refuses, including an area left out that leaves none to print, and a `503` with a sentence where it cannot print; both bodies are plain text |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
@@ -2624,9 +2626,35 @@ Each `ReadinessAreaDto` also carries `Note`, `NoteBy` and `NoteAt` (all `null` w
 note) and `NoteStale`: true where the note was saved before the area's newest level change.
 A heading may carry a note, since a note outlives the area becoming one, but nothing draws it.
 
-A key reads every area and is refused each area write, each placement, and each
-patch or delete of a capability that sits in an area, with `403` and a sentence. Its
-verdict on a capability in an area is accepted. Every area write leaves a project
+`PUT /areas/{id}/numbers/{name}/{day}` takes `AreaNumberRequest(Value)`, `{ "value": 412 }`, and
+answers the number as stored, `AreaNumberDto(AreaId, Name, Day, Value, PostedBy, PostedAt)`. There
+is one number for each area, name and day, so posting it again replaces the value, who posted it and
+when. `POST /projects/{id}/numbers` takes `AreaNumberBatchRequest(Numbers)`, `{ "numbers": [{ "area":
+"pricing", "name": "visits", "day": "2026-12-22", "value": 412 }] }`, and answers
+`AreaNumberBatchDto(Added, Replaced)`. Each entry names its area by `areaId` or by `area`, its name
+whatever its case, one of the two. Both routes are open to a key and to a person who can see the
+project, and answer `404` for an area or project the caller cannot see. Neither writes an event.
+
+A rule broken is a `400` with one sentence. The name is checked first, then the day, then the value:
+`a name is 1 to 40 lower-case letters, digits and hyphens, and starts with a letter`; `a day is
+written YYYY-MM-DD`; `a day is no later than tomorrow in UTC, {day}`; `a day is no earlier than
+{day}, the first day Hatch keeps`, 400 days before today in UTC; `a value is a number`; `a value has
+at most 15 digits before the point`; `a value has at most 4 digits after the point`. A project holds
+at most ten different names, so a write that would add an eleventh is refused: `a project holds at
+most 10 names: this one holds {names, or none}, and this would add {names}`.
+
+A batch writes everything or nothing. A batch of no numbers, or more than 1,000, is `a batch holds 1
+to 1000 numbers`. A batch with a bad entry answers `AreaNumbersRefusedDto(Refused)`, one
+`{ position, sentence }` for each bad entry in order, `position` counting from 1. Each entry reports
+its first failure: its area (`an entry names its area by areaId or by area, one of the two`, `area
+{id} is not an area of this project` or `this project has no area named "{name}"`), then its name,
+day and value. Two entries that pass and name the same area, name and day are refused, both of them,
+with `positions {i} and {j} name the same area, name and day`. The ten names are checked once every
+entry passes, and that refusal is one sentence for the whole batch.
+
+A key reads every area and posts numbers on them. It is refused each other area write, each
+placement, and each patch or delete of a capability that sits in an area, with `403` and a sentence.
+Its verdict on a capability in an area is accepted. Every other area write leaves a project
 event naming it: `area_added`, `area_renamed`, `area_moved`, `area_removed`,
 `goal_set` and `goal_cleared`, `goal_slotted`, `note_set` and `note_cleared`, and
 `capability_placed` for a placement. `goal_slotted` carries

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Hatch.Api.Common;
 using Microsoft.EntityFrameworkCore;
 using NpgsqlTypes;
 
@@ -4398,6 +4399,45 @@ public class EfHatchAreaLevel
 
     /// <summary>The capability whose verdict, placement or removal did it, where one did.</summary>
     public long? CapabilityId { get; set; }
+}
+
+/// <summary>
+/// One number posted on an area: what <see cref="Name"/> read on <see cref="Day"/> - see
+/// <see cref="AreaNumberWrites"/>. One row per area, name and day, so posting it again replaces
+/// it. Whoever holds the number posts it; Hatch never fetches one.
+/// </summary>
+[Table("AreaNumbers")]
+public class EfHatchAreaNumber
+{
+    public const int MaxNameLength = 40;
+
+    /// <summary>How many different names one project holds, counted over every row it holds.</summary>
+    public const int MaxNames = 10;
+
+    /// <summary>How many days before today, in UTC, a number may be for.</summary>
+    public const int KeepDays = 400;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The area's project, kept here so a project's names are counted without a join.</summary>
+    public required int ProjectId { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    [MaxLength(MaxNameLength)]
+    public required string Name { get; set; }
+
+    public required DateOnly Day { get; set; }
+
+    public required decimal Value { get; set; }
+
+    /// <summary>The actor's name: a person's or a key's.</summary>
+    [MaxLength(PersonName.MaxChars)]
+    public required string PostedBy { get; set; }
+
+    public required DateTimeOffset PostedAt { get; set; }
 }
 
 /// <summary>
