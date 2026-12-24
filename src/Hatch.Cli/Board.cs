@@ -966,6 +966,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public async Task<IReadOnlyList<AreaDto>> ProjectAreasAsync(int projectId, CancellationToken ct) =>
         await Client.GetAsync<List<AreaDto>>($"/api/projects/{projectId}/areas", ct) ?? [];
 
+    /// <summary>A new area in a project, last among its siblings; `parentId` puts it under a top-level area.</summary>
+    public Task<AreaDto?> AddAreaAsync(int projectId, AreaCreateRequest request, CancellationToken ct) =>
+        Client.PostAsync<AreaDto>($"/api/projects/{projectId}/areas", request, ct);
+
+    /// <summary>An area's name, its summary, or both; a field left null keeps its value. Never carries a parent.</summary>
+    public Task<AreaDto?> EditAreaAsync(long id, AreaPatchRequest request, CancellationToken ct) =>
+        Client.WriteAsync<AreaDto>(HttpMethod.Patch, $"/api/areas/{id}", request, ct);
+
     /// <summary>Each area's TRL and what stops the next level, for the one project or every one the key can see.</summary>
     public Task<ReadinessDto?> ReadinessAsync(int? projectId, DateTimeOffset? since, CancellationToken ct)
     {

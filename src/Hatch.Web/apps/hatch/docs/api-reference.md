@@ -2655,6 +2655,16 @@ A `400` says why: a parent in another project, a parent that is itself under ano
 area, an area under itself, and moving an area that has areas under it under another.
 A write that changes nothing writes no event.
 
+A key may add an area and rename one, and nothing else here. `POST /projects/{id}/areas`
+from a key is `403` with one sentence where the body carries a `Position` (a key adds
+last among the siblings, and a person puts areas in order) and where `ParentId` is an
+area that has a goal; a key adds at the top level or under a top-level area with no goal,
+and the new area has no goal. `PATCH /areas/{id}` from a key may carry `Name` and
+`Summary` for an area with no goal, and is `403` where the area has a goal, and where the
+body carries `ParentId` at all, `null` included. A `PATCH` that asks for one allowed thing
+and one refused thing is refused whole, and nothing is written. The 403s come before every
+`400` rule, which a key meets as a person does. A person is never refused any of these.
+
 `PUT /areas/{id}/note` takes `AreaNoteRequest(Text)` and answers the `AreaDto`. The text is
 trimmed; empty or over 300 characters is `400` with a sentence (`a note is 1 to 300
 characters`), and the old note stays. Every save restamps `NoteBy` (the caller's name) and
@@ -2810,7 +2820,8 @@ day and value. Two entries that pass and name the same area, name and day are re
 with `positions {i} and {j} name the same area, name and day`. The ten names are checked once every
 entry passes, and that refusal is one sentence for the whole batch.
 
-A key reads every area and posts numbers on them. It is refused each other area write, each
+A key reads every area, posts numbers on them, adds an area and renames one that has no goal.
+It is refused each other area write (removing, moving, ordering, a note and a goal), each
 placement, and each patch or delete of a capability that sits in an area, with `403` and a sentence.
 Its verdict on a capability in an area is accepted. Every other area write leaves a project
 event naming it: `area_added`, `area_renamed`, `area_moved`, `area_removed`,

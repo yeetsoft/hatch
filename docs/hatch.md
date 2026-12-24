@@ -5188,7 +5188,11 @@ A key is `403` on both, and a heading takes no goal and reads none.
   fetches a number; whoever holds it posts it. `GET /areas/{id}/numbers` reads one area's history,
   oldest first and then by name, narrowed by `?name=`, `?from=` and `?to=`.
 - **Who may write.** A person writes areas and places capabilities. A key posts numbers, reads every
-  area and is refused each other area write, each placement, and each patch or delete of a
+  area, adds an area (at the top level or under a top-level area with no goal, last among its
+  siblings, with no position) and renames one that has no goal, setting or clearing its summary
+  too; `AreaWrites` refuses the rest of a key's add and edit before it writes, so a `PATCH` is
+  refused whole. It is refused every other area write (removing, moving, ordering, a note and a
+  goal), each placement, and each patch or delete of a
   capability that sits in an area, by `/issues/{key}/capabilities` or by
   `/capabilities/{id}`, with `403` and a sentence. A key's verdict on a capability in an
   area is accepted, and a reorder of an ambition's list stays gated by the column alone.

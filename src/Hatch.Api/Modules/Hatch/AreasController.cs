@@ -14,9 +14,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// that is not a board the caller can see answers 404, as it does for a capability.
 /// </summary>
 /// <remarks>
-/// A key reads every area and writes none: each write answers it <c>403</c>, checked in the
-/// action rather than left to <c>RoleGate</c>, for <see cref="IssuesController"/>'s reason -
-/// these routes have to go on accepting a key to read. A write that changes nothing writes no
+/// A key reads every area, adds one and renames one where no goal is in the way. Every other write
+/// answers it <c>403</c>, with a sentence saying why: removing, moving, ordering, a note and a goal.
+/// It is checked in the action rather than left to <c>RoleGate</c>, for <see cref="IssuesController"/>'s
+/// reason - these routes have to go on accepting a key to read. A key's add and rename are refused
+/// inside <see cref="AreaWrites"/>, before anything is written, so a refused call leaves nothing behind. A write that changes nothing writes no
 /// event. A delete that would leave something behind answers <c>409</c> with the count.
 /// </remarks>
 [ApiController]
@@ -36,9 +38,9 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
     public async Task<ActionResult<AreaDto>> PostArea(int id, AreaCreateRequest request, CancellationToken ct)
     {
         if (!await IsVisibleBoardAsync(id, ct)) return NotFound();
-        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden();
+        var byKey = await caller.IsProgramAsync(ct);
 
-        var (refused, added) = await AreaWrites.AddAsync(db, caller, time, id, request, ct);
+        var (refused, added) = await AreaWrites.AddAsync(db, caller, time, id, request, byKey, ct);
         if (refused is not null) return refused;
 
         return CreatedAtAction(nameof(GetAreas), new { id }, await AreaWrites.ReadOneAsync(db, added!.Id, ct));
@@ -53,7 +55,7 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
     public async Task<ActionResult<AreaDto[]>> PutOrder(int id, AreaOrderRequest request, CancellationToken ct)
     {
         if (!await IsVisibleBoardAsync(id, ct)) return NotFound();
-        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden();
+        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden("ordering areas is a person's call, not an agent's");
 
         var refused = await AreaWrites.OrderAsync(db, caller, time, id, request, ct);
         if (refused is not null) return refused;
@@ -61,14 +63,18 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
         return await AreaWrites.ReadAsync(db, id, ct);
     }
 
-    /// <summary>Renames an area, changes its summary, or moves it with <c>parentId</c>: under another area, or <c>null</c> for the top level.</summary>
+    /// <summary>
+    /// Renames an area, changes its summary, or moves it with <c>parentId</c>: under another area, or <c>null</c> for the top
+    /// level. A key may rename, and set or clear the summary, of an area with no goal; a <c>parentId</c> sent at all, even
+    /// <c>null</c>, is refused whole.
+    /// </summary>
     [HttpPatch("api/areas/{id:long}")]
     public async Task<ActionResult<AreaDto>> PatchArea(long id, AreaPatchRequest request, CancellationToken ct)
     {
         if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
-        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden();
+        var byKey = await caller.IsProgramAsync(ct);
 
-        var (refused, _) = await AreaWrites.EditAsync(db, caller, time, area, request, ct);
+        var (refused, _) = await AreaWrites.EditAsync(db, caller, time, area, request, byKey, ct);
         if (refused is not null) return refused;
 
         return await AreaWrites.ReadOneAsync(db, id, ct);
@@ -79,7 +85,7 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
     public async Task<ActionResult<AreaDto>> PutNote(long id, AreaNoteRequest request, CancellationToken ct)
     {
         if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
-        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden();
+        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden("writing a note is a person's call, not an agent's");
 
         var refused = await AreaWrites.SetNoteAsync(db, caller, time, area, request, ct);
         if (refused is not null) return refused;
@@ -92,7 +98,7 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
     public async Task<IActionResult> DeleteNote(long id, CancellationToken ct)
     {
         if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
-        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden();
+        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden("clearing a note is a person's call, not an agent's");
 
         var refused = await AreaWrites.ClearNoteAsync(db, caller, time, area, ct);
         if (refused is not null) return refused;
@@ -105,7 +111,7 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
     public async Task<IActionResult> DeleteArea(long id, CancellationToken ct)
     {
         if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
-        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden();
+        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden("removing an area is a person's call, not an agent's");
 
         var refused = await AreaWrites.DeleteAsync(db, caller, time, area, ct);
         if (refused is not null) return refused;
