@@ -477,12 +477,12 @@ public class ClimbJobTests
     /// </summary>
     private static async Task<(Board Board, int Draft, int Breakdown, int Doing)> AmbitionBoardAsync(
         bool design = false, bool preApproved = false, bool approver = false, bool designRow = true,
-        params LadderCapabilityDto[] capabilities)
+        DbContextOptions<HatchContext>? options = null, params LadderCapabilityDto[] capabilities)
     {
         var board = await NewBoardAsync(
             Two(Files(LadderFiles.Ambition, name: "Proved", design: design, preApproved: preApproved,
                 capabilities: capabilities.Length == 0 ? [Standard()] : capabilities)),
-            approver: approver);
+            approver: approver, options: options);
 
         var draft = new EfHatchStatus { Name = "climb draft", SortOrder = 1 };
         var breakdown = new EfHatchStatus { Name = "climb breakdown", SortOrder = 5 };
@@ -517,7 +517,7 @@ public class ClimbJobTests
     [Fact]
     public async Task AnAmbitionLevel_FilesADraft_ThatTakesOnWhatHasNothingBehindIt_OnceHoweverOftenTheJobRuns()
     {
-        var (board, draft, _, _) = await AmbitionBoardAsync(capabilities: new LadderCapabilityDto("Routing", "An alert reaches its owner.", null));
+        var (board, draft, _, _) = await AmbitionBoardAsync(capabilities: [new LadderCapabilityDto("Routing", "An alert reaches its owner.", null)]);
         var area = await board.AreaAsync("Alerts", 4, summary: "Who is told what.");
         await board.CapabilityAsync(area, 1, "The need is written.", holds: true);
         var loose = await board.CapabilityAsync(area, 1, "A loose one below.", name: "Loose");
@@ -793,6 +793,28 @@ public class ClimbJobTests
         Assert.Equal(expected ? LocalCaller.PersonId : (Guid?)null, epic.PreApprovalSetBy);
     }
 
+
+    [SkippableFact]
+    public async Task AnAmbition_AgainstTheDatabase_IsFiledThenStartedOnceDesigned()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the queries are the database's to translate. Run `make test-api-db`.");
+
+        var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(await HatchDatabase.PrepareAsync()).Options;
+        var (board, _, breakdown, doing) = await AmbitionBoardAsync(design: true, preApproved: true, approver: true, options: options);
+        await board.AreaAsync("Alerts", 2);
+
+        await board.RunAsync();
+        var filed = await AmbitionAsync(board);
+        Assert.Equal(breakdown, filed.StatusId);
+        Assert.Equal(filed.Id, (await board.Db.Capabilities.AsNoTracking().SingleAsync()).IssueId);
+
+        await DesignedAsync(board);
+        await board.RunAsync();
+
+        Assert.Equal((doing, (Guid?)board.PersonId), ((await AmbitionAsync(board)).StatusId, (await AmbitionAsync(board)).StartedBy));
+    }
 
     [SkippableFact]
     public async Task TwoFiringsAtOnce_AgainstTheDatabase_FileTheLevelOnce()
