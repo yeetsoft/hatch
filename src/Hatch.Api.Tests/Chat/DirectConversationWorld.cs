@@ -26,11 +26,16 @@ internal sealed class DirectConversationWorld
     private const string Machine = "box";
 
     private IOptions<AuthOptions> auth = null!;
+    private SecretProtector protector = null!;
+    private ChatLinks chatLinks = null!;
     private int sources;
     private readonly List<Guid> keyIds = [];
 
     public HatchContext Db { get; private set; } = null!;
     public AppDbContext AppDb { get; private set; } = null!;
+
+    /// <summary>The options of <see cref="AppDb"/>, so a second context of a test reads the same people.</summary>
+    public DbContextOptions<AppDbContext> AppOptions { get; private set; } = null!;
     public FakeChatProvider Provider { get; } = new();
     public FakeTimeProvider Time { get; } = new(ChatOutboxTests.Now);
     public AuthService Keys { get; private set; } = null!;
@@ -64,7 +69,8 @@ internal sealed class DirectConversationWorld
             w.Db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         }
 
-        w.AppDb = RosterSeed.NewAppDb();
+        w.AppOptions = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        w.AppDb = new AppDbContext(w.AppOptions);
         w.AppDb.People.AddRange(w.Ann, w.Bob);
         await w.AppDb.SaveChangesAsync();
 
@@ -79,7 +85,7 @@ internal sealed class DirectConversationWorld
         w.Project = await seed.ProjectAsync("P" + new string(tag.Where(char.IsAsciiLetter).Take(5).ToArray()).ToUpperInvariant().PadRight(5, 'X'));
         w.Workspace = await seed.WorkspaceAsync("T" + tag[..12], w.Project);
 
-        var protector = new SecretProtector(new SecretCipher(RandomNumberGenerator.GetBytes(32), null));
+        var protector = w.protector = new SecretProtector(new SecretCipher(RandomNumberGenerator.GetBytes(32), null));
         var row = await w.Db.ChatWorkspaces.SingleAsync(x => x.Id == w.Workspace);
         Assert.True(protector.TrySeal(FakeChatProvider.AcmeToken, SecretStores.ChatWorkspace(row.Provider, row.ExternalId), out var sealedToken));
         row.Token = sealedToken;
@@ -88,7 +94,7 @@ internal sealed class DirectConversationWorld
 
         if (linked) w.LinkId = await seed.LinkAsync(w.Workspace, w.Ann.Id, "U1");
 
-        var links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Origin }));
+        var links = w.chatLinks = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Origin }));
         w.Filer = new ChatMentionFiler(
             w.Db, w.Provider, protector, RosterSeed.For(w.Db, w.AppDb), links, new RankService(w.Db), w.Time,
             NullLogger<ChatMentionFiler>.Instance);
@@ -102,6 +108,10 @@ internal sealed class DirectConversationWorld
 
         return w;
     }
+
+    /// <summary>A message filer on a context of the test's own, as a second request would have: nothing is shared with <see cref="Filer"/> but the database.</summary>
+    public ChatMentionFiler FilerFor(HatchContext db, AppDbContext appDb) =>
+        new(db, Provider, protector, RosterSeed.For(db, appDb), chatLinks, new RankService(db), Time, NullLogger<ChatMentionFiler>.Instance);
 
     /// <summary>A runner: a key owned by <paramref name="owner"/> (Ann unless said) and a live session that offers conversations.</summary>
     public async Task<EfApiKey> RunnerAsync(string name, EfPerson? owner = null, bool offers = true, bool seen = true)

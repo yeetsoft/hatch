@@ -14,12 +14,16 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runners runners, TimeProvider time, Dispatch dispatch, BackupService backup, IAuthService keys, GooseWatch gooseWatch, IOptions<HatchOptions> options, ICallerIdentity caller, RunnerSessions sessions, IOptions<AuthOptions> auth, TrainShare? trainShare = null)
 {
-    public async Task<AttentionDto> ReadAsync(ScanLoad load, CancellationToken ct)
+    /// <param name="runnerFailuresFor">
+    /// The person the runner failures are read for, where nobody is calling: a chat listener has no request, so
+    /// the caller names nobody and the person's own runners would be lost. Null asks the caller, as always.
+    /// </param>
+    public async Task<AttentionDto> ReadAsync(ScanLoad load, CancellationToken ct, EfPerson? runnerFailuresFor = null)
     {
         var exhausted = await ExhaustedRunnersAsync(ct);
 
         // What is wrong with the runners this reader is sent - whatever the board's shape.
-        var runnerFailures = await RunnerFailuresAsync(ct);
+        var runnerFailures = await RunnerFailuresAsync(ct, runnerFailuresFor);
 
         var statuses = load.Statuses;
 
@@ -337,7 +341,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
     /// admin. The wall off sends all, since nobody there is anybody in particular.
     /// A key is sent what its owner would be.
     /// </remarks>
-    private async Task<IReadOnlyList<AttentionRunnerFailureDto>> RunnerFailuresAsync(CancellationToken ct)
+    private async Task<IReadOnlyList<AttentionRunnerFailureDto>> RunnerFailuresAsync(CancellationToken ct, EfPerson? named = null)
     {
         var open = await db.RunnerFailures.AsNoTracking()
             .Where(f => f.EndedAt == null)
@@ -346,8 +350,8 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
 
         var now = time.GetUtcNow();
         var wallOff = !auth.Value.Enabled;
-        var principal = wallOff ? null : (await actors.PrincipalAsync(ct))?.Id;
-        var admin = !wallOff && await IsAdminAsync(ct);
+        var principal = wallOff ? null : named?.Id ?? (await actors.PrincipalAsync(ct))?.Id;
+        var admin = !wallOff && (named is not null ? named.Role >= PersonRole.Admin : await IsAdminAsync(ct));
 
         var failures = new List<AttentionRunnerFailureDto>();
         foreach (var runner in await Runner.JoinAsync(db, keys, ct))

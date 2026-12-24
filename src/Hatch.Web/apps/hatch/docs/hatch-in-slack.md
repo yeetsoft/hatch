@@ -11,6 +11,7 @@ is for after: [what a message looks like](#what-a-message-looks-like),
 [how to turn answering on](#turn-answering-on),
 [how to file a ticket from Slack](#file-a-ticket-from-slack),
 [what to do when something is wrong](#when-something-is-wrong),
+[how to work through what waits on you in a few minutes](#a-few-minutes-in-slack),
 and [when a room's progress report posts](#the-progress-report).
 
 Connecting gives Hatch a workspace to speak in. An admin binds projects to the
@@ -1905,6 +1906,145 @@ workspace's and the room's own failing signs are left alone, and no goose findin
 opens for it. Hatch tries again on the same back-off as any message, and the
 message is dropped after a day. A send clears the refusal. A token Slack no longer
 accepts, a throttle and an outage are the workspace's, as for any message.
+
+## A few minutes in Slack
+
+Tell Hatch how long you have, in a direct message to the app, and it gives you
+what waits on you one item at a time. You finish each with a button. It uses no
+model: code reads your message, and code picks each item.
+
+You need a confirmed link between your Slack account and your Hatch account (see
+[Link your Slack account](#link-your-slack-account)). You do not need a runner.
+The workspace needs an app-level token, because without one Slack sends Hatch no
+button presses: see [With no app-level token](#with-no-app-level-token).
+
+### Starting a run
+
+Send a message that says only how long you have, from 1 to 120 minutes:
+
+- `I have five minutes`
+- `10 min`
+- `got an hour?`
+- `half an hour`, `a quarter of an hour`, `forty-five minutes`, `2 hours`
+
+The whole message has to be the time. A message that says more goes where it
+always went, so `I have five minutes of downtime on the login page` files a
+ticket as it did before. So does a time outside 1 to 120 minutes, such as `500
+minutes`.
+
+The run lives in the thread of your message. Telling Hatch how long you have
+again starts a new run and ends the old one, with its last message in its own
+thread. Slack sometimes sends one message twice; that starts one run.
+
+### An item
+
+Each item is one message in the thread, and the first one comes at once, with no
+summary before it. It says:
+
+- what to do, as the first line;
+- why it waits;
+- what it holds, such as `Holds 7 tickets, about 1 minute`;
+- a link to the ticket;
+- what you need to read before you press, and the buttons.
+
+Every item has **Later**, which passes over that item for the rest of the run.
+It also passes over the rest of that ticket's items of the same kind.
+
+The next item is the highest in your own list that fits the time left and that a
+button can finish. Your own list is what you can clear, in the projects you can
+see: the same as the waiting list with `for=me`, kept to your projects.
+
+Today a run gives out **a question with options**. Each option is a button, the
+recommended one first and green. A button's label is cut to fit, so the options
+are written out in full above the buttons. A ticket with a second question gives
+it as the next item. Every other kind of waiting is not given out yet, and is
+counted in the last message.
+
+A press does what the page does, as you: the answer is on the ticket in your
+name, marked as given in Slack, and Hatch checks what the page would check. Then
+the item's message is edited to say what was done, and the next item is sent. An
+item somebody else cleared first says so, and the next one follows.
+
+### Ending a run
+
+A run ends when:
+
+- the time is up;
+- nothing left fits the time, or no button can finish what is left;
+- nothing waits on you;
+- you say `stop`, `stop it`, `that's all` or `enough`, in the thread or on its
+  own while a run has time left.
+
+The last message says what was done, what that freed, and what still waits:
+
+```
+3 done, 11 tickets can move. 6 still wait on you.
+That is the time you had.
+The Ballot
+```
+
+Nothing watches the clock. The time is judged when Hatch would send an item,
+which is when you start and when you press. A run you walk away from stays open
+until you press, start another or say `stop`. Each item's buttons work for a
+day. A press after the run has ended still does the thing, and edits the message,
+and sends nothing new.
+
+### A sample thread
+
+```
+You:    I have five minutes
+Hatch:  Pick an option for the question on HA-12.
+        Which weighting should the rank use?
+        Holds 1 ticket, about 1 minute
+        1. leaf-weighted (recommended)
+        2. child-weighted
+        [leaf-weighted (recommended)]  [child-weighted]  [Later]
+
+        (you press leaf-weighted, and Hatch edits the message)
+Hatch:  ✅ Picked "leaf-weighted" on HA-12.
+
+Hatch:  Pick an option for the question on HA-15.
+        Keep the old column?
+        Holds 3 tickets, about 1 minute
+        1. keep (recommended)
+        2. drop
+        [keep (recommended)]  [drop]  [Later]
+
+        (you press Later)
+Hatch:  ⏭️ Left for later.
+
+You:    stop
+Hatch:  1 done, 1 ticket can move. 4 still wait on you.
+        Stopped, as you asked.
+        The Ballot
+```
+
+### When a press is refused
+
+A press that does nothing gets one reply, in words that say why, and only the
+person who pressed can see it. Nothing changes.
+
+- **Link your Slack account to do this from here.** Hatch does not know which
+  person you are in this workspace. Link your account in **Settings**, then press
+  again.
+- **This run is not yours.** Only the person who started a run can press its
+  buttons. Tell Hatch how long you have to start your own.
+- **This one is already done.** The item was finished, or passed over. Two
+  presses on one button do the thing once.
+- **These buttons have expired.** An item's buttons work for a day.
+- **Your Hatch account cannot see this project.** You may have lost access
+  since the item was sent. Ask an admin to add you to it.
+
+A press on a message that is not one of a run's, or an item that is gone, gets no
+reply.
+
+### With no app-level token
+
+Without an app-level token, Slack sends Hatch no presses, so a button would do
+nothing. Hatch says so once in the thread, links up to five of the tickets that
+wait on you, and ends the run. Set the token as in
+[Set app token refuses](#set-app-token-refuses), then tell Hatch how long you
+have again.
 
 ## The progress report
 
