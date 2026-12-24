@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
@@ -204,6 +205,55 @@ public class PartProposalsDatabaseTests
         Assert.Equal([1, 2], await after.Issues.OrderBy(i => i.Rank).Select(i => i.Number).ToListAsync());
     }
 
+    /// <summary>
+    /// A proposal about a finding has no ticket, and its press files the bug before it claims the proposal, on the filer's
+    /// own connection and lock. Four presses at once file one bug, and none is refused.
+    /// </summary>
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ABugForAFinding_PressedFourTimesAtOnce_IsFiledOnce()
+    {
+        await using var h = await NewAsync();
+        long finding;
+        await using (var db = h.Connect())
+        {
+            // The seed filed AER-1 by hand, so the project's next number is told to follow it.
+            var project = await db.Projects.SingleAsync();
+            project.NextIssueNumber = 2;
+            var row = new EfHatchGooseFinding
+            {
+                Check = "train-ready", Subject = "AER", Token = "AER-1", ProjectId = project.Id,
+                BeganAt = Now.AddHours(-2), OpenedAt = Now.AddHours(-1), Sentence = "a head has stood ready",
+            };
+            db.GooseFindings.Add(row);
+            await db.SaveChangesAsync();
+            finding = row.Id;
+
+            Assert.Null(await h.ProposalsWithFiler(db).PlanAsync(
+                1, [new PartProposal(FileBug.Name, PartSubjects.OfFinding(finding), "r")], Now, default));
+        }
+
+        long id;
+        await using (var db = h.Connect())
+        {
+            var proposed = await db.PartProposals.SingleAsync();
+            Assert.Equal((null, PartSubjects.OfFinding(finding), 0L), (proposed.IssueId, proposed.Subject, proposed.StatusIdAtProposal));
+            id = proposed.Id;
+        }
+
+        var presses = await Task.WhenAll(Enumerable.Range(0, 4).Select(async i =>
+        {
+            await using var db = h.Connect();
+            return await h.ProposalsWithFiler(db).PressAsync(id, h.Ann.Id, "Ann", PartProposals.Do, default);
+        }));
+
+        Assert.All(presses, p => Assert.True(p.Case is PartPressCase.Done or PartPressCase.NotOpen or PartPressCase.Stale, $"{p.Case}: {p.Why}"));
+        await using var read = h.Connect();
+        var bug = await read.Issues.SingleAsync(i => i.Type == "bug");
+        Assert.Equal(("Ann", "Merge train standing behind AER-1"), (bug.CreatedBy, bug.Title));
+        Assert.Equal(bug.Id, (await read.GooseFindings.SingleAsync()).BugIssueId);
+        Assert.NotEqual(EfHatchPartProposal.Open, (await read.PartProposals.SingleAsync()).State);
+    }
+
     private static async Task<Harness> NewAsync()
     {
         Skip.IfNot(
@@ -244,6 +294,16 @@ public class PartProposalsDatabaseTests
 
         /// <summary>The rules over <paramref name="db"/>, with a roster on a context of its own over the same people.</summary>
         public PartProposals Proposals(HatchContext db) => PartTestWorld.Proposals(db, Time, new AppDbContext(peopleOptions));
+
+        /// <summary>The rules with the filer a bug for a finding is filed by.</summary>
+        public PartProposals ProposalsWithFiler(HatchContext db)
+        {
+            var actors = new StubActorDirectory();
+            return new PartProposals(
+                db, Chat.RosterSeed.For(db, new AppDbContext(peopleOptions)), Microsoft.Extensions.Options.Options.Create(new AuthOptions { Enabled = false }),
+                Time, PartTestWorld.Moves(db, Time), actors,
+                filer: new FindingBugFiler(db, new RankService(db), actors, TestClaims.With(), Time, Microsoft.Extensions.Options.Options.Create(new HatchOptions())));
+        }
 
         public PartPassesController Runner()
         {
