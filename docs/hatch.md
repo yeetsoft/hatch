@@ -5187,9 +5187,12 @@ A key is `403` on both, and a heading takes no goal and reads none.
   the names after. The rows go with their area, filtered by project as the area is. Hatch never
   fetches a number; whoever holds it posts it. `GET /areas/{id}/numbers` reads one area's history,
   oldest first and then by name, narrowed by `?name=`, `?from=` and `?to=`.
-- **Who may write.** A person writes areas and goals. A key posts numbers and reads every area, and is
-  refused each other area write. A key writes a capability in an area wherever every level the write
-  touches is above the area's goal (any level where the area has none): `CapabilityWrites.GateEndsAsync`
+- **Who may write.** A person writes areas and goals. A key posts numbers, reads every area, adds an
+  area (at the top level or under a top-level area with no goal, last among its siblings, with no
+  position) and renames one that has no goal, setting or clearing its summary too; `AreaWrites`
+  refuses the rest of a key's add and edit before it writes, so a `PATCH` is refused whole. It is
+  refused every other area write (removing, moving, ordering, a note and a goal) with `403` and a
+  sentence. A key writes a capability in an area wherever every level the write touches is above the area's goal (any level where the area has none): `CapabilityWrites.GateEndsAsync`
   checks each end - the row's own, and the one asked for - after the placement is known to be good,
   and answers `403` with `TRL 4 is within Billing's goal of TRL 6, ...` (`Level` on a laddered
   project), by `/issues/{key}/capabilities`, `/projects/{id}/capabilities` or `/capabilities/{id}`. A driven

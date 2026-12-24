@@ -1,6 +1,6 @@
 namespace Hatch.Cli.Tests;
 
-/// <summary><c>area list</c>: a project's areas, each with its capabilities by level.</summary>
+/// <summary><c>area list</c>, <c>add</c> and <c>edit</c>: a project's areas, each with its capabilities by level.</summary>
 public sealed class AreaCommandsTests : RepoFixture
 {
     private const string Areas = "/api/projects/3/areas";
@@ -117,7 +117,6 @@ public sealed class AreaCommandsTests : RepoFixture
     }
 
     [Theory]
-    [InlineData("add")]
     [InlineData("rename")]
     [InlineData("move")]
     [InlineData("remove")]
@@ -131,6 +130,111 @@ public sealed class AreaCommandsTests : RepoFixture
         Assert.Contains($"area does not do {verb}", h.Complained);
         Assert.Contains("hatch area list", h.Complained);
         Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public async Task Add_posts_the_name_the_parent_and_the_summary_and_says_the_id()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Json("POST", Areas, AArea(9, 3, 1, 1, "Invoices") with { FullName = "Billing › Invoices" });
+
+        Assert.Equal(0, await Area(h, "add", "Invoices", "--under", "1", "--summary", "what it is"));
+
+        var sent = h.Wire.To("POST", Areas).Single().Body;
+        Assert.Contains("\"name\":\"Invoices\"", sent);
+        Assert.Contains("\"parentId\":1", sent);
+        Assert.Contains("\"summary\":\"what it is\"", sent);
+        Assert.DoesNotContain("position", sent);
+        Assert.Equal("HA: added area Billing › Invoices  #9", h.Said);
+    }
+
+    [Fact]
+    public async Task Add_with_no_under_sends_no_parent()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Json("POST", Areas, AArea(9, 3, null, 3, "Reports"));
+
+        Assert.Equal(0, await Area(h, "add", "Reports"));
+
+        var sent = h.Wire.To("POST", Areas).Single().Body;
+        Assert.DoesNotContain("parentId", sent);
+        Assert.Equal("HA: added area Reports  #9", h.Said);
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("add", "Reports", "--under", "top")]
+    [InlineData("add", "Reports", "--under", "0")]
+    [InlineData("add", "Reports", "--under")]
+    [InlineData("add", "Reports", "Again")]
+    [InlineData("add", "Reports", "--position", "1")]
+    public async Task Add_refused_for_a_bad_call_calls_nothing(params string[] args)
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+
+        Assert.Equal(1, await Area(h, args));
+
+        Assert.Contains("hatch area add", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public async Task Edit_sends_the_name_and_the_summary_and_never_a_parent()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PATCH", "/api/areas/4", AArea(4, 3, null, 1, "Paging"));
+
+        Assert.Equal(0, await Area(h, "edit", "4", "--name", "Paging", "--summary", "who gets woken"));
+
+        var sent = h.Wire.To("PATCH", "/api/areas/4").Single().Body;
+        Assert.Contains("\"name\":\"Paging\"", sent);
+        Assert.Contains("\"summary\":\"who gets woken\"", sent);
+        Assert.DoesNotContain("parentId", sent);
+        Assert.Equal("edited area Paging  #4", h.Said);
+    }
+
+    [Fact]
+    public async Task Edit_with_an_empty_summary_sends_it_to_clear_it()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PATCH", "/api/areas/4", AArea(4, 3, null, 1, "Alerts"));
+
+        Assert.Equal(0, await Area(h, "edit", "4", "--summary", ""));
+
+        var sent = h.Wire.To("PATCH", "/api/areas/4").Single().Body;
+        Assert.Contains("\"summary\":\"\"", sent);
+        Assert.DoesNotContain("\"name\"", sent);
+        Assert.DoesNotContain("parentId", sent);
+    }
+
+    [Theory]
+    [InlineData("edit")]
+    [InlineData("edit", "4")]
+    [InlineData("edit", "four", "--name", "x")]
+    [InlineData("edit", "0", "--name", "x")]
+    [InlineData("edit", "4", "--parent", "1")]
+    [InlineData("edit", "4", "--name")]
+    public async Task Edit_refused_for_a_bad_call_calls_nothing(params string[] args)
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await Area(h, args));
+
+        Assert.Contains("hatch area edit", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public void The_usage_says_a_key_adds_and_renames_and_no_longer_says_it_is_refused()
+    {
+        var usage = string.Join(' ', AreaCommands.AreaUsage);
+
+        Assert.DoesNotContain("refused", usage);
+        Assert.Contains("hatch area add", usage);
+        Assert.Contains("hatch area edit", usage);
     }
 
     [Fact]
