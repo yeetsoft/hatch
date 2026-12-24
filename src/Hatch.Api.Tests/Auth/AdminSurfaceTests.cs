@@ -596,6 +596,7 @@ public class AdminSurfaceTests
         "AreasController.PostArea",
         "AreasController.PostShape",
         "AreasController.PutGoal",
+        "AreasController.PutGoals",
         "AreasController.PutNote",
         "AreasController.PutOrder",
 
@@ -1486,6 +1487,7 @@ public class AdminSurfaceTests
         "AreasController.PostArea",
         "AreasController.PostShape",
         "AreasController.PutGoal",
+        "AreasController.PutGoals",
         "AreasController.PutNote",
         "AreasController.PutOrder",
         "CapabilitiesController.DeleteCapability",

@@ -5156,7 +5156,8 @@ indexed on `ProjectId, ParentId, Position`. `GoalLevel` and `GoalBy` are a perso
 goal for the area: a level above the one it stands at, and the day it is for.
 `PUT` and `DELETE /areas/{id}/goal` write them, and `GET /readiness` answers the goal with
 its gap: the area's own capabilities above its level, up to the goal, that do not hold.
-A key is `403` on both, and a heading takes no goal and reads none.
+`PUT /areas/goals` writes many at once, each area by the same rules, and answers the ones changed,
+unchanged and refused. A key is `403` on all three, and a heading takes no goal and reads none.
 
 - **A capability has a level exactly when it has an area.** `Capabilities` gains
   `AreaId` and `Level`, and a check constraint holds that the two are both null or
@@ -6444,6 +6445,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/areas/shape` | POST | **person** - `{ areaIds }`: ask for these areas' next levels. Each, in the order sent, answers `{ areaId, outcome, issueKey?, sentence? }`, `outcome` one of `filed`, `waiting` (the day's limit is filed), `already` (a shaping is in flight) or `refused` (not in this project, a heading, or at level 9). `400` for no area or no `shaping` playbook row (naming the Playbooks page); a key is `403` |
 | `/areas/{id}/shape` | DELETE | **person** - withdraws an ask that has no ticket yet; `204`, also where none waits (nothing written); `409` naming the ticket where it is filed and still in flight |
 | `/areas/{id}` | PATCH, DELETE | **person** - rename, change the summary or move an area; remove an empty one, or `409` with a count |
+| `/areas/goals` | PUT | **person** - set, raise or clear the goals of up to 500 areas in one call, each by the rules of one goal; answers `changed`, `unchanged` and `failures`. `400` for no area, more than 500 or a level outside 1 to 9 |
 | `/areas/{id}/goal` | PUT, DELETE | **person** - set the level an area is aimed at, above the one it stands at, with an optional day; clear it. `400` for a heading, an area at 9 or a level at or below its own |
 | `/areas/{id}/goal/slot` | POST | **person** - put the goal's gap on the board: file one ambition and join the gap's capabilities that have nothing behind them. `201`; `400` for no goal, a goal met or nothing left to take on |
 | `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
