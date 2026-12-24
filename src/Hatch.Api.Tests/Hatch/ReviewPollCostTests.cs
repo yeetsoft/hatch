@@ -61,6 +61,9 @@ public class ReviewPollCostTests
 
         /// <summary>Two projects: merging rows under epics in the other one, set by someone live and by someone gone.</summary>
         Across,
+
+        /// <summary>Nothing in review or merging, and finished tickets with an open pull request recorded: three at the small size, more as the board grows.</summary>
+        Finished,
     }
 
     // ---- The cost ----
@@ -107,6 +110,23 @@ public class ReviewPollCostTests
         var small = await MeasureAsync(50, Shape.Across);
         var large = await MeasureAsync(2000, Shape.Across);
 
+        Assert.True(small.Statements.Count == large.Statements.Count, Describe(small, large));
+        AssertNarrow(small);
+        AssertNarrow(large);
+        Assert.Equal(0, small.TreeBuilds);
+        Assert.Equal(0, large.TreeBuilds);
+    }
+
+    [SkippableFact]
+    public async Task TheFinishedPullRequestsRoute_CostsTheSameStatementsHoweverManyRowsItAnswers()
+    {
+        Skip.IfNot(HatchDatabase.Available, SkipReason);
+
+        var small = await MeasureFinishedAsync(50);
+        var large = await MeasureFinishedAsync(2000);
+
+        Assert.Equal(3, small.Answer);
+        Assert.True(large.Answer > small.Answer, Describe(small, large));
         Assert.True(small.Statements.Count == large.Statements.Count, Describe(small, large));
         AssertNarrow(small);
         AssertNarrow(large);
@@ -194,6 +214,27 @@ public class ReviewPollCostTests
         });
 
         return new Measurement(answer, json, treeBuilds, measured.Statements);
+    }
+
+    private static async Task<Measurement> MeasureFinishedAsync(int size)
+    {
+        var connectionString = await SeedAsync(size, Shape.Finished);
+
+        var actors = new StubActorDirectory();
+        actors.Live.Add(new Actor(ActorKind.Person, LivePerson, "live"));
+
+        var answer = 0;
+        var treeBuilds = -1;
+
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            using var scope = ScanTally.Begin("GET /api/work/finished-pull-requests");
+            var result = await NewController(db, actors).GetFinishedPullRequests([Remote], true, default);
+            answer = (result.Value ?? throw new InvalidOperationException($"the route refused: {result.Result}")).Count;
+            treeBuilds = scope.Tally.TreeBuilds;
+        });
+
+        return new Measurement(answer, "", treeBuilds, measured.Statements);
     }
 
     private static WorkController NewController(HatchContext db, StubActorDirectory actors, int? shareSeconds = null)
@@ -377,6 +418,21 @@ public class ReviewPollCostTests
             db.Issues.AddRange(core);
             await db.SaveChangesAsync();
             db.MergeChecks.AddRange(checks.Select(c => { c.IssueId = Resolve(core, c.IssueId); return c; }));
+            await db.SaveChangesAsync();
+        }
+
+        // Finished tickets whose pull request the board still holds as open, for the finished route's count.
+        if (shape == Shape.Finished)
+        {
+            foreach (var i in Enumerable.Range(0, Math.Max(3, size / 30)))
+            {
+                var row = Issue(a, "task", $"finished {i}", done);
+                row.ClosedAt = Now.AddDays(-1 - (i % 20));
+                row.PullRequestUrl = $"https://forge.test/acme/widget/pull/{row.Number}";
+                row.PullRequestHeadBranch = $"ha-{row.Number}-branch";
+                db.Issues.Add(row);
+            }
+
             await db.SaveChangesAsync();
         }
 
