@@ -28,9 +28,11 @@ public static class QuestionChatContent
     /// <param name="answeredBy">The answer's author, shown unless <paramref name="lookBack"/>. Null while unanswered.</param>
     /// <param name="answerBody">The latest answer's own text, with no history of earlier ones. Null while unanswered.</param>
     /// <param name="lookBack">True when every answer so far is a key's - see <see cref="Questions.IsLookBack"/> - so the message names no key.</param>
+    /// <param name="settledOn">The option the board went ahead on where it has just settled the question, else null.</param>
+    /// <param name="neededPerson">Whether the recommendation needed a person, so <paramref name="settledOn"/> is not it.</param>
     /// <remarks>
     /// Asked, it reads: the ticket as its title with the key a link, the question, then what the
-    /// level means and where to answer. Each option is a button, the recommended one first, green and
+    /// level means and where to answer. A settled one says first what the board went ahead on. Each option is a button, the recommended one first, green and
     /// marked; where buttons cannot go, the options are a numbered list instead. Answered, the
     /// options are a numbered list with the one picked in bold and who picked it, or the typed
     /// answer under them, and the message carries <see cref="AnsweredReaction"/>.
@@ -38,7 +40,8 @@ public static class QuestionChatContent
     public static ChatMessageContent Build(
         ChatLinks links, long questionId, string issueKey, string issueTitle, string body,
         IReadOnlyList<QuestionOptionDto>? options, string level,
-        string? answeredBy = null, string? answerBody = null, bool lookBack = false)
+        string? answeredBy = null, string? answerBody = null, bool lookBack = false,
+        string? settledOn = null, bool neededPerson = false)
     {
         var ballot = links.Ballot();
         var rich = new List<IReadOnlyList<ChatSpan>>();
@@ -49,6 +52,12 @@ public static class QuestionChatContent
         if (answerBody is null)
         {
             if (hasOptions) (actions, inPlaceOfActions) = Buttons(questionId, options!);
+
+            if (settledOn is not null)
+            {
+                rich.Add([new ChatSpan($"The board went ahead on \"{settledOn}\".")]);
+                if (neededPerson) rich.Add([new ChatSpan("The recommendation needed a person, and nobody was there.")]);
+            }
 
             rich.Add([new ChatSpan(LevelSentence(level), Italic: true), new ChatSpan(" · "), new ChatSpan("Answer in Hatch", Url: ballot)]);
         }

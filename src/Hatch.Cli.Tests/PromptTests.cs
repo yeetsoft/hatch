@@ -1218,6 +1218,41 @@ public sealed class PromptTests
         Assert.DoesNotContain("waits in review", prompt, StringComparison.Ordinal);
     }
 
+    private static readonly IReadOnlyList<QuestionOptionDto> Chore =
+    [
+        new("by hand", "Run it yourself.", Recommended: true, NeedsPerson: true),
+        new("skip", "Leave it out.", GoesOn: true),
+    ];
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName, "Your pull request waits in review until a person answers.")]
+    [InlineData(QuestionLevels.MergeName, "It merges, and a person looks over the answer after.")]
+    public void A_question_settled_on_the_fallback_says_to_build_on_it(string level, string after)
+    {
+        var work = Fixtures.Work("AER-12", buildPast:
+            [Fixtures.Question(1, key: "AER-12", level: level, options: Chore, settledOn: "skip")]);
+
+        var prompt = Prompt.Compose(work);
+
+        Assert.Contains("**Recommended:** by hand - Run it yourself.", prompt, StringComparison.Ordinal);
+        Assert.Contains("**Going ahead on:** skip - Leave it out.", prompt, StringComparison.Ordinal);
+        Assert.Contains(
+            $"**Level:** {level}. Build on \"skip\". The recommendation needed a person, and nobody was there. {after}",
+            prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Build on the recommendation", prompt, StringComparison.Ordinal);
+        Assert.Contains("by its key and the option you built on", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_question_settled_on_its_recommendation_reads_as_any_other()
+    {
+        var past = Fixtures.Question(1, level: QuestionLevels.BuildName, options: Recommending);
+
+        Assert.Equal(
+            Prompt.Compose(Fixtures.Work("AER-12", buildPast: [past])),
+            Prompt.Compose(Fixtures.Work("AER-12", buildPast: [past with { SettledOn = "Use the queue" }])));
+    }
+
     [Fact]
     public void The_section_follows_decisions_already_made_and_the_closing_asks_for_the_questions_by_name()
     {

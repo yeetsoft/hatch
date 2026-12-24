@@ -305,6 +305,13 @@ export function describe(event: IssueEvent): string {
       .join(', ');
   }
 
+  /* A question's level changed. Where the board settled it, the payload names the option it went
+     ahead on, said whole, and whether the recommendation needed a person. */
+  if (event.kind === 'question_level_changed' && typeof event.payload?.option === 'string') {
+    const needed = event.payload.needsPerson === true ? ': the recommendation needed a person' : '';
+    return `${short(from)} → ${short(to)}, went ahead on ${event.payload.option}${needed}`;
+  }
+
   if (from === undefined && to === undefined) return '';
   return `${short(from)} → ${short(to)}`;
 }

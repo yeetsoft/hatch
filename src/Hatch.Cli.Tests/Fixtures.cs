@@ -347,14 +347,15 @@ public static class Fixtures
 
     public static QuestionDto Question(
         long id, string key = "AER-1", string body = "Which way?", bool answered = false,
-        string level = QuestionLevels.HoldName, IReadOnlyList<QuestionOptionDto>? options = null) =>
+        string level = QuestionLevels.HoldName, IReadOnlyList<QuestionOptionDto>? options = null, string? settledOn = null) =>
         new(
             Id: id, IssueKey: key, IssueTitle: "A ticket", Body: body, AskedBy: "hatch",
             AskedAt: DateTimeOffset.UnixEpoch, Options: options,
             Answers: answered
                 ? [new CommentDto(id + 100, "Nathan", "That way.", "answer", id, null, DateTimeOffset.UnixEpoch)]
                 : [],
-            Level: level);
+            Level: level,
+            SettledOn: settledOn);
 
     public static WorkLogEntryDto WorkLogRow(
         decimal cost = 1.5m, long tokens = 12_345, long durationMs = 65_000,
