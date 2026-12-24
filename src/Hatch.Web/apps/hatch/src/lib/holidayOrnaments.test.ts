@@ -21,8 +21,8 @@ const drawn = (id: string, uid: string) => {
 
 const dressed = LOOKS.filter((look) => look.ornament).map((look) => look.id);
 
-it('dresses the bar in all four winter looks, with no texture on New Year\'s Day', () => {
-  expect(dressed).toEqual(['christmas-eve', 'christmas-day', 'new-years-eve', 'new-years-day']);
+it('dresses the bar in all seven full looks, with no texture on New Year\'s Day', () => {
+  expect(dressed).toEqual(['christmas-eve', 'christmas-day', 'new-years-eve', 'new-years-day', 'valentines-day', 'st-patricks-day', 'easter']);
   expect(LOOKS.filter((look) => look.ornament && !look.ornament.texture).map((look) => look.id)).toEqual(['new-years-day']);
 });
 

@@ -34,3 +34,17 @@ export function reindeer(x: number, y: number, scale: number): SvgNode {
     ],
   );
 }
+
+/** A heart with its tip at the origin and its lobes above, about 2 wide and 2 tall. A shamrock's leaf is the same shape. */
+export const HEART = 'M0 0C-.9-.7-1.2-1.2-.9-1.6C-.6-2-.1-1.8 0-1.3C.1-1.8 .6-2 .9-1.6C1.2-1.2 .9-.7 0 0Z';
+
+/** A heart centred on (cx, cy), `k` the half of its width. */
+export const heartAt = (cx: number, cy: number, k: number, style: Record<string, string>, attrs: Record<string, string> = {}): SvgNode =>
+  svgNode('path', { d: HEART, transform: `translate(${cx} ${cy + k}) scale(${k})`, ...attrs }, style);
+
+/** A three-leaf shamrock and its stem, centred on (cx, cy) and about 4k across. */
+export const shamrock = (cx: number, cy: number, k: number, colour: string, opacity?: string): SvgNode =>
+  svgNode('g', { transform: `translate(${cx} ${cy}) scale(${k})`, ...(opacity ? { opacity } : {}) }, { fill: colour }, [
+    ...[0, 120, 240].map((turn) => svgNode('path', { d: HEART, transform: `rotate(${turn})` })),
+    svgNode('path', { d: 'M0 0C.2 1.2 .7 2 1.6 2.6', fill: 'none', 'stroke-width': '.34', 'stroke-linecap': 'round' }, { stroke: colour }),
+  ]);
