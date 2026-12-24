@@ -1766,6 +1766,10 @@ ticket is only on the page.
 
 A proposal for nobody, or for a person with no link to send to, sends nothing. It
 waits on the page, and is not sent as a new message later, even once somebody links.
+The page lists every open proposal, with the same button and **No**, whoever it was sent to,
+and what the part did alone in the last 30 days with **Undo**: see
+[What it may do](the-chief-of-staiff#the-page). A press there and a press here are the same
+press, and the message is edited to match either.
 
 ### What a press does
 
