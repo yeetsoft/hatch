@@ -124,32 +124,55 @@ public sealed class HeapPressureCheck(
     /// after a full collection. It holds the check weakly and swallows every
     /// exception, since one out of a finalizer ends the process.
     /// </summary>
-    private sealed class FullCollectionCallback
+    internal sealed class FullCollectionCallback
     {
         private readonly WeakReference<HeapPressureCheck> target;
-        private int seen = GC.CollectionCount(GC.MaxGeneration);
+        private int seen;
 
-        public FullCollectionCallback(HeapPressureCheck check) => target = new WeakReference<HeapPressureCheck>(check);
+        internal FullCollectionCallback(HeapPressureCheck check, int? seen = null)
+        {
+            target = new WeakReference<HeapPressureCheck>(check);
+            this.seen = seen ?? GC.CollectionCount(GC.MaxGeneration);
+        }
 
         ~FullCollectionCallback()
         {
             try
             {
-                if (Environment.HasShutdownStarted || !target.TryGetTarget(out var check)) return;
+                Pulse();
+            }
+            catch
+            {
+                // Nothing may escape a finalizer.
+            }
+        }
 
+        /// <summary>
+        /// What the finalizer does. False, and nothing done, on shutdown or once the
+        /// check is gone. Otherwise it registers again first, so a look that throws
+        /// (its line needs memory to format) cannot end the watching, then looks if
+        /// a full collection has run since the last time.
+        /// </summary>
+        internal bool Pulse()
+        {
+            if (Environment.HasShutdownStarted || !target.TryGetTarget(out var check)) return false;
+
+            GC.ReRegisterForFinalize(this);
+            try
+            {
                 var count = GC.CollectionCount(GC.MaxGeneration);
                 if (count != seen)
                 {
                     seen = count;
                     check.Check();
                 }
-
-                GC.ReRegisterForFinalize(this);
             }
             catch
             {
-                // Nothing may escape a finalizer.
+                // A look that fails must not end the next one.
             }
+
+            return true;
         }
     }
 }
