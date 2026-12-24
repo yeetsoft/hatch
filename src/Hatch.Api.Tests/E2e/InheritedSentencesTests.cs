@@ -99,7 +99,10 @@ public class InheritedSentencesTests(ITestOutputHelper output)
                 $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
 
             await harness.CreateDatabasesAsync(deadline);
-            var baseUrl = await harness.StartHostAsync(deadline);
+            // The tree's setters are cleared with ExecuteUpdateAsync, which the board's version counter never sees, so
+            // nothing the board shares may outlive that write.
+            var baseUrl = await harness.StartHostAsync(
+                deadline, settings: new Dictionary<string, string> { ["Hatch:ReviewShareSeconds"] = "0" });
             var tree = await deadline.BoundAsync("filing the tree", () => FileTreeAsync(baseUrl, harness.Services));
 
             // The server's own words first, so a failure below says whether the data or the page is wrong.

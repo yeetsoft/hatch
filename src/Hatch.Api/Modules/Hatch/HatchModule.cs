@@ -109,6 +109,9 @@ public static class HatchModule
         services.AddSingleton(BoardVersion.Instance);
         services.AddSingleton<ReviewShare>();
         services.AddSingleton<TrainShare>();
+        // The board's one tree and the scan's one load, for the four reads that each built their own (HA-3890).
+        services.AddSingleton<TreeShare>();
+        services.AddSingleton<LoadShare>();
         services.AddSingleton<ChatLinks>();
 
         // Singleton, because it is a pure function with a class around it: it

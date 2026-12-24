@@ -26,10 +26,17 @@ namespace Hatch.Api.Modules.Hatch;
 /// has to be classified. The counter is in memory: with more than one replica
 /// a write through another one is seen only when the share's life ends.</para>
 ///
+/// <para>A second counter, <see cref="LoadCurrent"/>, moves with the first and also on a write to
+/// <see cref="LoadInputs"/>: what the board's tree and a scan's load read beyond the review answer
+/// (HA-3890). Each type is on exactly one of <see cref="Inputs"/>, <see cref="LoadInputs"/> and
+/// <see cref="Ignored"/>.</para>
+///
 /// <para><c>ExecuteUpdateAsync</c> and <c>ExecuteDeleteAsync</c> run outside the
 /// change tracker and never reach these interceptors. Each such call in the
-/// code was audited when this was added (HA-3229); none writes a column the
-/// review answer reads. One that did would call <see cref="Bump"/> itself.</para>
+/// code was audited when this was added (HA-3229), and again for what the load reads (HA-3890):
+/// of that, they write only claim columns and runner session rows, which stay out on purpose.
+/// One that wrote a column either counter reads would call <see cref="Bump"/> or
+/// <see cref="BumpLoad"/> itself.</para>
 /// </remarks>
 public sealed class BoardVersion
 {
@@ -37,6 +44,7 @@ public sealed class BoardVersion
     public static BoardVersion Instance { get; } = new();
 
     private long _version;
+    private long _loadVersion;
 
     private readonly ConditionalWeakTable<DbContext, ContextState> _states = new();
 
@@ -56,8 +64,28 @@ public sealed class BoardVersion
     /// <summary>Where the counter stands. Read before building anything it is to guard.</summary>
     public long Current => Interlocked.Read(ref _version);
 
-    /// <summary>Moves the counter. A write that bypasses the change tracker and touches an input calls this itself.</summary>
-    public void Bump() => Interlocked.Increment(ref _version);
+    /// <summary>
+    /// A second counter, for what a scan's load and the board's tree read beyond the review answer
+    /// (<see cref="LoadInputs"/>). It moves whenever <see cref="Current"/> does, and also on a write to
+    /// one of those tables, so a share that reads it ends on both kinds of write.
+    /// </summary>
+    public long LoadCurrent => Interlocked.Read(ref _loadVersion);
+
+    /// <summary>
+    /// Moves both counters. A write that bypasses the change tracker and touches an input of the review
+    /// answer calls this itself.
+    /// </summary>
+    public void Bump()
+    {
+        Interlocked.Increment(ref _version);
+        Interlocked.Increment(ref _loadVersion);
+    }
+
+    /// <summary>
+    /// Moves <see cref="LoadCurrent"/> alone. A write that bypasses the change tracker and touches one of
+    /// <see cref="LoadInputs"/> and none of <see cref="Inputs"/> calls this itself.
+    /// </summary>
+    public void BumpLoad() => Interlocked.Increment(ref _loadVersion);
 
     /// <summary>
     /// The tables the review answer reads, directly or through the scope and
@@ -79,7 +107,26 @@ public sealed class BoardVersion
     };
 
     /// <summary>
-    /// The tables the review answer does not read. Each is here for a reason
+    /// The tables the board's tree and a scan's load read beyond <see cref="Inputs"/>: questions (comments), the
+    /// work log's answers, dependencies, omissions, playbooks, work-in-progress limits, every runner's own
+    /// config, the changelog's tasks, capabilities and their verdicts, and the dependency files. A write to one
+    /// moves <see cref="LoadCurrent"/> and not <see cref="Current"/>, so the review answer is not ended by it.
+    /// </summary>
+    /// <remarks>
+    /// Left out on purpose: runner, session and state rows and the key's last-used stamp, which are written every
+    /// few seconds and would empty the share each time, and issue events. A runner config whose only change is
+    /// its <c>UpdatedAt</c> is not counted either: every heartbeat that carries bounds or tags writes it (see
+    /// <see cref="Counts"/>).
+    /// </remarks>
+    public static readonly IReadOnlySet<Type> LoadInputs = new HashSet<Type>
+    {
+        typeof(EfHatchComment), typeof(EfHatchWorkLogEntry), typeof(EfHatchIssueDependency), typeof(EfHatchIssueRunnerOmission),
+        typeof(EfHatchPlaybook), typeof(EfHatchWipLimit), typeof(EfHatchRunnerConfig), typeof(EfHatchChangelogTask),
+        typeof(EfHatchCapability), typeof(EfHatchCapabilityVerdict), typeof(EfHatchDependencyFile),
+    };
+
+    /// <summary>
+    /// The tables neither share reads. Each is here for a reason
     /// a person can check, and the commonest is that the table is written far
     /// more often than the answer changes.
     /// </summary>
@@ -92,7 +139,7 @@ public sealed class BoardVersion
     /// </remarks>
     public static readonly IReadOnlySet<Type> Ignored = new HashSet<Type>
     {
-        typeof(EfHatchIssueEvent), typeof(EfHatchComment), typeof(EfHatchWorkLogEntry), typeof(EfHatchAttachment),
+        typeof(EfHatchIssueEvent), typeof(EfHatchAttachment),
         typeof(EfHatchListAgent), typeof(EfHatchListTodayLine), typeof(EfHatchTodoChange), typeof(EfHatchTodoTime),
         typeof(EfHatchPersonHome), typeof(EfHatchPersonClock), typeof(EfHatchPersonRounding), typeof(EfHatchPersonVisit), typeof(EfHatchWorkSession), typeof(EfHatchWorkSessionEntry),
         typeof(EfHatchProjectLogo), typeof(EfHatchProjectLadder), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchProjectEvent), typeof(EfHatchArea), typeof(EfHatchAreaLevel),
@@ -101,12 +148,12 @@ public sealed class BoardVersion
         typeof(EfHatchIssueSearch), typeof(EfHatchCommentSearch), typeof(EfHatchWorkLogSearch), typeof(EfHatchDreamSearch),
         typeof(EfHatchPitch), typeof(EfHatchPitchVerdict), typeof(EfHatchPitchSeed), typeof(EfHatchScreeningPitch),
         typeof(EfHatchRunnerIdleReason),
-        typeof(EfHatchPlaybook), typeof(EfHatchLocalModel), typeof(EfHatchPlaybookProposal), typeof(EfHatchPlaybookProposalChange),
-        typeof(EfHatchWipLimit), typeof(EfHatchIssueDependency), typeof(EfHatchIssueRunnerOmission), typeof(EfHatchIssueBreakdown),
-        typeof(EfHatchCapability), typeof(EfHatchCapabilityLink), typeof(EfHatchCapabilityVerdict), typeof(EfHatchChangeOutcome),
-        typeof(EfHatchChangelogTask), typeof(EfHatchPlaybookFile), typeof(EfHatchDependencyFile), typeof(EfHatchChangelogFile),
+        typeof(EfHatchLocalModel), typeof(EfHatchPlaybookProposal), typeof(EfHatchPlaybookProposalChange),
+        typeof(EfHatchIssueBreakdown),
+        typeof(EfHatchCapabilityLink), typeof(EfHatchChangeOutcome),
+        typeof(EfHatchPlaybookFile), typeof(EfHatchChangelogFile),
         typeof(EfHatchVerdict), typeof(EfHatchGooseRun), typeof(EfHatchGooseSighting), typeof(EfHatchGooseFinding),
-        typeof(EfHatchRunner), typeof(EfHatchRunnerConfig), typeof(EfHatchRunnerSession), typeof(EfHatchRunnerState),
+        typeof(EfHatchRunner), typeof(EfHatchRunnerSession), typeof(EfHatchRunnerState),
         typeof(EfHatchRunnerFailure), typeof(EfHatchRunnerFailureIssue),
         typeof(EfHatchChatWorkspace), typeof(EfHatchChatWorkspaceProject), typeof(EfHatchChatRoom), typeof(EfHatchChatRoomProject),
         typeof(EfHatchChatRoomReportSchedule), typeof(EfHatchChatRoomFlowSchedule), typeof(EfHatchChatRoomReportPost), typeof(EfHatchChatSubject),
@@ -130,22 +177,40 @@ public sealed class BoardVersion
         typeof(EfApiKey),
     };
 
-    /// <summary>Whether this change to this entry moves the counter.</summary>
-    internal static bool Counts(EntityEntry entry)
-    {
-        if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) return false;
-        if (!Inputs.Contains(entry.Entity.GetType())) return false;
+    /// <summary>What a save moves: nothing, <see cref="LoadCurrent"/> alone, or both counters.</summary>
+    internal enum Level { None = 0, Load = 1, Both = 2 }
 
-        return true;
+    /// <summary>Which counters this change to this entry moves.</summary>
+    internal static Level Counts(EntityEntry entry)
+    {
+        if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) return Level.None;
+
+        var type = entry.Entity.GetType();
+        if (Inputs.Contains(type)) return Level.Both;
+        if (!LoadInputs.Contains(type)) return Level.None;
+
+        // A heartbeat that carries bounds or tags stamps the config row every time, whether or not
+        // anything in it changed. That stamp is read by nobody the share serves.
+        if (entry.State == EntityState.Modified && entry.Entity is EfHatchRunnerConfig
+            && entry.Properties.Where(p => p.IsModified).All(p => p.Metadata.Name == nameof(EfHatchRunnerConfig.UpdatedAt)))
+            return Level.None;
+
+        return Level.Load;
+    }
+
+    private void Move(Level level)
+    {
+        if (level == Level.Both) Bump();
+        else if (level == Level.Load) BumpLoad();
     }
 
     private sealed class ContextState
     {
-        /// <summary>The save now running holds an input.</summary>
-        public bool Saving;
+        /// <summary>The highest level of any row the save now running holds.</summary>
+        public Level Saving;
 
-        /// <summary>A save inside a caller's transaction held an input, and that transaction has not ended.</summary>
-        public bool AwaitingCommit;
+        /// <summary>The highest level a save inside a caller's transaction held, until that transaction ends.</summary>
+        public Level AwaitingCommit;
     }
 
     private ContextState StateOf(DbContext context) => _states.GetValue(context, _ => new ContextState());
@@ -180,7 +245,7 @@ public sealed class BoardVersion
 
         public override void SaveChangesFailed(DbContextErrorEventData eventData)
         {
-            if (eventData.Context is { } context) owner.StateOf(context).Saving = false;
+            if (eventData.Context is { } context) owner.StateOf(context).Saving = Level.None;
         }
 
         public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
@@ -194,7 +259,7 @@ public sealed class BoardVersion
             if (eventData.Context is not { } context) return;
 
             // Entries() detects changes, so what is Modified here is what the save will write.
-            owner.StateOf(context).Saving = context.ChangeTracker.Entries().Any(Counts);
+            owner.StateOf(context).Saving = context.ChangeTracker.Entries().Select(Counts).DefaultIfEmpty(Level.None).Max();
         }
 
         private void Saved(SaveChangesCompletedEventData eventData)
@@ -202,12 +267,14 @@ public sealed class BoardVersion
             if (eventData.Context is not { } context) return;
 
             var state = owner.StateOf(context);
-            if (!state.Saving) return;
-            state.Saving = false;
+            var level = state.Saving;
+            if (level == Level.None) return;
+            state.Saving = Level.None;
 
-            // Inside a transaction somebody began, the rows are not yet committed: the commit bumps.
-            if (context.Database.CurrentTransaction is not null) state.AwaitingCommit = true;
-            else owner.Bump();
+            // Inside a transaction somebody began, the rows are not yet committed: the commit moves the
+            // counters, at the higher of the levels its saves held.
+            if (context.Database.CurrentTransaction is not null) state.AwaitingCommit = (Level)Math.Max((int)state.AwaitingCommit, (int)level);
+            else owner.Move(level);
         }
     }
 
@@ -245,9 +312,10 @@ public sealed class BoardVersion
             if (eventData.Context is not { } context) return;
 
             var state = owner.StateOf(context);
-            if (!state.AwaitingCommit) return;
-            state.AwaitingCommit = false;
-            if (bump) owner.Bump();
+            var level = state.AwaitingCommit;
+            if (level == Level.None) return;
+            state.AwaitingCommit = Level.None;
+            if (bump) owner.Move(level);
         }
     }
 }

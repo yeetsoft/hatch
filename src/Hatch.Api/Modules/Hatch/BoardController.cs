@@ -32,7 +32,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class BoardController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time, DoneHorizon horizon,
-    ColumnNormals? normals = null, Dispatch? dispatch = null) : ControllerBase
+    ColumnNormals? normals = null, Dispatch? dispatch = null, TreeShare? treeShare = null) : ControllerBase
 {
     /// <summary>
     /// One row, shared by <see cref="GetBoard"/>'s two card queries - the board
@@ -346,7 +346,11 @@ public class BoardController(
             }
         }
 
-        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+        // The tree the attention panel, the health strip and the queue read too, kept for a few seconds (HA-3890), with this
+        // reader's scope laid over it. Each card's own row, rank, column and claim are read fresh above, not from it.
+        var priorities = treeShare is null
+            ? await PriorityTree.ForReaderAsync(db, actors, ct)
+            : await treeShare.ForReaderAsync(db, actors, ct);
 
         // The trunks each card is fixing, read once for the whole board and
         // before the sort: the issue a failing trunk names goes first among

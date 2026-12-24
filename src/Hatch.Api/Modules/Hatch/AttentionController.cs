@@ -45,7 +45,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // - the deadlock scan, waiting-on-a-runner, the project line, runner
         // capacity, this reader's own tree and the review column's match - folds
         // it in memory rather than reading its own.
-        var load = await dispatch.LoadAsync(ScanCaller.Attention, ct);
+        var load = await dispatch.SharedLoadAsync(ScanCaller.Attention, ct);
         var statuses = load.Statuses;
 
         // Only the ancestor walk MergeWork.Judge needs below, for a
