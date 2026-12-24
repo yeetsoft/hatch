@@ -102,6 +102,26 @@ describe('what it may do', () => {
     expect(out).toContain('href="/issues/HA-9"');
   });
 
+  it('draws a proposal about no ticket by its sentence alone, with no link to a ticket and its own button', () => {
+    const out = draw({
+      open: [
+        proposal({
+          id: 9,
+          kind: 'set-project-priority',
+          words: "Set the project's level",
+          ticket: null,
+          title: '',
+          sentence: 'Pause project HA, "Hatch"',
+        }),
+      ],
+    });
+    expect(out).toContain('Pause project HA, &quot;Hatch&quot;');
+    expect(out).toContain('>Set the project&#x27;s level</button>');
+    expect(out).not.toContain('href="/issues/');
+    expect(out).not.toContain('/issues/null');
+    expect(out).toContain('Why: Reason');
+  });
+
   it('says nothing waits where nothing does', () => {
     const out = draw();
     expect(out).toContain('No proposal waits for a press.');

@@ -1931,27 +1931,7 @@ public class RunnersController(
         if (session.AgentDownKind != RunnerAgentDownKinds.BoardPaused)
             return Conflict($"{session.AgentDownKind} is the runner's own to clear, not the board's");
 
-        // A pause the board wrote outlives the row it was written on - see the
-        // same comment on HeartbeatSessionAsync - so a restart in this checkout
-        // would otherwise inherit it straight back. Cleared everywhere at once,
-        // ended rows included.
-        var siblings = await db.RunnerSessions
-            .Where(s => s.ApiKeyId == key.Id && s.Where == session.Where
-                && s.AgentDownKind == RunnerAgentDownKinds.BoardPaused && s.AgentDownUntil > now)
-            .ToListAsync(ct);
-
-        await stateLog.SettleAsync(db, keys, key.Name, now, ct);
-
-        foreach (var sibling in siblings)
-        {
-            sibling.AgentDownUntil = null;
-            sibling.AgentDownKind = null;
-            sibling.AgentDownLine = null;
-            sibling.PauseStreak = 0;
-        }
-
-        await db.SaveChangesAsync(ct);
-        await stateLog.RecordAsync(db, keys, key.Name, now, ct);
+        await RunnerPauseWrites.LiftAsync(db, keys, stateLog, key, session, now, ct);
         return NoContent();
     }
 
@@ -2082,8 +2062,15 @@ public class RunnersController(
     /// lands in this same controller.
     /// </summary>
     private static bool CanControl(Guid? forPersonId, bool wallEnabled, EfPerson? callerPerson) =>
+        CanControl(forPersonId, wallEnabled, callerPerson?.Id, callerPerson?.Role);
+
+    /// <summary>
+    /// <see cref="CanControl(Guid?, bool, EfPerson?)"/> for a person known by id and role, as the part's proposal to lift a
+    /// pause asks it of the person who pressed. A person with no role is no person: nothing is theirs to control.
+    /// </summary>
+    internal static bool CanControl(Guid? forPersonId, bool wallEnabled, Guid? personId, PersonRole? role) =>
         !wallEnabled || forPersonId is not { } forId
-        || (callerPerson is not null && (callerPerson.Id == forId || callerPerson.Role >= PersonRole.Admin));
+        || (role is { } held && (personId == forId || held >= PersonRole.Admin));
 
     /// <summary>Whether this row is the caller's own: the wall off, or the caller being the row's owner. Unlike <see cref="CanControl"/>, an admin does not have it on others' rows, and nobody has it on a row that belongs to nobody.</summary>
     internal static bool Yours(Guid? forPersonId, bool wallEnabled, EfPerson? callerPerson) =>

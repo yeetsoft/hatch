@@ -9454,8 +9454,12 @@ public class EfHatchPartProposal
     [MaxLength(EfHatchPartLevel.MaxKindLength)]
     public required string Kind { get; set; }
 
-    public long IssueId { get; set; }
+    /// <summary>The ticket it is about, or null for a kind whose subject is a project, a runner or a finding: see <see cref="Subject"/>.</summary>
+    public long? IssueId { get; set; }
     public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>What a proposal with no ticket is about, as the answer named it: <c>project:KEY</c>, <c>finding:ID</c> or <c>runner:NAME:SESSIONID</c>. Null where it has a ticket.</summary>
+    public string? Subject { get; set; }
 
     /// <summary>The part's own words for why.</summary>
     public required string Reason { get; set; }

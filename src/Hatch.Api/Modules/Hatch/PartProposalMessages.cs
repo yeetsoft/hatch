@@ -69,9 +69,14 @@ public sealed class PartProposalMessages(
     public ChatMessageContent Build(EfHatchPartProposal row)
     {
         var action = PartActions.Find(row.Kind);
-        var key = IssueKey.Format(row.Issue!.Project!.Key, row.Issue.Number);
-        var title = action?.Sentence(key, OneLine(row.Issue.Title), row.Args, row.Basis) ?? $"{row.Kind} on {key}";
-        var url = links.Issue(key);
+
+        // A proposal with no ticket is told by its kind: the subject it names, and where that is looked at, if anywhere.
+        var (key, ticketTitle) = row.Issue is { Project: { } project } issue
+            ? (IssueKey.Format(project.Key, issue.Number), OneLine(issue.Title))
+            : (row.Subject ?? "", "");
+        var title = action?.Sentence(key, ticketTitle, row.Args, row.Basis) ?? $"{row.Kind} on {key}";
+        var link = LinkOf(row, action, key);
+        var url = link?.Url;
 
         var lines = new List<string>();
         if (TwoSentences(row.Reason) is { Length: > 0 } reason) lines.Add(reason);
@@ -90,13 +95,13 @@ public sealed class PartProposalMessages(
                     new ChatAction(ChatProposalAction.Write(row.Id, ChatProposalVerb.Do), action?.Words ?? "Do it", Primary: true),
                     new ChatAction(ChatProposalAction.Write(row.Id, ChatProposalVerb.No), "No"),
                 ];
-                inPlaceOfActions = [Ticket("Do it from the ticket: ", key, url)];
+                inPlaceOfActions = [FromHatch("Do it from ", row, key, link)];
                 break;
 
             case EfHatchPartProposal.DoneAlone:
                 lines.Add($"Done on its own{at}. Undo puts it back.");
                 actions = [new ChatAction(ChatProposalAction.Write(row.Id, ChatProposalVerb.Undo), "Undo")];
-                inPlaceOfActions = [Ticket("Put it back from the ticket: ", key, url)];
+                inPlaceOfActions = [FromHatch("Put it back from ", row, key, link)];
                 break;
 
             case EfHatchPartProposal.Pressed:
@@ -122,8 +127,20 @@ public sealed class PartProposalMessages(
 
         return new ChatMessageContent(
             title, null, lines, [],
-            actions, TitleLink: url is null ? null : new ChatLink(key, url), InPlaceOfActions: inPlaceOfActions);
+            actions, TitleLink: link, InPlaceOfActions: inPlaceOfActions);
     }
+
+    /// <summary>Where a proposal's message links to: its ticket, or what its kind says, or nowhere.</summary>
+    private ChatLink? LinkOf(EfHatchPartProposal row, PartAction? action, string key) =>
+        row.Issue is not null
+            ? links.Issue(key) is { } url ? new ChatLink(key, url) : null
+            : action?.LinkFor(links, key);
+
+    /// <summary>"Do it from the ticket: AER-1", or, for a proposal with none, "Do it from Hatch" and where it looks, if anywhere.</summary>
+    private static IReadOnlyList<ChatSpan> FromHatch(string lead, EfHatchPartProposal row, string key, ChatLink? link) =>
+        row.Issue is not null ? Ticket(lead + "the ticket: ", key, link?.Url)
+        : link is { } there ? [new ChatSpan(lead + "Hatch: "), new ChatSpan(there.Label, Url: there.Url)]
+        : [new ChatSpan(lead + "Hatch")];
 
     /// <summary>
     /// What a message says after a press of <b>Undo</b> that put nothing back: the proposal as it stands, the buttons
@@ -132,14 +149,14 @@ public sealed class PartProposalMessages(
     public ChatMessageContent BuildNotUndone(EfHatchPartProposal row, string why)
     {
         var built = Build(row);
-        var key = IssueKey.Format(row.Issue!.Project!.Key, row.Issue.Number);
         var sentence = Trimmed(OneLine(why.StartsWith(NothingDone, StringComparison.Ordinal) ? why[NothingDone.Length..] : why));
+        var key = row.Issue is { Project: { } project } issue ? IssueKey.Format(project.Key, issue.Number) : row.Subject ?? "";
 
         return built with
         {
             Lines = [.. built.Lines, $"Not put back: {sentence}."],
             Actions = null,
-            InPlaceOfActions = [Ticket("Look at the ticket: ", key, links.Issue(key))],
+            InPlaceOfActions = [FromHatch("Look at ", row, key, LinkOf(row, PartActions.Find(row.Kind), key))],
         };
     }
 
@@ -221,7 +238,7 @@ public sealed class PartProposalMessages(
             .Where(p => p.ActedAtLevel != EfHatchPartLevel.Do)
             .OrderBy(p => p.Id)
             .ToListAsync(ct);
-        rows = rows.Where(r => r.Issue?.Project is not null).ToList();
+        rows = rows.Where(r => r.Issue is null ? r.Subject is not null : r.Issue.Project is not null).ToList();
         if (rows.Count == 0) return;
 
         var direct = ChatOutbox.KindName(ChatMessageKind.Direct);
@@ -236,8 +253,9 @@ public sealed class PartProposalMessages(
 
         var fresh = rows.Where(r => !known.Contains(SubjectOf(r.Id))
             && (r.State == EfHatchPartProposal.Open || r.State == EfHatchPartProposal.DoneAlone)).ToList();
-        var picker = fresh.Count == 0 ? null : await LinkPickerAsync(fresh.Select(r => r.Issue!.ProjectId).Distinct().ToList(), ct);
-        var roots = fresh.Count == 0 ? [] : await ThreadRootsAsync(db, fresh.Select(r => r.IssueId).Distinct().ToList(), ct);
+        var projectIds = fresh.Count == 0 ? new Dictionary<long, int>() : await ProjectIdsAsync(fresh, ct);
+        var picker = fresh.Count == 0 ? null : await LinkPickerAsync(projectIds.Values.Distinct().ToList(), ct);
+        var roots = fresh.Count == 0 ? [] : await ThreadRootsAsync(db, fresh.Select(r => r.IssueId).OfType<long>().Distinct().ToList(), ct);
 
         // A ticket and a link a message was queued top-level for in this sweep. Its row has no id until saved, so a second
         // proposal on the pair waits for the next look, which finds the saved row and sends it as a reply.
@@ -265,15 +283,16 @@ public sealed class PartProposalMessages(
                 // Open, it is the owner's; done alone, the admin's who set the level. Either is a reply in the thread of the
                 // first message about the ticket to that person, where there is one.
                 var person = row.State == EfHatchPartProposal.Open ? row.ForPersonId : row.ActedForId;
-                var link = person is { } who ? picker!.For(who, row.Issue!.ProjectId) : null;
+                var link = person is { } who && projectIds.TryGetValue(row.Id, out var projectId) ? picker!.For(who, projectId) : null;
                 if (link is null)
                 {
                     await outbox.QueueToLinksAsync(ChatMessageKind.Direct, subject, [], content, ct);
                     continue;
                 }
 
-                long? parent = roots.TryGetValue((row.IssueId, link.Id), out var root) ? root : null;
-                if (parent is null && !queuedTopLevel.Add((row.IssueId, link.Id))) continue;
+                // A proposal with no ticket is never a reply: it has no thread to go under.
+                long? parent = row.IssueId is { } threaded && roots.TryGetValue((threaded, link.Id), out var root) ? root : null;
+                if (parent is null && row.IssueId is { } first && !queuedTopLevel.Add((first, link.Id))) continue;
 
                 await outbox.QueueToLinksAsync(ChatMessageKind.Direct, subject, [link.Id], content, ct, parent);
             }
@@ -282,6 +301,27 @@ public sealed class PartProposalMessages(
                 logger.LogWarning(ex, "The message about proposal {ProposalId} could not be made", row.Id);
             }
         }
+    }
+
+    /// <summary>The project each row is about, by the row's id: its ticket's, or the one its kind says a subject belongs to. A row with none is not here.</summary>
+    private async Task<Dictionary<long, int>> ProjectIdsAsync(IReadOnlyList<EfHatchPartProposal> rows, CancellationToken ct)
+    {
+        var found = new Dictionary<long, int>();
+        var byKey = new Dictionary<long, string>();
+        foreach (var row in rows)
+        {
+            if (row.Issue is { } issue) found[row.Id] = issue.ProjectId;
+            else if (row.Subject is { } subject && PartActions.Find(row.Kind)?.ProjectKeyOf(subject, row.Basis) is { } key) byKey[row.Id] = key;
+        }
+
+        if (byKey.Count == 0) return found;
+
+        var keys = byKey.Values.Distinct().ToList();
+        var ids = await db.Projects.IgnoreQueryFilters().AsNoTracking().Where(p => p.Kind == ProjectKinds.Board && keys.Contains(p.Key)).ToDictionaryAsync(p => p.Key, p => p.Id, ct);
+        foreach (var (rowId, key) in byKey)
+            if (ids.TryGetValue(key, out var id)) found[rowId] = id;
+
+        return found;
     }
 
     private async Task TellSaysAsync(DateTimeOffset now, CancellationToken ct)
@@ -395,7 +435,7 @@ public sealed class PartProposalMessages(
         var found = new List<Anchor>();
         var direct = ChatOutbox.KindName(ChatMessageKind.Direct);
         var proposals = (await db.PartProposals.IgnoreQueryFilters().AsNoTracking()
-            .Where(p => issueIds.Contains(p.IssueId)).Select(p => new { p.Id, p.IssueId }).ToListAsync(ct))
+            .Where(p => p.IssueId != null && issueIds.Contains(p.IssueId.Value)).Select(p => new { p.Id, IssueId = p.IssueId!.Value }).ToListAsync(ct))
             .ToDictionary(p => SubjectOf(p.Id), p => p.IssueId, StringComparer.Ordinal);
         if (proposals.Count == 0) return found;
 

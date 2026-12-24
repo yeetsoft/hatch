@@ -1994,8 +1994,10 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        // A proposal about a project, a runner or a finding has no ticket, so no project to filter by. Every route that reads one already asks for the unbounded caller.
         modelBuilder.Entity<EfHatchPartProposal>().HasQueryFilter(e =>
-            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            e.IssueId == null
+            || (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchPartThread>().HasQueryFilter(e =>
             e.IssueId == null
