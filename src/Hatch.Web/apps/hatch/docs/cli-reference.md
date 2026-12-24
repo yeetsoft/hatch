@@ -56,6 +56,7 @@ without the flag.
 | `readiness` | No | No |
 | `ladder` | No | Only `propose`, which files a proposal and changes nothing live |
 | `numbers` | No | Only `post` and `remove`, which store and remove numbers on a project's areas |
+| `waiting` | No | No |
 | `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
 | `serves` | No | Only with ids or `--none` |
 | `attachment` | No | Only `add`, which uploads a file onto an issue or into a project |
@@ -1532,6 +1533,36 @@ removed 3 values of visits from PYC
 ```
 
 A refusal is printed in the API's words and the command exits `1`.
+
+### waiting
+
+```
+hatch waiting [--mine] [--project PYC] [--json]
+```
+
+Everything that waits on a person, one line for each item, in the order `GET /api/waiting` sends them:
+the most work freed for the least time of a person's first. It reads and changes nothing.
+
+A line holds these, two spaces apart: the rank, the ticket, the kind of waiting, how many tickets it
+holds and frees, the minutes it takes a person, how long it has waited, and what to do.
+
+```
+1  PYC-2590  question-options  Holds 7 tickets, frees 5  1m  3d  Answer the question on PYC-2590.
+2  PYC-2601 +2 more  review  Holds 1 ticket, frees 1  10m  5h  Review the pull request for PYC-2601 and approve it, or send it back.
+3  backup  Holds 0 tickets, frees 0  5m  12m  Check the backup.
+```
+
+`+2 more` is two further reasons the same ticket waits. An item that is about no ticket shows its kind
+where the ticket would be. `Holds` and `frees` are the route's own numbers and are not worked out again.
+The time waited is in the largest whole unit, `d`, `h` or `m`, by this machine's clock. An empty list
+prints:
+
+```
+nothing waits on anyone
+```
+
+`--mine` keeps what you can clear, and for a key, what its owner can. `--project` names one project by
+key; without it every project is listed. `--json` prints the route's own answer and nothing else.
 
 ### attachment
 

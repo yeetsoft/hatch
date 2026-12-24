@@ -4138,9 +4138,9 @@ public class AttentionControllerTests : IDisposable
 
     // ---- Harness ----
 
-    private static readonly DateTimeOffset Now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public required HatchContext Db { get; init; }
         public required IAuthService Keys { get; init; }
@@ -4226,6 +4226,25 @@ public class AttentionControllerTests : IDisposable
         {
             tick(await Db.Statuses.FirstAsync(s => s.Id == statusId));
             await Db.SaveChangesAsync();
+        }
+
+        private Waiting? waiting;
+
+        /// <summary>The waiting list's reader, built beside <see cref="Attention"/> and over the same context.</summary>
+        public Waiting Waiting => waiting ??= NewWaiting(Db);
+
+        /// <summary>The same reader, for one whose scope holds only <paramref name="projects"/>.</summary>
+        public Waiting WaitingFor(params int[] projects) => NewWaiting(ScopeSeed.Request(Options, ScopeSeed.Only(projects)));
+
+        private Waiting NewWaiting(HatchContext db)
+        {
+            var claims = TestClaims.With();
+            var dispatch = new Dispatch(db, Actors, claims, Time, Keys, Sessions);
+            var options = Microsoft.Extensions.Options.Options.Create(new HatchOptions());
+            var attention = new AttentionRead(db, Actors, RunnerList, Time, dispatch, Backup, Keys, Watch, options, Caller, Sessions, Microsoft.Extensions.Options.Options.Create(Auth));
+            var stuck = new StuckList(db, new ReadyWork(dispatch, db, RunnerList, claims, Time), Time);
+
+            return new Waiting(db, Actors, Time, dispatch, attention, stuck, Caller, Keys);
         }
 
         /// <summary>The same controller, for a reader whose scope holds only <paramref name="projects"/>.</summary>
@@ -4576,7 +4595,7 @@ public class AttentionControllerTests : IDisposable
     }
 
     /// <summary>A board with the shape the Playbooks migration leaves behind.</summary>
-    private static async Task<Harness> NewAsync(string backupPath = "", IssueClaims? claims = null)
+    internal static async Task<Harness> NewAsync(string backupPath = "", IssueClaims? claims = null)
     {
         var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var db = new HatchContext(options);
@@ -4705,7 +4724,7 @@ public class AttentionControllerTests : IDisposable
         return (service, status, process);
     }
 
-    private sealed class FakeBackupProcess : IBackupProcess
+    internal sealed class FakeBackupProcess : IBackupProcess
     {
         public byte[] Stdout { get; set; } = [];
         public int ExitCode { get; set; }
@@ -4719,8 +4738,8 @@ public class AttentionControllerTests : IDisposable
     }
 
     /// <summary>The display key of an issue these tests filed directly.</summary>
-    private static string Key(EfHatchIssue issue) => IssueKey.Format("AER", issue.Number);
+    internal static string Key(EfHatchIssue issue) => IssueKey.Format("AER", issue.Number);
 
-    private static T Value<T>(ActionResult<T> result) =>
+    internal static T Value<T>(ActionResult<T> result) =>
         result.Value ?? throw new InvalidOperationException($"expected a value, got {result.Result?.GetType().Name ?? "nothing"}");
 }

@@ -56,6 +56,11 @@ public class QueryFilterAuditTests
             + "would rank two callers' trains differently. It reads only the poll's own ids and their parents; "
             + "what leaves is a level, a flag and a key the route already holds, never the hidden issue's content."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["WaitingGraph.LoadAsync"] = (2, ListRule.LeftOut,
+            "The open tickets that cannot move until something clears, and the dependency edges between them, read across the "
+            + "whole house: a ticket in a project the caller cannot see is still held, so a count that left it out would say "
+            + "a different number to two readers of one waiting item. What leaves is a count, never a key, title or column of "
+            + "a hidden ticket. Both reads narrow to boards, so a list's todo is never read this way."),
         ["LetGo.CountsAsync"] = (1, ListRule.LeftOut,
             "How many times in a row each stalled issue has been let go, for the WIP load (HA-3456), which is the "
             + "house's and not the reader's: a stall on an issue in a project the caller cannot see still parks it, "
