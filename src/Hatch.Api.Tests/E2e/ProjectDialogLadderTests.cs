@@ -53,15 +53,9 @@ public class ProjectDialogLadderTests(ITestOutputHelper output)
             files: ambition
         """;
 
-    /// <summary>Two faults: neither is a stage, and neither is a level.</summary>
-    private const string TwoFaults =
-        """
-        stages:
-          alpha: Early
-        levels:
-          10:
-            name: Beyond
-        """;
+    /// <summary>Two faults, both found by the checker: a level's name past 40 characters, twice.</summary>
+    private static readonly string TwoFaults =
+        $"levels:\n  1:\n    name: {new string('a', 41)}\n  2:\n    name: {new string('b', 41)}\n";
 
     /// <summary>
     /// Runs against the dialog and reads the Ladder part, from its heading to the Members heading: the box, what
@@ -77,7 +71,7 @@ public class ProjectDialogLadderTests(ITestOutputHelper output)
           const part = [];
           for (let n = start.nextElementSibling; n && n !== end; n = n.nextElementSibling) part.push(n);
           const box = dialog.querySelector('textarea.hatch-ladder-box');
-          const controls = part.flatMap(e => [e, ...e.querySelectorAll('button, summary')]).filter(e => e.matches('button, summary'));
+          const controls = part.flatMap(e => [e, ...e.querySelectorAll('button, summary, a')]).filter(e => e.matches('button, summary, a'));
           const boxRect = box ? box.getBoundingClientRect() : null;
           const formRect = (box ? box.parentElement : dialog).getBoundingClientRect();
           return {
@@ -92,16 +86,16 @@ public class ProjectDialogLadderTests(ITestOutputHelper output)
             buttons: controls.filter(e => e.matches('button')).map(e => e.textContent.trim()),
             shortest: controls.length ? Math.min(...controls.map(e => e.getBoundingClientRect().height)) : 999,
             faults: Array.from(dialog.querySelectorAll('ul.hatch-ladder-faults > li')).map(li => li.textContent.trim()),
-            proposals: Array.from(dialog.querySelectorAll('li.hatch-ladder-proposal')).map(li => ({
+            proposalsJson: JSON.stringify(Array.from(dialog.querySelectorAll('li.hatch-ladder-proposal')).map(li => ({
               text: li.innerText,
               open: li.querySelector('details').open,
               buttons: Array.from(li.querySelectorAll('button')).map(b => b.textContent.trim())
-            }))
+            })))
           };
         }
         """;
 
-    private const string ScrollIntoViewScript = "(el) => { el.scrollIntoView({ block: 'start' }); return true; }";
+    private const string ScrollIntoViewScript = "(el) => { el.scrollIntoView({ block: 'center' }); return true; }";
 
     private sealed class LadderRead
     {
@@ -127,7 +121,10 @@ public class ProjectDialogLadderTests(ITestOutputHelper output)
 
         public string[] Faults { get; set; } = [];
 
-        public ProposalRead[] Proposals { get; set; } = [];
+        /// <summary>Each proposal as JSON: Playwright cannot build a nested object array, so <see cref="Proposals"/> reads it.</summary>
+        public string ProposalsJson { get; set; } = "[]";
+
+        public ProposalRead[] Proposals => JsonSerializer.Deserialize<ProposalRead[]>(ProposalsJson, Web)!;
     }
 
     private sealed class ProposalRead
@@ -201,7 +198,7 @@ public class ProjectDialogLadderTests(ITestOutputHelper output)
             await harness.FillAsync(deadline, $"{dialog} textarea.hatch-ladder-box", TwoFaults);
             await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Save\")");
             await harness.WaitForVisibleAsync(deadline, $"{dialog} ul.hatch-ladder-faults");
-            var faulty = await ReadAsync(harness, deadline, dialog, profileName, "two-faults");
+            var faulty = await ReadAsync(harness, deadline, dialog, profileName, "two-faults", "ul.hatch-ladder-faults");
             Expect(faulty.Faults.Length == 2, $"two faults: found {faulty.Faults.Length} line(s): {string.Join(" | ", faulty.Faults)}", violations);
             Expect(faulty.BoxValue == TwoFaults, "two faults: the box did not keep what was typed", violations);
             Expect(await PresentAsync(harness, deadline, dialog), "two faults: the dialog closed", violations);
@@ -212,7 +209,7 @@ public class ProjectDialogLadderTests(ITestOutputHelper output)
 
             // 3. An owner, two proposals: approves the first, then the second is out of date with Reject alone, and is rejected.
             dialog = await OpenDialogAsync(harness, deadline, "LAC");
-            var two = await ReadAsync(harness, deadline, dialog, profileName, "proposals-two");
+            var two = await ReadAsync(harness, deadline, dialog, profileName, "proposals-two", "li.hatch-ladder-proposal");
             Expect(two.Proposals.Length == 2, $"proposals: expected two, found {two.Proposals.Length}", violations);
             if (two.Proposals.Length == 2)
             {
@@ -225,21 +222,21 @@ public class ProjectDialogLadderTests(ITestOutputHelper output)
 
             await harness.ClickAsync(deadline, $"{dialog} li.hatch-ladder-proposal:has-text(\"First reason\") button:text-is(\"Approve\")");
             await harness.WaitForVisibleAsync(deadline, $"{dialog} li.hatch-ladder-proposal:has-text(\"The ladder has changed since this was proposed.\")");
-            var approved = await ReadAsync(harness, deadline, dialog, profileName, "proposals-approved");
+            var approved = await ReadAsync(harness, deadline, dialog, profileName, "proposals-approved", "li.hatch-ladder-proposal");
             Expect(approved.BoxValue?.Contains("First name") == true, $"approved: the box did not take the new ladder: {approved.BoxValue}", violations);
             Expect(approved.Proposals.Length == 1 && approved.Proposals[0].Buttons.SequenceEqual(["Reject"]), "approved: the other should be out of date with Reject alone", violations);
             Expect((await GetLadderAsync(baseUrl, ids["LAC"])).Version == 1, "approved: the ladder was not written", violations);
 
             await harness.ClickAsync(deadline, $"{dialog} li.hatch-ladder-proposal button:text-is(\"Reject\")");
             await harness.WaitForVisibleAsync(deadline, $"{dialog} p:text-is(\"Nothing is waiting.\")");
-            var rejected = await ReadAsync(harness, deadline, dialog, profileName, "proposals-rejected");
+            var rejected = await ReadAsync(harness, deadline, dialog, profileName, "proposals-rejected", "p:text-is(\"Nothing is waiting.\")");
             Expect(rejected.Proposals.Length == 0 && rejected.BoxValue?.Contains("First name") == true, "rejected: the list or the box is wrong", violations);
             await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Cancel\")");
             await harness.WaitForHiddenAsync(deadline, dialog);
 
             // 4. A person who is not an owner: read-only, no buttons.
             dialog = await OpenDialogAsync(harness, deadline, "UNO");
-            var reader = await ReadAsync(harness, deadline, dialog, profileName, "non-owner");
+            var reader = await ReadAsync(harness, deadline, dialog, profileName, "non-owner", "p:text-is(\"Only an owner may change the ladder.\")");
             Expect(reader.ReadOnly, "non-owner: the box is writable", violations);
             Expect(reader.BoxValue?.Contains("name: Seen") == true, "non-owner: the box does not hold the ladder", violations);
             Expect(reader.Buttons.Length == 0, $"non-owner: found buttons [{string.Join(", ", reader.Buttons)}]", violations);
@@ -277,9 +274,10 @@ public class ProjectDialogLadderTests(ITestOutputHelper output)
 
     private static Task<bool> PresentAsync(E2eHarness harness, Deadline deadline, string dialog) => harness.IsVisibleAsync(deadline, dialog);
 
-    private async Task<LadderRead> ReadAsync(E2eHarness harness, Deadline deadline, string dialog, string profileName, string label)
+    /// <summary>Reads the part, then scrolls <paramref name="anchor"/> (the heading where none) to the middle so the screenshot shows what the assertions read.</summary>
+    private async Task<LadderRead> ReadAsync(E2eHarness harness, Deadline deadline, string dialog, string profileName, string label, string? anchor = null)
     {
-        await harness.EvaluateOnAsync<bool>(deadline, "scrolling the ladder into view", $"{dialog} h2:text-is(\"Ladder\")", ScrollIntoViewScript);
+        await harness.EvaluateOnAsync<bool>(deadline, "scrolling the ladder into view", $"{dialog} {anchor ?? "h2:text-is(\"Ladder\")"}", ScrollIntoViewScript);
         var read = await harness.EvaluateOnAsync<LadderRead>(deadline, "reading the ladder part", dialog, LadderScript);
         var path = await harness.ScreenshotAsync(deadline, $"ladder-{profileName}-{label}");
         output.WriteLine($"--- {profileName} {label}: box {read.BoxWidth}x{read.BoxHeight} of {read.FormWidth}, buttons [{string.Join(", ", read.Buttons)}], shortest {read.Shortest}, faults {read.Faults.Length}, proposals {read.Proposals.Length}, screenshot {path}");

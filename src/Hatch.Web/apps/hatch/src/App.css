@@ -11559,6 +11559,11 @@ button.hatch-readiness-since-item[aria-current='true'] {
   resize: vertical;
 }
 
+.hatch-ladder-link {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
 .hatch-ladder-faults {
   margin: var(--sp-1) 0 0;
   padding-left: var(--sp-4);
@@ -11592,6 +11597,12 @@ button.hatch-readiness-since-item[aria-current='true'] {
 @media (max-width: 40rem) {
   .hatch-ladder-box {
     height: 24rem;
+  }
+
+  .hatch-ladder-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .hatch-ladder-proposal summary,

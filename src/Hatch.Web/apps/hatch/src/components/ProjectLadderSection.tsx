@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { HOUSE_SCALE, LADDER_CHANGED, ladderClears, ladderStamp } from '../lib/ladderEditor';
@@ -12,12 +13,17 @@ import type { LadderProposal } from '../types';
  */
 export function ProjectLadderSection({ editor, canEdit }: { editor: LadderEditor; canEdit: boolean }) {
   const { ladder, proposals } = editor;
+  // A refusal lands under a tall box, away from the Save that asked for it: bring it into view.
+  const faultsRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (editor.faults.length > 0) faultsRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [editor.faults]);
   return (
     <>
       <h2 className="hatch-section-title">Ladder</h2>
       <p className="hatch-section-hint text-muted">
         A ladder says what each of a product's nine readiness levels means for this project.{' '}
-        <Link to="/docs/readiness#a-projects-ladder" target="_blank" rel="noreferrer">
+        <Link className="hatch-ladder-link" to="/docs/readiness#a-projects-ladder" target="_blank" rel="noreferrer">
           How a ladder is written
         </Link>
       </p>
@@ -38,7 +44,7 @@ export function ProjectLadderSection({ editor, canEdit }: { editor: LadderEditor
           />
           <p className="hatch-section-hint text-muted">{ladderStamp(ladder)}</p>
           {editor.faults.length > 0 && (
-            <ul className="hatch-ladder-faults text-danger" role="alert">
+            <ul ref={faultsRef} className="hatch-ladder-faults text-danger" role="alert">
               {editor.faults.map((fault, i) => (
                 <li key={i}>{fault}</li>
               ))}
@@ -78,7 +84,7 @@ function ProposalList({
   if (proposals === null) return null;
   return (
     <>
-      <h3 className="hatch-ladder-proposals-title">Proposed changes</h3>
+      <h3 className="hatch-section-title">Proposed changes</h3>
       {proposals.length === 0 && <p className="text-muted">Nothing is waiting.</p>}
       {proposals.length > 0 && (
         <ul className="hatch-ladder-proposals">
@@ -90,7 +96,7 @@ function ProposalList({
                   <>
                     {' '}
                     for{' '}
-                    <Link to={`/issues/${p.issueKey}`} target="_blank" rel="noreferrer">
+                    <Link className="hatch-ladder-link" to={`/issues/${p.issueKey}`} target="_blank" rel="noreferrer">
                       {p.issueKey}
                     </Link>
                   </>
