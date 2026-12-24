@@ -1,0 +1,89 @@
+---
+title: The Chief of Staiff
+section: Running agents
+order: 56
+summary: The board's own part that watches the board and keeps a notebook, how to turn it on, what it may do, and how to read a pass.
+---
+
+The Chief of Staiff is a part the board keeps for itself. It reads the board, keeps
+a notebook of what it is watching, and says what it sees and what it would propose.
+It is spelled "Staiff" on purpose, everywhere.
+
+It is judged by the hours work waits on a person, never by how much it says. So it
+speaks up only with something a person can finish from the message.
+
+## Turning it on
+
+The part is off until an admin names a runner for it in the settings. The runner is
+one of the runners' keys, by name; the part's passes are handed to that runner and
+to no other. With no runner named the part is off, and the page says what the part
+is and nothing more.
+
+This page only reads. The controls that name the runner arrive with the settings.
+
+## What it may do
+
+For now it acts on nothing. It may:
+
+- **Read the board**, and ask to read a ticket in full.
+- **Keep a notebook**: one thread for each ticket or thing it is watching, with what
+  it watches, what it expects, and when it will look again.
+- **Say** something, about a ticket or about the board.
+- **Propose** something, as a kind, a ticket and a reason.
+
+A proposal is only a proposal. Anything real that it does later is a ticket on the
+board, and what cannot be undone it proposes. A person who corrects a thread in its
+notebook has the last word: the part cannot reword it, and the notebook says
+"Corrected by" that person.
+
+## The page
+
+The **Chief of Staiff** page, at `/staiff` and in the **Agents** group of the nav,
+reads from top to bottom:
+
+- **How the part stands**: on or off, the runner, how long ago the last pass was and
+  how long ago the last look was. A part that has stopped says so in the danger
+  colour with its reason. A part with no runner named says only what the part is.
+- **What waits on you**: the first five things that wait on you, each with what it
+  holds and frees and a link to its ticket.
+- **Notebook**: each thread, what it watches, what it expects, when it looks again,
+  and who corrected it where a person did.
+- **Passes**, newest first.
+
+A caller who reaches only some of the projects sees one line saying the page covers
+the whole board, and nothing else: what the part reads is the whole board's.
+
+The page reads again every minute, the attention control's own interval, while the tab
+is on screen.
+
+When the part has stopped, an admin whose scope is not narrowed sees a row for it in
+the attention panel, which counts in the badge as the goose's does.
+
+## How to read a pass
+
+A **look** is the part checking the board. Most looks find nothing changed and make no
+pass. A **pass** is a look that was worth a model's time, and each row says:
+
+- **What woke it**: a change on the board, the time, or a person.
+- **How it ended**: done, refused (its answer broke a rule and was not applied), failed
+  or lost (the runner never finished it), with the reason.
+- **The cost**, in dollars and tokens.
+- **One line on what it did.** A pass is first a glance, and a glance may ask to read
+  tickets closer, which makes it a longer look.
+
+Press a row to open it. It shows, in order:
+
+- **Given**: the text the model was handed, whole.
+- **Said**: what it had to say, each with its ticket where it named one.
+- **Did**: what it proposed, and which tickets it asked to read in full.
+- **Cost**, with the model for each stage.
+- **Notebook**: its threads as they were given and as they stood once its answer was
+  applied, a thread marked *new*, *changed* (with what it said before) or *gone*.
+  A notebook that was not kept says so.
+- **Its answers, as they came**, exactly as the model wrote them.
+
+A quiet stretch is one line between passes, such as "Looked 312 times, nothing
+changed", placed by the time of its last look.
+
+Everything a pass wrote is drawn as plain text. Markup in it does nothing: the text
+came from what strangers wrote on tickets, and the page does not trust it.

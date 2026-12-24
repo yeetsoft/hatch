@@ -53,6 +53,7 @@ export const NAV: NavEntry[] = [
       { to: '/playbooks', label: 'Playbooks' },
       { to: '/leaderboard', label: 'Leaderboard' },
       { to: '/goose', label: 'Goose' },
+      { to: '/staiff', label: 'Chief of Staiff' },
       { to: '/runner', label: 'Get the runner' },
     ],
   },

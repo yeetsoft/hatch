@@ -139,7 +139,7 @@ function BallotBranch({
     then Keep and Overturn. */
 function LookBackAfter({ question, onAnswered }: { question: Question; onAnswered: () => void }) {
   const program = programAnswer(question.answers);
-  const wentAheadOn = program?.first ?? keepOption(question.options);
+  const wentAheadOn = program?.first ?? question.settledOn ?? keepOption(question.options);
 
   return (
     <>
