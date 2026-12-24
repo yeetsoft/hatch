@@ -162,6 +162,19 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     }
 
     /// <summary>
+    /// The tickets in a done column, finished lately, whose recorded pull request the board still holds
+    /// as open. Declares the checkouts the way <see cref="ReviewAsync"/> does, and no more. A <c>404</c>
+    /// throws with its status: a board that does not have the route.
+    /// </summary>
+    public async Task<IReadOnlyList<FinishedPullRequestDto>> FinishedPullRequestsAsync(
+        IReadOnlyList<CheckoutEntry> checkouts, CancellationToken ct)
+    {
+        var parts = DeclareParts(checkouts);
+        var query = parts.Count == 0 ? "" : $"?{string.Join('&', parts)}";
+        return await Client.GetAsync<List<FinishedPullRequestDto>>($"/api/work/finished-pull-requests{query}", ct) ?? [];
+    }
+
+    /// <summary>
     /// What shipped, a window at a time - built the way <see cref="QueueAsync"/>
     /// is, leaving out every filter nobody set. <paramref name="projectId"/> is
     /// the id <c>changelog</c> resolved a <c>--project</c> key against; the

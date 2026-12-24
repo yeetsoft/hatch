@@ -441,6 +441,7 @@ public class ScopeRouteMatrixTests
         ("WorkController.GetNextWork", Rows(false, t => Get("/api/work/next"))),
         ("WorkController.GetQueue", Rows(false, t => Get("/api/work/queue"))),
         ("WorkController.GetReview", Rows(false, t => Get("/api/work/review"))),
+        ("WorkController.GetFinishedPullRequests", Rows(false, t => Get("/api/work/finished-pull-requests"))),
         ("WorkController.GetWork", Rows(false, t => Get($"/api/work/{t.Key}"))),
         ("WorkController.HopWork", Rows(false, t => Post($"/api/work/{t.Key}/hop"))),
         ("WorkController.VerdictWork", Rows(false, t => Post($"/api/work/{t.Key}/verdict?heldToken={Guid.NewGuid()}"))),
@@ -507,6 +508,11 @@ public class ScopeRouteMatrixTests
         ("AreasController.GetEvents", Lookup(t => Get($"/api/areas/{t.AreaId}/events"))),
         ("AreasController.PutNote", Lookup(t => Put($"/api/areas/{t.AreaId}/note", new { text = "a note" }))),
         ("AreasController.DeleteNote", Lookup(t => Delete($"/api/areas/{t.AreaId}/note"))),
+        ("AreaNumbersController.PutNumber", Lookup(t => Put($"/api/areas/{t.AreaId}/numbers/visits/{DateTime.UtcNow:yyyy-MM-dd}", new { value = 1 }))),
+        ("AreaNumbersController.PostNumbers", Lookup(t => Post($"/api/projects/{t.ProjectId}/numbers", new
+        {
+            numbers = new[] { new { areaId = t.AreaId, name = "visits", day = $"{DateTime.UtcNow:yyyy-MM-dd}", value = 1 } },
+        }))),
         ("IssuePassesController.GetPasses", Lookup(t => Get($"/api/issues/{t.Key}/passes"))),
         ("IssueChangesController.GetChanges", Lookup(t => Get($"/api/issues/{t.Key}/changes"))),
         ("IssueChangesController.PostOutcome", Lookup(t => Post($"/api/issues/{t.Key}/changes/1/outcomes", new { epicKey = OtherIssue, outcome = "carries_on", why = "x" }))),

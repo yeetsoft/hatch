@@ -1,0 +1,65 @@
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// Posting numbers on areas: one at a time, or up to 1,000 on one project's areas. See
+/// <see cref="EfHatchAreaNumber"/> and <see cref="AreaNumberWrites"/>.
+/// </summary>
+/// <remarks>
+/// Open to a key as well as a person, unlike every write in <see cref="AreasController"/>,
+/// which is why these are not there: whoever holds a number posts it, and that is often a
+/// program. No event is written; the row says who posted it and when. An area or project the
+/// caller cannot see answers 404.
+/// </remarks>
+[ApiController]
+[RequireRole(PersonRole.User, AcceptKey = true)]
+public class AreaNumbersController(HatchContext db, ICallerIdentity caller, TimeProvider time) : ControllerBase
+{
+    /// <summary>
+    /// Stores what <c>name</c> read on <c>day</c> for the area, replacing what was there, and
+    /// answers the row as stored. A rule broken answers <c>400</c> with one sentence.
+    /// </summary>
+    [HttpPut("api/areas/{id:long}/numbers/{name}/{day}")]
+    public async Task<ActionResult<AreaNumberDto>> PutNumber(long id, string name, string day, AreaNumberRequest request, CancellationToken ct)
+    {
+        if (await db.Areas.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
+
+        if (AreaNumberWrites.Check(name, day, request.Value, time, out var read) is { } bad) return BadRequest(bad);
+
+        var number = new AreaNumberWrites.Number(area.Id, name, read.Day, read.Value);
+        var (refused, _) = await AreaNumberWrites.WriteAsync(db, caller, time, area.ProjectId, [number], ct);
+        if (refused is not null) return BadRequest(refused);
+
+        var stored = await db.AreaNumbers.AsNoTracking()
+            .SingleAsync(n => n.AreaId == area.Id && n.Name == name && n.Day == read.Day, ct);
+        return AreaNumberWrites.Map(stored);
+    }
+
+    /// <summary>
+    /// Stores a batch of numbers on the project's areas, all or none. A bad entry answers
+    /// <c>400</c> naming every bad entry's position; a batch of the wrong size, or one that
+    /// would take the project past its names, answers <c>400</c> with one sentence.
+    /// </summary>
+    [HttpPost("api/projects/{id:int}/numbers")]
+    public async Task<ActionResult<AreaNumberBatchDto>> PostNumbers(int id, AreaNumberBatchRequest request, CancellationToken ct)
+    {
+        if (!await db.Projects.BoardsOnly().AnyAsync(p => p.Id == id, ct)) return NotFound();
+
+        if (request.Numbers is not { Count: >= 1 and <= AreaNumberWrites.MaxBatch } entries)
+            return BadRequest($"a batch holds 1 to {AreaNumberWrites.MaxBatch} numbers");
+
+        var (bad, numbers) = await AreaNumberWrites.ReadBatchAsync(db, time, id, entries, ct);
+        if (bad.Count > 0) return BadRequest(new AreaNumbersRefusedDto(bad));
+
+        var (refused, written) = await AreaNumberWrites.WriteAsync(db, caller, time, id, numbers, ct);
+        if (refused is not null) return BadRequest(refused);
+
+        return written;
+    }
+}

@@ -259,6 +259,11 @@ public class AdminSurfaceTests
         // answer instead of a hundred.
         "WorkController.GetQueue",
 
+        // The finished tickets whose pull request is still recorded as open,
+        // for the same runner's poll, which closes the empty ones. A read, and
+        // one that says strictly less than the issues do.
+        "WorkController.GetFinishedPullRequests",
+
         // The review column's branches and what the board holds about each, for
         // a runner's poll. A read, and one that says strictly less than the
         // issues do: the verdicts already ride IssueDto.
@@ -545,6 +550,8 @@ public class AdminSurfaceTests
 
         // A project's areas. Key-accepting like the
         // module around them; the action refuses a key every write - see AreasController.
+        "AreaNumbersController.PostNumbers",
+        "AreaNumbersController.PutNumber",
         "AreasController.DeleteArea",
         "AreasController.DeleteGoal",
         "AreasController.DeleteNote",
@@ -1389,6 +1396,8 @@ public class AdminSurfaceTests
         "ImportController.Import",
         "ImportController.Preview",
         "ImportController.PreviewText",
+        "AreaNumbersController.PostNumbers",
+        "AreaNumbersController.PutNumber",
         "AreasController.DeleteArea",
         "AreasController.DeleteGoal",
         "AreasController.DeleteNote",
@@ -1573,6 +1582,7 @@ public class AdminSurfaceTests
         "WipReportController.GetWipReport",
         "TimeSplitController.GetTimeSplit",
         "WorkController.ClosedWork",
+        "WorkController.GetFinishedPullRequests",
         "WorkController.GetNextWork",
         "WorkController.GetQueue",
         "WorkController.GetReview",

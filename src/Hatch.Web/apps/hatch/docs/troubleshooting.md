@@ -1027,6 +1027,56 @@ CPU, memory, threads or database connections.
   runner's turns or takeover poll, which wait up to 25 seconds, gets that wait
   on top, so it writes no line until it has run past 25 seconds plus the bound.
   The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Find the request that fills the heap.** A request that uses memory until
+  the copy is killed never ends, and writes neither line above. When the heap
+  reaches `Hatch__HeapWarnPercent` (default `80`, `0` for none) of its
+  ceiling, the API writes one Warning line naming every request in flight at
+  that moment, longest-running first:
+
+  ```
+  docker compose logs api | grep "Heap at"
+  ```
+
+  For example: *Heap at 82% of its ceiling (943718400 of 1150844928 bytes), 7
+  requests in flight: POST api/issues/{key}/move 8410 ms 120344 rows 6
+  statements; GET api/work/next 210 ms 40 rows 18 statements; ...*. The
+  ceiling is the limit the runtime holds the heap to, which under a container
+  memory limit is 75% of that limit by default. It is looked at each second
+  and after each full collection, and written once per crossing: it is
+  written again only after the heap has fallen 10 points below the setting and
+  risen back. At most 50 requests are named, then "and N more". The oldest
+  request is not always the one filling the heap, but a request that is both
+  old and reading many rows is the first to look at. The line is written below
+  the ceiling on purpose: the console logger writes from a background queue, so
+  a line logged an instant before a crash may never reach the log. The setting
+  is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Read how the copy stood before a crash.** Every minute the API writes one
+  Information line (`Hatch__PressureLogSeconds`, default `60`, `0` for none),
+  so the log shows how it stood up to the moment it died, though its memory
+  died with it:
+
+  ```
+  docker compose logs api | grep "Pressure:"
+  ```
+
+  For example: *Pressure: heap 943718400 bytes (82%), GC paused 3.5%, pool 30
+  of 30 in use, 0 idle, 12 waiting, quartz 1 in use, 2 idle, 41 threads, 0
+  queued, 7 in flight, 1840 requests in 60s: GET api/board=900; GET
+  api/issues=410; ...*. The fields, by their structured-log names:
+  `HeapBytes` and `HeapPercent` (of the ceiling the runtime holds the heap to,
+  as in the line above); `GcPausePercent`, the share of the interval, not of
+  the time since start, so an interval with no pause reads `0`; `PoolSize`,
+  `PoolInUse`, `PoolIdle` and `PoolWaiting` for the main database pool, where
+  `PoolWaiting` is the requests held for a connection now; `QuartzInUse` and
+  `QuartzIdle` for the scheduler's pool; `Threads` and `Queued` for the thread
+  pool; `InFlight`, the requests running now; `Requests` and `Seconds`, the
+  requests made since the line before and how long ago that was; and `Routes`.
+  `Routes` names the ten routes with the most requests in the interval as
+  `METHOD route=count`, then `and N more=count` for the rest, so `Requests`
+  is always the sum of every route, fast ones included. Routes are named by
+  pattern and never by path. A pool the API has not opened reads `0`. The
+  first line covers the time since the API started. The setting is in [what the
+  API reads](deployment-overview#what-the-api-reads).
 - **Rows are counted as they are read.** `rows` is the rows the request's
   commands handed back, added as each is read and not when the reader closes,
   so a request that was cancelled or threw part-way shows the rows it read

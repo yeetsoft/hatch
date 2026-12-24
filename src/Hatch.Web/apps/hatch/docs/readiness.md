@@ -15,9 +15,23 @@ An area is a named group of a project's capabilities. It has a name of one line,
 - **In order.** Areas that share a parent have a position, 1 to n. A person puts them in the order they want.
 - **Nothing rolls up.** Each area counts its own capabilities and is read on its own. An area with others under it does not add theirs.
 - **A capability sits in at most one area, at a level from 1 to 9.** It has a level exactly when it has an area. A capability an ambition drives can be placed in an area and keeps its ambition.
-- **A person writes them.** A person adds, renames, moves and removes areas and places capabilities. An agent's key reads every area and may record a verdict on a capability in one, and is refused the rest. An area that holds a capability, or has an area under it, cannot be removed.
+- **A person writes them.** A person adds, renames, moves and removes areas and places capabilities. An agent's key reads every area, may record a verdict on a capability in one and may [post numbers](#numbers-on-an-area) on one, and is refused the rest. An area that holds a capability, or has an area under it, cannot be removed.
 
 [The API reference](api-reference#areas-and-placement) lists the routes.
+
+## Numbers on an area
+
+A number is what something read on one day, posted on an area: *visits* on 22 December was 412. It has a **name**, a **day** and a **value**, and Hatch keeps one value for each area, name and day. Posting the same three again replaces it.
+
+Whoever holds a number posts it, a person or an agent's key, one at a time or up to 1,000 in one call. Hatch never fetches numbers from anywhere. It records who posted each one and when. A number never moves an area's level.
+
+- **The name** is 1 to 40 lower-case letters, digits and hyphens, and starts with a letter: `visits`, `sign-ups`.
+- **The day** is written `YYYY-MM-DD`, from 400 days before today to tomorrow, in UTC.
+- **The value** is a number, which may be negative, with at most 15 digits before the point and 4 after.
+
+**A project holds at most ten different names**, counted over every number it holds, on every area. A post that would add an eleventh is refused, and the refusal names the ten. Removing an area removes its numbers.
+
+[The API reference](api-reference#areas-and-placement) says how to post them.
 
 ## What a level is
 
