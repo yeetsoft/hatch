@@ -13,6 +13,7 @@ import type {
   ActivityReport,
   Area,
   AreaCreateRequest,
+  AreaShapeOutcome,
   AreaOrderRequest,
   AreaGoalRequest,
   AreaSlot,
@@ -980,6 +981,12 @@ export const orderAreas = (projectId: number, request: AreaOrderRequest) =>
   fetchJson<Area[]>(`/api/projects/${projectId}/areas/order`, { method: 'PUT', ...asJson(request) });
 /** Removes an area that holds no capability and has none under it; the server refuses otherwise, in words. */
 export const removeArea = (id: number) => fetchJson<void>(`/api/areas/${id}`, { method: 'DELETE' });
+/** Asks for the next levels of these areas, all of one project: an answer for each, in the order sent. A person's
+    call, refused whole for a key and for a project with no shaping playbook row, in words. */
+export const postAreaShape = (projectId: number, areaIds: number[]) =>
+  fetchJson<AreaShapeOutcome[]>(`/api/projects/${projectId}/areas/shape`, { method: 'POST', ...asJson({ areaIds }) });
+/** Withdraws an area's waiting ask. The server refuses one whose ticket is already filed, naming the ticket. */
+export const deleteAreaShape = (areaId: number) => fetchJson<void>(`/api/areas/${areaId}/shape`, { method: 'DELETE' });
 /** Sets or changes an area's goal: a level above its own, and a day or null. Answers the area. */
 export const setAreaGoal = (id: number, request: AreaGoalRequest) =>
   fetchJson<Area>(`/api/areas/${id}/goal`, { method: 'PUT', ...asJson(request) });

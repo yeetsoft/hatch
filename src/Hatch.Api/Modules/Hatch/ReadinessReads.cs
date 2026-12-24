@@ -127,7 +127,8 @@ internal static class ReadinessReads
             var own = shapings.Where(s => s.ProjectId == id).ToList();
             var waiting = own.Count(s => s.IssueId is null);
             var verdict = ShapingVerdict.Judge(key, dailyLimit, own.Where(s => s.FiledAt is not null).Select(s => s.FiledAt!.Value).ToList(), waiting, readAt);
-            return new ReadinessProjectShapingDto(dailyLimit, waiting, verdict.NextMayFileAt);
+            var filedInDay = own.Count(s => s.FiledAt is { } at && at > dayAgo);
+            return new ReadinessProjectShapingDto(dailyLimit, waiting, verdict.NextMayFileAt, filedInDay);
         }
 
         // Waiting on a person is asked of the open epics serving a capability that does not hold, so the
