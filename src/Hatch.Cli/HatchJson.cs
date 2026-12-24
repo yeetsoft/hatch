@@ -89,6 +89,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(List<AreaDto>))]
 [JsonSerializable(typeof(AreaNumberDto))]
 [JsonSerializable(typeof(AreaNumberBatchDto))]
+[JsonSerializable(typeof(AreaNumbersRemovedDto))]
 [JsonSerializable(typeof(AreaNumbersRefusedDto))]
 [JsonSerializable(typeof(ReadinessDto))]
 [JsonSerializable(typeof(CapabilityVerdictDto))]

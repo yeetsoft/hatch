@@ -543,6 +543,7 @@ public class AdminSurfaceTests
 
         // A project's areas. Key-accepting like the
         // module around them; the action refuses a key every write - see AreasController.
+        "AreaNumbersController.DeleteNumbers",
         "AreaNumbersController.PostNumbers",
         "AreaNumbersController.PutNumber",
         "AreasController.DeleteArea",
@@ -1387,6 +1388,7 @@ public class AdminSurfaceTests
         "ImportController.Import",
         "ImportController.Preview",
         "ImportController.PreviewText",
+        "AreaNumbersController.DeleteNumbers",
         "AreaNumbersController.PostNumbers",
         "AreaNumbersController.PutNumber",
         "AreasController.DeleteArea",

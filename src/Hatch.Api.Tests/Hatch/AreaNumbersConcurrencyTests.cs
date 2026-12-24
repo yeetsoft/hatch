@@ -71,6 +71,39 @@ public class AreaNumbersConcurrencyTests
     }
 
     [SkippableFact]
+    public async Task RemovingAName_DeletesInTheDatabase_PastTheQueryFilter_AndWritesOneEvent()
+    {
+        await using var h = await NewAsync();
+        await h.NewController().PutNumber(h.AreaId, "visits", Day, Body("1"), default);
+        await h.NewController().PutNumber(h.AreaId, "visits", "2026-12-16", Body("2"), default);
+        await h.NewController().PutNumber(h.AreaId, "signups", Day, Body("3"), default);
+
+        // A caller who sees only this project: the filter's subquery rides along into the delete.
+        await using var scoped = new HatchContext(
+            new DbContextOptionsBuilder<HatchContext>().UseNpgsql(h.ConnectionString).Options,
+            new RequestScope { Current = new VisibleProjects(false, new HashSet<int> { h.ProjectId }) });
+        var controller = new AreaNumbersController(scoped, Caller(), new FakeTimeProvider(Now));
+
+        Assert.Equal(2, (await controller.DeleteNumbers(h.ProjectId, "visits", default)).Value!.Removed);
+
+        await using var db = h.NewContext();
+        Assert.Equal("signups", (await db.AreaNumbers.SingleAsync()).Name);
+        Assert.Equal(EfHatchProjectEvent.NumbersRemoved, (await db.ProjectEvents.SingleAsync()).Kind);
+
+        // The prune reads past the filter, and goes through the same delete.
+        db.AreaNumbers.Add(new EfHatchAreaNumber
+        {
+            ProjectId = h.ProjectId, AreaId = h.AreaId, Name = "old", Day = new DateOnly(2025, 1, 1),
+            Value = 1, PostedBy = "a person", PostedAt = Now,
+        });
+        await db.SaveChangesAsync();
+        await using var job = h.NewContext();
+        await new AreaNumbersPruneJob(job, new FakeTimeProvider(Now), Microsoft.Extensions.Logging.Abstractions.NullLogger<AreaNumbersPruneJob>.Instance)
+            .RunAsync(default);
+        Assert.Equal(["signups"], await db.AreaNumbers.AsNoTracking().Select(n => n.Name).ToListAsync());
+    }
+
+    [SkippableFact]
     public async Task RemovingAnArea_RemovesItsNumbers()
     {
         await using var h = await NewAsync();
@@ -124,6 +157,7 @@ public class AreaNumbersConcurrencyTests
     {
         private readonly List<HatchContext> contexts = [];
 
+        public string ConnectionString { get; } = connectionString;
         public int ProjectId { get; } = projectId;
         public long AreaId { get; } = areaId;
 
