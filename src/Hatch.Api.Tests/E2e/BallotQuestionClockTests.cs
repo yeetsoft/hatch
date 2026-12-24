@@ -27,17 +27,44 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
 
     private static readonly QuestionOptionDto[] Options = [new("per-node", "Costs nothing", true), new("per-tree", "Costs a rewrite", false)];
 
+    private static readonly QuestionOptionDto[] FallbackOptions =
+    [
+        new("by hand", "Run it yourself", Recommended: true, NeedsPerson: true),
+        new("skip", "Leave it out", GoesOn: true),
+    ];
+
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task TheClock_SaysWhenAndStops_AtTheDesktopProfile() => RunAsync("BallotQuestionClockDesktop", "desktop", null);
+    public Task TheClock_SaysWhenAndStops_AtTheDesktopProfile() =>
+        RunAsync(
+            "BallotQuestionClockDesktop", "desktop", null, Options, "Q-clock: per node or per tree?",
+            ["Goes ahead on \"per-node\" at", "Easy to undo."]);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task TheClock_SaysWhenAndStops_AtThePhoneProfile()
     {
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
-        return RunAsync("BallotQuestionClockPhone", "phone", DeviceProfile.IPhone14Pro);
+        return RunAsync(
+            "BallotQuestionClockPhone", "phone", DeviceProfile.IPhone14Pro, Options, "Q-clock: per node or per tree?",
+            ["Goes ahead on \"per-node\" at", "Easy to undo."]);
     }
 
-    private async Task RunAsync(string name, string profileName, DeviceProfile? profile)
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheClock_NamesTheFallback_AtTheDesktopProfile() =>
+        RunAsync(
+            "BallotQuestionClockFallbackDesktop", "desktop", null, FallbackOptions, "Q-fallback: by hand or skip it?",
+            ["Goes ahead on \"skip\" at", ", since the recommendation needs a person. Easy to undo."]);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheClock_NamesTheFallback_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunAsync(
+            "BallotQuestionClockFallbackPhone", "phone", DeviceProfile.IPhone14Pro, FallbackOptions, "Q-fallback: by hand or skip it?",
+            ["Goes ahead on \"skip\" at", ", since the recommendation needs a person. Easy to undo."]);
+    }
+
+    private async Task RunAsync(
+        string name, string profileName, DeviceProfile? profile, QuestionOptionDto[] options, string body, string[] settleTexts)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -53,7 +80,7 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            var questionId = await deadline.BoundAsync("filing the question", () => SeedAsync(baseUrl));
+            var questionId = await deadline.BoundAsync("filing the question", () => SeedAsync(baseUrl, options, body));
             await deadline.BoundAsync("starting its clock", () => StartClockAsync(harness.Services, questionId));
 
             await harness.OpenAsync(deadline, baseUrl, "/ballot");
@@ -61,16 +88,18 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".hatch-ballot-card-settle");
             var card = page.Locator(".hatch-ballot-card");
             var line = card.Locator(".hatch-ballot-card-settle");
-            await deadline.BoundAsync("reading when it goes ahead", () => Assertions.Expect(line).ToContainTextAsync("Goes ahead on \"per-node\" at"));
-            await deadline.BoundAsync("reading how easy it is to undo", () => Assertions.Expect(line).ToContainTextAsync("Easy to undo."));
+            foreach (var text in settleTexts)
+            {
+                await deadline.BoundAsync($"reading the settle line for \"{text}\"", () => Assertions.Expect(line).ToContainTextAsync(text));
+            }
             var stop = card.GetByRole(AriaRole.Button, new() { Name = "Stop the clock", Exact = true });
             await deadline.BoundAsync("finding Stop the clock", () => Assertions.Expect(stop).ToBeVisibleAsync());
-            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"question-clock-running-{profileName}")}");
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"{name}-running")}");
 
             await deadline.BoundAsync("pressing Stop the clock", () => stop.ClickAsync());
             await deadline.BoundAsync("reading the stopped line", () => Assertions.Expect(line).ToHaveTextAsync("The clock is stopped. It waits for you."));
             await deadline.BoundAsync("waiting for the button to go", () => Assertions.Expect(stop).ToHaveCountAsync(0));
-            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"question-clock-stopped-{profileName}")}");
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"{name}-stopped")}");
 
             var overflow = await deadline.BoundAsync("measuring the page", () =>
                 page.EvaluateAsync<double>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth"));
@@ -89,8 +118,8 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>One story with an open question graded easy, whose recommendation needs no person.</summary>
-    private static async Task<long> SeedAsync(string baseUrl)
+    /// <summary>One story with an open question graded easy, settling on <paramref name="options"/>.</summary>
+    private static async Task<long> SeedAsync(string baseUrl, QuestionOptionDto[] options, string body)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -98,7 +127,7 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
         var story = await SendAsync<IssueCreateRequest, IssueDto>(
             http, "/api/issues", new(project.Id, "story", "The story with a clock", null, null, null, null));
         var question = await SendAsync<CommentCreateRequest, CommentDto>(
-            http, $"/api/issues/{story.Key}/comments", new("Q-clock: per node or per tree?", "question", null, Options, Undo: QuestionUndo.Easy));
+            http, $"/api/issues/{story.Key}/comments", new(body, "question", null, options, Undo: QuestionUndo.Easy));
 
         return question.Id;
     }
