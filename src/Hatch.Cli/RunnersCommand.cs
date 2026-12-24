@@ -379,7 +379,7 @@ public sealed class RunnersCommand(Cli cli)
 
     /// <summary>
     /// Whether a runner is signed in to its forge, after its signing: <c>signed in
-    /// to its forge</c>, or <c>forge sign-in fails:</c> and what gh said. Nothing
+    /// to its forge</c>, <c>forge sign-in fails:</c> and what gh said, or <c>forge limited until</c> a time. Nothing
     /// where it never said, or said a word this build does not know, so a row from
     /// an older runner reads as it always has.
     /// </summary>
@@ -387,6 +387,9 @@ public sealed class RunnersCommand(Cli cli)
     {
         RunnerForge.Works => "  signed in to its forge",
         RunnerForge.Fails => row.ForgeWhy is { Length: > 0 } why ? $"  forge sign-in fails: {why}" : "  forge sign-in fails",
+        RunnerForge.Limited => row.ForgeUntil is { } until
+            ? $"  forge limited until {until.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC"
+            : "  forge limited",
         _ => "",
     };
 

@@ -1247,6 +1247,42 @@ public class EfHatchProjectLogo
 }
 
 /// <summary>
+/// One project's ladder: its stages and levels, each as the JSON text a
+/// <see cref="global::Hatch.Contracts.LadderDto"/> serialises to. One row per
+/// project, keyed the way <see cref="EfHatchProjectLogo"/> is.
+/// </summary>
+[Table("ProjectLadders")]
+public class EfHatchProjectLadder
+{
+    /// <summary>Both the primary key and the foreign key - one ladder per project, enforced by the schema.</summary>
+    [Key]
+    public int ProjectId { get; set; }
+
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>jsonb; a <see cref="global::Hatch.Contracts.LadderDto.Stages"/> dictionary, serialised.</summary>
+    public required string Stages { get; set; }
+
+    /// <summary>jsonb; a <see cref="global::Hatch.Contracts.LadderDto.Levels"/> dictionary, serialised.</summary>
+    public required string Levels { get; set; }
+
+    /// <summary>
+    /// Rises by one on every write. A concurrency token: a write naming a
+    /// version that is no longer current loses its <c>SaveChanges</c> to
+    /// <c>DbUpdateConcurrencyException</c> rather than a race, the same way
+    /// <see cref="EfHatchProject.NextIssueNumber"/> protects the issue mint.
+    /// </summary>
+    [ConcurrencyCheck]
+    public required int Version { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>Who last wrote it, kept as text so it still reads after the person or key is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string UpdatedBy { get; set; }
+}
+
+/// <summary>
 /// What a person wrote for one project's progress report. The report is built
 /// from figures and is never stored; this is the one thing in it a person
 /// writes. One per project and no history: saving replaces it, and clearing it

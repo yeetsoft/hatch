@@ -853,8 +853,10 @@ word this `hatch` does not know, prints nothing extra
 
 A runner that reports whether it is signed in to its forge adds
 `  signed in to its forge` or `  forge sign-in fails: <what gh said>` after the
-signing words and before any projects. A runner serving several checkouts reads
-as its worst: fails, then signed in. One that never said, or said a word this
+signing words and before any projects. A runner waiting out GitHub's rate limit
+adds `  forge limited until 21:15 UTC` (the time is the board's, in UTC; with none
+it prints `  forge limited`). A runner serving several checkouts reads as its worst:
+fails, then limited, then signed in. One that never said, or said a word this
 `hatch` does not know, prints nothing extra
 ([the runner](the-runner#forge-sign-in)).
 
