@@ -380,7 +380,7 @@ export const routes: Route[] = [
       };
 
       if (seed.caps === null) {
-        return { ...base, level: null, levelName: null, levelStage: null, stops: null, capabilities, levelThen: null, movedAt: null, goal: null };
+        return { ...base, level: null, levelName: null, levelStage: null, stageName: null, stops: null, capabilities, levelThen: null, movedAt: null, goal: null };
       }
 
       /* The level is the one below the lowest capability that does not hold, or the highest written where all do. */
@@ -396,6 +396,7 @@ export const routes: Route[] = [
         level,
         levelName: LEVELS[level].name,
         levelStage: LEVELS[level].stage,
+        stageName: LEVELS[level].stage,
         stops:
           stopsAt === null
             ? null
@@ -421,7 +422,7 @@ export const routes: Route[] = [
       basis: asked === null ? 'week' : 'given',
       levels: LEVELS,
       stages: STAGES,
-      projects: ids.length === 0 || ids.includes(project.id) ? [{ id: project.id, key: project.key, name: project.name, areas }] : [],
+      projects: ids.length === 0 || ids.includes(project.id) ? [{ id: project.id, key: project.key, name: project.name, areas, ladder: null }] : [],
     };
     return json(read);
   }),

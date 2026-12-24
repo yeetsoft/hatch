@@ -417,6 +417,30 @@ public class PartProposalsTests
         Assert.Equal(new PartActionCountsDto(0, 0, 0, 0, 0), Value(await w.Parts(w.Ann).ListActions(default)).Single().Last30Days);
     }
 
+    [Fact]
+    public async Task TheActionsRoute_CountsAStaleProposal_AsRanOut()
+    {
+        var w = await World.NewAsync();
+        var already = await w.IssueAsync();
+        var moved = await w.IssueAsync();
+        await w.PlanAsync((Kind, already.Key), (Kind, moved.Key));
+        var ids = (await w.RowsAsync()).Select(r => r.Id).ToList();
+
+        (await w.ReloadAsync(already)).HumanWork = true;
+        await w.Db.SaveChangesAsync();
+        await w.Proposals.ExpireAsync(w.Time.GetUtcNow(), default);
+
+        (await w.ReloadAsync(moved)).StatusId = w.Doing.Id;
+        await w.Db.SaveChangesAsync();
+        Assert.Equal(PartPressCase.Stale, (await w.Proposals.PressAsync(ids[1], w.Ann.Id, "Ann", PartProposals.Do, default)).Case);
+
+        Assert.All(await w.RowsAsync(), r => Assert.Equal(EfHatchPartProposal.Stale, r.State));
+        Assert.Equal(new PartActionCountsDto(0, 0, 2, 0, 0), Value(await w.Parts(w.Ann).ListActions(default)).Single().Last30Days);
+
+        w.Time.Advance(TimeSpan.FromDays(31));
+        Assert.Equal(new PartActionCountsDto(0, 0, 0, 0, 0), Value(await w.Parts(w.Ann).ListActions(default)).Single().Last30Days);
+    }
+
     // ---- what a pass may propose ----
 
     [Fact]

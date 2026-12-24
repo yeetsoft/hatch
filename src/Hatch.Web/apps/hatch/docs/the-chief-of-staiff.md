@@ -114,7 +114,9 @@ reads from top to bottom:
   off, so **Undo** stays reachable on a part that has stopped. It has three parts:
   - **Kinds of action**: each kind with its words, its level (`say`, `propose`,
     `do-and-report` or `do`), who set it and how long ago, and the last 30 days, as the
-    server counted them: pressed, refused, ran out, done alone, undone. An admin changes
+    server counted them: pressed, refused, ran out, done alone, undone. Ran out is what
+    ended unpressed (`expired` or `stale`): after three days, already as asked, or the
+    ticket had moved on. An admin changes
     the level in place; it saves when the choice changes, and the page then shows the saved
     level, or the sentence the server refused it with. A kind with no undo offers nothing
     above `propose`, and its row says why. Anyone else sees the level as text, with no control.

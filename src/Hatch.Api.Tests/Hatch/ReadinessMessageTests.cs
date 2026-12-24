@@ -54,6 +54,65 @@ public class ReadinessMessageTests
         new(id, 1, parent, name, null, level, level is null ? null : $"Level {level}", level is null ? null : "Beta",
             stops, caps ?? [], then ?? level, movedAt, goal);
 
+    // ---- a project with a ladder ----------------------------------------------------------------------------
+
+    private static ChatMessageContent Laddered(string writtenFor)
+    {
+        var cap = Cap(7, "Retries");
+        var areas = new[]
+        {
+            Area(1, "Posts", 3, goal: new ReadinessGoalDto(5, "Featured", null, false, false, false, [Gap(cap, covered: false)]),
+                    caps: [cap], stops: new ReadinessStopDto(4, "Listed", [new ReadinessBlockerDto(7, "Retries", "not_checked")]))
+                with { LevelName = "Shipped", StageName = "Ideas" },
+            Area(2, "Feed", 4, then: 3, movedAt: Now.AddDays(-2)) with { LevelName = "Listed", StageName = "Prototype" },
+            Area(3, "Search", 3, goal: new ReadinessGoalDto(5, "Featured", null, false, false, true, [])) with { LevelName = "Shipped" },
+            Area(4, "Tags", 3, goal: new ReadinessGoalDto(5, "Featured", null, false, false, false, []),
+                    caps: [cap]) with { LevelName = "Shipped" },
+        };
+        var read = Read(areas);
+
+        return ReadinessMessage.Compose(
+            read with { Projects = [read.Projects[0] with { Ladder = new ReadinessLadderDto(1, [], []) }] }, writtenFor, Zone(0), Url);
+    }
+
+    [Theory]
+    [InlineData("team")]
+    [InlineData("client")]
+    public void ALadderedProject_SaysLevelWhereOthersSayTrl_AndNamesEachRowsLevel(string writtenFor)
+    {
+        var content = Laddered(writtenFor);
+        var lines = content.Lines!;
+
+        Assert.StartsWith("4 areas on the 1 to 9 scale · median Level 3 · 3 goals · 1 moved up since ", content.Body);
+        Assert.Contains("▰▰▰▱▱▱▱▱▱ Posts · Level 3 Shipped · Ideas · goal 5", lines);
+        Assert.Contains("▰▰▰▰▱▱▱▱▱ Feed · Level 4 Listed · Prototype · ▲ from 3", lines);
+        // With no stage name sent, the house stage stands.
+        Assert.Contains("▰▰▰▱▱▱▱▱▱ Search · Level 3 Shipped · Beta · goal 5", lines);
+        Assert.Contains("Posts to Level 5: 1 capability in the gap, 0 with work behind them", lines);
+        Assert.Contains("Search to Level 5: Nothing is written at Level 5 or above. A goal cannot be met until something is.", lines);
+        Assert.Contains("Tags to Level 5: No capability between Level 3 and 5 is waiting to hold.", lines);
+        Assert.Contains("Feed rose from 3 to 4 on 20 Dec", lines);
+        Assert.DoesNotContain("TRL", content.Body + string.Join("\n", lines));
+        // Level names go on the rows alone.
+        Assert.DoesNotContain(lines, l => l.Contains("Featured", StringComparison.Ordinal));
+
+        if (writtenFor == "team")
+        {
+            Assert.Contains(One + "To Level 4: Retries has not been checked.", lines);
+            Assert.Contains(One + "Nothing is written yet.", lines);
+        }
+    }
+
+    [Fact]
+    public void ALadderedSentence_SaysLevelAboveWhatIsWritten()
+    {
+        var read = Read([Area(1, "Posts", 3, caps: [Cap(7, "Retries")])]);
+        var content = ReadinessMessage.Compose(
+            read with { Projects = [read.Projects[0] with { Ladder = new ReadinessLadderDto(1, [], []) }] }, "team", Zone(0), Url);
+
+        Assert.Contains(One + "Nothing is written above Level 3.", content.Lines!);
+    }
+
     // ---- the words, read from the file the page's tests read ------------------------------------------------
 
     public static TheoryData<string, string> Wordings() => new() { { "team", "team" }, { "client", "client" } };

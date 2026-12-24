@@ -2706,11 +2706,11 @@ and no event on the ambition.
 `GET /readiness` answers `ReadinessDto(ReadAt, Since, Basis, Levels, Stages, Projects)`: the scale, then
 each project in the caller's scope by key, with its areas in order, each top-level area
 followed by those under it. A key may read it. Each `ReadinessAreaDto` carries its
-`Level` with `LevelName` and `LevelStage`, `Stops`, and its `Capabilities` by level and
+`Level` with `LevelName`, `LevelStage` and `StageName`, `Stops`, and its `Capabilities` by level and
 then id. The level is read from the capabilities' newest verdicts and stored nowhere:
 the lowest level a capability does not hold at, less one, or the highest level written
 where all hold, or `0` with none written. An area is read on its own, and one with areas
-under it and no capability of its own is a heading, whose three level fields, `Stops` and
+under it and no capability of its own is a heading, whose level fields, `Stops` and
 `Goal` are `null`. `Stops` is `ReadinessStopDto(Level, LevelName, Blockers)` for the level above
 the area's own, each blocker a capability at that level that does not hold with its
 `State`, and is `null` where nothing is written above the area's level, at 9, or for a
@@ -2722,6 +2722,18 @@ hold-level question, a dangerous flag with an open question, or a hold; an epic 
 terminal or deferred column is not open), its `NewestVerdict`, its ambition's key and
 title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
 after its newest holding one, `null` where it holds or never held.
+
+Where a project has a [ladder](readiness#a-projects-ladder), the `LevelName` of an area, of its
+`Stops` and of its `Goal` is the ladder's name for that level, and the house name where the ladder
+gives none. `StageName` is the ladder's name for the area's stage, else the house word, and
+`LevelStage` is always the house word. Each `ReadinessProjectDto` carries `Ladder`: `null` where
+the project has no ladder or a cleared one, else `ReadinessLadderDto(Version, Stages, Levels)`.
+`Stages` holds all four as `ReadinessLadderStageDto(Stage, Name)`, `Stage` being the house word.
+`Levels` holds 1 to 9 as `ReadinessLadderLevelDto(Level, Name, Meaning, NameFromLadder,
+MeaningFromLadder, Files, Design, PreApproved)`, the house name and meaning standing where the
+ladder is blank and `Files` being `none` where it says nothing. It carries no brief and no
+standard capability. The top-level `Levels` and `Stages` are the house scale whatever any ladder
+says. The ladders add one statement to the read, however many projects it covers.
 
 An area with a goal carries `Goal`, a `ReadinessGoalDto(Level, LevelName, By, Met, PastDate,
 NothingWritten, Gap)`, and `null` otherwise. `Met` is true where the area's level is at or
@@ -4571,7 +4583,7 @@ however old.
 | POST | `/parts/board/look` | A person asks the part to look, and answers `202`. The next look makes a pass, without waiting out the gap; where a pass is open it waits for that one to end. A person's alone: a key is refused with `403` `key_not_accepted`. `409` with one sentence when the part is off or the day's passes are used. `404` for a caller whose scope is not every project |
 | GET | `/parts/board/passes` | The passes, newest first, without their texts, as `[{ id, createdAt, wokeBy: [{ kind, sentence }], stage, takenAt, endedAt, outcome, why, glanceModel, glanceTokens, glanceCost, lookModel, lookTokens, lookCost }]`. `kind` is `change`, `time` or `person`; `stage` is `glance` or `look`; `outcome` is `done`, `refused`, `failed`, `lost`, or `null` while open. `?limit=` is 50 unless given, at most 200. Open to a key. `404` for a caller whose scope is not every project |
 | GET | `/parts/board/looks` | The runs of looks that made no pass, newest first, as `[{ id, firstAt, lastAt, looks }]`. `?limit=` as for passes. Open to a key. `404` for a caller whose scope is not every project |
-| GET | `/parts/board/actions` | The kinds of action the part may propose, as `[{ kind, words, undoable, level, setBy, setAt, last30Days: { pressed, refused, ranOut, doneAlone, undone } }]`. `level` is `say`, `propose`, `do-and-report` or `do`, and reads `propose` where no admin has set it. `last30Days` counts the proposals that ended in the last 30 days by their stored state. Open to a key. `404` for a caller whose scope is not every project |
+| GET | `/parts/board/actions` | The kinds of action the part may propose, as `[{ kind, words, undoable, level, setBy, setAt, last30Days: { pressed, refused, ranOut, doneAlone, undone } }]`. `level` is `say`, `propose`, `do-and-report` or `do`, and reads `propose` where no admin has set it. `last30Days` counts the proposals that ended in the last 30 days by their stored state; `ranOut` is the `expired` and the `stale` ones. Open to a key. `404` for a caller whose scope is not every project |
 | PUT | `/parts/board/actions/{kind}/level` | An admin sets how far the part may go with a kind; body `{ level }`, answered as one row of `GET /parts/board/actions`. An admin's alone, and no key's: a key is refused. `400` with one sentence for an unknown level, and for a level above `propose` on a kind that has no undo; `404` for an unknown kind, and for a caller whose scope is not every project |
 | GET | `/parts/proposals` | The proposals still open, oldest first; or with `?state=done-alone`, what the part did by itself in the last 30 days and nobody has put back, newest first, so each has an id to undo. Any other `state` is `400`. Rows are `[{ id, kind, words, ticket, title, sentence, reason, forPerson, state, createdAt, expiresAt, endedAt, endedBy, endedWhy }]`. A person's alone: a key is refused with `403` `key_not_accepted`. `404` for a caller whose scope is not every project |
 | POST | `/parts/proposals/{id}/press` | A person answers a proposal; body `{ choice }`, `do` or `no`. `do` does it in the person's name, once however many presses race; `no` ends it and keeps the part from proposing the kind on that ticket again while it stays in its column. Answers `{ done, why, proposal }`. `409` with the same shape and a sentence in `why` where nothing was done: the proposal had already ended, or the ticket's column or its human work changed since (the proposal then ends `stale`). `403` where the person may not do it (the role, or the ticket's project in their scope), leaving it open. `400` for another `choice`; `404` for no proposal. A person's alone: a key is refused with `403` `key_not_accepted` |

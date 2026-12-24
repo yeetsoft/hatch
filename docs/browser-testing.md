@@ -81,6 +81,12 @@ WebKit `trace.zip` opens with its DOM snapshots, actions and network, but no fil
 screenshots; the viewport `page.png` a failed case leaves is the picture. Chromium's
 trace is unchanged.
 
+`make test-api API_FILTER=<fragment>` and `make test-api-db API_FILTER=<fragment>`
+narrow the API suite the same way, to the classes whose full name contains the
+fragment; a coding session runs the tests its change needs this way and leaves the
+full suite to the pull request's checks. A fragment that matches nothing still exits 0:
+read the `Passed:` count.
+
 An unfiltered `make test-e2e`, or `make test-api` (which runs these cases too),
 has not been measured past that 65-case batch, so on a Mac somebody is using,
 run a small batch with a fragment (`make test-e2e E2E_FILTER=<fragment>`) and
@@ -116,7 +122,8 @@ copied) and its browser from a per-process shared launch
 that is not installed is a skip, as before.
 `make test-e2e E2E_FILTER=<fragment>` narrows a run to the classes whose full
 name contains the fragment, so `make test-e2e E2E_FILTER=E2e.Board` runs the
-board cases alone.
+board cases alone. `API_FILTER` does the same for `make test-api` and
+`make test-api-db`.
 
 `OmittedRunnersTests.cs` drives the issue page's Omitted runners section against
 the real host: an own, a recused and an inherited row, Lift, Omit, the refusal
