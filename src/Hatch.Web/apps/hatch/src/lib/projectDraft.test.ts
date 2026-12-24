@@ -15,6 +15,7 @@ import {
   projectPriorityDiff,
   projectLandingDiff,
   projectDecisionsLimitDiff,
+  projectShapingDiff,
   projectQuestionClockDiff,
   projectFeedDiff,
   feedWaitsForPerson,
@@ -133,6 +134,7 @@ describe('openProjectDraft', () => {
       feedBrief: '',
       feedDailyLimit: 1,
       decisionsLimit: null,
+      shapingDailyLimit: 5,
       questionClock: { easyMinutes: null, hardMinutes: null, level: null, awayEasyMinutes: null, awayHardMinutes: null },
     });
     expect(draft.decisionsLimit).toBe('');
@@ -1667,6 +1669,58 @@ describe('projectDecisionsLimitDiff', () => {
     expect(projectDecisionsLimitDiff(withLimit('2.5', null))).toEqual({ decisionsLimit: 0 });
     expect(projectDecisionsLimitDiff(withLimit('abc', null))).toEqual({ decisionsLimit: 0 });
     expect(projectDecisionsLimitDiff(withLimit('abc', 6))).toEqual({ decisionsLimit: 0 });
+  });
+});
+
+describe('projectShapingDiff', () => {
+  const bare = {
+    id: 1,
+    key: 'AER',
+    name: 'Aerial',
+    color: null,
+    icon: null,
+    repositories: [],
+    landing: 'pull-request',
+    checksRequired: true,
+    onePullRequest: false,
+    autoHealBugEnabled: false,
+    onePullRequestPolicy: 'optional',
+    runnerTags: [],
+    reflectionCadenceDays: null,
+  } as unknown as Project;
+  const withLimit = (typed: string | undefined, held: number | undefined): ProjectDraft => ({
+    ...openProjectDraft({ ...bare, shapingDailyLimit: held }),
+    shapingDailyLimit: typed,
+  });
+
+  it('opens as the held number, and as 5 where the server predates the field', () => {
+    expect(openProjectDraft(bare).shapingDailyLimit).toBe('5');
+    expect(openProjectDraft({ ...bare, shapingDailyLimit: 12 }).shapingDailyLimit).toBe('12');
+  });
+
+  it('is null when the box is untouched, with and without a held limit', () => {
+    expect(projectShapingDiff(withLimit('5', undefined))).toBeNull();
+    expect(projectShapingDiff(withLimit('12', 12))).toBeNull();
+  });
+
+  it('is null for a draft that carries no limit at all, as the older literals do', () => {
+    expect(projectShapingDiff(withLimit(undefined, undefined))).toBeNull();
+  });
+
+  it('carries the number once it differs, trimmed', () => {
+    expect(projectShapingDiff(withLimit('8', undefined))).toEqual({ dailyLimit: 8 });
+    expect(projectShapingDiff(withLimit(' 20 ', 12))).toEqual({ dailyLimit: 20 });
+  });
+
+  it('sends 0 for text that is no whole number, a blank box included, so the server says why', () => {
+    expect(projectShapingDiff(withLimit('', 12))).toEqual({ dailyLimit: 0 });
+    expect(projectShapingDiff(withLimit('2.5', 12))).toEqual({ dailyLimit: 0 });
+    expect(projectShapingDiff(withLimit('abc', undefined))).toEqual({ dailyLimit: 0 });
+  });
+
+  it('leaves 0 and 101 for the server to refuse', () => {
+    expect(projectShapingDiff(withLimit('0', 12))).toEqual({ dailyLimit: 0 });
+    expect(projectShapingDiff(withLimit('101', 12))).toEqual({ dailyLimit: 101 });
   });
 });
 

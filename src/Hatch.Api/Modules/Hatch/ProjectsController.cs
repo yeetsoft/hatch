@@ -1718,7 +1718,8 @@ public class ProjectsController(
             project.ScreensPitches,
             project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes, project.QuestionClockLevel,
             project.QuestionClockBy, project.QuestionClockAt,
-            project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes);
+            project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes,
+            project.ShapingDailyLimit);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique

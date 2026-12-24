@@ -80,6 +80,7 @@ namespace Hatch.Contracts;
 /// <param name="QuestionClockAt">When the question clock was last changed, or null until the first change - see <see cref="EfHatchProject.QuestionClockAt"/>.</param>
 /// <param name="QuestionClockAwayEasyMinutes">How many minutes an easy question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayEasyMinutes"/>.</param>
 /// <param name="QuestionClockAwayHardMinutes">How many minutes a hard question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayHardMinutes"/>.</param>
+/// <param name="ShapingDailyLimit">How many shaping tickets the project may file a day, 1 to 100 - see <see cref="EfHatchProject.ShapingDailyLimit"/>. Five until an owner sets it.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -112,7 +113,8 @@ public record ProjectDto(
     bool ScreensPitches = true,
     int? QuestionClockEasyMinutes = null, int? QuestionClockHardMinutes = null, string? QuestionClockLevel = null,
     string? QuestionClockBy = null, DateTimeOffset? QuestionClockAt = null,
-    int? QuestionClockAwayEasyMinutes = null, int? QuestionClockAwayHardMinutes = null)
+    int? QuestionClockAwayEasyMinutes = null, int? QuestionClockAwayHardMinutes = null,
+    int ShapingDailyLimit = ReadinessProjectShapingDto.DefaultDailyLimit)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -

@@ -175,7 +175,8 @@ only the reflection job does. The feed PUT body is
 answers with `feedFloor`, `feedBatchSize`, `feedColumnIds`, `feedBrief` and
 `feedDailyLimit`. The screening PUT body is `ProjectScreeningWriteRequest(On)` - `true` lets runners
 read the project's pitches from outside, `false` stops them, and the project answers with
-`screensPitches`, which is true for every project until an owner turns it off. `POST .../reflect` takes no body, and answers
+`screensPitches`, which is true for every project until an owner turns it off. The shaping PUT body is
+`ProjectShapingWriteRequest(DailyLimit)`, and every project read - `GET /api/projects`, and the project a write answers - carries `shapingDailyLimit`: 1 to 100, 5 until an owner sets it. `POST .../reflect` takes no body, and answers
 an `IssueDto` - the reflection it just filed, or, pressed again while that
 one is still open, the same issue with nothing filed; it never writes
 `reflectionLastPeriodStart` either, only the job does. The runner-tags PUT body is

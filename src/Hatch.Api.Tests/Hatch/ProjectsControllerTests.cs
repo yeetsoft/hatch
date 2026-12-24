@@ -3006,6 +3006,8 @@ public class ProjectsControllerTests
         Assert.Empty(created.FeedColumnIds);
         Assert.Equal("", created.FeedBrief);
         Assert.Equal(ProjectFeed.DefaultDailyLimit, created.FeedDailyLimit);
+        Assert.Equal(ProjectShaping.DefaultDailyLimit, created.ShapingDailyLimit);
+        Assert.Equal(ProjectShaping.DefaultDailyLimit, Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).ShapingDailyLimit);
     }
 
     [Fact]
@@ -3068,7 +3070,7 @@ public class ProjectsControllerTests
         var h = await NewAsync();
         var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
 
-        Assert.IsType<ProjectDto>(Value(await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(limit), default)));
+        Assert.Equal(limit, Value(await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(limit), default)).ShapingDailyLimit);
         Assert.Equal(limit, (await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id)).ShapingDailyLimit);
 
         h.Db.ChangeTracker.Clear();

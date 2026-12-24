@@ -97,6 +97,9 @@ export interface Project {
   /** Whether runners may read this project's pitches from outside. Absent from a server that predates it,
       which reads as on. See ProjectDto.ScreensPitches. */
   screensPitches?: boolean;
+  /** How many shaping tickets this project may file a day, 1 to 100. Absent from a server that
+      predates it, which reads as 5. See ProjectDto.ShapingDailyLimit. */
+  shapingDailyLimit?: number;
   /** How many decisions this project may owe a person at once, or null for no limit. Absent from a
       server that predates it. See ProjectDto.DecisionsLimit. */
   decisionsLimit?: number | null;
@@ -2210,6 +2213,11 @@ export interface ProjectKeysPickModelsWriteRequest {
 /** A write to a project's decisions limit; null clears it. See ProjectDecisionsLimitWriteRequest (Hatch.Contracts). */
 export interface ProjectDecisionsLimitWriteRequest {
   decisionsLimit: number | null;
+}
+
+/** A write to a project's shaping daily limit, 1 to 100. See ProjectShapingWriteRequest (Hatch.Contracts). */
+export interface ProjectShapingWriteRequest {
+  dailyLimit: number;
 }
 
 /** A write to a project's question clock; all three null clears it. See ProjectQuestionClockWriteRequest (Hatch.Contracts). */

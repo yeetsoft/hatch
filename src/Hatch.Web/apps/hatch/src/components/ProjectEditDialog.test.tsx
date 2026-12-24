@@ -892,6 +892,25 @@ describe('ProjectEditDialog', () => {
     expect(none).not.toMatch(/Decisions limit <input/);
   });
 
+  it('shows an owner the shaping limit box with the held number, and what it waits on', () => {
+    const html = render(project({ canAdminister: true, shapingDailyLimit: 12 }));
+
+    expect(html).toMatch(/Shaping tickets filed a day <input[^>]*type="number"[^>]*min="1"[^>]*max="100"[^>]*value="12"/);
+    expect(html).toContain('Nothing is filed until a person asks for a project&#x27;s next levels on the Readiness page.');
+  });
+
+  it('shows an owner 5 in the shaping limit box where the project holds none', () => {
+    expect(render(project({ canAdminister: true }))).toMatch(/Shaping tickets filed a day <input[^>]*value="5"/);
+  });
+
+  it('shows anyone else the shaping limit as a sentence, and no box', () => {
+    const held = render(project({ canAdminister: false, shapingDailyLimit: 12 }));
+    expect(held).toContain('Files up to 12 shaping tickets a day.');
+    expect(held).not.toContain('Shaping tickets filed a day');
+
+    expect(render(project({ canAdminister: false }))).toContain('Files up to 5 shaping tickets a day.');
+  });
+
   it('reads a member\'s account and switch as text to a person who is not an owner', () => {
     const html = render(
       project({
