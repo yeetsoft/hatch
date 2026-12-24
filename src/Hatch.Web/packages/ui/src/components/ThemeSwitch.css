@@ -127,7 +127,8 @@
 /* Random: a switch. The input is the control and keeps focus and keyboard; the
    track beside it is the picture. The same hidden-input recipe as the radios. */
 .hatch-theme-picker__random,
-.hatch-theme-picker__holidays-switch {
+.hatch-theme-picker__holidays-switch,
+.hatch-holidays-switch {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1-5);
@@ -139,7 +140,8 @@
 }
 
 .hatch-theme-picker__random input,
-.hatch-theme-picker__holidays-switch input {
+.hatch-theme-picker__holidays-switch input,
+.hatch-holidays-switch input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -172,17 +174,17 @@
   transition: translate var(--transition), background var(--transition);
 }
 
-:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch) input:checked + .hatch-theme-picker__track {
+:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch, .hatch-holidays-switch) input:checked + .hatch-theme-picker__track {
   border-color: var(--primary);
   background: var(--primary);
 }
 
-:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch) input:checked + .hatch-theme-picker__track::after {
+:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch, .hatch-holidays-switch) input:checked + .hatch-theme-picker__track::after {
   translate: 12px 0;
   background: var(--on-accent);
 }
 
-:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch) input:focus-visible + .hatch-theme-picker__track {
+:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch, .hatch-holidays-switch) input:focus-visible + .hatch-theme-picker__track {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }

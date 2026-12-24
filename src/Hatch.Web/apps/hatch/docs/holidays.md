@@ -116,6 +116,44 @@ The observances, which are off until an admin switches them on:
 | Columbus Day / Indigenous Peoples' Day | Second Monday of October | `second-monday-of-october` | A leaf |
 | Veterans Day | November 11 | `veterans-day` | A star on a ribbon |
 
+## The Holidays page
+
+Open **Manage**, then **Holidays**. The page has three cards.
+
+**Holiday looks** is the switch for the whole installation. Off keeps every
+choice below and puts no look on any page. Someone who is not an admin reads it
+as a sentence, `Holiday looks are on.`, with `Only an admin can change this.`
+under it. The server refuses their write as well.
+
+**Today** appears only on a day with a kept look. It says the look is on until
+midnight by this browser's clock. Where you switched looks off in the gear, it
+says that instead. On an ordinary day there is no card.
+
+**The year** lists every holiday that has a look, the soonest first. Each row
+shows:
+
+- the look's colours and egg, drawn small;
+- the name, and whether it is a **Celebration** or an **Observance** (a quiet
+  look, off until an admin switches it on);
+- the rule that finds its day, such as `Fourth Thursday of November`;
+- when it next falls, as `Today`, `Tomorrow` or `In 52 days`, with the date;
+- **Try it on**, and a switch.
+
+An admin presses a switch and the page says `Saved`. If the save fails, the
+switch goes back and the reason is written at the top of the page. **All on** and
+**All off** set every holiday in the list. **Defaults** forgets every choice, so
+celebrations are on and observances are off again. Someone who is not an admin
+sees the word On or Off in place of each switch.
+
+The choice is the installation's, but the day is each browser's own. A person in
+another time zone sees the look change at their own midnight.
+
+**Try it on** puts that look on this tab at once, on any day. The look stays
+through the board and back, and ends with the tab. The Today card then says which
+look it is, and **Take it off** ends it. Nobody else sees it and nothing is
+saved, so anybody can use it, admin or not. It works the same way as
+`?holiday=<id>`, below.
+
 ## Forced colours
 
 Where your system forces its own colours (Windows contrast themes, for one),

@@ -106,3 +106,13 @@ export function holidayOn(date: Date, holidays: readonly Holiday[] = HOLIDAYS): 
 export function defaultOn(kind: HolidayKind): boolean {
   return kind === 'celebration';
 }
+
+/**
+ * The first day `holiday` falls on or after `today`'s own local midnight, this year or next. A holiday falling on
+ * `today` itself answers that day, so `Today` and `In 52 days` come from the same arithmetic.
+ */
+export function nextFalls(holiday: Holiday, today: Date): Date {
+  const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const thisYear = dateIn(midnight.getFullYear(), holiday.rule);
+  return thisYear.getTime() >= midnight.getTime() ? thisYear : dateIn(midnight.getFullYear() + 1, holiday.rule);
+}

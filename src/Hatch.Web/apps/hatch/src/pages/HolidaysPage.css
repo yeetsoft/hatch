@@ -1,0 +1,159 @@
+/* The Holidays page. Tokens only: the looks' own colours live in holiday.css, under the swatch. */
+
+.hatch-holidays__looks,
+.hatch-holidays__head,
+.hatch-holidays__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.hatch-holidays__head {
+  justify-content: space-between;
+  margin-block-end: var(--sp-3);
+}
+
+.hatch-holidays__head .hatch-section-title {
+  margin: 0;
+}
+
+.hatch-holidays__bulk {
+  gap: var(--sp-2);
+}
+
+/* A checkbox with its words, a finger tall. */
+.hatch-holidays__check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: 44px;
+  cursor: pointer;
+}
+
+.hatch-holidays__check input {
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+}
+
+.hatch-holidays :is(.hatch-btn) {
+  min-block-size: 44px;
+}
+
+/* A look's bar, small: its own gradient, a glow in the corner, and the egg in its costume. */
+.hatch-holiday-swatch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  box-sizing: border-box;
+  border-radius: var(--r);
+  background:
+    radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--chrome-glow) 60%, transparent), transparent 55%),
+    linear-gradient(135deg, var(--chrome), var(--chrome-end));
+  color: var(--on-chrome);
+}
+
+.hatch-holidays__today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.hatch-holidays__today p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.hatch-holidays__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Looks off altogether: the list is dimmed and every control in it still works. */
+.hatch-holidays__list[data-dim] {
+  opacity: 0.55;
+}
+
+.hatch-holidays__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) auto auto auto;
+  grid-template-areas: 'swatch name rule when try switch';
+  align-items: center;
+  gap: var(--sp-3);
+  padding-block: var(--sp-2-5);
+  border-block-start: 1px solid var(--line);
+}
+
+.hatch-holidays__row:first-child {
+  border-block-start: none;
+}
+
+.hatch-holidays__row > .hatch-holiday-swatch {
+  grid-area: swatch;
+}
+
+.hatch-holidays__name {
+  grid-area: name;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.hatch-holidays__rule {
+  grid-area: rule;
+}
+
+.hatch-holidays__when {
+  grid-area: when;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.hatch-holidays__try {
+  grid-area: try;
+}
+
+.hatch-holidays__row > .hatch-holidays-switch,
+.hatch-holidays__row > .hatch-holidays__word {
+  grid-area: switch;
+}
+
+/* The track is 28 by 16; the label around it is the finger's target. */
+.hatch-holidays-switch {
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+.hatch-holidays__word {
+  min-inline-size: 44px;
+  text-align: center;
+  font-weight: 500;
+}
+
+/* A phone: line one is the swatch, the name, the date and the switch at the right edge;
+   line two is the rule and Try it on. */
+@media (max-width: 40rem) {
+  .hatch-holidays__row {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'swatch name when switch'
+      'swatch rule try try';
+    gap: var(--sp-1-5) var(--sp-2);
+  }
+
+  .hatch-holidays__try {
+    justify-self: end;
+  }
+}

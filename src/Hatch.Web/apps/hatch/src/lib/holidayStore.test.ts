@@ -5,6 +5,11 @@ import {
   applyLook,
   currentLook,
   endTrying,
+  heardHolidays,
+  HOLIDAYS,
+  holidayKept,
+  tryingLook,
+  tryOn,
   forgetHeldHolidays,
   holidayLine,
   keepHolidays,
@@ -394,5 +399,50 @@ describe('setHolidaysOn and endTrying', () => {
     expect(() => setHolidaysOn(false, e)).not.toThrow();
     expect(() => setHolidaysOn(true, e)).not.toThrow();
     expect(() => endTrying(e)).not.toThrow();
+  });
+});
+
+describe('what the Holidays page reads', () => {
+  const holiday = (id: string) => HOLIDAYS.find((h) => h.id === id)!;
+
+  it('says what the installation last answered, or nothing', () => {
+    expect(heardHolidays(env())).toBeNull();
+    expect(heardHolidays(env({ local: answer(false, { 'mlk-day': true }) }))).toEqual({ enabled: false, choices: { 'mlk-day': true } });
+    expect(heardHolidays(null)).toBeNull();
+  });
+
+  it('keeps a holiday by the same rule the look and the gear use', () => {
+    expect(holidayKept(holiday('christmas-day'), env({ local: ON }))).toBe(true);
+    expect(holidayKept(holiday('christmas-day'), env({ local: answer(true, { 'christmas-day': false }) }))).toBe(false);
+    expect(holidayKept(holiday('christmas-day'), env({ local: answer(false) }))).toBe(false);
+    expect(holidayKept(holiday('christmas-day'), env())).toBe(false);
+    expect(holidayKept(holiday('memorial-day'), env({ local: ON }))).toBe(false);
+    expect(holidayKept(holiday('memorial-day'), env({ local: answer(true, { 'memorial-day': true }) }))).toBe(true);
+    // A holiday with no look is never kept, whatever the answer says.
+    expect(holidayKept(holiday('halloween'), env({ local: answer(true, { halloween: true }) }))).toBe(false);
+  });
+
+  it('is not moved by the gear: a kept holiday stays kept with looks off in this browser', () => {
+    expect(holidayKept(holiday('christmas-day'), env({ local: { ...ON, 'hatch.holidays': 'off' } }))).toBe(true);
+  });
+
+  it('names the look being tried, if it has one', () => {
+    expect(tryingLook(env())).toBeNull();
+    expect(tryingLook(env({ session: { 'hatch.holiday.trying': 'christmas-eve' } }))).toBe('christmas-eve');
+    expect(tryingLook(env({ session: { 'hatch.holiday.trying': 'halloween' } }))).toBeNull();
+  });
+
+  it('tries a look on, and tells the line', () => {
+    const e = env();
+    tryOn('christmas-eve', e);
+    expect(e.session.data.get('hatch.holiday.trying')).toBe('christmas-eve');
+    expect(tryingLook(e)).toBe('christmas-eve');
+  });
+
+  it('tries nothing on for an id with no look', () => {
+    const e = env();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    tryOn('halloween', e);
+    expect(e.session.data.has('hatch.holiday.trying')).toBe(false);
   });
 });

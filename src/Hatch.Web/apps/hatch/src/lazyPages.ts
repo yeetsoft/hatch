@@ -8,6 +8,7 @@ import { lazy } from 'react';
 
 export const DesignIndexPage = lazy(() => import('./design/DesignPage').then((m) => ({ default: m.DesignIndexPage })));
 export const DesignPage = lazy(() => import('./design/DesignPage').then((m) => ({ default: m.DesignPage })));
+export const HolidaysPage = lazy(() => import('./pages/HolidaysPage').then((m) => ({ default: m.HolidaysPage })));
 export const AmbitionsPage = lazy(() => import('./pages/AmbitionsPage').then((m) => ({ default: m.AmbitionsPage })));
 export const AssistantPage = lazy(() => import('./pages/AssistantPage').then((m) => ({ default: m.AssistantPage })));
 export const AmbitionsPrintPage = lazy(() =>
