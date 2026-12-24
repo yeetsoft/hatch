@@ -12,8 +12,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// A fixed number of statements however many areas and capabilities there are: the projects, their
-/// areas, the capabilities placed in them, the newest verdicts, when each capability that does not hold
-/// stopped holding, the epics serving them, and the columns. Scope is carried by the query filters
+/// areas, their newest numbers, the capabilities placed in them, the newest verdicts, when each capability
+/// that does not hold stopped holding, the epics serving them, and the columns. Scope is carried by the query filters
 /// on each table, so none is applied here. A capability is read in the <em>area's</em> project: its
 /// own project column is null on a row an older build wrote.
 /// </remarks>
@@ -36,6 +36,7 @@ internal static class ReadinessReads
         var projectIds = projects.Select(p => p.Id).ToList();
 
         var areas = await db.Areas.AsNoTracking().Where(a => projectIds.Contains(a.ProjectId)).ToListAsync(ct);
+        var numbers = await AreaNumberReads.LatestAsync(db, [.. projectIds], [.. areas.Select(a => a.Id)], ct);
 
         var capabilities = await db.Capabilities.AsNoTracking()
             .Where(c => c.AreaId != null && c.Level != null && projectIds.Contains(c.Area!.ProjectId))
@@ -144,7 +145,7 @@ internal static class ReadinessReads
             // An area with areas under it and nothing of its own is a heading: it has no level.
             if (LevelOf(area) is not { } level)
                 return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary, null, null, null, null, capabilitiesOf,
-                    Note: area.Note, NoteBy: area.NoteBy, NoteAt: area.NoteAt, NoteStale: noteStale);
+                    Note: area.Note, NoteBy: area.NoteBy, NoteAt: area.NoteAt, NoteStale: noteStale, Numbers: numbers[area.Id].ToList());
 
             var stoppedAt = AreaLevel.StoppedAt(standing);
             var (then, movedAt) = Moved(history[area.Id].Select(h => (h.Level, h.At)).ToList(), level, since);
@@ -160,7 +161,7 @@ internal static class ReadinessReads
             return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary,
                 level, ReadinessScale.Levels[level].Name, ReadinessScale.Levels[level].Stage, stops, capabilitiesOf,
                 then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds, r.Ambition)).ToList(), readAt, stages),
-                area.Note, area.NoteBy, area.NoteAt, noteStale);
+                area.Note, area.NoteBy, area.NoteAt, noteStale, numbers[area.Id].ToList());
         }
 
         var dtos = projects.Select(p => new ReadinessProjectDto(p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList())).ToList();

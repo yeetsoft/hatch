@@ -25,6 +25,13 @@ internal static partial class AreaNumberWrites
     private const int MaxDigitsAfterPoint = 4;
     private const string DayFormat = "yyyy-MM-dd";
 
+    /// <summary>What a day that does not read as one is refused with.</summary>
+    internal const string NotADay = "a day is written YYYY-MM-DD";
+
+    /// <summary>Reads a day written <c>YYYY-MM-DD</c>, the one way a number's day is written.</summary>
+    internal static bool TryReadDay(string? text, out DateOnly day) =>
+        DateOnly.TryParseExact(text, DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out day);
+
     [GeneratedRegex(@"\A[a-z][a-z0-9-]{0,39}\z")]
     private static partial Regex NamePattern();
 
@@ -41,8 +48,8 @@ internal static partial class AreaNumberWrites
         if (name is null || !NamePattern().IsMatch(name))
             return $"a name is 1 to {EfHatchAreaNumber.MaxNameLength} lower-case letters, digits and hyphens, and starts with a letter";
 
-        if (!DateOnly.TryParseExact(day, DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-            return "a day is written YYYY-MM-DD";
+        if (!TryReadDay(day, out var date))
+            return NotADay;
 
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
         var latest = today.AddDays(1);
@@ -234,6 +241,8 @@ internal static partial class AreaNumberWrites
     }
 
     // Dividing by one at full scale drops the zeros the column pads with, so 412 reads back as 412, not 412.0000.
+    internal static decimal Plain(decimal value) => value / 1.000000000000000000000000000000m;
+
     internal static AreaNumberDto Map(EfHatchAreaNumber n) =>
-        new(n.AreaId, n.Name, n.Day, n.Value / 1.000000000000000000000000000000m, n.PostedBy, n.PostedAt);
+        new(n.AreaId, n.Name, n.Day, Plain(n.Value), n.PostedBy, n.PostedAt);
 }

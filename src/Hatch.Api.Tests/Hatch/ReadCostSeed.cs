@@ -33,9 +33,13 @@ internal static class ReadCostSeed
     /// <param name="OldRunnerStates">State rows before the window, for each of the seeded runners.</param>
     /// <param name="OldVerdicts">Verdicts, and the <c>capability_judged</c> events beside them, before the window, for each capability of the ambition <see cref="AddAmbitionAsync"/> adds.</param>
     /// <param name="Areas">Areas the ambition's capabilities are placed in, for the readiness read: one in the small size, twenty in the large. No capability row is added; the same three are spread over them.</param>
+    /// <param name="NumberDays">Days of numbers on each of those areas, for each of <see cref="NumberNames"/> names, ending on <c>now</c>'s day.</param>
     public sealed record Size(
         string Name, int PairsPerIssue, int OldSessions, int OldComments,
-        int OldLevels = 1, int OldRecords = 1, int OldRunnerStates = 2, int OldVerdicts = 3, int Areas = 1);
+        int OldLevels = 1, int OldRecords = 1, int OldRunnerStates = 2, int OldVerdicts = 3, int Areas = 1, int NumberDays = 30);
+
+    /// <summary>Names a number is posted under on each area <see cref="AddAmbitionAsync"/> adds.</summary>
+    public const int NumberNames = 3;
 
     /// <summary>
     /// 440 moves, 200 sessions and 100 comments from before the window: each
@@ -49,7 +53,7 @@ internal static class ReadCostSeed
     /// the moves, and six times the rest.
     /// </summary>
     public static readonly Size Large = new("large", PairsPerIssue: 5, OldSessions: 1200, OldComments: 600,
-        OldLevels: 5, OldRecords: 5, OldRunnerStates: 500, OldVerdicts: 15, Areas: 20);
+        OldLevels: 5, OldRecords: 5, OldRunnerStates: 500, OldVerdicts: 15, Areas: 20, NumberDays: 400);
 
     // ---- What is the same at both sizes ----
 
@@ -514,6 +518,19 @@ internal static class ReadCostSeed
                 new EfHatchAreaLevel { ProjectId = board.ProjectA, AreaId = area.Id, Level = 2, At = now.AddDays(-2), Cause = AreaLevelCause.Verdict });
         }
 
+        await db.SaveChangesAsync();
+
+        // A value a day for each name on each area. Thirty days still holds the values 7 and 28 before the latest.
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        db.AreaNumbers.AddRange(
+            from area in areas
+            from name in Enumerable.Range(1, NumberNames)
+            from day in Enumerable.Range(0, size.NumberDays)
+            select new EfHatchAreaNumber
+            {
+                ProjectId = board.ProjectA, AreaId = area.Id, Name = $"number-{name}", Day = today.AddDays(-day), Value = day,
+                PostedBy = Actor, PostedAt = now,
+            });
         await db.SaveChangesAsync();
 
         var capabilities = Enumerable.Range(1, AmbitionCapabilities)

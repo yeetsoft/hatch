@@ -2479,7 +2479,8 @@ written either. Two yeses at once file one epic.
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
 | PUT | `/areas/{id}/numbers/{name}/{day}` | Posts [one number](readiness#numbers-on-an-area) on an area, replacing what was there for that name and day. Open to a key |
 | POST | `/projects/{id}/numbers` | Posts 1 to 1,000 numbers on a project's areas, all or none. Open to a key |
-| GET | `/readiness` | What level each area of the caller's projects stands at, and what stops the next; `?projectId=` narrows it to one project, `404` for one the caller cannot see; `?since=` (an ISO 8601 instant, `400` if it is not one) adds what each area stood at then |
+| GET | `/areas/{id}/numbers` | One area's [numbers](readiness#numbers-on-an-area), oldest day first and then by name; `?name=` narrows it to one name, `?from=` and `?to=` to days, both inclusive. `400` with a sentence for a day that is not one or a `from` after `to`; `404` for an area the caller cannot see. Open to a key |
+| GET | `/readiness` | What level each area of the caller's projects stands at, what stops the next, and each area's latest `numbers`; `?projectId=` narrows it to one project, `404` for one the caller cannot see; `?since=` (an ISO 8601 instant, `400` if it is not one) adds what each area stood at then |
 | GET | `/readiness.pdf` | One project's readiness as a Letter-size PDF, as an attachment named for its project and the read's day; takes `projectId` (required), `since`, `offsetMinutes`, `written` (`client` or `team`) and a repeatable `leaveOut` (an area's id, with every area under it); a `400` with a sentence for an argument it refuses, including an area left out that leaves none to print, and a `503` with a sentence where it cannot print; both bodies are plain text |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
 | GET | `/issues/{key}/changes` | An ambition's changes, newest first, with their outcomes |
@@ -2646,6 +2647,14 @@ Each `ReadinessAreaDto` also carries `Note`, `NoteBy` and `NoteAt` (all `null` w
 note) and `NoteStale`: true where the note was saved before the area's newest level change.
 A heading may carry a note, since a note outlives the area becoming one, but nothing draws it.
 
+Each `ReadinessAreaDto` carries `Numbers`, one `ReadinessNumberDto(Name, Day, Value,
+SevenDaysBefore, TwentyEightDaysBefore)` for each name the area has a value for, ordered by name,
+and `[]` where it has none. A heading may carry some. `Day` is the latest day the area has a value
+for that name and `Value` is that day's. `SevenDaysBefore` and `TwentyEightDaysBefore` are the
+values on exactly the days 7 and 28 before `Day`, and `null` where there is none on that day. The
+numbers add one statement to the read, which takes at most three rows for each area and name however
+many days are kept.
+
 `PUT /areas/{id}/numbers/{name}/{day}` takes `AreaNumberRequest(Value)`, `{ "value": 412 }`, and
 answers the number as stored, `AreaNumberDto(AreaId, Name, Day, Value, PostedBy, PostedAt)`. There
 is one number for each area, name and day, so posting it again replaces the value, who posted it and
@@ -2654,6 +2663,12 @@ when. `POST /projects/{id}/numbers` takes `AreaNumberBatchRequest(Numbers)`, `{ 
 `AreaNumberBatchDto(Added, Replaced)`. Each entry names its area by `areaId` or by `area`, its name
 whatever its case, one of the two. Both routes are open to a key and to a person who can see the
 project, and answer `404` for an area or project the caller cannot see. Neither writes an event.
+
+`GET /areas/{id}/numbers` answers an area's history as a list of the same `AreaNumberDto`, oldest day
+first and then by name. `?name=` narrows it to one name, and `?from=` and `?to=` to days, both
+inclusive. A day that is not written `YYYY-MM-DD` is `400`, `a day is written YYYY-MM-DD`, and a
+`from` after `to` is `400`, `from is after to`. It is open to a key and to a person who can see
+the area, and answers `404` for one the caller cannot see.
 
 A rule broken is a `400` with one sentence. The name is checked first, then the day, then the value:
 `a name is 1 to 40 lower-case letters, digits and hyphens, and starts with a letter`; `a day is
