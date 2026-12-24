@@ -331,11 +331,25 @@ foreach (var stray in strays)
 // checkout's - not "the checkout the process is standing in" any more.
 var primaryRoot = Checkouts.NamingRoot(checkouts, settings.Workspace, here);
 var readsName = command is "work" or "go-to-work" or "do-my-work" or "queue" or "recuse" or "standby";
-var runnerName = readsName ? await LoopKey.NameAsync(settings, CancellationToken.None) : "";
+string? runnerName;
+var isLoop = command is "work" or "go-to-work" or "do-my-work";
+try
+{
+    // A loop waits for a board that is not answering rather than exiting: the
+    // supervisor ends the night on anything but 75, so an exit here is a night
+    // lost to an outage. The rest read once - a person is at the terminal.
+    runnerName = readsName
+        ? await LoopKey.NameAsync(settings, cancelling.Token, say: say.Complain, waits: isLoop)
+        : "";
+}
+catch (OperationCanceledException)
+{
+    return 130;
+}
 
 // A loop that cannot name itself would claim as nobody. The rest only print or
 // post the name, and say nothing where there is none.
-if (runnerName is null && command is "work" or "go-to-work" or "do-my-work")
+if (runnerName is null && isLoop)
 {
     say.Complain("hatch: could not read this key's name from /api/me - check the key with `hatch config --show`");
     return 1;

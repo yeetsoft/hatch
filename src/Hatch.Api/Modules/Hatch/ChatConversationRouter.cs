@@ -208,14 +208,32 @@ public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, 
         if (!ChatMinutesReader.IsStop(message.Text)) return null;
 
         var now = time.GetUtcNow();
-        var open = reply
-            ? await db.ChatWaitingRuns.AsNoTracking().FirstOrDefaultAsync(
+        if (reply)
+        {
+            var inThread = await db.ChatWaitingRuns.AsNoTracking().FirstOrDefaultAsync(
                 r => r.WorkspaceId == workspaceId && r.ChannelId == message.ChannelId && r.ThreadId == message.ThreadId
-                    && r.EndedAt == null, ct)
-            : await db.ChatWaitingRuns.AsNoTracking()
-                .Where(r => r.LinkId == link.Id && r.EndedAt == null && r.EndsAt > now)
-                .OrderByDescending(r => r.Id)
-                .FirstOrDefaultAsync(ct);
+                    && r.EndedAt == null, ct);
+            return inThread is null
+                ? null
+                : new ChatConversationDecision(ChatConversationRoute.RunStop) { Link = link, Person = person, OpenRun = inThread };
+        }
+
+        // A run asked about is judged with the runner's wait added, so one past its first end time can still be open.
+        EfHatchChatWaitingRun? open = null;
+        var candidates = await db.ChatWaitingRuns.AsNoTracking()
+            .Where(r => r.LinkId == link.Id && r.EndedAt == null)
+            .OrderByDescending(r => r.Id)
+            .ToListAsync(ct);
+        foreach (var candidate in candidates)
+        {
+            if (candidate.EndsAt > now
+                || candidate.EndsAt + await ChatWaitingRunWait.OfThreadAsync(
+                    db, candidate.WorkspaceId, candidate.ChannelId, candidate.ThreadId, now, ct) > now)
+            {
+                open = candidate;
+                break;
+            }
+        }
 
         return open is null
             ? null

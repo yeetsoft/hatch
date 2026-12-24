@@ -504,6 +504,11 @@ public class RequestTableWallTests
             var rows = json.RootElement.GetProperty("rows");
             Assert.Equal(1, rows.GetArrayLength());
             Assert.Equal("api/diagnostics/requests", rows[0].GetProperty("route").GetString());
+
+            // The wall left the key's name, and only its name: the first read counted under it.
+            var keys = json.RootElement.GetProperty("keys");
+            var mine = Assert.Single(keys.EnumerateArray(), k => k.GetProperty("key").GetString() == "diagnostics-key");
+            Assert.True(mine.GetProperty("count").GetInt64() >= 1);
         }
 
         using var bad = await deadline.BoundAsync("top of zero", () => key.GetAsync("/api/diagnostics/requests?top=0"));

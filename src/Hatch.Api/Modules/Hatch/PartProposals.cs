@@ -54,6 +54,13 @@ public sealed class PartProposals(
     public const string Do = "do";
     public const string No = "no";
 
+    /// <summary>The rows of a query that ended in the last <paramref name="days"/> days, by this clock.</summary>
+    public IQueryable<EfHatchPartProposal> EndedSince(IQueryable<EfHatchPartProposal> query, int days)
+    {
+        var cutoff = time.GetUtcNow().AddDays(-days);
+        return query.Where(p => p.EndedAt >= cutoff);
+    }
+
     private PartActionHost Host => new(db, roster, auth);
 
     /// <summary>

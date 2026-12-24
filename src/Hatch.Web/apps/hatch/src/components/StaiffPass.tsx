@@ -6,6 +6,7 @@ import {
   changeWords,
   costWords,
   didDetailWords,
+  droppedLines,
   notebookDiff,
   notebookNotKeptWords,
   parseProposals,
@@ -62,6 +63,22 @@ function Proposed({ proposals }: { proposals: string | null }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What the pass proposed and the part dropped, with why, apart from what it proposed. Nothing where it dropped none. */
+function Dropped({ why }: { why: string | null }) {
+  const lines = droppedLines(why);
+  if (lines.length === 0) return null;
+  return (
+    <>
+      <h5 className="hatch-staiff-label">Dropped</h5>
+      <ul className="hatch-staiff-lines">
+        {lines.map((l, i) => (
+          <li key={i}>{l}</li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -133,6 +150,7 @@ export function StaiffPassDetail({ detail }: { detail: PartPassDetail }) {
       <h4 className="hatch-staiff-label">Did</h4>
       <p className="hatch-staiff-note">{didDetailWords(detail)}.</p>
       <Proposed proposals={detail.proposals} />
+      <Dropped why={detail.pass.why} />
       {(parseRead(detail.read) ?? []).length > 0 && (
         <p className="hatch-staiff-note">
           Asked to read: {(parseRead(detail.read) ?? []).map((k, i) => (

@@ -23,8 +23,13 @@ public class DiagnosticsController(RequestTable table, ProcessPressure pressure)
     /// to waiting for a pooled connection (<c>connectionWaitMs</c>), how many
     /// database rows its requests read (<c>rows</c>), and how many were answered
     /// 400 to 499 (<c>errors4xx</c>) as against 500 and up (<c>errors5xx</c>).
+    /// Next to the routes, <c>keys</c> has one row for each API key name that sent
+    /// requests, the largest total time first: its count, total time, statements,
+    /// rows and 4xx and 5xx answers. A request with no key, and every browser
+    /// request, counts under <c>no key</c>; past 256 names, under <c>other</c>.
+    /// Only the key's name is ever given.
     /// </summary>
-    /// <param name="top">The most rows to answer; one or more. Omit for all of them.</param>
+    /// <param name="top">The most rows to answer in each of <c>rows</c> and <c>keys</c>; one or more. Omit for all of them.</param>
     [HttpGet("requests")]
     public IActionResult GetRequests([FromQuery] int? top = null)
     {
@@ -34,6 +39,16 @@ public class DiagnosticsController(RequestTable table, ProcessPressure pressure)
         {
             startedAt = table.StartedAt,
             machine = RequestTable.Machine,
+            keys = table.KeySnapshot(top).Select(k => new
+            {
+                key = k.Key,
+                count = k.Count,
+                totalMs = k.TotalMs,
+                statements = k.Statements,
+                rows = k.Rows,
+                errors4xx = k.Errors4xx,
+                errors5xx = k.Errors5xx,
+            }),
             rows = table.Snapshot(top).Select(r => new
             {
                 method = r.Method,

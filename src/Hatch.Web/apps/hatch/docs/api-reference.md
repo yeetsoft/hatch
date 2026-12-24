@@ -201,7 +201,7 @@ and off, the default, the project is left alone; resending the value a project a
 owner says otherwise, every dispatch carries the value in `WorkDto.AllowsUnsignedCommits`, and resending the value a
 project already holds writes nothing, the audit fields included (`allowsUnsignedCommitsBy`, `allowsUnsignedCommitsAt`
 on the `ProjectDto`). The keys-pick-models PUT body is
-`ProjectKeysPickModelsWriteRequest(KeysPickModels)`, owner only; it is off until an owner turns it on, and on, an API
+`ProjectKeysPickModelsWriteRequest(KeysPickModels)`, owner only; it is on by default and an owner can turn it off, and on, an API
 key may set an [issue's picks](#a-tickets-own-fields) where there is none or lower them. Resending the value a project already holds
 writes nothing, the audit fields included (`keysPickModelsBy`, `keysPickModelsAt` on the `ProjectDto`). The
 decisions-limit PUT body is
@@ -3470,9 +3470,10 @@ these three, and `PATCH /issues/{key}/playbook` and `PATCH /issues/{key}/picks`,
 key and no `Sec-Fetch-Mode` header, so a bare `curl` or `hatch api` call is
 refused the same as a key.
 
-The picks route is the one of these a key may reach. A project's owner turns
-`keysPickModels` on, and a key may then set a pick where there is none or lower
-one, on this route and on `POST /issues`. It can never raise or clear one.
+The picks route is the one of these a key may reach. A project's
+`keysPickModels` is on by default, and an owner can turn it off. While it is on,
+a key may set a pick where there is none or lower one, on this route and on
+`POST /issues`. It can never raise or clear one.
 
 `/playbook-files` is not that same edge, despite sitting beside it: it is
 not the matrix above, it is a cache of what a runner's poll actually found
@@ -4285,10 +4286,10 @@ unparseable range bound, in the order `to`, then `from`, then the inversion.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/diagnostics/requests` | key | Every route this process has served since it started, the largest total time first |
+| GET | `/diagnostics/requests` | key | Every route and every API key name this process has served since it started, the largest total time first |
 | GET | `/diagnostics/process` | key | Whether this process is short of CPU, memory, threads or database connections |
 
-Answers `{ startedAt, machine, rows }`. `startedAt` is when the process that
+Answers `{ startedAt, machine, keys, rows }`. `startedAt` is when the process that
 answered began counting and `machine` is the name of the machine it runs on,
 read at the time of the call: with more than one process each keeps its own
 table, so the answer is for the one that gave it, and these two say which. Each
@@ -4309,8 +4310,14 @@ command and every open of every request on the row, so statements that ran at
 once can add up to more than `totalMs`. Both are `0` for a route that touches
 no database, and neither counts work outside a request, such as a background
 job. A request that matched no route counts under `unrouted`
-and a static file under `static file`. `top` limits the rows and is 1 or more;
-anything lower is a `400`. It reads memory only, and the table starts empty
+and a static file under `static file`. `keys` is the same requests by the API
+key they came with, one row per key name, the largest `totalMs` first: `key`
+(the key's name and nothing else - never its secret, prefix or owner),
+`count`, `totalMs`, `statements`, `rows`, `errors4xx` and `errors5xx`. A request
+with no key, and every browser request, counts under `no key`, and past 256
+names the rest count under `other`. It is not a route-by-key table, and
+counting never verifies a key. `top` limits `rows` and `keys` alike and is 1 or
+more; anything lower is a `400`. It reads memory only, and the table starts empty
 when the process does. An Admin may read it in a browser and a key may read
 it; a signed-out caller is refused. [A busy
 database](troubleshooting#a-busy-database) and [Where the time goes](troubleshooting#where-the-time-goes)
@@ -4578,7 +4585,7 @@ however old.
 | GET | `/parts/board/looks` | The runs of looks that made no pass, newest first, as `[{ id, firstAt, lastAt, looks }]`. `?limit=` as for passes. Open to a key. `404` for a caller whose scope is not every project |
 | GET | `/parts/board/actions` | The kinds of action the part may propose, as `[{ kind, words, undoable, level, setBy, setAt, last30Days: { pressed, refused, ranOut, doneAlone, undone } }]`. `level` is `say`, `propose`, `do-and-report` or `do`, and reads `propose` where no admin has set it. `last30Days` counts the proposals that ended in the last 30 days by their stored state. Open to a key. `404` for a caller whose scope is not every project |
 | PUT | `/parts/board/actions/{kind}/level` | An admin sets how far the part may go with a kind; body `{ level }`, answered as one row of `GET /parts/board/actions`. An admin's alone, and no key's: a key is refused. `400` with one sentence for an unknown level, and for a level above `propose` on a kind that has no undo; `404` for an unknown kind, and for a caller whose scope is not every project |
-| GET | `/parts/proposals` | The proposals still open, oldest first, as `[{ id, kind, words, ticket, title, sentence, reason, forPerson, state, createdAt, expiresAt, endedAt, endedBy, endedWhy }]`. A person's alone: a key is refused with `403` `key_not_accepted`. `404` for a caller whose scope is not every project |
+| GET | `/parts/proposals` | The proposals still open, oldest first; or with `?state=done-alone`, what the part did by itself in the last 30 days and nobody has put back, newest first, so each has an id to undo. Any other `state` is `400`. Rows are `[{ id, kind, words, ticket, title, sentence, reason, forPerson, state, createdAt, expiresAt, endedAt, endedBy, endedWhy }]`. A person's alone: a key is refused with `403` `key_not_accepted`. `404` for a caller whose scope is not every project |
 | POST | `/parts/proposals/{id}/press` | A person answers a proposal; body `{ choice }`, `do` or `no`. `do` does it in the person's name, once however many presses race; `no` ends it and keeps the part from proposing the kind on that ticket again while it stays in its column. Answers `{ done, why, proposal }`. `409` with the same shape and a sentence in `why` where nothing was done: the proposal had already ended, or the ticket's column or its human work changed since (the proposal then ends `stale`). `403` where the person may not do it (the role, or the ticket's project in their scope), leaving it open. `400` for another `choice`; `404` for no proposal. A person's alone: a key is refused with `403` `key_not_accepted` |
 | POST | `/parts/proposals/{id}/undo` | A person puts back what the part did by itself (a proposal in the state `done-alone`), in their name, where the ticket is still as the part left it. Answers as the press does; the proposal ends `undone`. `409` where it was not done alone, or the ticket has changed; `403` and `404` as for a press. A person's alone |
 | GET | `/parts/passes/{id}` | One pass whole: `{ pass, head, glanceText, glanceAnswer, lookText, lookAnswer, notebookBefore, notebookAfter, say, proposals, read, seen, seenEventId }`, `pass` being its row from the list. The texts are exactly as stored; `glanceText` is `head` followed by the notebook it was given. Open to a key. `404` for a pass that does not exist, and for a caller whose scope is not every project |

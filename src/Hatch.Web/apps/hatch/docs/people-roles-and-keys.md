@@ -137,8 +137,8 @@ project rather than globally.
   playbooks come from its repository or the board, and its one-pull-request
   policy, and its level (paused, low, normal or expedited), are an owner's call; an
   approver has no say in either.
-- **Keys may set picks.** Also an owner's alone, and off on every project until
-  one turns it on: **Keys may set or lower picks**, on Manage → Projects under
+- **Keys may set picks.** On by default, and an owner can turn it off; only an
+  owner may change it: **Keys may set or lower picks**, on Manage → Projects under
   **Edit** (`PUT /api/projects/{id}/keys-pick-models`). Anyone else reads it
   there. An issue's [picks](issues#picks) are the model and effort asked for on
   its planning and coding moves. On, a key may set a pick where there is none, or
