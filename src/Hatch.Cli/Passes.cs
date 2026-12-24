@@ -75,17 +75,20 @@ public sealed class PassGate
 
     /// <summary>
     /// True once the gate is held. False where <paramref name="timeout"/> passed first - a turn that was
-    /// waiting or running the whole time, included.
+    /// waiting or running the whole time, included. A cancelled <paramref name="ct"/> answers false too and
+    /// never throws: the machine is asked for with no token, since a wait of nothing cannot be cancelled.
     /// </summary>
     public async Task<bool> TryEnterPassAsync(TimeSpan timeout, TimeProvider clock, CancellationToken ct)
     {
         var deadline = clock.GetUtcNow() + timeout;
         while (true)
         {
+            if (ct.IsCancellationRequested) return false;
+
             bool turnWaiting;
             lock (_gate) turnWaiting = _turnsWaiting > 0;
 
-            if (!turnWaiting && await _machine.WaitAsync(0, ct)) return true;
+            if (!turnWaiting && await _machine.WaitAsync(0, CancellationToken.None)) return true;
 
             var remaining = deadline - clock.GetUtcNow();
             if (remaining <= TimeSpan.Zero) return false;
@@ -192,7 +195,7 @@ public sealed class PassListener(Runtime runtime, Passes passes, Tally tally, Pa
             {
                 await passes.EndAsync(
                     pass.Id,
-                    new PartPassEndRequest(pass.Stage, OutcomeLost, Error: "waited 5 minutes for the machine"),
+                    new PartPassEndRequest(pass.Stage, OutcomeLost, Error: ct.IsCancellationRequested ? "the loop stopped" : "waited 5 minutes for the machine"),
                     CancellationToken.None);
                 return;
             }
