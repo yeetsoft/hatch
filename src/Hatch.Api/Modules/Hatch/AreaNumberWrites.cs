@@ -191,7 +191,8 @@ internal static partial class AreaNumberWrites
         {
             var holds = held.Count == 0 ? "none" : string.Join(", ", held.Order(StringComparer.Ordinal));
             return ($"a project holds at most {EfHatchAreaNumber.MaxNames} names: this one holds {holds}, "
-                + $"and this would add {string.Join(", ", adding.Order(StringComparer.Ordinal))}", new(0, 0));
+                + $"and this would add {string.Join(", ", adding.Order(StringComparer.Ordinal))}; "
+                + "remove one with DELETE /api/projects/{id}/numbers/{name}", new(0, 0));
         }
 
         var areaIds = numbers.Select(n => n.AreaId).Distinct().ToList();
@@ -231,6 +232,55 @@ internal static partial class AreaNumberWrites
         if (transaction is not null) await transaction.CommitAsync(ct);
 
         return (null, new(added, numbers.Count - added));
+    }
+
+    /// <summary>
+    /// Removes every value of the name in the project, in one transaction, and writes one
+    /// <see cref="EfHatchProjectEvent.NumbersRemoved"/> where any went. Takes the lock a write takes, so it
+    /// takes its turn with the writes.
+    /// </summary>
+    internal static async Task<int> RemoveAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, int projectId, string name, CancellationToken ct)
+    {
+        var actor = await caller.ActorNameAsync(ct);
+
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM hatch.\"Projects\" WHERE \"Id\" = {projectId} FOR NO KEY UPDATE", ct);
+        }
+
+        var removed = await DeleteAsync(db, db.AreaNumbers.Where(n => n.ProjectId == projectId && n.Name == name), ct);
+        if (removed == 0) return 0;
+
+        db.ProjectEvents.Add(new EfHatchProjectEvent
+        {
+            ProjectId = projectId,
+            Actor = actor,
+            Kind = EfHatchProjectEvent.NumbersRemoved,
+            Payload = JsonSerializer.Serialize(new { name, removed }),
+            At = time.GetUtcNow(),
+        });
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+
+        return removed;
+    }
+
+    /// <summary>
+    /// Deletes the rows and answers how many went. In the database where there is one, since a name can hold
+    /// areas times 400 rows; loaded and removed on the in-memory provider, which cannot run a bulk delete.
+    /// </summary>
+    internal static async Task<int> DeleteAsync(HatchContext db, IQueryable<EfHatchAreaNumber> rows, CancellationToken ct)
+    {
+        if (db.Database.IsRelational()) return await rows.ExecuteDeleteAsync(ct);
+
+        var found = await rows.ToListAsync(ct);
+        db.AreaNumbers.RemoveRange(found);
+        await db.SaveChangesAsync(ct);
+        return found.Count;
     }
 
     // Dividing by one at full scale drops the zeros the column pads with, so 412 reads back as 412, not 412.0000.

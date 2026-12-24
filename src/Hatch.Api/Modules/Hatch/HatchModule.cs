@@ -268,6 +268,9 @@ public static class HatchModule
         // Which builds are serving: a singleton writer, a hosted beat and a daily prune.
         services.AddScoped<IAppJob, ServingBuildsPruneJob>();
 
+        // Numbers on areas: a daily prune of the values past the days Hatch keeps.
+        services.AddScoped<IAppJob, AreaNumbersPruneJob>();
+
         // Singletons, both: the status must outlive the scoped job that
         // writes to it between runs, and the service itself holds only
         // options and a lock - nothing scoped to a request.
