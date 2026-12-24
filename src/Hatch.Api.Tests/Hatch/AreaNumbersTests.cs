@@ -321,7 +321,7 @@ public class AreaNumbersTests
     // ---- who may ----
 
     [Fact]
-    public async Task AKeyPostsOneAndABatch_AndIsStillRefusedEveryOtherAreaWrite()
+    public async Task AKeyPostsOneAndABatch_AndIsStillRefusedAPersonsAreaWrites()
     {
         var h = await NewAsync();
         h.ActAsKey();
@@ -332,9 +332,9 @@ public class AreaNumbersTests
         var areas = h.Areas;
         object?[] refused =
         [
-            (await areas.PostArea(h.A, new AreaCreateRequest("New"), default)).Result,
+            (await areas.PostArea(h.A, new AreaCreateRequest("New", Position: 1), default)).Result,
             (await areas.PutOrder(h.A, new AreaOrderRequest(null, [h.Pricing]), default)).Result,
-            (await areas.PatchArea(h.Pricing, new AreaPatchRequest(Name: "Renamed"), default)).Result,
+            (await areas.PatchArea(h.Pricing, new AreaPatchRequest { ParentId = null }, default)).Result,
             (await areas.PutNote(h.Pricing, new AreaNoteRequest("a note"), default)).Result,
             await areas.DeleteNote(h.Pricing, default),
             await areas.DeleteArea(h.Pricing, default),

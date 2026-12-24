@@ -447,7 +447,7 @@ public class AreaLevelLedgerTests
         /// <summary>An area added the way the route adds one: its Added row, and its parent's.</summary>
         public async Task<long> AreaAsync(string name, long? parent = null)
         {
-            var (refusal, row) = await AreaWrites.AddAsync(Db, Caller, Time, projectId, new AreaCreateRequest(name, null, parent), default);
+            var (refusal, row) = await AreaWrites.AddAsync(Db, Caller, Time, projectId, new AreaCreateRequest(name, null, parent), false, default);
             Assert.Null(refusal);
             return row!.Id;
         }
