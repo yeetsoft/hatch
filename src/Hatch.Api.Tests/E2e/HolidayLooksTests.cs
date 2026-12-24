@@ -14,6 +14,8 @@ namespace Hatch.Api.Tests.E2e;
 /// stand on three column heads each winter day, and the heads keep their height and their words. The days are
 /// set on the browser's clock, in UTC. The pictures are for a person to look at.
 ///
+/// <para>HA-4041's share is here too: the tab icon in costume, and the status bar in the look's colour.</para>
+///
 /// <para>The public demo is a separate build this host does not serve; <c>holidayWiring.test.ts</c> holds its
 /// hold-off.</para>
 /// </summary>
@@ -31,6 +33,8 @@ public class HolidayLooksTests(ITestOutputHelper output)
     private const string CostumedEgg = BarEgg + " clipPath";
 
     private const string Seed = "hx1-M2aZzDNm";
+    private const string HouseIcon = "/favicon.svg";
+    private const string CostumedIcon = "data:image/svg+xml,";
 
     private static readonly (string Id, DateTime Noon)[] Days =
     [
@@ -94,6 +98,16 @@ public class HolidayLooksTests(ITestOutputHelper output)
           probe.remove();
           return { on, off };
         }
+        """;
+
+    /// <summary>The colour the status bar takes: the first theme-color meta whose media matches, as a browser picks it.</summary>
+    private const string ThemeColorScript = """
+        () => [...document.querySelectorAll('meta[name="theme-color"]')]
+          .find((meta) => !meta.media || matchMedia(meta.media).matches)?.content ?? null
+        """;
+
+    private const string IconsScript = """
+        () => [...document.querySelectorAll('link[rel~="icon"]')].map((link) => link.getAttribute('href'))
         """;
 
     /// <summary>Every control of the bar that is drawn: its accessible name, and its box.</summary>
@@ -167,6 +181,82 @@ public class HolidayLooksTests(ITestOutputHelper output)
         var (withSeed, seedAlone) = await ReadAsync(harness, deadline, "light", [.. BarTokens, .. PaperTokens, .. MeaningTokens]);
         foreach (var name in PaperTokens.Concat(MeaningTokens)) Assert.True(seedAlone[name] == withSeed[name], $"{name} moved from the palette's {seedAlone[name]} to {withSeed[name]}");
         Assert.Equal(Colour(Block(css, ":root[data-holiday='new-years-day']")["--chrome"]), Colour(withSeed["--chrome"]));
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task EachDay_DressesTheTabIcon_AndPaintsTheStatusBarTheChrome() => RunAsync("HolidayTab", async (harness, deadline, baseUrl) =>
+    {
+        var css = await StylesheetAsync(deadline);
+        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.SetFixedTimeAsync(Days[0].Noon));
+        var icons = new List<string>();
+
+        foreach (var (id, noon) in Days)
+        {
+            await deadline.BoundAsync($"moving the clock to {id}", () => harness.Page!.Context.Clock.SetFixedTimeAsync(noon));
+            var light = Block(css, $":root[data-holiday='{id}']")["--chrome"];
+            var dark = Block(css, $":root[data-theme='dark'][data-holiday='{id}']")["--chrome"];
+
+            // Auto, and the system flips under the open page.
+            await ChooseThemeAsync(harness, deadline, "auto", ColorScheme.Light);
+            await WaitForLookAsync(harness, deadline, id);
+            await WaitForThemeColorAsync(harness, deadline, light);
+            await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
+            await WaitForThemeColorAsync(harness, deadline, dark);
+            await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+            await WaitForThemeColorAsync(harness, deadline, light);
+
+            // A chosen theme holds against the system's.
+            await ChooseThemeAsync(harness, deadline, "light", ColorScheme.Dark);
+            await WaitForThemeColorAsync(harness, deadline, light);
+            await ChooseThemeAsync(harness, deadline, "dark", ColorScheme.Light);
+            await WaitForThemeColorAsync(harness, deadline, dark);
+
+            var href = Assert.Single(await IconsAsync(harness, deadline));
+            Assert.StartsWith(CostumedIcon, href);
+            var svg = Uri.UnescapeDataString(href[CostumedIcon.Length..]);
+            Assert.DoesNotContain("var(", svg);
+            Assert.DoesNotContain("stop-color:;", svg);
+            Assert.DoesNotContain("fill:;", svg);
+            Assert.DoesNotContain("stroke:;", svg);
+            Assert.True(await harness.EvaluateAsync<bool>(deadline, "decoding the icon",
+                "async (src) => { const image = new Image(); image.src = src; await image.decode(); return true; }", href), $"{id}: the icon does not decode");
+            icons.Add(href);
+        }
+
+        Assert.Equal(Days.Length, icons.Distinct().Count());
+
+        // The four icons at a tab's two sizes, on a light tab strip and a dark one. The picture is for a person.
+        var rows = string.Concat(new[] { "#ffffff", "#202124" }.Select(ground =>
+            $"<div style=\"display:flex;gap:24px;align-items:center;padding:16px;background:{ground}\">"
+            + string.Concat(icons.Select(src => $"<img width=\"16\" height=\"16\" src=\"{src}\"><img width=\"32\" height=\"32\" src=\"{src}\">"))
+            + "</div>"));
+        await harness.SetViewportAsync(deadline, 440, 128);
+        await deadline.BoundAsync("laying the icons out", () => harness.Page!.SetContentAsync($"<body style=\"margin:0\">{rows}</body>"));
+        output.WriteLine(await harness.ScreenshotAsync(deadline, "tab-icons"));
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLastMidnight_PutsBackTheIcon_AndThePalettesStatusBar() => RunAsync("HolidayTabAfter", async (harness, deadline, baseUrl) =>
+    {
+        var css = await StylesheetAsync(deadline);
+        await OpenAsync(harness, deadline, baseUrl, "/", context => context.Clock.InstallAsync(new() { TimeDate = Utc(2027, 1, 1, 23, 59) }));
+        await harness.EvaluateAsync<bool>(deadline, "storing a palette", "(seed) => { localStorage.setItem('hatch.palette', seed); return true; }", Seed);
+        await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+        await ReloadAsync(harness, deadline);
+        await WaitForBoardAsync(harness, deadline);
+        await WaitForLookAsync(harness, deadline, "new-years-day");
+        var look = Block(css, ":root[data-holiday='new-years-day']")["--chrome"];
+        await WaitForThemeColorAsync(harness, deadline, look);
+        Assert.StartsWith(CostumedIcon, Assert.Single(await IconsAsync(harness, deadline)));
+
+        await deadline.BoundAsync("passing midnight", () => harness.Page!.Clock.FastForwardAsync(2 * 60 * 1000));
+        await WaitForLookAsync(harness, deadline, null);
+
+        Assert.Equal(HouseIcon, Assert.Single(await IconsAsync(harness, deadline)));
+        var palette = await harness.EvaluateAsync<string>(deadline, "reading --chrome",
+            "() => getComputedStyle(document.documentElement).getPropertyValue('--chrome').trim()");
+        Assert.NotEqual(Colour(look), Colour(palette));
+        await WaitForThemeColorAsync(harness, deadline, palette);
     });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
@@ -363,6 +453,7 @@ public class HolidayLooksTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".swagger-ui .opblock-tag");
             await WaitForLookAsync(harness, deadline, "new-years-eve");
             await WaitForCostumeAsync(harness, deadline);
+            Assert.All(await IconsAsync(harness, deadline), href => Assert.DoesNotContain("data:image/svg", href));
             var paper = Block(await StylesheetAsync(deadline), ":root:where([data-holiday='new-years-eve'])[data-theme='dark']")["--bg"];
             var ground = await harness.EvaluateAsync<string>(deadline, "reading the page ground",
                 "() => getComputedStyle(document.querySelector('.swagger-ui')).backgroundColor");
@@ -630,6 +721,8 @@ public class HolidayLooksTests(ITestOutputHelper output)
         await RunAsync("HolidaySignIn", async (harness, deadline, baseUrl) =>
         {
             await OpenAsync(harness, deadline, baseUrl, "/auth/", holidays: false);
+            var css = await StylesheetAsync(deadline);
+            await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
 
             foreach (var (id, _) in Days)
             {
@@ -638,6 +731,8 @@ public class HolidayLooksTests(ITestOutputHelper output)
                 await harness.WaitForVisibleAsync(deadline, ".auth-shell");
                 await deadline.BoundAsync("waiting for the page to settle", () => harness.Page!.WaitForLoadStateAsync(LoadState.NetworkIdle));
                 Assert.DoesNotContain("holiday", harness.Page!.Url);
+                Assert.StartsWith(CostumedIcon, Assert.Single(await IconsAsync(harness, deadline)));
+                await WaitForThemeColorAsync(harness, deadline, Block(css, $":root[data-holiday='{id}']")["--chrome"]);
                 output.WriteLine(await harness.ScreenshotAsync(deadline, $"sign-in-{id}"));
             }
         }, walled: true);
@@ -794,6 +889,28 @@ public class HolidayLooksTests(ITestOutputHelper output)
         await deadline.BoundAsync("letting the page settle", () => harness.Page!.WaitForTimeoutAsync(500));
         await harness.ScreenshotAsync(deadline, label);
     }
+
+    /// <summary>Stores the theme choice and loads the page under the system's preference, as a person who chose it would.</summary>
+    private static async Task ChooseThemeAsync(E2eHarness harness, Deadline deadline, string choice, ColorScheme scheme)
+    {
+        await harness.EvaluateAsync<bool>(deadline, "storing the theme", "(choice) => { localStorage.setItem('hatch.theme', choice); return true; }", choice);
+        await deadline.BoundAsync("setting the system's preference", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+        await ReloadAsync(harness, deadline);
+        await harness.WaitForTopBarAsync(deadline);
+    }
+
+    /// <summary>Waits for the status bar to be this colour, however long or short either side writes its hex.</summary>
+    private static Task WaitForThemeColorAsync(E2eHarness harness, Deadline deadline, string expected) =>
+        harness.WaitForFunctionAsync(deadline, $"waiting for theme-color to be {expected}", $$"""
+            (expected) => {
+              const colour = ({{ThemeColorScript}})();
+              const long = (hex) => hex?.toLowerCase().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+              return long(colour) === long(expected);
+            }
+            """, expected);
+
+    private static async Task<List<string>> IconsAsync(E2eHarness harness, Deadline deadline) =>
+        [.. (await harness.EvaluateAsync<JsonElement>(deadline, "reading the icon links", IconsScript)).EnumerateArray().Select(e => e.GetString()!)];
 
     private static Task<string?> LookAsync(E2eHarness harness, Deadline deadline) =>
         harness.EvaluateAsync<string?>(deadline, "reading data-holiday", "() => document.documentElement.getAttribute('data-holiday')");

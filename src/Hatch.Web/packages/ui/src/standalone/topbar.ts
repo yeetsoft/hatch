@@ -34,6 +34,8 @@ import {
   applyPalette,
   readChoice,
   readPalette,
+  refreshThemeColor,
+  watchSystemTheme,
   writeChoice,
   type ThemeChoice,
 } from '../theme/themeStore';
@@ -658,6 +660,8 @@ export function mountTopBar(config: StandaloneTopBarConfig): void {
     bar.prepend(drawn.layer);
     bar.querySelector('.hatch-topbar__side--end')?.before(drawn.room);
   });
+  /* In Auto a look's status bar colour is written for the theme on screen, so an OS flip writes it again. */
+  watchSystemTheme(() => refreshThemeColor());
 }
 
 /**
