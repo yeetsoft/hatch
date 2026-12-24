@@ -108,11 +108,31 @@ public sealed class Waiting(
 
     /// <param name="forMe">Keeps the items the caller can clear. For a key that is its owner.</param>
     /// <param name="projectIds">Keeps the items of these projects, and drops what names none. Empty is every project.</param>
-    public async Task<WaitingDto> ReadAsync(bool forMe, IReadOnlyList<int> projectIds, CancellationToken ct)
+    public Task<WaitingDto> ReadAsync(bool forMe, IReadOnlyList<int> projectIds, CancellationToken ct) =>
+        ReadCoreAsync(forMe, projectIds, null, ct);
+
+    /// <summary>
+    /// What <c>for=me</c> would answer for a named person, for a reader with no request behind it - a chat
+    /// listener. The projects it keeps to are the context's own scope, which the caller sets to the person's
+    /// (<see cref="PersonScope"/>) in a scope of its own, so every filter and every "why" word is narrowed as for
+    /// the person's own request.
+    /// </summary>
+    /// <param name="personId">The person.</param>
+    /// <param name="person">
+    /// The person's row, or null for none. With none, the wall-off local person - <see cref="LocalCaller.PersonId"/> -
+    /// may clear everything, and any other id clears nothing.
+    /// </param>
+    public Task<WaitingDto> ReadForAsync(Guid personId, EfPerson? person, CancellationToken ct) =>
+        ReadCoreAsync(true, [], new Named(personId, person), ct);
+
+    /// <summary>The person a read is made for, in place of the caller.</summary>
+    private sealed record Named(Guid Id, EfPerson? Person);
+
+    private async Task<WaitingDto> ReadCoreAsync(bool forMe, IReadOnlyList<int> projectIds, Named? named, CancellationToken ct)
     {
         // One load for the whole request, handed to the attention read as GET /api/attention hands it.
         var load = await dispatch.SharedLoadAsync(ScanCaller.Attention, ct);
-        var read = await attention.ReadAsync(load, ct);
+        var read = await attention.ReadAsync(load, ct, named is null ? null : named.Person);
         var tree = load.Tree;
 
         var idByKey = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -212,7 +232,7 @@ public sealed class Waiting(
 
         if (forMe)
         {
-            var may = await MayClearAsync(projects, ct);
+            var may = await MayClearAsync(projects, named, ct);
             kept = kept.Where(i => may(i.Row, i.ProjectKey));
         }
 
@@ -456,9 +476,12 @@ public sealed class Waiting(
     /// project memberships are read once. <see cref="ProjectAccess"/> answers for the caller and never for a key,
     /// so the roles are asked here and judged by the rule it applies, <see cref="SetterAuthority.Approves"/>.
     /// </summary>
-    private async Task<Func<Row, string?, bool>> MayClearAsync(Dictionary<string, int> projects, CancellationToken ct)
+    private async Task<Func<Row, string?, bool>> MayClearAsync(Dictionary<string, int> projects, Named? named, CancellationToken ct)
     {
-        var person = await caller.PersonAsync(ct) ?? (await caller.ApiKeyAsync(ct))?.Owner;
+        // The wall-off local person has no row and may clear all; a named person with none otherwise clears nothing.
+        if (named is { Person: null }) return (_, _) => named.Id == LocalCaller.PersonId;
+
+        var person = named?.Person ?? await caller.PersonAsync(ct) ?? (await caller.ApiKeyAsync(ct))?.Owner;
         if (person is null) return (_, _) => false;
 
         var roles = (await db.ProjectMembers.AsNoTracking()

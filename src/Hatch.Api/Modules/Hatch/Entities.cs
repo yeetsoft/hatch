@@ -8280,6 +8280,138 @@ public class EfHatchChatConversation
 }
 
 /// <summary>
+/// A run in a direct message thread: a person said how long they have, and Hatch gives out what waits on
+/// them one item at a time until the time is up. Ids and counts alone - no message's text. One row for each
+/// thread, so a message the service sends twice starts one run.
+/// </summary>
+[Table("ChatWaitingRuns")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), nameof(ThreadId), IsUnique = true)]
+[Index(nameof(LinkId), nameof(EndedAt))]
+public class EfHatchChatWaitingRun
+{
+    /// <summary>A run that ended because the time given was used.</summary>
+    public const string TimeUp = "time-up";
+
+    /// <summary>A run that ended because nothing left fits the time that remains, or can be finished from here.</summary>
+    public const string NothingFits = "nothing-fits";
+
+    /// <summary>A run that ended because nothing waits on the person.</summary>
+    public const string Empty = "empty";
+
+    /// <summary>A run that ended because the person said stop.</summary>
+    public const string Stopped = "stopped";
+
+    /// <summary>A run that ended because the person started another.</summary>
+    public const string Replaced = "replaced";
+
+    /// <summary>A run that ended because the workspace has no app-level token, so a button could not be pressed.</summary>
+    public const string NoButtons = "no-buttons";
+
+    /// <summary>A run that ended because its message could not be posted.</summary>
+    public const string NotPosted = "not-posted";
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    /// <summary>The confirmed link the run was started from, and whose person every press acts as.</summary>
+    public int LinkId { get; set; }
+    public EfHatchChatLink? Link { get; set; }
+
+    /// <summary>The person the link is for at the start. A bare id, as the link's own is.</summary>
+    public Guid PersonId { get; set; }
+
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ChannelId { get; set; }
+
+    /// <summary>The thread the run lives in: the message that said how long.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ThreadId { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>When the time given is up. Judged when an item would be given out, never by a sweep.</summary>
+    public DateTimeOffset EndsAt { get; set; }
+
+    /// <summary>When the run ended, or null while it is open.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>One of the constants above, once it has ended.</summary>
+    [MaxLength(16)]
+    public string? EndedBecause { get; set; }
+
+    /// <summary>How many items were finished.</summary>
+    public int DoneCount { get; set; }
+
+    /// <summary>How many tickets the finished items freed, by what each said when it was given out.</summary>
+    public int FreedCount { get; set; }
+
+    public List<EfHatchChatWaitingRunItem> Items { get; set; } = [];
+}
+
+/// <summary>
+/// One message of a run: what was given out, which message carries its buttons, and how it ended. The row is
+/// the proof a button is Hatch's, and its id is in every button's action id.
+/// </summary>
+[Table("ChatWaitingRunItems")]
+[Index(nameof(RunId))]
+public class EfHatchChatWaitingRunItem
+{
+    public const string Sent = "sent";
+    public const string Done = "done";
+    public const string Passed = "passed";
+    public const string Cleared = "cleared";
+
+    /// <summary>How long the buttons of an item work, from <see cref="SentAt"/>.</summary>
+    public static readonly TimeSpan Life = TimeSpan.FromDays(1);
+
+    public const int MaxKindLength = 32;
+    public const int MaxIssueKeyLength = 32;
+    public const int MaxBasisLength = 64;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long RunId { get; set; }
+    public EfHatchChatWaitingRun? Run { get; set; }
+
+    /// <summary>One of <c>WaitingKinds.All</c>.</summary>
+    [MaxLength(MaxKindLength)]
+    public required string Kind { get; set; }
+
+    /// <summary>The ticket it is about, or null where it is about something that is no ticket's.</summary>
+    [MaxLength(MaxIssueKeyLength)]
+    public string? IssueKey { get; set; }
+
+    /// <summary>About how long it takes a person, as the list said when it was given out.</summary>
+    public int Minutes { get; set; }
+
+    /// <summary>How many tickets it freed, as the list said when it was given out.</summary>
+    public int Frees { get; set; }
+
+    /// <summary>The service's id for the message that carries it. Null until the post is made.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? MessageId { get; set; }
+
+    /// <summary>One of <see cref="Sent"/>, <see cref="Done"/>, <see cref="Passed"/> and <see cref="Cleared"/>.</summary>
+    [MaxLength(8)]
+    public required string State { get; set; }
+
+    /// <summary>What the item was about when it was given out - a question's id - so the next one of its ticket is another.</summary>
+    [MaxLength(MaxBasisLength)]
+    public string? Basis { get; set; }
+
+    public DateTimeOffset SentAt { get; set; }
+
+    public DateTimeOffset? FinishedAt { get; set; }
+
+    /// <summary>When its buttons stop working.</summary>
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
 /// One turn's answer in a chat thread: the messages that carry it and what they last showed. No
 /// message's text is stored here.
 /// </summary>
