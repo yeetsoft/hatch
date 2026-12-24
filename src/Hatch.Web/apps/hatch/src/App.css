@@ -5568,6 +5568,13 @@ button.hatch-chip {
   width: auto;
 }
 
+/* The box has no .hatch-btn to inherit 44px from; Save beside it is 44px on touch, so it is too. */
+@media (pointer: coarse) {
+  .hatch-chat-replace--row input {
+    min-height: 44px;
+  }
+}
+
 /* The ticket column's select with its note beside it where there is room. */
 .hatch-chat-column__row {
   display: flex;
