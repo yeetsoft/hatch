@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Button, Card } from '@hatch/ui';
 import { PictureRow } from './PictureRow';
+import { PictureViewer } from './PictureViewer';
 import { addComment, setQuestionLevel } from '../api/client';
+import { imageUrl } from '../lib/descriptionImage';
 import { message } from '../lib/errors';
 import { renderMarkdown } from '../lib/markdown';
 import { canRaise, LEVEL_WORDS, strictestLevel, type AskedQuestion } from '../lib/questions';
+import { picturesOffOptions } from '../lib/ticketPictures';
 import type { Picture, QuestionLevel, QuestionOption } from '../types';
 
 const LEVELS: QuestionLevel[] = ['hold', 'build', 'merge'];
@@ -193,7 +196,7 @@ export function Asked({
         dangerouslySetInnerHTML={{ __html: renderMarkdown(question.body) }}
       />
 
-      <PictureRow pictures={pictures} />
+      <PictureRow pictures={picturesOffOptions(pictures, question.options)} />
 
       {question.options && (
         <QuestionOptions options={question.options} chosen={chosen} onChoose={(o) => setBody(o.label)} />
@@ -299,6 +302,10 @@ export function QuestionLevelControl({
  * alternatives were, under the question in the thread - which is half of what
  * makes a decision legible later, and would be lost if the options were only
  * ever drawn while somebody could still press them.
+ *
+ * Where any option has a picture this is a choice between designs: each option
+ * is a card with its picture over it, and a picture opens the viewer on every
+ * option in the order drawn. With no picture it is the plain list.
  */
 export function QuestionOptions({
   options,
@@ -309,36 +316,85 @@ export function QuestionOptions({
   chosen?: string | null;
   onChoose?: (option: QuestionOption) => void;
 }) {
-  return (
-    <ul className={`hatch-options${onChoose ? '' : ' static'}`}>
-      {options.map((option) => {
-        const face = (
-          <>
-            <span className="hatch-option-label">
-              {option.label}
-              {option.recommended && <span className="hatch-option-recommended">recommended</span>}
-            </span>
-            {option.detail && <span className="hatch-option-detail">{option.detail}</span>}
-          </>
-        );
+  const [open, setOpen] = useState<number | null>(null);
+  const drawn = options.some((o) => o.picture);
+  // Two and four sit evenly in two columns; anything else is read three to a row.
+  const columns = options.length === 2 || options.length === 4 ? '' : ' three';
+  // The list can shorten under an open viewer: a read came back.
+  const at = open === null ? null : Math.min(open, options.length - 1);
 
-        return (
-          <li key={option.label}>
-            {onChoose ? (
-              <button
-                type="button"
-                className={`hatch-option${chosen === option.label ? ' chosen' : ''}`}
-                aria-pressed={chosen === option.label}
-                onClick={() => onChoose(option)}
-              >
-                {face}
-              </button>
-            ) : (
-              <div className="hatch-option">{face}</div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+  return (
+    <>
+      <ul className={`hatch-options${drawn ? ` cards${columns}` : ''}${onChoose ? '' : ' static'}`}>
+        {options.map((option, index) => {
+          const face = (
+            <>
+              <span className="hatch-option-label">
+                {option.label}
+                {option.recommended && <span className="hatch-option-recommended">recommended</span>}
+              </span>
+              {option.detail && <span className="hatch-option-detail">{option.detail}</span>}
+            </>
+          );
+
+          return (
+            <li key={option.label}>
+              {drawn &&
+                (option.picture ? (
+                  <button
+                    type="button"
+                    className="hatch-option-picture"
+                    aria-label={`Picture of ${option.label}`}
+                    onClick={() => setOpen(index)}
+                  >
+                    <img src={imageUrl(option.picture)} alt="" loading="lazy" />
+                  </button>
+                ) : (
+                  <div className="hatch-option-picture empty" aria-hidden="true" />
+                ))}
+              {onChoose ? (
+                <button
+                  type="button"
+                  className={`hatch-option${chosen === option.label ? ' chosen' : ''}`}
+                  aria-pressed={chosen === option.label}
+                  onClick={() => onChoose(option)}
+                >
+                  {face}
+                </button>
+              ) : (
+                <div className="hatch-option">{face}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {drawn && at !== null && (
+        <PictureViewer
+          pictures={options.map((o) => ({ id: o.picture ?? null, name: o.label }))}
+          index={at}
+          onIndex={setOpen}
+          onClose={() => setOpen(null)}
+          below={(_, i) => (
+            <>
+              {options[i].detail && <span className="hatch-option-detail">{options[i].detail}</span>}
+              {onChoose && (
+                <Button
+                  variant="primary"
+                  className="hatch-picture-viewer-choose"
+                  // Closed first, so a send the server refuses is shown on the card behind.
+                  onClick={() => {
+                    setOpen(null);
+                    onChoose(options[i]);
+                  }}
+                >
+                  Choose
+                </Button>
+              )}
+            </>
+          )}
+        />
+      )}
+    </>
   );
 }

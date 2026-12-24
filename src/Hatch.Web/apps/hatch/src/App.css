@@ -15518,6 +15518,77 @@ button.hatch-option.chosen {
   line-height: 1.5;
 }
 
+/* A choice between designs (HA-4049): each option a card, its picture over its words. */
+.hatch-options.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hatch-options.cards.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hatch-options.cards li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-options.cards .hatch-option {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.hatch-options.cards .hatch-option-label {
+  flex-wrap: wrap;
+}
+
+.hatch-option-picture {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+}
+
+button.hatch-option-picture {
+  cursor: pointer;
+}
+
+button.hatch-option-picture:hover {
+  background: var(--paper);
+  border-color: var(--primary);
+}
+
+/* Out of the flow, so the frame is 4:3 whatever shape the picture is. */
+.hatch-option-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.hatch-option-picture.empty {
+  border-style: dashed;
+}
+
+@media (max-width: 40rem) {
+  .hatch-options.cards,
+  .hatch-options.cards.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hatch-options.cards .hatch-option {
+    min-height: 44px;
+  }
+}
+
 /* A question asked in prose is a paragraph of reasoning, and a paragraph that
    runs the full width of a card is one nobody finishes. Options are the real
    fix; this is what the ones already asked get. */
@@ -15588,6 +15659,11 @@ button.hatch-option.chosen {
   object-fit: contain;
 }
 
+.hatch-picture-viewer-image.empty {
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+}
+
 .hatch-picture-viewer-presses {
   display: flex;
   align-items: center;
@@ -15610,7 +15686,8 @@ button.hatch-option.chosen {
   }
 
   .hatch-modal__panel:has(.hatch-picture-viewer) .hatch-modal__close,
-  .hatch-picture-viewer-presses button {
+  .hatch-picture-viewer-presses button,
+  .hatch-picture-viewer-choose {
     min-height: 44px;
     min-width: 44px;
   }

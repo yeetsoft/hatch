@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pictureStep, ticketPictures } from './ticketPictures';
+import { pictureStep, picturesOffOptions, ticketPictures } from './ticketPictures';
 
 // The sample and its expected list are the same, line for line, as
 // TicketPicturesTests.cs pins on the server: change one and change the other.
@@ -47,6 +47,25 @@ describe('ticketPictures', () => {
   it('finds no picture in no text, or in other links', () => {
     expect(ticketPictures(null, undefined)).toEqual([]);
     expect(ticketPictures('', 'words, and a [link](/issues/AER-1)')).toEqual([]);
+  });
+});
+
+describe('picturesOffOptions', () => {
+  const pictures = [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ];
+  const option = (picture?: string | null) => ({ label: `o ${picture}`, detail: null, recommended: false, picture });
+
+  it('keeps the pictures no option shows', () => {
+    expect(picturesOffOptions(pictures, [option('a'), option(null)])).toEqual([{ id: 'b', name: 'B' }]);
+    expect(picturesOffOptions(pictures, [option('a'), option('b')])).toEqual([]);
+  });
+
+  it('keeps them all where no option has one, and none where there are none', () => {
+    expect(picturesOffOptions(pictures, [option()])).toEqual(pictures);
+    expect(picturesOffOptions(pictures, null)).toEqual(pictures);
+    expect(picturesOffOptions(undefined, [option('a')])).toEqual([]);
   });
 });
 
