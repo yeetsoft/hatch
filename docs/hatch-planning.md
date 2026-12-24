@@ -34,10 +34,10 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
   short words (60 characters) so the waiting list shows them as one item. Each part is
   optional, and a key may send it: it is information and not permission. Later,
   `hatch human-note <key> --do "..." --minutes 20 --with "..."` changes it.
-- A project's owner may let keys pick models (`keysPickModels` on the project).
-  Then the same call takes `planningModel`, `planningEffort`, `codingModel` and
-  `codingEffort`: for example `"planningModel": "sonnet"` on a story that needs
-  little planning. A key sets or lowers a pick and never raises or clears one;
+- A project lets keys pick models (`keysPickModels` on the project) by default,
+  and an owner can turn it off. While it is on, the same call takes
+  `planningModel`, `planningEffort`, `codingModel` and `codingEffort`: for example
+  `"planningModel": "sonnet"` on a story that needs little planning. A key sets or lowers a pick and never raises or clears one;
   `./scripts/hatch.sh pick <key>` does the same on an issue that already exists.
   Where the setting is off, a filing that names a pick is a `403` and nothing is
   filed.

@@ -80,7 +80,7 @@ public class HeapPressureTests
 
         var line = Assert.Single(Lines(logs));
         Assert.StartsWith("Heap at 82% of its ceiling (820 of 1000 bytes), 2 requests in flight: ", line);
-        Assert.Contains("POST api/issues/{key}/move 8410 ms 120344 rows 6 statements; GET api/work/next 210 ms 40 rows 18 statements", line);
+        Assert.Contains("POST api/issues/{key}/move 8410 ms 120344 rows 6 statements key no key; GET api/work/next 210 ms 40 rows 18 statements key no key", line);
         Assert.DoesNotContain("HA-1", line);
 
         release.SetResult();
@@ -197,7 +197,7 @@ public class HeapPressureTests
         inFlight.Add("GET", "api/work/next", null, TimeSpan.Zero);
 
         check.Check();
-        Assert.Contains(", 1 request in flight: GET api/work/next 0 ms 0 rows 0 statements", Assert.Single(Lines(logs)));
+        Assert.Contains(", 1 request in flight: GET api/work/next 0 ms 0 rows 0 statements key no key", Assert.Single(Lines(logs)));
 
         heap.HeapBytes = 100;
         check.Check();
