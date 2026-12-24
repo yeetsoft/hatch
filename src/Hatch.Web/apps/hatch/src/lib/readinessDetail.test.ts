@@ -17,6 +17,7 @@ const cap = (over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
   ambitionKey: null,
   ambitionTitle: null,
   servedBy: [],
+  draft: false,
   ...over,
 });
 

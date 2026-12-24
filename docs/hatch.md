@@ -5241,8 +5241,11 @@ A key is `403` on both, and a heading takes no goal and reads none.
   for each project in the caller's scope or the one `?projectId=` names (`404` where it
   is not a visible board), its areas in order with each one's level, what stops the next
   level (the capabilities at the lowest level not holding, each with its state, or none at
-  9 or with nothing written above) and its capabilities by level. A capability that does
-  not hold says when it stopped holding: the `CreatedAt` of the first verdict after its
+  9 or with nothing written above) and its capabilities by level. Each capability, and each one in what
+  stops the next level, carries `draft`: a key was the last to place it, it sits above its area's goal
+  or in an area with none, and its newest verdict is not `holds`. It is worked out on each read and
+  stored nowhere, costs no statement, and a draft does not count as written at or above a goal. A
+  capability that does not hold says when it stopped holding: the `CreatedAt` of the first verdict after its
   newest holding one, none for one that never held. `CapabilityState` is untouched. The
   read is a fixed number of statements however many areas there are, with `since` or without, and has
   its rows in `ReportReadCostTests`. `?since=` (an instant; the stored last visit from

@@ -6243,6 +6243,7 @@ export interface ReadinessBlocker {
   capabilityId: number;
   shortName: string;
   state: Exclude<ReadinessVerdict, 'holds'>;
+  draft: boolean;
 }
 
 /** What stops an area reaching the next level. Mirrors ReadinessStopDto. */
@@ -6277,6 +6278,8 @@ export interface ReadinessCapability {
   ambitionKey: string | null;
   ambitionTitle: string | null;
   servedBy: ReadinessServedBy[];
+  /** A key placed it, it sits above its area's goal or in an area with none, and it does not hold. */
+  draft: boolean;
 }
 
 /** One stage as a project names it; `stage` is the house word. Mirrors ReadinessLadderStageDto. */

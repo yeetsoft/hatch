@@ -10106,6 +10106,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
 
 .hatch-readiness-detail__cap-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
 }
@@ -10119,6 +10120,15 @@ button.hatch-readiness-since-item[aria-current='true'] {
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   background: var(--card);
+  font-size: var(--t-micro);
+}
+
+/* A draft nobody has agreed to: the pill's size, dashed and unfilled. */
+.hatch-readiness-detail__cap-draft {
+  padding: 2px var(--sp-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-pill);
+  color: var(--muted);
   font-size: var(--t-micro);
 }
 

@@ -2745,6 +2745,12 @@ terminal or deferred column is not open), its `NewestVerdict`, its ambition's ke
 title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
 after its newest holding one, `null` where it holds or never held.
 
+Each capability also carries `Draft`, true or false, and so does each `ReadinessBlockerDto` in `Stops`. A
+[draft](readiness#writing-capabilities-into-an-area) is a capability a key was the last to place, that sits
+above its area's goal or in an area with no goal, and whose newest verdict is not `holds`. It is worked out on
+each read and stored nowhere, so raising the goal to its level turns it off with no other write. A draft does
+not count as written at or above a goal, so `NothingWritten` stays true where only drafts sit there.
+
 Where a project has a [ladder](readiness#a-projects-ladder), the `LevelName` of an area, of its
 `Stops` and of its `Goal` is the ladder's name for that level, and the house name where the ladder
 gives none. `StageName` is the ladder's name for the area's stage, else the house word, and

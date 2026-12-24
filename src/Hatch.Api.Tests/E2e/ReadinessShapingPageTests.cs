@@ -438,6 +438,119 @@ public class ReadinessShapingPageTests(ITestOutputHelper output)
         }
     }
 
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ADraft_IsMarked_AndItsControlsWork_AtTheDesktopProfile() => RunDraftAsync("ReadinessShapingDraftDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ADraft_IsMarked_AndItsControlsWork_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunDraftAsync("ReadinessShapingDraftPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-3923: a capability a key placed above the goal, here in an area with none, carries a Draft mark beside its
+    /// state in both themes, and a person's Edit, Move to level and Remove work on it as on any other. A person's
+    /// placement takes the mark off.
+    /// </summary>
+    private async Task RunDraftAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        var phone = profile is not null;
+
+        // Each mark as "name: state, mark", the state being the element the mark stands beside.
+        const string MarkedScript = """
+            () => [...document.querySelectorAll('.hatch-readiness-detail__cap-draft')].map((mark) =>
+              `${mark.parentElement.querySelector('.hatch-readiness-detail__cap-name').textContent}: `
+              + `${mark.previousElementSibling.textContent}, ${mark.textContent}`).sort().join('|')
+            """;
+        Task WaitForMarkedAsync(string expected) => harness.WaitForFunctionAsync(
+            deadline, $"waiting for the draft marks to read {expected}", $"(want) => ({MarkedScript})() === want", expected);
+        Task WaitForSentenceAsync(string sentence) =>
+            harness.WaitForVisibleAsync(deadline, $".hatch-readiness-row__sentence:has-text(\"{sentence}\")");
+
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing three drafts with a key", () => FileDraftsAsync(baseUrl));
+
+            await harness.OpenAsync(deadline, baseUrl, "/readiness");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
+            await WaitForRowsAsync(harness, deadline, "Billing");
+            await WaitForSentenceAsync("To TRL 6: Receipts is a draft.");
+
+            await harness.ClickAsync(deadline, ".hatch-readiness-row__title:text-is(\"Billing\")");
+            await WaitForMarkedAsync("Exports: Not started, Draft|Receipts: Not started, Draft|Refunds: Not started, Draft");
+            foreach (var theme in new[] { "dark", "light" })
+            {
+                await harness.EvaluateAsync<bool>(
+                    deadline, $"setting the {theme} theme",
+                    "(theme) => { document.documentElement.setAttribute('data-theme', theme); document.activeElement?.blur(); return true; }", theme);
+                await ScrollIntoViewAsync(harness, deadline, ".hatch-readiness-detail__cap-draft >> nth=0");
+                await Shot(harness, deadline, $"readiness-draft-{profileName}-{theme}");
+            }
+            await AssertFitsAsync(harness, deadline, phone);
+
+            // Save under Edit sends the placement with the words, so a person saving a draft takes it over.
+            await harness.ClickAsync(deadline, "button[aria-label=\"Edit: Receipts\"]");
+            await ClickAndTypeAsync(harness, deadline, "input[aria-label=\"Name, optional: Receipts\"]", "Receipts by mail");
+            await harness.ClickAsync(deadline, "button[aria-label=\"Save: Receipts\"]");
+            await WaitForMarkedAsync("Exports: Not started, Draft|Refunds: Not started, Draft");
+            await WaitForSentenceAsync("To TRL 6: Receipts by mail has not been checked.");
+
+            // So does Move to level, and the sentence says the usual words.
+            await harness.ClickAsync(deadline, "button[aria-label=\"Move to level: Refunds\"]");
+            await harness.SelectOptionAsync(deadline, "select[aria-label=\"Level: Refunds\"]", "5");
+            await harness.ClickAsync(deadline, "button[aria-label=\"Move: Refunds\"]");
+            await WaitForMarkedAsync("Exports: Not started, Draft");
+            await WaitForSentenceAsync("To TRL 5: Refunds has not been checked.");
+
+            await harness.ClickAsync(deadline, "button[aria-label=\"Edit: Exports\"]");
+            await harness.ClickAsync(deadline, "button[aria-label=\"Remove: Exports\"]");
+            await harness.ClickAsync(deadline, $"{Dialog} button:text-is(\"Remove it\")");
+            await harness.WaitForHiddenAsync(deadline, Dialog);
+            await harness.WaitForHiddenAsync(deadline, "button[aria-label=\"Edit: Exports\"]");
+            await WaitForMarkedAsync("");
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>A project whose one area holds at 3 by a person's hand, with a key's capabilities at 6, 7 and 8.</summary>
+    private static async Task FileDraftsAsync(string baseUrl)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var minted = await PostAsync<CreateRunnerRequest, JsonElement>(http, "/api/runners", new CreateRunnerRequest("Marsh"));
+        using var asKey = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        asKey.DefaultRequestHeaders.Authorization = new("Bearer", minted.GetProperty("secret").GetString());
+
+        var project = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("SHP", "Shaping"));
+        var billing = await PostAsync<AreaCreateRequest, AreaDto>(http, $"/api/projects/{project.Id}/areas", new("Billing"));
+        var holds = await PostAsync<object, CapabilityDto>(
+            http, $"/api/projects/{project.Id}/capabilities",
+            new { statement = "A plan can be bought", howToTell = "Buy one", areaId = billing.Id, level = 3 });
+        await PostAsync<CapabilityVerdictRequest, CapabilityVerdictDto>(
+            http, $"/api/capabilities/{holds.Id}/verdicts", new("holds", "the code", "abc1234"));
+
+        foreach (var (capability, level) in new[] { ("Receipts", 6), ("Refunds", 7), ("Exports", 8) })
+            await PostAsync<object, CapabilityDto>(
+                asKey, $"/api/projects/{project.Id}/capabilities",
+                new { name = capability, statement = $"{capability} are sent", howToTell = "Look at it", areaId = billing.Id, level });
+    }
+
     private static async Task AddHereAsync(
         E2eHarness harness, Deadline deadline, string area, string name, string statement, string level)
     {

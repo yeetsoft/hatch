@@ -98,6 +98,7 @@ function DetailCapability({
         <CapabilityDot state={look} number={cap.level} aria-hidden="true" />
         <span className="hatch-readiness-detail__cap-name">{cap.shortName}</span>
         <span className="hatch-readiness-detail__cap-pill">{LOOK_WORDS[look]}</span>
+        {cap.draft && <span className="hatch-readiness-detail__cap-draft">Draft</span>}
       </div>
       {shape && open === 'edit' ? (
         <CapabilityHereForm area={area} levels={levels} capability={cap} onChanged={shape.onChanged} onClose={close} />
