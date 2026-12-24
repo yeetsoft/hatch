@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,15 +23,28 @@ internal sealed class RunWorld
     private int numbers;
     private int statusId;
     private bool wall;
+    private bool moves;
 
     public DirectConversationWorld W { get; private set; } = null!;
     public HandBuiltList List { get; private set; } = null!;
     public StubFinisher Stub { get; } = new();
+    /// <summary>The finishers the run was built with.</summary>
+    public IWaitingFinisher[]? Finishers { get; private set; }
+
+    public IWaitingFinisher FinisherFor(string kind) => Finishers!.First(f => f.Handles(kind));
+
     public ChatWaitingRun Run { get; private set; } = null!;
     public ChatWaitingRunStarter Starter { get; private set; } = null!;
     public ChatWaitingRunPress Press { get; private set; } = null!;
     public ChatLinks Links { get; private set; } = null!;
     public string ProjectKey { get; private set; } = "";
+
+    /// <summary>The columns of a world made with <c>moves</c>, left to right: To Do, In Progress (implementation), In Review (awaiting review), Approved (protected), Done (terminal).</summary>
+    public int ToDo { get; private set; }
+    public int InProgress { get; private set; }
+    public int InReview { get; private set; }
+    public int Approved { get; private set; }
+    public int Done { get; private set; }
 
     public HatchContext Db => W.Db;
     public FakeChatProvider Provider => W.Provider;
@@ -38,8 +52,9 @@ internal sealed class RunWorld
     /// <param name="database">Postgres, where a lock holds; skips where there is none.</param>
     /// <param name="wall">Whether the wall is up: a person's scope then narrows what they may answer.</param>
     /// <param name="appToken">Whether the workspace has an app-level token, which a press needs to arrive at all.</param>
+    /// <param name="moves">Whether the four finishers that move a ticket stand in place of the stub, over a board of the columns above.</param>
     public static async Task<RunWorld> NewAsync(
-        bool database = false, bool wall = false, bool appToken = true, [CallerFilePath] string owner = "")
+        bool database = false, bool wall = false, bool appToken = true, bool moves = false, [CallerFilePath] string owner = "")
     {
         var r = new RunWorld { W = await DirectConversationWorld.NewAsync(database, wall, owner: owner) };
         var w = r.W;
@@ -55,6 +70,8 @@ internal sealed class RunWorld
         r.Links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = DirectConversationWorld.Origin }));
 
         r.wall = wall;
+        r.moves = moves;
+        if (moves) await r.SeedBoardAsync();
         r.List = new HandBuiltList(w.Db);
         (r.Run, r.Starter, r.Press) = r.Build(w.Db, w.AppDb, w.Filer, r.List);
         return r;
@@ -68,11 +85,67 @@ internal sealed class RunWorld
         var roster = RosterSeed.For(db, appDb, wall);
         var presses = new QuestionPresses(db, roster, answers, Options.Create(new AuthOptions { Enabled = wall }));
 
-        IWaitingFinisher[] finishers = [new QuestionFinisher(db, presses, roster, Links), Stub];
+        var question = new QuestionFinisher(db, presses, roster, Links);
+        IWaitingFinisher[] finishers = moves ? [question, .. MoveFinishers(db, roster)] : [question, Stub];
+        Finishers ??= finishers;
         var run = new ChatWaitingRun(db, list, finishers, filer, W.Provider, Links, W.Time, NullLogger<ChatWaitingRun>.Instance);
         var router = new ChatConversationRouter(db, appDb, W.Conversations, W.Time);
         return (run, new ChatWaitingRunStarter(router, run), new ChatWaitingRunPress(
             db, finishers, run, filer, W.Provider, Links, W.Time, NullLogger<ChatWaitingRunPress>.Instance));
+    }
+
+    /// <summary>The finishers that move a ticket, over one context, as a request's scope would make them.</summary>
+    private IWaitingFinisher[] MoveFinishers(HatchContext db, ChatLinkRoster roster)
+    {
+        var chat = new ChangelogMessages(new ChatOutbox(db, W.Time), Links, db);
+        var issueMoves = new IssueMoves(db, new StubActorDirectory(), TestClaims.With(), new RankService(db), W.Time, chat);
+        var auth = Options.Create(new AuthOptions { Enabled = wall });
+        return
+        [
+            new ReviewFinisher(db, issueMoves, roster, auth), new CloseFinisher(db, issueMoves, roster, auth),
+            new HumanWorkFinisher(db, issueMoves, roster, auth), new AmbitionFinisher(db, issueMoves, roster, auth),
+        ];
+    }
+
+    private async Task SeedBoardAsync()
+    {
+        EfHatchStatus Column(string name, int order, Action<EfHatchStatus>? set = null)
+        {
+            var status = new EfHatchStatus { Name = name, SortOrder = order };
+            set?.Invoke(status);
+            Db.Statuses.Add(status);
+            return status;
+        }
+
+        var todo = Column("To Do", 20);
+        var progress = Column("In Progress", 30, s => { s.IsImplementation = true; s.IsWip = true; });
+        var review = Column("In Review", 40, s => s.IsWip = true);
+        var approved = Column("Approved", 50, s => s.IsProtected = true);
+        var done = Column("Done", 60, s => s.IsTerminal = true);
+        await Db.SaveChangesAsync();
+        (ToDo, InProgress, InReview, Approved, Done) = (todo.Id, progress.Id, review.Id, approved.Id, done.Id);
+    }
+
+    /// <summary>A ticket in a column, with a pull request where <paramref name="pullRequest"/> is given.</summary>
+    public async Task<EfHatchIssue> TicketAsync(int statusId, string type = "story", string? pullRequest = null, string? title = null)
+    {
+        var number = ++numbers;
+        var issue = new EfHatchIssue
+        {
+            ProjectId = W.Project, Number = number, Type = type, Title = title ?? $"Ticket {number}", Description = "",
+            StatusId = statusId, Rank = 1024 * number, PullRequestUrl = pullRequest,
+            CreatedBy = "operator", CreatedAt = W.Time.GetUtcNow(), UpdatedAt = W.Time.GetUtcNow(),
+        };
+        Db.Issues.Add(issue);
+        await Db.SaveChangesAsync();
+        return issue;
+    }
+
+    /// <summary>Ann's role on the project, which decides whether she may move a ticket into a protected column.</summary>
+    public async Task GiveAnnAsync(string role)
+    {
+        Db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = W.Project, PersonId = W.Ann.Id, Role = role, CreatedAt = W.Time.GetUtcNow() });
+        await Db.SaveChangesAsync();
     }
 
     /// <summary>A press handler on a context of its own, for two presses that must not share one.</summary>
@@ -195,6 +268,11 @@ internal sealed class RunWorld
             return Task.FromResult<WaitingFinish>(new WaitingFinish.Finished($"Approved {row.IssueKey}."));
         }
     }
+
+    /// <summary>An item of <paramref name="kind"/> for a ticket, as the waiting list would give it.</summary>
+    public static WaitingItemDto Item(string kind, string key, int minutes, IReadOnlyList<WaitingTicketDto>? tickets = null) =>
+        new(kind, key, "P", "A ticket", $"Do the thing on {key}.", "It waits for a person.",
+            ChatOutboxTests.Now, minutes, 1, 1, WaitingClearers.Person, [], tickets);
 
     public static WaitingItemDto Review(string key, int minutes = 10) =>
         new(WaitingKinds.Review, key, "P", "A review", $"Review the pull request for {key}.", "It waits for a person.",

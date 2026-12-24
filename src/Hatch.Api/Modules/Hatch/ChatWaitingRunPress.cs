@@ -75,6 +75,9 @@ public sealed class ChatWaitingRunPress(
             || item.MessageId is null || item.MessageId != press.MessageId)
             return new Pressed.Ignored();
 
+        // A link button opens its page in the person's own browser, and Slack posts the press as well: nothing is done.
+        if (target.Verb == ChatRunAction.Link) return new Pressed.Ignored();
+
         // The workspace is the listener's, never the press's: a member id means nothing outside it.
         var link = await db.ChatLinks.AsNoTracking().Confirmed()
             .Where(l => l.WorkspaceId == workspaceId && l.MemberId == press.MemberId)

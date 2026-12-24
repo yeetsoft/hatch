@@ -72,7 +72,7 @@ public class TodoReturnsAuditTests
 
         foreach (var known in new[]
                  {
-                     "IssuesController.StageEditAsync", "IssuesController.MoveIssue", "WorkController.HopWork", "WorkController.VerdictWork",
+                     "IssuesController.StageEditAsync", "IssueMoves.MoveAsync", "WorkController.HopWork", "WorkController.VerdictWork",
                      "WorkController.MergeOnceAsync", "WorkController.LandedWork", "StatusesController.PatchStatus",
                      "IssueRemandController.Remand", "IssueChangeDecisionController.PostDecision",
                  })

@@ -6,7 +6,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>A button a finisher offers: what it does, what it says, and whether it is the one to press.</summary>
 /// <param name="Verb">What a press of it asks the finisher to do, in lower-case letters and digits.</param>
 /// <param name="Label">Plain text on the button. A finisher cuts it to what a button holds.</param>
-public sealed record WaitingButton(string Verb, string Label, bool Primary = false);
+/// <param name="Url">Where the button goes where it is a link and does nothing else (<see cref="ChatRunAction.Link"/>), or null for one that asks the finisher.</param>
+public sealed record WaitingButton(string Verb, string Label, bool Primary = false, string? Url = null);
 
 /// <summary>What a finisher gives out for a list item.</summary>
 /// <param name="Basis">What it was about: a question's id, or the column's. A run gives the same basis once, so a ticket's next question can follow its first.</param>
