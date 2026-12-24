@@ -3257,10 +3257,10 @@ public record CommentCreateRequest(
 /// <see cref="QuestionLevels.ByStrictness"/>. Never null; <c>hold</c> unless a person said otherwise.
 /// </param>
 /// <param name="LookBack">
-/// Whether this is an open <c>merge</c> question whose issue has reached a
-/// terminal column, the pull request having merged with it - the work went
-/// ahead on its recommendation and the answer is a look back. Derived at read
-/// time; nothing is stored.
+/// Whether the work went ahead on this question and what is left is to keep or overturn it:
+/// every answer is a key's, or an open <c>merge</c> question whose issue has reached a terminal
+/// column, or one the board settled (<paramref name="SettledAt"/>) at <c>build</c> or <c>merge</c>
+/// with nobody answering. Derived at read time; nothing is stored.
 /// </param>
 /// <param name="AmbitionKey">
 /// The key of the ambition above the question's issue, at any depth, or null
@@ -3269,6 +3269,10 @@ public record CommentCreateRequest(
 /// <param name="Undo">
 /// How hard the recommendation is to undo: <c>easy</c>, <c>hard</c>, or null
 /// where the asker said nothing. Null is read as never settling on its own.
+/// </param>
+/// <param name="SettledAt">
+/// When the board settled the question, moving it to its project's question-clock level after it
+/// waited too long, or null where it never did - see <see cref="EfHatchComment.SettledAt"/>.
 /// </param>
 public record QuestionDto(
     long Id,
@@ -3283,7 +3287,8 @@ public record QuestionDto(
     string Level = QuestionLevels.HoldName,
     bool LookBack = false,
     string? AmbitionKey = null,
-    string? Undo = null);
+    string? Undo = null,
+    DateTimeOffset? SettledAt = null);
 
 /// <summary>
 /// What a person decides against the loop on a look-back question - an

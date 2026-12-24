@@ -429,6 +429,27 @@ public class WaitingTests
         Assert.Equal([Key(open)], (await ListAsync(h.Waiting)).Items.Select(i => i.Key));
     }
 
+    [Fact]
+    public async Task ASettledBuildQuestion_StaysOnTheList_DatedBySettling_AndASettledMergeOneIsLeftOut()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var building = await h.FileAsync("task", "the board decided", h.InProgress, rank: 1024);
+        var merged = await h.FileAsync("task", "the board decided, merging", h.InProgress, rank: 2048);
+        var settledAt = Now.AddHours(-3);
+        var atBuild = await AskAsync(h, building, "which route?", options: true, at: Now.AddDays(-2), level: QuestionLevels.BuildName);
+        var atMerge = await AskAsync(h, merged, "which store?", options: true, at: Now.AddDays(-2), level: QuestionLevels.MergeName);
+        atBuild.SettledAt = settledAt;
+        atMerge.SettledAt = settledAt;
+        await h.Db.SaveChangesAsync();
+
+        var item = Assert.Single((await ListAsync(h.Waiting)).Items);
+
+        Assert.Equal(Key(building), item.Key);
+        Assert.Equal(WaitingKinds.QuestionOptions, item.Kind);
+        Assert.Equal($"Keep or overturn the board's decision on {Key(building)}.", item.Do);
+        Assert.Equal(settledAt, item.Since);
+    }
+
     // ---- The note on human work ----
 
     /// <summary>A ticket a person does, with its note's three parts written straight on the row.</summary>

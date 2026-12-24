@@ -300,6 +300,10 @@ public static class HatchModule
         services.AddSingleton<IGooseLock, PostgresGooseLock>();
         services.AddSingleton<GooseWatch>();
 
+        // Settles the questions that waited past their project's time, once a minute. Scoped like the goose:
+        // it holds a database context, and its locking is the row's own, not a singleton's.
+        services.AddScoped<IAppJob, QuestionSettleJob>();
+
         // The part's own clock, set up as the goose's is.
         services.AddScoped<IAppJob, PartJob>();
         services.AddSingleton<IPartLock, PostgresPartLock>();

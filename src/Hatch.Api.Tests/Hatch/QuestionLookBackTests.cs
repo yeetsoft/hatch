@@ -103,6 +103,65 @@ public class QuestionLookBackTests
         Assert.True(all[onClosed.Id].LookBack);
     }
 
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task ASettledUnansweredQuestion_IsALookBack_AtBothLevels_OnAnOpenIssue(string level)
+    {
+        var h = await NewAsync();
+        var open = await h.FileAsync(h.Open);
+        var settled = await h.AskAsync(open, level);
+        settled.SettledAt = Now.AddHours(-1);
+        var unsettled = await h.AskAsync(open, level);
+        await h.Db.SaveChangesAsync();
+
+        var all = (await h.Controller.GetQuestions(false, default)).Value!.ToDictionary(q => q.Id);
+
+        Assert.True(all[settled.Id].LookBack);
+        Assert.Equal(Now.AddHours(-1), all[settled.Id].SettledAt);
+        Assert.False(all[unsettled.Id].LookBack);
+        Assert.Null(all[unsettled.Id].SettledAt);
+        Assert.Contains(settled.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
+        Assert.Equal(QuestionStand.LookBack, (await Questions.StandingAsync(h.Db, settled.Id, default))!.Stand);
+        Assert.Equal(QuestionStand.Unanswered, (await Questions.StandingAsync(h.Db, unsettled.Id, default))!.Stand);
+    }
+
+    [Fact]
+    public async Task ASettledQuestionAPersonLoweredToHold_IsNotALookBack()
+    {
+        var h = await NewAsync();
+        var open = await h.FileAsync(h.Open);
+        var question = await h.AskAsync(open, QuestionLevels.HoldName);
+        question.SettledAt = Now.AddHours(-1);
+        await h.Db.SaveChangesAsync();
+
+        Assert.False(Assert.Single((await h.Controller.GetQuestions(false, default)).Value!).LookBack);
+    }
+
+    [Fact]
+    public async Task OnlyASettledBuildQuestionWithNoAnswerOnALiveIssue_HoldsAMerge()
+    {
+        var h = await NewAsync();
+        var open = await h.FileAsync(h.Open);
+        var deferred = await h.FileAsync(h.Deferred);
+        var build = await h.AskAsync(open, QuestionLevels.BuildName);
+        var merge = await h.AskAsync(open, QuestionLevels.MergeName);
+        var unsettled = await h.AskAsync(open, QuestionLevels.BuildName);
+        var answered = await h.AskAsync(open, QuestionLevels.BuildName);
+        var parked = await h.AskAsync(deferred, QuestionLevels.BuildName);
+        foreach (var q in new[] { build, merge, answered, parked }) q.SettledAt = Now.AddHours(-1);
+        await h.Db.SaveChangesAsync();
+        await h.AnswerAsync(answered, Now.AddMinutes(-5), ActorKind.Key);
+
+        var all = (await h.Controller.GetQuestions(false, default)).Value!.ToDictionary(q => q.Id);
+
+        Assert.True(Questions.HoldsMerge(all[build.Id]));
+        Assert.False(Questions.HoldsMerge(all[merge.Id]));
+        Assert.False(Questions.HoldsMerge(all[unsettled.Id]));
+        Assert.False(Questions.HoldsMerge(all[answered.Id]));
+        Assert.False(Questions.HoldsMerge(all[parked.Id]));
+    }
+
     [Fact]
     public async Task AKeyOnlyAnswer_AtHold_IsNeitherWaitingNorALookBack()
     {

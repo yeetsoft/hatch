@@ -120,17 +120,33 @@ public static class Questions
     /// least one, whatever column the issue stands in - the loop decided and only a program
     /// spoke on it. Also true, as before, at <c>merge</c> with no answers once the issue has
     /// reached a terminal column - the work went ahead on the recommendation with nobody
-    /// answering at all.
+    /// answering at all. And true at <c>build</c> or <c>merge</c> with no answers when
+    /// <paramref name="settled"/>: the board moved the question to that level itself
+    /// (<see cref="QuestionSettleJob"/>), so what is left is to keep or overturn its decision.
     /// </remarks>
-    public static bool IsLookBack(string? level, bool issueIsTerminal, IReadOnlyList<string?> answerAuthorKinds)
+    /// <param name="settled">Whether <see cref="EfHatchComment.SettledAt"/> is set. Read only where there are no answers.</param>
+    public static bool IsLookBack(
+        string? level, bool issueIsTerminal, IReadOnlyList<string?> answerAuthorKinds, bool settled = false)
     {
         var normalised = QuestionLevels.Normalise(level);
         if (normalised == QuestionLevels.HoldName) return false;
 
         if (answerAuthorKinds.Count > 0) return answerAuthorKinds.All(k => k == ActorKind.Key);
 
-        return normalised == QuestionLevels.MergeName && issueIsTerminal;
+        return settled || (normalised == QuestionLevels.MergeName && issueIsTerminal);
     }
+
+    /// <summary>
+    /// Whether a question the board settled at <c>build</c> still holds a merge: settled, at
+    /// <c>build</c>, with no answer, and its issue not left behind (<see cref="QuestionDto.Obviated"/>).
+    /// The work was built on the board's decision and stands in review, but nothing merges until a
+    /// person keeps or overturns it, so <see cref="Waiting"/> lists it.
+    /// </summary>
+    public static bool HoldsMerge(QuestionDto question) =>
+        question.SettledAt is not null
+        && question.Level == QuestionLevels.BuildName
+        && question.Answers.Count == 0
+        && !question.Obviated;
 
     /// <summary>
     /// Where the question <paramref name="questionId"/> stands, or null when
@@ -147,7 +163,7 @@ public static class Questions
 
         var question = await comments.AsNoTracking()
             .Where(c => c.Id == questionId && c.Kind == EfHatchComment.Question)
-            .Select(c => new { c.IssueId, c.Level, IsTerminal = c.Issue!.Status!.IsTerminal })
+            .Select(c => new { c.IssueId, c.Level, c.SettledAt, IsTerminal = c.Issue!.Status!.IsTerminal })
             .FirstOrDefaultAsync(ct);
         if (question is null) return null;
 
@@ -158,7 +174,7 @@ public static class Questions
             .ToListAsync(ct);
         var latest = answers.LastOrDefault();
 
-        var stand = IsLookBack(question.Level, question.IsTerminal, answers.Select(a => a.AuthorKind).ToList()) ? QuestionStand.LookBack
+        var stand = IsLookBack(question.Level, question.IsTerminal, answers.Select(a => a.AuthorKind).ToList(), question.SettledAt is not null) ? QuestionStand.LookBack
             : answers.Count == 0 ? QuestionStand.Unanswered
             : QuestionStand.Answered;
 
@@ -299,6 +315,7 @@ public static class Questions
                 c.Options,
                 c.Level,
                 c.Undo,
+                c.SettledAt,
                 c.CreatedAt,
                 c.IssueId,
                 IssueClosedAt = c.Issue!.ClosedAt,
@@ -355,9 +372,11 @@ public static class Questions
             QuestionLevels.Normalise(r.Level),
             LookBack: IsLookBack(
                 r.Level, r.IssueIsTerminal,
-                byQuestion.TryGetValue(r.Id, out var ownAnswers) ? ownAnswers.Select(a => a.AuthorKind).ToList() : []),
+                byQuestion.TryGetValue(r.Id, out var ownAnswers) ? ownAnswers.Select(a => a.AuthorKind).ToList() : [],
+                r.SettledAt is not null),
             AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
-            Undo: r.Undo)).ToList();
+            Undo: r.Undo,
+            SettledAt: r.SettledAt)).ToList();
     }
 }
 

@@ -1,0 +1,139 @@
+using Hatch.Api.Modules.Hatch;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// The rule for settling a waiting question, one refusal at a time. No database and no clock: the rule takes
+/// the facts and the time.
+/// </summary>
+public class QuestionSettlingTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly string Recommended = Questions.WriteOptions(
+        [new QuestionOptionDto("per-node", Recommended: true), new QuestionOptionDto("global")])!;
+
+    private static readonly QuestionSettling.Clock Clock = new(EasyMinutes: 60, HardMinutes: 1440, Level: QuestionLevels.BuildName);
+
+    /// <summary>A question that settles at <see cref="Now"/>, with one thing changed per case.</summary>
+    private static QuestionSettling.Facts Facts(
+        string? level = null, string? undo = QuestionUndo.Easy, string? options = null, TimeSpan? age = null,
+        bool answered = false, DateTimeOffset? settledAt = null, bool terminal = false, bool deferred = false,
+        bool dangerous = false) =>
+        new(level, undo, options ?? Recommended, Now - (age ?? TimeSpan.FromMinutes(61)), answered, settledAt, terminal, deferred, dangerous);
+
+    [Fact]
+    public void AnEasyQuestion_SettlesToTheClocksLevel_AfterTheEasyWait()
+    {
+        var settling = QuestionSettling.Decide(Facts(), Clock, Now);
+
+        Assert.Equal(new QuestionSettling.Settling(QuestionUndo.Easy, 60, QuestionLevels.BuildName), settling);
+    }
+
+    [Fact]
+    public void AHardQuestion_WaitsTheHardWait_AndSettlesToTheMergeLevelWhenTheClockSaysMerge()
+    {
+        var clock = Clock with { Level = QuestionLevels.MergeName };
+
+        Assert.Null(QuestionSettling.Decide(Facts(undo: QuestionUndo.Hard, age: TimeSpan.FromMinutes(1439)), clock, Now));
+        Assert.Equal(
+            new QuestionSettling.Settling(QuestionUndo.Hard, 1440, QuestionLevels.MergeName),
+            QuestionSettling.Decide(Facts(undo: QuestionUndo.Hard, age: TimeSpan.FromMinutes(1441)), clock, Now));
+    }
+
+    [Fact]
+    public void FiftyNineMinutesWaits_AndSixtyOneSettles_AndExactlyTheWaitSettles()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(age: TimeSpan.FromMinutes(59)), Clock, Now));
+        Assert.NotNull(QuestionSettling.Decide(Facts(age: TimeSpan.FromMinutes(60)), Clock, Now));
+        Assert.NotNull(QuestionSettling.Decide(Facts(age: TimeSpan.FromMinutes(61)), Clock, Now));
+    }
+
+    [Fact]
+    public void AGradeWithNoWait_NeverSettles()
+    {
+        var hardOnly = Clock with { EasyMinutes = null };
+        var easyOnly = Clock with { HardMinutes = null };
+
+        Assert.Null(QuestionSettling.Decide(Facts(age: TimeSpan.FromDays(90)), hardOnly, Now));
+        Assert.Null(QuestionSettling.Decide(Facts(undo: QuestionUndo.Hard, age: TimeSpan.FromDays(90)), easyOnly, Now));
+        Assert.NotNull(QuestionSettling.Decide(Facts(undo: QuestionUndo.Hard, age: TimeSpan.FromDays(90)), hardOnly, Now));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("risky")]
+    public void AQuestionWithNoGrade_NeverSettles(string? undo)
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(undo: undo, age: TimeSpan.FromDays(90)), Clock, Now));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(QuestionLevels.HoldName)]
+    public void ANullOrHoldLevel_Settles(string? level)
+    {
+        Assert.NotNull(QuestionSettling.Decide(Facts(level: level), Clock, Now));
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public void APersonSetLevel_IsLeftAlone(string level)
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(level: level, age: TimeSpan.FromDays(90)), Clock, Now));
+    }
+
+    [Fact]
+    public void AnAnsweredQuestion_IsLeftAlone()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(answered: true), Clock, Now));
+    }
+
+    [Fact]
+    public void AQuestionAlreadySettled_IsNotSettledAgain()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(settledAt: Now.AddMinutes(-1)), Clock, Now));
+    }
+
+    [Fact]
+    public void ATicketInATerminalOrDeferredColumn_IsLeftAlone()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(terminal: true), Clock, Now));
+        Assert.Null(QuestionSettling.Decide(Facts(deferred: true), Clock, Now));
+    }
+
+    [Fact]
+    public void DangerousWork_IsLeftAlone()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(dangerous: true), Clock, Now));
+    }
+
+    [Fact]
+    public void AQuestionWithNoOptions_OrNoRecommendation_IsLeftAlone()
+    {
+        var unrecommended = Questions.WriteOptions([new QuestionOptionDto("a"), new QuestionOptionDto("b")]);
+
+        Assert.Null(QuestionSettling.Decide(Facts(options: "[]"), Clock, Now));
+        Assert.Null(QuestionSettling.Decide(Facts(options: "not json"), Clock, Now));
+        Assert.Null(QuestionSettling.Decide(Facts(options: unrecommended), Clock, Now));
+        Assert.Null(QuestionSettling.Decide(Facts() with { Options = null }, Clock, Now));
+    }
+
+    [Fact]
+    public void ARecommendationThatNeedsAPerson_IsLeftAlone_EvenWithAFallbackThatGoesOn()
+    {
+        var needsPerson = Questions.WriteOptions(
+            [new QuestionOptionDto("by hand", Recommended: true, NeedsPerson: true), new QuestionOptionDto("alone", GoesOn: true)]);
+
+        Assert.Null(QuestionSettling.Decide(Facts(options: needsPerson), Clock, Now));
+    }
+
+    [Fact]
+    public void AClockWithNoLevel_OrAnUnknownOne_SettlesNothing()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(), Clock with { Level = null }, Now));
+        Assert.Null(QuestionSettling.Decide(Facts(), Clock with { Level = QuestionLevels.HoldName }, Now));
+    }
+}
