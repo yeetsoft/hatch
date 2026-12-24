@@ -96,6 +96,8 @@ public sealed class ChatLinkRoster(
     /// <summary>
     /// Whether the person may set an issue's human work: a person of role <see cref="PersonRole.User"/> or above, or the local
     /// person where nobody else could sign in. The role the route's gate asks of a request, asked here of a press, which has none.
+    /// It is the role gate of all three writes a run offers beyond a move: resuming a ticket, setting its human work and
+    /// filing a bug for a goose finding each require <see cref="PersonRole.User"/>.
     /// </summary>
     public async Task<bool> MaySetHumanWorkAsync(Guid personId, CancellationToken ct)
     {

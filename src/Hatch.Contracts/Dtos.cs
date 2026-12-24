@@ -3409,6 +3409,11 @@ public record WaitingDto(IReadOnlyList<WaitingItemDto> Items);
 /// Where the item is several human work tickets of one project done in one sitting - the same <see cref="HumanNoteDto.With"/> -
 /// each of them, in board order; <paramref name="Key"/> is the first. Null for every other item.
 /// </param>
+/// <param name="FindingId">
+/// The goose finding the item is, set only on an item of kind <c>goose-finding</c>: a finding with no ticket has no
+/// <paramref name="Key"/>, so this is what names it. Null for every other item, including one where a finding is
+/// only another reason the ticket waits.
+/// </param>
 public record WaitingItemDto(
     string Kind,
     string? Key,
@@ -3422,7 +3427,8 @@ public record WaitingItemDto(
     int Frees,
     string ClearedBy,
     IReadOnlyList<WaitingReasonDto> Also,
-    IReadOnlyList<WaitingTicketDto>? Tickets = null);
+    IReadOnlyList<WaitingTicketDto>? Tickets = null,
+    long? FindingId = null);
 
 /// <summary>One ticket of a grouped waiting item - see <see cref="WaitingItemDto.Tickets"/>.</summary>
 /// <param name="Key">The ticket.</param>
