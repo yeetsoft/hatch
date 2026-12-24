@@ -1557,12 +1557,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("Options")
                         .HasColumnType("jsonb");
 
-                    b.Property<NpgsqlTsVector>("SearchVector")
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("tsvector")
-                        .HasComputedColumnSql("setweight(to_tsvector('english', \"Body\"), 'C')", true);
-
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1574,10 +1568,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasIndex("AnswersId");
 
-                    b.HasIndex("SearchVector");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
-
                     b.HasIndex("IssueId", "CreatedAt");
 
                     b.HasIndex(new[] { "CreatedAt" }, "IX_Comments_Answers")
@@ -1585,6 +1575,26 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasIndex(new[] { "CreatedAt" }, "IX_Comments_Questions")
                         .HasFilter("\"Kind\" = 'question'");
+
+                    b.ToTable("Comments", "hatch");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchCommentSearch", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint");
+
+                    b.Property<NpgsqlTsVector>("SearchVector")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasComputedColumnSql("setweight(to_tsvector('english', \"Body\"), 'C')", true);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchVector");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
 
                     b.ToTable("Comments", "hatch");
                 });
@@ -1916,12 +1926,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<int?>("ProjectId")
                         .HasColumnType("integer");
 
-                    b.Property<NpgsqlTsVector>("SearchVector")
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("tsvector")
-                        .HasComputedColumnSql("setweight(to_tsvector('english', \"Body\"), 'A')", true);
-
                     b.Property<string>("Source")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1932,10 +1936,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
-
-                    b.HasIndex("SearchVector");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
 
                     b.ToTable("Dreams", "hatch");
                 });
@@ -1964,6 +1964,26 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasIndex("IssueId");
 
                     b.ToTable("DreamRemands", "hatch");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchDreamSearch", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint");
+
+                    b.Property<NpgsqlTsVector>("SearchVector")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasComputedColumnSql("setweight(to_tsvector('english', \"Body\"), 'A')", true);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchVector");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
+
+                    b.ToTable("Dreams", "hatch");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchDreamThread", b =>
@@ -2397,12 +2417,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("jsonb")
                         .HasDefaultValue("[]");
 
-                    b.Property<NpgsqlTsVector>("SearchVector")
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("tsvector")
-                        .HasComputedColumnSql("setweight(to_tsvector('english', \"Title\"), 'A') || setweight(to_tsvector('english', \"Description\"), 'B') || setweight(to_tsvector('english', \"PreviousTitles\"), 'B') || setweight(to_tsvector('english', \"Specification\"), 'B')", true);
-
                     b.Property<string>("SourceKind")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -2465,12 +2479,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<bool>("TitleStandIn")
                         .HasColumnType("boolean");
 
-                    b.Property<NpgsqlTsVector>("TitleVector")
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("tsvector")
-                        .HasComputedColumnSql("to_tsvector('english', \"Title\")", true);
-
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -2521,15 +2529,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasIndex("Priority")
                         .HasFilter("\"Priority\" = 2");
 
-                    b.HasIndex("SearchVector");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
-
                     b.HasIndex("StopgapCauseId");
-
-                    b.HasIndex("TitleVector");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("TitleVector"), "GIN");
 
                     b.HasIndex("ProjectId", "Number")
                         .IsUnique();
@@ -2683,6 +2683,36 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasKey("IssueId", "RunnerName");
 
                     b.ToTable("IssueRunnerOmissions", "hatch");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueSearch", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint");
+
+                    b.Property<NpgsqlTsVector>("SearchVector")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasComputedColumnSql("setweight(to_tsvector('english', \"Title\"), 'A') || setweight(to_tsvector('english', \"Description\"), 'B') || setweight(to_tsvector('english', \"PreviousTitles\"), 'B') || setweight(to_tsvector('english', \"Specification\"), 'B')", true);
+
+                    b.Property<NpgsqlTsVector>("TitleVector")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasComputedColumnSql("to_tsvector('english', \"Title\")", true);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchVector");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
+
+                    b.HasIndex("TitleVector");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("TitleVector"), "GIN");
+
+                    b.ToTable("Issues", "hatch");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchLanding", b =>
@@ -3882,6 +3912,36 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasIndex("ProjectId", "RetiredAt");
 
                     b.ToTable("ProjectKnownFailures", "hatch");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchProjectLadder", b =>
+                {
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Levels")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Stages")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("ProjectId");
+
+                    b.ToTable("ProjectLadders", "hatch");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchProjectLogo", b =>
@@ -5299,12 +5359,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
-                    b.Property<NpgsqlTsVector>("SearchVector")
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("tsvector")
-                        .HasComputedColumnSql("setweight(to_tsvector('english', coalesce(\"Title\", '')), 'D') || setweight(to_tsvector('english', coalesce(\"Summary\", '')), 'D')", true);
-
                     b.Property<string>("SessionId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -5342,14 +5396,30 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasIndex("QuestionId");
 
-                    b.HasIndex("SearchVector");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
-
                     b.HasIndex("IssueId", "EndedAt");
 
                     b.HasIndex("IssueId", "SessionId")
                         .IsUnique();
+
+                    b.ToTable("WorkLogEntries", "hatch");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkLogSearch", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint");
+
+                    b.Property<NpgsqlTsVector>("SearchVector")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasComputedColumnSql("setweight(to_tsvector('english', coalesce(\"Title\", '')), 'D') || setweight(to_tsvector('english', coalesce(\"Summary\", '')), 'D')", true);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchVector");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
 
                     b.ToTable("WorkLogEntries", "hatch");
                 });
@@ -5846,6 +5916,15 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Issue");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchCommentSearch", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchComment", null)
+                        .WithOne("Search")
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchCommentSearch", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchContribution", b =>
                 {
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
@@ -5904,6 +5983,15 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Dream");
 
                     b.Navigation("Issue");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchDreamSearch", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchDream", null)
+                        .WithOne("Search")
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchDreamSearch", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchDreamThread", b =>
@@ -6042,6 +6130,15 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired();
 
                     b.Navigation("Issue");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueSearch", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", null)
+                        .WithOne("Search")
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchIssueSearch", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchLanding", b =>
@@ -6253,6 +6350,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchProjectLadder", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
+                        .WithOne()
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchProjectLadder", "ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchProjectLogo", b =>
                 {
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
@@ -6414,6 +6522,15 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Issue");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkLogSearch", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchWorkLogEntry", null)
+                        .WithOne("Search")
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchWorkLogSearch", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkSessionEntry", b =>
                 {
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Todo")
@@ -6435,6 +6552,15 @@ namespace Hatch.Api.Modules.Hatch.Migrations
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchComment", b =>
                 {
                     b.Navigation("AnsweredBy");
+
+                    b.Navigation("Search")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchDream", b =>
+                {
+                    b.Navigation("Search")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssue", b =>
@@ -6457,6 +6583,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Navigation("RunnerOmissions");
 
+                    b.Navigation("Search")
+                        .IsRequired();
+
                     b.Navigation("Verdicts");
 
                     b.Navigation("WorkLog");
@@ -6472,6 +6601,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Issues");
 
                     b.Navigation("Repositories");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkLogEntry", b =>
+                {
+                    b.Navigation("Search")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkSession", b =>

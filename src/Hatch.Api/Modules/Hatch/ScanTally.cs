@@ -237,7 +237,9 @@ internal sealed class ScanFrame
 
 /// <summary>
 /// What an exporter reads: <c>dotnet-counters monitor --counters Hatch.Dispatch</c>,
-/// or any OpenTelemetry meter listener. Nothing here exports anything.
+/// or any OpenTelemetry meter listener. Nothing here exports anything by itself;
+/// <see cref="Hatch.Api.Common.MetricsExport"/> sends it to a collector when
+/// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set.
 /// </summary>
 public static class ScanMetrics
 {

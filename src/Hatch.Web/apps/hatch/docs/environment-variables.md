@@ -45,6 +45,7 @@ saying so; those are read from the environment alone.
 | `HATCH_DB_QUARTZ_POOL_SIZE` | `compose.yaml`, for `api` (as `Database__QuartzPoolSize`) | empty: `10` | The same, for the `quartz` string. |
 | `HATCH_DB_COMMAND_TIMEOUT` | `compose.yaml`, for `api` (as `Database__CommandTimeoutSeconds`) | empty: `30`; `0` (none) in migrate mode | Seconds before Npgsql cancels a statement on the server. |
 | `HATCH_DB_POOL_WAIT` | `compose.yaml`, for `api` (as `Database__PoolWaitSeconds`) | empty: `5` | Seconds a request waits for a pooled connection before it is answered `503`. |
+| `HATCH_OTLP_ENDPOINT` | `compose.yaml`, for `api` (as `OTEL_EXPORTER_OTLP_ENDPOINT`) | empty: no metrics are sent | The address of an OpenTelemetry collector, with its scheme, such as `http://<collector>:4317`. Set, the API pushes its request time by route, the database pool, the .NET heap and garbage collector, and the dispatch scans to it. [Read the meter](troubleshooting#a-busy-database) has what is sent and what a metrics stack needs. |
 | **The stack's own, which nobody changes** | | | |
 | `HATCH_MIGRATE` | the API (`migrate` sets it to `1`) | unset | Runs the API image as the migration, which exits when it is done, instead of serving. |
 | **The runner service in the stack, from your shell or `.env`** | | | |

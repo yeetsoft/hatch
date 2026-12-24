@@ -95,8 +95,10 @@ public sealed class BoardVersion
         typeof(EfHatchIssueEvent), typeof(EfHatchComment), typeof(EfHatchWorkLogEntry), typeof(EfHatchAttachment),
         typeof(EfHatchListAgent), typeof(EfHatchListTodayLine), typeof(EfHatchTodoChange), typeof(EfHatchTodoTime),
         typeof(EfHatchPersonHome), typeof(EfHatchPersonClock), typeof(EfHatchPersonRounding), typeof(EfHatchPersonVisit), typeof(EfHatchWorkSession), typeof(EfHatchWorkSessionEntry),
-        typeof(EfHatchProjectLogo), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchProjectEvent), typeof(EfHatchArea), typeof(EfHatchAreaLevel),
+        typeof(EfHatchProjectLogo), typeof(EfHatchProjectLadder), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchProjectEvent), typeof(EfHatchArea), typeof(EfHatchAreaLevel),
         typeof(EfHatchDream), typeof(EfHatchDreamThread), typeof(EfHatchDreamRemand),
+        // Search vectors, on their main table's row. Postgres computes them, and nothing saves one.
+        typeof(EfHatchIssueSearch), typeof(EfHatchCommentSearch), typeof(EfHatchWorkLogSearch), typeof(EfHatchDreamSearch),
         typeof(EfHatchPitch), typeof(EfHatchPitchVerdict), typeof(EfHatchPitchSeed), typeof(EfHatchScreeningPitch),
         typeof(EfHatchRunnerIdleReason),
         typeof(EfHatchPlaybook), typeof(EfHatchLocalModel), typeof(EfHatchPlaybookProposal), typeof(EfHatchPlaybookProposalChange),

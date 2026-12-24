@@ -163,7 +163,7 @@ public class TodoWaitsHostTests
         Assert.Equal(2, await db.Dependencies.CountAsync(d => d.IssueId == todoId && d.DependsOn!.Project!.Kind == ProjectKinds.Board));
 
         var b = await TicketRowAsync(host, "BBB", 1);
-        await db.Issues.Where(i => i.Id == b.Id).ExecuteDeleteAsync();
+        Assert.Equal(1, await DeleteRowAsync(db, b.Id));
         Assert.Equal(1, await db.Dependencies.CountAsync(d => d.IssueId == todoId && d.DependsOn!.Project!.Kind == ProjectKinds.Board));
         var left = await TicketsOfAsync(ownerClient, deadline);
         Assert.Equal(["AAA-1"], left.Select(t => t.GetProperty("key").GetString()).ToArray());
@@ -176,9 +176,13 @@ public class TodoWaitsHostTests
         Assert.Equal(["BBB-77"], (await TicketsOfAsync(ownerClient, deadline)).Select(t => t.GetProperty("key").GetString()).ToArray());
 
         // Deleting the todo takes the wait with it.
-        await db.Issues.Where(i => i.Id == todoId).ExecuteDeleteAsync();
+        Assert.Equal(1, await DeleteRowAsync(db, todoId));
         Assert.Equal(0, await db.Dependencies.CountAsync(d => d.IssueId == todoId && d.DependsOn!.Project!.Kind == ProjectKinds.Board));
     }
+
+    // SQL, since EF refuses ExecuteDelete on a table it shares with a search split.
+    private static Task<int> DeleteRowAsync(HatchContext db, long issueId) =>
+        db.Database.ExecuteSqlAsync($"DELETE FROM hatch.\"Issues\" WHERE \"Id\" = {issueId}");
 
     private static async Task<IssueRow> TicketRowAsync(WalledHost host, string project, int number)
     {

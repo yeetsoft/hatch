@@ -4976,6 +4976,42 @@ public sealed class Dispatch(
     }
 
     /// <summary>
+    /// The playbooks <see cref="LadderChecks.Check"/> weighs a ladder's
+    /// coverage against: a repo-sourced project's file rows beside the
+    /// board-wide and the project's own table rows, read as
+    /// <see cref="ShapingColumnAsync"/> reads its own. <paramref name="project"/>
+    /// is loaded with <c>Include(Repositories)</c>, as <see cref="ResolveRepoSourcedAsync"/>
+    /// needs.
+    /// </summary>
+    /// <remarks>
+    /// A file row carries no <see cref="EfHatchPlaybook.FromStatus"/> -
+    /// <see cref="ResolveRepoSourcedAsync"/> builds it without one - but
+    /// <see cref="MatchWeave"/> reads <c>FromStatus.SortOrder</c> to find the
+    /// leftmost column covering an epic, so it is set here from the live
+    /// statuses before the row is handed to a check. No existing caller of
+    /// <see cref="ResolveRepoSourcedAsync"/> combines a file row with
+    /// <see cref="MatchWeave"/> this way.
+    /// </remarks>
+    public async Task<List<EfHatchPlaybook>> PlaybooksForLadderAsync(EfHatchProject project, CancellationToken ct)
+    {
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+
+        IQueryable<EfHatchPlaybook> query = db.Playbooks.AsNoTracking().Include(p => p.FromStatus);
+        if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
+
+        var tableRows = await query.ToListAsync(ct);
+        if (fileRows.Count == 0) return tableRows;
+
+        var statuses = await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+        foreach (var row in fileRows)
+        {
+            if (statuses.TryGetValue(row.FromStatusId, out var status)) row.FromStatus = status;
+        }
+
+        return fileRows.Concat(tableRows).ToList();
+    }
+
+    /// <summary>
     /// The row that designs, as <see cref="MatchShapingPress"/> finds the row that
     /// shapes: the rows that <see cref="EfHatchPlaybook.Designs"/> on this project
     /// or the board, a project's own first, then the more specific, then the
