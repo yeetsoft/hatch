@@ -97,7 +97,11 @@ public class QuestionSettleJob(
 
             try
             {
-                if (await ReadAsync(candidate.Id, now, ct) is { Settling: not null }) await SettleAsync(candidate.Id, ct);
+                if (await QuestionSettleRead.ReadAsync(db, candidate.Id, ct) is { } read
+                    && QuestionSettling.Decide(read.Facts, read.Clock, now) is not null)
+                {
+                    await SettleAsync(candidate.Id, ct);
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -109,55 +113,6 @@ public class QuestionSettleJob(
                 db.ChangeTracker.Clear();
             }
         }
-    }
-
-    /// <summary>One question as the rule sees it, and what the rule says of it.</summary>
-    private sealed record Read(
-        long IssueId, int ProjectId, string ProjectKey, int Number, string IssueTitle, string Body, string? Options,
-        QuestionSettling.Settling? Settling);
-
-    /// <summary>
-    /// The question read afresh, with the rule applied, or null where there is no such question. Untracked, so
-    /// it can be called again under the row lock and see what was written meanwhile.
-    /// </summary>
-    private async Task<Read?> ReadAsync(long id, DateTimeOffset now, CancellationToken ct)
-    {
-        var q = await db.Comments.AsNoTracking()
-            .Where(c => c.Id == id && c.Kind == EfHatchComment.Question)
-            .Select(c => new
-            {
-                c.IssueId,
-                c.Body,
-                c.Level,
-                c.Undo,
-                c.Options,
-                c.CreatedAt,
-                c.SettledAt,
-                c.ClockStoppedAt,
-                c.PersonLevelAt,
-                Answered = db.Comments.Any(a => a.AnswersId == c.Id),
-                Terminal = c.Issue!.Status!.IsTerminal,
-                Deferred = c.Issue.Status.IsDeferred,
-                ProjectId = c.Issue.ProjectId,
-                ProjectKey = c.Issue.Project!.Key,
-                c.Issue.Number,
-                IssueTitle = c.Issue.Title,
-                Easy = c.Issue.Project.QuestionClockEasyMinutes,
-                Hard = c.Issue.Project.QuestionClockHardMinutes,
-                ClockLevel = c.Issue.Project.QuestionClockLevel,
-            })
-            .FirstOrDefaultAsync(ct);
-        if (q is null) return null;
-
-        var dangerous = (await QuestionDanger.AmongAsync(db, [q.IssueId], ct)).Contains(q.IssueId);
-        var settling = QuestionSettling.Decide(
-            new QuestionSettling.Facts(
-                q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous,
-                q.ClockStoppedAt is not null, q.PersonLevelAt),
-            new QuestionSettling.Clock(q.Easy, q.Hard, q.ClockLevel),
-            now);
-
-        return new Read(q.IssueId, q.ProjectId, q.ProjectKey, q.Number, q.IssueTitle, q.Body, q.Options, settling);
     }
 
     /// <summary>Settles one question on its own, or finds it no longer settles and writes nothing.</summary>
@@ -176,7 +131,8 @@ public class QuestionSettleJob(
         }
 
         var now = time.GetUtcNow();
-        if (await ReadAsync(id, now, ct) is not { Settling: { } settling } read) return;
+        if (await QuestionSettleRead.ReadAsync(db, id, ct) is not { } read) return;
+        if (QuestionSettling.Decide(read.Facts, read.Clock, now) is not { } settling) return;
 
         var row = await db.Comments.FirstAsync(c => c.Id == id, ct);
         row.Level = settling.Level;
@@ -208,7 +164,7 @@ public class QuestionSettleJob(
             var content = QuestionChatContent.Build(
                 links, id, IssueKey.Format(read.ProjectKey, read.Number), read.IssueTitle, read.Body,
                 Questions.ReadOptions(read.Options), settling.Level,
-                settledOn: settling.Option, neededPerson: settling.NeededPerson);
+                settle: QuestionSettleNotes.Settled(settling, now));
             await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{id}", read.ProjectId, content, ct);
         }
 

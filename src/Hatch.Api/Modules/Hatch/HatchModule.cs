@@ -203,6 +203,7 @@ public static class HatchModule
         services.AddScoped<QuestionAnswers>();
         services.AddScoped<QuestionPresses>();
         services.AddScoped<IChatPressHandler, QuestionPressHandler>();
+        services.AddScoped<IChatPressHandler, QuestionClockPressHandler>();
         services.AddScoped<IChatPressHandler, ChatFixPressHandler>();
         services.AddScoped<IChatPressHandler, ChatSharePressHandler>();
         services.AddScoped<IChatPressHandler, ChatConversationPress>();

@@ -330,7 +330,8 @@ public class QuestionSettleJobTests
         Assert.Equal(2, after.Revision);
         var text = SlackChatProvider.Format(ChatMessageContent.Read(after.Content)!);
         Assert.Contains("_🔨 Work goes ahead but won't merge until someone answers._", text);
-        Assert.Contains("The board went ahead on \"per-node\".", text);
+        Assert.Contains("The board went ahead on \"per-node\" at 12:00 UTC, after the 1-hour wait for easy questions, at build.", text);
+        Assert.DoesNotContain("Stop the clock", after.Content);
         Assert.DoesNotContain("needed a person", text);
     }
 
@@ -341,9 +342,10 @@ public class QuestionSettleJobTests
 
         var text = SlackChatProvider.Format(QuestionChatContent.Build(
             links, 1, "AER-1", "issue", "Which?", QuestionSettleWorld.Chore, QuestionLevels.BuildName,
-            settledOn: "skip", neededPerson: true));
+            settle: QuestionSettleNotes.Settled(
+                new QuestionSettling.Settling(QuestionUndo.Easy, 60, QuestionLevels.BuildName, "skip", true), Now)));
 
-        var went = text.IndexOf("The board went ahead on \"skip\".", StringComparison.Ordinal);
+        var went = text.IndexOf("The board went ahead on \"skip\" at ", StringComparison.Ordinal);
         var needed = text.IndexOf("The recommendation needed a person, and nobody was there.", StringComparison.Ordinal);
         var level = text.IndexOf("Work goes ahead", StringComparison.Ordinal);
         Assert.True(went >= 0 && went < needed && needed < level, text);

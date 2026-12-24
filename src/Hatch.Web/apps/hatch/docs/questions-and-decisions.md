@@ -302,7 +302,8 @@ carries only the wait it settled on and `needsPerson`; an answered question carr
 of this, since there is nothing left to forecast.
 
 A person can stop a question's clock, with `PUT
-/api/issues/{key}/questions/{id}/clock`, `{ "stopped": true }`; a key cannot. A stopped
+/api/issues/{key}/questions/{id}/clock`, `{ "stopped": true }`, or with **Stop the clock**
+on the question's [Slack message](hatch-in-slack#the-questions-clock); a key cannot. A stopped
 clock never settles - its forecast reads `stopped` - and is never restarted: the only way
 past it is an answer. Stopping an already-stopped clock writes nothing a second time. The
 event is `question_clock_stopped`, payload `{ questionId }`, with the person as actor, and

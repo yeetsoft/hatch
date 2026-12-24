@@ -108,7 +108,8 @@ internal static class HumanWorkAsks
 
         var content = QuestionChatContent.Build(
             links, question.Id, IssueKey.Format(issue.Project!.Key, issue.Number), issue.Title, question.Body,
-            Questions.ReadOptions(question.Options), QuestionLevels.Normalise(question.Level));
+            Questions.ReadOptions(question.Options), QuestionLevels.Normalise(question.Level),
+            settle: await QuestionSettleNotes.ReadAsync(db, question.CreatedAt, question.Id, ct));
         await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{question.Id}", issue.ProjectId, content, ct);
         await db.SaveChangesAsync(ct);
     }
