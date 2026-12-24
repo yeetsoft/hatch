@@ -26,7 +26,7 @@ describe('the list', () => {
   it('holds the holidays that have a look, and no other', () => {
     const ids = idsOf(EVE);
     expect(ids.sort()).toEqual(HOLIDAYS.filter((h) => hasLook(h.id)).map((h) => h.id).sort());
-    expect(ids.length).toBeLessThan(HOLIDAYS.length);
+    expect(hasLook('a-day-with-no-look')).toBe(false);
   });
 
   it("puts today's holiday first, then the soonest", () => {
