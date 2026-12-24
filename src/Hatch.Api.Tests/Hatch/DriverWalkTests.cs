@@ -388,6 +388,107 @@ public class DriverWalkTests
         Assert.All(alpha.Tests, t => Assert.Equal(WalkResult.Passed, t.Result));
     }
 
+    // ---- Rate limited ----
+
+    private static async Task<EfApiKey> LoopAsync(Rig rig, string name, DateTimeOffset startedAt, DateTimeOffset? limitedUntil = null)
+    {
+        var key = await rig.KeyAsync(name, null);
+        await rig.SessionAsync(
+            key, startedAt,
+            forge: limitedUntil is null ? RunnerForge.Works : RunnerForge.Limited, forgeUntil: limitedUntil);
+        return key;
+    }
+
+    [Fact]
+    public async Task Limited_IsPassedOverWhileAnotherRunnerIsNot_AndTheOtherDrives()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await LoopAsync(rig, "alpha", Now.AddDays(-9), limitedUntil: Now.AddMinutes(40));
+        await LoopAsync(rig, "bravo", Now.AddDays(-1));
+
+        await using var db = rig.Open();
+        var election = (await rig.Runners(wall: true).ElectionAsync(db, rig.Keys, Now, default))[one];
+
+        Assert.Equal(["bravo", "alpha"], election.Select(r => r.Name));
+        Assert.True(election[0].Drives);
+        AssertStopsAt(election[1], DriverWalk.PassedOver, DriverWalk.ForgeLimited);
+        Assert.Equal(Now.AddMinutes(40), election[1].LimitedUntil);
+        Assert.Null(election[0].LimitedUntil);
+
+        // Eligible still: a limit is not a failure of any test.
+        Assert.Equal(["alpha", "bravo"], (await rig.Runners(wall: true).EligibleNamesAsync(db, rig.Keys, Now, default))[one]);
+    }
+
+    [Fact]
+    public async Task Limited_WithNobodyElseAbleToDrive_StillDrives()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await LoopAsync(rig, "alpha", Now.AddDays(-9), limitedUntil: Now.AddMinutes(40));
+        await LoopAsync(rig, "bravo", Now.AddDays(-1), limitedUntil: Now.AddMinutes(10));
+
+        var alpha = await rig.OneAsync("alpha", one);
+
+        Assert.True(alpha.Drives);
+        Assert.Null(alpha.FailedTest);
+        Assert.Equal(Now.AddMinutes(40), alpha.LimitedUntil);
+        Assert.False((await rig.OneAsync("bravo", one)).Drives);
+    }
+
+    [Fact]
+    public async Task Limited_OnceItsTimeIsPast_DrivesAgain()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await LoopAsync(rig, "alpha", Now.AddDays(-9), limitedUntil: Now.AddMinutes(-1));
+        await LoopAsync(rig, "bravo", Now.AddDays(-1));
+
+        var alpha = await rig.OneAsync("alpha", one);
+
+        Assert.True(alpha.Drives);
+        Assert.Null(alpha.LimitedUntil);
+    }
+
+    [Fact]
+    public async Task Limited_BesideAStalledRunner_TheStalledOneDrives()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await LoopAsync(rig, "alpha", Now.AddDays(-1));
+        await LoopAsync(rig, "bravo", Now.AddDays(-9), limitedUntil: Now.AddMinutes(40));
+        await rig.PassOverAsync(one, "alpha");
+
+        Assert.True((await rig.OneAsync("alpha", one)).Drives);
+        AssertStopsAt(await rig.OneAsync("bravo", one), DriverWalk.PassedOver, DriverWalk.ForgeLimited);
+    }
+
+    [Fact]
+    public async Task Limited_AndStalled_GivesWayToARunnerThatIsNeither()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await LoopAsync(rig, "alpha", Now.AddDays(-9), limitedUntil: Now.AddMinutes(40));
+        await LoopAsync(rig, "bravo", Now.AddDays(-1));
+        await rig.PassOverAsync(one, "alpha");
+
+        AssertStopsAt(await rig.OneAsync("alpha", one), DriverWalk.PassedOver, DriverWalk.ForgeLimited);
+        Assert.True((await rig.OneAsync("bravo", one)).Drives);
+    }
+
+    [Fact]
+    public async Task Limited_AndStalled_WithTheOtherLimitedToo_ReadsAsAStall()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await LoopAsync(rig, "alpha", Now.AddDays(-9), limitedUntil: Now.AddMinutes(40));
+        await LoopAsync(rig, "bravo", Now.AddDays(-1), limitedUntil: Now.AddMinutes(10));
+        await rig.PassOverAsync(one, "alpha");
+
+        AssertStopsAt(await rig.OneAsync("alpha", one), DriverWalk.PassedOver, DriverWalk.TrainStalled);
+        Assert.True((await rig.OneAsync("bravo", one)).Drives);
+    }
+
     // ---- Set aside ----
 
     [Fact]
@@ -611,7 +712,7 @@ public class DriverWalkTests
         public async Task SessionAsync(
             EfApiKey key, DateTimeOffset startedAt, string[]? remotes = null, bool standing = true, string? forge = null,
             DateTimeOffset? agentDownUntil = null, DateTimeOffset? endedAt = null, DateTimeOffset? lastSeen = null,
-            string kind = EfHatchRunner.LoopKind)
+            string kind = EfHatchRunner.LoopKind, DateTimeOffset? forgeUntil = null)
         {
             await using var db = Open();
             db.RunnerSessions.Add(new EfHatchRunnerSession
@@ -625,6 +726,7 @@ public class DriverWalkTests
                 Standing = standing,
                 Remotes = remotes is null ? null : string.Join('\n', remotes),
                 Forge = forge,
+                ForgeUntil = forgeUntil,
                 AgentDownUntil = agentDownUntil,
             });
             await db.SaveChangesAsync();

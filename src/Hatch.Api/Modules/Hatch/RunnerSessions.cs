@@ -189,6 +189,7 @@ public sealed class RunnerSessions(Runners runners)
         long? siteMaxTokens = null, long? siteMaxTokensPerHour = null)
     {
         var bounds = Effective(ceiling, session, siteMaxTokens, siteMaxTokensPerHour);
+        var forge = RunnerDeclaration.ForgeAt(session, now);
 
         return new RunnerSessionDto(
             session.Id,
@@ -252,8 +253,9 @@ public sealed class RunnerSessions(Runners runners)
             AcceleratorBackend: session.AcceleratorBackend,
             Pulling: session.Pulling,
             MergeIntervalSeconds: session.MergeIntervalSeconds,
-            Forge: session.Forge,
-            ForgeWhy: session.ForgeWhy,
+            Forge: forge.State,
+            ForgeWhy: forge.Why,
+            ForgeUntil: forge.Until,
             Conversations: session.Conversations,
             ConversationsWhy: session.ConversationsWhy);
     }

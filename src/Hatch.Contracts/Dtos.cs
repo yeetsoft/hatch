@@ -8794,15 +8794,22 @@ public static class RunnerForge
     /// <summary>The forge refused the runner's sign-in.</summary>
     public const string Fails = "fails";
 
-    /// <summary>The two words the board keeps; anything else is stored as no answer.</summary>
-    public static readonly string[] Words = [Works, Fails];
+    /// <summary>
+    /// The forge answered, and said the runner's account is rate limited until
+    /// a time. The sign-in itself is not refused.
+    /// </summary>
+    public const string Limited = "limited";
+
+    /// <summary>The words the board keeps; anything else is stored as no answer.</summary>
+    public static readonly string[] Words = [Works, Fails, Limited];
 
     /// <summary>The longest <see cref="RunnerHeartbeatRequest.ForgeWhy"/> the board keeps.</summary>
     public const int MaxWhyLength = 200;
 
     /// <summary>
-    /// The worst of several answers: <see cref="Fails"/> before <see cref="Works"/>,
-    /// with the reason of the first one that fails. A word that is not one of
+    /// The worst of several answers: <see cref="Fails"/>, then <see cref="Limited"/>,
+    /// then <see cref="Works"/>. Only a failure carries a reason: that of the first
+    /// one that fails. A word that is not one of
     /// <see cref="Words"/> counts as no answer; null when none of them said.
     /// </summary>
     public static (string State, string? Why)? Worst(IEnumerable<(string? State, string? Why)> answers)
@@ -8814,7 +8821,10 @@ public static class RunnerForge
                 continue;
             if (state == Fails)
                 return (Fails, why);
-            worst ??= (Works, null);
+            if (state == Limited)
+                worst = (Limited, null);
+            else
+                worst ??= (Works, null);
         }
         return worst;
     }
@@ -9111,6 +9121,7 @@ public record RunnerOrderDto(string Kind, string? Key, string? By, DateTimeOffse
 /// Null where it never said.
 /// </param>
 /// <param name="ForgeWhy">What the forge said, where <paramref name="Forge"/> is <c>fails</c> - one line of at most 200 characters, keys masked. Null otherwise.</param>
+/// <param name="ForgeUntil">Where <paramref name="Forge"/> is <c>limited</c>: the latest time any of its live loops says the forge lifts the limit. Null otherwise.</param>
 /// <param name="Failures">
 /// What this runner cannot do right now: its open failure rows at a checkout it
 /// is being heard from at, newest began first. Empty for a runner gone quiet,
@@ -9205,7 +9216,8 @@ public record RunnerDto(
     IReadOnlyList<TrainRestartToldDto>? Restarts = null,
     bool ConversationsOff = false,
     bool CanSwitchConversations = false,
-    RunnerTakenOverDto? TakenOver = null)
+    RunnerTakenOverDto? TakenOver = null,
+    DateTimeOffset? ForgeUntil = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter.
@@ -9266,6 +9278,7 @@ public record RunnerStateStretchDto(
 /// <see cref="RunnerForge.Words"/>, as its last beat said. Null where it never said.
 /// </param>
 /// <param name="ForgeWhy">What the forge said, where <paramref name="Forge"/> is <c>fails</c> - one line of at most 200 characters, keys masked. Null otherwise.</param>
+/// <param name="ForgeUntil">Where <paramref name="Forge"/> is <c>limited</c>: when the forge lifts the limit, as the last beat said. Null otherwise.</param>
 /// <param name="Conversations">Whether this session can hold a conversation, as its last beat said. Null where it never said.</param>
 /// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false. Null otherwise.</param>
 public record RunnerSessionDto(
@@ -9333,7 +9346,8 @@ public record RunnerSessionDto(
     string? Forge = null,
     string? ForgeWhy = null,
     bool? Conversations = null,
-    string? ConversationsWhy = null)
+    string? ConversationsWhy = null,
+    DateTimeOffset? ForgeUntil = null)
 {
     public IReadOnlyList<string> Remotes { get; init; } = Remotes ?? [];
     public IReadOnlyList<string> Projects { get; init; } = Projects ?? [];
@@ -9591,6 +9605,10 @@ public enum RunnerBoardDrift
 /// What the forge said, where <paramref name="Forge"/> is <c>fails</c> - the first line,
 /// scrubbed of keys and cut to 200 characters. Read only with that word.
 /// </param>
+/// <param name="ForgeUntil">
+/// Where <paramref name="Forge"/> is <c>limited</c>: when the forge lifts the limit.
+/// A limit with no time, or one already past, is stored as no answer. Read only with that word.
+/// </param>
 /// <param name="Install">
 /// The dependency id this beat checked - e.g. <c>dotnet</c>. Present with
 /// <paramref name="InstallWhy"/> null or empty means this beat found the tool
@@ -9677,7 +9695,8 @@ public record RunnerHeartbeatRequest(
     string? ExhaustedWindow = null,
     bool? Conversations = null,
     string? ConversationsWhy = null,
-    bool? Takeovers = null);
+    bool? Takeovers = null,
+    DateTimeOffset? ForgeUntil = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's
