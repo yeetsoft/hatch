@@ -2,7 +2,7 @@
    sentences around it. Pure, so the order and the words can be read without a
    page to render. */
 
-import type { BallotNode, BallotQuestion, Comment, QuestionOption } from '../types';
+import type { BallotNode, BallotQuestion, Comment, Question, QuestionOption } from '../types';
 
 /** The root holding `issueKey` at any depth, or null where no root does. */
 export function rootOf(roots: BallotNode[], issueKey: string): BallotNode | null {
@@ -77,4 +77,60 @@ export function outcomeWords(item: BallotQuestion): string {
   if (clauses.length === 0) return '';
   const sentence = clauses.join(', ');
   return `${sentence[0].toUpperCase()}${sentence.slice(1)}.`;
+}
+
+/** A time of day in the reader's own zone and locale. */
+export const timeOfDay = (at: string | Date): string =>
+  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** How far off a time is, in words: "any moment now" under a minute or past
+    due, then minutes, hours, and from two days on, days. */
+export function relativeWords(at: string | Date, now: Date): string {
+  const ms = new Date(at).getTime() - now.getTime();
+  if (ms < 60_000) return 'any moment now';
+
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+
+  if (ms >= 48 * 3_600_000) return `in ${Math.round(ms / 86_400_000)} days`;
+  const hours = Math.round(ms / 3_600_000);
+  return `in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+}
+
+const undoWords = (undo: Question['undo']): string | null =>
+  undo === 'easy' ? 'Easy to undo.' : undo === 'hard' ? 'Hard to undo.' : null;
+
+/** What an open question's clock says: when it settles and on what, or why it
+    never does. '' where the read carries no forecast. */
+export function settleWords(question: Question, now: Date): string {
+  const settle = question.settle;
+  if (!settle) return '';
+  if (settle.why === 'stopped') return 'The clock is stopped. It waits for you.';
+  if (settle.why) return settle.whyText ?? '';
+  if (!settle.at) return '';
+
+  return [
+    `Goes ahead on "${settle.option}" at ${timeOfDay(settle.at)}, ${relativeWords(settle.at, now)}.`,
+    settle.needsPerson ? 'Needs a person to carry on.' : null,
+    undoWords(question.undo),
+  ]
+    .filter((c): c is string => c !== null)
+    .join(' ');
+}
+
+/** The wait the board sat through, as "1-hour" where it is whole hours and
+    "45-minute" where it is not. */
+const waitWords = (minutes: number): string =>
+  minutes % 60 === 0 ? `${minutes / 60}-hour` : `${minutes}-minute`;
+
+/** What a settled question says: what the board went ahead on, when, after
+    which wait, at which level. '' where the question never settled. The wait
+    clause is left out where it was not recorded. */
+export function settledWords(question: Question): string {
+  if (!question.settledAt) return '';
+
+  const grade = question.undo ? ` for ${question.undo} questions` : '';
+  const wait = question.settle?.waitMinutes != null ? `, after the ${waitWords(question.settle.waitMinutes)} wait${grade}` : '';
+  const on = question.settledOn ? ` on "${question.settledOn}"` : '';
+  return `The board went ahead${on} at ${timeOfDay(question.settledAt)}${wait}, at ${question.level}.`;
 }

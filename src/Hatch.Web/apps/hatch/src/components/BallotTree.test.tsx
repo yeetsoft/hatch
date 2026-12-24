@@ -257,6 +257,18 @@ describe('BallotTree', () => {
     expect(html).toContain('>Keep<');
   });
 
+  it('says what the board settled in the look-back row', () => {
+    const settledAt = '2026-01-10T11:00:00Z';
+    const options = [{ label: 'skip', detail: null, recommended: true }];
+    const settle = { at: null, option: null, needsPerson: false, why: null, whyText: null, stoppedAt: null, waitMinutes: 30 };
+    const html = render([
+      node({ questions: [question({ lookBack: true, level: 'build', undo: 'easy', settledAt, settledOn: 'skip', settle, options })] }),
+    ]);
+
+    expect(html).toContain('The board went ahead on &quot;skip&quot; at ');
+    expect(html).toContain('after the 30-minute wait for easy questions, at build.');
+  });
+
   it('gives each of two questions on one issue its own box', () => {
     const html = render([node({ questions: [question({ id: 1 }), question({ id: 2, body: 'And the other?' })] })]);
 
