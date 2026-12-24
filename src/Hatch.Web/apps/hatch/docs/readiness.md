@@ -153,7 +153,17 @@ A key never writes a ladder. A session that finds one wrong proposes a change, a
 - **Deciding.** Only an owner approves or rejects, one proposal at a time. A key and a person who is not an owner are refused. Approving checks the ladder again, since playbooks may have changed since it was filed, then writes it as an owner's write is. The version rises, and the change in the history names the approver and the proposal. Rejecting touches no ladder. Either one writes an event on the ticket, where it still exists.
 - **Out of date.** A proposal is **out of date** while it is pending and the ladder has moved on from the version it was based on. That is worked out each time it is read, never stored. Such a proposal can only be rejected, and a session proposes again from the new version. A proposal is never filed already out of date, and one that changes nothing is refused.
 
-An editor for a ladder is not built yet.
+### Editing a ladder
+
+A ladder is edited on the project dialog: **Manage**, **Projects**, **Edit**, then the **Ladder** part, after Level and before Members. It is drawn for a board and never for a list. This is a plain editor; a designed screen is to replace it.
+
+- **The box.** The ladder as YAML, in a monospace face, with the version and who last changed it and when under it. A project with no ladder has an empty box and says it reads the house scale. A line above links to this section.
+- **Saving.** **Save** on the dialog writes the ladder first, with the version the box was read at, so a refusal writes nothing else. A faulty ladder shows each fault on its own line under the box and keeps what was typed. If the ladder changed since it was read, the box says so and offers **Reload**.
+- **Clearing.** Emptying the box and pressing Save changes nothing. The part says the project will read the house scale, and **Clear the ladder** writes the empty ladder.
+- **Proposals.** Under the box, oldest first, each pending proposal shows its author, when, its reason, its ticket where it names one, and the proposed ladder as YAML in a disclosure that starts closed. **Approve** and **Reject** act at once, apart from Save. Approving replaces the box with the new ladder, even over edits not yet saved. A proposal that is out of date says *the ladder has changed since this was proposed* and can only be rejected. A refusal shows on its proposal. With none pending the list says *Nothing is waiting.*
+- **Not an owner.** The same YAML read-only, the proposals with no buttons, and the line *Only an owner may change the ladder.*
+
+On a phone the box takes the dialog's full width and every button is at least 44px tall.
 
 ## The Readiness page
 

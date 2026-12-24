@@ -922,4 +922,15 @@ describe('ProjectEditDialog', () => {
     expect(html).toContain('Pre-approve their outside pull requests');
     expect(html).toContain('This does nothing until the project files outside pull requests.');
   });
+
+  it('draws the Ladder part between Level and Members for a board, and none for a list', () => {
+    const board = render(project({ canAdminister: true, kind: 'board' }));
+    expect(board).toContain('>Ladder</h2>');
+    expect(board.indexOf('>Level</h2>')).toBeLessThan(board.indexOf('>Ladder</h2>'));
+    expect(board.indexOf('>Ladder</h2>')).toBeLessThan(board.indexOf('>Members</h2>'));
+
+    expect(render(project({ kind: 'list' }))).not.toContain('>Ladder</h2>');
+    // A server that predates kind sends none, and reads as a board.
+    expect(render(project({}))).toContain('>Ladder</h2>');
+  });
 });

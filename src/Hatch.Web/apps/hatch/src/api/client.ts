@@ -156,6 +156,8 @@ import type {
   ProjectScreeningWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
+  ProjectLadder,
+  LadderProposal,
   ProjectRepoSourcedWriteRequest,
   ProjectRepository,
   ProjectReportNote,
@@ -377,6 +379,19 @@ export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWri
 /** Sets how much a project matters to the loop. */
 export const putProjectPriority = (id: number, request: ProjectPriorityWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/priority`, { method: 'PUT', ...asJson(request) });
+/** A project's ladder: the YAML to edit, and the version a write must say it was made from. */
+export const getProjectLadder = (id: number) => fetchJson<ProjectLadder>(`/api/projects/${id}/ladder`);
+/** Replaces the whole ladder from YAML; an empty string clears it. A refusal is a 400 with `{ faults }`, or a 409 where `basedOn` is stale. Owner-only. */
+export const putProjectLadder = (id: number, yaml: string, basedOn: number) =>
+  fetchJson<ProjectLadder>(`/api/projects/${id}/ladder`, { method: 'PUT', ...asJson({ basedOn, yaml }) });
+/** The proposals to change a project's ladder that wait on an owner, oldest first. */
+export const getLadderProposals = (id: number) => fetchJson<LadderProposal[]>(`/api/projects/${id}/ladder/proposals`);
+/** Approves a pending proposal, which writes it as the ladder. Owner-only. */
+export const approveLadderProposal = (id: number, proposalId: number) =>
+  fetchJson<LadderProposal>(`/api/projects/${id}/ladder/proposals/${proposalId}/approve`, { method: 'POST' });
+/** Rejects a pending proposal, out of date or not. Owner-only. */
+export const rejectLadderProposal = (id: number, proposalId: number) =>
+  fetchJson<LadderProposal>(`/api/projects/${id}/ladder/proposals/${proposalId}/reject`, { method: 'POST' });
 /** Sets a member's role and, given, their forge account (`""` clears it) and pre-approval switch. A field left out is left alone. */
 export const putProjectMember = (
   id: number,
