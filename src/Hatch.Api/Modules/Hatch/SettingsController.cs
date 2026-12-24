@@ -180,17 +180,17 @@ public class SettingsController(
     {
         if (request.DefaultMaxTokens is not null || request.DefaultMaxTokensPerHour is not null)
         {
-            if (await NotAnAdmin("the default token budget is an admin's to set", ct) is { } refusal) return refusal;
+            if (await caller.NotAnAdminAsync(authOptions.Value, "the default token budget is an admin's to set", ct) is { } refusal) return refusal;
         }
 
         if (request.PeckEnabled is not null)
         {
-            if (await NotAnAdmin("turning Peck on or off is an admin's to do", ct) is { } refusal) return refusal;
+            if (await caller.NotAnAdminAsync(authOptions.Value, "turning Peck on or off is an admin's to do", ct) is { } refusal) return refusal;
         }
 
         if (request.HeavyRowThreshold is not null)
         {
-            if (await NotAnAdmin("the heavy row threshold is an admin's to set", ct) is { } refusal) return refusal;
+            if (await caller.NotAnAdminAsync(authOptions.Value, "the heavy row threshold is an admin's to set", ct) is { } refusal) return refusal;
         }
 
         (string Key, string? Value)[] secrets =
@@ -302,23 +302,6 @@ public class SettingsController(
         if (wrote) siteSettings.Invalidate();
 
         return await ReadAsync(ct);
-    }
-
-    /// <summary>
-    /// The default caps, the heavy row threshold and the Peck switch are an admin's: refused to a key or
-    /// a keyless runner whether the wall is up or not, and with the wall up to
-    /// anybody who is not an admin. With the wall off there are no roles, so a
-    /// caller that is not a program is the operator at their own machine.
-    /// </summary>
-    /// <param name="sentence">What the refusal says, naming the thing that was refused.</param>
-    private async Task<ObjectResult?> NotAnAdmin(string sentence, CancellationToken ct)
-    {
-        var refused = await caller.IsProgramAsync(ct)
-            || (authOptions.Value.Enabled && (await caller.PersonAsync(ct))?.Role is not >= PersonRole.Admin);
-
-        return refused
-            ? new ObjectResult(sentence) { StatusCode = StatusCodes.Status403Forbidden }
-            : null;
     }
 
     private async Task UpsertAsync(string key, string value, CancellationToken ct)

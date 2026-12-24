@@ -4216,6 +4216,15 @@ even when the key they name is a todo's: `/issues/{key}` and its comments,
 events, assignee and attachments, and `/attachments/{id}` and `/images/{id}`.
 Who reaches a todo through them is decided by [the list's members](lists-and-todos#who-sees-a-list).
 
+### Holidays
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/holidays` | key | Which [holidays](holidays#who-chooses) this installation keeps, as `{ "enabled": true, "choices": { "halloween": false, "mlk-day": true } }`, to any signed-in person or key. A fresh installation answers `enabled: true` and no choices. `choices` holds only what an admin switched; a browser gives every other holiday its kind's default |
+| PATCH | `/holidays` | **person** | Changes them, only for an admin, or for anyone at the keyboard with the wall off. The body is `{ "enabled"?: bool, "choices"?: { id: true | false | null } }`: a field left out is left alone, `null` forgets a choice, and `enabled: false` turns every look off and keeps the choices. Answers the whole value. Two writes at once are both kept |
+
+**Refusals worth naming.** `403` `choosing holidays is an admin's to do` to a key, a runner and, with the wall up, a person who is not an admin; nothing is written. With the wall up a key is refused `key_not_accepted` first. `400` writes nothing, for an id that is not lower-case letters and digits in words joined by hyphens, an id over 64 characters, and a body that would leave more than 64 choices. The server does not know the list of holidays: an id nobody has a look for is kept, and changes nothing on screen.
+
 ### What a night left behind
 
 | Method | Path | Who | What it does |
@@ -4663,7 +4672,7 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **66** person-only paths on this page,
+on this page with both) - there are **67** person-only paths on this page,
 across both halves together:
 
 ```
@@ -4728,6 +4737,7 @@ DELETE /runners/{name}/order
 PUT    /runners/{name}/conversations
 GET    /settings
 PUT    /settings
+PATCH  /holidays
 PUT    /me/home
 PUT    /me/away
 DELETE /me/away

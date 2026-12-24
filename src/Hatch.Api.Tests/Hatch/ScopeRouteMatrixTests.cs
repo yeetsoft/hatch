@@ -259,6 +259,8 @@ public class ScopeRouteMatrixTests
         ("ScopesController.GetScope", ScopeWriting),
         ("ScopesController.GetScopes", ScopeWriting),
         ("ScopesController.PutScope", ScopeWriting),
+        ("HolidaysController.GetHolidays", "holiday looks; no project"),
+        ("HolidaysController.PatchHolidays", "holiday looks; no project"),
         ("PeckController.GetPeck", "whether Peck is on; no project"),
         ("SettingsController.GetClaudeToken", HouseSettings),
         ("SettingsController.GetCredential", HouseSettings),

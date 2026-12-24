@@ -12,7 +12,8 @@ import { dressTab } from './tabIcon';
 /** `off` here turns every holiday look off. */
 export const HOLIDAYS_STORAGE_KEY = 'hatch.holidays';
 
-/** A JSON array of the holiday ids that are on. Absent or unreadable means each holiday's default. */
+/** The installation's answer, as `GET /api/holidays` gave it: `{"enabled":true,"choices":{"halloween":false}}`.
+    Absent or unreadable, an old array of ids included, means no look until the next answer arrives. */
 export const HOLIDAYS_KEPT_STORAGE_KEY = 'hatch.holidays.kept';
 
 /** The look being tried this tab, in sessionStorage. */
@@ -72,13 +73,37 @@ function forcedColours(env: HolidayEnv): boolean {
   }
 }
 
-/** The ids stored as on, or null where nothing readable is stored. */
-function keptIds(env: HolidayEnv): readonly string[] | null {
+/** What `GET /api/holidays` answers. `choices` holds only what an admin switched; every other holiday takes its kind's default. */
+export interface HolidayAnswer {
+  enabled: boolean;
+  choices: Record<string, boolean>;
+}
+
+/** The answer a store that refused the write was given, held for this page so it can still dress. */
+let heldAnswer: HolidayAnswer | null = null;
+
+/** The answer as it can be trusted, or null for anything that is not one. An entry that is not a true or a false is dropped. */
+function asAnswer(value: unknown): HolidayAnswer | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const { enabled, choices } = value as { enabled?: unknown; choices?: unknown };
+  if (typeof enabled !== 'boolean') return null;
+  if (typeof choices !== 'object' || choices === null || Array.isArray(choices)) return null;
+
+  const kept: Record<string, boolean> = {};
+  for (const [id, choice] of Object.entries(choices)) {
+    if (typeof choice === 'boolean') kept[id] = choice;
+  }
+  return { enabled, choices: kept };
+}
+
+/** The answer this browser last heard, or null where there is none to read. */
+function keptAnswer(env: HolidayEnv): HolidayAnswer | null {
+  if (heldAnswer) return heldAnswer;
+
   const stored = read(env.localStorage, HOLIDAYS_KEPT_STORAGE_KEY);
   if (stored === null) return null;
   try {
-    const parsed: unknown = JSON.parse(stored);
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : null;
+    return asAnswer(JSON.parse(stored));
   } catch {
     return null;
   }
@@ -88,8 +113,9 @@ function keptIds(env: HolidayEnv): readonly string[] | null {
  * The look to put on the page today, or null for the house look.
  *
  * With no window there is no env, and none. In order: forced colours gives none (the person asked for their own colours);
- * a look being tried this tab wins; the stored `off` gives none; today's
- * holiday must be on (stored, else its kind's default); and it must have a look.
+ * a look being tried this tab wins; the stored `off` gives none; the installation's answer must be there and
+ * have looks on (a browser that has heard nothing is plain); today's holiday must be on (the answer's choice,
+ * else its kind's default); and it must have a look.
  */
 export function currentLook(now: Date, env: HolidayEnv | null = defaultEnv()): string | null {
   if (env === null || forcedColours(env)) return null;
@@ -104,12 +130,15 @@ export function currentLook(now: Date, env: HolidayEnv | null = defaultEnv()): s
 }
 
 /**
- * Whether this holiday is one the person keeps: stored as on, else its kind's default, and it must have a look.
+ * Whether this holiday is one the installation keeps: looks are on, and the answer's choice for it, else its kind's
+ * default, and it must have a look. A browser that has heard no answer keeps nothing.
  * `currentLook` and `holidayLine` both ask here, so the gear's line and the page's look cannot drift apart.
  */
 function isKept(holiday: Holiday, env: HolidayEnv): boolean {
-  const kept = keptIds(env);
-  const on = kept ? kept.includes(holiday.id) : defaultOn(holiday.kind);
+  const answer = keptAnswer(env);
+  if (!answer?.enabled) return false;
+
+  const on = Object.hasOwn(answer.choices, holiday.id) ? answer.choices[holiday.id] : defaultOn(holiday.kind);
   return on && hasLook(holiday.id);
 }
 
@@ -148,21 +177,45 @@ export function shownLook(now: Date = new Date()): string | null {
   return holds > 0 ? null : currentLook(now);
 }
 
-function holdsChanged(): void {
+/** Writes the look the page should now wear, and tells whoever is watching. */
+function lookChanged(): void {
   applyLook(shownLook());
   for (const watcher of [...watchers]) watcher();
+}
+
+/**
+ * Keeps what `GET /api/holidays` answered, so this load repaints and the next one starts right. Anything that is
+ * not an answer is ignored. Where the store refuses the write the answer is held for this page instead.
+ */
+export function keepHolidays(answer: unknown, env: HolidayEnv | null = defaultEnv()): void {
+  const kept = asAnswer(answer);
+  if (kept === null) return;
+
+  try {
+    if (!env?.localStorage) throw new Error('no store');
+    env.localStorage.setItem(HOLIDAYS_KEPT_STORAGE_KEY, JSON.stringify(kept));
+    heldAnswer = null;
+  } catch {
+    heldAnswer = kept;
+  }
+  lookChanged();
+}
+
+/** Forgets the answer held for this page. For a test; nothing in the app calls it. */
+export function forgetHeldHolidays(): void {
+  heldAnswer = null;
 }
 
 /** Takes the look off the page until the returned release is called. Releasing twice releases once. */
 export function holdLookOff(): () => void {
   holds += 1;
-  holdsChanged();
+  lookChanged();
   let released = false;
   return () => {
     if (released) return;
     released = true;
     holds -= 1;
-    holdsChanged();
+    lookChanged();
   };
 }
 
@@ -335,7 +388,7 @@ export function endTrying(env: HolidayEnv | null = defaultEnv()): void {
 }
 
 function written(): void {
-  holdsChanged();
+  lookChanged();
   for (const watcher of [...lineWatchers]) watcher();
 }
 

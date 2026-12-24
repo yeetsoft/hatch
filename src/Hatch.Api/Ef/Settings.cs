@@ -93,6 +93,12 @@ public static class SiteSettingKeys
     public const string Peck = "Peck";
 
     /// <summary>
+    /// Which holidays this installation keeps: JSON, <c>{"enabled":true,"choices":{"halloween":false}}</c>.
+    /// Plain text, not a secret. Unset, or a row nobody can read, is looks on with no choice made - see HolidaySettings.
+    /// </summary>
+    public const string Holidays = "Holidays";
+
+    /// <summary>
     /// The settings whose value is a secret, so stored sealed. The list
     /// <c>SecretStores</c> names the table for.
     /// </summary>

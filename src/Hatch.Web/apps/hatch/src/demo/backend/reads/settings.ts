@@ -44,6 +44,8 @@ export const routes: Route[] = [
     const peck: PeckState = { enabled: false };
     return json(peck);
   }),
+  /* The demo wears no holiday look: nothing is on, so the store keeps an answer that dresses no day. */
+  get('/api/holidays', () => json({ enabled: false, choices: {} })),
   /* Nobody is clocked in on the demo. The board never asks - Peck is off above, and the mark reads only while
      it is on - so this answers the read the client holds, and nothing calls it. */
   get('/api/me/work-sessions/running', () => {

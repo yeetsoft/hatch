@@ -68,6 +68,7 @@ import {
 import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
 import { PeckProvider, usePeck } from './lib/usePeck';
+import { useHolidaysRead } from './lib/useHolidaysRead';
 import { ClockedInProvider, useClockedIn } from './lib/useClockedIn';
 import { UnseenRepliesProvider } from './lib/useUnseenReplies';
 import { scopedPath, scopeTitle } from './lib/scope';
@@ -151,6 +152,7 @@ function AppShell() {
   const phone = usePhone();
   const coarse = useCoarsePointer();
   const peck = usePeck();
+  useHolidaysRead();
   const clockedIn = useClockedIn() !== null;
   const battery = useHasBattery();
   const app = useRef<HTMLDivElement>(null);
