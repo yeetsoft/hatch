@@ -120,12 +120,8 @@ public class AttentionBallotRowTests(ITestOutputHelper output)
     {
         await harness.ClickAsync(deadline, E2eHarness.AttentionSelector);
         await harness.WaitForVisibleAsync(deadline, PanelSelector);
-        // The human group opens its sections only when pressed, on a board with nothing urgent.
-        if (!await harness.IsVisibleAsync(deadline, BallotRow))
-        {
-            await harness.ClickAsync(deadline, $"{PanelSelector} h2 button.hatch-attention-fold:text-is(\"Human\")");
-            await harness.ClickAsync(deadline, $"{PanelSelector} h3 button.hatch-attention-fold:text-is(\"Questions to answer\")");
-        }
+        // The stub always holds a question, so the Human group never folds: the row is there once the read has landed.
+        await harness.WaitForVisibleAsync(deadline, BallotRow);
     }
 
     private static Task WaitForPathAsync(E2eHarness harness, Deadline deadline, string path) =>

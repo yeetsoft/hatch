@@ -52,6 +52,8 @@ public class PlaybooksProjectFirstTests(ITestOutputHelper output)
             // New playbook: Project, then From.
             await harness.ClickAsync(deadline, "button:text-is(\"New playbook\")");
             await harness.WaitForVisibleAsync(deadline, ".hatch-field-grid .hatch-field__label");
+            // The Project field is drawn once the projects have been read; the labels are read after it, not before.
+            await harness.WaitForVisibleAsync(deadline, ".hatch-field-grid .hatch-field__label:text-is(\"Project\")");
             var created = await harness.EvaluateAsync<string[]>(deadline, "reading the New labels", Labels);
             output.WriteLine("new: " + string.Join(", ", created));
             Assert.Equal("Project", created[0]);
@@ -63,6 +65,8 @@ public class PlaybooksProjectFirstTests(ITestOutputHelper output)
             // Edit: Project first, and no From.
             await harness.ClickAsync(deadline, Open);
             await harness.WaitForVisibleAsync(deadline, ".hatch-field-grid .hatch-field__label");
+            // The Project field is drawn once the projects have been read; the labels are read after it, not before.
+            await harness.WaitForVisibleAsync(deadline, ".hatch-field-grid .hatch-field__label:text-is(\"Project\")");
             var edited = await harness.EvaluateAsync<string[]>(deadline, "reading the Edit labels", Labels);
             output.WriteLine("edit: " + string.Join(", ", edited));
             Assert.Equal("Project", edited[0]);
