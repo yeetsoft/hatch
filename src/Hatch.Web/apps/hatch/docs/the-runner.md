@@ -1505,6 +1505,14 @@ A loop with no key refuses before it takes a lock, a claim or makes a request
 ([`work`, `go-to-work`, `do-my-work`](cli-reference)); a read command still
 works, keyless, as the local person.
 
+A loop that starts, or restarts, while the board does not answer - no
+connection, or a 502, 503 or 504 - says so once and asks again every 10
+seconds, with no limit, until the board answers. Then it carries on with the
+night's totals and run log. Ctrl-C ends the wait at once. A key the board
+refuses (401) ends the start at once, with a line saying the key was not
+accepted, so a revoked key still ends the night. `queue`, `recuse` and
+`standby` read the name once and do not wait.
+
 ## What the key reaches
 
 The key claims, hops, reviews, merges and lands only inside its owner's scope.
