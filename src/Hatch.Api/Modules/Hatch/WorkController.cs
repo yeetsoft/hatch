@@ -826,6 +826,101 @@ public class WorkController(
         return new ReviewShare.Built(answer, flips.Count > 0 ? flips.Min() : null);
     }
 
+    /// <summary>How far back a finished ticket's open pull request is looked for. Older ones are a person's.</summary>
+    public static readonly TimeSpan FinishedPullRequestWindow = TimeSpan.FromDays(30);
+
+    /// <summary>The most rows <see cref="GetFinishedPullRequests"/> answers with, newest first - the runner reads an open-pull-request list of about this size.</summary>
+    public const int FinishedPullRequestLimit = 100;
+
+    /// <summary>
+    /// The tickets in a done column, finished lately, whose recorded pull request the board still holds as
+    /// open - what a runner looks up in the open-pull-request list it already reads, to close one that
+    /// changes no files.
+    /// </summary>
+    /// <remarks>
+    /// <para>The board cannot see the forge, so a merged pull request is listed too: a merge leaves
+    /// <see cref="EfHatchIssue.PullRequestClosedAt"/> empty. That is why the window is bounded, and why the
+    /// runner never reads a single pull request for a row: one the open list does not hold costs nothing.</para>
+    ///
+    /// <para>Left out: a pull request that came in as a contribution, one that any ticket outside a done
+    /// column also records, and a project that lands on the trunk or whose repositories the caller holds no
+    /// checkout of. Four statements however many rows, and no description, tree or share.</para>
+    /// </remarks>
+    [HttpGet("finished-pull-requests")]
+    public async Task<ActionResult<IReadOnlyList<FinishedPullRequestDto>>> GetFinishedPullRequests(
+        [FromQuery] List<string>? remote = null,
+        [FromQuery] bool? standing = null,
+        CancellationToken ct = default)
+    {
+        var repos = RepositoryDeclaration.From(remote, standing, null);
+        if (!repos.IsDeclared) return new List<FinishedPullRequestDto>();
+
+        var statuses = await _dispatch.OrderedStatusesAsync(ct);
+        var terminal = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToList();
+        if (terminal.Count == 0) return new List<FinishedPullRequestDto>();
+
+        var since = time.GetUtcNow() - FinishedPullRequestWindow;
+        var projects = (await db.Projects.BoardsOnly().AsNoTracking()
+                .Include(p => p.Repositories)
+                .Where(p => p.Kind == ProjectKinds.Board && p.Landing == Landings.PullRequest
+                    && db.Issues.Any(i => i.ProjectId == p.Id && terminal.Contains(i.StatusId) && i.ClosedAt >= since
+                        && i.PullRequestUrl != null && i.PullRequestClosedAt == null))
+                .ToListAsync(ct))
+            .Where(p => Dispatch.HoldsCheckout(p.Repositories, repos))
+            .ToDictionary(p => p.Id);
+        if (projects.Count == 0) return new List<FinishedPullRequestDto>();
+
+        var projectIds = projects.Keys.ToList();
+        var rows = await db.Issues.BoardsOnly().AsNoTracking()
+            .Where(i => projectIds.Contains(i.ProjectId) && terminal.Contains(i.StatusId) && i.ClosedAt >= since
+                && i.PullRequestUrl != null && i.PullRequestUrl != "" && i.PullRequestClosedAt == null)
+            .OrderByDescending(i => i.ClosedAt).ThenByDescending(i => i.Id)
+            .Select(i => new { i.Id, i.ProjectId, i.Number, i.PullRequestUrl, i.PullRequestHeadBranch })
+            .ToListAsync(ct);
+        if (rows.Count == 0) return new List<FinishedPullRequestDto>();
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var contributions = (await db.Contributions.AsNoTracking()
+                .Where(c => ids.Contains(c.IssueId))
+                .Select(c => new { c.IssueId, c.PullRequestUrl, c.HeadBranch })
+                .ToListAsync(ct))
+            .ToDictionary(c => c.IssueId);
+
+        // A pull request an unfinished ticket also records is that ticket's to decide.
+        var urls = rows.Select(r => r.PullRequestUrl!).Distinct().ToList();
+        var shared = (await db.Issues.BoardsOnly().AsNoTracking()
+                .Where(i => !terminal.Contains(i.StatusId) && i.PullRequestUrl != null && urls.Contains(i.PullRequestUrl))
+                .Select(i => i.PullRequestUrl!)
+                .Distinct()
+                .ToListAsync(ct))
+            .Select(u => u.Trim().TrimEnd('/'))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return rows
+            .Where(r =>
+            {
+                var c = contributions.GetValueOrDefault(r.Id);
+                return !RecordedBranches.SamePullRequest(r.PullRequestUrl, c?.PullRequestUrl)
+                    && !shared.Contains(r.PullRequestUrl!.Trim().TrimEnd('/'));
+            })
+            .Take(FinishedPullRequestLimit)
+            .Select(r =>
+            {
+                var project = projects[r.ProjectId];
+                var c = contributions.GetValueOrDefault(r.Id);
+                return new FinishedPullRequestDto(
+                    IssueKey.Format(project.Key, r.Number),
+                    project.Key,
+                    project.Repositories
+                        .OrderBy(x => x.SortOrder)
+                        .Select((x, at) => new WorkRepositoryDto(x.Remote, x.Canonical, x.BaseBranch, at == 0, repos.Match(x.Canonical)))
+                        .ToList(),
+                    r.PullRequestUrl!,
+                    RecordedBranches.Of(r.PullRequestUrl, c?.PullRequestUrl, c?.HeadBranch, r.PullRequestHeadBranch));
+            })
+            .ToList();
+    }
+
     /// <summary>
     /// The same answer for an issue somebody named. Blocked or not, it is
     /// returned rather than refused: a person who asked for <c>AER-12</c> is
@@ -1898,6 +1993,9 @@ public class WorkController(
     /// issue - a closed pull request is not a decision the forge made for the
     /// board, only a fact for a person to act on - so it only records when the
     /// close was first read.
+    /// A done column takes it too: the runner closes an empty pull request left
+    /// open on a finished ticket, and this takes the ticket off
+    /// <see cref="GetFinishedPullRequests"/>.
     /// </summary>
     /// <remarks>
     /// Takes no claim, and deliberately does not mirror <see cref="MergedWork"/>
@@ -1919,9 +2017,9 @@ public class WorkController(
         var statuses = await _dispatch.OrderedStatusesAsync(ct);
         var from = statuses.First(s => s.Id == issue.StatusId);
 
-        if (!from.MergesPullRequest)
+        if (!from.MergesPullRequest && !from.IsTerminal)
             return Conflict(
-                $"\"{from.Name}\" does not merge the pull request - a closed pull request only matters to the merge column");
+                $"\"{from.Name}\" neither merges the pull request nor finishes the ticket - a closed pull request only matters to the merge column and the done columns");
 
         var recorded = issue.PullRequestUrl?.Trim();
         if (string.IsNullOrEmpty(recorded))
