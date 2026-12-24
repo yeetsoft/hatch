@@ -1320,6 +1320,9 @@ export interface Question {
   /** How hard the recommendation is to undo: `easy`, `hard`, or null where the
       asker said nothing. */
   undo?: 'easy' | 'hard' | null;
+  /** When the board settled this question after it waited too long, or null
+      where it never did. A settled question with no answer is a look back. */
+  settledAt?: string | null;
 }
 
 /** What overturning a look-back question answers with: the question, now

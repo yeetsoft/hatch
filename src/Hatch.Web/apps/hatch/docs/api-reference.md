@@ -1616,7 +1616,9 @@ thing is no ticket's: a backup, a runner, a trunk), `ProjectKey`, `Title`, `Do` 
 (1), `question-prose` (3), `close` (1), `stalled` (3), `review` (10), `ambition` (5), `proposal` (5),
 `human-work` (30, until each ticket carries its own), `goose-finding`, `runner-failing`, `goose-stopped`,
 `backup`, `train-stalled` and `trunk-failing` (5 each), and `stuck` (5, any stuck ticket with no other reason
-of its own). A look-back, a paused ticket or project, a ticket in the board's first column and a ticket marked
+of its own). A look-back, except one the board settled at `build` (its merge waits on a person, so it is a
+`question-options` or `question-prose` item whose `Do` is "Keep or overturn the board's decision on {key}." and
+whose `Since` is when the board settled it), a paused ticket or project, a ticket in the board's first column and a ticket marked
 local are left out, and so is everything the attention read lists that the loop clears by itself.
 
 `Holds` is the open tickets that cannot move until the item clears: its own ticket, the open ones beneath
@@ -1660,11 +1662,14 @@ stored before they existed reads false. `QuestionDto` is
 `Id`, `IssueKey`, `IssueTitle`, `Body`, `AskedBy`, `AskedAt`, an optional
 `Options`, `Answers` (oldest first - an empty list is what "open" means, no
 second flag), `Obviated` (the issue stands in a terminal or deferred column), `Level` (never null: `hold` unless a person set another), and
-`LookBack` - true for an open `merge` question whose issue has reached a
-terminal column, derived when read - and an optional `AmbitionKey`, the key of the
+`LookBack` - true where the work went ahead and what is left is to keep or overturn it,
+derived when read: an open `merge` question whose issue has reached a terminal column, one
+whose answers are all a key's at `build` or `merge`, or one the board settled (`SettledAt`)
+at `build` or `merge` with no answer - and an optional `AmbitionKey`, the key of the
 ambition above the question's issue at any depth, null where none stands above it,
 derived when read. It ends with an optional `Undo`, `easy` or `hard`, null where
-the asker said nothing. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
+the asker said nothing, and an optional `SettledAt`, when the board settled the question
+after it waited past its project's [question clock](#projects), null where it never did. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
 optional `Payload`, `At`, an optional `ArrivedAt` and an optional `For`, the name of the person whose conversation wrote it. `MessageDeliverRequest` is an optional `Ids` - exact
 ids, or null for every unread one; ids that are not unread messages on the
 issue are ignored rather than refused.
@@ -1679,11 +1684,15 @@ answered, and for `build` or `merge` on a question with no recommended option, s
 session would have nothing to build on. `hold` is always allowed on an open question.
 Sending the level the question already holds is a `200` that writes nothing. A change
 writes a `question_level_changed` event, payload `{ questionId, from, to }`, with the
-person as actor.
+person as actor. The board writes the same event when it settles a question that waited
+too long, with the board (`Hatch`) as actor and the payload
+`{ questionId, from: "hold", to, settled: true, grade, waitMinutes }`: `to` is the project's
+clock level, `grade` is `easy` or `hard`, and `waitMinutes` is the wait that had passed.
 
 `POST /issues/{key}/questions/{id}/overturn` takes a `QuestionOverturnRequest`, one `Answer`:
 an option's label, or a sentence in prose. It is for a look back, accepted in either of two
-cases: an unanswered `merge` question whose issue has reached a terminal column, or a
+cases: an unanswered `merge` question whose issue has reached a terminal column, an
+unanswered `build` or `merge` question the board settled (`SettledAt` set), or a
 `build` or `merge` question every one of whose answers is a key's - whatever column its
 issue stands in, open or closed. It answers with a `QuestionOverturnDto`: `Question`, that
 question's `QuestionDto` now answered, and `TaskKey`, the key of the task filed. Whoever may
@@ -1703,8 +1712,8 @@ Keeping the decision needs no route of its own: the page answers with it through
 `POST /issues/{key}/comments`, as for any option. It `400`s with a sentence for an empty or
 over-length answer, for a comment that is not a question on that issue, for a question a
 person has answered, for a question a key answered at `hold`, for a question not asked at
-`merge` with no answers at all, and for one whose issue has not reached a terminal column
-with no answers at all; nothing is written. An unknown key is a `404`.
+`merge` with no answers at all and not settled, and for one whose issue has not reached a terminal column
+with no answers at all and not settled; nothing is written. An unknown key is a `404`.
 
 `POST /issues/{key}/questions/{id}/promote` takes a `QuestionPromoteRequest`, one
 optional `Principle`, and answers with a `QuestionPromoteDto`: `AmbitionKey`, the key of
@@ -1898,7 +1907,7 @@ no use for is null:
 |---|---|---|
 | `holds` | A capability's newest verdict inside the window holds, and the newest one before the window did not (or there was none). One that held and stopped holding inside the window draws nothing, and neither does one that held before and held again: the line says what is newly true. `At` is that verdict's. | `Statement` (the capability's), `LookedAt` (the verdict's) |
 | `carved` | An epic was filed inside the window and its parent is one of these ambitions now. An epic filed elsewhere and moved under an ambition later is not a line. | `Serves`: the positions, ascending, of the capabilities of that ambition it serves |
-| `decided` | A look-back question beneath an ambition that a key answered inside the window, or an unanswered `merge` question whose issue closed inside it. `At` is the key's latest answer, or the close. A person's later answer drops the line, as it drops it from `/ballot`. | `WentAheadOn`, worded as `/ballot` words it |
+| `decided` | A look-back question beneath an ambition that a key answered inside the window, or an unanswered `merge` question whose issue closed inside it, or an unanswered question the board settled inside it. `At` is the key's latest answer, or the close where there is one, or else when the board settled it. A person's later answer drops the line, as it drops it from `/ballot`. | `WentAheadOn`, worded as `/ballot` words it |
 | `asked` | A hold-level question asked inside the window, still open, beneath an ambition or on one. Several on one issue fold into one line. `At` is the newest's. | `Question` (the first line of the newest), `Count` |
 
 Nothing is stored for the lines: each is read from events and comments already

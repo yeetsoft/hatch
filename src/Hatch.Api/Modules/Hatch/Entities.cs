@@ -3156,6 +3156,16 @@ public class EfHatchComment
     public string? Undo { get; set; }
 
     /// <summary>
+    /// When the board settled this question - moved it to its project's question-clock level because
+    /// it waited past the project's time with nobody answering - or null where it never did. Written
+    /// once, by <see cref="QuestionSettleJob"/>, together with <see cref="Level"/> and one
+    /// <see cref="EfHatchIssueEvent.QuestionLevelChanged"/> event. A question with this set and no answer
+    /// reads as a look back at <c>build</c> and <c>merge</c>: the board decided, and a person may keep or
+    /// overturn it. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? SettledAt { get; set; }
+
+    /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while
     /// it has not been. Written once, by a conditional <c>UPDATE</c> whose
     /// <c>WHERE</c> repeats "and still null" - see

@@ -222,10 +222,44 @@ session would have nothing to build on. A person may always lower an open questi
 back to `hold`, and an answered question's level cannot be changed at all. A change is on the
 ticket's trail as `question_level_changed`, with both levels and the person's name.
 
-A project's owner may also set a question clock: how many minutes an easy and a
-hard question wait before the board settles them, and whether they settle to
-`build` or `merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`)
-and nothing acts on it yet; HA-3997, under HA-3978, makes the board read it.
+## When a question waits too long
+
+A project's owner may set a question clock: how many minutes an easy and a hard
+question wait before the board settles them, and whether they settle to `build` or
+`merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`). A
+project with no clock never settles anything, however long a question waits.
+
+Once a minute the board sweeps for questions that have waited past their project's
+time and settles each one. It moves the question to the clock's level, stamps when it
+did (`settledAt` on the question), writes one `question_level_changed` event, and
+sends the question's chat message again at the new level. The board settles a
+question only when all of this holds:
+
+- It is unanswered and at `hold`. A level a person set, `build` or `merge`, is
+  left as it is, and so is a question already settled once.
+- The project's wait for its grade has passed since it was asked, counted in plain
+  elapsed time. The grade is the question's `undo`: an easy question waits the easy
+  time, a hard one the hard time. A grade with no time set never settles, and a
+  question with no grade never does.
+- Its ticket stands outside a terminal and a deferred column.
+- It has a recommended option that needs no person. A recommendation marked as
+  needing one is left to a person, even where another option goes on without.
+- Neither the ticket nor any ancestor above it is flagged dangerous.
+
+Nothing else changes about how work is sent. The dispatcher already reads a
+question's stored level, so what a level lets go ahead is what it always was: at
+`build` the work is built and stands in review, and its merge stays held until a
+person presses; at `merge` it merges too. A question a person lowers back to
+`hold` afterwards stays there.
+
+The event's actor is the board, not a person, and its payload is
+`{ questionId, from: "hold", to, settled: true, grade, waitMinutes }`. A person
+setting a level writes the same event without the last three fields.
+
+From then on the question is a [look back](#looking-back): the board decided, and
+a person may keep or overturn it. A settled question at `build` is still on the
+waiting list (`GET /api/waiting`), since its merge waits on that press; one at `merge` is
+not, as nothing waits on it.
 
 ## What a session may answer
 
@@ -346,7 +380,7 @@ suggests no answer and answers none.
 
 ## Looking back
 
-A look-back question is one of two kinds, each already decided without you:
+A look-back question is one of three kinds, each already decided without you:
 
 - Asked at `merge` on an issue the board has since closed, with nobody
   answering: the work went ahead on the recommended option, and the question
@@ -355,11 +389,15 @@ A look-back question is one of two kinds, each already decided without you:
   person - whatever column its issue stands in, open or closed. A session's
   own answer to a question of its own kind reads the same way, by design: the
   mark is the author's kind, not how the answer was given.
+- Settled by the board ([when a question waits too long](#when-a-question-waits-too-long)):
+  at `build` or `merge` with nobody answering, because the board moved it there
+  after it waited past its project's time. The work went ahead, or at `build` was
+  built, on the recommended option.
 
-The Ballot draws either apart from an open one. Where a session answered,
+The Ballot draws any of them apart from an open one. Where a session answered,
 *Answered by a session* names it, then the decision - the first line of its
 answer - then *Found in*, with the rest of that answer rendered as markdown.
-Where nobody answered at all, *Decided without you* names the recommended
+Where nobody answered at all, closed or settled, *Decided without you* names the recommended
 option instead. Either way, a line under it says what has happened since: the
 column the issue stands in, the day it closed, and whether its pull request
 merged or its work landed on the trunk. A clause the board has nothing for is

@@ -121,6 +121,7 @@ public sealed class QuestionPresses(
                 c.IssueId,
                 c.Options,
                 c.Level,
+                c.SettledAt,
                 ProjectId = c.Issue!.ProjectId,
                 ProjectKey = c.Issue!.Project!.Key,
                 c.Issue!.Number,
@@ -156,7 +157,7 @@ public sealed class QuestionPresses(
                 PressCase.AlreadyAnswered, issueKey, questionId, latest.Author, latest.AuthorKind, latest.Body, lookBack);
         }
 
-        if (Questions.IsLookBack(question.Level, question.IsTerminal, [])) return Outcome(PressCase.WorkWentAhead);
+        if (Questions.IsLookBack(question.Level, question.IsTerminal, [], question.SettledAt is not null)) return Outcome(PressCase.WorkWentAhead);
 
         // The label comes from the stored list, never from the press.
         var options = Questions.ReadOptions(question.Options);

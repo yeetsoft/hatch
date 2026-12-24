@@ -140,7 +140,7 @@ public sealed class Waiting(
 
         // The board also marks a ticket stuck for a look-back it has not been told is answered. The work already
         // went ahead on it, so a ticket stuck for no other reason waits on nobody.
-        var lookBacks = read.Questions.Where(q => q.LookBack).Select(q => q.IssueKey).ToHashSet(StringComparer.Ordinal);
+        var lookBacks = read.Questions.Where(q => q.LookBack && !Questions.HoldsMerge(q)).Select(q => q.IssueKey).ToHashSet(StringComparer.Ordinal);
 
         var items = new List<Item>();
         foreach (var group in rows.Where(r => r.Key is not null).GroupBy(r => r.Key!, StringComparer.Ordinal))
@@ -235,14 +235,17 @@ public sealed class Waiting(
 
     private static IEnumerable<Row> QuestionRows(AttentionDto read)
     {
-        // A look-back is a question the work already went ahead on: nothing waits on it.
-        foreach (var q in read.Questions.Where(q => !q.LookBack))
+        // A look-back is a question the work already went ahead on: nothing waits on it. The exception is one
+        // the board settled at build: the work was built and stands in review, but its merge waits on a person.
+        foreach (var q in read.Questions.Where(q => !q.LookBack || Questions.HoldsMerge(q)))
         {
             var options = q.Options is { Count: > 0 };
+            var settled = Questions.HoldsMerge(q);
             yield return new Row(
                 options ? WaitingKinds.QuestionOptions : WaitingKinds.QuestionProse, q.IssueKey, null, q.IssueTitle,
-                options ? $"Pick an option for the question on {q.IssueKey}." : $"Answer the question on {q.IssueKey}.",
-                FirstLine(q.Body), q.AskedAt, WaitingClearers.Person);
+                settled ? $"Keep or overturn the board's decision on {q.IssueKey}."
+                    : options ? $"Pick an option for the question on {q.IssueKey}." : $"Answer the question on {q.IssueKey}.",
+                FirstLine(q.Body), settled ? q.SettledAt : q.AskedAt, WaitingClearers.Person);
         }
     }
 

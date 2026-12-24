@@ -242,8 +242,8 @@ public static class WhatChanged
 
     /// <summary>
     /// Look-backs beneath an ambition that a key answered inside the window, or
-    /// that nobody answered and whose issue closed inside it: the work went
-    /// ahead without a person. A person's later answer drops the line, as it
+    /// that nobody answered and whose issue closed inside it, or that the board
+    /// settled inside it: the work went ahead without a person. A person's later answer drops the line, as it
     /// drops it from the Ballot.
     /// </summary>
     private static async Task<List<AmbitionChangeLineDto>> DecidedAsync(
@@ -263,7 +263,14 @@ public static class WhatChanged
             .ToListAsync(ct))
             .ToDictionary(c => c.Id, c => c.ClosedAt);
 
-        var ids = answered.Concat(closed.Keys).Distinct().ToList();
+        // Nor does a question the board settled: the settling is when the work went ahead.
+        var settled = await Questions.Open(db)
+            .Where(c => c.SettledAt >= since)
+            .Select(c => new { c.Id, SettledAt = c.SettledAt!.Value })
+            .ToListAsync(ct);
+        var settledAt = settled.ToDictionary(c => c.Id, c => c.SettledAt);
+
+        var ids = answered.Concat(closed.Keys).Concat(settledAt.Keys).Distinct().ToList();
         if (ids.Count == 0) return [];
 
         var questions = await Questions.ProjectAsync(db, (await Questions.WaitingAsync(db, ct)).Where(c => ids.Contains(c.Id)), ct);
@@ -273,7 +280,7 @@ public static class WhatChanged
             .Select(q =>
             {
                 var ambition = byKey[q.AmbitionKey!];
-                var at = q.Answers.Count > 0 ? q.Answers.Max(a => a.CreatedAt) : closed[q.Id];
+                var at = q.Answers.Count > 0 ? q.Answers.Max(a => a.CreatedAt) : closed.TryGetValue(q.Id, out var closedAt) ? closedAt : settledAt[q.Id];
 
                 return new AmbitionChangeLineDto(
                     Decided, at, ambition.Key, ambition.Title, q.IssueKey, q.IssueTitle,
