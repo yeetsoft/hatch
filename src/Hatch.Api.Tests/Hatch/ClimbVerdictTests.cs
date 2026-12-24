@@ -24,6 +24,9 @@ public class ClimbVerdictTests
     private static ClimbJudgement Judge(LadderDto ladder, ClimbArea area, bool epicRow = true) =>
         Assert.Single(ClimbVerdict.Judge(ladder, [area], 3, epicRow));
 
+    private static ClimbWait Turn(int level) =>
+        new("turn", level, "Waiting for a place: every place for climbs in this project is taken.");
+
     private static ClimbJudgement Ends(string why) => new(1, why, NewlyPlaced: false, Due: null, Waiting: null);
 
     private static readonly LadderDto Epics = Standards((2, "epic"), (3, "epic"), (4, "epic"));
@@ -155,13 +158,39 @@ public class ClimbVerdictTests
     }
 
     [Fact]
-    public void TheFourthAreaIsNotPlaced_InTheOrderGiven()
+    public void TheFourthAreaIsNotPlaced_AndWaitsItsTurn_InTheOrderGiven()
     {
         var judged = ClimbVerdict.Judge(Epics, [Area(4, 1, 4), Area(2, 1, 4), Area(3, 1, 4), Area(1, 1, 4)], 3, true);
 
         Assert.Equal([4, 2, 3, 1], judged.Select(j => j.AreaId));
         Assert.Equal([true, true, true, false], judged.Select(j => j.NewlyPlaced));
         Assert.Null(judged[3].Due);
+        Assert.Equal([null, null, null, Turn(2)], judged.Select(j => j.Waiting));
+    }
+
+    [Fact]
+    public void ALoweredLimit_StopsNothing_AndStartsNothingUntilThePlacedClimbsAreBelowIt()
+    {
+        var two = ClimbVerdict.Judge(Epics, [Area(1, 1, 4), Area(2, 1, 4, placed: true), Area(3, 1, 4, placed: true)], 1, true);
+
+        Assert.Equal([null, 2, 2], two.Select(j => j.Due));
+        Assert.Equal([Turn(2), null, null], two.Select(j => j.Waiting));
+
+        // One of the two has ended: the other still fills the one place.
+        var one = ClimbVerdict.Judge(Epics, [Area(1, 1, 4), Area(2, 4, 4, placed: true), Area(3, 1, 4, placed: true)], 1, true);
+
+        Assert.False(one[0].NewlyPlaced);
+        Assert.Equal(Turn(2), one[0].Waiting);
+    }
+
+    [Fact]
+    public void ARaisedLimit_PlacesTheNextInOrder()
+    {
+        var judged = ClimbVerdict.Judge(Epics, [Area(1, 1, 4, placed: true), Area(2, 2, 4), Area(3, 1, 4)], 2, true);
+
+        Assert.Equal([false, true, false], judged.Select(j => j.NewlyPlaced));
+        Assert.Equal([null, null, Turn(2)], judged.Select(j => j.Waiting));
+        Assert.Equal(3, judged[1].Due);
     }
 
     [Fact]
@@ -171,6 +200,7 @@ public class ClimbVerdictTests
 
         Assert.False(judged[0].NewlyPlaced);
         Assert.Null(judged[0].Due);
+        Assert.Equal(Turn(2), judged[0].Waiting);
         Assert.Equal(2, judged[1].Due);
     }
 

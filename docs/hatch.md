@@ -814,6 +814,11 @@ an owner check answering `403` naming the key. A limit outside 1 to 100 is `400`
 to what is stored writes and logs nothing; the answer is the project, as `PutFeed`'s is. `ProjectDto` does not
 carry it: the readiness read does.
 
+How many areas climb at once is another: `AreasClimbingAtOnce` (default 3, `ProjectClimbs.DefaultAtOnce`; 1 to
+100). It is written only through `PUT /projects/{id}/climbs` (`ProjectsController.PutClimbs`, body
+`ProjectClimbsWriteRequest(AtOnce)`), guarded and answered as `PutShaping` is, and `ProjectDto` carries it as
+`areasClimbingAtOnce`. `ClimbStanding` hands it to `ClimbVerdict.Judge` as the number of places.
+
 `ShapingJob` (every fifteen minutes, `FeedJob`'s shell) and the route that asks share one filing path,
 `ShapingFiler.FileDueAsync`, so they cannot disagree. The job's one read is the projects with an
 `AreaShapings` row whose `IssueId` is null; nothing else is read for a project with none. For a project,
@@ -5231,9 +5236,10 @@ A key is `403` on both, and a heading takes no goal and reads none.
   and a capability up to it does not hold; else takes the lowest level above the area's, up to the goal,
   whose ladder `files` is `epic` or `ambition`, passing over a filed level whose capabilities hold. It
   waits `closed` where that level is filed already, `shaping` where no standard and no capability is at
-  it, and `no_row` where no playbook row covers an epic; an ambition files nothing. At most three climbs
-  of a project that neither end nor wait hold a place (`PlacedAt`), in Readiness order. The sentence of
-  a wait is stored in `Waiting` and written as `climb_waiting` each time it changes. A due level gets the
+  it, and `no_row` where no playbook row covers an epic; an ambition files nothing. At most
+  `AreasClimbingAtOnce` climbs of a project that neither end nor wait hold a place (`PlacedAt`), in Readiness
+  order, and the rest wait `turn`. The sentence of a wait is stored in `Waiting` and written as
+  `climb_waiting` each time it changes. A due level gets the
   ladder's standard capabilities up to it as drafts, then the epic, its capability links, the
   `AreaClimbIssues` row and `level_filed` in one transaction. A column at its work limit files nothing
   until it has room.
@@ -5493,7 +5499,7 @@ on `ProjectId`.
 - **The climb kinds** - `climb_started` `{ climbId, goal, raisedBy }`, `climb_ended`
   `{ climbId, why }` with `why` one of `cleared`, `lowered`, `met`, `no_ladder`, `heading`,
   `nothing_left` or `restarted`, `climb_waiting` `{ climbId, level, why, reason }` with `why` one of
-  `shaping`, `closed` or `no_row`, and `level_filed`
+  `shaping`, `closed`, `no_row` or `turn`, and `level_filed`
   `{ climbId, level, issueKey }`, written when a climb's level is filed as an issue. `AreaId` on each is the area.
 - **The shaping kinds** - `shaping_asked` `{ shapingId, by }`, written for each area a person asks
   for; `shaping_filed` `{ shapingId, issueKey, askedBy }`, written in the save that files the ticket,
@@ -6407,6 +6413,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/screening` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ on }` — whether runners may read the project's pitches from outside, on until an owner says otherwise; the answer is the `ProjectDto`, with `screensPitches`. `403` with a sentence from a key or from anybody but an owner, `400` on a body without `on`, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/shaping` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ dailyLimit }` — how many shaping tickets the board files for the project in a day, 1 to 100 (default 5); `400` outside it. Answers the project |
+| `/projects/{id}/climbs` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ atOnce }` — how many of the project's areas climb at once, 1 to 100 (default 3); `400` outside it. Answers the project |
 | `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, on by default, and an owner can turn it off; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |

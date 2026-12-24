@@ -26,6 +26,9 @@ public sealed record ClimbWait(string Why, int Level, string Sentence)
 
     /// <summary>No playbook row covers the type the level files.</summary>
     public const string NoRow = "no_row";
+
+    /// <summary>Every place for climbs in the project is taken.</summary>
+    public const string Turn = "turn";
 }
 
 /// <summary>
@@ -53,7 +56,8 @@ public static class ClimbVerdict
     /// files nothing.
     ///
     /// The places left under <paramref name="limit"/> by the placed climbs that neither end nor wait go to the
-    /// unplaced ones that neither end nor wait, in order. A climb that waits is judged whether placed or not.
+    /// unplaced ones that neither end nor wait, in order. A climb left without one waits its turn
+    /// (<see cref="ClimbWait.Turn"/>). A climb that waits is judged whether placed or not.
     /// </summary>
     public static IReadOnlyList<ClimbJudgement> Judge(LadderDto ladder, IReadOnlyList<ClimbArea> areas, int limit, bool epicRow)
     {
@@ -67,8 +71,10 @@ public static class ClimbVerdict
             var newlyPlaced = running && !area.Climb!.Placed && free > 0;
             if (newlyPlaced) free--;
 
-            var due = running && (area.Climb!.Placed || newlyPlaced) ? own.Due : null;
-            judgements.Add(new ClimbJudgement(area.Id, own.End, newlyPlaced, due, own.Waiting));
+            var placed = running && (area.Climb!.Placed || newlyPlaced);
+            var waiting = running && !placed ? Turn((area.Level ?? 0) + 1) : own.Waiting;
+
+            judgements.Add(new ClimbJudgement(area.Id, own.End, newlyPlaced, placed ? own.Due : null, waiting));
         }
 
         return judgements;
@@ -118,6 +124,10 @@ public static class ClimbVerdict
         new(ClimbWait.Closed, level,
             $"The work for Level {level} is no longer open, and {unheld} {(unheld == 1 ? "capability up to it does" : "capabilities up to it do")} not hold. " +
             "Save the goal again to file it again.");
+
+    // The sentence names no number, so it is written to the history once however long the wait.
+    private static ClimbWait Turn(int level) =>
+        new(ClimbWait.Turn, level, "Waiting for a place: every place for climbs in this project is taken.");
 
     private static ClimbWait NoRow(int level) =>
         new(ClimbWait.NoRow, level, $"No playbook row covers an epic, so Level {level} cannot be filed.");

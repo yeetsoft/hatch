@@ -78,6 +78,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/feed` | **person** | Sets the project's feed setting: `floor` (null turns it off), `batchSize`, `columnIds`, `brief` and `dailyLimit`; owner only |
 | PUT | `/projects/{id}/screening` | **person** | Sets whether runners read the project's pitches from outside: `{ on }`; owner only, never a key |
 | PUT | `/projects/{id}/shaping` | **person** | Sets how many `shaping` tickets the board files for the project in a day: `{ dailyLimit }`, 1 to 100, default 5; owner only, never a key |
+| PUT | `/projects/{id}/climbs` | **person** | Sets how many of the project's areas climb at once: `{ atOnce }`, 1 to 100, default 3; owner only, never a key |
 | POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control; its text is the issue's Specification, naming no writer, with an empty description |
 | PUT | `/projects/{id}/runner-tags` | **person** | Replaces the whole list of runner tags |
 | PUT | `/projects/{id}/binds-tracker` | **person** | Sets `bindsTracker`, clearing it elsewhere |

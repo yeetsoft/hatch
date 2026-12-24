@@ -25,9 +25,6 @@ public class ClimbJob(
     /// <summary>Same bound as <c>IssuesController.MintAttempts</c>, for the same reason.</summary>
     private const int MintAttempts = 5;
 
-    /// <summary>How many areas of one project climb at once.</summary>
-    private const int Places = 3;
-
     public string Name => "Climbs";
 
     public string Group => "Hatch.Api";
@@ -45,7 +42,7 @@ public class ClimbJob(
 
         foreach (var projectId in projectIds)
         {
-            var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, Places, ct);
+            var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, ct);
             var now = time.GetUtcNow();
 
             // Endings, waits and places are saved on their own, so a climb keeps its place where nothing is filed.
@@ -118,7 +115,7 @@ public class ClimbJob(
     {
         db.ChangeTracker.Clear();
 
-        var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, Places, ct);
+        var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, ct);
         if (standing.EpicRow is not { } playbook) return;
         if (standing.Climbs.FirstOrDefault(r => r.Climb.Id == climbId) is not { Level: { } areaLevel, Judgement.Due: { } level } row) return;
 

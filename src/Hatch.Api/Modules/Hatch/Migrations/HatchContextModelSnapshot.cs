@@ -4318,6 +4318,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
 
+                    b.Property<int>("AreasClimbingAtOnce")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(3);
+
                     b.Property<string>("AutoHealBugEffort")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

@@ -284,7 +284,7 @@ Hatch moves every open climb on once a minute. It files one level's work, waits 
 
 - **Which level.** The lowest above the area's own, up to the goal, that the ladder says files anything. Where that level files an epic, Hatch files it. Where it files an ambition, nothing is filed yet and the climb keeps its place.
 - **The next level.** Nothing more is filed while a filed level's issue is open and a capability up to that level does not hold. Once every one holds, the next level is filed and the climb keeps its place.
-- **Places.** No more than three areas of a project climb at once. The others wait, in the order the page lists them, and take a place as climbs end or begin to wait. An area that has a place keeps it until then.
+- **Places.** A project's owner sets how many of its areas climb at once, from 1 to 100, with `PUT /api/projects/<id>/climbs`. It is 3 until changed. The others wait, in the order the page lists them, and take a place as climbs end or begin to wait. An area that has a place keeps it until then. A higher number starts the next in line within a minute. A lower number stops nothing, and nothing more starts until fewer areas are climbing than the new number.
 - **Standard capabilities.** Before filing, Hatch writes into the area the ladder's capabilities for each level above the area's own up to the one filed. One the area already has at that level, by short name or statement, ignoring case, is not written again. They are drafts, so writing them does not move the area's level.
 - **The epic.** It is named for the area and the level, such as *Billing to Proof of concept*, and lands in the column an epic starts in. Its text names the area, the level and the goal, then gives the area's summary, the level's meaning and brief, and the capabilities it serves: every one up to that level that does not hold, with no ambition driving it and no open epic serving it. It carries the design mark where the ladder says so. It is pre-approved only where the ladder says so and the person who raised the goal may approve in the project.
 - **A full column.** Where the column is at its work limit, nothing is written or filed, and Hatch tries again the next minute.
@@ -298,6 +298,7 @@ A climb that cannot go on says why in History, once for each new reason. While i
 | *Climb waiting. Level 3 needs shaping first: write a capability there.* | The ladder gives the level no standard capability, and the area has none written at it. | Once a capability is written there. |
 | *Climb waiting. The work for Level 3 is no longer open, and 2 capabilities up to it do not hold. Save the goal again to file it again.* | The level's issue is closed, deferred or gone, and a capability up to the level still does not hold. | Once they hold. Or open **Change** and **Save** the same goal: the climb ends, a new one starts, and the level is filed again. |
 | *Climb waiting. No playbook row covers an epic, so Level 3 cannot be filed.* | No [playbook](playbooks.md) row says where an epic starts. | Once a row does. |
+| *Climb waiting. Waiting for a place: every place for climbs in this project is taken.* | As many areas are climbing as the project allows at once. | Once a place is free. |
 
 #### Ending
 

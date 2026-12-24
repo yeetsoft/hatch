@@ -16,6 +16,8 @@ public class ClimbJobTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
 
+    private const string TurnReason = "Waiting for a place: every place for climbs in this project is taken.";
+
     private sealed class Board
     {
         public required HatchContext Db { get; init; }
@@ -24,6 +26,12 @@ public class ClimbJobTests
         public required int ProjectId { get; init; }
         public required int Todo { get; init; }
         public required Guid PersonId { get; init; }
+
+        public async Task SetAtOnceAsync(int atOnce)
+        {
+            (await Db.Projects.SingleAsync(p => p.Id == ProjectId)).AreasClimbingAtOnce = atOnce;
+            await Db.SaveChangesAsync();
+        }
 
         public Task RunAsync() => new ClimbJob(
             Db, new Dispatch(Db, Actors, TestClaims.With(), Clock), TestClaims.With(), Actors, new RankService(Db), Clock,
@@ -285,14 +293,58 @@ public class ClimbJobTests
         foreach (var name in new[] { "Two", "Three", "Four" }) await board.AreaAsync(name, 2);
 
         await board.RunAsync();
+        await board.RunAsync();
 
         Assert.Equal(["One to TRL 2", "Two to TRL 2", "Three to TRL 2"], (await board.Epics()).Select(e => e.Title));
-        Assert.Equal(1, await board.Db.AreaClimbs.AsNoTracking().CountAsync(c => c.PlacedAt == null));
+        var waiting = await board.Db.AreaClimbs.AsNoTracking().SingleAsync(c => c.PlacedAt == null);
+        Assert.Equal((TurnReason, ClimbWait.Turn), (waiting.Waiting, waiting.WaitingWhy));
+        Assert.Equal([TurnReason], await board.WaitsAsync(waiting.AreaId));
+        var line = await board.Db.ProjectEvents.AsNoTracking().SingleAsync(e => e.Kind == EfHatchProjectEvent.ClimbWaiting);
+        Assert.Equal("turn", JsonDocument.Parse(line.Payload!).RootElement.GetProperty("why").GetString());
 
         await board.HoldsAsync((await board.Db.Capabilities.AsNoTracking().SingleAsync(c => c.AreaId == first)).Id);
         await board.RunAsync();
 
         Assert.Equal("Four to TRL 2", (await board.Epics())[^1].Title);
+        var placed = await board.ClimbAsync(waiting.AreaId);
+        Assert.Equal((null, null), (placed.Waiting, placed.WaitingWhy));
+        Assert.Equal([TurnReason], await board.WaitsAsync(waiting.AreaId));
+    }
+
+    [Theory]
+    [InlineData(1, new[] { "One to TRL 2" })]
+    [InlineData(2, new[] { "One to TRL 2", "Two to TRL 2" })]
+    public async Task TheProjectsOwnCount_SaysHowManyArePlaced(int atOnce, string[] filed)
+    {
+        var board = await NewBoardAsync(Two(Files(capabilities: Standard())));
+        await board.SetAtOnceAsync(atOnce);
+        foreach (var name in new[] { "One", "Two", "Three" }) await board.AreaAsync(name, 2);
+
+        await board.RunAsync();
+
+        Assert.Equal(filed, (await board.Epics()).Select(e => e.Title));
+        Assert.Equal(atOnce, await board.Db.AreaClimbs.AsNoTracking().CountAsync(c => c.PlacedAt != null));
+        Assert.Equal(3 - atOnce, await board.Db.AreaClimbs.AsNoTracking().CountAsync(c => c.WaitingWhy == ClimbWait.Turn));
+    }
+
+    [Fact]
+    public async Task ARaisedCount_StartsTheNextInLine_AndALoweredOneStopsNothing()
+    {
+        var board = await NewBoardAsync(Two(Files(capabilities: Standard())));
+        await board.SetAtOnceAsync(1);
+        foreach (var name in new[] { "One", "Two", "Three" }) await board.AreaAsync(name, 2);
+        await board.RunAsync();
+
+        await board.SetAtOnceAsync(2);
+        await board.RunAsync();
+
+        Assert.Equal(["One to TRL 2", "Two to TRL 2"], (await board.Epics()).Select(e => e.Title));
+
+        await board.SetAtOnceAsync(1);
+        await board.RunAsync();
+
+        Assert.Equal(2, await board.Db.AreaClimbs.AsNoTracking().CountAsync(c => c.PlacedAt != null));
+        Assert.Equal(2, (await board.Epics()).Count);
     }
 
     [Fact]
