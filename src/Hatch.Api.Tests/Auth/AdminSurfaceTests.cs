@@ -181,6 +181,8 @@ public class AdminSurfaceTests
         // person, written by a person alone), a person's ask for a look, and the record of
         // its looks and passes. See PartsController, AcceptsKey and PersonOnly.
         "PartPassesController.GetPass",
+        "PartPassesController.Next",
+        "PartPassesController.End",
         "PartsController.AskForLook",
         "PartsController.GetPart",
         "PartsController.ListLooks",
@@ -1406,6 +1408,8 @@ public class AdminSurfaceTests
         "GooseController.ListFindings",
         "GooseController.ListRuns",
         "PartPassesController.GetPass",
+        "PartPassesController.Next",
+        "PartPassesController.End",
         "PartsController.GetPart",
         "PartsController.ListLooks",
         "PartsController.ListPasses",

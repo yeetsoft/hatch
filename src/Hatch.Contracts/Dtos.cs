@@ -3257,10 +3257,10 @@ public record CommentCreateRequest(
 /// <see cref="QuestionLevels.ByStrictness"/>. Never null; <c>hold</c> unless a person said otherwise.
 /// </param>
 /// <param name="LookBack">
-/// Whether this is an open <c>merge</c> question whose issue has reached a
-/// terminal column, the pull request having merged with it - the work went
-/// ahead on its recommendation and the answer is a look back. Derived at read
-/// time; nothing is stored.
+/// Whether the work went ahead on this question and what is left is to keep or overturn it:
+/// every answer is a key's, or an open <c>merge</c> question whose issue has reached a terminal
+/// column, or one the board settled (<paramref name="SettledAt"/>) at <c>build</c> or <c>merge</c>
+/// with nobody answering. Derived at read time; nothing is stored.
 /// </param>
 /// <param name="AmbitionKey">
 /// The key of the ambition above the question's issue, at any depth, or null
@@ -3269,6 +3269,10 @@ public record CommentCreateRequest(
 /// <param name="Undo">
 /// How hard the recommendation is to undo: <c>easy</c>, <c>hard</c>, or null
 /// where the asker said nothing. Null is read as never settling on its own.
+/// </param>
+/// <param name="SettledAt">
+/// When the board settled the question, moving it to its project's question-clock level after it
+/// waited too long, or null where it never did - see <see cref="EfHatchComment.SettledAt"/>.
 /// </param>
 public record QuestionDto(
     long Id,
@@ -3283,7 +3287,8 @@ public record QuestionDto(
     string Level = QuestionLevels.HoldName,
     bool LookBack = false,
     string? AmbitionKey = null,
-    string? Undo = null);
+    string? Undo = null,
+    DateTimeOffset? SettledAt = null);
 
 /// <summary>
 /// What a person decides against the loop on a look-back question - an
@@ -10733,6 +10738,29 @@ public record PartPassDetailDto(
     PartPassRowDto Pass, string Head, string GlanceText, string? GlanceAnswer, string? LookText, string? LookAnswer,
     string NotebookBefore, string? NotebookAfter, string? Say, string? Proposals, string? Read,
     IReadOnlyList<string> Seen, long SeenEventId);
+
+/// <summary>A pass as the part's runner is handed it.</summary>
+/// <param name="Id">The pass's id.</param>
+/// <param name="Stage"><c>glance</c> or <c>look</c>.</param>
+/// <param name="Model">The model to give the text to.</param>
+/// <param name="Text">What to give it, whole.</param>
+public record PartPassDto(long Id, string Stage, string? Model, string Text);
+
+/// <summary>A runner ending a pass's current stage.</summary>
+/// <param name="Stage">The stage it was handed.</param>
+/// <param name="Outcome"><c>answered</c>, <c>failed</c> or <c>lost</c>.</param>
+/// <param name="Answer">What the model said, as it said it; needed with <c>answered</c>.</param>
+/// <param name="Error">Why it failed or was lost.</param>
+/// <param name="Tokens">Tokens the stage spent.</param>
+/// <param name="Cost">What the stage cost, in dollars.</param>
+public record PartPassEndRequest(
+    string? Stage, string? Outcome, string? Answer = null, string? Error = null, long Tokens = 0, decimal Cost = 0);
+
+/// <summary>How a pass stands once an end has been taken.</summary>
+/// <param name="Outcome"><c>done</c>, <c>refused</c>, <c>failed</c> or <c>lost</c>; null while it is open.</param>
+/// <param name="Why">Why it did not end <c>done</c>.</param>
+/// <param name="LongerLook">Whether a longer look is now to be taken or is being taken.</param>
+public record PartPassEndDto(string? Outcome, string? Why, bool LongerLook);
 
 /// <summary>A run of looks that made no pass.</summary>
 /// <param name="Id">The row's id.</param>

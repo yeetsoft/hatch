@@ -30,7 +30,7 @@ namespace Hatch.Api.Modules.Hatch;
 [DisallowConcurrentExecution]
 public class PartJob(
     HatchContext db, Waiting waiting, IPartLock gate, IOptions<HatchOptions> options, TimeProvider time,
-    ILogger<PartJob> logger) : IAppJob
+    ILogger<PartJob> logger, RunnerWake? wake = null) : IAppJob
 {
     public const int IntervalSeconds = 60;
 
@@ -105,20 +105,10 @@ public class PartJob(
     private async Task EndLostAsync(EfHatchPart part, DateTimeOffset now, CancellationToken ct)
     {
         var overdue = now - EfHatchPartPass.Deadline;
-        var open = await db.PartPasses
-            .Where(p => p.PartId == part.Id && p.EndedAt == null && p.CreatedAt <= overdue)
-            .ToListAsync(ct);
-        if (open.Count == 0) return;
 
-        foreach (var pass in open)
-        {
-            pass.EndedAt = now;
-            pass.Outcome = EfHatchPartPass.Lost;
-            pass.Why = LostWhy;
-        }
-
-        // Saved on its own, so the open pass is gone before another is added.
-        await db.SaveChangesAsync(ct);
+        // Written on its own, so the open pass is gone before another is added.
+        await PartPassEnds.LoseAsync(
+            db, db.PartPasses.Where(p => p.PartId == part.Id && p.CreatedAt <= overdue), now, LostWhy, ct);
     }
 
     /// <summary>
@@ -185,11 +175,7 @@ public class PartJob(
         var joined = ids.Except(before, StringComparer.Ordinal).ToList();
         var left = before.Except(ids, StringComparer.Ordinal).ToList();
 
-        var threads = await db.PartThreads.AsNoTracking()
-            .Include(t => t.Issue).ThenInclude(i => i!.Project)
-            .Where(t => t.PartId == part.Id && t.ClosedAt == null && t.DeletedAt == null)
-            .OrderBy(t => t.LookAt).ThenBy(t => t.Id)
-            .ToListAsync(ct);
+        var (threads, notes) = await PartNotebook.ReadOpenAsync(db, part.Id, ct);
         var due = threads.Count(t => t.LookAt <= now && (seen is null || t.LookAt > seen.CreatedAt));
 
         // With no pass handled there is no "since": the list's own items say what is new.
@@ -210,12 +196,6 @@ public class PartJob(
         if (events.Count > 0) wakes.Add(new(PartWake.Change, "a watched ticket changed"));
         if (wakes.Count == 0) return false;
 
-        var notes = threads
-            .Select(t => new PartNote(
-                t.Id,
-                t.Issue is { Project: { } p } issue ? IssueKey.Format(p.Key, issue.Number) : t.Thing ?? "",
-                t.Watching, t.Expects, t.LookAt, t.CorrectedAt is not null))
-            .ToList();
         var (head, text) = PartTexts.Glance(new PartGlance(now, wakes, joined, left, findings, events, list.Items, notes));
 
         db.PartPasses.Add(new EfHatchPartPass
@@ -234,6 +214,7 @@ public class PartJob(
         part.AskedAt = null;
         part.AskedBy = null;
         await db.SaveChangesAsync(ct);
+        wake?.Raise(part.ApiKeyId!.Value, RunnerWaitKind.Passes);
         return true;
     }
 

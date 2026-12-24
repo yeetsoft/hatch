@@ -58,6 +58,22 @@ public class PartJobTests
     // ---- What wakes it ----
 
     [Fact]
+    public async Task APassMade_WakesTheRunnerWaitingForOne()
+    {
+        var b = await Board.NewAsync();
+        await using var db = b.Open();
+        var runner = (await db.Parts.SingleAsync()).ApiKeyId!.Value;
+        var watched = b.Wake.Watch(runner, RunnerWaitKind.Passes);
+
+        await b.LookAsync();
+        Assert.False(watched.IsCompleted);
+
+        await b.AskAsync();
+        await b.LookAsync();
+        Assert.True(watched.IsCompleted);
+    }
+
+    [Fact]
     public async Task AChange_MakesOnePass_NamingIt_AndItsTextReadsBackUnchanged()
     {
         var b = await Board.NewAsync();
@@ -77,7 +93,7 @@ public class PartJobTests
         Assert.Empty(await b.LooksAsync());
 
         await using var db = b.Open();
-        var read = (PartPassDetailDto)Assert.IsType<OkObjectResult>((await new PartPassesController(db).GetPass(pass.Id, default)).Result).Value!;
+        var read = (PartPassDetailDto)Assert.IsType<OkObjectResult>((await PartPassesControllerTests.Reader(db).GetPass(pass.Id, default)).Result).Value!;
         Assert.Equal((pass.Head, pass.GlanceText, pass.NotebookBefore), (read.Head, read.GlanceText, read.NotebookBefore));
         Assert.Equal([item], read.Seen);
         Assert.Equal("1 item joined", Assert.Single(read.Pass.WokeBy).Sentence);
@@ -484,6 +500,7 @@ public class PartJobTests
     {
         public required AttentionControllerTests.Harness H { get; init; }
         public FakeLock Gate { get; } = new();
+        public RunnerWake Wake { get; } = new();
         private int keepDays;
 
         public static async Task<Board> NewAsync(int gap = 15, int perDay = 48, int keepDays = 7)
@@ -509,7 +526,7 @@ public class PartJobTests
         {
             await using var db = Open();
             var job = new PartJob(
-                db, H.NewWaiting(db), Gate, Options.Create(new HatchOptions { GooseKeepDays = keepDays }), H.Time, new Unfailing());
+                db, H.NewWaiting(db), Gate, Options.Create(new HatchOptions { GooseKeepDays = keepDays }), H.Time, new Unfailing(), Wake);
             await job.RunAsync(default);
         }
 

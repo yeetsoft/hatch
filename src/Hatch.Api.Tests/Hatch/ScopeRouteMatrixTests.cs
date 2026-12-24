@@ -112,6 +112,8 @@ public class ScopeRouteMatrixTests
         ("PartsController.ListPasses", "a pass names no project; a bounded caller is answered not found"),
         ("PartsController.ListLooks", "a look names no project; a bounded caller is answered not found"),
         ("PartPassesController.GetPass", "a pass holds what was seen in every project; a bounded caller is answered not found"),
+        ("PartPassesController.Next", "a pass holds what was seen in every project; a bounded caller is answered not found"),
+        ("PartPassesController.End", "a pass holds what was seen in every project; a bounded caller is answered not found"),
         ("AttachmentsController.DeleteAttachment", Ha2388),
         ("AttachmentsController.GetAttachment", Ha2388),
         ("AttachmentsController.GetAttachments", Ha2388),

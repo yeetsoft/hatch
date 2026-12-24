@@ -847,8 +847,9 @@ is a link:
   epic that already existed and was moved under an ambition later is not a
   line.
 - **Decided without you.** A [question](questions-and-decisions) beneath an
-  ambition was answered by a session, or went ahead on its recommendation: the
-  key and what the work went ahead on. It links to the Ballot, under the
+  ambition was answered by a session, went ahead on its recommendation, or was
+  settled by the board after waiting too long: the key and what the work went
+  ahead on. It links to the Ballot, under the
   tab's scope.
 - **Asked you.** A question at the hold level was asked beneath an ambition
   and is still open: the key and the question's first line. Several on one

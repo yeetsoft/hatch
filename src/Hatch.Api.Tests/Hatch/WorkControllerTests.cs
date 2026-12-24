@@ -12049,6 +12049,70 @@ public class WorkControllerTests
         Assert.False(entry.Hop);
     }
 
+    /// <summary>
+    /// A question at hold with a recommendation, asked two hours ago, then settled by the sweep to the project's
+    /// <paramref name="level"/> - the board's own path to a level, not a row written by hand.
+    /// </summary>
+    private static async Task<EfHatchComment> SettledByTheSweepAsync(Harness h, EfHatchIssue issue, string level)
+    {
+        var question = await h.AskAsync(issue, "per-node or global?");
+        question.CreatedAt = Now.AddHours(-2);
+        question.Undo = QuestionUndo.Easy;
+        question.Options = Questions.WriteOptions(RecommendedOption);
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.QuestionClockEasyMinutes = 60;
+        project.QuestionClockLevel = level;
+        await h.Db.SaveChangesAsync();
+
+        await new QuestionSettleJob(h.Db, h.Time, NullLogger<QuestionSettleJob>.Instance).RunAsync(default);
+
+        Assert.Equal(level, (await h.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == question.Id)).Level);
+        return question;
+    }
+
+    [Fact]
+    public async Task Question_SettledToBuildByTheSweep_DispatchesAStoryInToDo_WhereItHeldAtHold()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "waiting a while", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        var asked = await h.AskAsync(issue, "per-node or global?");
+        Assert.NotNull(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+        h.Db.Comments.Remove(asked);
+        await h.Db.SaveChangesAsync();
+
+        await SettledByTheSweepAsync(h, issue, QuestionLevels.BuildName);
+
+        Assert.Null(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName, true)]
+    [InlineData(QuestionLevels.MergeName, false)]
+    public async Task Question_SettledByTheSweep_HoldsTheApproveHopAtBuild_AndFreesItAtMerge(string level, bool held)
+    {
+        var h = await NewAsync();
+        await AddApprovedAsync(h);
+        var issue = await ReadyToMergeAsync(h);
+        await SettledByTheSweepAsync(h, issue, level);
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+
+        if (held)
+        {
+            Assert.Equal($"1 unanswered question at build on {Key(issue)} - it is built, and a person answers before it merges", entry.Blocked);
+            Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+            Assert.False(entry.Hop);
+        }
+        else
+        {
+            Assert.Null(entry.Blocked);
+            Assert.True(entry.Hop);
+            Assert.Equal(HopKinds.Approve, entry.HopKind);
+        }
+    }
+
     [Fact]
     public async Task Question_AtBuildOnAnEpic_DispatchesAStoryBeneathAndFoldsItsApproveHopNamingTheEpic()
     {
