@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Hatch.Api.Common;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -9,8 +10,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public sealed class InFlightRequest
 {
-    internal InFlightRequest(string method, string route, long started, ScanTally? tally, TimeSpan allowance)
+    private readonly RequestKeyName? key;
+
+    internal InFlightRequest(string method, string route, long started, ScanTally? tally, TimeSpan allowance, RequestKeyName? key = null)
     {
+        this.key = key;
         Method = method;
         Route = route;
         Started = started;
@@ -33,6 +37,13 @@ public sealed class InFlightRequest
     /// <summary>How long the route may wait on purpose, see <see cref="HeldOpenAttribute"/>. Zero for any other route.</summary>
     public TimeSpan Allowance { get; }
 
+    /// <summary>
+    /// The name of the API key the request came with, or <see cref="RequestTable.NoKey"/>.
+    /// Read live: the wall finds the key after the request is listed. Never the secret,
+    /// the prefix or the owner.
+    /// </summary>
+    public string Key => RequestTable.KeyLabel(key?.Name);
+
     /// <summary>Set once the long-request line is written. Only <see cref="LongRequestCheck"/> writes it.</summary>
     public bool LongLogged { get; set; }
 }
@@ -52,9 +63,9 @@ public sealed class RequestsInFlight(TimeProvider time)
     private readonly ConcurrentDictionary<InFlightRequest, byte> entries = new();
 
     /// <summary>Registers a request that starts now. Hand the result to <see cref="Remove"/> when it ends.</summary>
-    public InFlightRequest Add(string method, string route, ScanTally? tally, TimeSpan allowance)
+    public InFlightRequest Add(string method, string route, ScanTally? tally, TimeSpan allowance, RequestKeyName? key = null)
     {
-        var entry = new InFlightRequest(method, route, time.GetTimestamp(), tally, allowance);
+        var entry = new InFlightRequest(method, route, time.GetTimestamp(), tally, allowance, key);
         entries[entry] = 0;
         return entry;
     }

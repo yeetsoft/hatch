@@ -494,11 +494,11 @@ public class EfHatchProject
 
     /// <summary>
     /// Whether an API key may set an issue's picks in this project, and then
-    /// only where there is none or lower than the one held. Off by default.
-    /// The rule is <see cref="PickWrites"/>. Written only by
-    /// <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// only where there is none or lower than the one held. On by default, and
+    /// an owner can turn it off. The rule is <see cref="PickWrites"/>. Written
+    /// only by <see cref="ProjectsController.PutKeysPickModels"/>.
     /// </summary>
-    public bool KeysPickModels { get; set; }
+    public bool KeysPickModels { get; set; } = true;
 
     /// <summary>
     /// Who last changed <see cref="KeysPickModels"/>, as a name rather than a

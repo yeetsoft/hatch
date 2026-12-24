@@ -93,7 +93,11 @@ public class AuthMiddleware(RequestDelegate next, IOptions<AuthOptions> options,
         // No cookie re-issue on this lane, and nothing else either: a key is
         // the whole credential, held in a file the wall did not write and
         // cannot refresh.
-        if (decision.ApiKey is { } key) context.SetApiKey(key);
+        if (decision.ApiKey is { } key)
+        {
+            context.SetApiKey(key);
+            context.NoteKeyName(key.Name);
+        }
 
         await next(context);
     }
@@ -173,6 +177,7 @@ public static class AuthContextExtensions
 {
     private const string GrantKey = "hatch.auth.grant";
     private const string ApiKeyKey = "hatch.auth.apikey";
+    private const string KeyNameKey = "hatch.requests.keyname";
 
     public static void SetAuthGrant(this HttpContext context, EfAuthGrant grant) => context.Items[GrantKey] = grant;
 
@@ -189,4 +194,43 @@ public static class AuthContextExtensions
     /// </summary>
     public static EfApiKey? GetApiKey(this HttpContext context) =>
         context.Items.TryGetValue(ApiKeyKey, out var key) ? key as EfApiKey : null;
+
+    /// <summary>
+    /// The request's <see cref="RequestKeyName"/>, made on first ask. The request
+    /// table's middleware asks first, ahead of the wall, and keeps the holder it
+    /// gets; whoever finds the key later writes into that same one.
+    /// </summary>
+    public static RequestKeyName KeyNameHolder(this HttpContext context)
+    {
+        if (context.Items.TryGetValue(KeyNameKey, out var found) && found is RequestKeyName holder) return holder;
+
+        var made = new RequestKeyName();
+        context.Items[KeyNameKey] = made;
+        return made;
+    }
+
+    /// <summary>
+    /// Leaves the name of the key this request came with, for counting only. Not
+    /// <see cref="SetApiKey"/>, which other code reads as the wall's verdict.
+    /// Only the name: never the secret, the prefix or the owner.
+    /// </summary>
+    public static void NoteKeyName(this HttpContext context, string? name) => context.KeyNameHolder().Name = name;
+}
+
+/// <summary>
+/// The name of the API key a request came with, for the request table and the
+/// lines that name a request. A holder because the table lists the request
+/// before the wall has looked at the key, and the watch reads it from another
+/// thread while the request runs.
+/// </summary>
+public sealed class RequestKeyName
+{
+    private volatile string? name;
+
+    /// <summary>The key's name, or null while nothing has read a key for this request.</summary>
+    public string? Name
+    {
+        get => name;
+        set => name = value;
+    }
 }

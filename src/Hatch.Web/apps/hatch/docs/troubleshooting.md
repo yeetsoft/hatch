@@ -957,7 +957,10 @@ For example, one row of the answer:
               "totalMs": 61800.4, "dbMs": 52310.7, "connectionWaitMs": 410.2,
               "maxMs": 910, "p50Ms": 100, "p95Ms": 250,
               "statements": 7416, "bytes": 3190440, "errors5xx": 0,
-              "scans": 824, "loads": 412, "rows": 5120, "errors4xx": 2 } ] }
+              "scans": 824, "loads": 412, "rows": 5120, "errors4xx": 2 } ],
+  "keys": [ { "key": "runner-a", "count": 3120, "totalMs": 48210.3,
+              "statements": 56160, "rows": 41200, "errors4xx": 12,
+              "errors5xx": 0 } ] }
 ```
 
 The table says which route is slow, not why. [Sizing the
@@ -985,6 +988,18 @@ CPU, memory, threads or database connections.
   so a route that sends statements at the same moment can show more than
   `totalMs`. Both are `0` for a route that touches no database, and work
   outside a request, such as a background job, is not counted.
+- **Find which key sends the load.** `keys` is the same table by the API key
+  a request came with: one row per key name, largest total time first, with
+  `count`, `totalMs`, `statements`, `rows`, `errors4xx` and `errors5xx`. A
+  runner's name is its key's, so the top row names the runner that costs the
+  most, and `statements` over `count` says whether it asks for much each time
+  or asks very often. A request with no key, and every browser request, counts
+  under `no key`; past 256 names the rest count under `other`. It is not a
+  route-by-key table: read `rows` for the route, then `keys` for who, and look
+  at the log lines below to join a slow request to its key. Only a key's name
+  is kept, never its secret, its prefix or its owner, and `top` cuts `keys` as
+  it cuts `rows`. A request that nothing asked about its key counts under `no
+  key` even if it carried one, since counting never checks a key.
 - **The percentiles are buckets.** `p50Ms` and `p95Ms` are the upper edge of a
   fixed bucket (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000 and 10000
   milliseconds), never above `maxMs`. They place a route within a bucket, not
@@ -1006,8 +1021,9 @@ CPU, memory, threads or database connections.
   ```
 
   For example: *Slow request api/work/queue: 200, 1243 ms, 31 statements, 5120
-  rows, 18204 bytes, 1090 ms in the database, 12 ms waiting for a connection*.
-  It names the route pattern and never the path, it gives the status the
+  rows, 18204 bytes, 1090 ms in the database, 12 ms waiting for a connection,
+  key runner-a*. It names the route pattern and never the path, and the key's
+  name, or `no key`, it gives the status the
   request answered (a request that threw reads 500), and the bytes are those
   sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
 - **Find one that has not finished.** The line above is written when a request
@@ -1020,8 +1036,8 @@ CPU, memory, threads or database connections.
   ```
 
   For example: *Request still running api/board: GET, 12040 ms so far, 3
-  statements, 48210 rows read*. It names the route pattern and never the path,
-  and the statements and rows are those read so far, so a count that is still
+  statements, 48210 rows read, key runner-a*. It names the route pattern and
+  never the path, and the key's name or `no key`, and the statements and rows are those read so far, so a count that is still
   climbing when you look again is a request that is working, and one that is
   not is waiting. A request that waits on purpose, a conversation's events or a
   runner's turns or takeover poll, which wait up to 25 seconds, gets that wait
@@ -1039,7 +1055,8 @@ CPU, memory, threads or database connections.
 
   For example: *Heap at 82% of its ceiling (943718400 of 1150844928 bytes), 7
   requests in flight: POST api/issues/{key}/move 8410 ms 120344 rows 6
-  statements; GET api/work/next 210 ms 40 rows 18 statements; ...*. The
+  statements key runner-a; GET api/work/next 210 ms 40 rows 18 statements key
+  no key; ...*. Each request names its key, or `no key`. The
   ceiling is the limit the runtime holds the heap to, which under a container
   memory limit is 75% of that limit by default. It is looked at each second
   and after each full collection, and written once per crossing: it is
@@ -1062,7 +1079,7 @@ CPU, memory, threads or database connections.
   For example: *Pressure: heap 943718400 bytes (82%), GC paused 3.5%, pool 30
   of 30 in use, 0 idle, 12 waiting, quartz 1 in use, 2 idle, 41 threads, 0
   queued, 7 in flight, 1840 requests in 60s: GET api/board=900; GET
-  api/issues=410; ...*. The fields, by their structured-log names:
+  api/issues=410; ..., by key: runner-a=1200; runner-b=380; ...*. The fields, by their structured-log names:
   `HeapBytes` and `HeapPercent` (of the ceiling the runtime holds the heap to,
   as in the line above); `GcPausePercent`, the share of the interval, not of
   the time since start, so an interval with no pause reads `0`; `PoolSize`,
@@ -1070,11 +1087,15 @@ CPU, memory, threads or database connections.
   `PoolWaiting` is the requests held for a connection now; `QuartzInUse` and
   `QuartzIdle` for the scheduler's pool; `Threads` and `Queued` for the thread
   pool; `InFlight`, the requests running now; `Requests` and `Seconds`, the
-  requests made since the line before and how long ago that was; and `Routes`.
+  requests made since the line before and how long ago that was; `Routes`; and
+  `Keys`.
   `Routes` names the ten routes with the most requests in the interval as
   `METHOD route=count`, then `and N more=count` for the rest, so `Requests`
   is always the sum of every route, fast ones included. Routes are named by
-  pattern and never by path. A pool the API has not opened reads `0`. The
+  pattern and never by path. `Keys` is the same count by API key: the ten
+  keys with the most requests in the interval as `name=count`, then `and N
+  more=count` for the rest, and `none` when no request was made; a request with
+  no key counts under `no key`. Only a key's name is written. A pool the API has not opened reads `0`. The
   first line covers the time since the API started. The setting is in [what the
   API reads](deployment-overview#what-the-api-reads).
 - **Rows are counted as they are read.** `rows` is the rows the request's
