@@ -126,7 +126,8 @@
 
 /* Random: a switch. The input is the control and keeps focus and keyboard; the
    track beside it is the picture. The same hidden-input recipe as the radios. */
-.hatch-theme-picker__random {
+.hatch-theme-picker__random,
+.hatch-theme-picker__holidays-switch {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1-5);
@@ -137,7 +138,8 @@
   cursor: pointer;
 }
 
-.hatch-theme-picker__random input {
+.hatch-theme-picker__random input,
+.hatch-theme-picker__holidays-switch input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -170,19 +172,48 @@
   transition: translate var(--transition), background var(--transition);
 }
 
-.hatch-theme-picker__random input:checked + .hatch-theme-picker__track {
+:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch) input:checked + .hatch-theme-picker__track {
   border-color: var(--primary);
   background: var(--primary);
 }
 
-.hatch-theme-picker__random input:checked + .hatch-theme-picker__track::after {
+:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch) input:checked + .hatch-theme-picker__track::after {
   translate: 12px 0;
   background: var(--on-accent);
 }
 
-.hatch-theme-picker__random input:focus-visible + .hatch-theme-picker__track {
+:is(.hatch-theme-picker__random, .hatch-theme-picker__holidays-switch) input:focus-visible + .hatch-theme-picker__track {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Holidays: one line under the palette's. It adds nothing to the panel's width (the seed line sets that), so a
+   long note wraps inside it; `contain: inline-size` keeps its contents out of the panel's min-content. */
+.hatch-theme-picker__holidays {
+  align-self: stretch;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  contain: inline-size;
+}
+
+/* The line's display:flex, and the button's, would beat the attribute the standalone bar hides them with. */
+.hatch-theme-picker__holidays[hidden],
+.hatch-theme-picker__holidays .hatch-theme-picker__button[hidden] {
+  display: none;
+}
+
+.hatch-theme-picker__today {
+  min-inline-size: 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+  line-height: var(--lh-tight);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.hatch-theme-picker__today strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* The dice and the copy sign: square, quiet, a pointer's target of 28px. */
