@@ -429,6 +429,9 @@ ambition's tree in a fifth:
 - Clicking the card behind the badge opens the peek with the same card drawn
   above the Description, answerable the same way. The badge clears on the
   board behind the dialog once it is.
+- A hold-level question anywhere on an ambition's tree also shows atop [the
+  Ambitions page](ambitions#the-ambitions-page), in the **Waiting on you** tile
+  above the rows, each line linking to the Ballot.
 
 Where the ticket links pictures, a row of small ones sits under the question in
 each of those places that asks for an answer: the Ballot's card and its list by
@@ -444,9 +447,17 @@ the window allows, its name, **Previous**, **Next** and **Close**. The left and
 right arrow keys step too. Escape closes the viewer alone, so over the peek the
 peek stays open and the answer is as you left it. On a phone the viewer fills
 the screen.
-- A hold-level question anywhere on an ambition's tree also shows atop [the
-  Ambitions page](ambitions#the-ambitions-page), in the **Waiting on you** tile
-  above the rows, each line linking to the Ballot.
+
+A question whose options carry pictures is a design choice, and draws as cards:
+each option's picture over its label and detail, three to a row (two where there
+are two or four options), one to a row on a phone. An option with no picture has
+an empty frame the same size. Pressing the label does what pressing an option
+does anywhere. Pressing a picture opens the viewer on that option, with its
+label and detail, and **Previous** and **Next** step through every option,
+including one with no picture. **Choose** in the viewer presses that option. The
+thread draws the same cards under an answered question, with no **Choose**. A
+picture shown on an option is left out of the row of ticket pictures, and with
+none left there is no row.
 
 Under each question's options, on the Ballot, the issue page's card and the
 peek alike, a line says its level in words - *nothing moves until this is

@@ -6,10 +6,11 @@ import { LookBackPresses } from './LookBackPresses';
 import { PictureRow } from './PictureRow';
 import { QuestionLevelControl, QuestionOptions } from './OpenQuestions';
 import { questionEmptyWords } from '../lib/attention';
-import { cardQueue, holdsWords, optionsRecommendedFirst, outcomeWords, programAnswer, rootOf, settledWords, settleWords, thenWords } from '../lib/ballotCards';
+import { cardQueue, holdsWords, optionsRecommendedFirst, otherOptions, outcomeWords, programAnswer, rootOf, settledWords, settleWords, thenWords } from '../lib/ballotCards';
 import { message } from '../lib/errors';
 import { renderMarkdown } from '../lib/markdown';
 import { canRaise, fromQuestion, LEVEL_WORDS } from '../lib/questions';
+import { picturesOffOptions } from '../lib/ticketPictures';
 import type { BallotNode, BallotQuestion, QuestionLevel } from '../types';
 
 /**
@@ -99,6 +100,7 @@ function BallotCard({
   const [levelError, setLevelError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
+  const [overturnOpen, setOverturnOpen] = useState(false);
 
   async function send(text: string) {
     setSaving(true);
@@ -139,6 +141,13 @@ function BallotCard({
     }
   }
 
+  // The options the card draws, whose pictures the row then leaves out. A look
+  // back draws none until Overturn is pressed.
+  const optionsDrawn = !question.lookBack
+    ? question.options
+    : overturnOpen
+      ? otherOptions(question.options, item.wentAheadOn)
+      : null;
   const settle = question.lookBack ? '' : settleWords(question, new Date());
   const settledLine = question.lookBack ? settledWords(question) : '';
 
@@ -164,7 +173,7 @@ function BallotCard({
         dangerouslySetInnerHTML={{ __html: renderMarkdown(question.body) }}
       />
 
-      <PictureRow pictures={item.pictures} />
+      <PictureRow pictures={picturesOffOptions(item.pictures, optionsDrawn)} />
 
       <div className="hatch-ballot-card-pills">
         <span className="hatch-ballot-card-pill">{holdsWords(item.holds)}</span>
@@ -210,6 +219,7 @@ function BallotCard({
             wentAheadOn={item.wentAheadOn}
             ambitionKey={question.ambitionKey}
             onDone={onAnswered}
+            onOpenOverturn={() => setOverturnOpen(true)}
           />
         </>
       ) : (

@@ -178,7 +178,7 @@ public class BallotPicturesTests(ITestOutputHelper output)
         }
     }
 
-    private const int PictureWidth = 1200;
+    internal const int PictureWidth = 1200;
     private const int PictureHeight = 800;
 
     private sealed record Seeded(string Shown, string Bare);
@@ -218,7 +218,7 @@ public class BallotPicturesTests(ITestOutputHelper output)
         return new(shown.Key, bare.Key);
     }
 
-    private static EfHatchAttachment Stored(byte[] png) => new()
+    internal static EfHatchAttachment Stored(byte[] png) => new()
     {
         Id = Guid.NewGuid(),
         Bytes = png,
@@ -232,7 +232,7 @@ public class BallotPicturesTests(ITestOutputHelper output)
     /// A PNG of one colour with a paler border, large enough that how it is scaled
     /// shows in a screenshot.
     /// </summary>
-    private static byte[] Png(byte r, byte g, byte b)
+    internal static byte[] Png(byte r, byte g, byte b)
     {
         var raw = new byte[PictureHeight * (1 + PictureWidth * 3)];
         for (var y = 0; y < PictureHeight; y++)
