@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Button, Card } from '@hatch/ui';
+import { PictureRow } from './PictureRow';
 import { addComment, setQuestionLevel } from '../api/client';
 import { message } from '../lib/errors';
 import { renderMarkdown } from '../lib/markdown';
 import { canRaise, LEVEL_WORDS, strictestLevel, type AskedQuestion } from '../lib/questions';
-import type { QuestionLevel, QuestionOption } from '../types';
+import type { Picture, QuestionLevel, QuestionOption } from '../types';
 
 const LEVELS: QuestionLevel[] = ['hold', 'build', 'merge'];
 
@@ -23,6 +24,7 @@ const LEVELS: QuestionLevel[] = ['hold', 'build', 'merge'];
 export function Waiting({
   issueKey,
   questions,
+  pictures,
   obviated,
   deferred = false,
   onAnswered,
@@ -31,6 +33,8 @@ export function Waiting({
 }: {
   issueKey: string;
   questions: AskedQuestion[];
+  /** The issue's pictures, drawn under each question's body. */
+  pictures?: Picture[];
   obviated: boolean;
   /** The issue is parked in a deferred column rather than shipped. Read first, so a column with both flags reads as parked. */
   deferred?: boolean;
@@ -59,6 +63,7 @@ export function Waiting({
             key={question.id}
             issueKey={issueKey}
             question={question}
+            pictures={pictures}
             obviated={obviated}
             onAnswered={onAnswered}
             onLeveled={onLeveled}
@@ -110,6 +115,7 @@ function leadSentence(issueKey: string, questions: AskedQuestion[]): string {
 export function Asked({
   issueKey,
   question,
+  pictures,
   obviated = false,
   onAnswered,
   onLeveled,
@@ -118,6 +124,8 @@ export function Asked({
 }: {
   issueKey: string;
   question: AskedQuestion;
+  /** The issue's pictures, drawn under the question's body. */
+  pictures?: Picture[];
   /** The issue shipped: the level no longer matters, so it is not drawn. */
   obviated?: boolean;
   onAnswered: () => void;
@@ -184,6 +192,8 @@ export function Asked({
         className="hatch-markdown hatch-question-body"
         dangerouslySetInnerHTML={{ __html: renderMarkdown(question.body) }}
       />
+
+      <PictureRow pictures={pictures} />
 
       {question.options && (
         <QuestionOptions options={question.options} chosen={chosen} onChoose={(o) => setBody(o.label)} />

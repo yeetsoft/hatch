@@ -2,6 +2,7 @@
    of questions waiting on a person. All of it is counted from the state on
    each request, so a write shows in the next read. */
 
+import { ticketPictures } from '../../../lib/ticketPictures';
 import type { Ballot, BallotNode, BallotQuestion, ChildRollup, Issue, IssueRollup, Plan, PlanEntry, Question } from '../../../types';
 import { cardOf, inBoardOrder } from '../cards';
 import { numbersOf } from '../filters';
@@ -100,6 +101,7 @@ function ballotOf(state: DemoState, projectIds: number[]): Ballot {
     isTerminal: terminal.has(issue.statusId),
     children: (index.get(issue.key) ?? []).filter((child) => wanted.has(child.key)).map(nodeOf),
     questions: open.filter((question) => question.issueKey === issue.key),
+    pictures: ticketPictures(issue.specification, issue.description),
   });
   const roots = state.issues
     .filter((issue) => wanted.has(issue.key) && (issue.parentKey === null || !byKeyMap.has(issue.parentKey)))
@@ -109,7 +111,8 @@ function ballotOf(state: DemoState, projectIds: number[]): Ballot {
   const questions: BallotQuestion[] = open.map((question) => {
     const issue = byKeyMap.get(question.issueKey);
     const held = issue === undefined ? [] : subtreeOf(index, issue).filter((below) => isOpen(state, below));
-    return { question, holds: held.length, wentAheadOn: null, issueStatus: null, closedAt: null, merged: null, landings: null };
+    const pictures = ticketPictures(issue?.specification, issue?.description);
+    return { question, holds: held.length, pictures, wentAheadOn: null, issueStatus: null, closedAt: null, merged: null, landings: null };
   });
   return { roots, questions };
 }

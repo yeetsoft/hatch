@@ -1597,12 +1597,20 @@ beneath first, and a node's own `questions` oldest first. `BallotDto` is
 (the first three non-blank lines of the description, markdown as written, cut
 to 300 characters with a `.` appended when cut, empty when there is none),
 `IsTerminal` (an ancestor can stand in a terminal column, and so can the issue a
-waiting `merge` question is on; any other waiting question's issue never does), `Children` (more `BallotNodeDto`) and `Questions`
-(`QuestionDto`s, as below).
+waiting `merge` question is on; any other waiting question's issue never does), `Children` (more `BallotNodeDto`), `Questions`
+(`QuestionDto`s, as below) and `Pictures`.
+
+`Pictures` is that issue's pictures, each `{ "id", "name" }`: the images its
+Specification links, then those its description links, each once in order of
+first appearance, at most 12. A picture is a markdown link or image to
+`/api/images/<id>`, relative or absolute; `id` comes lower-cased and `name` is
+the link's alt text, or `Picture N` where that is empty, `N` being its place in
+the list. An issue linking none carries an empty list.
 
 `questions` is the same waiting questions as one list, in the order to answer
 them, narrowed by `?projectId=` as `roots` is. Each `BallotQuestionDto` is
-`Question` (a `QuestionDto`), `Holds`, and five look-back fields, null on a
+`Question` (a `QuestionDto`), `Holds`, `Pictures` (of the issue the question is
+on, as a node carries them), and five look-back fields, null on a
 question that is not a look-back. `Holds` is the issue the question is on and
 every issue beneath it outside a terminal or deferred column, and then every open issue
 that waits on any of those by `depends`, with the open issues beneath it, followed to the end - the same

@@ -38,6 +38,7 @@ const node = (over: Partial<BallotNode> = {}): BallotNode => ({
   isTerminal: false,
   children: [],
   questions: [],
+  pictures: [],
   ...over,
 });
 

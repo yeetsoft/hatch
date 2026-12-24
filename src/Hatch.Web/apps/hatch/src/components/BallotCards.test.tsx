@@ -34,6 +34,7 @@ const question = (over: Partial<Question>): Question => ({
 const ask = (q: Partial<Question>, holds: number): BallotQuestion => ({
   question: question(q),
   holds,
+  pictures: [],
   wentAheadOn: null,
   issueStatus: null,
   closedAt: null,
@@ -50,9 +51,10 @@ const roots: BallotNode[] = [
     excerpt: '',
     isTerminal: false,
     children: [
-      { key: 'PRJ-2', projectKey: 'PRJ', type: 'story', title: 'A story', excerpt: '', isTerminal: false, children: [], questions: [] },
+      { key: 'PRJ-2', projectKey: 'PRJ', type: 'story', title: 'A story', excerpt: '', isTerminal: false, children: [], questions: [], pictures: [] },
     ],
     questions: [],
+    pictures: [],
   },
 ];
 

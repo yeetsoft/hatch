@@ -67,6 +67,9 @@ public static class Ballot
             .GroupBy(r => r.ParentId!.Value)
             .ToDictionary(g => g.Key, g => g.Select(r => r.Id).ToList());
 
+        // From the two texts the rows above already carry, so pictures cost no statement.
+        var pictures = rows.Values.ToDictionary(r => r.Id, r => TicketPictures.Of(r.Specification, r.Description));
+
         // Ordering only, never on the wire: the question that has waited
         // longest anywhere beneath a node decides where the node sits.
         var oldest = new Dictionary<long, (DateTimeOffset At, long Id)>();
@@ -95,14 +98,15 @@ public static class Ballot
             Excerpt(IssueTexts.Chosen(row.Description, row.Specification)),
             row.IsTerminal,
             Ordered(childrenByParent.GetValueOrDefault(row.Id, [])).Select(id => Node(rows[id])).ToList(),
-            questionsByIssue.GetValueOrDefault(row.Id, []));
+            questionsByIssue.GetValueOrDefault(row.Id, []),
+            pictures[row.Id]);
 
         IEnumerable<long> Ordered(IEnumerable<long> ids) => ids.OrderBy(OldestBeneath);
 
         var roots = Ordered(rows.Values.Where(r => r.ParentId is null).Select(r => r.Id));
         return new BallotDto(
             roots.Select(id => Node(rows[id])).ToList(),
-            await OrderedAsync(db, questions, idByKey, ct));
+            await OrderedAsync(db, questions, idByKey, pictures, ct));
     }
 
     /// <summary>
@@ -111,7 +115,8 @@ public static class Ballot
     /// Look-backs follow, oldest first - the work already went ahead on them.
     /// </summary>
     private static async Task<List<BallotQuestionDto>> OrderedAsync(
-        HatchContext db, List<QuestionDto> questions, Dictionary<string, long> idByKey, CancellationToken ct)
+        HatchContext db, List<QuestionDto> questions, Dictionary<string, long> idByKey,
+        Dictionary<long, IReadOnlyList<PictureDto>> pictures, CancellationToken ct)
     {
         // What a question holds is WaitingGraph's answer, read once for the house: the same code the
         // waiting list counts by, so the two cannot disagree. It follows `depends` and reads past the
@@ -128,12 +133,13 @@ public static class Ballot
         BallotQuestionDto Entry(QuestionDto q)
         {
             var id = idByKey[q.IssueKey];
-            if (!q.LookBack) return new BallotQuestionDto(q, holds[id]);
+            if (!q.LookBack) return new BallotQuestionDto(q, holds[id], pictures[id]);
 
             var (status, closedAt, merged, landings) = standing[id];
             return new BallotQuestionDto(
                 q,
                 holds[id],
+                pictures[id],
                 Questions.WentAheadOn(q),
                 status,
                 closedAt,
