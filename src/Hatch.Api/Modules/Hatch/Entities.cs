@@ -1887,7 +1887,7 @@ public class EfHatchIssue
     /// report's filter - it is this set that is meant. Declared before
     /// <see cref="Types"/>, which is built from it.
     /// </summary>
-    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "screening", "story", "task", "bug"];
+    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "screening", "shaping", "story", "task", "bug"];
 
     /// <summary>
     /// The types a changelog leaves out: they ship nothing, so closing one is
@@ -1895,7 +1895,7 @@ public class EfHatchIssue
     /// this one rule. In a query use <c>!LeftOutOfChangelog.Contains(i.Type)</c>,
     /// which translates to SQL; <see cref="InChangelog"/> is for a loaded row.
     /// </summary>
-    public static readonly string[] LeftOutOfChangelog = ["screening"];
+    public static readonly string[] LeftOutOfChangelog = ["screening", "shaping"];
 
     /// <summary>Whether a changelog lists an issue of this type.</summary>
     public static bool InChangelog(string? type) => type is null || !LeftOutOfChangelog.Contains(type);
@@ -1924,6 +1924,8 @@ public class EfHatchIssue
             ["brainstorm"] = [],
             // A screening reads pitches from outside and files nothing under itself: it hangs under nothing, and no type lists it.
             ["screening"] = [],
+            // A shaping drafts an area's next levels and files nothing under itself: it hangs under nothing, and no type lists it.
+            ["shaping"] = [],
             ["epic"] = ["epic", "reflection", "ambition"],
             ["reflection"] = ["epic"],
             ["story"] = ["epic", "reflection"],
@@ -5873,7 +5875,11 @@ public class EfHatchIssueEvent
 [Index(nameof(FromStatusId), nameof(ToStatusId), nameof(Types), nameof(Shape), nameof(ProjectId), IsUnique = true)]
 public class EfHatchPlaybook
 {
-    public const int MaxTypesLength = 60;
+    /// <summary>
+    /// Room for any set of the types a row can name short of all of them, which
+    /// is stored empty: eight of the nine come to 64 characters.
+    /// </summary>
+    public const int MaxTypesLength = 80;
     public const int MaxModelLength = 60;
     public const int MaxEffortLength = 10;
     public const int MaxShapeLength = 10;

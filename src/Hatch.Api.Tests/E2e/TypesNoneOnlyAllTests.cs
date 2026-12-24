@@ -38,8 +38,8 @@ public class TypesNoneOnlyAllTests(ITestOutputHelper output)
 
     private const string FooterNone = Panel + " .hatch-types-footer button:text-is(\"None\")";
 
-    /// <summary>Ambition, epic, reflection, brainstorm, screening, story, task and bug.</summary>
-    private const int TypeCount = 8;
+    /// <summary>Ambition, epic, reflection, brainstorm, screening, shaping, story, task and bug.</summary>
+    private const int TypeCount = 9;
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
