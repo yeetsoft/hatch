@@ -226,6 +226,25 @@ describe('the page with areas across two projects', () => {
   });
 });
 
+describe('a link to one area', () => {
+  const linked = (openArea: number) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessBody read={read(projectA, projectB)} marks={marks} now={NOW} offsetMinutes={0} scopeKeys={[]} openArea={openArea} />
+      </MemoryRouter>,
+    );
+  const opened = (html: string) =>
+    [...html.matchAll(/aria-expanded="true" aria-controls="readiness-detail-(\d+)"/g)].map((m) => Number(m[1]));
+
+  it("draws that area's row open and no other", () => {
+    expect(opened(linked(alerts.id))).toEqual([alerts.id]);
+  });
+
+  it('opens none for an id no row holds', () => {
+    expect(opened(linked(999999))).toEqual([]);
+  });
+});
+
 describe('the page narrowed to one project', () => {
   const html = page(read(projectB));
 

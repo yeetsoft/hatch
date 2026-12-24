@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaEventWords, byLevelDescending, missingAbove, reveal, toggle, verdictWords } from './readinessDetail';
+import { areaEventWords, areaInAddress, byLevelDescending, missingAbove, reveal, toggle, verdictWords } from './readinessDetail';
 import type { CapabilityVerdict, ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
 
 const cap = (over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
@@ -305,6 +305,18 @@ describe('reveal', () => {
 
   it('keeps what was already open', () => {
     expect(reveal(new Set([2]), 1, 5).open).toEqual(new Set([2, 1]));
+  });
+});
+
+describe('areaInAddress', () => {
+  const read = (search: string) => areaInAddress(new URLSearchParams(search));
+
+  it('reads the area the address names', () => {
+    expect(read('area=7')).toBe(7);
+  });
+
+  it('refuses anything but a positive whole number', () => {
+    for (const search of ['', 'area=', 'area=abc', 'area=0', 'area=-1', 'area=1.5']) expect(read(search)).toBeUndefined();
   });
 });
 

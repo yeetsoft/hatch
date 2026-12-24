@@ -21,6 +21,7 @@ import { labelOf } from '../lib/readinessLadder';
 import type { LevelLabel } from '../lib/readinessLadder';
 import { mayShape } from '../lib/readinessShaping';
 import { canSetSchedule } from '../lib/reportSchedule';
+import { areaInAddress } from '../lib/readinessDetail';
 import { sinceFor, sinceHead, sinceInAddress, sincePressLabel, withoutSince } from '../lib/readinessSince';
 import { scopeSearch } from '../lib/scope';
 import type { SinceChoice } from '../lib/readinessSince';
@@ -126,6 +127,7 @@ function ReadinessContent() {
       post={canSetSchedule(me) ? { projects: scope.projects, isScoped: scope.isScoped } : undefined}
       onChanged={reload}
       since={{ choice, basis: data.basis, onChoose }}
+      openArea={areaInAddress(params)}
     />
   );
 }
@@ -241,6 +243,7 @@ export function ReadinessBody({
   post,
   onChanged,
   since,
+  openArea,
 }: {
   read: ReadinessRead;
   /** The projects' own marks, for the line above each project's rows. */
@@ -259,6 +262,8 @@ export function ReadinessBody({
   onChanged?: () => Promise<void> | void;
   /** The "Since" control: what was chosen, where the read's instant came from, and how to choose again. */
   since?: { choice: SinceChoice; basis: ChangeBasis; onChoose: (choice: SinceChoice) => void };
+  /** The area the address asks to have open and in view. */
+  openArea?: number;
 }) {
   const areas = areasOf(read.projects);
   /* The shared parts - the heading, the lead line, the column heads, the bands and About - follow a ladder only where
@@ -343,6 +348,7 @@ export function ReadinessBody({
           canShape={shape}
           onChanged={onChanged}
           onShapeNext={askFor}
+          openArea={openArea}
         />
       )}
 

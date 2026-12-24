@@ -274,6 +274,9 @@ alongside the issues filed from this one — omitted when there is neither a
 source nor anything filed. Its picker does the same lookup Parent's does, and
 offers any issue but this one, closed ones included.
 
+An issue that a [climb](readiness#climbs) filed has a *Filed for* line naming
+its area and level, with the area's name linking to that area on Readiness.
+
 **Plan** draws its own meter from this same rollup, one row per epic in the
 house. An epic under an epic of another project is drawn inside it, with its
 project key beside its own. Narrowed to one project, an epic whose parent is

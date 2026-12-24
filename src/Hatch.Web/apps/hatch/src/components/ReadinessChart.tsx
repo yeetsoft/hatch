@@ -163,6 +163,7 @@ export function ReadinessChart({
   onChanged,
   onShapeNext,
   paper,
+  openArea,
 }: {
   projects: ReadinessProject[];
   levels: ReadinessLevel[];
@@ -184,12 +185,28 @@ export function ReadinessChart({
   onShapeNext?: (areaId: number) => void;
   /** Drawn for paper, written for the client or for the team: nothing to press, no tooltip and no open detail. */
   paper?: 'client' | 'team';
+  /** An area to open and bring into view, from a link. One no row holds does nothing. */
+  openArea?: number;
 }) {
   const shaping: Shaping | undefined = canShape && onChanged ? { onChanged, onShapeNext } : undefined;
   /* The shared parts - the bands and the column heads - follow a ladder only where exactly one project is shown. */
   const ladder = projects.length === 1 ? projects[0].ladder : null;
-  const [open, setOpen] = useState<Set<number>>(new Set());
+  const [open, setOpen] = useState<Set<number>>(() => new Set(openArea === undefined ? [] : [openArea]));
   const [scrollTo, setScrollTo] = useState<number | null>(null);
+  const [revealArea, setRevealArea] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (openArea === undefined) return;
+    setOpen((current) => (current.has(openArea) ? current : new Set(current).add(openArea)));
+    setRevealArea(openArea);
+  }, [openArea]);
+
+  useEffect(() => {
+    if (revealArea === null) return;
+    /* The detail's parent is the area's whole row. */
+    document.getElementById(`readiness-detail-${revealArea}`)?.parentElement?.scrollIntoView({ block: 'start' });
+    setRevealArea(null);
+  }, [revealArea]);
 
   useEffect(() => {
     if (scrollTo === null) return;

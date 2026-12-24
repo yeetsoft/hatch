@@ -294,6 +294,7 @@ Hatch moves every open climb on once a minute. It files one level's work, waits 
 - **Whether it runs.** Where the ladder pre-approves the level and the person who raised the goal may approve in the project, the ambition is filed in the implementation column, started in that person's name, and its first pass needs no press. Otherwise it is a draft in the board's first column, and a person [starts it](ambitions#a-draft-ambition).
 - **An ambition to be designed.** Where the ladder asks for design too, it is filed as a marked draft in the column that designs, or the first column where no playbook row designs. No session shapes it, since it already has its capabilities. A pre-approved one is started by the board once its design is done and it reads **Ready**, even where its climb has ended. While a session still holds it, that waits for a later minute.
 - **A full column.** Where the column is at its work limit, nothing is written or filed, and Hatch tries again the next minute.
+- **On the issue.** An issue a climb filed says on its page which area and level it is for, *Filed for Billing, TRL 3 (Proof of concept)*. The area's name is a link that opens the area here with its row in view. Any address of the form `/readiness?area=<id>` opens that area's row; an id the page draws no row for changes nothing.
 
 #### Waiting
 
