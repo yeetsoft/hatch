@@ -167,6 +167,8 @@ The pitch then reads *ci (key) said yes, and started it*. The area's history say
 goal, on whose allowance. The history of each issue the climb files says its pre-approval and design
 mark were set on that owner's allowance, by that key.
 
+What agents started in the last seven days is listed on the [Readiness page](readiness#what-agents-started) and by [`hatch readiness`](cli-reference#readiness).
+
 Where any of these does not hold, the call is advice: it is recorded and the pitch waits. A ladder
 with no level for the call does not refuse a key, as it refuses a person. A key that gives the same
 yes again once there is room starts the pitch. A key repeating itself on a pitch it started writes

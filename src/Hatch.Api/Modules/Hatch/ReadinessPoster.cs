@@ -26,7 +26,7 @@ public sealed class ReadinessPoster(
         var scope = new RequestScope { Current = new VisibleProjects(false, carried.ToHashSet()) };
         await using var bounded = new HatchContext(options, scope);
 
-        var read = await ReadinessReads.ReadAsync(bounded, actors, time, null, since, AmbitionChangeBasis.Given, withProposals: false, ct);
+        var read = await ReadinessReads.ReadAsync(bounded, actors, time, null, since, AmbitionChangeBasis.Given, foot: null, ct);
 
         var messages = new List<(int ProjectId, ChatMessageContent Content)>();
         foreach (var project in read.Projects)

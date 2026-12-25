@@ -17,8 +17,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// that does not hold stopped holding, the epics serving them, the columns, the shaping asks still waiting,
 /// filed in the last day or with a ticket still open, every area's level history and the
 /// projects' ladders. A project with a ladder adds <see cref="ClimbStanding.ReadAsync"/>'s and one for the
-/// issues the last climbs left open. Where proposals are asked for, a project with a ladder adds two more, whether or
-/// not any pitch waits: the waiting pitches, and the keys' latest calls on them counted. Scope is carried by the query filters
+/// issues the last climbs left open. Where the page's foot is asked for, a project with a ladder adds three more, whether or
+/// not any pitch waits: the waiting pitches, the keys' latest calls on them counted, and the pitches a key's yes started
+/// in the last seven days. Where such a project's allowance has a setter, <see cref="ProjectAgentAllowance.OwnersAsync"/>
+/// adds three: the member rows and the two scope tables. Scope is carried by the query filters
 /// on each table, so none is applied here. A capability is read in the <em>area's</em> project: its
 /// own project column is null on a row an older build wrote.
 /// </remarks>
@@ -27,13 +29,17 @@ internal static class ReadinessReads
     /// <summary>The most proposals one project's read lists; the rest are counted.</summary>
     internal const int ProposalsListed = 200;
 
+    /// <summary>How far back the read lists the pitches a key's yes started.</summary>
+    private static readonly TimeSpan StartsListed = TimeSpan.FromDays(7);
+
     /// <summary>
     /// The read for the projects in scope, or the one named. The caller has already checked that a
-    /// named project is one it can see. <paramref name="withProposals"/> adds each laddered project's waiting pitches:
+    /// named project is one it can see. <paramref name="foot"/>, where given, adds each laddered project's waiting
+    /// pitches, its agent allowance and the pitches a key started on it, and names the allowance's owner:
     /// only the page's and the command line's read asks, never the file or the post.
     /// </summary>
     internal static async Task<ReadinessDto> ReadAsync(
-        HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, DateTimeOffset since, string basis, bool withProposals, CancellationToken ct,
+        HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, DateTimeOffset since, string basis, ChatLinkRoster? foot, CancellationToken ct,
         bool withCost = false)
     {
         var readAt = time.GetUtcNow();
@@ -41,7 +47,7 @@ internal static class ReadinessReads
         var projects = await db.Projects.AsNoTracking().BoardsOnly()
             .Where(p => projectId == null || p.Id == projectId)
             .OrderBy(p => p.Key)
-            .Select(p => new { p.Id, p.Key, p.Name, p.ShapingDailyLimit })
+            .Select(p => new { p.Id, p.Key, p.Name, p.ShapingDailyLimit, p.AgentAllowancePerDay, p.AgentAllowanceSetBy })
             .ToListAsync(ct);
         var projectIds = projects.Select(p => p.Id).ToList();
 
@@ -202,7 +208,15 @@ internal static class ReadinessReads
         var laddered = ladders.Keys.Order().ToList();
         var climbing = await ClimbStanding.ReadAsync(db, laddered, ct);
         var leftOpen = await LeftOpenAsync(db, laddered, statuses, ct);
-        var proposals = withProposals ? await ProposalsAsync(db, ladders, ct) : [];
+        var proposals = foot is null ? [] : await ProposalsAsync(db, ladders, ct);
+        var starts = foot is null || laddered.Count == 0 ? null : await StartsAsync(db, laddered, readAt, ct);
+        var owners = foot is null
+            ? []
+            : await ProjectAgentAllowance.OwnersAsync(
+                db, actors, foot, statuses,
+                [.. projects.Where(p => ladders.ContainsKey(p.Id) && p.AgentAllowanceSetBy is not null).Select(p => (p.Id, p.AgentAllowanceSetBy!.Value))],
+                ct);
+        var areaOfPitch = areas.Where(a => a.PitchId is not null).ToLookup(a => a.PitchId!.Value);
         var standingOf = climbing.Values.SelectMany(r => r.Climbs).ToDictionary(r => r.Area.Id);
         var turnPlaces = climbing.Values
             .SelectMany(r => r.Climbs
@@ -309,6 +323,28 @@ internal static class ReadinessReads
         var dtos = projects.Select(p =>
         {
             var listed = proposals.GetValueOrDefault(p.Id);
+
+            ReadinessAllowanceDto? allowance = null;
+            List<ReadinessStartedPitchDto>? started = null;
+            if (starts is not null && ladders.ContainsKey(p.Id))
+            {
+                var own = starts[p.Id].ToList();
+                var holds = owners.TryGetValue(p.Id, out var owner);
+                allowance = new ReadinessAllowanceDto(
+                    p.AgentAllowancePerDay,
+                    // The count a key's yes is held to.
+                    own.Count(s => s.At > readAt - ProjectAgentAllowance.Window),
+                    holds ? ShapingFiler.AskedBy(owner.Name) : null,
+                    !holds && p.AgentAllowanceSetBy is not null);
+                started = own
+                    .Select(s =>
+                    {
+                        var area = areaOfPitch[s.PitchId].FirstOrDefault();
+                        return new ReadinessStartedPitchDto(s.PitchId, s.Title, s.Actor, s.Call, s.Reason, s.At, area?.Id, area?.Name);
+                    })
+                    .ToList();
+            }
+
             return new ReadinessProjectDto(
                 p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList(), ladders.GetValueOrDefault(p.Id),
                 PaceOf(p.Id, p.Key, p.ShapingDailyLimit), listed?.Listed, listed?.More,
@@ -317,7 +353,8 @@ internal static class ReadinessReads
                     areas.Where(a => a.ProjectId == p.Id).Select(a =>
                         ((IReadOnlyList<(int Level, DateTimeOffset At)>)history[a.Id].Select(h => (h.Level, h.At)).ToList(),
                             cost.OfArea(a.Id).ByLevel)),
-                    readAt));
+                    readAt),
+                allowance, started);
         }).ToList();
 
         return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos,
@@ -434,6 +471,22 @@ internal static class ReadinessReads
 
                 return new Proposals(listed, rows[id].Count() - listed.Count);
             });
+    }
+
+    /// <summary>
+    /// The pitches a key's yes started in the projects given in the last seven days, by project id, newest first. One
+    /// statement however many, reading no body.
+    /// </summary>
+    private static async Task<ILookup<int, Start>> StartsAsync(HatchContext db, List<int> projectIds, DateTimeOffset readAt, CancellationToken ct)
+    {
+        var from = readAt - StartsListed;
+        var rows = await db.PitchVerdicts.AsNoTracking()
+            .Where(v => v.Started && v.At > from && projectIds.Contains(v.Pitch!.ProjectId))
+            .OrderByDescending(v => v.At).ThenByDescending(v => v.Id)
+            .Select(v => new Start(v.Pitch!.ProjectId, v.PitchId, v.Pitch!.Title, v.Actor, v.Call, v.Reason, v.At))
+            .ToListAsync(ct);
+
+        return rows.ToLookup(r => r.ProjectId);
     }
 
     /// <summary>A level's name in a project: its ladder's, else the house name. Level 0 is no ladder's to name.</summary>
@@ -706,6 +759,9 @@ internal static class ReadinessReads
 
     /// <summary>One project's proposals: those listed, and how many more wait.</summary>
     private sealed record Proposals(IReadOnlyList<ReadinessProposalDto> Listed, int More);
+
+    /// <summary>One start on the allowance, as <see cref="StartsAsync"/> reads it.</summary>
+    private sealed record Start(int ProjectId, long PitchId, string Title, string Actor, string Call, string? Reason, DateTimeOffset At);
 
     private sealed record Epic(long Id, string Key, string Title, int StatusId, bool Held);
 

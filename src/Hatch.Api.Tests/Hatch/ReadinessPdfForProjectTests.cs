@@ -3,6 +3,7 @@ using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Printing;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -90,7 +91,7 @@ public class ReadinessPdfForProjectTests
 
         var routePrinter = new StubPrinter();
         var routePdf = new ReadinessPdf(r.H.Db, routePrinter, r.H.Options, new StubActorDirectory(), r.H.Time);
-        var controller = new ReadinessController(r.H.Db, new StubActorDirectory(), new StubCallerIdentity(), r.H.Time);
+        var controller = new ReadinessController(r.H.Db, new StubActorDirectory(), new StubCallerIdentity(), r.H.Time, RosterSeed.For(r.H.Db, RosterSeed.NewAppDb()));
         var route = Assert.IsType<FileContentResult>(await controller.GetReadinessPdf(
             routePdf, NullLogger<ReadinessController>.Instance, r.H.A, Since.ToString("O"), 120, "team", null, default));
 

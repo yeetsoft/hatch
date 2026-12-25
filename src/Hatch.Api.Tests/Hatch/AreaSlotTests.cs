@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -276,7 +277,7 @@ public class AreaSlotTests
         }
 
         public async Task<ReadinessDto> ReadAsync() =>
-            (await new ReadinessController(Db, new StubActorDirectory(), Caller, Time).Get(null, null, default)).Value!;
+            (await new ReadinessController(Db, new StubActorDirectory(), Caller, Time, RosterSeed.For(Db, RosterSeed.NewAppDb())).Get(null, null, default)).Value!;
 
         public async Task<long> AreaAsync(string name, int? goal, DateOnly? by = null, long? parent = null)
         {

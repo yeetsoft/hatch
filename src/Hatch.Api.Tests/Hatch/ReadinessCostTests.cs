@@ -2,6 +2,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -117,11 +118,11 @@ public class ReadinessCostTests
         public async Task<ReadinessDto> ReadAsync(HatchContext db, bool withCost = true)
         {
             db.ChangeTracker.Clear();
-            var controller = new ReadinessController(db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Start));
+            var controller = new ReadinessController(db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Start), RosterSeed.For(db, RosterSeed.NewAppDb()));
             if (withCost) return (await controller.Get(null, null, default)).Value!;
 
             return await ReadinessReads.ReadAsync(
-                db, new StubActorDirectory(), new FakeTimeProvider(Start), null, Start.AddDays(-7), "week", withProposals: false, default);
+                db, new StubActorDirectory(), new FakeTimeProvider(Start), null, Start.AddDays(-7), "week", foot: null, default);
         }
 
         /// <summary>A reader who sees only this project, over the same rows.</summary>
@@ -539,7 +540,7 @@ public class ReadinessCostTests
 
         board.Db.ChangeTracker.Clear();
         var read = await ReadinessReads.ReadAsync(
-            board.Db, new StubActorDirectory(), new FakeTimeProvider(Start), null, Start.AddDays(-1), "given", withProposals: false, default,
+            board.Db, new StubActorDirectory(), new FakeTimeProvider(Start), null, Start.AddDays(-1), "given", foot: null, default,
             withCost: true);
 
         Assert.Equal(5m, Usual(read, project.Id, 4)!.MedianUsd);

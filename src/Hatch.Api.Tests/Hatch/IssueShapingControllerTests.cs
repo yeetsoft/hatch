@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -266,7 +267,7 @@ public class IssueShapingControllerTests
 
         var read = await h.ReadAsync(await h.ShapingAsync(area));
 
-        var readiness = (await new ReadinessController(h.Db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Now))
+        var readiness = (await new ReadinessController(h.Db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Now), RosterSeed.For(h.Db, RosterSeed.NewAppDb()))
             .Get(null, null, default)).Value!;
         Assert.Equal(
             readiness.Projects.SelectMany(p => p.Areas).Single(a => a.Id == area.Id).Numbers!,

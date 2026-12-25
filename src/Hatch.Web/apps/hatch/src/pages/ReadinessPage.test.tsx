@@ -23,6 +23,7 @@ import type {
   ReadinessLevel,
   ReadinessProject,
   ReadinessProposal,
+  ReadinessStartedPitch,
   ReadinessRead,
   ReadinessStage,
 } from '../types';
@@ -571,6 +572,68 @@ describe('the proposals at the foot of a project', () => {
       const html = page(read(project));
       expect(html).not.toContain('hatch-readiness-proposal');
       expect(html).not.toContain('Proposals');
+    }
+  });
+});
+
+describe('what agents started, under the proposals', () => {
+  const start = (over: Partial<ReadinessStartedPitch>): ReadinessStartedPitch => ({
+    pitchId: 21,
+    title: 'Quiet hours',
+    key: 'ci',
+    call: 'yes',
+    at: '2026-12-16T12:00:00Z',
+    ...over,
+  });
+
+  const starts = [
+    start({ reason: '**asked** <b>twice</b>', areaId: 7, areaName: 'Quiet hours' }),
+    start({ pitchId: 22, title: 'Weekly <i>digest</i>', call: 'yes_design', at: '2026-12-13T12:00:00Z' }),
+  ];
+
+  const rows = (html: string) => html.slice(html.indexOf('hatch-readiness-started__rows'), html.indexOf('</section>'));
+
+  it('draws a row for each, linked to its pitch and to its area, with the key, the call, the day and the reason', () => {
+    const html = page(read({ ...projectA, startedByAgents: starts }));
+
+    expect(html).toContain('>Started by agents</h3>');
+    expect(rows(html)).toContain('href="/pitches?pitch=21"');
+    expect(rows(html)).toContain('href="/readiness?area=7"');
+    expect(rows(html)).toContain('<span>ci said yes</span><span>16 Dec</span>');
+    expect(rows(html)).toContain('<span>ci said yes, with design</span><span>13 Dec</span>');
+  });
+
+  it('gives a pitch whose area was removed no area link', () => {
+    const html = page(read({ ...projectA, startedByAgents: [starts[1]] }));
+
+    expect(rows(html)).toContain('href="/pitches?pitch=22"');
+    expect(rows(html)).not.toContain('/readiness?area=');
+    expect(rows(html).match(/<a /g)).toHaveLength(1);
+  });
+
+  it("keeps markup in a title or a reason as text", () => {
+    const html = page(read({ ...projectA, startedByAgents: starts }));
+
+    expect(html).toContain('**asked** &lt;b&gt;twice&lt;/b&gt;');
+    expect(html).toContain('Weekly &lt;i&gt;digest&lt;/i&gt;');
+  });
+
+  it('draws them after the proposals', () => {
+    const proposals: ReadinessProposal[] = [
+      { id: 1, title: 'An idea', sourceKind: 'person', source: 'Ada', asked: 1, createdAt: '2026-12-10T09:00:00Z',
+        agents: { yes: 0, yesDesign: 0, no: 0 }, level: 2, levelName: 'Sketched' },
+    ];
+    const html = page(read({ ...projectA, proposals, startedByAgents: starts }));
+
+    expect(html.indexOf('>Proposals</h3>')).toBeGreaterThan(-1);
+    expect(html.indexOf('>Started by agents</h3>')).toBeGreaterThan(html.indexOf('>Proposals</h3>'));
+  });
+
+  it('draws nothing where nothing was started', () => {
+    for (const project of [projectA, { ...projectA, startedByAgents: [], allowance: { perDay: 2, startedInDay: 0, holdsNothing: false } }]) {
+      const html = page(read(project));
+      expect(html).not.toContain('hatch-readiness-started');
+      expect(html).not.toContain('Started by agents');
     }
   });
 });

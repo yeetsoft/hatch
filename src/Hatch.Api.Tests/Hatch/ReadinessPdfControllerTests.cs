@@ -4,6 +4,7 @@ using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Printing;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -58,7 +59,7 @@ public class ReadinessPdfControllerTests
         new(db, printer, h.Options, new StubActorDirectory(), h.Time);
 
     private static ReadinessController ControllerOn(ReadinessTests.Harness h, HatchContext db) =>
-        new(db, new StubActorDirectory(), new StubCallerIdentity(), h.Time);
+        new(db, new StubActorDirectory(), new StubCallerIdentity(), h.Time, RosterSeed.For(db, RosterSeed.NewAppDb()));
 
     private static Task<IActionResult> PdfAsync(
         Ran r, ReadinessController? controller = null, ReadinessPdf? pdf = null, bool withProject = true, int? projectId = null,

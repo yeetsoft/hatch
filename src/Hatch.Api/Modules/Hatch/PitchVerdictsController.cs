@@ -39,9 +39,6 @@ public class PitchVerdictsController(
     /// </summary>
     private const int AllowanceLockClass = 0x706177;
 
-    /// <summary>The span the agent allowance counts over.</summary>
-    private static readonly TimeSpan AllowanceWindow = TimeSpan.FromHours(24);
-
     /// <summary>What a verdict did to its pitch.</summary>
     private enum Outcome
     {
@@ -301,21 +298,16 @@ public class PitchVerdictsController(
         var ladder = await LadderAsync(pitch.ProjectId, ct);
         if (LadderDto.IsEmpty(ladder) || AimAt(ladder, call) is not { } level) return null;
 
-        // A key's request never lists the local person, so the roster is asked, as ClimbJob asks it.
         var statuses = await db.Statuses.AsNoTracking().ToListAsync(ct);
-        var local = setter == LocalCaller.PersonId && await roster.IsLiveAsync(setter, ct) ? setter : (Guid?)null;
-        var authority = await SetterAuthority.ReadAsync(db, actors, statuses, ct, alsoLive: local);
-        if (!authority.Owns(setter, pitch.ProjectId)) return null;
+        var owners = await ProjectAgentAllowance.OwnersAsync(db, actors, roster, statuses, [(pitch.ProjectId, setter)], ct);
+        if (!owners.TryGetValue(pitch.ProjectId, out var owner)) return null;
 
-        var since = time.GetUtcNow() - AllowanceWindow;
+        var since = time.GetUtcNow() - ProjectAgentAllowance.Window;
         var started = await db.PitchVerdicts.AsNoTracking()
             .CountAsync(v => v.Started && v.At > since && v.Pitch!.ProjectId == pitch.ProjectId, ct);
         if (started >= project.AgentAllowancePerDay) return null;
 
-        var name = (await actors.ResolveAsync(ActorKind.Person, setter, ct))?.Name
-            ?? (await roster.NamesAsync([setter], ct)).GetValueOrDefault(setter);
-
-        return name is null ? null : new Allowance(setter, name, level);
+        return new Allowance(owner.Id, owner.Name, level);
     }
 
     /// <summary>
