@@ -233,6 +233,8 @@ one call through `POST /api/pitches/<id>/verdicts`:
 A verdict is advice. It files nothing and changes no pitch's state. A pitch the session cannot
 judge gets no call, and the screening's Specification says which.
 
+A person can decide many pitches in one call, such as turning down every pitch the agents said no to; a key cannot, since its call is advice given one pitch at a time.
+
 ## When a screening is filed
 
 The board files screenings itself. Every fifteen minutes it looks at each project that screens

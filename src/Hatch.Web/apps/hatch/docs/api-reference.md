@@ -2425,6 +2425,7 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 | POST | `/pitches` | Files a pitch, waiting |
 | POST | `/pitches/batch` | Sends up to 100 pitches from outside under one source name; an idea sent again raises its count |
 | POST | `/pitches/{id}/verdicts` | Gives a verdict; an approver's yes files the pitch as an epic |
+| POST | `/pitches/verdicts/batch` | **Person.** Gives up to 100 verdicts at once, all or nothing, each as the single route gives it |
 
 A pitch is an idea put to a project for a yes or a no. `/pitches` takes a
 repeatable `projectId`, `state` (`waiting`, `turned_down` or `filed`),
@@ -2567,6 +2568,28 @@ carries `pitchId`; a list or a board card does not. Where no playbook row covers
 is a `400` naming the Playbooks page, and nothing is written. A refusal to
 create the epic, such as a full column, is answered as it is and nothing is
 written either. Two yeses at once file one epic.
+
+`POST /pitches/verdicts/batch` gives many verdicts in one call, for a person who
+has looked a list over and turns down every pitch the agents said no to. The
+body is `PitchVerdictBatchRequest(Verdicts)`, a list of up to 100
+`PitchVerdictBatchItemRequest(PitchId, Call, Reason?, SameAsKey?)`, the single
+route's fields and the pitch they are for. Each verdict does exactly what the
+single route does with it: a yes from a person who may pre-approve files the
+epic, a no turns a waiting pitch down, and every other call is recorded. It is
+all or nothing: every verdict is checked before one is written, and the batch
+is written in one transaction, so a refusal while writing, such as a full
+column, writes none. An empty list is a `200` that does nothing. More than 100
+is a `400` naming the cap and the count. A verdict that fails a check the
+single route makes, a pitch named twice, or a yes that would file with no
+playbook row for an epic, is a `400` whose sentence opens with the verdict's
+place in the batch, such as `verdict 3: ...`. A pitch the caller cannot see
+answers as a missing one, a `404` naming its place. A key is refused with `403`:
+a key's call is advice, given one pitch at a time. The answer is
+`PitchVerdictBatchResultDto(Pitches, Filed, TurnedDown, Recorded)`: `Pitches`
+holds each pitch as it now stands, in the order sent, and the three counts add
+up to the verdicts sent, where `Recorded` is a verdict written with the pitch
+neither filed nor turned down. Two batches, or a batch and a single verdict, at
+once on one pitch file one epic.
 
 ## Capabilities
 
