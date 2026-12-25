@@ -516,6 +516,160 @@ public class PitchVerdictsControllerTests
         Assert.Equal(PitchStates.TurnedDown, Value(await h.Verdict(id, PitchCalls.No)).State);
     }
 
+    // ---- Batch ----
+
+    private static PitchVerdictBatchItemRequest Item(long pitchId, string? call, string? reason = null, string? sameAsKey = null) =>
+        new(pitchId, call, reason, sameAsKey);
+
+    [Fact]
+    public async Task ThreeNoes_TurnThreePitchesDown_AnsweredInTheOrderSent()
+    {
+        var h = await NewAsync();
+        var a = await h.SeedPitchAsync();
+        var b = await h.SeedPitchAsync();
+        var c = await h.SeedPitchAsync();
+
+        var result = Value(await h.Batch([Item(c, PitchCalls.No), Item(a, PitchCalls.No, "dup"), Item(b, PitchCalls.No)]));
+
+        Assert.Equal([c, a, b], result.Pitches.Select(p => p.Id));
+        Assert.All(result.Pitches, p => Assert.Equal(PitchStates.TurnedDown, p.State));
+        Assert.Equal((0, 3, 0), (result.Filed, result.TurnedDown, result.Recorded));
+        Assert.Equal(3, await h.Db.PitchVerdicts.CountAsync());
+    }
+
+    [Fact]
+    public async Task AYesThatFiles_ANo_AndAYesFromSomeoneWhoMayNotPreApprove_CountOneOneOne()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        var yes = await h.SeedPitchAsync();
+        var no = await h.SeedPitchAsync();
+        var other = await h.SeedPitchAsync();
+
+        var result = Value(await h.Batch([Item(yes, PitchCalls.Yes, "go"), Item(no, PitchCalls.No)]));
+        Assert.Equal((1, 1, 0), (result.Filed, result.TurnedDown, result.Recorded));
+        Assert.Equal([PitchStates.Filed, PitchStates.TurnedDown], result.Pitches.Select(p => p.State));
+        Assert.Equal("AER-1", result.Pitches[0].IssueKey);
+
+        // A person who may not pre-approve: the yes is written, the pitch stays waiting.
+        var plain = await NewAsync(approves: false);
+        var waiting = await plain.SeedPitchAsync();
+        var left = Value(await plain.Batch([Item(waiting, PitchCalls.Yes)]));
+        Assert.Equal((0, 0, 1), (left.Filed, left.TurnedDown, left.Recorded));
+        Assert.Equal(PitchStates.Waiting, left.Pitches.Single().State);
+        Assert.Single(await plain.Db.PitchVerdicts.ToListAsync());
+        Assert.Equal(PitchStates.Waiting, (await h.Read(other)).Value!.State);
+    }
+
+    [Fact]
+    public async Task AKey_IsRefusedWith403AndOneSentence()
+    {
+        var h = await NewAsync(program: true);
+        var id = await h.SeedPitchAsync();
+
+        var result = await h.Batch([Item(id, PitchCalls.No)]);
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Equal("a key's call is advice, given one pitch at a time", refused.Value);
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AnEmptyList_IsOkAndDoesNothing()
+    {
+        var h = await NewAsync();
+
+        var result = Value(await h.Batch([]));
+
+        Assert.Empty(result.Pitches);
+        Assert.Equal((0, 0, 0), (result.Filed, result.TurnedDown, result.Recorded));
+        Assert.Equal((0, 0, 0), (Value(await h.Batch(null)).Filed, 0, 0));
+    }
+
+    [Fact]
+    public async Task AHundredAndOneVerdicts_Is400NamingTheCapAndTheCount()
+    {
+        var h = await NewAsync();
+        var id = await h.SeedPitchAsync();
+
+        var sentence = Refusal(await h.Batch(Enumerable.Range(0, 101).Select(_ => Item(id, PitchCalls.No)).ToList()));
+
+        Assert.Contains("100", sentence);
+        Assert.Contains("101", sentence);
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task APitchNamedTwice_Is400NamingBothPlaces()
+    {
+        var h = await NewAsync();
+        var id = await h.SeedPitchAsync();
+        var other = await h.SeedPitchAsync();
+
+        var sentence = Refusal(await h.Batch([Item(id, PitchCalls.No), Item(other, PitchCalls.No), Item(id, PitchCalls.Yes)]));
+
+        Assert.StartsWith("verdict 3: ", sentence);
+        Assert.Contains("verdict 1", sentence);
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AVerdictThatFailsItsChecks_Is400NamingItsPlace_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        var ids = new[] { await h.SeedPitchAsync(), await h.SeedPitchAsync(), await h.SeedPitchAsync() };
+
+        var bad = new (string Fragment, PitchVerdictBatchItemRequest Item)[]
+        {
+            ("a call is one of", Item(ids[2], "maybe")),
+            ("reason is at most", Item(ids[2], PitchCalls.No, new string('x', EfHatchPitchVerdict.MaxReasonLength + 1))),
+            ("is not an issue key", Item(ids[2], PitchCalls.No, null, "nope")),
+            ("there is no issue", Item(ids[2], PitchCalls.No, null, "AER-99")),
+            ("needs a pitchId", new PitchVerdictBatchItemRequest(null, PitchCalls.No)),
+        };
+
+        foreach (var (fragment, item) in bad)
+        {
+            var sentence = Refusal(await h.Batch([Item(ids[0], PitchCalls.No), Item(ids[1], PitchCalls.Yes), item]));
+            Assert.StartsWith("verdict 3: ", sentence);
+            Assert.Contains(fragment, sentence);
+        }
+
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+        Assert.All(await h.Db.Pitches.ToListAsync(), p => Assert.Equal(PitchStates.Waiting, p.State));
+    }
+
+    [Fact]
+    public async Task AYesWithNoPlaybookRow_Is400NamingItsPlace_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var first = await h.SeedPitchAsync();
+        var second = await h.SeedPitchAsync();
+
+        var sentence = Refusal(await h.Batch([Item(first, PitchCalls.No), Item(second, PitchCalls.Yes)]));
+
+        Assert.StartsWith("verdict 2: AER has no playbook row for an epic", sentence);
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+        Assert.All(await h.Db.Pitches.ToListAsync(), p => Assert.Equal(PitchStates.Waiting, p.State));
+    }
+
+    [Fact]
+    public async Task APitchOutsideTheCallersScope_IsA404NamingItsPlace_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var id = await h.SeedPitchAsync();
+        var scope = new VisibleProjects(false, new HashSet<int> { h.ProjectId + 1 });
+
+        var result = await h.Batch([Item(id, PitchCalls.No)], scope);
+
+        var missing = Assert.IsType<NotFoundObjectResult>(result.Result);
+        Assert.StartsWith("verdict 1: ", missing.Value?.ToString());
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
@@ -539,6 +693,20 @@ public class PitchVerdictsControllerTests
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
             return controller.PostVerdict(id, new PitchVerdictRequest(call, reason, sameAsKey), default);
+        }
+
+        /// <summary>One batch through a controller of its own, the way a request gets one.</summary>
+        public Task<ActionResult<PitchVerdictBatchResultDto>> Batch(
+            IReadOnlyList<PitchVerdictBatchItemRequest>? verdicts, VisibleProjects? scope = null)
+        {
+            var request = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = scope ?? VisibleProjects.Everything };
+            var db = new HatchContext(Options, request);
+            var controller = new PitchVerdictsController(
+                db, Time, Caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+            return controller.PostVerdictBatch(new PitchVerdictBatchRequest(verdicts), default);
         }
 
         /// <summary>The pitch as a read of its own gives it.</summary>

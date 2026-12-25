@@ -5135,6 +5135,19 @@ brainstorm's pitch loop.
   | Any person | no | turned down | The verdict is recorded. Nothing else changes. |
   | Anyone | any | filed | The verdict is recorded. The epic is the board's from here on. |
 
+- **Many verdicts at once: `POST /pitches/verdicts/batch`.** Up to 100
+  `{ pitchId, call, reason?, sameAsKey? }`, for a person only; a key is refused
+  `403`, since its call is advice given one pitch at a time. Each verdict is
+  decided by the same function as the single route's (`DecideAsync`), so the
+  table above holds. All or nothing: every verdict is checked before one is
+  written, a refusal names the verdict's place (`verdict 3: ...`), a pitch
+  named twice is a `400`, and a pitch the caller cannot see is a `404`. The
+  writes are one transaction that takes each pitch's advisory lock in id order,
+  so two batches cannot deadlock and a batch and a single yes at once file one
+  epic; a refusal while writing, a full column say, rolls every earlier
+  verdict back. The answer is each pitch as it stands, in the order sent, with
+  `filed`, `turnedDown` and `recorded` counts that add up to the verdicts sent.
+
 - **A yes files a pre-approved epic**, in the column an epic starts in: the
   from-column of the leftmost [playbook](#playbook) row covering `epic`. The
   pitch's body is its Specification (but see the next bullet for a pitch from

@@ -620,6 +620,7 @@ public class ScopeRouteMatrixTests
             projectId = t.ProjectId, source = "support-desk", pitches = new[] { new { title = "a pitch", body = "a body" } },
         }))),
         ("PitchVerdictsController.PostVerdict",Lookup(t => Post($"/api/pitches/{t.PitchId}/verdicts", new { call = "no" }))),
+        ("PitchVerdictsController.PostVerdictBatch", Lookup(t => Post("/api/pitches/verdicts/batch", new { verdicts = new[] { new { pitchId = t.PitchId, call = "no" } } })) with { RefusesKey = true }),
         ("DreamWeaveController.PostWeave", Lookup(t => Post("/api/dreams/weave", new { projectId = t.ProjectId, mode = "common" }))),
         ("DreamShapeController.PostShape", Lookup(t => Post("/api/dreams/shape", new { projectId = t.ProjectId, words = "a draft" }))),
         ("PlaybookProposalsController.SubmitProposal", Lookup(t => Post("/api/playbook-proposals", new

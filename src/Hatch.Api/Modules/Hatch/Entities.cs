@@ -3687,6 +3687,12 @@ public static class PitchBatchLimits
     public const string SourcePattern = "^[a-z0-9-]{1,40}$";
 }
 
+/// <summary>The cap on a batch of verdicts sent to <c>POST /api/pitches/verdicts/batch</c>.</summary>
+public static class PitchVerdictBatchLimits
+{
+    public const int MaxBatchSize = 100;
+}
+
 /// <summary>The cap on the seeds one pitch names it drew on.</summary>
 public static class PitchSeedLimits
 {
