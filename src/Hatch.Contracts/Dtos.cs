@@ -10912,6 +10912,34 @@ public record WorkSessionEntryPatchRequest(string? Text, DateTimeOffset? At);
 /// </param>
 public record PutHomeRequest(string? Home);
 
+/// <summary>One saved view of the Steer list.</summary>
+/// <param name="Id">The view's own id.</param>
+/// <param name="Name">What the person calls it.</param>
+/// <param name="Query">
+/// The narrowing and order it holds, as the query string of <c>GET /api/readiness/areas</c> with no leading <c>?</c>,
+/// normalised. Empty narrows nothing and keeps the default order.
+/// </param>
+public record ReadinessViewDto(Guid Id, string Name, string Query);
+
+/// <summary>What every route under <c>/api/me/readiness-views</c> answers: the caller's own views.</summary>
+/// <param name="Views">In the order they were saved.</param>
+/// <param name="Opens">The view the list opens with, <c>saved:&lt;id&gt;</c> or <c>built:&lt;slug&gt;</c>, or null for none.</param>
+public record ReadinessViewListDto(IReadOnlyList<ReadinessViewDto> Views, string? Opens);
+
+/// <summary>The body of <c>POST /api/me/readiness-views</c>.</summary>
+/// <param name="Name">Trimmed, 1 to 60 characters, unique for the person in any case.</param>
+/// <param name="Query">The list's own query string. Absent or empty narrows nothing.</param>
+public record PostReadinessViewRequest(string? Name, string? Query);
+
+/// <summary>The body of <c>PATCH /api/me/readiness-views/{id}</c>. It names one of the two or both.</summary>
+/// <param name="Name">The new name. Absent (or null) leaves it.</param>
+/// <param name="Query">The new query string. Absent (or null) leaves it; empty clears it.</param>
+public record PatchReadinessViewRequest(string? Name, string? Query);
+
+/// <summary>The body of <c>PUT /api/me/readiness-views/opens</c>.</summary>
+/// <param name="Open"><c>saved:&lt;id&gt;</c>, <c>built:&lt;slug&gt;</c>, or null for none.</param>
+public record PutReadinessViewOpensRequest(string? Open);
+
 /// <summary>
 /// The caller's own scope, as <c>GET /api/me</c> reports it.
 /// </summary>
