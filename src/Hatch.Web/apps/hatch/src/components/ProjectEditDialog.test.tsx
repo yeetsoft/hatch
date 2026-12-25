@@ -892,79 +892,31 @@ describe('ProjectEditDialog', () => {
     expect(none).not.toMatch(/Decisions limit <input/);
   });
 
-  it('shows an owner the shaping limit box with the held number, and what it waits on', () => {
-    const html = render(project({ canAdminister: true, shapingDailyLimit: 12 }));
-
-    expect(html).toMatch(/Shaping tickets filed a day <input[^>]*type="number"[^>]*min="1"[^>]*max="100"[^>]*value="12"/);
-    expect(html).toContain('Nothing is filed until a person asks for a project&#x27;s next levels on the Readiness page.');
-  });
-
-  it('shows an owner 5 in the shaping limit box where the project holds none', () => {
-    expect(render(project({ canAdminister: true }))).toMatch(/Shaping tickets filed a day <input[^>]*value="5"/);
-  });
-
-  it('shows anyone else the shaping limit as a sentence, and no box', () => {
-    const held = render(project({ canAdminister: false, shapingDailyLimit: 12 }));
-    expect(held).toContain('Files up to 12 shaping tickets a day.');
-    expect(held).not.toContain('Shaping tickets filed a day');
-
-    expect(render(project({ canAdminister: false }))).toContain('Files up to 5 shaping tickets a day.');
-  });
-
-  it('shows an owner the agent allowance box between screening and shaping, with what it means', () => {
-    const html = render(project({ canAdminister: true, agentAllowancePerDay: 8 }));
-
-    expect(html).toMatch(/Pitches an agent may start a day <input[^>]*type="number"[^>]*min="0"[^>]*max="100"[^>]*value="8"/);
-    expect(html).toContain(
-      '0 means agents only advise. It acts only in a project with a ladder. A start is on the owner&#x27;s authority.',
-    );
-    expect(html).not.toContain('holds nothing');
-    expect(html.indexOf('Pitches an agent may start a day')).toBeGreaterThan(html.indexOf('Runners read pitches from outside'));
-    expect(html.indexOf('Pitches an agent may start a day')).toBeLessThan(html.indexOf('Shaping tickets filed a day'));
-    expect(render(project({ canAdminister: true }))).toMatch(/Pitches an agent may start a day <input[^>]*value="0"/);
-  });
-
-  it('opens the agent allowance box blank where it holds nothing, and says so', () => {
-    const html = render(project({ canAdminister: true, agentAllowancePerDay: 8, agentAllowanceHoldsNothing: true }));
-
-    expect(html).toMatch(/Pitches an agent may start a day <input[^>]*placeholder="8"[^>]*value=""/);
-    expect(html).toContain('The allowance holds nothing until an owner sets it again.');
-  });
-
-  it('shows anyone else the agent allowance as a sentence, and no box', () => {
-    const held = render(project({ canAdminister: false, agentAllowancePerDay: 8 }));
-    expect(held).toContain('Agents may start up to 8 pitches a day.');
-    expect(held).not.toContain('Pitches an agent may start a day');
-
-    expect(render(project({ canAdminister: false }))).toContain('Agents may start up to 0 pitches a day.');
-
-    const orphaned = render(project({ canAdminister: false, agentAllowancePerDay: 8, agentAllowanceHoldsNothing: true }));
-    expect(orphaned).toContain('The allowance holds nothing until an owner sets it again.');
-    expect(orphaned).not.toContain('Agents may start up to');
-  });
-
-  it('shows an owner the areas climbing at once, 3 until changed, under Climbs', () => {
-    const held = render(project({ canAdminister: true, areasClimbingAtOnce: 7 }));
-    expect(held).toContain('<h2 class="hatch-section-title">Climbs</h2>');
-    expect(held).toMatch(/Areas climbing at once <input[^>]*type="number"[^>]*min="1"[^>]*max="100"[^>]*value="7"/);
-
-    expect(render(project({ canAdminister: true }))).toMatch(/Areas climbing at once <input[^>]*value="3"/);
-  });
-
-  it('shows anyone else the areas climbing at once as a sentence, and no box', () => {
-    const held = render(project({ canAdminister: false, areasClimbingAtOnce: 7 }));
-    expect(held).toContain('Up to 7 areas climb at once.');
-    expect(held).not.toContain('Areas climbing at once');
-
-    expect(render(project({ canAdminister: false }))).toContain('Up to 3 areas climb at once.');
-  });
-
-  it('says nothing of climbs on a list', () => {
+  it('links a board to the three settings on Readiness, to an owner or not', () => {
     for (const canAdminister of [true, false]) {
-      const html = render(project({ kind: 'list', canAdminister, areasClimbingAtOnce: 7 }));
-      expect(html).not.toContain('>Climbs<');
+      const html = render(project({ canAdminister }));
+      expect(html).toContain('How fast it climbs, what agents may start and what is shaped a day are set under <strong>Pace</strong>');
+      expect(html).toContain('href="/readiness?scope=AER&amp;pace=AER"');
+    }
+  });
+
+  it('holds none of the three settings', () => {
+    for (const canAdminister of [true, false]) {
+      const html = render(
+        project({ canAdminister, areasClimbingAtOnce: 7, agentAllowancePerDay: 8, shapingDailyLimit: 12 }),
+      );
       expect(html).not.toContain('Areas climbing at once');
       expect(html).not.toContain('climb at once');
+      expect(html).not.toContain('Pitches an agent may start a day');
+      expect(html).not.toContain('Agents may start up to');
+      expect(html).not.toContain('Shaping tickets filed a day');
+      expect(html).not.toContain('shaping tickets a day');
+    }
+  });
+
+  it('says nothing of pace on a list', () => {
+    for (const canAdminister of [true, false]) {
+      expect(render(project({ kind: 'list', canAdminister }))).not.toContain('>Pace<');
     }
   });
 

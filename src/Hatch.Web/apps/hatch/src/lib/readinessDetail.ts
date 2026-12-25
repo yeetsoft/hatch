@@ -213,3 +213,15 @@ export function areaInAddress(params: URLSearchParams): number | undefined {
   const value = params.get('area');
   return value !== null && /^[1-9]\d*$/.test(value) ? Number(value) : undefined;
 }
+
+/** The project a link to Readiness asks to have its pace open (`?pace=AER`), or undefined where the address names none. */
+export function paceInAddress(params: URLSearchParams): string | undefined {
+  return params.get('pace') || undefined;
+}
+
+/** The address's parameters once the pace dialog has closed: everything but `pace`. */
+export function withoutPace(params: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete('pace');
+  return next;
+}

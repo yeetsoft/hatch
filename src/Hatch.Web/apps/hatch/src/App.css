@@ -10158,6 +10158,23 @@ button.hatch-readiness-since-item[aria-current='true'] {
   margin: 0;
 }
 
+/* Pace: each setting is its box, then what it does and where the project stands, ruled off from the one above. */
+.hatch-readiness-pace__setting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.hatch-readiness-pace__setting + .hatch-readiness-pace__setting {
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-3);
+}
+
+.hatch-readiness-pace__setting > p,
+.hatch-readiness-pace__setting > h4 {
+  margin: 0;
+}
+
 /* Download PDF: the Areas group is a fieldset reset to a plain stack, a tick box and its name on each line, an area
    under another set in. */
 .hatch-readiness-download__areas {
@@ -10764,6 +10781,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-cap-remove .hatch-btn,
   .hatch-readiness-add,
   .hatch-readiness-shape-press,
+  .hatch-readiness-pace-press,
   .hatch-readiness-shape-next__key,
   .hatch-readiness-next__key,
   .hatch-readiness-download,
@@ -10786,7 +10804,8 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-cap-form input,
   .hatch-readiness-cap-form textarea,
   .hatch-readiness-cap-form select,
-  .hatch-area-dialog select {
+  .hatch-area-dialog select,
+  .hatch-readiness-pace input {
     min-height: 44px;
   }
 
@@ -10873,6 +10892,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-dot::after,
   .hatch-readiness-add,
   .hatch-readiness-shape-press,
+  .hatch-readiness-pace-press,
   .hatch-readiness-download,
   .hatch-readiness-post,
   .hatch-readiness-since,
