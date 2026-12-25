@@ -5442,6 +5442,12 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   project's areas holding that number, ties at the cutoff in) and `has-proposal`: a waiting pitch belongs to no area until a
   yes, so this is the proposals view, with no area rows and `total` 0. `order` ties break by project key, tree position, id.
   A key may read it.
+- **`GET /api/readiness/areas/{id}`** (`ReadinessController.GetAreaPage`) answers `{ readAt, levels, stages, area, project,
+  path, pitch }`: one area's page. It calls `ReadinessReads.StandAsync` for the area's project, with the cost and no foot,
+  so `area` is what `GET /api/readiness` answers for it, and `project` holds every area of the project, because the page's
+  presses read the areas beside and under this one. `pitch` is `PitchesController.ReadAsync`'s, left out where there is
+  none. One `404` covers an area that is not there, one out of the caller's scope and one whose project is not a board.
+  A key may read it.
 
 ### Capability
 

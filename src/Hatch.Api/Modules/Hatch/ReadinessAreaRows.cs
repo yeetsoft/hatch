@@ -118,7 +118,8 @@ internal static class ReadinessAreaRows
         return new ReadinessAreaListDto(read.ReadAt, matched.Count, ordered.Skip(ask.Offset).Take(ask.Limit).Select(i => i.Row).ToList(), proposals);
     }
 
-    private static IReadOnlyList<string> PathOf(ReadinessAreaDto area, Dictionary<long, ReadinessAreaDto> byId)
+    /// <summary>The names of the areas above this one, top first, from the areas of its project by id.</summary>
+    internal static IReadOnlyList<string> PathOf(ReadinessAreaDto area, Dictionary<long, ReadinessAreaDto> byId)
     {
         var path = new List<string>();
         var seen = new HashSet<long> { area.Id };
