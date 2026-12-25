@@ -43,7 +43,8 @@ public class ClimbJobTests
             NullLogger<ClimbJob>.Instance).RunAsync(CancellationToken.None);
 
         /// <summary>An area with a goal and an open climb on it.</summary>
-        public async Task<long> AreaAsync(string name, int goal, bool keyRaised = false, string? summary = null, Guid? raisedBy = null)
+        public async Task<long> AreaAsync(
+            string name, int goal, bool keyRaised = false, string? summary = null, Guid? raisedBy = null, string? allowanceKey = null)
         {
             var area = new EfHatchArea
             {
@@ -55,7 +56,7 @@ public class ClimbJobTests
             Db.AreaClimbs.Add(new EfHatchAreaClimb
             {
                 Id = Guid.CreateVersion7(), ProjectId = ProjectId, AreaId = area.Id,
-                RaisedBy = keyRaised ? null : raisedBy ?? PersonId, RaisedByName = "a person", StartedAt = Start,
+                RaisedBy = keyRaised ? null : raisedBy ?? PersonId, RaisedByName = "a person", AllowanceKey = allowanceKey, StartedAt = Start,
             });
             await Db.SaveChangesAsync();
             return area.Id;
@@ -880,6 +881,41 @@ public class ClimbJobTests
         var epic = Assert.Single(await board.Epics());
         Assert.Equal(expected ? PreApprovalLevels.PreApproved : (int?)null, epic.PreApproval);
         Assert.Equal(expected ? board.PersonId : (Guid?)null, epic.PreApprovalSetBy);
+    }
+
+    [Theory]
+    [InlineData("a key")]
+    [InlineData(null)]
+    public async Task AnAllowanceClimbsIssue_SaysWhoseAllowanceSetItsMarks_AndByWhichKey(string? key)
+    {
+        var board = await NewBoardAsync(Two(Files(design: true, preApproved: true, capabilities: Standard())), approver: true);
+        await board.AreaAsync("Alerts", 2, allowanceKey: key);
+
+        await board.RunAsync();
+
+        var epic = Assert.Single(await board.Epics());
+        Assert.Equal(PreApprovalLevels.PreApproved, epic.PreApproval);
+        Assert.Equal(board.PersonId, epic.PreApprovalSetBy);
+        Assert.All(epic.Events, e => Assert.Equal(ReflectionCadenceJob.Actor, e.Actor));
+
+        var design = JsonDocument.Parse(epic.Events.Single(e => e.Kind == EfHatchIssueEvent.DesignChanged).Payload!).RootElement;
+        var approvals = epic.Events.Where(e => e.Kind == EfHatchIssueEvent.PreApprovalChanged).ToList();
+        if (key is null)
+        {
+            Assert.Empty(approvals);
+            Assert.Equal(["from", "to"], design.EnumerateObject().Select(p => p.Name));
+            return;
+        }
+
+        var approval = JsonDocument.Parse(Assert.Single(approvals).Payload!).RootElement;
+        Assert.Equal((PreApprovalLevels.InheritName, PreApprovalLevels.PreApprovedName),
+            (approval.GetProperty("from").GetString(), approval.GetProperty("to").GetString()));
+        foreach (var payload in new[] { approval, design })
+        {
+            Assert.Equal("a person", payload.GetProperty("member").GetString());
+            Assert.Equal("allowance", payload.GetProperty("via").GetString());
+            Assert.Equal(key, payload.GetProperty("key").GetString());
+        }
     }
 
     [Fact]

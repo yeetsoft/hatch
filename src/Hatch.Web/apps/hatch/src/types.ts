@@ -1808,6 +1808,7 @@ export type IssueEventKind =
   | 'priority_changed'
   | 'express_changed'
   | 'pre_approval_changed'
+  | 'design_changed'
   | 'local_model_changed'
   | 'title_level_changed'
   | 'texts_split'
@@ -2801,6 +2802,8 @@ export interface PitchVerdict {
   at: string;
   /** The issue the call says the pitch repeats, or null. */
   sameAsKey: string | null;
+  /** Whether this is a key's call that started the pitch on the project's agent allowance; absent on an older server. */
+  started?: boolean;
 }
 
 /** How many keys' latest call on a pitch is each of the three. A person's call is never counted. Mirrors PitchAgentsDto. */

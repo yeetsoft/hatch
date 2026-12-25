@@ -99,6 +99,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AllowanceKey")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<long>("AreaId")
                         .HasColumnType("bigint");
 
@@ -4036,6 +4040,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<long?>("SameAsIssueId")
                         .HasColumnType("bigint");
+
+                    b.Property<bool>("Started")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 

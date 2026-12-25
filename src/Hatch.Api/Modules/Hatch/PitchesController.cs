@@ -200,7 +200,7 @@ public class PitchesController(
             .OrderByDescending(v => v.At).ThenByDescending(v => v.Id)
             .Select(v => new
             {
-                v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At,
+                v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At, v.Started,
                 SameAsProjectKey = v.SameAsIssue == null ? null : v.SameAsIssue.Project!.Key,
                 SameAsNumber = v.SameAsIssue == null ? 0 : v.SameAsIssue.Number,
             })
@@ -209,7 +209,8 @@ public class PitchesController(
         var verdicts = verdictRows
             .Select(v => new PitchVerdictDto(
                 v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At,
-                v.SameAsProjectKey is null ? null : IssueKey.Format(v.SameAsProjectKey, v.SameAsNumber)))
+                v.SameAsProjectKey is null ? null : IssueKey.Format(v.SameAsProjectKey, v.SameAsNumber),
+                v.Started))
             .ToList();
 
         // Each key's latest call, however many the pitch has had from it.

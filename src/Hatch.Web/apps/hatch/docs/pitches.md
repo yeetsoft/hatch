@@ -69,7 +69,8 @@ Every call is recorded. What else it does depends on who made it.
 - **Anybody else** who says yes has their yes recorded, and nothing is filed. The pitch stays
   waiting for somebody who may. The card says so before you press: *Your yes will not file this.*
   After the press it goes to the back of the queue, so the same card does not return at once.
-- **A key's call** is recorded and never files. A key can advise; it cannot decide.
+- **A key's call** is recorded and is advice, with one exception: its yes may start the pitch on the
+  project's [agent allowance](#what-an-agent-may-start). A key never turns a pitch down.
 - **Any person's no** turns a waiting pitch down.
 
 ### With no ladder
@@ -146,8 +147,30 @@ checkbox *Runners read pitches from outside*, below the feed's controls on the p
 
 A project owner can give the project an agent allowance: how many pitches a day an agent's yes may
 start. It is the number field *Pitches an agent may start a day*, under the screening switch on the
-project dialog, and `PUT /api/projects/{id}/agent-allowance` with `{"perDay": 5}` sets it. Nothing
-starts a pitch on it yet.
+project dialog, and `PUT /api/projects/{id}/agent-allowance` with `{"perDay": 5}` sets it. An agent
+here is anything that calls with an API key.
+
+A key's **Yes** or **Yes, with design** starts a waiting pitch where all of these hold:
+
+- **The pitch is the project's own**, from a brainstorm, a person or a key. One from outside is never
+  started, and neither is one that was turned down.
+- **The project has a [ladder](readiness#a-projects-ladder)**, with a level for the call.
+- **Whoever set the number still owns the project.**
+- **There is room.** Keys have started fewer than that many of the project's pitches in the last 24
+  hours, however many call at once.
+- **The key may give a call on it** at all: see [What the agents think](#what-the-agents-think).
+
+Starting it does what a person's yes does [with a ladder](#with-a-ladder): a new area with a goal,
+and with design the goal is the first level with the design mark. It is on that owner's authority, so
+what the area's climb files is pre-approved in their name where the ladder pre-approves the level.
+The pitch then reads *ci (key) said yes, and started it*. The area's history says which key set the
+goal, on whose allowance. The history of each issue the climb files says its pre-approval and design
+mark were set on that owner's allowance, by that key.
+
+Where any of these does not hold, the call is advice: it is recorded and the pitch waits. A ladder
+with no level for the call does not refuse a key, as it refuses a person. A key that gives the same
+yes again once there is room starts the pitch. A key repeating itself on a pitch it started writes
+nothing.
 
 - **It is 0 by default.** Every project, existing or new, starts at 0, and agents only advise. The
   number is a whole one from 0 to 100.
@@ -163,7 +186,8 @@ starts a pitch on it yet.
 
 ## What the agents think
 
-Keys may give a call on a pitch, and a key's call is advice: it never decides one. Above the calls
+Keys may give a call on a pitch. A key's call is advice, except a yes that starts the pitch on the
+[agent allowance](#what-an-agent-may-start). Above the calls
 the card says what the keys think, in one line such as *Agents: 2 yes, 1 yes with design, 1 no*. A
 part at zero is left out, and where no key has called there is no line. Only each key's latest call is
 counted, and a person's call is never counted here.
@@ -298,10 +322,12 @@ already covers it, a set-aside one too. When in doubt it says no, and the pitch 
 person. The stock prompt tells the session that where the project's owner allows it, its yes on an own
 pitch may start the work.
 
-A verdict is advice. It files nothing and changes no pitch's state. A pitch the session cannot
-judge gets no call, and the screening's Specification says which.
+A verdict on a pitch from outside is advice: it files nothing and changes no pitch's state. So is
+one on a pitch of the project's own, except a yes that starts it on the
+[agent allowance](#what-an-agent-may-start). A pitch the session cannot judge gets no call, and the
+screening's Specification says which.
 
-A person can decide many pitches in one call, such as turning down every pitch the agents said no to; a key cannot, since its call is advice given one pitch at a time.
+A person can decide many pitches in one call, such as turning down every pitch the agents said no to; a key cannot, since it gives its calls one pitch at a time.
 
 ## When a screening is filed
 

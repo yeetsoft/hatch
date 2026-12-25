@@ -25,6 +25,9 @@ public class ClimbJob(
     /// <summary>Same bound as <c>IssuesController.MintAttempts</c>, for the same reason.</summary>
     private const int MintAttempts = 5;
 
+    /// <summary>The <c>via</c> of a mark set on an owner's agent allowance, in an issue's history.</summary>
+    private const string AllowanceVia = "allowance";
+
     public string Name => "Climbs";
 
     public string Group => "Hatch.Api";
@@ -199,8 +202,28 @@ public class ClimbJob(
             UpdatedAt = now,
         };
         issue.Events.Add(IssueMoves.Event(ReflectionCadenceJob.Actor, EfHatchIssueEvent.Created, new { type = issue.Type, title = issue.Title }, now));
+
+        // Raised by a key on an owner's allowance: each mark set here says whose it was, and by which key.
+        var allowanceKey = row.Climb.AllowanceKey;
+        if (preApproval is not null && allowanceKey is not null)
+        {
+            issue.Events.Add(IssueMoves.Event(ReflectionCadenceJob.Actor, EfHatchIssueEvent.PreApprovalChanged, new
+            {
+                from = PreApprovalLevels.InheritName,
+                to = PreApprovalLevels.PreApprovedName,
+                member = row.Climb.RaisedByName,
+                via = AllowanceVia,
+                key = allowanceKey,
+            }, now));
+        }
         if (design)
-            issue.Events.Add(IssueMoves.Event(ReflectionCadenceJob.Actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
+        {
+            issue.Events.Add(IssueMoves.Event(ReflectionCadenceJob.Actor, EfHatchIssueEvent.DesignChanged,
+                allowanceKey is null
+                    ? new { from = false, to = true }
+                    : (object)new { from = false, to = true, member = row.Climb.RaisedByName, via = AllowanceVia, key = allowanceKey },
+                now));
+        }
         if (!ambition && servedIds.Count > 0)
             issue.Events.Add(IssueMoves.Event(ReflectionCadenceJob.Actor, EfHatchIssueEvent.ServesChanged, new { from = Array.Empty<long>(), to = servedIds }, now));
 

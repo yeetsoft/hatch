@@ -252,10 +252,11 @@ export function yesWords(canFile: boolean | null, hasLadder: boolean | null | un
 export const callWords = (call: Call): string =>
   call === 'yes' ? 'said yes' : call === 'yes_design' ? 'said yes, with design' : 'said no';
 
-/** A verdict as one line: who, whether a key, the call, and the reason after it. */
+/** A verdict as one line: who, whether a key, the call, whether it started the pitch, and the reason after it. */
 export function verdictLine(v: PitchVerdict): string {
   const who = v.byKey ? `${v.actor} (key)` : v.actor;
-  return v.reason ? `${who} ${callWords(v.call)}: ${v.reason}` : `${who} ${callWords(v.call)}`;
+  const said = `${who} ${callWords(v.call)}${v.started ? ', and started it' : ''}`;
+  return v.reason ? `${said}: ${v.reason}` : said;
 }
 
 /** The request a press sends: the reason trimmed, and left out where blank. */

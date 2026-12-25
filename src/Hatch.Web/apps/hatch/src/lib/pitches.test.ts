@@ -189,6 +189,12 @@ describe('the words', () => {
       'ci (key) said yes, with design: Worth it',
     );
     expect(verdictLine(verdict({ call: 'yes' }))).toBe('Sam said yes');
+    expect(verdictLine(verdict({ actor: 'ci', byKey: true, call: 'yes', started: true, reason: 'Worth it' }))).toBe(
+      'ci (key) said yes, and started it: Worth it',
+    );
+    expect(verdictLine(verdict({ actor: 'ci', byKey: true, call: 'yes_design', started: true }))).toBe(
+      'ci (key) said yes, with design, and started it',
+    );
   });
 
   it('says what a press that did not file left behind', () => {

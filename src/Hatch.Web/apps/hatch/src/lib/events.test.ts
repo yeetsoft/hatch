@@ -12,6 +12,14 @@ const event = (over: Partial<IssueEvent> = {}): IssueEvent => ({
 });
 
 describe('describe', () => {
+  it("says a mark was set on an owner's allowance, and by which key", () => {
+    const payload = { from: 'inherit', to: 'preapproved', member: 'Sam', via: 'allowance', key: 'ci' };
+    expect(describeEvent(event({ kind: 'pre_approval_changed', payload }))).toBe("inherit → preapproved, on Sam's allowance, by ci");
+    expect(describeEvent(event({ kind: 'design_changed', payload: { ...payload, from: false, to: true } }))).toBe(
+      "false → true, on Sam's allowance, by ci",
+    );
+  });
+
   it('says what the tool said on a release that carried a failure', () => {
     expect(
       describeEvent(event({ kind: 'claim_released', payload: { failure: 'agent-signed-out', failureWhy: 'please log in' } })),

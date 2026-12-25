@@ -164,6 +164,22 @@ public class AreaClimbTests
     }
 
     [Fact]
+    public async Task APersonRaisingAGoalAKeySetOnAnAllowance_ClearsTheKey()
+    {
+        var h = await NewAsync(ladder: true);
+        var area = await h.AreaAsync("Alerts");
+        await h.Areas.PutGoal(area, new AreaGoalRequest(4), default);
+        (await h.Db.AreaClimbs.SingleAsync()).AllowanceKey = "a key";
+        await h.Db.SaveChangesAsync();
+
+        await h.Areas.PutGoal(area, new AreaGoalRequest(6), default);
+
+        Assert.Null((await h.Db.AreaClimbs.SingleAsync()).AllowanceKey);
+        var goal = await h.Db.ProjectEvents.OrderBy(e => e.Id).LastAsync(e => e.Kind == EfHatchProjectEvent.GoalSet);
+        Assert.DoesNotContain("onAllowanceOf", goal.Payload);
+    }
+
+    [Fact]
     public async Task AGoalCleared_EndsTheClimbCleared_AndOneWithNoClimbWritesNoEnd()
     {
         var h = await NewAsync(ladder: true);

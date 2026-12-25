@@ -4,6 +4,8 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -629,6 +631,237 @@ public class PitchVerdictsControllerTests
         Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
     }
 
+    // ---- A key's yes on the agent allowance ----
+
+    /// <summary>A key's harness on a laddered project whose owner allows <paramref name="perDay"/> starts a day.</summary>
+    private static async Task<(Harness Harness, Guid Owner)> AllowedAsync(int perDay = 1)
+    {
+        var h = await NewAsync(program: true);
+        await h.AddLadderAsync(Levels());
+        return (h, await h.AllowAsync(perDay));
+    }
+
+    /// <summary>The verdict was written as advice: the pitch waits, and nothing was made or filed.</summary>
+    private static async Task AssertAdviceAsync(Harness h, PitchDto pitch)
+    {
+        Assert.Equal(PitchStates.Waiting, pitch.State);
+        Assert.False(pitch.Verdicts![0].Started);
+        Assert.Empty(await h.Db.Areas.AsNoTracking().ToListAsync());
+        Assert.Empty(await h.Db.AreaClimbs.AsNoTracking().ToListAsync());
+        Assert.Empty(await h.Db.Issues.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task AKeysYesWithinTheAllowance_StartsThePitch_AsAPersonsYesDoes()
+    {
+        var (h, owner) = await AllowedAsync();
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes, "worth it"));
+
+        var area = await h.Db.Areas.AsNoTracking().SingleAsync(a => a.PitchId == id);
+        Assert.Equal(("a title", 3), (area.Name, area.GoalLevel!.Value));
+        Assert.Equal(PitchStates.Filed, pitch.State);
+        Assert.Equal(new PitchAreaDto(area.Id, "a title"), pitch.Area);
+
+        var verdict = Assert.Single(pitch.Verdicts!);
+        Assert.Equal(("a key", true, true), (verdict.Actor, verdict.ByKey, verdict.Started));
+
+        var climb = await h.Db.AreaClimbs.AsNoTracking().SingleAsync();
+        Assert.Equal(((Guid?)owner, "Sam", "a key"), (climb.RaisedBy, climb.RaisedByName, climb.AllowanceKey));
+
+        var events = await h.Db.ProjectEvents.AsNoTracking().Where(e => e.AreaId == area.Id).OrderBy(e => e.Id).ToListAsync();
+        Assert.All(events, e => Assert.Equal("a key", e.Actor));
+        var goal = JsonDocument.Parse(events.Single(e => e.Kind == EfHatchProjectEvent.GoalSet).Payload!).RootElement;
+        Assert.Equal("Sam", goal.GetProperty("onAllowanceOf").GetString());
+        Assert.Equal(3, goal.GetProperty("to").GetProperty("level").GetInt32());
+    }
+
+    [Fact]
+    public async Task AKeysYesWithDesign_AimsAtTheFirstLevelWithTheMark()
+    {
+        var (h, _) = await AllowedAsync();
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.YesDesign);
+
+        Assert.Equal(5, (await h.Db.Areas.AsNoTracking().SingleAsync()).GoalLevel);
+    }
+
+    [Fact]
+    public async Task PastTheAllowance_AKeysYesIsAdvice_UntilADayHasPassed()
+    {
+        var (h, _) = await AllowedAsync(perDay: 1);
+        var first = await h.SeedPitchAsync();
+        var second = await h.SeedPitchAsync();
+        await h.Verdict(first, PitchCalls.Yes);
+
+        var advised = Value(await h.Verdict(second, PitchCalls.Yes));
+        Assert.Equal(PitchStates.Waiting, advised.State);
+        Assert.False(Assert.Single(advised.Verdicts!).Started);
+        Assert.Single(await h.Db.Areas.AsNoTracking().ToListAsync());
+
+        // Saying it again while there is no room writes nothing.
+        h.Time.Advance(TimeSpan.FromHours(23));
+        Assert.Single(Value(await h.Verdict(second, PitchCalls.Yes)).Verdicts!);
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var started = Value(await h.Verdict(second, PitchCalls.Yes));
+
+        Assert.Equal(PitchStates.Filed, started.State);
+        Assert.Equal([true, false], started.Verdicts!.Select(v => v.Started));
+        Assert.Equal(2, await h.Db.Areas.CountAsync());
+    }
+
+    [Fact]
+    public async Task AStartInAnotherProject_SpendsNothingHere()
+    {
+        var (h, _) = await AllowedAsync(perDay: 1);
+        var other = new EfHatchProject { Key = "BOR", Name = "Borough", CreatedAt = Now };
+        h.Db.Add(other);
+        await h.Db.SaveChangesAsync();
+        var elsewhere = new EfHatchPitch
+        {
+            ProjectId = other.Id, Title = "t", Body = "b", SourceKind = PitchSourceKinds.Person, Source = "ann",
+            FiledBy = "ann", State = PitchStates.Filed, CreatedAt = Now, UpdatedAt = Now,
+        };
+        h.Db.Add(elsewhere);
+        await h.Db.SaveChangesAsync();
+        h.Db.Add(new EfHatchPitchVerdict { PitchId = elsewhere.Id, Actor = "a key", ByKey = true, Call = PitchCalls.Yes, At = Now, Started = true });
+        await h.Db.SaveChangesAsync();
+        var id = await h.SeedPitchAsync();
+
+        Assert.Equal(PitchStates.Filed, Value(await h.Verdict(id, PitchCalls.Yes)).State);
+    }
+
+    [Theory]
+    [InlineData(PitchSourceKinds.Outside)]
+    [InlineData(PitchSourceKinds.Brainstorm)]
+    public async Task OnlyAPitchOfTheProjectsOwn_IsStarted(string sourceKind)
+    {
+        var (h, _) = await AllowedAsync();
+        var id = await h.SeedPitchAsync(sourceKind: sourceKind, source: "AER-7");
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        if (sourceKind == PitchSourceKinds.Outside) await AssertAdviceAsync(h, pitch);
+        else Assert.Equal(PitchStates.Filed, pitch.State);
+    }
+
+    [Fact]
+    public async Task ATurnedDownPitch_IsNeverStarted_NorIsANo()
+    {
+        var (h, _) = await AllowedAsync();
+        var down = await h.SeedPitchAsync();
+        var waiting = await h.SeedPitchAsync();
+        (await h.Db.Pitches.SingleAsync(p => p.Id == down)).State = PitchStates.TurnedDown;
+        await h.Db.SaveChangesAsync();
+
+        var yes = Value(await h.Verdict(down, PitchCalls.Yes));
+        var no = Value(await h.Verdict(waiting, PitchCalls.No));
+
+        Assert.Equal(PitchStates.TurnedDown, yes.State);
+        Assert.Equal(PitchStates.Waiting, no.State);
+        Assert.False(Assert.Single(yes.Verdicts!).Started);
+        Assert.False(Assert.Single(no.Verdicts!).Started);
+        Assert.Empty(await h.Db.Areas.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(PitchCalls.Yes, null)]
+    [InlineData(PitchCalls.Yes, LadderFiles.None)]
+    [InlineData(PitchCalls.YesDesign, LadderFiles.Epic)]
+    public async Task WithNoLadderOrNoLevelForTheCall_AKeysYesIsAdvice(string call, string? files)
+    {
+        var h = await NewAsync(program: true);
+        await h.AddBreakdownRowAsync();
+        if (files is not null) await h.AddLadderAsync(new() { ["4"] = new(Name: "Used", Files: files) });
+        await h.AllowAsync(1);
+        var id = await h.SeedPitchAsync();
+
+        await AssertAdviceAsync(h, Value(await h.Verdict(id, call)));
+    }
+
+    [Theory]
+    [InlineData("nothing set")]
+    [InlineData("zero")]
+    [InlineData("now an approver")]
+    [InlineData("gone")]
+    [InlineData("out of scope")]
+    public async Task WithoutAnOwnersAllowance_AKeysYesIsAdvice(string why)
+    {
+        var h = await NewAsync(program: true);
+        await h.AddLadderAsync(Levels());
+        if (why != "nothing set")
+        {
+            var owner = await h.AllowAsync(why == "zero" ? 0 : 5);
+            if (why == "now an approver")
+                (await h.Db.ProjectMembers.SingleAsync(m => m.PersonId == owner)).Role = ProjectMemberRole.Approver;
+            if (why == "gone") h.Actors.Live.RemoveAll(a => a.Id == owner);
+            if (why == "out of scope")
+                h.Db.Add(new EfHatchPersonScope { PersonId = owner, Mode = PersonScopeMode.Some, UpdatedBy = "ann", UpdatedAt = Now });
+            await h.Db.SaveChangesAsync();
+        }
+        var id = await h.SeedPitchAsync();
+
+        await AssertAdviceAsync(h, Value(await h.Verdict(id, PitchCalls.Yes)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheLocalPersonsAllowance_HoldsOnlyWithTheWallOff(bool wallOn)
+    {
+        var h = await NewAsync(program: true);
+        h.WallOn = wallOn;
+        await h.AddLadderAsync(Levels());
+        await h.AllowAsync(1, setter: LocalCaller.PersonId);
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        if (wallOn) await AssertAdviceAsync(h, pitch);
+        else
+        {
+            Assert.Equal(PitchStates.Filed, pitch.State);
+            Assert.Equal("Robin", (await h.Db.AreaClimbs.AsNoTracking().SingleAsync()).RaisedByName);
+        }
+    }
+
+    [Fact]
+    public async Task AKeyRepeatingItselfOnAPitchItStarted_WritesNothing()
+    {
+        var (h, _) = await AllowedAsync(perDay: 5);
+        var id = await h.SeedPitchAsync();
+        await h.Verdict(id, PitchCalls.Yes, "go");
+        var events = await h.Db.ProjectEvents.CountAsync();
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+
+        var again = Value(await h.Verdict(id, PitchCalls.Yes, "go"));
+
+        Assert.Single(again.Verdicts!);
+        Assert.Equal(Now, again.UpdatedAt);
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+        Assert.Single(await h.Db.Areas.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(PitchSourceKinds.Brainstorm)]
+    [InlineData(PitchSourceKinds.Key)]
+    public async Task AKeyRefusedItsCallOnAPitchItFiled_StartsNothing(string sourceKind)
+    {
+        var (h, _) = await AllowedAsync();
+        await h.AddBreakdownRowAsync();
+        var (id, issue) = await h.SeedFiledFromAsync(sourceKind);
+        await h.ClaimAsync(issue, "a key", Now);
+
+        Assert.StartsWith("you are working AER-7,", Refusal(await h.Verdict(id, PitchCalls.Yes)));
+
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+        Assert.Empty(await h.Db.Areas.ToListAsync());
+        Assert.Equal(PitchStates.Waiting, (await h.Read(id)).Value!.State);
+    }
+
     [Theory]
     [InlineData(PitchSourceKinds.Brainstorm)]
     [InlineData(PitchSourceKinds.Key)]
@@ -848,13 +1081,32 @@ public class PitchVerdictsControllerTests
         public required StubCallerIdentity Caller { get; init; }
         public Actor? Nathan { get; init; }
 
+        /// <summary>The people the roster reads: empty, so with the wall off the local person speaks.</summary>
+        public AppDbContext AppDb { get; } = RosterSeed.NewAppDb();
+
+        public bool WallOn { get; set; }
+
+        /// <summary>
+        /// Gives the project an agent allowance on the authority of an owner: a person of their own unless
+        /// <paramref name="setter"/> names one, who the directory then does not list.
+        /// </summary>
+        public async Task<Guid> AllowAsync(int perDay, Guid? setter = null)
+        {
+            var owner = setter ?? Actors.AddPerson("Sam").Id;
+            Db.Add(new EfHatchProjectMember { ProjectId = ProjectId, PersonId = owner, Role = ProjectMemberRole.Owner, CreatedAt = Now });
+            var project = await Db.Projects.SingleAsync(p => p.Id == ProjectId);
+            (project.AgentAllowancePerDay, project.AgentAllowanceSetBy) = (perDay, owner);
+            await Db.SaveChangesAsync();
+            return owner;
+        }
+
         /// <summary>One verdict through a controller of its own, the way a request gets one.</summary>
         public Task<ActionResult<PitchDto>> Verdict(long id, string? call, string? reason = null, VisibleProjects? scope = null, string? sameAsKey = null)
         {
             var request = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = scope ?? VisibleProjects.Everything };
             var db = new HatchContext(Options, request);
             var controller = new PitchVerdictsController(
-                db, Time, Caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+                db, Time, Caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With(), RosterSeed.For(db, AppDb, WallOn, localName: "Robin"))
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
@@ -868,7 +1120,7 @@ public class PitchVerdictsControllerTests
             var request = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = scope ?? VisibleProjects.Everything };
             var db = new HatchContext(Options, request);
             var controller = new PitchVerdictsController(
-                db, Time, Caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+                db, Time, Caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With(), RosterSeed.For(db, AppDb, WallOn, localName: "Robin"))
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };

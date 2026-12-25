@@ -11,7 +11,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// Takes a verdict on a pitch. A yes from a person who may pre-approve in the
 /// pitch's project files it: as a pre-approved epic where the project has no
 /// ladder, and where it has one as a new area with a goal, whose climb files
-/// the work. See docs/hatch.md, "Pitch", for what every other verdict does.
+/// the work. A key's yes starts a pitch only on the project's agent allowance,
+/// and only as an area. See docs/hatch.md, "Pitch", for what every other verdict does.
 /// </summary>
 /// <remarks>
 /// Apart from <see cref="PitchesController"/> because filing needs
@@ -23,13 +24,23 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class PitchVerdictsController(
     HatchContext db, TimeProvider time, ICallerIdentity caller, IProjectAccess access,
-    IActorDirectory actors, RankService ranks, IssueClaims claims) : ControllerBase
+    IActorDirectory actors, RankService ranks, IssueClaims claims, ChatLinkRoster roster) : ControllerBase
 {
     /// <summary>The advisory lock's class, so a pitch's id cannot collide with another route's lock.</summary>
     private const int LockClass = 0x706974;
 
     /// <summary>The class of the lock a yes that makes an area holds on the project, so two cannot take one name.</summary>
     private const int AreaLockClass = 0x706961;
+
+    /// <summary>
+    /// The class of the lock a key's yes holds on the project while it counts the day's starts, so calls at once
+    /// cannot spend one place twice. Taken before the pitch's lock. No person's call takes it, so it cannot
+    /// deadlock with the area lock that follows the pitch's.
+    /// </summary>
+    private const int AllowanceLockClass = 0x706177;
+
+    /// <summary>The span the agent allowance counts over.</summary>
+    private static readonly TimeSpan AllowanceWindow = TimeSpan.FromHours(24);
 
     /// <summary>What a verdict did to its pitch.</summary>
     private enum Outcome
@@ -43,6 +54,9 @@ public class PitchVerdictsController(
         /// <summary>The verdict was written and the pitch neither filed nor turned down.</summary>
         Recorded,
     }
+
+    /// <summary>The owner a key's yes starts a pitch on the allowance of, and the level it aims at.</summary>
+    private sealed record Allowance(Guid OwnerId, string OwnerName, int Level);
 
     /// <summary>A verdict whose call, reason and same-as issue have passed their checks.</summary>
     private sealed record Checked(string Call, string? Reason, long? SameAsIssueId);
@@ -269,12 +283,48 @@ public class PitchVerdictsController(
             : $"{project.Key}'s ladder has no level that files work, so a yes has no goal to set - have one file an epic or an ambition on the Ladder page first";
 
     /// <summary>
+    /// What a key's yes starts this pitch on, or null where it is advice: the pitch is the project's own and still
+    /// waiting, the project gives an allowance with room left today, whoever set it is still an owner, and the ladder
+    /// has a level for the call. Read under the allowance's lock.
+    /// </summary>
+    private async Task<Allowance?> AllowanceAsync(EfHatchPitch pitch, string state, string call, CancellationToken ct)
+    {
+        if (call == PitchCalls.No || state != PitchStates.Waiting || pitch.SourceKind == PitchSourceKinds.Outside) return null;
+
+        // Read fresh: an owner may have changed it since the pitch was looked up.
+        var project = await db.Projects.AsNoTracking()
+            .Where(p => p.Id == pitch.ProjectId)
+            .Select(p => new { p.AgentAllowancePerDay, p.AgentAllowanceSetBy })
+            .SingleAsync(ct);
+        if (project is not { AgentAllowancePerDay: > 0, AgentAllowanceSetBy: { } setter }) return null;
+
+        var ladder = await LadderAsync(pitch.ProjectId, ct);
+        if (LadderDto.IsEmpty(ladder) || AimAt(ladder, call) is not { } level) return null;
+
+        // A key's request never lists the local person, so the roster is asked, as ClimbJob asks it.
+        var statuses = await db.Statuses.AsNoTracking().ToListAsync(ct);
+        var local = setter == LocalCaller.PersonId && await roster.IsLiveAsync(setter, ct) ? setter : (Guid?)null;
+        var authority = await SetterAuthority.ReadAsync(db, actors, statuses, ct, alsoLive: local);
+        if (!authority.Owns(setter, pitch.ProjectId)) return null;
+
+        var since = time.GetUtcNow() - AllowanceWindow;
+        var started = await db.PitchVerdicts.AsNoTracking()
+            .CountAsync(v => v.Started && v.At > since && v.Pitch!.ProjectId == pitch.ProjectId, ct);
+        if (started >= project.AgentAllowancePerDay) return null;
+
+        var name = (await actors.ResolveAsync(ActorKind.Person, setter, ct))?.Name
+            ?? (await roster.NamesAsync([setter], ct)).GetValueOrDefault(setter);
+
+        return name is null ? null : new Allowance(setter, name, level);
+    }
+
+    /// <summary>
     /// Makes the area a yes files a pitch as, in a project with a ladder: named for the pitch, last at the top level,
-    /// with its goal set in the caller's name, which opens the climb that files the work. A refusal from either write
-    /// comes back for the caller to answer with.
+    /// with its goal set, which opens the climb that files the work. The writes are the caller's; the climb is raised
+    /// by <paramref name="raiser"/>. A refusal from either write comes back for the caller to answer with.
     /// </summary>
     private async Task<(ObjectResult? Refusal, EfHatchArea? Area)> MakeAreaAsync(
-        EfHatchPitch pitch, int level, string actor, CancellationToken ct)
+        EfHatchPitch pitch, int level, ClimbRaiser raiser, CancellationToken ct)
     {
         // Two different pitches of one title would both find the name free. The in-memory provider has no lock to take.
         if (db.Database.IsNpgsql())
@@ -289,7 +339,6 @@ public class PitchVerdictsController(
             db, caller, time, pitch.ProjectId, new AreaCreateRequest(name), byKey: false, ct, pitch.Id);
         if (notAdded is not null) return (notAdded, null);
 
-        var raiser = new ClimbRaiser(await SetterAuthority.CallerAsync(actors, ct), actor);
         var notSet = await AreaWrites.SetGoalAsync(db, caller, time, area!, new AreaGoalRequest(level), raiser, ct);
 
         return notSet is null ? (null, area) : (notSet, null);
@@ -310,16 +359,26 @@ public class PitchVerdictsController(
         var reason = verdict.Reason;
         var sameAsIssueId = verdict.SameAsIssueId;
 
+        // Keys' yeses in one project count the day's starts one at a time.
+        if (byKey && call != PitchCalls.No && db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({AllowanceLockClass}, {seen.ProjectId})", ct);
+
         // Two yeses at once would both see the pitch unfiled and file two
         // epics. The second waits here until the first has committed. The
         // in-memory provider has no such thing to take.
         if (db.Database.IsNpgsql())
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({LockClass}, {unchecked((int)id)})", ct);
 
+        // Read after the lock: the call that held it may have filed the pitch.
+        var state = await db.Pitches.AsNoTracking().Where(p => p.Id == id).Select(p => p.State).SingleAsync(ct);
+
+        var allowance = byKey ? await AllowanceAsync(seen, state, call, ct) : null;
+
         // A key saying again what it last said is not news: it leaves no row
-        // and moves nothing. Checked after the lock, so two identical posts at
-        // once write one. A person's verdict is always written.
-        if (byKey)
+        // and moves nothing, unless saying it now starts the pitch. Checked
+        // after the lock, so two identical posts at once write one. A person's
+        // verdict is always written.
+        if (byKey && allowance is null)
         {
             var last = await db.PitchVerdicts.AsNoTracking()
                 .Where(v => v.PitchId == id && v.ByKey && v.Actor == actor)
@@ -329,9 +388,6 @@ public class PitchVerdictsController(
             if (last is not null && last.Call == call && last.Reason == reason && last.SameAsIssueId == sameAsIssueId)
                 return (null, Outcome.Recorded);
         }
-
-        // Read after the lock: the call that held it may have filed the pitch.
-        var state = await db.Pitches.AsNoTracking().Where(p => p.Id == id).Select(p => p.State).SingleAsync(ct);
 
         var files = await FilesAsync(seen.Project!, state, call, byKey, ct);
 
@@ -346,10 +402,22 @@ public class PitchVerdictsController(
             }
         }
 
+        // Who the climb is raised by: the person filing, or the owner whose allowance a key is spending.
+        ClimbRaiser? raiser = null;
+        if (allowance is not null)
+        {
+            level = allowance.Level;
+            raiser = new ClimbRaiser(allowance.OwnerId, allowance.OwnerName, actor);
+        }
+        else if (level is not null)
+        {
+            raiser = new ClimbRaiser(await SetterAuthority.CallerAsync(actors, ct), actor);
+        }
+
         var madeArea = false;
         if (level is { } goal)
         {
-            var (refused, _) = await MakeAreaAsync(seen, goal, actor, ct);
+            var (refused, _) = await MakeAreaAsync(seen, goal, raiser!.Value, ct);
             if (refused is not null) return (Placed(refused, place), Outcome.Recorded);
             madeArea = true;
         }
@@ -410,6 +478,7 @@ public class PitchVerdictsController(
             Reason = reason,
             SameAsIssueId = sameAsIssueId,
             At = now,
+            Started = allowance is not null,
         });
 
         await db.SaveChangesAsync(ct);

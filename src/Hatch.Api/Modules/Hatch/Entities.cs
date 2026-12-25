@@ -640,7 +640,8 @@ public class EfHatchProject
 
     /// <summary>
     /// How many pitches a day an agent's yes may start in this project; 0 means agents only advise.
-    /// Written only by <see cref="ProjectsController.PutAgentAllowance"/>. Nothing spends it yet.
+    /// Written only by <see cref="ProjectsController.PutAgentAllowance"/>;
+    /// spent by <see cref="PitchVerdictsController"/>.
     /// </summary>
     public int AgentAllowancePerDay { get; set; } = ProjectAgentAllowance.DefaultPerDay;
 
@@ -3838,6 +3839,12 @@ public class EfHatchPitchVerdict
     public EfHatchIssue? SameAsIssue { get; set; }
 
     public required DateTimeOffset At { get; set; }
+
+    /// <summary>
+    /// A key's call that started the pitch on the project's agent allowance. These are what
+    /// <see cref="EfHatchProject.AgentAllowancePerDay"/> counts. Never set on a person's call.
+    /// </summary>
+    public bool Started { get; set; }
 }
 
 /// <summary>
@@ -4784,12 +4791,22 @@ public class EfHatchAreaClimb
     public long AreaId { get; set; }
     public EfHatchArea? Area { get; set; }
 
-    /// <summary>The person who raised the goal, where one did. Null for a key.</summary>
+    /// <summary>
+    /// The person who raised the goal, where one did. Null for a key. Where <see cref="AllowanceKey"/> is set, the
+    /// owner whose agent allowance it was raised on.
+    /// </summary>
     public Guid? RaisedBy { get; set; }
 
     /// <summary>Their name, kept as text so it still reads after the person is gone.</summary>
     [MaxLength(Common.PersonName.MaxChars)]
     public required string RaisedByName { get; set; }
+
+    /// <summary>
+    /// The key whose yes on a pitch raised the goal on <see cref="RaisedBy"/>'s allowance, or null where a person
+    /// raised it.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? AllowanceKey { get; set; }
 
     public required DateTimeOffset StartedAt { get; set; }
 

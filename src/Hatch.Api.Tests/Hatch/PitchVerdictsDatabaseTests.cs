@@ -1,6 +1,7 @@
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -342,7 +343,7 @@ public class PitchVerdictsDatabaseTests
         private PitchVerdictsController Controller(HatchContext db) => new(
             db, new FakeTimeProvider(Now),
             new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
-            new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+            new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With(), RosterSeed.For(db, RosterSeed.NewAppDb()))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -359,7 +360,7 @@ public class PitchVerdictsDatabaseTests
                     Key = new EfApiKey { Name = "a key", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now },
                 };
                 var controller = new PitchVerdictsController(
-                    db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+                    db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With(), RosterSeed.For(db, RosterSeed.NewAppDb()))
                 {
                     ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
                 };
@@ -369,6 +370,32 @@ public class PitchVerdictsDatabaseTests
             })).ToArray();
             gate.SetResult();
             await Task.WhenAll(runs);
+        }
+
+        /// <summary>A yes from a key of its own on each pitch, at <paramref name="at"/>, started together.</summary>
+        public async Task<PitchDto[]> RaceKeysAsync(DateTimeOffset at, params long[] ids)
+        {
+            var gate = new TaskCompletionSource();
+            var runs = ids.Select((id, i) => Task.Run(async () =>
+            {
+                await using var db = Open();
+                var caller = new PitchVerdictsControllerTests.StubCallerIdentity
+                {
+                    Key = new EfApiKey { Name = $"key {i}", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now },
+                };
+                var controller = new PitchVerdictsController(
+                    db, new FakeTimeProvider(at), caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With(),
+                    RosterSeed.For(db, RosterSeed.NewAppDb()))
+                {
+                    ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+                };
+                await gate.Task;
+                var result = await controller.PostVerdict(id, new PitchVerdictRequest(PitchCalls.Yes), default);
+                return result.Value
+                    ?? throw new InvalidOperationException($"expected a pitch, got {(result.Result as ObjectResult)?.Value ?? result.Result}");
+            })).ToArray();
+            gate.SetResult();
+            return await Task.WhenAll(runs);
         }
 
         /// <summary>A yes on each pitch, each on its own context as two requests would be, started together.</summary>
@@ -383,7 +410,7 @@ public class PitchVerdictsDatabaseTests
                     Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now },
                 };
                 var controller = new PitchVerdictsController(
-                    db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+                    db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With(), RosterSeed.For(db, RosterSeed.NewAppDb()))
                 {
                     ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
                 };
@@ -394,6 +421,35 @@ public class PitchVerdictsDatabaseTests
             })).ToArray();
             gate.SetResult();
             return await Task.WhenAll(runs);
+        }
+    }
+
+    [SkippableFact]
+    public async Task TwoKeysAtOnce_OnAnAllowanceOfOne_StartOnePitch()
+    {
+        var world = await SeedAsync(laddered: true);
+        await using (var db = world.Open())
+        {
+            var owner = world.Actors.AddPerson("Sam").Id;
+            db.Add(new EfHatchProjectMember { ProjectId = world.ProjectId, PersonId = owner, Role = ProjectMemberRole.Owner, CreatedAt = Now });
+            var project = await db.Projects.SingleAsync(p => p.Id == world.ProjectId);
+            (project.AgentAllowancePerDay, project.AgentAllowanceSetBy) = (1, owner);
+            await db.SaveChangesAsync();
+        }
+
+        // Each round is more than a day after the last, so it has the one place again.
+        for (var round = 0; round < 5; round++)
+        {
+            var at = Now.AddDays(2 * round);
+            var first = await world.SeedPitchAsync(title: $"round {round} first");
+            var second = await world.SeedPitchAsync(title: $"round {round} second");
+
+            var pitches = await world.RaceKeysAsync(at, first, second);
+
+            Assert.Equal(1, pitches.Count(p => p.State == PitchStates.Filed));
+            await using var db = world.Open();
+            Assert.Equal(round + 1, await db.PitchVerdicts.CountAsync(v => v.Started));
+            Assert.Equal(round + 1, await db.Areas.CountAsync());
         }
     }
 
@@ -440,7 +496,7 @@ public class PitchVerdictsDatabaseTests
         {
             await using var db = world.Open();
             var verdicts = new PitchVerdictsController(
-                db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, world.Actors), world.Actors, new RankService(db), TestClaims.With())
+                db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, world.Actors), world.Actors, new RankService(db), TestClaims.With(), RosterSeed.For(db, RosterSeed.NewAppDb()))
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };

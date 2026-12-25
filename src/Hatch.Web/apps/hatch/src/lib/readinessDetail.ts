@@ -144,10 +144,12 @@ export function areaEventWords(
     case 'goal_set': {
       const from = payload.from as { level: number; by: string | null } | null | undefined;
       const to = payload.to as { level: number; by: string | null } | undefined;
-      if (to === undefined) return 'Goal set.';
-      if (from && from.level !== to.level) return `Goal changed from ${label} ${from.level} to ${label} ${to.level}.`;
+      /* A key set it on an owner's agent allowance: say which key, and whose. */
+      const whose = typeof payload.onAllowanceOf === 'string' ? ` By ${event.actor}, on ${payload.onAllowanceOf}'s allowance.` : '';
+      if (to === undefined) return `Goal set.${whose}`;
+      if (from && from.level !== to.level) return `Goal changed from ${label} ${from.level} to ${label} ${to.level}.${whose}`;
       if (from) return to.by === null ? `Goal ${label} ${to.level} no longer has a day.` : `Goal ${label} ${to.level} moved to ${goalDay(to.by, true)}.`;
-      return `Goal set to ${label} ${to.level}${to.by === null ? '' : ` by ${goalDay(to.by, true)}`}.`;
+      return `Goal set to ${label} ${to.level}${to.by === null ? '' : ` by ${goalDay(to.by, true)}`}.${whose}`;
     }
     case 'goal_cleared': {
       const from = payload.from as { level: number } | undefined;
