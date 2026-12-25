@@ -3164,6 +3164,141 @@ public class ProjectsControllerTests
         Assert.IsType<NotFoundResult>((await h.Projects.PutClimbs(999_999, new ProjectClimbsWriteRequest(8), default)).Result);
     }
 
+    // ---- The agent allowance: pitches a day an agent's yes may start ----
+
+    [Fact]
+    public async Task AFreshProject_LetsAnAgentStartNothing_AndNamesNoSetter()
+    {
+        var h = await NewAsync();
+
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.Equal(0, created.AgentAllowancePerDay);
+        Assert.Null(created.AgentAllowanceSetBy);
+        Assert.False(created.AgentAllowanceHoldsNothing);
+    }
+
+    [Fact]
+    public async Task AKey_Is403OnPutAgentAllowance()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutAgentAllowance(h.ProjectId, new ProjectAgentAllowanceWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Equal(0, (await h.Db.Projects.FindAsync(h.ProjectId))!.AgentAllowancePerDay);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutAgentAllowanceNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Contains("only an owner of TST may change how many pitches an agent's yes may start a day", Reason(result.Result));
+        Assert.Equal(0, (await h.Db.Projects.FindAsync(created.Id))!.AgentAllowancePerDay);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public async Task AnAgentAllowanceOutsideZeroToAHundred_IsRefused_AndWritesNothing(int perDay)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(perDay), default);
+
+        Assert.Equal("400: an agent allowance is 0 to 100 pitches a day", Reason(result.Result));
+        Assert.Equal(0, (await h.Db.Projects.FindAsync(created.Id))!.AgentAllowancePerDay);
+        Assert.Empty(await AllowanceEventsAsync(h, created.Id));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(100)]
+    public async Task AnOwner_SetsTheAgentAllowance_AndTheSameValueAgainWritesNothing(int perDay)
+    {
+        var h = await NewAsync();
+        var owner = h.Actors.Me!;
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var set = Assert.IsType<ProjectDto>(Value(await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(perDay), default)));
+        Assert.Equal(perDay, set.AgentAllowancePerDay);
+        Assert.Equal(owner.Name, set.AgentAllowanceSetBy);
+        Assert.False(set.AgentAllowanceHoldsNothing);
+        Assert.Equal(owner.Id, (await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id)).AgentAllowanceSetBy);
+
+        h.Db.ChangeTracker.Clear();
+        Assert.IsType<ProjectDto>(Value(await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(perDay), default)));
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+        Assert.Single(await AllowanceEventsAsync(h, created.Id));
+    }
+
+    [Fact]
+    public async Task EachChangeOfTheAgentAllowance_LeavesAnEventWithTheNumberBeforeAndAfter_AndWhoSetIt()
+    {
+        var h = await NewAsync();
+        var owner = h.Actors.Me!;
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(8), default);
+        await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(0), default);
+
+        var events = await AllowanceEventsAsync(h, created.Id);
+        Assert.Equal(["""{"from":0,"to":8}""", """{"from":8,"to":0}"""], events.Select(e => e.Payload));
+        Assert.All(events, e => Assert.Equal(owner.Name, e.Actor));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnAllowanceWhoseSetterNoLongerOwns_HoldsNothing_UntilAnOwnerSetsItAgain(bool removed)
+    {
+        var h = await NewAsync();
+        var first = h.Actors.Me!;
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(8), default);
+        var second = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, second.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default);
+        h.Actors.Me = second;
+
+        if (removed) await h.Projects.DeleteMember(created.Id, first.Id, default);
+        else await h.Projects.PutMember(created.Id, first.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.Equal(8, read.AgentAllowancePerDay);
+        Assert.Null(read.AgentAllowanceSetBy);
+        Assert.True(read.AgentAllowanceHoldsNothing);
+
+        // The same number is how the other owner takes it up.
+        var again = Assert.IsType<ProjectDto>(Value(await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(8), default)));
+        Assert.Equal(second.Name, again.AgentAllowanceSetBy);
+        Assert.False(again.AgentAllowanceHoldsNothing);
+        Assert.Equal("""{"from":8,"to":8}""", (await AllowanceEventsAsync(h, created.Id))[^1].Payload);
+    }
+
+    [Fact]
+    public async Task APutAgentAllowanceOnNoProject_Is404()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Projects.PutAgentAllowance(999_999, new ProjectAgentAllowanceWriteRequest(8), default)).Result);
+    }
+
+    private static Task<List<EfHatchProjectEvent>> AllowanceEventsAsync(Harness h, int projectId) =>
+        h.Db.ProjectEvents.AsNoTracking()
+            .Where(e => e.ProjectId == projectId && e.Kind == EfHatchProjectEvent.AgentAllowanceChanged)
+            .OrderBy(e => e.Id)
+            .ToListAsync();
+
     [Fact]
     public async Task ANonOwnerApprover_Is403OnPutFeedNamingTheProjectKey()
     {

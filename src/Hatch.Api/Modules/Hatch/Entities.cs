@@ -639,6 +639,21 @@ public class EfHatchProject
     public int AreasClimbingAtOnce { get; set; } = ProjectClimbs.DefaultAtOnce;
 
     /// <summary>
+    /// How many pitches a day an agent's yes may start in this project; 0 means agents only advise.
+    /// Written only by <see cref="ProjectsController.PutAgentAllowance"/>. Nothing spends it yet.
+    /// </summary>
+    public int AgentAllowancePerDay { get; set; } = ProjectAgentAllowance.DefaultPerDay;
+
+    /// <summary>
+    /// The person who last changed <see cref="AgentAllowancePerDay"/>, or null until the first change.
+    /// A person id and not a name, unlike the other <c>*By</c> columns: a start is on that owner's
+    /// authority, so whether they still own the project is asked each time it is read. A bare
+    /// <see cref="Guid"/> and not a foreign key, as <see cref="EfHatchProjectMember.PersonId"/> is.
+    /// Written only by <see cref="ProjectsController.PutAgentAllowance"/>.
+    /// </summary>
+    public Guid? AgentAllowanceSetBy { get; set; }
+
+    /// <summary>
     /// Whether this project binds the tracker's own repository - the project a
     /// session standing in some other project's repository reads to find the
     /// tracker's. At most one project on a board has it on, which the filtered
@@ -5021,6 +5036,12 @@ public class EfHatchProjectEvent
     /// Written only where at least one value went. It names no area and no capability, so neither history reads it.
     /// </summary>
     public const string NumbersRemoved = "numbers_removed";
+
+    /// <summary>
+    /// The project's agent allowance changed: <c>{ from, to }</c>, pitches a day. The actor is the owner who
+    /// set it. It names no area and no capability, so neither history reads it.
+    /// </summary>
+    public const string AgentAllowanceChanged = "agent_allowance_changed";
 
     /// <summary>Not stored: <c>GET /api/areas/{id}/events</c> draws one from each row of the area's level history.</summary>
     public const string LevelChanged = "level_changed";

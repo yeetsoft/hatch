@@ -103,6 +103,13 @@ export interface Project {
   /** How many of this project's areas climb at once, 1 to 100. Absent from a server that predates it,
       which reads as 3. See ProjectDto.AreasClimbingAtOnce. */
   areasClimbingAtOnce?: number;
+  /** How many pitches a day an agent's yes may start, 0 to 100. Absent from a server that predates it,
+      which reads as 0. See ProjectDto.AgentAllowancePerDay. */
+  agentAllowancePerDay?: number;
+  /** The name of the owner who set it, or null where nobody has or that person no longer owns the project. */
+  agentAllowanceSetBy?: string | null;
+  /** True where whoever set the allowance no longer owns the project, so it holds nothing until an owner sets it again. */
+  agentAllowanceHoldsNothing?: boolean;
   /** How many decisions this project may owe a person at once, or null for no limit. Absent from a
       server that predates it. See ProjectDto.DecisionsLimit. */
   decisionsLimit?: number | null;
@@ -2229,6 +2236,11 @@ export interface ProjectShapingWriteRequest {
 /** A write to how many of a project's areas climb at once, 1 to 100. See ProjectClimbsWriteRequest (Hatch.Contracts). */
 export interface ProjectClimbsWriteRequest {
   atOnce: number;
+}
+
+/** A write to how many pitches a day an agent's yes may start, 0 to 100. See ProjectAgentAllowanceWriteRequest (Hatch.Contracts). */
+export interface ProjectAgentAllowanceWriteRequest {
+  perDay: number;
 }
 
 /** A write to a project's question clock; all three null clears it. See ProjectQuestionClockWriteRequest (Hatch.Contracts). */

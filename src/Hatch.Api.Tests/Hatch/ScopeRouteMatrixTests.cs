@@ -698,6 +698,7 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutScreening", Lookup(t => Put($"/api/projects/{t.ProjectId}/screening", new { on = false }))),
         ("ProjectsController.PutShaping", Lookup(t => Put($"/api/projects/{t.ProjectId}/shaping", new { dailyLimit = 5 }))),
         ("ProjectsController.PutClimbs", Lookup(t => Put($"/api/projects/{t.ProjectId}/climbs", new { atOnce = 3 }))),
+        ("ProjectsController.PutAgentAllowance", Lookup(t => Put($"/api/projects/{t.ProjectId}/agent-allowance", new { perDay = 3 }))),
         ("ProjectsController.PutRunnerTags", Lookup(t => Put($"/api/projects/{t.ProjectId}/runner-tags", new { tags = Array.Empty<string>() }))),
         ("ProjectsController.PutBindsTracker", Lookup(t => Put($"/api/projects/{t.ProjectId}/binds-tracker", new { bindsTracker = false }))),
         ("ProjectsController.PutStoriesOnEpics", Lookup(t => Put($"/api/projects/{t.ProjectId}/stories-on-epics", new { storiesOnEpics = false }))),

@@ -114,6 +114,25 @@ checkbox *Runners read pitches from outside*, below the feed's controls on the p
   the project's own pitches and, while the switch is on, those from outside. A project with nothing to
   say shows none.
 
+## What an agent may start
+
+A project owner can give the project an agent allowance: how many pitches a day an agent's yes may
+start. It is the number field *Pitches an agent may start a day*, under the screening switch on the
+project dialog, and `PUT /api/projects/{id}/agent-allowance` with `{"perDay": 5}` sets it. Nothing
+starts a pitch on it yet.
+
+- **It is 0 by default.** Every project, existing or new, starts at 0, and agents only advise. The
+  number is a whole one from 0 to 100.
+- **It acts only in a project with a ladder.**
+- **A start is on the owner's authority.** The project keeps which owner set the number, and the
+  project read carries the number and that owner's name.
+- **Only an owner may set it.** Anyone else sees one sentence saying the number, and no field. A key
+  is refused, and so is a person who does not own the project, each with a sentence.
+- **Each change is kept.** It writes a project event with the number before and after and who set it.
+- **It holds nothing once its setter stops owning the project.** The dialog and the read then say so
+  until an owner sets it again, the same number or another. The dialog's box opens blank, with the old
+  number greyed, and saving it blank leaves things as they are.
+
 ## What the agents think
 
 Keys may give a call on a pitch, and a key's call is advice: it never decides one. Above the calls

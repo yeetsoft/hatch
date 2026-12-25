@@ -79,6 +79,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/screening` | **person** | Sets whether runners read the project's pitches from outside: `{ on }`; owner only, never a key |
 | PUT | `/projects/{id}/shaping` | **person** | Sets how many `shaping` tickets the board files for the project in a day: `{ dailyLimit }`, 1 to 100, default 5; owner only, never a key |
 | PUT | `/projects/{id}/climbs` | **person** | Sets how many of the project's areas climb at once: `{ atOnce }`, 1 to 100, default 3; owner only, never a key |
+| PUT | `/projects/{id}/agent-allowance` | **person** | Sets how many pitches a day an agent's yes may start: `{ perDay }`, 0 to 100, default 0; owner only, never a key |
 | POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control; its text is the issue's Specification, naming no writer, with an empty description |
 | PUT | `/projects/{id}/runner-tags` | **person** | Replaces the whole list of runner tags |
 | PUT | `/projects/{id}/binds-tracker` | **person** | Sets `bindsTracker`, clearing it elsewhere |
@@ -177,7 +178,12 @@ answers with `feedFloor`, `feedBatchSize`, `feedColumnIds`, `feedBrief` and
 `feedDailyLimit`. The screening PUT body is `ProjectScreeningWriteRequest(On)` - `true` lets runners
 read the project's pitches from outside, `false` stops them, and the project answers with
 `screensPitches`, which is true for every project until an owner turns it off. The shaping PUT body is
-`ProjectShapingWriteRequest(DailyLimit)`, and every project read - `GET /api/projects`, and the project a write answers - carries `shapingDailyLimit`: 1 to 100, 5 until an owner sets it. `POST .../reflect` takes no body, and answers
+`ProjectShapingWriteRequest(DailyLimit)`, and every project read - `GET /api/projects`, and the project a write answers - carries `shapingDailyLimit`: 1 to 100, 5 until an owner sets it. The agent-allowance PUT body is
+`ProjectAgentAllowanceWriteRequest(PerDay)`, and every project read carries `agentAllowancePerDay` (0 to
+100, 0 until an owner sets it), `agentAllowanceSetBy` (the name of the owner who set it, or null) and
+`agentAllowanceHoldsNothing` (true where that person no longer owns the project, so the allowance holds
+nothing until an owner sets it again; the name is then null) - see
+[What an agent may start](pitches.md#what-an-agent-may-start). `POST .../reflect` takes no body, and answers
 an `IssueDto` - the reflection it just filed, or, pressed again while that
 one is still open, the same issue with nothing filed; it never writes
 `reflectionLastPeriodStart` either, only the job does. The runner-tags PUT body is
