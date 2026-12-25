@@ -158,6 +158,7 @@ import type {
   ProjectDecisionsLimitWriteRequest,
   ProjectShapingWriteRequest,
   ProjectClimbsWriteRequest,
+  ProjectAgentAllowanceWriteRequest,
   ProjectQuestionClockWriteRequest,
   ProjectFeedStanding,
   ProjectScreeningStanding,
@@ -391,6 +392,9 @@ export const putProjectShaping = (id: number, request: ProjectShapingWriteReques
 /** Sets how many of a project's areas climb at once. */
 export const putProjectClimbs = (id: number, request: ProjectClimbsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/climbs`, { method: 'PUT', ...asJson(request) });
+/** Sets how many pitches a day an agent's yes may start in a project. */
+export const putProjectAgentAllowance = (id: number, request: ProjectAgentAllowanceWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/agent-allowance`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with all three null clears, how long a project's questions wait before the board settles them. */
 export const putProjectQuestionClock = (id: number, request: ProjectQuestionClockWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/question-clock`, { method: 'PUT', ...asJson(request) });

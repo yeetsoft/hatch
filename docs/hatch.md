@@ -823,6 +823,18 @@ How many areas climb at once is another: `AreasClimbingAtOnce` (default 3, `Proj
 dialog's owner-only field is **Areas climbing at once**, under **Climbs**; anyone else reads *Up to N areas climb at
 once.*
 
+The agent allowance is one more: `AgentAllowancePerDay` (default 0, `ProjectAgentAllowance`'s `DefaultPerDay`;
+0 to 100), how many pitches a day an agent's yes may start, and `AgentAllowanceSetBy`, the person id of whoever
+last set it. It is written only through `PUT /projects/{id}/agent-allowance`
+(`ProjectsController.PutAgentAllowance`, body `ProjectAgentAllowanceWriteRequest(PerDay)`), guarded and answered
+as `PutShaping` is. A change stores the caller as the setter and writes one `agent_allowance_changed`
+[project event](#projectevents). The setter is an id and not a name because a start is on that owner's
+authority: each read asks whether they still own the project. `ProjectDto` carries `agentAllowancePerDay`,
+`agentAllowanceSetBy` (the setter's name while they own it) and `agentAllowanceHoldsNothing` (true where they no
+longer do). The stored number is left as it was, and sending that same number then is a write, which makes the
+sender the setter. Nothing spends the allowance yet. The dialog's owner-only field is **Pitches an agent may
+start a day**; anyone else reads *Agents may start up to N pitches a day.*
+
 `ShapingJob` (every fifteen minutes, `FeedJob`'s shell) and the route that asks share one filing path,
 `ShapingFiler.FileDueAsync`, so they cannot disagree. The job's one read is the projects with an
 `AreaShapings` row whose `IssueId` is null; nothing else is read for a project with none. For a project,
@@ -5538,6 +5550,12 @@ on `ProjectId`.
   still left out whole. A change *to* paused is not read; the stretch it opens is
   closed by the next event, or is the one the project holds now. Older rows
   carry none.
+- **`agent_allowance_changed`** - `{ from, to }`, one for each change to the project's
+  agent allowance by `PUT /api/projects/{id}/agent-allowance`, written in the same save as
+  the number. `Actor` is the owner who set it. The same number again writes none, except
+  where its setter no longer owns the project: then `from` and `to` are equal and the event
+  records the new owner taking it up. It names no area and no capability, so neither history
+  reads it.
 - **`ladder_changed`** - `{ before, after, version, proposalId, proposalAuthor }`, one
   for each change to the project's ladder, written in the same save as the
   `ProjectLadders` row (`ProjectId`, `Stages` and `Levels` as `jsonb`, `Version`,
@@ -6436,6 +6454,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/screening` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ on }` — whether runners may read the project's pitches from outside, on until an owner says otherwise; the answer is the `ProjectDto`, with `screensPitches`. `403` with a sentence from a key or from anybody but an owner, `400` on a body without `on`, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/shaping` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ dailyLimit }` — how many shaping tickets the board files for the project in a day, 1 to 100 (default 5); `400` outside it. Answers the project |
 | `/projects/{id}/climbs` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ atOnce }` — how many of the project's areas climb at once, 1 to 100 (default 3); `400` outside it. Answers the project |
+| `/projects/{id}/agent-allowance` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ perDay }` — how many pitches a day an agent's yes may start, 0 to 100 (default 0); `400` outside it. Answers the project |
 | `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, on by default, and an owner can turn it off; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |

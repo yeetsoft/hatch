@@ -457,6 +457,7 @@ public class ScopeListMatrixTests
         "ProjectsController.PutScreening",
         "ProjectsController.PutShaping",
         "ProjectsController.PutClimbs",
+        "ProjectsController.PutAgentAllowance",
         "ProjectsController.PutRepositories",
         "ProjectsController.PutRunnerTags",
         "ProjectsController.PutRunnersWorkContributions",

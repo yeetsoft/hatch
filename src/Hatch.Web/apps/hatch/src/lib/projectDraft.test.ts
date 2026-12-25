@@ -17,6 +17,7 @@ import {
   projectDecisionsLimitDiff,
   projectShapingDiff,
   projectClimbsDiff,
+  projectAgentAllowanceDiff,
   projectQuestionClockDiff,
   projectFeedDiff,
   feedWaitsForPerson,
@@ -137,6 +138,8 @@ describe('openProjectDraft', () => {
       decisionsLimit: null,
       shapingDailyLimit: 5,
       areasClimbingAtOnce: 3,
+      agentAllowancePerDay: 0,
+      agentAllowanceHoldsNothing: false,
       questionClock: { easyMinutes: null, hardMinutes: null, level: null, awayEasyMinutes: null, awayHardMinutes: null },
     });
     expect(draft.decisionsLimit).toBe('');
@@ -1775,6 +1778,58 @@ describe('projectClimbsDiff', () => {
   it('leaves 0 and 101 for the server to refuse', () => {
     expect(projectClimbsDiff(withNumber('0', 7))).toEqual({ atOnce: 0 });
     expect(projectClimbsDiff(withNumber('101', 7))).toEqual({ atOnce: 101 });
+  });
+});
+
+describe('projectAgentAllowanceDiff', () => {
+  const bare = {
+    id: 1,
+    key: 'AER',
+    name: 'Aerial',
+    color: null,
+    icon: null,
+    repositories: [],
+    landing: 'pull-request',
+    checksRequired: true,
+    onePullRequest: false,
+    autoHealBugEnabled: false,
+    onePullRequestPolicy: 'optional',
+    runnerTags: [],
+    reflectionCadenceDays: null,
+  } as unknown as Project;
+  const typed = (value: string | undefined, held: number | undefined, holdsNothing = false): ProjectDraft => ({
+    ...openProjectDraft({ ...bare, agentAllowancePerDay: held, agentAllowanceHoldsNothing: holdsNothing }),
+    agentAllowancePerDay: value,
+  });
+
+  it('opens as the held number, 0 where the server predates the field, and blank where it holds nothing', () => {
+    expect(openProjectDraft(bare).agentAllowancePerDay).toBe('0');
+    expect(openProjectDraft({ ...bare, agentAllowancePerDay: 7 }).agentAllowancePerDay).toBe('7');
+    expect(openProjectDraft({ ...bare, agentAllowancePerDay: 7, agentAllowanceHoldsNothing: true }).agentAllowancePerDay).toBe('');
+  });
+
+  it('is null when the number is the held one, or the draft carries none', () => {
+    expect(projectAgentAllowanceDiff(typed('0', undefined))).toBeNull();
+    expect(projectAgentAllowanceDiff(typed('7', 7))).toBeNull();
+    expect(projectAgentAllowanceDiff(typed(undefined, 7))).toBeNull();
+  });
+
+  it('carries the number once it differs, 0 included', () => {
+    expect(projectAgentAllowanceDiff(typed(' 20 ', 7))).toEqual({ perDay: 20 });
+    expect(projectAgentAllowanceDiff(typed('0', 7))).toEqual({ perDay: 0 });
+    expect(projectAgentAllowanceDiff(typed('101', 7))).toEqual({ perDay: 101 });
+  });
+
+  it('sends -1 for text that is no whole number, a blank box included, so it never reads as 0', () => {
+    expect(projectAgentAllowanceDiff(typed('', 7))).toEqual({ perDay: -1 });
+    expect(projectAgentAllowanceDiff(typed('', 0))).toEqual({ perDay: -1 });
+    expect(projectAgentAllowanceDiff(typed('2.5', 7))).toEqual({ perDay: -1 });
+  });
+
+  it('leaves a blank box alone where the allowance holds nothing, and sends any number typed there', () => {
+    expect(projectAgentAllowanceDiff(typed('', 7, true))).toBeNull();
+    expect(projectAgentAllowanceDiff(typed('7', 7, true))).toEqual({ perDay: 7 });
+    expect(projectAgentAllowanceDiff(typed('0', 0, true))).toEqual({ perDay: 0 });
   });
 });
 

@@ -996,6 +996,53 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// How many pitches a day an agent's yes may start - <see cref="EfHatchProject.AgentAllowancePerDay"/>,
+    /// 0 to 100. Only an owner may call this, and no API key may. A change keeps who made it and leaves
+    /// one project event. Sending what is already stored writes nothing, the setter included - except
+    /// where that setter is no longer an owner, when the same number is how an owner sets it again.
+    /// </summary>
+    [HttpPut("{id:int}/agent-allowance")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutAgentAllowance(int id, ProjectAgentAllowanceWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change how many pitches an agent's yes may start a day") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.PerDay is < ProjectAgentAllowance.MinPerDay or > ProjectAgentAllowance.MaxPerDay)
+            return BadRequest($"an agent allowance is {ProjectAgentAllowance.MinPerDay} to {ProjectAgentAllowance.MaxPerDay} pitches a day");
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+
+        if (request.PerDay != project.AgentAllowancePerDay || AgentAllowanceOf(project, members).HoldsNothing)
+        {
+            var was = project.AgentAllowancePerDay;
+            project.AgentAllowancePerDay = request.PerDay;
+            project.AgentAllowanceSetBy = await SetterAuthority.CallerAsync(actors, ct);
+            var actor = await caller.ActorNameAsync(ct);
+            db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = project.Id,
+                Actor = actor,
+                Kind = EfHatchProjectEvent.AgentAllowanceChanged,
+                Payload = JsonSerializer.Serialize(new { from = was, to = request.PerDay }),
+                At = time.GetUtcNow(),
+            });
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} agent allowance set to {PerDay} by {Actor}", project.Key, project.AgentAllowancePerDay, actor);
+        }
+
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Whether runners may read this project's pitches from outside -
     /// <see cref="EfHatchProject.ScreensPitches"/>. Only an owner may call this, and
     /// no API key may: it is a person's switch. The body is <c>{"on": true}</c> or
@@ -1722,8 +1769,10 @@ public class ProjectsController(
     private static ProjectDto ToDto(
         EfHatchProject project, int issueCount, IReadOnlyList<ProjectRepositoryDto> repositories, DateTimeOffset? logoUpdatedAt,
         IReadOnlyList<ProjectMemberDto> members, bool canApprove, bool canAdminister, DateTimeOffset now,
-        ProjectTrainActDto? trainDriver = null, int? decisionsOwed = null) =>
-        new(project.Id, project.Key, project.Name, issueCount, project.CreatedAt, project.Color, project.Icon, repositories, logoUpdatedAt,
+        ProjectTrainActDto? trainDriver = null, int? decisionsOwed = null)
+    {
+        var allowance = AgentAllowanceOf(project, members);
+        return new(project.Id, project.Key, project.Name, issueCount, project.CreatedAt, project.Color, project.Icon, repositories, logoUpdatedAt,
             members, canApprove, canAdminister, project.Landing, project.ChecksRequired, project.OnePullRequest,
             PriorityLevels.Name(project.AutoHealBugPriority), PreApprovalLevels.Name(project.AutoHealBugPreApproval),
             project.AutoHealBugEnabled, project.AutoHealBugStatusId,
@@ -1754,7 +1803,21 @@ public class ProjectsController(
             project.QuestionClockBy, project.QuestionClockAt,
             project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes,
             project.ShapingDailyLimit,
-            project.AreasClimbingAtOnce);
+            project.AreasClimbingAtOnce,
+            project.AgentAllowancePerDay, allowance.SetBy, allowance.HoldsNothing);
+    }
+
+    /// <summary>
+    /// Whose authority the agent allowance stands on, read from <paramref name="members"/> (live people
+    /// only): the setter's name while they are still an owner, else no name and "holds nothing". Both are
+    /// empty where nobody has set it.
+    /// </summary>
+    private static (string? SetBy, bool HoldsNothing) AgentAllowanceOf(EfHatchProject project, IReadOnlyList<ProjectMemberDto> members)
+    {
+        if (project.AgentAllowanceSetBy is not { } setter) return (null, false);
+        var owner = members.FirstOrDefault(m => m.PersonId == setter && m.Role == ProjectMemberRole.Owner);
+        return (owner?.Name, owner is null);
+    }
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique
