@@ -19,7 +19,7 @@ import type {
   ReadinessVerdict,
 } from '../../../types';
 import { countOf, numbersOf } from '../filters';
-import { get, json, write, type Route } from '../router';
+import { badRequest, get, json, write, type Route } from '../router';
 import type { DemoState } from '../state';
 
 const DAY = 86_400_000;
@@ -336,18 +336,95 @@ export const routes: Route[] = [
   get('/api/readiness', ({ state, query }) => json(readinessOf(state, numbersOf(query, 'projectId'), query.get('since')))),
 
   get('/api/readiness/areas', ({ state, query }) => {
+    const refusal = refusalOf(query);
+    if (refusal !== null) return badRequest(refusal);
+
     const read = readinessOf(state, numbersOf(query, 'projectId'), null);
-    const rows = read.projects.flatMap((p) => p.areas.map((area) => rowOf(area, p, state.now.getTime())));
+    const filters = new Set(query.getAll('filter').map((f) => f.trim().toLowerCase()));
+    const search = (query.get('search') ?? '').trim().toLowerCase();
+
+    const items = read.projects
+      .flatMap((p) => p.areas.map((area) => ({ area, row: rowOf(area, p, state.now.getTime()) })))
+      .map((item, index): Item => ({ ...item, index }));
+    /* A waiting pitch belongs to no area until a yes, so asking for areas with a proposal is asking for the proposals. */
+    const matched = filters.has('has-proposal') ? [] : items.filter((item) => matches(item, filters, search));
+    const ordered = sorted(matched, (query.get('order') ?? 'name').toLowerCase(), query.get('desc')?.toLowerCase() === 'true');
+
     const offset = countOf(query, 'offset', 0);
     const page: ReadinessAreaList = {
       readAt: read.readAt,
-      total: rows.length,
-      rows: rows.slice(offset, offset + countOf(query, 'limit', 50)),
-      proposals: [],
+      total: ordered.length,
+      rows: ordered.slice(offset, offset + countOf(query, 'limit', 50)).map((item) => item.row),
+      proposals: read.projects.flatMap((p) =>
+        (p.proposals ?? []).map((pitch): ReadinessAreaRow => ({
+          kind: 'proposal',
+          id: pitch.id,
+          projectKey: p.key,
+          name: pitch.title,
+          level: pitch.level,
+          levelName: pitch.levelName,
+        })),
+      ),
     };
     return json(page);
   }),
 ];
+
+const FILTERS = ['waiting-on-person', 'climbing', 'waiting-to-climb', 'at-rest', 'has-proposal', 'started-by-agent', 'much-used-at-rest'];
+const ORDERS = ['name', 'level', 'goal', 'cost', 'moved'];
+
+/** The sentence the server refuses the arguments with, or null where they are good. */
+function refusalOf(query: URLSearchParams): string | null {
+  const filters = query.getAll('filter').map((f) => f.toLowerCase());
+  const unknown = filters.find((f) => !FILTERS.includes(f));
+  if (unknown !== undefined) return `filter '${unknown}' is not one of: ${FILTERS.join(', ')}`;
+  if (filters.includes('much-used-at-rest') && !(query.get('used') ?? '').trim()) {
+    return 'filter much-used-at-rest needs used, the name of the number that counts as use';
+  }
+  const order = query.get('order');
+  if (order !== null && !ORDERS.includes(order.toLowerCase())) return `order '${order}' is not one of: ${ORDERS.join(', ')}`;
+  return null;
+}
+
+/** One area's row and its place in the chart's order. */
+interface Item {
+  area: ReadinessArea;
+  row: ReadinessAreaRow;
+  index: number;
+}
+
+function matches({ area, row }: Item, filters: Set<string>, search: string): boolean {
+  const state = row.climb?.state;
+  const atRest = area.level !== null && (!area.climb || area.climb.state === 'at_rest');
+
+  if (filters.has('waiting-on-person') && !row.waitsOn) return false;
+  if (filters.has('climbing') && state !== 'climbing') return false;
+  if (filters.has('waiting-to-climb') && state !== 'waiting') return false;
+  if (filters.has('at-rest') && !atRest) return false;
+  if (filters.has('started-by-agent') && !row.startedByAgent) return false;
+  /* Much used is read from a number, and no area of the sample holds one. */
+  if (filters.has('much-used-at-rest')) return false;
+
+  return !search || [row.name, ...(row.path ?? [])].some((name) => name.toLowerCase().includes(search));
+}
+
+/** `name` is the chart's order. The others put a row with nothing to compare last, whichever way they run. */
+function sorted(items: Item[], order: string, desc: boolean): Item[] {
+  if (order === 'name') return [...items].sort((a, b) => (desc ? b.index - a.index : a.index - b.index));
+
+  const key = ({ row }: Item): number | null => {
+    if (order === 'level') return row.level ?? null;
+    if (order === 'goal') return row.goal?.level ?? null;
+    if (order === 'cost') return row.cost?.spentUsd ?? null;
+    return row.movedAt ? Date.parse(row.movedAt) : null;
+  };
+
+  return [...items].sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    if (x === null || y === null) return x === y ? a.index - b.index : x === null ? 1 : -1;
+    return (desc ? y - x : x - y) || a.index - b.index;
+  });
+}
 
 /** One area of the chart as a row of the list, the way the server makes one. */
 function rowOf(area: ReadinessArea, project: ReadinessProject, now: number): ReadinessAreaRow {
@@ -356,6 +433,7 @@ function rowOf(area: ReadinessArea, project: ReadinessProject, now: number): Rea
   const move = MOVES[area.name];
   const waits = goal && area.capabilities.some((c) => c.waitsOnPerson && goal.gap.some((g) => g.capabilityId === c.id));
   const why = waits ? 'A question, a hold or a flag on its work waits for somebody.' : goal?.pastDate ? 'Its goal\u2019s day has passed.' : null;
+  const start = project.startedByAgents?.find((s) => s.areaId === area.id);
 
   return {
     kind: 'area',
@@ -369,8 +447,10 @@ function rowOf(area: ReadinessArea, project: ReadinessProject, now: number): Rea
     levelName: area.levelName ?? undefined,
     stageName: area.stageName ?? undefined,
     goal: goal && { level: goal.level, levelName: goal.levelName, by: goal.by, met: goal.met, pastDate: goal.pastDate },
+    climb: area.climb ?? undefined,
     shaping: area.shaping ?? undefined,
     waitsOn: why === null ? undefined : { who: 'person', why },
+    startedByAgent: start && { pitchId: start.pitchId, title: start.title, key: start.key, call: start.call, at: start.at },
     numbers: [],
     movedAt: move === undefined ? undefined : new Date(now - move.daysAgo * DAY).toISOString(),
   };

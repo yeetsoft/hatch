@@ -19,6 +19,9 @@ namespace Hatch.Api.Tests.E2e;
 /// none. The switch and the address are pressed,
 /// the rows read and saved in both themes, the thousand scrolled to its end, and the empty words read. Keyboard order is
 /// checked in Chromium, since WebKit's Tab passes links by.</para>
+///
+/// <para>HA-4081's: a link opens narrowed and ordered, a narrowing that matches nothing is cleared in one press, and, on a
+/// host of its own, the local person saves, renames and removes a view and picks the one the page opens at.</para>
 /// </summary>
 public class ReadinessSteerPageTests(ITestOutputHelper output)
 {
@@ -39,7 +42,8 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
         () => {
           const t = (el) => el.textContent.replace(/\s+/g, ' ').trim();
           const presses = [...document.querySelectorAll(
-            '.hatch-steer-list a, .hatch-steer-list button, .hatch-steer-more button, .hatch-page-header__switch button')];
+            '.hatch-steer-list a, .hatch-steer-list button, .hatch-steer-more button, .hatch-page-header__switch button, '
+            + '.hatch-steer-bar button, .hatch-steer-bar label.hatch-facet, .hatch-steer-bar input')];
           return {
             rows: [...document.querySelectorAll('.hatch-steer-row')].map((r) => ({
               name: t(r.querySelector('.hatch-steer-row__name')),
@@ -69,6 +73,129 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
         return RunAsync("ReadinessSteerPhone", "phone", DeviceProfile.IPhone14Pro);
     }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task AView_IsKeptAndOpensThePage_AtTheDesktopProfile() => RunViewsAsync("ReadinessSteerViewsDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task AView_IsKeptAndOpensThePage_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunViewsAsync("ReadinessSteerViewsPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    private async Task RunViewsAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var filed = await deadline.BoundAsync("filing the projects", () => FileAsync(baseUrl));
+            await deadline.BoundAsync("seeding the areas", () => SeedAsync(harness.Services, filed));
+
+            await harness.OpenAsync(deadline, baseUrl, "/readiness?scope=ONE");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
+
+            // Saved under the narrowing's own words, or another name.
+            await harness.ClickAsync(deadline, Chip("At rest"));
+            await ExpectAddressAsync(harness, deadline, "filter=at-rest", true);
+            await OpenViewsAsync(harness, deadline);
+            await ExpectTextAsync(harness, deadline, $"{Item}[aria-current=\"true\"]", "At rest");
+            await harness.ClickAsync(deadline, $"{Item}:text-is(\"Save current view\")");
+            await deadline.BoundAsync("the name it offers", () => Assertions.Expect(harness.Page!.Locator(NameBox)).ToHaveValueAsync("At rest"));
+            await harness.FillAsync(deadline, NameBox, "Quiet ones");
+            await harness.ClickAsync(deadline, $"{Dialog} button:text-is(\"Save\")");
+            await ExpectTextAsync(harness, deadline, ViewName, "Quiet ones");
+
+            await OpenViewsAsync(harness, deadline);
+            await harness.ClickAsync(deadline, $"{Item}:text-is(\"Rename Quiet ones\")");
+            await harness.FillAsync(deadline, NameBox, "Still ones");
+            await harness.ClickAsync(deadline, $"{Dialog} button:text-is(\"Save\")");
+            await ExpectTextAsync(harness, deadline, ViewName, "Still ones");
+
+            // The chosen view opens on a bare address.
+            await OpenViewsAsync(harness, deadline);
+            await harness.ClickAsync(deadline, $"{Item}:text-is(\"Open the page at this one\")");
+            await OpenViewsAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, $"{Named("Still ones")} .hatch-steer-bar__opens");
+            await AssertNoSidewaysScrollAsync(harness, deadline);
+            await SaveThemesAsync(harness, deadline, $"readiness-steer-views-{profileName}");
+            await harness.PressKeyAsync(deadline, "Escape");
+
+            await harness.GoToAsync(deadline, "/readiness?scope=ONE");
+            await ExpectAddressAsync(harness, deadline, "filter=at-rest", true);
+            await ExpectTextAsync(harness, deadline, ViewName, "Still ones");
+
+            // A built-in one too. It matches nothing here, and Clear stays cleared, a change of side included.
+            await OpenViewsAsync(harness, deadline);
+            await harness.ClickAsync(deadline, Named("Climbing"));
+            await ExpectAddressAsync(harness, deadline, "filter=climbing", true);
+            await OpenViewsAsync(harness, deadline);
+            await harness.ClickAsync(deadline, $"{Item}:text-is(\"Open the page at this one\")");
+            await OpenViewsAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, $"{Named("Climbing")} .hatch-steer-bar__opens");
+            await harness.GoToAsync(deadline, "/readiness?scope=ONE");
+            await harness.WaitForVisibleAsync(deadline, "text=No area matches Climbing.");
+            await ExpectAddressAsync(harness, deadline, "filter=climbing", true);
+            await harness.ClickAsync(deadline, ".hatch-empty button:text-is(\"Clear\")");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
+            await ExpectAddressAsync(harness, deadline, "filter=", false);
+            await harness.ClickAsync(deadline, Report);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
+            await harness.ClickAsync(deadline, Steer);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
+            await ExpectAddressAsync(harness, deadline, "filter=", false);
+
+            // Removed.
+            await OpenViewsAsync(harness, deadline);
+            await harness.ClickAsync(deadline, Named("Still ones"));
+            await ExpectTextAsync(harness, deadline, ViewName, "Still ones");
+            await OpenViewsAsync(harness, deadline);
+            await harness.ClickAsync(deadline, $"{Item}:text-is(\"Remove Still ones\")");
+            await harness.ClickAsync(deadline, $"{Dialog} button:text-is(\"Remove it\")");
+            await ExpectTextAsync(harness, deadline, ViewName, "At rest");
+            await deadline.BoundAsync("the view gone", () => Assertions.Expect(harness.Page!.Locator(Named("Still ones"))).ToHaveCountAsync(0));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private const string Item = "button.hatch-steer-bar__item";
+    private const string Dialog = "[aria-modal=\"true\"]";
+    private const string NameBox = "input[aria-label=\"View's name\"]";
+    private const string ViewName = ".hatch-steer-bar__view-name";
+
+    private static string Chip(string words) => $".hatch-steer-bar__filters button:text-is(\"{words}\")";
+
+    /// <summary>A view's own row in the open picker.</summary>
+    private static string Named(string words) => $"{Item}:has(> span:text-is(\"{words}\"))";
+
+    private static Task OpenViewsAsync(E2eHarness harness, Deadline deadline) =>
+        harness.ClickAsync(deadline, "button.hatch-steer-bar__view");
+
+    private static Task ExpectAddressAsync(E2eHarness harness, Deadline deadline, string part, bool there) =>
+        harness.WaitForFunctionAsync(
+            deadline, $"the address {(there ? "naming" : "without")} {part}",
+            "([part, there]) => window.location.search.includes(part) === there", new object[] { part, there });
+
+    private static async Task AssertNoSidewaysScrollAsync(E2eHarness harness, Deadline deadline) =>
+        Assert.True(await harness.EvaluateAsync<bool>(
+            deadline, "reading the width", "() => document.documentElement.scrollWidth <= window.innerWidth"),
+            "the page scrolls sideways");
 
     private async Task RunAsync(string name, string profileName, DeviceProfile? profile)
     {
@@ -242,6 +369,49 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             AssertFits(all);
             output.WriteLine($"{profileName}: {all.Drawn} of {all.Rows.Length} rows drawn after scrolling");
 
+            // A link reopens its view: the search in the box, its rows naming what they are under.
+            await harness.GoToAsync(deadline, "/readiness?scope=HUN&search=area+3");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
+            var found = await ReadAsync(harness, deadline);
+            Assert.Equal(11, found.Rows.Length);
+            Assert.Contains("under area 2", found.Rows[0].Text);
+            Assert.DoesNotContain(found.Rows, r => r.Under);
+            await deadline.BoundAsync("the search in the box", () => Assertions.Expect(harness.Page!.Locator(".hatch-steer-bar__search")).ToHaveValueAsync("area 3"));
+            AssertFits(found);
+            if (phone) Assert.Empty(found.Short);
+            await SaveThemesAsync(harness, deadline, $"readiness-steer-narrowed-{profileName}");
+
+            // A chip changes the address. Nothing matches, the page says so, and one press brings the list back.
+            await harness.ClickAsync(deadline, Chip("Waiting on me"));
+            await ExpectAddressAsync(harness, deadline, "filter=waiting-on-person", true);
+            await harness.WaitForVisibleAsync(deadline, "text=No area matches Waiting on me, search \"area 3\".");
+            await SaveThemesAsync(harness, deadline, $"readiness-steer-nothing-{profileName}");
+            await harness.ClickAsync(deadline, ".hatch-empty button:text-is(\"Clear\")");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row--under");
+            await ExpectAddressAsync(harness, deadline, "filter=", false);
+            await ExpectAddressAsync(harness, deadline, "search=", false);
+            await deadline.BoundAsync("the box emptied", () => Assertions.Expect(harness.Page!.Locator(".hatch-steer-bar__search")).ToHaveValueAsync(""));
+
+            // The box writes what is typed.
+            await harness.FillAsync(deadline, ".hatch-steer-bar__search", "area 99");
+            await ExpectAddressAsync(harness, deadline, "search=area+99", true);
+            await harness.WaitForFunctionAsync(deadline, "one row found", "() => document.querySelectorAll('.hatch-steer-row').length === 1");
+
+            // A link reads the pages it names.
+            await harness.GoToAsync(deadline, "/readiness?scope=THO&pages=3");
+            await harness.WaitForFunctionAsync(deadline, "reading three pages", "() => document.querySelectorAll('.hatch-steer-row').length >= 600");
+            Assert.Equal(600, (await ReadAsync(harness, deadline)).Rows.Length);
+            await ExpectAddressAsync(harness, deadline, "pages=3", true);
+
+            // Level order is no tree: no row is indented.
+            await harness.GoToAsync(deadline, "/readiness?scope=HUN&order=level&desc=true");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
+            var byLevel = await ReadAsync(harness, deadline);
+            Assert.Equal(100, byLevel.Rows.Length);
+            Assert.DoesNotContain(byLevel.Rows, r => r.Under);
+            Assert.Single(byLevel.Rows.Select(r => r.Left).Distinct());
+            AssertFits(byLevel);
+
             // A scope with no area says so.
             await harness.GoToAsync(deadline, "/readiness?scope=NIL");
             await harness.WaitForVisibleAsync(deadline, $"text={Empty}");
@@ -260,10 +430,10 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Tab goes from the switch down the rows in reading order, each with a focus that shows.</summary>
+    /// <summary>Tab goes from the bar's last control down the rows in reading order, each with a focus that shows.</summary>
     private static async Task AssertTabOrderAsync(E2eHarness harness, Deadline deadline)
     {
-        await deadline.BoundAsync("focusing the switch", () => harness.Page!.Locator(Report).FocusAsync());
+        await deadline.BoundAsync("focusing the bar's last control", () => harness.Page!.Locator("button.hatch-steer-bar__view").FocusAsync());
         foreach (var expected in new[] { "area 1", "area 2", "area 3, under area 2", "area 4" })
         {
             await harness.PressKeyAsync(deadline, "Tab");
