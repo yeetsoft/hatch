@@ -1420,6 +1420,10 @@ An area with [drafts](readiness#writing-capabilities-into-an-area), capabilities
 there is none, that do not hold, lists them on a line of their own under the next level, by level and then id,
 as `drafts: TRL 8 #31 Page the on-call; TRL 9 #32 Quiet hours`. An area with none prints no such line.
 
+A project with a ladder whose pitches wait ends with one line of [proposals](readiness#proposals): how many wait, how many at each level,
+and the first five titles, as `PYC proposals  9: 4 at Level 2 Sketched, 5 at Level 1 Idea  - Quiet hours; Weekly digest; Export; Dark mode; Search`.
+Where more wait than the 200 the read lists, the line adds how many were not listed and the level counts are of those listed. A project with none has no such line.
+
 With `--since`, an area that moved after that instant ends its line with the level it
 stood at then, as `HA Alerts  TRL 5  Works in a relevant setting  from 4`. An area
 that did not move, or went up and came back, and a heading, add nothing.

@@ -5803,9 +5803,32 @@ public record ReadinessDto(
 /// <summary>One project's areas, each top-level area followed by those under it.</summary>
 /// <param name="Ladder">The project's ladder, or null where it has none or a cleared one.</param>
 /// <param name="Shaping">The project's shaping pace. The read always sets it.</param>
+/// <param name="Proposals">
+/// In a project with a ladder, its waiting pitches: its own first, then those from outside; within each the agents' pick
+/// first, then the older. At most 200. Absent from the JSON where the project has no ladder, and from a read that asked
+/// for none (the readiness file and the Slack post).
+/// </param>
+/// <param name="ProposalsMore">How many waiting pitches <paramref name="Proposals"/> leaves out; absent wherever it is.</param>
 public record ReadinessProjectDto(
     int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas, ReadinessLadderDto? Ladder = null,
-    ReadinessProjectShapingDto? Shaping = null);
+    ReadinessProjectShapingDto? Shaping = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessProposalDto>? Proposals = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ProposalsMore = null);
+
+/// <summary>One waiting pitch as the readiness read carries it. Never its body.</summary>
+/// <param name="SourceKind">One of <c>brainstorm</c>, <c>person</c>, <c>key</c> or <c>outside</c>.</param>
+/// <param name="Source">
+/// The brainstorm's key for <c>brainstorm</c>, the sender's source name for <c>outside</c>, else the name of who filed it,
+/// or <c>a person</c> where that name is an email.
+/// </param>
+/// <param name="Asked">How many times the idea has been put.</param>
+/// <param name="CreatedAt">When it was filed.</param>
+/// <param name="Agents">How many keys' latest call on it is each of the three.</param>
+/// <param name="Level">1 for a pitch from outside, 2 for one from a brainstorm, a person or a key.</param>
+/// <param name="LevelName">That level's name in the project's ladder.</param>
+public record ReadinessProposalDto(
+    long Id, string Title, string SourceKind, string Source, int Asked, DateTimeOffset CreatedAt, PitchAgentsDto Agents,
+    int Level, string LevelName);
 
 /// <summary>How fast a project's shaping asks are filed, and how many wait.</summary>
 /// <param name="DailyLimit">The most shaping tickets the board files for the project in a day.</param>

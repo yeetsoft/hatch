@@ -6467,6 +6467,26 @@ export interface ReadinessProject {
   ladder?: ReadinessLadder | null;
   /** The project's shaping pace. */
   shaping?: ReadinessProjectShaping | null;
+  /** The waiting pitches of a project with a ladder: its own first, then those from outside, at most 200. Absent without a ladder. */
+  proposals?: ReadinessProposal[] | null;
+  /** How many waiting pitches `proposals` leaves out. */
+  proposalsMore?: number | null;
+}
+
+/** One waiting pitch as the readiness read carries it, without its body. Mirrors ReadinessProposalDto. */
+export interface ReadinessProposal {
+  id: number;
+  title: string;
+  sourceKind: PitchSourceKind;
+  /** The brainstorm's key for a brainstorm, the sender's source name for outside, else who filed it, or `a person` where that is an email. */
+  source: string;
+  /** How many times the idea has been put. */
+  asked: number;
+  createdAt: string;
+  agents: PitchAgents;
+  /** 1 from outside, else 2. */
+  level: number;
+  levelName: string;
 }
 
 /** One thing that happened to an area or a capability of its project, as `GET /api/areas/{id}/events`
