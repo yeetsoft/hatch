@@ -64,7 +64,7 @@ public sealed class ReadinessPdf(
         if (AmbitionReads.OffsetRefusal(offsetMinutes) is { } offsetRefusal)
             return ReportFile.Failed(offsetRefusal, StatusCodes.Status400BadRequest);
 
-        var read = await ReadinessReads.ReadAsync(bounded, actors, time, projectId, since, basis, ct);
+        var read = await ReadinessReads.ReadAsync(bounded, actors, time, projectId, since, basis, withProposals: false, ct);
         var project = read.Projects.SingleOrDefault(p => p.Id == projectId) ?? new ReadinessProjectDto(projectId, "", "", []);
 
         if (leaveOut.Count > 0)

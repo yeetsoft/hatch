@@ -365,6 +365,21 @@ describe('a draft on the sheets', () => {
   });
 });
 
+describe('proposals', () => {
+  const proposals = [
+    { id: 9, title: 'An idea not for paper', sourceKind: 'person' as const, source: 'Ada', asked: 1, createdAt: '2026-12-10T09:00:00Z', agents: { yes: 1, yesDesign: 0, no: 0 }, level: 2, levelName: 'Sketch' },
+  ];
+  const read = { ...READ, projects: READ.projects.map((p) => ({ ...p, proposals, proposalsMore: 5 })) };
+
+  it.each(['client', 'team'] as const)('are on no sheet of the %s file', (written) => {
+    const html = draw({ read, written });
+
+    expect(html).not.toContain('An idea not for paper');
+    expect(html).not.toContain('hatch-readiness-proposal');
+    expect(html).not.toContain('more on the Pitches page');
+  });
+});
+
 describe('what is left out', () => {
   const narrowed = (leaveOut: number[], written: 'client' | 'team') => {
     const read = text(draw({ read: narrowRead(READ, leaveOut), written }));

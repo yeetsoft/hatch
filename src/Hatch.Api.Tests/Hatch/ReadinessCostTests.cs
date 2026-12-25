@@ -114,7 +114,7 @@ public class ReadinessCostTests
             if (withCost) return (await controller.Get(null, null, default)).Value!;
 
             return await ReadinessReads.ReadAsync(
-                db, new StubActorDirectory(), new FakeTimeProvider(Start), null, Start.AddDays(-7), "week", default);
+                db, new StubActorDirectory(), new FakeTimeProvider(Start), null, Start.AddDays(-7), "week", withProposals: false, default);
         }
 
         /// <summary>A reader who sees only this project, over the same rows.</summary>
