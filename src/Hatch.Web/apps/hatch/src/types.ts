@@ -6768,6 +6768,14 @@ export interface ReadinessAreaRow {
   numbers?: ReadinessNumber[];
   cost?: ReadinessRowCost;
   movedAt?: string;
+  /** The drafted capabilities the area holds, counted at each level, lowest first; left out where it holds none. */
+  drafts?: ReadinessRowDraft[];
+}
+
+/** How many drafts an area holds at one level. Mirrors ReadinessRowDraftDto. */
+export interface ReadinessRowDraft {
+  level: number;
+  count: number;
 }
 
 /** A person's own saved view of the Steer list: its name and the query string it holds. Mirrors ReadinessViewDto.

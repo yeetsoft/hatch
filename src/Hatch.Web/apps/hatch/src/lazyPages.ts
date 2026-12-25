@@ -21,6 +21,7 @@ export const ReadinessPrintPage = lazy(() =>
   import('./pages/ReadinessPrintPage').then((m) => ({ default: m.ReadinessPrintPage })),
 );
 export const ReadinessPage = lazy(() => import('./pages/ReadinessPage').then((m) => ({ default: m.ReadinessPage })));
+export const AreaNextLevelsPage = lazy(() => import('./pages/AreaNextLevelsPage').then((m) => ({ default: m.AreaNextLevelsPage })));
 export const ProductPage = lazy(() => import('./pages/ProductPage').then((m) => ({ default: m.ProductPage })));
 export const BallotPage = lazy(() => import('./pages/BallotPage').then((m) => ({ default: m.BallotPage })));
 export const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })));

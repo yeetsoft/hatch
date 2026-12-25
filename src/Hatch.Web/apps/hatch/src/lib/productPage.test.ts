@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   chartPath,
   costRows,
+  draftSummary,
   idInPath,
   levelByWeek,
   linePath,
+  nextLevelsPath,
   numbersByWeek,
   productPagePath,
   tabInAddress,
@@ -118,5 +120,18 @@ describe('costRows', () => {
     };
     const levels = [{ level: 2, name: 'Concept', stage: 'Concept', meaning: '', proof: '' }];
     expect(costRows(cost, levels).map((r) => r.name)).toEqual(['5', '2 Concept', 'No level']);
+  });
+});
+
+describe('the next levels page', () => {
+  it('has an address of its own under the area, with the scope on it', () => {
+    expect(nextLevelsPath(7, [])).toBe('/readiness/products/7/next-levels');
+    expect(nextLevelsPath(7, ['HA', 'AER'])).toMatch(/^\/readiness\/products\/7\/next-levels\?scope=HA(,|%2C)AER$/);
+  });
+
+  it('says how many drafts there are and at which levels', () => {
+    expect(draftSummary([])).toBeNull();
+    expect(draftSummary([{ level: 5, count: 1 }], 'TRL')).toBe('1 draft at TRL 5');
+    expect(draftSummary([{ level: 6, count: 1 }, { level: 5, count: 2 }])).toBe('2 drafts at Level 5, 1 at Level 6');
   });
 });

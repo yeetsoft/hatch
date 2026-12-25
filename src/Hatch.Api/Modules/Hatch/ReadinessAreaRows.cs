@@ -93,7 +93,8 @@ internal static class ReadinessAreaRows
                     StartedByAgent: started.TryGetValue(area.Id, out var s) ? new ReadinessRowStartDto(s.PitchId, s.Title, s.Key, s.Call, s.At, s.Reason) : null,
                     Numbers: area.Numbers ?? [],
                     Cost: area.Cost is { } c ? new ReadinessCostDto(c.SpentUsd, c.UnpricedSessions) : null,
-                    MovedAt: moved);
+                    MovedAt: moved,
+                    Drafts: DraftsOf(area));
 
                 return new Item(row, index++, rest, number);
             }).ToList();
@@ -142,6 +143,16 @@ internal static class ReadinessAreaRows
                 p.Ladder is null ? null : p.LevelCosts,
                 p.Ladder is null ? null : stood.Read.LevelCostDays);
         }).ToList();
+    }
+
+    /// <summary>The area's drafted capabilities counted at each level, lowest first, or null where it holds none.</summary>
+    private static IReadOnlyList<ReadinessRowDraftDto>? DraftsOf(ReadinessAreaDto area)
+    {
+        var drafts = area.Capabilities.Where(c => c.Draft)
+            .GroupBy(c => c.Level).OrderBy(g => g.Key)
+            .Select(g => new ReadinessRowDraftDto(g.Key, g.Count())).ToList();
+
+        return drafts.Count == 0 ? null : drafts;
     }
 
     /// <summary>The names of the areas above this one, top first, from the areas of its project by id.</summary>

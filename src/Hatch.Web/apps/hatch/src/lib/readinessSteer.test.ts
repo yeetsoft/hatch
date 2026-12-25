@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { draftSummary } from './productPage';
 import {
   appendPage,
   changeWords,
   climbWords,
   costWords,
+  draftWords,
   goalWords,
   hasMore,
   levelWords,
@@ -146,6 +148,21 @@ describe('the words of a row', () => {
       key: 'AER-9',
     });
     expect(shapingWords(row())).toBeNull();
+  });
+
+  it('says how many drafts an area holds and at which levels, lowest first', () => {
+    const drafts = [
+      { level: 6, count: 1 },
+      { level: 5, count: 2 },
+    ];
+
+    expect(draftWords(row({ drafts, climb: climb({}) }))).toBe('2 drafts at Level 5, 1 at Level 6');
+    expect(draftWords(row({ drafts: [{ level: 4, count: 1 }] }))).toBe('1 draft at TRL 4');
+    expect(draftWords(row())).toBeNull();
+    expect(draftWords(row({ drafts: [] }))).toBeNull();
+    expect(draftSummary([{ level: 5, count: 0 }])).toBeNull();
+    expect(draftSummary([{ level: 7, count: 3 }])).toBe('3 drafts at Level 7');
+    expect(hasMore(row({ drafts }))).toBe(true);
   });
 
   it('says a change in percent, leaving out one with no earlier value or an earlier 0', () => {
