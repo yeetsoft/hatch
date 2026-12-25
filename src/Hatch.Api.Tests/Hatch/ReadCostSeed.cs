@@ -56,6 +56,12 @@ internal static class ReadCostSeed
     public static readonly Size Large = new("large", PairsPerIssue: 5, OldSessions: 1200, OldComments: 600,
         OldLevels: 5, OldRecords: 5, OldRunnerStates: 500, OldVerdicts: 15, Areas: 20, NumberDays: 400);
 
+    /// <summary>
+    /// Small's history with a thousand areas, for the one read that must send the same statements for one area, twenty and a
+    /// thousand (HA-3951). Only <c>Areas</c> differs from <see cref="Small"/>.
+    /// </summary>
+    public static readonly Size Thousand = new("thousand", PairsPerIssue: 0, OldSessions: 200, OldComments: 100, Areas: 1000);
+
     // ---- What is the same at both sizes ----
 
     /// <summary>Issues: ten epics, thirty stories, 140 tasks and twenty bugs, over two projects.</summary>

@@ -164,6 +164,7 @@ public class ScopeListMatrixTests
         "AmbitionsController.GetChanges",
         "ReadinessController.Get",
         "ReadinessController.GetReadinessPdf",
+        "ReadinessController.GetAreas",
         "AmbitionsController.GetProgress",
         "AmbitionsController.GetReport",
         "AmbitionsController.GetReportPdf",

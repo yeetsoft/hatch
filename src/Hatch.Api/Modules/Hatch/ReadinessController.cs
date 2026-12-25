@@ -39,6 +39,36 @@ public class ReadinessController(HatchContext db, IActorDirectory actors, ICalle
     }
 
     /// <summary>
+    /// One page of area rows for every area of every project in the caller's scope, or of the one project named, and every
+    /// waiting pitch of those projects as a row of the same shape: see <see cref="ReadinessAreaRows"/>. A project the caller
+    /// cannot see, or that is not a board, answers 404, and a bad value a 400 with a sentence.
+    /// </summary>
+    /// <param name="filter">A narrowing, repeated for each and all of them holding: <c>waiting-on-person</c>, <c>climbing</c>, <c>waiting-to-climb</c>, <c>at-rest</c>, <c>has-proposal</c> (the proposals alone: no area rows), <c>started-by-agent</c>, <c>much-used-at-rest</c>.</param>
+    /// <param name="used">The name of the number that counts as use, for <c>much-used-at-rest</c>, which is a 400 without it.</param>
+    /// <param name="search">Keeps the areas whose name, or the name of an area above them, holds this text in any case.</param>
+    /// <param name="order"><c>name</c> (the default: the chart's order), <c>level</c>, <c>goal</c>, <c>cost</c> or <c>moved</c>; a row with nothing to compare comes last.</param>
+    /// <param name="desc">True to reverse the order.</param>
+    /// <param name="offset">Rows to skip, 0 or more.</param>
+    /// <param name="limit">Rows in a page, 1 to 200; 50 where left out.</param>
+    [HttpGet("api/readiness/areas")]
+    public async Task<ActionResult<ReadinessAreaListDto>> GetAreas(
+        int? projectId, [FromQuery] List<string>? filter, [FromQuery] string? used, [FromQuery] string? search, [FromQuery] string? order,
+        [FromQuery] bool desc = false, [FromQuery] int offset = 0, [FromQuery] int limit = ReadinessAreaRows.DefaultPerPage, CancellationToken ct = default)
+    {
+        if (projectId is { } id && !await db.Projects.BoardsOnly().AnyAsync(p => p.Id == id, ct)) return NotFound();
+
+        var tokens = filter ?? [];
+        if (ReadinessAreaRows.Refusal(tokens, used, order, offset, limit) is { } refusal) return BadRequest(refusal);
+
+        // Read as of now, with the cost and the foot: the rows draw both, and so does no other read here take them once for every area.
+        var now = time.GetUtcNow();
+        var stood = await ReadinessReads.StandAsync(
+            db, actors, time, projectId, now, AmbitionChangeBasis.Given, foot: roster, ct, withCost: true, proposalsListed: int.MaxValue);
+
+        return ReadinessAreaRows.Page(stood, new ReadinessAreaRows.Ask(tokens, used, search, order ?? "name", desc, offset, limit));
+    }
+
+    /// <summary>
     /// The readiness file for one project, as a Letter-size PDF: see <see cref="ReadinessPdf"/> for the
     /// narrowing, the Client/Team split and the pipeline. Every refusal of an argument is a plain-text
     /// <c>400</c>, as the page needs a sentence to show; a printer that cannot print is a plain-text

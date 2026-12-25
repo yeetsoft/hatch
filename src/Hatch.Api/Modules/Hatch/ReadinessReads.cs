@@ -40,7 +40,17 @@ internal static class ReadinessReads
     /// </summary>
     internal static async Task<ReadinessDto> ReadAsync(
         HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, DateTimeOffset since, string basis, ChatLinkRoster? foot, CancellationToken ct,
-        bool withCost = false)
+        bool withCost = false, int proposalsListed = ProposalsListed) =>
+        (await StandAsync(db, actors, time, projectId, since, basis, foot, ct, withCost, proposalsListed)).Read;
+
+    /// <summary>
+    /// What <see cref="ReadAsync"/> reads, with what it worked out on the way that the page does not carry: each area's level
+    /// history, and why each waiting climb waits. The same statements as <see cref="ReadAsync"/>, however it is called.
+    /// </summary>
+    /// <param name="proposalsListed">The most waiting pitches each project lists; the rest are counted.</param>
+    internal static async Task<Stood> StandAsync(
+        HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, DateTimeOffset since, string basis, ChatLinkRoster? foot, CancellationToken ct,
+        bool withCost = false, int proposalsListed = ProposalsListed)
     {
         var readAt = time.GetUtcNow();
 
@@ -200,7 +210,7 @@ internal static class ReadinessReads
                 .OrderBy(l => l.AreaId).ThenBy(l => l.At).ThenBy(l => l.Id)
                 .Select(l => new { l.AreaId, l.Level, l.At })
                 .ToListAsync(ct))
-            .ToLookup(l => l.AreaId);
+            .ToLookup(l => l.AreaId, l => (l.Level, l.At));
 
         var ladders = await LaddersAsync(db, projectIds, ct);
 
@@ -208,7 +218,7 @@ internal static class ReadinessReads
         var laddered = ladders.Keys.Order().ToList();
         var climbing = await ClimbStanding.ReadAsync(db, laddered, ct);
         var leftOpen = await LeftOpenAsync(db, laddered, statuses, ct);
-        var proposals = foot is null ? [] : await ProposalsAsync(db, ladders, ct);
+        var proposals = foot is null ? [] : await ProposalsAsync(db, ladders, proposalsListed, ct);
         var starts = foot is null || laddered.Count == 0 ? null : await StartsAsync(db, laddered, readAt, ct);
         var owners = foot is null
             ? []
@@ -357,9 +367,19 @@ internal static class ReadinessReads
                 allowance, started);
         }).ToList();
 
-        return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos,
+        var dto = new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos,
             cost is null ? null : ReadinessLevelCosts.Days);
+
+        return new Stood(
+            dto, history,
+            standingOf.Where(s => s.Value.Judgement.Waiting is not null).ToDictionary(s => s.Key, s => s.Value.Judgement.Waiting!.Why));
     }
+
+    /// <summary>A read, and what it worked out that the page does not carry.</summary>
+    /// <param name="History">Each area's level changes, oldest first, by area id.</param>
+    /// <param name="WaitWhy">Why each waiting climb waits, one of the <see cref="ClimbWait"/> words, by area id.</param>
+    internal sealed record Stood(
+        ReadinessDto Read, ILookup<long, (int Level, DateTimeOffset At)> History, IReadOnlyDictionary<long, string> WaitWhy);
 
     /// <summary>
     /// The issues each area's newest climb left open, by area id: only where that climb ended by lowering or clearing its
@@ -423,7 +443,7 @@ internal static class ReadinessReads
     /// where no project has a ladder.
     /// </summary>
     private static async Task<Dictionary<int, Proposals>> ProposalsAsync(
-        HatchContext db, Dictionary<int, ReadinessLadderDto> ladders, CancellationToken ct)
+        HatchContext db, Dictionary<int, ReadinessLadderDto> ladders, int listedAtMost, CancellationToken ct)
     {
         if (ladders.Count == 0) return [];
 
@@ -455,7 +475,7 @@ internal static class ReadinessReads
                     .OrderBy(r => r.Pitch.SourceKind == PitchSourceKinds.Outside)
                     .ThenByDescending(r => r.Agents.Yes + r.Agents.YesDesign - r.Agents.No)
                     .ThenBy(r => r.Pitch.CreatedAt).ThenBy(r => r.Pitch.Id)
-                    .Take(ProposalsListed)
+                    .Take(listedAtMost)
                     .Select(r =>
                     {
                         var level = r.Pitch.SourceKind == PitchSourceKinds.Outside ? 1 : 2;

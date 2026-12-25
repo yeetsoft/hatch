@@ -5426,6 +5426,22 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   left out of L and never read as zero. The median is the middle figure, or the mean of the middle two, unrounded, and
   `areas` is the count. The window ignores `since`. It adds no statement: the history and the cost split are already loaded.
 
+- **`GET /api/readiness/areas`** (`ReadinessController.GetAreas`, `ReadinessAreaRows`) answers `{ readAt, total, rows, proposals }`: one page of
+  area rows, one for each area of the projects in scope or the one `?projectId=` names (`404` as `GET /api/readiness`),
+  and every waiting pitch of those projects. It calls `ReadinessReads.StandAsync` once - the read above, with the cost and the
+  foot, `since` the instant of the read and the proposals not cut at 200 - so the climb, drafts, numbers, cost, proposals
+  and starts are each read once for every area, and it sends the same statements for one area, twenty and a thousand
+  (`ReportReadCostTests`). `ReadAsync` is `StandAsync`'s `.Read`, so `GET /api/readiness` is unchanged. `StandAsync` also
+  returns each area's level history and why each waiting climb waits, which the page does not carry. Narrowing, ordering and paging are done in memory by
+  `ReadinessAreaRows`. `movedAt` is the newest level-history row, null for a heading. `waitsOn` is a person by the first
+  of: the climb waits for `shaping` and the area has no shaping ask, or waits for `closed` or `no_row` (its own sentence);
+  a capability in the goal's gap waits on a person; the goal's day has passed. A heading never does. `filter` is repeated
+  and ANDed: `waiting-on-person`, `climbing`, `waiting-to-climb`, `at-rest` (not a heading, no climb or one at rest),
+  `started-by-agent` (the project's `startedByAgents` names the area), `much-used-at-rest` (needs `used`; the top quarter of the
+  project's areas holding that number, ties at the cutoff in) and `has-proposal`: a waiting pitch belongs to no area until a
+  yes, so this is the proposals view, with no area rows and `total` 0. `order` ties break by project key, tree position, id.
+  A key may read it.
+
 ### Capability
 
 `EfHatchCapability` — `Id`, `ProjectId`, `IssueId`, `AreaId`, `Level`, `PlacedByKey`, `Position`,

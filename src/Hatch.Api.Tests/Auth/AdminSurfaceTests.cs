@@ -380,6 +380,10 @@ public class AdminSurfaceTests
         // the read's day: a read, key-accepting and open to a person, like Get.
         "ReadinessController.GetReadinessPdf",
 
+        // A page of area rows and every waiting pitch, as the Readiness read has them: a read,
+        // key-accepting and open to a person, like Get.
+        "ReadinessController.GetAreas",
+
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
         // asks what it did as readily as a person asks what a runner did.
@@ -1630,6 +1634,7 @@ public class AdminSurfaceTests
         "QuestionsController.GetIssueQuestions",
         "QuestionsController.GetQuestions",
         "ReadinessController.Get",
+        "ReadinessController.GetAreas",
         "ReadinessController.GetReadinessPdf",
         "ReportsController.GetActivityReport",
         "ReportsController.GetChangelogReport",
