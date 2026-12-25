@@ -17,7 +17,7 @@ namespace Hatch.Api.Tests.E2e;
 ///
 /// <para><c>LAD</c> has a ladder, one waiting pitch and two started ones: one whose area stands, with a reason written
 /// in markup, and a newer one whose area was removed, with a long unbroken title. The rows are read and saved in both
-/// themes, then each kind of link is pressed. The printed file shows none.</para>
+/// themes, then each kind of link is pressed. Neither the page's own print nor the printed file shows them.</para>
 /// </summary>
 public class ReadinessStartedPageTests(ITestOutputHelper output)
 {
@@ -122,6 +122,11 @@ public class ReadinessStartedPageTests(ITestOutputHelper output)
                     "() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)");
                 output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"readiness-started-{theme}-{profileName}")}");
             }
+
+            // The page's own print leaves them off.
+            await deadline.BoundAsync("printing the page", () => harness.Page!.EmulateMediaAsync(new() { Media = Media.Print }));
+            await deadline.BoundAsync("reading the print", () => Assertions.Expect(harness.Page!.Locator(".hatch-readiness-started")).ToBeHiddenAsync());
+            await deadline.BoundAsync("back to the screen", () => harness.Page!.EmulateMediaAsync(new() { Media = Media.Screen }));
 
             // The area link opens that area on this page.
             await harness.ClickAsync(deadline, ".hatch-readiness-started__area");

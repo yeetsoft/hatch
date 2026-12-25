@@ -10878,6 +10878,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-since,
   .hatch-readiness-since-note,
   .hatch-readiness-detail,
+  .hatch-readiness-started,
   .hatch-readiness-scale {
     display: none;
   }
