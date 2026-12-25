@@ -323,6 +323,12 @@ public class ReportReadCostTests
         ["GET /api/readiness (since)"] = (
             new(40, 3, 472, 63, "AreaClimbIssues=2;AreaClimbs=2;AreaLevels=2;AreaNumbers=90;AreaShapings=1;Areas=4;Capabilities=54;CapabilityLinks=3;CapabilityVerdicts=176;Comments=223;Issues=3069;PitchVerdicts=6;Pitches=8;ProjectLadders=2;Projects=101;Statuses=27;WorkLogEntries=6"),
             new(40, 3, 817, 407, "AreaClimbIssues=4;AreaClimbs=40;AreaLevels=40;AreaNumbers=180;AreaShapings=20;Areas=64;Capabilities=126;CapabilityLinks=3;CapabilityVerdicts=1856;Comments=723;Issues=3298;PitchVerdicts=120;Pitches=160;ProjectLadders=2;Projects=356;Statuses=30;WorkLogEntries=6")),
+        // A page of area rows (HA-3951) reads what GET /api/readiness reads, once for every area, and narrows, orders and pages
+        // in memory: so the same forty statements and the same rows as it, at both sizes, and at a thousand areas
+        // (TheAreasList_SendsTheSameStatements_ForOneAreaTwentyAndAThousand). The measured table, from a run against Postgres 18.
+        ["GET /api/readiness/areas"] = (
+            new(40, 3, 472, 63, "AreaClimbIssues=2;AreaClimbs=2;AreaLevels=2;AreaNumbers=90;AreaShapings=1;Areas=4;Capabilities=54;CapabilityLinks=3;CapabilityVerdicts=176;Comments=223;Issues=3069;PitchVerdicts=6;Pitches=8;ProjectLadders=2;Projects=101;Statuses=27;WorkLogEntries=6"),
+            new(40, 3, 817, 407, "AreaClimbIssues=4;AreaClimbs=40;AreaLevels=40;AreaNumbers=180;AreaShapings=20;Areas=64;Capabilities=126;CapabilityLinks=3;CapabilityVerdicts=1856;Comments=723;Issues=3298;PitchVerdicts=120;Pitches=160;ProjectLadders=2;Projects=356;Statuses=30;WorkLogEntries=6")),
         // The whole status history of every issue that moved in the two windows, and every session of the
         // tickets done or merged in them: both grow with history, and the seed's large size has more of each
         // inside the window. The measured table, from a run against Postgres (HA-3475).
@@ -332,6 +338,9 @@ public class ReportReadCostTests
     };
 
     private sealed record Read(string Name, Func<Harness, Task> Call);
+
+    /// <summary>The areas list, which <see cref="TheAreasList_SendsTheSameStatements_ForOneAreaTwentyAndAThousand"/> measures at a thousand areas as well.</summary>
+    private const string AreasRead = "GET /api/readiness/areas";
 
     private static readonly Read[] Reads =
     [
@@ -368,6 +377,9 @@ public class ReportReadCostTests
         // Where each area stands on the readiness scale (HA-3642): the same statements for one area as for twenty.
         new("GET /api/readiness", h => Ok(h.Readiness.Get(null, null, default))),
         new("GET /api/readiness (since)", h => Ok(h.Readiness.Get(null, WindowStart.ToString("o"), default))),
+        // A page of area rows, narrowed and ordered, with every waiting pitch beside it (HA-3951): the same statements as the
+        // readiness read, whatever the page and however many areas. The defaults: the first fifty, in the chart's order.
+        new(AreasRead, h => Ok(h.Readiness.GetAreas(null, null, null, null, null, false, 0, 50, default))),
         new("ColumnNormals.ForAsync", async h => await new ColumnNormals().ForAsync(h.Db, h.Statuses, Now, h.Tree!, default)),
         // The poll's own trail reads, apart from the rest of the poll (HA-2783).
         new("BoardHealthTrail.MovesAsync", async h => await BoardHealthTrail.MovesAsync(h.Db, WindowStart, null, default)),
@@ -537,6 +549,17 @@ public class ReportReadCostTests
                 failures.Add($"{name} sends {before.Row.Statements} statements at one area and {after.Row.Statements} at twenty - it should be the same");
         }
 
+        // The areas list reads what the readiness read does, once for every area (HA-3951): the same statements for one area as
+        // for twenty, and the same as the readiness read.
+        {
+            var (before, after) = (small[AreasRead], large[AreasRead]);
+
+            if (before.Row.Statements != after.Row.Statements)
+                failures.Add($"{AreasRead} sends {before.Row.Statements} statements at one area and {after.Row.Statements} at twenty - it should be the same");
+            if (after.Row.Statements != large["GET /api/readiness"].Row.Statements)
+                failures.Add($"{AreasRead} sends {after.Row.Statements} statements and GET /api/readiness {large["GET /api/readiness"].Row.Statements} - they read the same things, so it should be the same");
+        }
+
         // And the same again with a since: the level history is one statement however many areas (HA-3617).
         {
             const string name = "GET /api/readiness (since)";
@@ -637,7 +660,8 @@ public class ReportReadCostTests
             await db.CapabilityVerdicts.CountAsync(v => v.CreatedAt >= windowStart), await db.CapabilityVerdicts.CountAsync(v => v.CreatedAt < windowStart));
     }
 
-    private static async Task<Dictionary<string, Measurement>> MeasureAllAsync(ReadCostSeed.Size size)
+    /// <param name="only">The names of the reads to measure; every read where none is given.</param>
+    private static async Task<Dictionary<string, Measurement>> MeasureAllAsync(ReadCostSeed.Size size, params string[] only)
     {
         var (connectionString, _) = await ReadCostSeed.SeedAsync(size, Now,
             extend: (db, board, issues) => ReadCostSeed.AddAmbitionAsync(db, board, issues, size, Now));
@@ -651,7 +675,7 @@ public class ReportReadCostTests
 
         var measured = new Dictionary<string, Measurement>();
 
-        foreach (var read in Reads)
+        foreach (var read in Reads.Where(r => only.Length == 0 || only.Contains(r.Name)))
         {
             // Every read gets a context, controllers and caches of its own, so
             // nothing a read before it left behind hides what this one does.
@@ -698,6 +722,27 @@ public class ReportReadCostTests
         }
 
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The areas list at a thousand areas sends the statements it sends at twenty (HA-3951): the number is fixed, never one per
+    /// area, so nothing on the page or in the narrowing is read apart for each row.
+    /// </summary>
+    [SkippableFact]
+    public async Task TheAreasList_SendsTheSameStatements_ForOneAreaTwentyAndAThousand()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres. Run `make test-api-db`, " +
+            "or point the variable at a scratch database that may be dropped.");
+
+        var large = await MeasureAllAsync(ReadCostSeed.Large, AreasRead);
+        var thousand = await MeasureAllAsync(ReadCostSeed.Thousand, AreasRead);
+
+        Assert.True(
+            ReturnedBy(thousand[AreasRead], "Areas") >= ReadCostSeed.Thousand.Areas,
+            "the read returned fewer areas than the seed holds, so it was not measured at a thousand");
+        Assert.Equal(large[AreasRead].Row.Statements, thousand[AreasRead].Row.Statements);
     }
 
     // ---- The counter itself ----

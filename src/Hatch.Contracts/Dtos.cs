@@ -5987,6 +5987,71 @@ public record ReadinessAreaDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessClimbDto? Climb = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessAreaCostDto? Cost = null);
 
+/// <summary>
+/// A page of <c>GET /api/readiness/areas</c>: one row for each area of the projects in scope that the narrowing leaves, and
+/// the waiting pitches of those projects beside them.
+/// </summary>
+/// <param name="ReadAt">The instant the read was taken.</param>
+/// <param name="Total">Every row the narrowing matches, not only this page.</param>
+/// <param name="Rows">This page of area rows, in the order asked.</param>
+/// <param name="Proposals">Every waiting pitch of the projects in scope, as a row of the same shape: by project key, then in the order the page lists them. No narrowing of the area rows and no page touches it.</param>
+public record ReadinessAreaListDto(
+    DateTimeOffset ReadAt, int Total, IReadOnlyList<ReadinessRowDto> Rows, IReadOnlyList<ReadinessRowDto> Proposals);
+
+/// <summary>
+/// One row of the areas list: what a row of the page draws, and nothing more. A null field is left out of the JSON. A proposal
+/// row carries only its kind, pitch id, project, title as <paramref name="Name"/>, level, level name and <paramref name="Proposal"/>.
+/// </summary>
+/// <param name="Kind"><c>area</c> or <c>proposal</c>.</param>
+/// <param name="Id">The area's id, or the pitch's.</param>
+/// <param name="ProjectKey">The project's key.</param>
+/// <param name="ParentId">The area above this one, or null for a top-level area.</param>
+/// <param name="Path">The names of the areas above this one, top first; empty for a top-level area.</param>
+/// <param name="Heading">True for an area with areas under it and nothing of its own: it has no level. False for any other area.</param>
+/// <param name="Level">0 to 9, or null for a heading.</param>
+/// <param name="LevelName">The level's name in the project's ladder, or the house name.</param>
+/// <param name="StageName">The level's stage as the project's ladder names it.</param>
+/// <param name="WaitsOn">Set where the area waits on a person; see <see cref="ReadinessWaitsOnDto"/>.</param>
+/// <param name="StartedByAgent">The newest pitch a key's yes started in the last seven days that was filed as this area.</param>
+/// <param name="Numbers">The latest value of each name posted on the area, each beside its values 7 and 28 days before.</param>
+/// <param name="Cost">What the area's own work has cost so far.</param>
+/// <param name="MovedAt">When the level last changed, from the area's level history; null for a heading, and for an area whose level was never recorded.</param>
+public record ReadinessRowDto(
+    string Kind, long Id, string ProjectKey, long? ParentId, string Name,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Path = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? Heading = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Level = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? LevelName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? StageName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessRowGoalDto? Goal = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessClimbDto? Climb = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessShapingDto? Shaping = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessWaitsOnDto? WaitsOn = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessRowStartDto? StartedByAgent = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessNumberDto>? Numbers = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? MovedAt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessRowProposalDto? Proposal = null);
+
+/// <summary>The goal an area row shows: the level, in the ladder's words, and whether it is met or past its day.</summary>
+/// <param name="By">The day the goal is for, or null.</param>
+public record ReadinessRowGoalDto(int Level, string LevelName, DateOnly? By, bool Met, bool PastDate);
+
+/// <summary>Who an area waits on, and why in a sentence.</summary>
+/// <param name="Who">Always <c>person</c>.</param>
+public record ReadinessWaitsOnDto(string Who, string Why);
+
+/// <summary>A pitch a key's yes started on the allowance, as a row shows it.</summary>
+public record ReadinessRowStartDto(long PitchId, string Title, string Key, string Call, DateTimeOffset At);
+
+/// <summary>What a proposal row says of its pitch.</summary>
+/// <param name="SourceKind">As <see cref="ReadinessProposalDto"/>'s.</param>
+/// <param name="Source">As <see cref="ReadinessProposalDto"/>'s.</param>
+/// <param name="Asked">How many times the idea has been put.</param>
+/// <param name="CreatedAt">When it was filed.</param>
+/// <param name="Agents">How many keys' latest call on it is each of the three.</param>
+public record ReadinessRowProposalDto(string SourceKind, string Source, int Asked, DateTimeOffset CreatedAt, PitchAgentsDto Agents);
+
 /// <summary>One name's latest value on an area, beside what it read a week and four weeks before that day.</summary>
 /// <param name="Day">The latest day the area has a value for the name.</param>
 /// <param name="SevenDaysBefore">The value on exactly the day 7 before <paramref name="Day"/>, or null where there is none.</param>
