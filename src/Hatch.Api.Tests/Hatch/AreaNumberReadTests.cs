@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -217,7 +218,7 @@ public class AreaNumberReadTests
         /// <summary>The area's numbers as <c>GET /api/readiness</c> answers them.</summary>
         public async Task<IReadOnlyList<ReadinessNumberDto>> NumbersOfAsync(long area)
         {
-            var read = (await new ReadinessController(db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Now))
+            var read = (await new ReadinessController(db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Now), RosterSeed.For(db, RosterSeed.NewAppDb()))
                 .Get(null, null, default)).Value!;
 
             return read.Projects.SelectMany(p => p.Areas).Single(a => a.Id == area).Numbers!;

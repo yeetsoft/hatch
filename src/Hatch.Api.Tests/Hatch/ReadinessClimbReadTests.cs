@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -121,7 +122,7 @@ public class ReadinessClimbReadTests
         public async Task<ReadinessDto> ReadAsync()
         {
             Db.ChangeTracker.Clear();
-            var read = await new ReadinessController(Db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Start))
+            var read = await new ReadinessController(Db, new StubActorDirectory(), new StubCallerIdentity(), new FakeTimeProvider(Start), RosterSeed.For(Db, RosterSeed.NewAppDb()))
                 .Get(null, null, default);
             // The read saves nothing, though the job's standing read tracks the climbs.
             Assert.False(Db.ChangeTracker.HasChanges());

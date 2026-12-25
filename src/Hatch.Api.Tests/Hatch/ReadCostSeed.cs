@@ -151,7 +151,12 @@ internal static class ReadCostSeed
 
         var windowStart = now.AddDays(-WindowDays);
 
-        var a = new EfHatchProject { Key = KeyA, Name = "Alpha", CreatedAt = now.AddDays(-120) };
+        // An agent allowance with a setter (HA-3945), set here and not by a later update, which would leave a dead row
+        // every other read counts. The setter has no member row: the owner check sends its statements all the same.
+        var a = new EfHatchProject
+        {
+            Key = KeyA, Name = "Alpha", CreatedAt = now.AddDays(-120), AgentAllowancePerDay = 5, AgentAllowanceSetBy = Guid.CreateVersion7(),
+        };
         var b = new EfHatchProject { Key = KeyB, Name = "Beta", CreatedAt = now.AddDays(-120) };
         var inbox = new EfHatchStatus { Name = "inbox", SortOrder = 10 };
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
@@ -556,6 +561,22 @@ internal static class ReadCostSeed
         await db.SaveChangesAsync();
         db.PitchVerdicts.AddRange(pitches.Select(pitch =>
             new EfHatchPitchVerdict { PitchId = pitch.Id, Actor = "builder", ByKey = true, Call = PitchCalls.Yes, At = now.AddDays(-1) }));
+        await db.SaveChangesAsync();
+
+        // A pitch a key's yes started for each area (HA-3945), on the allowance the first project was born with.
+        var started = areas
+            .Select(area => new EfHatchPitch
+            {
+                ProjectId = board.ProjectA, Title = $"started {area.Name}", Body = "not read", SourceKind = PitchSourceKinds.Person,
+                Source = Actor, FiledBy = Actor, State = PitchStates.Filed, CreatedAt = now.AddDays(-2), UpdatedAt = now.AddDays(-1),
+            })
+            .ToList();
+        db.Pitches.AddRange(started);
+        await db.SaveChangesAsync();
+        db.PitchVerdicts.AddRange(started.Select(pitch => new EfHatchPitchVerdict
+        {
+            PitchId = pitch.Id, Actor = "builder", ByKey = true, Call = PitchCalls.Yes, At = now.AddDays(-1), Started = true,
+        }));
         await db.SaveChangesAsync();
 
         // Each area's level history: level 0 long ago, and a rise inside the week (HA-3617).

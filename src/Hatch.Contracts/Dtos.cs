@@ -5836,7 +5836,9 @@ public record ReadinessProjectDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessProposalDto>? Proposals = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ProposalsMore = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessUsualCostDto>? LevelCosts = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessUsualCostDto>? LevelCosts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessAllowanceDto? Allowance = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessStartedPitchDto>? StartedByAgents = null);
 
 /// <summary>What reaching one level usually costs in a project.</summary>
 /// <param name="Level">The level.</param>
@@ -5883,6 +5885,20 @@ public record ReadinessLevelCostDto(int? Level, decimal SpentUsd, int UnpricedSe
 public record ReadinessProposalDto(
     long Id, string Title, string SourceKind, string Source, int Asked, DateTimeOffset CreatedAt, PitchAgentsDto Agents,
     int Level, string LevelName);
+
+/// <summary>
+/// How many pitches a day agents may start in a project with a ladder, and how many they started in the last 24 hours.
+/// <paramref name="SetBy"/> is the owner who set it, or <c>a person</c> where the name is an email.
+/// <paramref name="HoldsNothing"/> says whoever set it is no longer an owner, so a key's yes starts nothing.
+/// </summary>
+public record ReadinessAllowanceDto(int PerDay, int StartedInDay, string? SetBy = null, bool HoldsNothing = false);
+
+/// <summary>
+/// One pitch a key's yes started on the allowance. The reason is the key's own text, to be shown as plain text. The area
+/// is the one the pitch was filed as, and both its fields are null once that area is removed.
+/// </summary>
+public record ReadinessStartedPitchDto(
+    long PitchId, string Title, string Key, string Call, string? Reason, DateTimeOffset At, long? AreaId = null, string? AreaName = null);
 
 /// <summary>How fast a project's shaping asks are filed, and how many wait.</summary>
 /// <param name="DailyLimit">The most shaping tickets the board files for the project in a day.</param>

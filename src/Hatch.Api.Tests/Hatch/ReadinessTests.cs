@@ -2,6 +2,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -560,7 +561,7 @@ public class ReadinessTests
             Current = new VisibleProjects(false, new HashSet<int> { h.A }),
         };
         await using var db = new HatchContext(h.Options, scope);
-        var controller = new ReadinessController(db, new StubActorDirectory(), new StubCallerIdentity(), h.Time);
+        var controller = new ReadinessController(db, new StubActorDirectory(), new StubCallerIdentity(), h.Time, RosterSeed.For(db, RosterSeed.NewAppDb()));
 
         var all = (await controller.Get(null, null, default)).Value!;
         Assert.Equal([h.A], all.Projects.Select(p => p.Id));
@@ -571,7 +572,7 @@ public class ReadinessTests
         Assert.IsType<NotFoundResult>((await controller.Get(999_999, null, default)).Result);
 
         // Everything in scope sees both, and ?projectId= narrows to one.
-        var everything = new ReadinessController(h.Db, new StubActorDirectory(), new StubCallerIdentity(), h.Time);
+        var everything = new ReadinessController(h.Db, new StubActorDirectory(), new StubCallerIdentity(), h.Time, RosterSeed.For(h.Db, RosterSeed.NewAppDb()));
         Assert.Equal([h.A, h.B], (await everything.Get(null, null, default)).Value!.Projects.Select(p => p.Id));
         Assert.Equal([h.B], (await everything.Get(h.B, null, default)).Value!.Projects.Select(p => p.Id));
     }
@@ -1059,6 +1060,174 @@ public class ReadinessTests
         Assert.DoesNotContain("proposals", json);
     }
 
+    // ---- What agents started (HA-3945) ----
+
+    private static StubActorDirectory With(params (string Name, Guid Id)[] people)
+    {
+        var actors = new StubActorDirectory();
+        foreach (var (name, id) in people) actors.AddPerson(name, id);
+        return actors;
+    }
+
+    private static async Task<ReadinessDto> ReadAsAsync(Harness h, IActorDirectory actors, bool wallOn = false) =>
+        (await new ReadinessController(
+                h.Db, actors, new StubCallerIdentity(), h.Time, RosterSeed.For(h.Db, RosterSeed.NewAppDb(), wallOn, localName: "Robin"))
+            .Get(null, null, default)).Value!;
+
+    /// <summary>A project with a ladder whose allowance <paramref name="setter"/> set, as an owner of it where <paramref name="owns"/>.</summary>
+    private static async Task<Harness> AllowedAsync(int perDay, Guid setter, bool owns = true)
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.A, Named());
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.A);
+        (project.AgentAllowancePerDay, project.AgentAllowanceSetBy) = (perDay, setter);
+        if (owns) h.Db.Add(new EfHatchProjectMember { ProjectId = h.A, PersonId = setter, Role = ProjectMemberRole.Owner, CreatedAt = Start });
+        await h.Db.SaveChangesAsync();
+        return h;
+    }
+
+    private static async Task<long> StartedAsync(
+        Harness h, string title, DateTimeOffset at, string key = "ci", string call = PitchCalls.Yes, string? reason = null,
+        bool started = true)
+    {
+        var pitch = await h.PitchAsync(title);
+        (await h.Db.Pitches.SingleAsync(p => p.Id == pitch)).State = started ? PitchStates.Filed : PitchStates.Waiting;
+        h.Db.PitchVerdicts.Add(new EfHatchPitchVerdict
+        {
+            PitchId = pitch, Actor = key, ByKey = true, Call = call, Reason = reason, At = at, Started = started,
+        });
+        await h.Db.SaveChangesAsync();
+        return pitch;
+    }
+
+    private static async Task<long> FiledAreaAsync(Harness h, string name, long pitch)
+    {
+        var id = await h.AreaAsync(name);
+        (await h.Db.Areas.SingleAsync(a => a.Id == id)).PitchId = pitch;
+        await h.Db.SaveChangesAsync();
+        return id;
+    }
+
+    [Fact]
+    public async Task TheStartsOfTheLastSevenDays_AreListedNewestFirst_AndTheDaysAreCounted()
+    {
+        var owner = Guid.NewGuid();
+        var h = await AllowedAsync(5, owner);
+        var old = await StartedAsync(h, "Too old", Start.AddDays(-7));
+        var earlier = await StartedAsync(h, "Two days ago", Start.AddDays(-2), "builder", PitchCalls.YesDesign, "asked for twice");
+        var dayOld = await StartedAsync(h, "A day ago", Start.AddHours(-24));
+        var newest = await StartedAsync(h, "Quiet hours", Start.AddHours(-1), reason: "**bold**");
+        await StartedAsync(h, "Only advised", Start.AddHours(-2), started: false);
+        var area = await FiledAreaAsync(h, "Quiet hours area", newest);
+
+        var project = (await ReadAsAsync(h, With(("Sam", owner)))).Project(h.A);
+
+        Assert.Equal(new ReadinessAllowanceDto(5, 1, "Sam"), project.Allowance);
+        Assert.Equal(
+            [
+                new(newest, "Quiet hours", "ci", PitchCalls.Yes, "**bold**", Start.AddHours(-1), area, "Quiet hours area"),
+                new(dayOld, "A day ago", "ci", PitchCalls.Yes, null, Start.AddHours(-24)),
+                new ReadinessStartedPitchDto(earlier, "Two days ago", "builder", PitchCalls.YesDesign, "asked for twice", Start.AddDays(-2)),
+            ],
+            project.StartedByAgents);
+        Assert.DoesNotContain(project.StartedByAgents!, s => s.PitchId == old);
+    }
+
+    [Fact]
+    public async Task APitchWhoseAreaWasRemoved_StaysListed_WithNoArea()
+    {
+        var owner = Guid.NewGuid();
+        var h = await AllowedAsync(1, owner);
+        var pitch = await StartedAsync(h, "Quiet hours", Start.AddHours(-1));
+        var area = await FiledAreaAsync(h, "Quiet hours", pitch);
+        h.Db.Areas.Remove(await h.Db.Areas.SingleAsync(a => a.Id == area));
+        await h.Db.SaveChangesAsync();
+
+        var row = Assert.Single((await ReadAsAsync(h, With(("Sam", owner)))).Project(h.A).StartedByAgents!);
+
+        Assert.Equal((pitch, null, null), (row.PitchId, row.AreaId, row.AreaName));
+    }
+
+    [Fact]
+    public async Task AnAllowanceNobodySet_IsZero_NamesNobody_AndListsNothing()
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.A, Named());
+
+        var project = (await h.ReadAsync()).Project(h.A);
+
+        Assert.Equal(new ReadinessAllowanceDto(0, 0), project.Allowance);
+        Assert.Empty(project.StartedByAgents!);
+    }
+
+    [Theory]
+    [InlineData("no longer an owner")]
+    [InlineData("gone")]
+    [InlineData("scoped out")]
+    public async Task AnAllowanceWhoseSetterIsNoOwnerNow_HoldsNothing(string why)
+    {
+        var owner = Guid.NewGuid();
+        var h = await AllowedAsync(2, owner, owns: why != "no longer an owner");
+        if (why == "scoped out")
+        {
+            h.Db.PersonScopes.Add(new EfHatchPersonScope { PersonId = owner, Mode = PersonScopeMode.Some, UpdatedBy = "operator", UpdatedAt = Start });
+            h.Db.PersonScopeProjects.Add(new EfHatchPersonScopeProject { PersonId = owner, ProjectId = h.B });
+            await h.Db.SaveChangesAsync();
+        }
+
+        var actors = why == "gone" ? new StubActorDirectory() : With(("Sam", owner));
+        var project = (await ReadAsAsync(h, actors)).Project(h.A);
+
+        Assert.Equal(new ReadinessAllowanceDto(2, 0, HoldsNothing: true), project.Allowance);
+    }
+
+    [Theory]
+    [InlineData(false, "Robin", false)]
+    [InlineData(true, null, true)]
+    public async Task TheLocalPersonsAllowance_IsReadByAKey_OnlyWithTheWallOff(bool wallOn, string? name, bool holdsNothing)
+    {
+        var h = await AllowedAsync(1, LocalCaller.PersonId);
+
+        // A key's request never lists the local person.
+        var project = (await ReadAsAsync(h, new StubActorDirectory(), wallOn)).Project(h.A);
+
+        Assert.Equal(new ReadinessAllowanceDto(1, 0, name, holdsNothing), project.Allowance);
+    }
+
+    [Fact]
+    public async Task AnOwnerNamedByAnEmail_ReadsAsAPerson()
+    {
+        var owner = Guid.NewGuid();
+        var h = await AllowedAsync(1, owner);
+
+        var read = await ReadAsAsync(h, With(("sam@example.com", owner)));
+
+        Assert.Equal("a person", read.Project(h.A).Allowance!.SetBy);
+        Assert.DoesNotContain("example.com", System.Text.Json.JsonSerializer.Serialize(read));
+    }
+
+    [Fact]
+    public async Task AProjectWithNoLadder_AndTheFilesAndPostsRead_CarryNoAllowanceOrStarts()
+    {
+        var owner = Guid.NewGuid();
+        var h = await AllowedAsync(1, owner);
+        await StartedAsync(h, "Quiet hours", Start.AddHours(-1));
+        var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+
+        var page = await ReadAsAsync(h, With(("Sam", owner)));
+        Assert.Null(page.Project(h.B).Allowance);
+        Assert.Null(page.Project(h.B).StartedByAgents);
+        var bare = System.Text.Json.JsonSerializer.Serialize(page.Project(h.B), web);
+        Assert.DoesNotContain("allowance", bare);
+        Assert.DoesNotContain("startedByAgents", bare);
+
+        // What the file and the post ask for.
+        var printed = await ReadinessReads.ReadAsync(
+            h.Db, With(("Sam", owner)), h.Time, null, Start.AddDays(-7), "given", foot: null, default);
+        Assert.All(printed.Projects, p => Assert.Null(p.Allowance));
+        Assert.All(printed.Projects, p => Assert.Null(p.StartedByAgents));
+    }
+
     // ---- The harness ----
 
     [Fact]
@@ -1109,7 +1278,7 @@ public class ReadinessTests
         private int _issue;
 
         public async Task<ReadinessDto> ReadAsync() =>
-            (await new ReadinessController(Db, new StubActorDirectory(), new StubCallerIdentity(), Time).Get(null, null, default)).Value!;
+            (await new ReadinessController(Db, new StubActorDirectory(), new StubCallerIdentity(), Time, RosterSeed.For(Db, RosterSeed.NewAppDb())).Get(null, null, default)).Value!;
 
         public static EfHatchPitch Pitch(int project, string title, string sourceKind, string source, int asked, DateTimeOffset filedAt) => new()
         {

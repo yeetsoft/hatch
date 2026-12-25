@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -532,7 +533,7 @@ public class AreaLevelLedgerTests
                 ? new StubCallerIdentity { ApiKey = new EfApiKey { Name = "hatch", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Start } }
                 : Caller;
             var actors = new StubActorDirectory { Principal = new Actor(ActorKind.Person, Person.Id, Person.Name) };
-            return new ReadinessController(Db, actors, caller, Time);
+            return new ReadinessController(Db, actors, caller, Time, RosterSeed.For(Db, RosterSeed.NewAppDb()));
         }
     }
 }

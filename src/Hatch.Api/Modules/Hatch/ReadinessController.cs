@@ -15,7 +15,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 [ApiController]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class ReadinessController(HatchContext db, IActorDirectory actors, ICallerIdentity caller, TimeProvider time) : ControllerBase
+public class ReadinessController(HatchContext db, IActorDirectory actors, ICallerIdentity caller, TimeProvider time, ChatLinkRoster roster) : ControllerBase
 {
     /// <summary>
     /// Every area of every project in the caller's scope, or of the one project named. A project the
@@ -35,7 +35,7 @@ public class ReadinessController(HatchContext db, IActorDirectory actors, ICalle
         var (from, basis, refusal) = await SinceAndBasisAsync(since, ct);
         if (refusal is not null) return BadRequest(refusal);
 
-        return await ReadinessReads.ReadAsync(db, actors, time, projectId, from, basis!, withProposals: true, ct, withCost: true);
+        return await ReadinessReads.ReadAsync(db, actors, time, projectId, from, basis!, foot: roster, ct, withCost: true);
     }
 
     /// <summary>
