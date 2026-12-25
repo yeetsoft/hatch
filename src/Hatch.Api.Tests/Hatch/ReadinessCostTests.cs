@@ -56,8 +56,8 @@ public class ReadinessCostTests
             return issue;
         }
 
-        /// <summary>An epic a climb filed for the area.</summary>
-        public async Task<EfHatchIssue> FiledAsync(EfHatchArea area, bool ended = false)
+        /// <summary>A climb of the area, open unless ended.</summary>
+        public async Task<EfHatchAreaClimb> ClimbAsync(EfHatchArea area, bool ended = false)
         {
             var climb = new EfHatchAreaClimb
             {
@@ -66,6 +66,13 @@ public class ReadinessCostTests
             };
             Db.AreaClimbs.Add(climb);
             await Db.SaveChangesAsync();
+            return climb;
+        }
+
+        /// <summary>An epic a climb filed for the area.</summary>
+        public async Task<EfHatchIssue> FiledAsync(EfHatchArea area, bool ended = false)
+        {
+            var climb = await ClimbAsync(area, ended);
             var issue = await IssueAsync(area.ProjectId);
             await FileAsync(climb, issue, 2);
             return issue;
@@ -134,6 +141,17 @@ public class ReadinessCostTests
 
     private static ReadinessCostDto Zero => new(0m, 0);
 
+    /// <summary>The area's two totals, once its levels are seen to add up to them.</summary>
+    private static ReadinessCostDto AreaCost(ReadinessDto read, long areaId)
+    {
+        var cost = read.Area(areaId).Cost!;
+        Assert.Equal(cost.SpentUsd, cost.ByLevel.Sum(l => l.SpentUsd));
+        Assert.Equal(cost.UnpricedSessions, cost.ByLevel.Sum(l => l.UnpricedSessions));
+        return new ReadinessCostDto(cost.SpentUsd, cost.UnpricedSessions);
+    }
+
+    private static IReadOnlyList<ReadinessLevelCostDto> ByLevel(ReadinessDto read, long areaId) => read.Area(areaId).Cost!.ByLevel;
+
     [Fact]
     public async Task AnAreaCounts_WhatAClimbFiledAndWhatServesIt_WithEverythingBeneath_EachOnce()
     {
@@ -162,7 +180,7 @@ public class ReadinessCostTests
         var read = await board.ReadAsync();
 
         // 1.25 + 2.50 + 0.25 + 4 + 8: the epic both ways is one issue, and so is its session.
-        Assert.Equal(new ReadinessCostDto(16m, 0), read.Area(area.Id).Cost);
+        Assert.Equal(new ReadinessCostDto(16m, 0), AreaCost(read, area.Id));
         Assert.Equal(new ReadinessCostDto(16m, 0), read.Project(project.Id).Cost);
     }
 
@@ -183,8 +201,8 @@ public class ReadinessCostTests
 
         var read = await board.ReadAsync();
 
-        Assert.Equal(new ReadinessCostDto(3m, 0), read.Area(first.Id).Cost);
-        Assert.Equal(new ReadinessCostDto(8m, 0), read.Area(second.Id).Cost);
+        Assert.Equal(new ReadinessCostDto(3m, 0), AreaCost(read, first.Id));
+        Assert.Equal(new ReadinessCostDto(8m, 0), AreaCost(read, second.Id));
         // Counted in both areas, once in the project.
         Assert.Equal(new ReadinessCostDto(8m, 0), read.Project(project.Id).Cost);
     }
@@ -202,7 +220,8 @@ public class ReadinessCostTests
 
         var read = await board.ReadAsync();
 
-        Assert.Equal(new ReadinessCostDto(2m, 2), read.Area(area.Id).Cost);
+        Assert.Equal(new ReadinessCostDto(2m, 2), AreaCost(read, area.Id));
+        Assert.Equal([new ReadinessLevelCostDto(2, 2m, 2)], ByLevel(read, area.Id));
         Assert.Equal(new ReadinessCostDto(2m, 2), read.Project(project.Id).Cost);
     }
 
@@ -223,7 +242,7 @@ public class ReadinessCostTests
         var read = await board.ReadAsync(scoped);
 
         Assert.Equal([project.Id], read.Projects.Select(p => p.Id));
-        Assert.Equal(new ReadinessCostDto(7m, 1), read.Area(area.Id).Cost);
+        Assert.Equal(new ReadinessCostDto(7m, 1), AreaCost(read, area.Id));
         Assert.Equal(new ReadinessCostDto(7m, 1), read.Project(project.Id).Cost);
     }
 
@@ -240,10 +259,89 @@ public class ReadinessCostTests
 
         var read = await board.ReadAsync();
 
-        Assert.Equal(new ReadinessCostDto(5m, 0), read.Area(child.Id).Cost);
-        Assert.Equal(Zero, read.Area(parent.Id).Cost);
-        Assert.Equal(Zero, read.Area(idle.Id).Cost);
+        Assert.Equal(new ReadinessCostDto(5m, 0), AreaCost(read, child.Id));
+        Assert.Equal(Zero, AreaCost(read, parent.Id));
+        Assert.Equal(Zero, AreaCost(read, idle.Id));
         Assert.Equal(new ReadinessCostDto(5m, 0), read.Project(project.Id).Cost);
+    }
+
+    [Fact]
+    public async Task AnIssueCounts_AtTheLevelOfTheNearestIssueAboveItThatAClimbFiled()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        var area = await board.AreaAsync(project, "Alerts");
+        var climb = await board.ClimbAsync(area);
+
+        // A level 3 epic with a story, and under it a level 4 epic with a story of its own. The level 4 one is filed
+        // first, so the order the rows were written in cannot be what decides.
+        var three = await board.IssueAsync(project.Id);
+        var story = await board.IssueAsync(project.Id, "story", three.Id);
+        var four = await board.IssueAsync(project.Id, "epic", three.Id);
+        var under = await board.IssueAsync(project.Id, "story", four.Id);
+        var task = await board.IssueAsync(project.Id, "task", under.Id);
+        await board.FileAsync(climb, four, 4);
+        await board.FileAsync(climb, three, 3);
+
+        // An epic no climb filed, counted because it serves a capability here.
+        var serving = await board.IssueAsync(project.Id);
+        await board.ServesAsync(area, serving);
+
+        await board.SpendAsync(serving, 16m);
+        await board.SpendAsync(task, 8m);
+        await board.SpendAsync(under, null);
+        await board.SpendAsync(four, 4m);
+        await board.SpendAsync(story, 2m);
+        await board.SpendAsync(three, 1m);
+
+        var read = await board.ReadAsync();
+
+        Assert.Equal(new ReadinessCostDto(31m, 1), AreaCost(read, area.Id));
+        Assert.Equal(
+            [new ReadinessLevelCostDto(3, 3m, 0), new ReadinessLevelCostDto(4, 12m, 1), new ReadinessLevelCostDto(null, 16m, 0)],
+            ByLevel(read, area.Id));
+    }
+
+    [Fact]
+    public async Task ALevelIsTheFilingAreasOwn_AndAnotherAreaTheIssueServesReadsNone()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        var first = await board.AreaAsync(project, "Alerts");
+        var second = await board.AreaAsync(project, "Billing");
+        var epic = await board.IssueAsync(project.Id);
+        await board.FileAsync(await board.ClimbAsync(first), epic, 3);
+        await board.ServesAsync(second, epic);
+        await board.SpendAsync(epic, 5m);
+
+        var read = await board.ReadAsync();
+
+        Assert.Equal([new ReadinessLevelCostDto(3, 5m, 0)], ByLevel(read, first.Id));
+        Assert.Equal([new ReadinessLevelCostDto(null, 5m, 0)], ByLevel(read, second.Id));
+        Assert.Equal(new ReadinessCostDto(5m, 0), AreaCost(read, first.Id));
+        Assert.Equal(new ReadinessCostDto(5m, 0), AreaCost(read, second.Id));
+    }
+
+    [Fact]
+    public async Task ALevelWithNoSession_HasNoEntry_AndAnAreaWithNoneHasAnEmptyList()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        var area = await board.AreaAsync(project, "Alerts");
+        var quiet = await board.AreaAsync(project, "Billing");
+        var climb = await board.ClimbAsync(area);
+        var two = await board.IssueAsync(project.Id);
+        var three = await board.IssueAsync(project.Id);
+        await board.FileAsync(climb, two, 2);
+        await board.FileAsync(climb, three, 3);
+        await board.FiledAsync(quiet);
+        await board.SpendAsync(three, 1m);
+
+        var read = await board.ReadAsync();
+
+        Assert.Equal([new ReadinessLevelCostDto(3, 1m, 0)], ByLevel(read, area.Id));
+        Assert.Empty(ByLevel(read, quiet.Id));
+        Assert.Equal(Zero, AreaCost(read, quiet.Id));
     }
 
     [Fact]
