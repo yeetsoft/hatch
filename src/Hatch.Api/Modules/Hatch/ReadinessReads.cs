@@ -16,7 +16,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// areas, their newest numbers, the capabilities placed in them, the newest verdicts, when each capability
 /// that does not hold stopped holding, the epics serving them, the columns, the shaping asks still waiting,
 /// filed in the last day or with a ticket still open, every area's level history and the
-/// projects' ladders. Scope is carried by the query filters
+/// projects' ladders. A project with a ladder adds <see cref="ClimbStanding.ReadAsync"/>'s and one for the
+/// issues the last climbs left open. Scope is carried by the query filters
 /// on each table, so none is applied here. A capability is read in the <em>area's</em> project: its
 /// own project column is null on a row an older build wrote.
 /// </remarks>
@@ -190,6 +191,61 @@ internal static class ReadinessReads
 
         var ladders = await LaddersAsync(db, projectIds, ct);
 
+        // Only a project with a ladder climbs, so only those are asked: a read with none sends nothing for climbs.
+        var laddered = ladders.Keys.Order().ToList();
+        var climbing = await ClimbStanding.ReadAsync(db, laddered, ct);
+        var leftOpen = await LeftOpenAsync(db, laddered, statuses, ct);
+        var standingOf = climbing.Values.SelectMany(r => r.Climbs).ToDictionary(r => r.Area.Id);
+        var turnPlaces = climbing.Values
+            .SelectMany(r => r.Climbs
+                .Where(c => c.Judgement.Waiting?.Why == ClimbWait.Turn)
+                .Select((c, at) => (c.Area.Id, Place: at + 1)))
+            .ToDictionary(p => p.Id, p => p.Place);
+
+        ReadinessClimbDto ClimbOf(EfHatchArea area)
+        {
+            if (!standingOf.TryGetValue(area.Id, out var row))
+                return new ReadinessClimbDto("at_rest", LeftOpen: leftOpen[area.Id].Any() ? leftOpen[area.Id].ToList() : null);
+
+            var judged = row.Judgement;
+            if (judged.End is not null) return new ReadinessClimbDto("at_rest", Open: true);
+            if (judged.Waiting is { } wait)
+                return wait.Why == ClimbWait.Turn
+                    ? new ReadinessClimbDto("waiting", Open: true, Place: turnPlaces[area.Id])
+                    : new ReadinessClimbDto("waiting", Open: true, Reason: wait.Sentence);
+
+            var level = judged.Working ?? judged.Due;
+            var key = level is { } at ? row.OpenKeys.GetValueOrDefault(at) : null;
+
+            return new ReadinessClimbDto(
+                "climbing", Open: true, Level: level, IssueKey: key,
+                WorkKeys: key is null && level is { } due ? WorkOnBoard(area, row.Level!.Value, due, climbing[area.ProjectId].Ladder) : null);
+        }
+
+        // Why an ambition level has nothing filed: every capability up to it that does not hold has work behind it, and
+        // no standard is still to be written, which is when the job files none. Null where the job has something to file.
+        IReadOnlyList<string>? WorkOnBoard(EfHatchArea area, int areaLevel, int due, LadderDto ladder)
+        {
+            if (ladder.Levels.GetValueOrDefault(due.ToString(CultureInfo.InvariantCulture))?.Files != LadderFiles.Ambition) return null;
+
+            var own = read[area.Id].Select(r => r.Capability).ToList();
+            var held = own.Select(c => (c.Level, c.ShortName, c.Statement)).ToList();
+            for (var level = areaLevel + 1; level <= due; level++)
+            {
+                var standards = ladder.Levels.GetValueOrDefault(level.ToString(CultureInfo.InvariantCulture))?.Capabilities ?? [];
+                if (standards.Any(s => s.Statement.Length > 0 && !ClimbJob.IsHeld(held, level, s))) return null;
+            }
+
+            var unheld = read[area.Id].Where(r => !r.Holds && r.Capability.Level <= due).Select(r => r.Capability).ToList();
+            if (unheld.Any(c => !HasWorkBehind(c))) return null;
+
+            var keys = unheld
+                .SelectMany(c => c.AmbitionKey is { } ambition ? [ambition] : c.ServedBy.Select(e => e.Key))
+                .Distinct()
+                .ToList();
+            return keys.Count == 0 ? null : keys;
+        }
+
         var hasChildren = areas.Where(a => a.ParentId is not null).Select(a => a.ParentId!.Value).ToHashSet();
 
         int? LevelOf(EfHatchArea area) =>
@@ -238,7 +294,8 @@ internal static class ReadinessReads
             return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary,
                 level, LevelName(ladder, level), stage, stops, capabilitiesOf,
                 then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds, r.Ambition)).ToList(), readAt, stages, ladder),
-                area.Note, area.NoteBy, area.NoteAt, noteStale, numbers[area.Id].ToList(), StageName(ladder, stage), ShapingOf(area.Id));
+                area.Note, area.NoteBy, area.NoteAt, noteStale, numbers[area.Id].ToList(), StageName(ladder, stage), ShapingOf(area.Id),
+                ladder is null ? null : ClimbOf(area));
         }
 
         var dtos = projects.Select(p => new ReadinessProjectDto(
@@ -246,6 +303,32 @@ internal static class ReadinessReads
             PaceOf(p.Id, p.Key, p.ShapingDailyLimit))).ToList();
 
         return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
+    }
+
+    /// <summary>
+    /// The issues each area's newest climb left open, by area id: only where that climb ended by lowering or clearing its
+    /// goal, and only an issue in a column neither terminal nor deferred, by level then number. One statement for every
+    /// project, and none where no project is given.
+    /// </summary>
+    private static async Task<ILookup<long, string>> LeftOpenAsync(
+        HatchContext db, List<int> projectIds, List<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        if (projectIds.Count == 0) return Enumerable.Empty<(long, string)>().ToLookup(r => r.Item1, r => r.Item2);
+
+        var open = statuses.Where(s => !s.IsTerminal && !s.IsDeferred).Select(s => s.Id).ToList();
+        var rows = await (
+                from filed in db.AreaClimbIssues.AsNoTracking()
+                join climb in db.AreaClimbs on filed.ClimbId equals climb.Id
+                join issue in db.Issues on filed.IssueId equals issue.Id
+                where projectIds.Contains(filed.ProjectId)
+                      && (climb.EndedWhy == EfHatchAreaClimb.Lowered || climb.EndedWhy == EfHatchAreaClimb.Cleared)
+                      && !db.AreaClimbs.Any(n => n.AreaId == climb.AreaId && n.StartedAt > climb.StartedAt)
+                      && open.Contains(issue.StatusId)
+                orderby filed.Level, issue.Number
+                select new { filed.AreaId, ProjectKey = issue.Project!.Key, issue.Number })
+            .ToListAsync(ct);
+
+        return rows.ToLookup(r => r.AreaId, r => IssueKey.Format(r.ProjectKey, r.Number));
     }
 
     /// <summary>The ladder of each project given that has one with something in it, by project id. One statement.</summary>

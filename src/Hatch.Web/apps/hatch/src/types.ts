@@ -6369,6 +6369,22 @@ export interface ReadinessArea {
   noteStale: boolean;
   /** Where a shaping of the area stands, or null with none waiting or under way. An open area's detail says it. */
   shaping?: ReadinessShaping | null;
+  /** Where the area's climb to its goal stands; absent for a heading and in a project with no ladder. */
+  climb?: ReadinessClimb | null;
+}
+
+/** Where an area's climb stands. `open` is true where the area has a climb that has not ended. A climbing one has the
+    `level` being worked, with its `issueKey` or the `workKeys` already on the board; a waiting one its `place` in line or
+    the `reason`; one at rest may name the tickets the last climb `leftOpen`. Mirrors ReadinessClimbDto. */
+export interface ReadinessClimb {
+  state: 'climbing' | 'waiting' | 'at_rest';
+  open: boolean;
+  level: number | null;
+  issueKey: string | null;
+  workKeys: string[] | null;
+  place: number | null;
+  reason: string | null;
+  leftOpen: string[] | null;
 }
 
 /** An ask for an area's next levels. `waiting` has its `place` in the project's filing order, 1 first; `under_way`

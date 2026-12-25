@@ -204,6 +204,37 @@ public class ClimbJobTests
     }
 
     [Fact]
+    public async Task ARepoSourcedProject_FilesByItsFilesRow()
+    {
+        var board = await NewBoardAsync(Two(Files(capabilities: Standard())));
+        var area = await board.AreaAsync("Alerts", 2);
+
+        // The board's own row is gone, so only the file's row covers an epic.
+        var doing = (await board.Db.Playbooks.SingleAsync()).ToStatusId;
+        board.Db.Playbooks.RemoveRange(await board.Db.Playbooks.ToListAsync());
+        const string remote = "https://example.com/o/r";
+        var (canonical, _) = RemoteIdentity.Canonical(remote);
+        (await board.Db.Projects.SingleAsync(p => p.Id == board.ProjectId)).RepoSourced = true;
+        board.Db.Add(new EfHatchProjectRepository
+        {
+            ProjectId = board.ProjectId, Remote = remote, Canonical = canonical!, BaseBranch = "main", SortOrder = 0, CreatedAt = Start,
+        });
+        board.Db.PlaybookFiles.Add(new EfHatchPlaybookFile
+        {
+            Remote = remote, Canonical = canonical!, Trunk = "main", Sha = new string('a', 40), State = EfHatchPlaybookFile.ParsedState,
+            Rows = EfHatchPlaybookFile.WriteRows(
+                [new PlaybookFileRow(board.Todo, doing, ["epic"], EfHatchPlaybook.AnyShape, "build it", "sonnet", "medium", null, null, [], false)]),
+            CheckedAt = Start, Runner = "host:/checkout", CheckedBy = "runner",
+        });
+        await board.Db.SaveChangesAsync();
+        board.Db.ChangeTracker.Clear();
+
+        await board.RunAsync();
+
+        Assert.Equal(board.Todo, Assert.Single(await board.Epics()).StatusId);
+    }
+
+    [Fact]
     public async Task AStandardTheAreaAlreadyHolds_ByNameOrStatement_IgnoringCase_IsNotWrittenAgain()
     {
         var board = await NewBoardAsync(Two(Files(capabilities:

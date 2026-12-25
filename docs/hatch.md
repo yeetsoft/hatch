@@ -5250,7 +5250,8 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   it, and `no_row` where no playbook row covers an epic; an ambition files nothing. At most
   `AreasClimbingAtOnce` climbs of a project that neither end nor wait hold a place (`PlacedAt`), in Readiness
   order, and the rest wait `turn`. The sentence of a wait is stored in `Waiting` and written as
-  `climb_waiting` each time it changes. A due level gets the
+  `climb_waiting` each time it changes. `ClimbStanding` reads all of this for the projects it is
+  given, for the job and for `GET /api/readiness`. A due level gets the
   ladder's standard capabilities up to it as drafts, then the epic, its capability links, the
   `AreaClimbIssues` row and `level_filed` in one transaction. A column at its work limit files nothing
   until it has room.
@@ -5334,7 +5335,12 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   `under_way`, with its ticket's key, while the ticket is left of review; and who asked and when.
   Each project carries its daily limit, its waiting count and `nextMayFileAt`, from
   `ShapingVerdict.Judge`. One statement reads the asks, returning only those waiting, filed in the last
-  day or with an open ticket, so the rows returned do not grow with the shapings ever filed.
+  day or with an open ticket, so the rows returned do not grow with the shapings ever filed. In a
+  project with a ladder each area but a heading also carries `climb`: `climbing` with its level and the
+  open issue filed for it (or the work already on the board for an ambition level), `waiting` with its
+  place in the line for a place or the reason, or `at_rest`, naming the issues a lowered or cleared
+  climb left open. It is judged by `ClimbVerdict` on each read and nothing is saved. A project with no
+  ladder sends no statement for it.
 
 ### Capability
 

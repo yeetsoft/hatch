@@ -5812,6 +5812,21 @@ public record ReadinessProjectShapingDto(int DailyLimit, int Waiting, DateTimeOf
 /// <param name="AskedAt">When they asked.</param>
 public record ReadinessShapingDto(string State, int? Place, string? IssueKey, string AskedBy, DateTimeOffset AskedAt);
 
+/// <summary>
+/// Where an area's climb to its goal stands. Only an area of a project with a ladder carries one, and a heading never does.
+/// </summary>
+/// <param name="State"><c>climbing</c> while a level is being worked, <c>waiting</c> while the climb waits, <c>at_rest</c> where nothing is climbing.</param>
+/// <param name="Open">True where the area has a climb that has not ended.</param>
+/// <param name="Level">For a climbing area, the level being worked; else null.</param>
+/// <param name="IssueKey">For a climbing area, the open issue filed for <paramref name="Level"/>; null where none is.</param>
+/// <param name="WorkKeys">For a climbing area with no issue filed for an <c>ambition</c> level because work for it is already on the board, the keys of that work; else null.</param>
+/// <param name="Place">For a climb waiting its turn, its place in the project's line, 1 first; else null.</param>
+/// <param name="Reason">For a climb waiting for any other reason, the sentence saying why; else null.</param>
+/// <param name="LeftOpen">For an area at rest whose last climb ended by lowering or clearing its goal, that climb's issues still open, by level then number; else null.</param>
+public record ReadinessClimbDto(
+    string State, bool Open = false, int? Level = null, string? IssueKey = null, IReadOnlyList<string>? WorkKeys = null,
+    int? Place = null, string? Reason = null, IReadOnlyList<string>? LeftOpen = null);
+
 /// <summary>A project's ladder as the readiness read carries it: its words, without its briefs and standard capabilities.</summary>
 /// <param name="Version">The ladder's version, as <c>GET /api/projects/{id}/ladder</c> answers it.</param>
 /// <param name="Stages">The four stages, in order.</param>
@@ -5853,13 +5868,15 @@ public record ReadinessLadderLevelDto(
 /// <param name="Goal">The person's goal for the area and the gap to it, or null where there is none and for a heading.</param>
 /// <param name="Numbers">The latest value of each name posted on the area, by name; empty where it has none. A heading may carry some.</param>
 /// <param name="StageName">The level's stage as the project's ladder names it, else as <paramref name="LevelStage"/>; null for a heading.</param>
+/// <param name="Climb">Where the area's climb stands; absent for a heading and in a project with no ladder.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
     ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities,
     int? LevelThen = null, DateTimeOffset? MovedAt = null, ReadinessGoalDto? Goal = null,
     string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false,
-    IReadOnlyList<ReadinessNumberDto>? Numbers = null, string? StageName = null, ReadinessShapingDto? Shaping = null);
+    IReadOnlyList<ReadinessNumberDto>? Numbers = null, string? StageName = null, ReadinessShapingDto? Shaping = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessClimbDto? Climb = null);
 
 /// <summary>One name's latest value on an area, beside what it read a week and four weeks before that day.</summary>
 /// <param name="Day">The latest day the area has a value for the name.</param>

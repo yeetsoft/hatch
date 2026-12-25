@@ -9928,6 +9928,11 @@ button.hatch-readiness-since-item[aria-current='true'] {
   color: var(--ink);
 }
 
+/* What the area's climb is doing, one line under the head and the board line. */
+.hatch-readiness-goal__climb {
+  color: var(--muted);
+}
+
 .hatch-readiness-goal__covered {
   color: var(--muted);
 }

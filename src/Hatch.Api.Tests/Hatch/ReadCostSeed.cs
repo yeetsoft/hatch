@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Runtime.CompilerServices;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
@@ -553,6 +554,31 @@ internal static class ReadCostSeed
             new EfHatchCapabilityLink { CapabilityId = capabilities[0].Id, IssueId = firstEpic.Id, Actor = Actor, At = windowStart.AddDays(3) },
             new EfHatchCapabilityLink { CapabilityId = capabilities[1].Id, IssueId = firstEpic.Id, Actor = Actor, At = windowStart.AddDays(3) },
             new EfHatchCapabilityLink { CapabilityId = capabilities[2].Id, IssueId = secondEpic.Id, Actor = Actor, At = windowStart.AddDays(4) });
+
+        // A ladder on the project, and on each area a goal and an open climb, one of them with its epic filed (HA-3919):
+        // the readiness read judges every climb. The filed issue is one already seeded, so no other read gains a row.
+        db.ProjectLadders.Add(new EfHatchProjectLadder
+        {
+            ProjectId = board.ProjectA, Stages = "{}", Version = 1, UpdatedAt = now.AddDays(-110), UpdatedBy = Actor,
+            Levels = JsonSerializer.Serialize(
+                Enumerable.Range(2, 4).ToDictionary(
+                    level => level.ToString(CultureInfo.InvariantCulture),
+                    level => new LadderLevelDto(Files: LadderFiles.Epic, Capabilities: [new LadderCapabilityDto(null, $"standard {level}", null)])),
+                LadderWrites.Json),
+        });
+        foreach (var area in areas) area.GoalLevel = 5;
+        var climbs = areas
+            .Select(area => new EfHatchAreaClimb
+            {
+                Id = Guid.CreateVersion7(), ProjectId = board.ProjectA, AreaId = area.Id, RaisedByName = Actor, StartedAt = now.AddDays(-2),
+            })
+            .ToList();
+        db.AreaClimbs.AddRange(climbs);
+        await db.SaveChangesAsync();
+        db.AreaClimbIssues.Add(new EfHatchAreaClimbIssue
+        {
+            ClimbId = climbs[0].Id, IssueId = firstEpic.Id, ProjectId = board.ProjectA, AreaId = areas[0].Id, Level = 3, FiledAt = now.AddDays(-2),
+        });
 
         // A verdict and the event the route writes beside it.
         void Judge(EfHatchCapability capability, string verdict, DateTimeOffset at)

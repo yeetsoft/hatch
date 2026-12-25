@@ -968,7 +968,7 @@ public sealed class Dispatch(
     private async Task ResolveRepoSourcedOnceAsync(EfHatchProject project, CancellationToken ct)
     {
         if (repoSourced.ContainsKey(project.Id)) return;
-        var (resolved, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (resolved, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
         repoSourced[project.Id] = resolved;
         repoSourcedRows[project.Id] = fileRows;
     }
@@ -4468,8 +4468,8 @@ public sealed class Dispatch(
     /// folds every move, and empty too for a good copy that simply names
     /// nothing of its own (<c>playbooks: []</c>).
     /// </summary>
-    private async Task<(RepoSourcedPlaybooks? RepoSourced, IReadOnlyList<EfHatchPlaybook> Rows, PlaybookFileReference? File)> ResolveRepoSourcedAsync(
-        EfHatchProject project, CancellationToken ct)
+    private static async Task<(RepoSourcedPlaybooks? RepoSourced, IReadOnlyList<EfHatchPlaybook> Rows, PlaybookFileReference? File)> ResolveRepoSourcedAsync(
+        HatchContext db, EfHatchProject project, CancellationToken ct)
     {
         if (!project.RepoSourced) return (null, [], null);
 
@@ -4614,7 +4614,7 @@ public sealed class Dispatch(
                 continue;
             }
 
-            var (repoSourced, fileRows, file) = await ResolveRepoSourcedAsync(project, ct);
+            var (repoSourced, fileRows, file) = await ResolveRepoSourcedAsync(db, project, ct);
             byProject[id] = (
                 fileRows.Concat(repoSourced is not null ? tableRows.Where(p => p.ProjectId == null) : tableRows).ToList(),
                 file);
@@ -4681,7 +4681,7 @@ public sealed class Dispatch(
 
         var (repoSourced, fileRows, file) = project is null
             ? ((RepoSourcedPlaybooks?)null, (IReadOnlyList<EfHatchPlaybook>)[], (PlaybookFileReference?)null)
-            : await ResolveRepoSourcedAsync(project, ct);
+            : await ResolveRepoSourcedAsync(db, project, ct);
 
         var query = db.Playbooks.AsNoTracking()
             .Include(p => p.FromStatus)
@@ -4706,7 +4706,7 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<List<EfHatchPlaybook>> PlaybooksForAsync(ScanLoad load, EfHatchProject project, CancellationToken ct)
     {
-        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
         return repoSourced is null
             ? load.Playbooks
             : fileRows.Concat(load.Playbooks.Where(p => p.ProjectId == null)).ToList();
@@ -4733,7 +4733,7 @@ public sealed class Dispatch(
             .FirstOrDefaultAsync(p => p.Id == projectId, ct);
         if (project is null) return null;
 
-        var (_, rows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (_, rows, _) = await ResolveRepoSourcedAsync(db, project, ct);
         return rows.FirstOrDefault(r => r.Id == id);
     }
 
@@ -5036,7 +5036,7 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<EfHatchStatus?> ShapingColumnAsync(EfHatchProject project, List<EfHatchStatus> statuses, CancellationToken ct)
     {
-        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
 
         var query = db.Playbooks.AsNoTracking().Where(p => p.ShapesAmbition);
         if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
@@ -5061,9 +5061,13 @@ public sealed class Dispatch(
     /// <see cref="ResolveRepoSourcedAsync"/> combines a file row with
     /// <see cref="MatchWeave"/> this way.
     /// </remarks>
-    public async Task<List<EfHatchPlaybook>> PlaybooksForLadderAsync(EfHatchProject project, CancellationToken ct)
+    public Task<List<EfHatchPlaybook>> PlaybooksForLadderAsync(EfHatchProject project, CancellationToken ct) =>
+        PlaybooksForLadderAsync(db, project, ct);
+
+    /// <summary><see cref="PlaybooksForLadderAsync(EfHatchProject, CancellationToken)"/> for a caller holding a context and no dispatcher.</summary>
+    public static async Task<List<EfHatchPlaybook>> PlaybooksForLadderAsync(HatchContext db, EfHatchProject project, CancellationToken ct)
     {
-        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
 
         IQueryable<EfHatchPlaybook> query = db.Playbooks.AsNoTracking().Include(p => p.FromStatus);
         if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
@@ -5108,7 +5112,7 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<EfHatchStatus?> DesigningColumnAsync(EfHatchProject project, List<EfHatchStatus> statuses, CancellationToken ct)
     {
-        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
 
         var query = db.Playbooks.AsNoTracking().Where(p => p.Designs);
         if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);

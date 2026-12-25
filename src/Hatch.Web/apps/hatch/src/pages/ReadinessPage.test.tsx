@@ -17,6 +17,7 @@ import type {
   ReadinessArea,
   ReadinessCapability,
   ReadinessGap,
+  ReadinessClimb,
   ReadinessGoal,
   ReadinessLadder,
   ReadinessLevel,
@@ -1104,6 +1105,40 @@ describe('an area\'s goal', () => {
       const plain = detail(unmet);
       expect(plain).not.toContain('Change the goal');
       expect(plain).not.toContain('Clear the goal');
+    });
+  });
+
+  describe('the climb line', () => {
+    const climb = (over: Partial<ReadinessClimb> = {}): ReadinessClimb => ({
+      state: 'climbing', open: true, level: 6, issueKey: null, workKeys: null, place: null, reason: null, leftOpen: null, ...over,
+    });
+    const gap = [{ ...gapOf(limits), covered: false }];
+
+    it('stands under the head and the board line, with a link to each ticket', () => {
+      const board = { key: 'AER-160', title: 'Partner API to TRL 7', stage: 'planned' };
+      const html = detail(area('Partner API', 5, { capabilities, goal: goal({ gap, board }), climb: climb({ workKeys: ['AER-4', 'AER-7'] }) }));
+
+      expect(html).toMatch(
+        /hatch-readiness-goal__climb">Climbing to TRL 6 with work already on the board:<span> <a href="\/issues\/AER-4"[^>]*>AER-4<\/a><\/span><span>, <a href="\/issues\/AER-7"[^>]*>AER-7<\/a><\/span>\.<\/p>/,
+      );
+      expect(html.indexOf('On the board as')).toBeLessThan(html.indexOf('hatch-readiness-goal__climb'));
+      expect(html.indexOf('hatch-readiness-goal__climb')).toBeLessThan(html.indexOf('The gap:'));
+    });
+
+    it('is said of an area whose goal was cleared, and of no area with nothing to say', () => {
+      const cleared = area('Billing', 4, { climb: climb({ state: 'at_rest', open: false, level: null, leftOpen: ['AER-3'] }) });
+
+      expect(detail(cleared)).toContain('Not climbing. Still open from the last climb:');
+      expect(detail(area('Billing', 4, { climb: climb({ state: 'at_rest', open: false, level: null }) }))).not.toContain('goal__climb');
+      expect(detail(unmet)).not.toContain('goal__climb');
+    });
+
+    it('takes Put on the board away while the climb is open, and leaves it once it has ended', () => {
+      const withClimb = (over: Partial<ReadinessClimb>) => area('Partner API', 5, { capabilities, goal: goal({ gap }), climb: climb(over) });
+
+      expect(detail(withClimb({ state: 'waiting', level: null, place: 1 }), true)).not.toContain('Put on the board');
+      expect(detail(withClimb({ state: 'at_rest', level: null }), true)).not.toContain('Put on the board');
+      expect(detail(withClimb({ state: 'at_rest', open: false, level: null }), true)).toContain('aria-label="Put on the board: Partner API"');
     });
   });
 

@@ -42,7 +42,7 @@ public class ClimbJob(
 
         foreach (var projectId in projectIds)
         {
-            var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, ct);
+            var standing = (await ClimbStanding.ReadAsync(db, [projectId], ct))[projectId];
             var now = time.GetUtcNow();
 
             // Endings, waits and places are saved on their own, so a climb keeps its place where nothing is filed.
@@ -117,7 +117,7 @@ public class ClimbJob(
     {
         db.ChangeTracker.Clear();
 
-        var standing = await ClimbStanding.ReadAsync(db, dispatch, projectId, ct);
+        var standing = (await ClimbStanding.ReadAsync(db, [projectId], ct))[projectId];
         if (standing.Climbs.FirstOrDefault(r => r.Climb.Id == climbId) is not { Level: { } areaLevel, Judgement.Due: { } level } row) return;
 
         var own = standing.Ladder.Levels.GetValueOrDefault(level.ToString(CultureInfo.InvariantCulture));
@@ -243,8 +243,6 @@ public class ClimbJob(
             .Select(c => (c.Level, ShortName: CapabilityShortName.Of(c.Name, c.Statement), c.Statement))
             .ToList();
 
-        static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-
         for (var level = areaLevel + 1; level <= filed; level++)
         {
             var standards = ladder.Levels.GetValueOrDefault(level.ToString(CultureInfo.InvariantCulture))?.Capabilities ?? [];
@@ -252,8 +250,9 @@ public class ClimbJob(
             {
                 if (standard.Statement.Length == 0) continue;
 
+                if (IsHeld(held, level, standard)) continue;
+
                 var shortName = CapabilityShortName.Of(standard.Name, standard.Statement);
-                if (held.Any(h => h.Level == level && (Same(h.ShortName, shortName) || Same(h.Statement, standard.Statement)))) continue;
 
                 await CapabilityWrites.InsertAsync(
                     db, projectId, ambition: null, rows: [], placed: null, standard.Statement, standard.HowToTell ?? "", standard.Name,
@@ -261,6 +260,19 @@ public class ClimbJob(
                 held.Add((level, shortName, standard.Statement));
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the area already holds this standard capability at this level, by short name or statement, ignoring case.
+    /// One it does not is still to be written.
+    /// </summary>
+    internal static bool IsHeld(
+        IEnumerable<(int Level, string ShortName, string Statement)> held, int level, LadderCapabilityDto standard)
+    {
+        static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        var shortName = CapabilityShortName.Of(standard.Name, standard.Statement);
+        return held.Any(h => h.Level == level && (Same(h.ShortName, shortName) || Same(h.Statement, standard.Statement)));
     }
 
     /// <summary>One capability up to the level filed that does not hold, and the work already behind it, or null where it has none.</summary>

@@ -125,6 +125,7 @@ public sealed class ReadinessPdf(
             Note = null, NoteBy = null, NoteAt = null, NoteStale = false, Stops = null,
             Capabilities = area.Capabilities.Select(StripCapability).ToList(),
             Goal = area.Goal is null ? null : area.Goal with { Board = null },
+            Climb = null,
         };
 
     private static ReadinessCapabilityDto StripCapability(ReadinessCapabilityDto capability) =>
