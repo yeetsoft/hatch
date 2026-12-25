@@ -4680,6 +4680,10 @@ public class EfHatchArea
     /// <summary>The day the goal is for, or null.</summary>
     public DateOnly? GoalBy { get; set; }
 
+    /// <summary>The pitch a yes made this area from, or null. At most one area per pitch.</summary>
+    public long? PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
+
     [MaxLength(Common.PersonName.MaxChars)]
     public required string CreatedBy { get; set; }
 

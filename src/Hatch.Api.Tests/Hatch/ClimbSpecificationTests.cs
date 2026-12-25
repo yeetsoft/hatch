@@ -19,6 +19,17 @@ public class ClimbSpecificationTests
     }
 
     [Fact]
+    public void ThePitchTheAreaWasMadeFrom_GoesLast()
+    {
+        var text = ClimbSpecification.Specification(
+            "Alerts", null, 2, 6, Bare, [new(2, "Routing", "An alert reaches its owner.")], pitch: "Say who is told.");
+
+        Assert.EndsWith(
+            "- TRL 2: Routing: An alert reaches its owner.\n\nThe pitch this area was made from:\n\nSay who is told.\n", text);
+        Assert.DoesNotContain("The pitch", ClimbSpecification.Specification("Alerts", null, 2, 6, Bare, []));
+    }
+
+    [Fact]
     public void ATitleTooLong_IsCutToWhatAnIssueHolds()
     {
         var title = ClimbSpecification.Title("Alerts", 2, Ladder(2, new(Name: new string('x', 400))));

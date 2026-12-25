@@ -1479,7 +1479,7 @@ public record IssueClaimDto(
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 /// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
-/// <param name="PitchId">The pitch a yes filed this issue from, or null. Only the single issue read carries it.</param>
+/// <param name="PitchId">The pitch a yes filed this issue from, or made its area from where a climb filed it, or null. Only the single issue read carries it.</param>
 /// <param name="PlanningModel">A model tier pick for planning moves, or null. A move out of a column left of implementation runs on it where it is lower than the playbook row's.</param>
 /// <param name="PlanningEffort">The effort of the planning pick, or null.</param>
 /// <param name="PlanningPickBy">Who last changed the planning pick, or null.</param>
@@ -3152,19 +3152,25 @@ public record DreamsPageDto(IReadOnlyList<DreamDto> Dreams, int Total);
 /// <param name="Source">The brainstorm's key for <c>brainstorm</c>, the sender's source name for <c>outside</c>, else the name of who filed it.</param>
 /// <param name="State">One of <c>waiting</c>, <c>turned_down</c> or <c>filed</c>.</param>
 /// <param name="Asked">How many times the idea has been put; 1 unless a repeat was sent in bulk.</param>
-/// <param name="IssueKey">The issue a yes filed; null until then.</param>
+/// <param name="IssueKey">The issue a yes filed; null until then, and where the yes made an area.</param>
 /// <param name="Verdicts">The calls made on it, newest first. Null on a list and on the create's <c>201</c>.</param>
 /// <param name="CanFile">Whether the caller may make the call. Null on a list and on the create's <c>201</c>.</param>
 /// <param name="Agents">How many keys' latest call on the pitch is each of the three; a person's call is never counted. Null only on an older read.</param>
 /// <param name="DrewOn">The seeds the pitch was filed as drawing on, by id. Null only on an older read.</param>
 /// <param name="DrawnOnBy">The pitches that were filed as drawing on this one, by id. Null only on an older read.</param>
+/// <param name="Area">The area a yes made, in a project with a ladder; null otherwise.</param>
+/// <param name="HasLadder">Whether the project has a ladder, so a yes makes an area and no epic. Only the single read says.</param>
 public record PitchDto(
     long Id, int ProjectId, string ProjectKey, string Title, string Body,
     string SourceKind, string Source, string FiledBy, bool FiledByKey, string State, int Asked,
     string? IssueKey, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     IReadOnlyList<PitchVerdictDto>? Verdicts = null, bool? CanFile = null,
     PitchAgentsDto? Agents = null,
-    IReadOnlyList<PitchLinkDto>? DrewOn = null, IReadOnlyList<PitchLinkDto>? DrawnOnBy = null);
+    IReadOnlyList<PitchLinkDto>? DrewOn = null, IReadOnlyList<PitchLinkDto>? DrawnOnBy = null,
+    PitchAreaDto? Area = null, bool? HasLadder = null);
+
+/// <summary>The area a yes made from a pitch.</summary>
+public record PitchAreaDto(long Id, string Name);
 
 /// <summary>The other end of a seed link: a pitch, as much of it as a reader needs to follow it.</summary>
 /// <param name="Source">The pitch's source, as on the pitch itself.</param>
@@ -3222,7 +3228,7 @@ public record PitchBatchResultDto(IReadOnlyList<PitchBatchItemResultDto> Results
 
 /// <summary>A call on a pitch - see docs/hatch.md, "Pitch".</summary>
 /// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>; nullable so a missing one is a sentence.</param>
-/// <param name="Reason">Why, at most 500 characters; blank is none. With a yes that files, it is the epic's description.</param>
+/// <param name="Reason">Why, at most 500 characters; blank is none. With a yes that files an epic, it is the epic's description.</param>
 /// <param name="SameAsKey">The key of an issue the pitch repeats, if it does; blank is none.</param>
 public record PitchVerdictRequest(string? Call, string? Reason = null, string? SameAsKey = null);
 
@@ -3235,7 +3241,7 @@ public record PitchVerdictBatchRequest(IReadOnlyList<PitchVerdictBatchItemReques
 
 /// <summary>What a batch of verdicts did.</summary>
 /// <param name="Pitches">Each pitch as it now stands, in the order sent.</param>
-/// <param name="Filed">Verdicts that filed their pitch as an epic.</param>
+/// <param name="Filed">Verdicts that filed their pitch, as an epic or as an area.</param>
 /// <param name="TurnedDown">Verdicts that turned a waiting pitch down.</param>
 /// <param name="Recorded">Verdicts written with the pitch neither filed nor turned down.</param>
 public record PitchVerdictBatchResultDto(IReadOnlyList<PitchDto> Pitches, int Filed, int TurnedDown, int Recorded);
@@ -5692,10 +5698,11 @@ public record CapabilityPatchRequest(string? Statement = null, string? HowToTell
 /// <param name="Note">A person's line on where the area stands, at most 300 characters, or null.</param>
 /// <param name="NoteBy">Who last saved the note, or null with <paramref name="Note"/>.</param>
 /// <param name="NoteAt">When the note was last saved, even with the same text, or null with <paramref name="Note"/>.</param>
+/// <param name="PitchId">The pitch a yes made the area from, or null.</param>
 public record AreaDto(
     long Id, int ProjectId, long? ParentId, int Position, string Name, string FullName, string? Summary,
     int? GoalLevel, DateOnly? GoalBy, int[] CapabilitiesByLevel, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null);
+    string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, long? PitchId = null);
 
 /// <summary>Sets an area's note: one or two sentences, trimmed, 1 to 300 characters.</summary>
 public record AreaNoteRequest(string Text);

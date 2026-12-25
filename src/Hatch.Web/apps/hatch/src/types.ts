@@ -2822,6 +2822,12 @@ export interface PitchLink {
 }
 
 /** An idea put to a project for a yes or a no. Mirrors PitchDto. */
+/** The area a yes made from a pitch. Mirrors PitchAreaDto. */
+export interface PitchArea {
+  id: number;
+  name: string;
+}
+
 export interface Pitch {
   id: number;
   projectId: number;
@@ -2836,8 +2842,12 @@ export interface Pitch {
   state: PitchState;
   /** How many times the idea has been put; 1 unless a repeat was sent in bulk. */
   asked: number;
-  /** The issue a yes filed; null until then. */
+  /** The issue a yes filed; null until then, and where the yes made an area. */
   issueKey: string | null;
+  /** The area a yes made, in a project with a ladder. */
+  area?: PitchArea | null;
+  /** Whether the project has a ladder, so a yes makes an area. Only the single read says. */
+  hasLadder?: boolean | null;
   createdAt: string;
   updatedAt: string;
   /** Newest first. Null on a list and on the create's 201. */

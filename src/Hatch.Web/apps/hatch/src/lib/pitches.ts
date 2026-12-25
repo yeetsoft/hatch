@@ -2,7 +2,7 @@
    requests that fetch the waiting and the decided, and what a press leaves
    behind. Pure, so each can be read without a page to render. */
 
-import type { Pitch, PitchAgents, PitchOrder, PitchSourceCount, PitchSourceKind, PitchVerdict, PitchVerdictRequest } from '../types';
+import type { Pitch, PitchArea, PitchAgents, PitchOrder, PitchSourceCount, PitchSourceKind, PitchVerdict, PitchVerdictRequest } from '../types';
 
 /** How many decided pitches one page of the decided list holds. */
 export const DECIDED_PAGE = 20;
@@ -238,12 +238,14 @@ export function turnedDownReason(verdicts: PitchVerdict[] | null): string | null
 }
 
 /** What the caller's yes will do, said before they press it. Empty until the
-    pitch has said whether the caller may file it. */
-export function yesWords(canFile: boolean | null): string {
+    pitch has said whether the caller may file it. A project with a ladder makes
+    an area, and one without an epic. */
+export function yesWords(canFile: boolean | null, hasLadder: boolean | null | undefined): string {
   if (canFile === null) return '';
-  return canFile
-    ? 'Yes files this as an epic, pre-approved in your name. With design also puts the design mark on it.'
-    : 'Your yes will not file this. It is recorded, and an owner or approver files it.';
+  if (!canFile) return 'Your yes will not file this. It is recorded, and an owner or approver files it.';
+  return hasLadder
+    ? 'Yes makes this an area on Readiness and sets its first goal, in your name. With design aims at the first level with the design mark.'
+    : 'Yes files this as an epic, pre-approved in your name. With design also puts the design mark on it.';
 }
 
 /** A call, as a clause. */
@@ -268,6 +270,8 @@ export interface VerdictOutcome {
   pitch: Pitch;
   /** The key of the epic the press filed, or null where it filed none. */
   filed: string | null;
+  /** The area the press made, or null where it made none. */
+  area: PitchArea | null;
   /** Whether the pitch still waits, so the queue sends it to the back. */
   stillWaiting: boolean;
 }
@@ -284,7 +288,13 @@ export async function giveVerdict(
   reason: string,
 ): Promise<VerdictOutcome> {
   const pitch = await send(id, verdictRequest(call, reason));
-  return { pitch, filed: pitch.state === 'filed' ? pitch.issueKey : null, stillWaiting: pitch.state === 'waiting' };
+  const filed = pitch.state === 'filed';
+  return {
+    pitch,
+    filed: filed ? pitch.issueKey : null,
+    area: filed ? (pitch.area ?? null) : null,
+    stillWaiting: pitch.state === 'waiting',
+  };
 }
 
 /** The sentence a press that filed nothing leaves on the card, or null where
@@ -304,6 +314,9 @@ export const pitchEmptyWords = (choice: Choice = OWN): string =>
   choice.kind === 'own'
     ? 'No pitch is waiting. The ones already decided are in the decided list.'
     : `No pitch from ${choice.source} is waiting. The ones already decided are in the decided list.`;
+
+/** An area a yes made, open on Readiness. */
+export const areaPath = (id: number): string => `/readiness?area=${id}`;
 
 /** Where a pitch points: the page showing just that one. */
 export const pitchPath = (id: number): string => `/pitches?pitch=${id}`;

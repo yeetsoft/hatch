@@ -89,7 +89,7 @@ export function areaEventWords(
 
   switch (event.kind) {
     case 'area_added':
-      return 'Added.';
+      return typeof payload.pitchId === 'number' ? `Added from pitch ${payload.pitchId}.` : 'Added.';
     case 'area_renamed': {
       const from = payload.from as { name: string } | undefined;
       const to = payload.to as { name: string } | undefined;

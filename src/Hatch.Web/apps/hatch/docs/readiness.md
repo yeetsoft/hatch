@@ -370,6 +370,8 @@ A proposal is a [pitch](pitches) that still waits for a yes or a no, shown at th
 - **Deciding.** Pressing a row opens that pitch on the Pitches page. The rows have no yes or no of their own.
 - **How many.** A project lists at most 200. Where more wait, a line under the rows says how many and opens the Pitches page.
 
+A yes on one, in a project with a ladder, [makes it an area](pitches#with-a-ladder) of its own with a goal, and that area's [climb](#climbs) files the work.
+
 A pitch that is turned down or filed is gone the next time the page is read. A pitch's text is never part of the readiness read. `GET /api/readiness` carries the proposals, and [`hatch readiness`](cli-reference#readiness) sums them on one line. [The readiness file](#the-readiness-file), its PDF and [the post to Slack](#post-readiness-to-slack) show none.
 
 ## Shaping the next levels

@@ -1,5 +1,7 @@
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
+using Hatch.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -13,6 +15,10 @@ namespace Hatch.Api.Tests.E2e;
 /// reason sends a pitch to the decided list, where the reason shows and a yes files it
 /// after all; and with nothing left the page says so. At the phone profile the page is
 /// never wider than the screen at any of those looks.
+///
+/// <para>HA-3943: in a project with a ladder the line above the calls says a yes makes an area, the area's name
+/// shows above the next card and in the decided list, each a link to it on Readiness, and its history names the
+/// pitch.</para>
 ///
 /// <para>The real API and bundle against the harness's own scratch databases,
 /// never a real board. Each look is saved as a PNG beside the case's artifacts.</para>
@@ -42,6 +48,129 @@ public class PitchesPageTests(ITestOutputHelper output)
     {
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
         return RunAsync("PitchesPagePhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ALadderedYes_MakesAnArea_AtTheDesktopProfile() => RunAreaAsync("PitchesAreaDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ALadderedYes_MakesAnArea_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunAreaAsync("PitchesAreaPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    private async Task RunAreaAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        // Longer than a name holds, so the area's is cut at a word.
+        const string first = "Tell the owner of a service when its alerts have gone unread for a day";
+        const string cut = "Tell the owner of a service when its alerts have gone unread";
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var (projectId, pitchId) = await deadline.BoundAsync("filing the pitches", () => SeedLadderedAsync(baseUrl));
+            await deadline.BoundAsync("seeding the ladder", () => SeedLadderAsync(harness.Services, projectId));
+
+            await harness.OpenAsync(deadline, baseUrl, "/pitches");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-card");
+            var page = harness.Page!;
+            var card = page.Locator(".hatch-pitch-card");
+
+            async Task Shot(string step)
+            {
+                output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"pitches-area-{step}-{profileName}")}");
+                if (profile is not null)
+                {
+                    var widths = await harness.EvaluateAsync<int[]>(
+                        deadline, "measuring the page", "() => [document.documentElement.scrollWidth, window.innerWidth]");
+                    AssertNoOverflow(widths[0], widths[1], profileName, $"area-{step}");
+                }
+            }
+
+            await deadline.BoundAsync("reading what a yes will do", () => Assertions.Expect(card.Locator(".hatch-pitch-yes-words")).ToContainTextAsync("makes this an area"));
+            await Shot("waiting");
+
+            await deadline.BoundAsync("pressing Yes", () => card.GetByRole(AriaRole.Button, new() { Name = "Yes", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the next title", () => Assertions.Expect(card.Locator(".hatch-pitch-title")).ToHaveTextAsync("Second pitch"));
+            var made = page.Locator(".hatch-pitch-filed a[href^='/readiness?area=']");
+            await deadline.BoundAsync("reading the area made", () => Assertions.Expect(made).ToHaveTextAsync(cut));
+            await Shot("made");
+
+            await deadline.BoundAsync("opening the decided list", () => page.GetByRole(AriaRole.Button, new() { Name = "Decided", Exact = true }).ClickAsync());
+            var row = page.Locator(".hatch-pitch-row");
+            var link = row.Locator("a[href^='/readiness?area=']");
+            await deadline.BoundAsync("reading the row's area", () => Assertions.Expect(link).ToHaveTextAsync(cut));
+            await deadline.BoundAsync("reading no epic on the row", () => Assertions.Expect(row.Locator("a[href^='/issues/']")).ToHaveCountAsync(0));
+            await Shot("decided");
+
+            // The link opens the area, whose history says which pitch it came from.
+            await deadline.BoundAsync("pressing the area", () => link.ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, $".hatch-readiness-detail__events li:has-text(\"Added from pitch {pitchId}.\")");
+            await Shot("readiness");
+
+            using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            var epics = await deadline.BoundAsync("reading the epics", () =>
+                http.GetFromJsonAsync<List<IssueCardDto>>("/api/issues?type=epic", Web));
+            Assert.DoesNotContain(epics!, e => e.Title == first);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>Two pitches put to one project; the first is the one decided.</summary>
+    private static async Task<(int ProjectId, long First)> SeedLadderedAsync(string baseUrl)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var project = await SendAsync<ProjectCreateRequest, ProjectDto>(http, HttpMethod.Post, "/api/projects", new("LAD", "Ladder project"));
+        var first = await SendAsync<PitchCreateRequest, PitchDto>(
+            http, HttpMethod.Post, "/api/pitches",
+            new(project.Id, "Tell the owner of a service when its alerts have gone unread for a day", "An alert nobody reads is no alert."));
+        await SendAsync<PitchCreateRequest, PitchDto>(
+            http, HttpMethod.Post, "/api/pitches", new(project.Id, "Second pitch", "The second idea."));
+
+        return (project.Id, first.Id);
+    }
+
+    /// <summary>Writes the ladder straight into <see cref="HatchContext"/>, as <see cref="ReadinessProposalsPageTests"/> does.</summary>
+    private static async Task SeedLadderAsync(IServiceProvider services, int projectId)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        db.ProjectLadders.Add(new EfHatchProjectLadder
+        {
+            ProjectId = projectId,
+            Stages = "{}",
+            Levels = JsonSerializer.Serialize(
+                new Dictionary<string, LadderLevelDto> { ["3"] = new(Name: "Sketched", Files: LadderFiles.Epic) }, LadderWrites.Json),
+            Version = 1,
+            UpdatedAt = DateTimeOffset.UtcNow,
+            UpdatedBy = "Ada",
+        });
+
+        await db.SaveChangesAsync();
     }
 
     private async Task RunAsync(string name, string profileName, DeviceProfile? profile)

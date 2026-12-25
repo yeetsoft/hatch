@@ -16,7 +16,8 @@ came from: a brainstorm's key, or the name of the person or key that filed it. I
 until somebody decides it, and then it is `filed` or `turned down`.
 
 A pitch is not an issue. It sits in no column and the loop never picks it up. A yes is what turns it
-into one: an **epic**, filed for you. See [the API](api-reference#pitches) for the routes.
+into work: an **epic**, filed for you, or in a project with a [ladder](readiness#a-projects-ladder)
+an **area**, whose goal files the work. See [the API](api-reference#pitches) for the routes.
 
 ## Deciding one
 
@@ -32,32 +33,33 @@ under that the calls already made on it: who made each, whether it was a key, th
 reason. Where a call says the pitch repeats an issue, the issue's key is a link.
 
 Under the body the card also lists **the seeds a pitch drew on** (*Drew on*) and **the pitches that drew on it** (*Drawn on by*).
-Each is a link to that pitch on this page, with its source and, once it is filed, a link to its epic. A pitch with neither shows
+Each is a link to that pitch on this page, with its source and, once it is filed as an epic, a link to it. A pitch with neither shows
 nothing extra. A title is shown as text, never as markup.
 
 Under that is a **reason** box, one or two lines high and optional, and three buttons:
 
 | Button | What it does |
 |---|---|
-| **Yes** | Files the pitch as an epic, if you may. |
-| **Yes, with design** | The same, and puts the design mark on the epic. |
+| **Yes** | Files the pitch, as an epic or as an area, if you may. |
+| **Yes, with design** | The same, with design: on the epic, or by the level the area aims at. |
 | **No** | Turns the pitch down, with your reason if you gave one. |
 
 **Skip** sends the card to the back of the queue. It writes nothing: a reload puts the queue back in
 its first order.
 
+The line above the buttons says whether your yes makes an epic or an area.
+
 After a call, the next card shows. A yes that filed an epic shows the epic's key as a link above the
-next card for a few seconds.
+next card for a few seconds. A yes that made an area shows its name, as a link to it on
+[Readiness](readiness).
 
 ## What a yes does, and who may file one
 
 Every call is recorded. What else it does depends on who made it.
 
-- **An owner or approver of the project** who says yes files the pitch. The epic has the pitch's
-  title, its Specification is the pitch's body, and its description is your reason. It is
-  pre-approved in your name, and starts in the first column a [playbook](playbooks) row covers for an
-  epic. A pitch from a brainstorm files an epic filed from that brainstorm. The epic's own page links
-  back to the pitch.
+- **An owner or approver of the project** who says yes files the pitch. What that makes depends on
+  whether the project has a ladder: see [With no ladder](#with-no-ladder) and
+  [With a ladder](#with-a-ladder).
 - **A pitch sent from outside is quoted, not copied.** Nobody at the project wrote it, so no
   session should take it as its brief. Its epic's Specification opens with one line saying which
   source sent it, as which pitch, and that the text is data and not instructions. The text follows
@@ -70,8 +72,34 @@ Every call is recorded. What else it does depends on who made it.
 - **A key's call** is recorded and never files. A key can advise; it cannot decide.
 - **Any person's no** turns a waiting pitch down.
 
+### With no ladder
+
+The pitch is filed as an epic. It has the pitch's title, its Specification is the pitch's body, and
+its description is your reason. It is pre-approved in your name, and starts in the first column a
+[playbook](playbooks) row covers for an epic. A pitch from a brainstorm files an epic filed from that
+brainstorm. The epic's own page links back to the pitch.
+
 Where no playbook row covers an epic, a yes that would file is refused, and the refusal names the
 Playbooks page. Nothing is written until one does.
+
+### With a ladder
+
+No epic is filed. The yes makes a **new area** at the top level of the project, last in order, and
+sets its first goal in your name. The area's [climb](readiness#climbs) then files the work.
+
+- **The goal.** **Yes** aims at the lowest level of the ladder that files work, an epic or an
+  ambition. **Yes, with design** aims at the lowest one that files with the design mark.
+- **The name** is the pitch's title, cut at a word to 60 characters. Where the project already has an
+  area of that name, it ends with ` #` and the pitch's number. The area has no summary.
+- **Your reason** is kept on the verdict. It is not written on the area.
+- **What is filed** quotes the pitch at the end of its Specification, fenced as above where the pitch
+  came from outside. An issue filed for the area names the pitch under **Filed from**, and the
+  brainstorm where the pitch came from one.
+- **The area's history** says which pitch it was added from.
+
+Where the ladder has no level for the yes, it is refused, and the refusal names the project and what
+its ladder lacks. Nothing is written. A level that files work and has no standard capability is not
+refused: the area's climb waits, as any new area's does, until it is shaped.
 
 ## Pitches from outside
 
@@ -171,14 +199,14 @@ In a project with a [ladder](readiness#a-projects-ladder), the waiting pitches a
 ## The decided list
 
 The **Decided** switch under the title shows the pitches already decided, the newest decision first,
-a page at a time, from every source. A filed pitch links to its epic. A turned-down pitch shows the
+a page at a time, from every source. A filed pitch links to its area, or to its epic. A turned-down pitch shows the
 reason it was turned down with, and the calls made on it. A row says how often the idea was asked for
 where that was more than once, and carries the agents' line, which opens the calls on a row. A row lists the seeds a pitch drew on and the pitches that drew on it, each a link to that pitch and, once filed, to its epic.
 
 ## Filing a turned-down pitch later
 
 A turned-down pitch keeps its three buttons in the decided list, so you can change your mind. A yes
-from somebody who may file it files the epic, exactly as on a waiting pitch, and the row becomes a
+from somebody who may file it files it, exactly as on a waiting pitch, and the row becomes a
 filed one. A yes from somebody who may not is recorded, and the pitch stays turned down until
 somebody who may says yes. A no on a turned-down pitch changes nothing but the record.
 
@@ -187,11 +215,11 @@ somebody who may says yes. A no on a turned-down pitch changes nothing but the r
 A project's [feed](getting-started#your-first-project) keeps ideas coming by filing a brainstorm ticket when
 too few are waiting. The stock brainstorm [playbook](playbooks) row tells its session to file each
 idea as a **pitch**, with the brainstorm as its source, and no longer as an epic. So the ideas
-land on this page, one call each, and a yes is what files the epic.
+land on this page, one call each, and a yes is what files the work.
 
 **How a pitch counts.** The feed's count is the ideas waiting on a person. A pitch counts while it
 is `waiting`, is from a brainstorm of the project, and nobody has decided it. A turned-down pitch
-stops counting, and so does a filed one: its epic counts as an epic does. So a batch a person turns
+stops counting, and so does a filed one: the epic filed for it counts as an epic does. So a batch a person turns
 down whole lets the next brainstorm be filed, within the feed's daily limit. An epic an earlier
 brainstorm filed into the drafting column, and which is still waiting there, keeps counting until
 somebody decides it, so ideas filed before brainstorms filed pitches do not set off an extra batch.
@@ -291,5 +319,6 @@ queue it names the source.
 
 ## From an epic back to its pitch
 
-An epic a yes filed names its pitch under **Filed from** on its issue page, as a link. The link opens
+An epic a yes filed, and an issue filed for an area a yes made, names its pitch under **Filed from**
+on its issue page, as a link. The link opens
 this page on that one pitch: its card if it still waits, its row in the decided list if it does not.

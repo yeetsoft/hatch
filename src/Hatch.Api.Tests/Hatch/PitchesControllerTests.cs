@@ -774,6 +774,34 @@ public class PitchesControllerTests
         Assert.Equal(approves, pitch.CanFile);
     }
 
+    [Fact]
+    public async Task APitchFiledAsAnArea_CarriesItOnTheListAndTheRead_AndTheReadSaysTheProjectHasALadder()
+    {
+        var h = await NewAsync();
+        var filed = await h.SeedPitchAsync(h.ProjectA, "filed", state: PitchStates.Filed);
+        var other = await h.SeedPitchAsync(h.ProjectB, "other");
+        var area = new EfHatchArea
+        {
+            ProjectId = h.ProjectA, Position = 1, Name = "Alerts", PitchId = filed, CreatedBy = "ann", CreatedAt = Now, UpdatedAt = Now,
+        };
+        h.Db.Areas.Add(area);
+        h.Db.ProjectLadders.Add(new EfHatchProjectLadder
+        {
+            ProjectId = h.ProjectA, Stages = "{}", Levels = """{"3":{"files":"epic"}}""", Version = 1, UpdatedAt = Now, UpdatedBy = "ann",
+        });
+        await h.Db.SaveChangesAsync();
+
+        var expected = new PitchAreaDto(area.Id, "Alerts");
+        var list = Value(await h.Controller().GetPitches(null, null, null, null));
+        Assert.Equal(expected, list.Pitches.Single(p => p.Id == filed).Area);
+        Assert.Null(list.Pitches.Single(p => p.Id == other).Area);
+        Assert.All(list.Pitches, p => Assert.Null(p.HasLadder));
+
+        var read = Value(await h.Controller().GetPitch(filed, default));
+        Assert.Equal((expected, true, (string?)null), (read.Area, read.HasLadder, read.IssueKey));
+        Assert.False(Value(await h.Controller().GetPitch(other, default)).HasLadder);
+    }
+
     // ---- Order and unjudged ----
 
     [Fact]

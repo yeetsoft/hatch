@@ -16340,6 +16340,8 @@ button.hatch-option-picture:hover {
 }
 
 .hatch-pitch-row-key {
+  /* A long title beside it takes the room, and the key stays on one line. */
+  flex: none;
   font-size: var(--t-label);
   font-weight: 600;
 }

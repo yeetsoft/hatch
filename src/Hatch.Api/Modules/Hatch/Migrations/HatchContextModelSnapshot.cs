@@ -65,6 +65,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<long?>("ParentId")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("PitchId")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
@@ -81,6 +84,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ParentId");
+
+                    b.HasIndex("PitchId")
+                        .IsUnique()
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("ProjectId", "ParentId", "Position");
 
@@ -6403,6 +6410,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchPitch", "Pitch")
+                        .WithMany()
+                        .HasForeignKey("PitchId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
                         .WithMany()
                         .HasForeignKey("ProjectId")
@@ -6410,6 +6422,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired();
 
                     b.Navigation("Parent");
+
+                    b.Navigation("Pitch");
 
                     b.Navigation("Project");
                 });

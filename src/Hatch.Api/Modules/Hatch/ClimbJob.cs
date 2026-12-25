@@ -165,6 +165,15 @@ public class ClimbJob(
         // An ambition with nothing to take on is not filed: the climb waits for the work already there.
         if (ambition && served.Count == 0) return;
 
+        // The pitch the area was made from, where it was made from one. A brainstorm's pitch files this from
+        // that brainstorm, as the epic a yes files is.
+        var pitch = row.Area.PitchId is { } pitchId
+            ? await db.Pitches.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pitchId, ct)
+            : null;
+        var brainstorm = pitch?.SourceKind == PitchSourceKinds.Brainstorm
+            ? (await IssuesController.ResolveFiledFromAsync(db, pitch.Source, null, ct)).Issue
+            : null;
+
         var issue = new EfHatchIssue
         {
             ProjectId = project.Id,
@@ -175,9 +184,11 @@ public class ClimbJob(
             // The goal is set: a judgement is only made of an area with one.
             Specification = ClimbSpecification.Specification(
                 row.Area.Name, row.Area.Summary, level, row.Area.GoalLevel!.Value, standing.Ladder, served.Select(s => s.Line).ToList(),
-                ambition ? gap.Select(g => new GoalSlot.Line(g.Line.Level, g.Line.Name, g.Behind)).ToList() : null),
+                ambition ? gap.Select(g => new GoalSlot.Line(g.Line.Level, g.Line.Name, g.Behind)).ToList() : null,
+                pitch is null ? null : PitchSpecification.For(pitch.SourceKind, pitch.Source, pitch.Id, pitch.Body, pitch.Asked)),
             StatusId = column,
             ParentId = null,
+            FiledFromId = brainstorm?.Id,
             Rank = await ranks.BottomAsync(column, ct),
             Design = design,
             DesignedAt = design ? now : null,

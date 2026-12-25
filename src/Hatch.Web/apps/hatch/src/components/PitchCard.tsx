@@ -235,6 +235,7 @@ export function PitchCard({
       <PitchCalls
         pitchId={pitch.id}
         canFile={full?.canFile ?? null}
+        hasLadder={full?.hasLadder}
         onDone={(outcome, call) => {
           setFull(outcome.pitch);
           setNote(afterWords(call, outcome.pitch.state));
