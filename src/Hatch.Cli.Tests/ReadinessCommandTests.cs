@@ -205,6 +205,106 @@ public sealed class ReadinessCommandTests : RepoFixture
     }
 
     [Fact]
+    public void An_areas_cost_prints_after_its_shaping_and_before_its_note_and_under_a_heading()
+    {
+        var cost = new ReadinessAreaCostDto(12.4m, 1, [new(3, 4.1m, 0), new(4, 8.1m, 1), new(null, 0.2m, 0)]);
+        var area = AnArea(1, null, "Alerts", 4, "Works in the lab", note: "Soon.", noteBy: "ada", noteAt: Asked) with
+        {
+            Shaping = new ReadinessShapingDto("waiting", 3, null, "ada", Asked),
+            Cost = cost,
+        };
+        var heading = AnArea(2, null, "Operations", null, null) with { Cost = new ReadinessAreaCostDto(0.5m, 0, [new(null, 0.5m, 0)]) };
+
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [area, heading] }]);
+
+        Assert.Equal(
+            [
+                "HA Alerts  TRL 4  Works in the lab",
+                "  nothing is written above TRL 4",
+                "  shaping  waiting, third  asked by ada 13 Dec 2026",
+                "  cost $12.4: TRL 3 $4.1, TRL 4 $8.1, no level $0.2, 1 unpriced",
+                "  ada, 13 Dec 2026: Soon.",
+                "Operations",
+                "  cost $0.5: no level $0.5",
+            ],
+            lines);
+    }
+
+    [Fact]
+    public void An_area_nothing_has_cost_prints_no_cost_line()
+    {
+        var none = AnArea(1, null, "Alerts", 2, "Concept");
+        var empty = AnArea(2, null, "Email", 2, "Concept") with { Cost = new ReadinessAreaCostDto(0, 0, []) };
+
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [none, empty] }]);
+
+        Assert.DoesNotContain(lines, l => l.Contains("cost"));
+    }
+
+    [Fact]
+    public void An_area_with_only_unpriced_sessions_prints_them_after_a_zero_total()
+    {
+        var area = AnArea(1, null, "Alerts", 2, "Concept") with { Cost = new ReadinessAreaCostDto(0, 2, [new(null, 0, 2)]) };
+
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [area] }]);
+
+        Assert.Equal("  cost $0: no level $0, 2 unpriced", lines[^1]);
+    }
+
+    [Fact]
+    public void A_project_prints_its_total_then_what_a_level_usually_costs_before_its_proposals()
+    {
+        var project = Hatch with
+        {
+            Areas = [AnArea(1, null, "Alerts", 2, "Concept")],
+            Proposals = [AProposal(1, "one", 2, "Sketched")],
+            Cost = new ReadinessCostDto(310.55m, 0),
+            LevelCosts = [new(3, 4.1m, 5), new(4, 9.8m, 1)],
+        };
+
+        var lines = ReadinessCommand.Draw([project], levelCostDays: 90);
+
+        Assert.Equal(
+            [
+                "HA cost $310.55, each issue once",
+                "HA a level usually costs: TRL 3 $4.1 over 5 areas, TRL 4 $9.8 over 1 area, in the last 90 days",
+            ],
+            lines.Skip(2).Take(2));
+        Assert.StartsWith("HA proposals", lines[^1]);
+
+        var laddered = ReadinessCommand.Draw([project with { Ladder = new ReadinessLadderDto(1, [], []) }], levelCostDays: 90);
+        Assert.Contains("HA a level usually costs: Level 3 $4.1 over 5 areas, Level 4 $9.8 over 1 area, in the last 90 days", laddered);
+    }
+
+    [Fact]
+    public void A_project_prints_the_unpriced_sessions_in_its_total_and_leaves_out_what_it_has_not_got()
+    {
+        var areas = new[] { AnArea(1, null, "Alerts", 2, "Concept") };
+
+        var unpriced = ReadinessCommand.Draw([Hatch with { Areas = areas, Cost = new ReadinessCostDto(1.5m, 2), LevelCosts = [] }]);
+        var none = ReadinessCommand.Draw([Hatch with { Areas = areas, Cost = new ReadinessCostDto(0, 0), LevelCosts = [] }]);
+        var costOnly = ReadinessCommand.Draw([Hatch with { Areas = areas, Cost = new ReadinessCostDto(1.5m, 0), LevelCosts = null }]);
+        var noWindow = ReadinessCommand.Draw([Hatch with { Areas = areas, LevelCosts = [new(3, 4.1m, 1)] }]);
+
+        Assert.Equal("HA cost $1.5, 2 unpriced, each issue once", unpriced[^1]);
+        Assert.Equal(3, unpriced.Count);
+        Assert.Equal(2, none.Count);
+        Assert.Equal("HA cost $1.5, each issue once", Assert.Single(costOnly, l => l.Contains("cost")));
+        Assert.Equal("HA a level usually costs: TRL 3 $4.1 over 1 area", noWindow[^1]);
+    }
+
+    [Fact]
+    public async Task The_read_says_the_window_of_what_a_level_usually_costs()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", Route, ARead(Hatch with { Areas = [], LevelCosts = [new(3, 4.1m, 5)] }) with { LevelCostDays = 90 });
+
+        Assert.Equal(0, await Readiness(h));
+
+        Assert.Contains("HA a level usually costs: TRL 3 $4.1 over 5 areas, in the last 90 days", h.Said);
+    }
+
+    [Fact]
     public void A_project_starts_with_its_shaping_pace_where_asks_wait_or_the_limit_is_not_the_default()
     {
         static string First(ReadinessProjectShapingDto pace) =>
