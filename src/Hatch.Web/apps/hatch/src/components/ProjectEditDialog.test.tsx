@@ -952,13 +952,19 @@ describe('ProjectEditDialog', () => {
     expect(html).toContain('This does nothing until the project files outside pull requests.');
   });
 
-  it('draws the Ladder part between Level and Members for a board, and none for a list', () => {
-    const board = render(project({ canAdminister: true, kind: 'board' }));
+  it('draws the Ladder part between Level and Members for a board as a link to the ladder screen, and none for a list', () => {
+    const board = render(project({ id: 7, canAdminister: true, kind: 'board' }));
     expect(board).toContain('>Ladder</h2>');
     expect(board.indexOf('>Level</h2>')).toBeLessThan(board.indexOf('>Ladder</h2>'));
     expect(board.indexOf('>Ladder</h2>')).toBeLessThan(board.indexOf('>Members</h2>'));
+    expect(board).toContain('href="/projects/7/ladder"');
+    // The plain editor is gone: no box to type the ladder into, and no proposals here.
+    expect(board).not.toContain('Ladder, as YAML');
+    expect(board).not.toContain('<textarea class="hatch-ladder-box"');
+    expect(board).not.toContain('Proposed changes');
 
     expect(render(project({ kind: 'list' }))).not.toContain('>Ladder</h2>');
+    expect(render(project({ kind: 'list' }))).not.toContain('/ladder"');
     // A server that predates kind sends none, and reads as a board.
     expect(render(project({}))).toContain('>Ladder</h2>');
   });

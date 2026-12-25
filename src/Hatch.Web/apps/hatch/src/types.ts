@@ -236,18 +236,43 @@ export interface Project {
   priorityAt: string | null;
 }
 
+/** One standard capability a ladder level asks for. Mirrors LadderCapabilityDto. */
+export interface LadderCapability {
+  name?: string | null;
+  statement: string;
+  howToTell?: string | null;
+}
+
+/** What a project's ladder says of one level; every field may be absent. Mirrors LadderLevelDto. */
+export interface LadderLevel {
+  name?: string | null;
+  meaning?: string | null;
+  /** none, epic or ambition; absent means none. */
+  files?: string | null;
+  design?: boolean | null;
+  preApproved?: boolean | null;
+  brief?: string | null;
+  capabilities?: LadderCapability[] | null;
+}
+
+/** A whole ladder as a proposal carries it: the stage names and levels 1 to 9 by number. Mirrors LadderDto. */
+export interface LadderDocument {
+  stages: Record<string, string>;
+  levels: Record<string, LadderLevel>;
+}
+
 /** A project's ladder as GET and PUT /api/projects/{id}/ladder answer it. Mirrors ProjectLadderDto.
     `version` is 0 where none was ever written; `yaml` is empty then, and after a clear. */
 export interface ProjectLadder {
   version: number;
   stages: Record<string, string>;
-  levels: Record<string, unknown>;
+  levels: Record<string, LadderLevel>;
   yaml: string;
   updatedAt: string | null;
   updatedBy: string | null;
 }
 
-/** One proposal to change a project's ladder. Mirrors LadderProposalDto, less the fields the dialog does not draw. */
+/** One proposal to change a project's ladder. Mirrors LadderProposalDto, less the fields the screen does not draw. */
 export interface LadderProposal {
   id: number;
   projectId: number;
@@ -260,7 +285,11 @@ export interface LadderProposal {
   basedOnVersion: number;
   /** True while the proposal is pending and the ladder has moved on from the version it was based on. */
   outOfDate: boolean;
+  /** The whole ladder the proposal would write. */
+  proposed: LadderDocument;
   proposedYaml: string;
+  /** The ladder it was proposed against; null where there was none. */
+  before: LadderDocument | null;
 }
 
 /** One git remote bound to a project, as the server reads it back. */

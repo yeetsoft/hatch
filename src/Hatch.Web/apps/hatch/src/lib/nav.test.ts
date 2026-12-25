@@ -40,6 +40,8 @@ const EXCLUDED_ROUTES = new Set([
   '/docs/*',
   '/settings',
   '/design/:slug',
+  // A project's ladder is one project's setting, reached from its dialog, not from the bar.
+  '/projects/:id/ladder',
   '/assistant',
   '/assistant/:id',
   ':name',

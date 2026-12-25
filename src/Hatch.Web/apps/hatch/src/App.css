@@ -11926,18 +11926,12 @@ button.hatch-readiness-since-item[aria-current='true'] {
   gap: var(--sp-2);
 }
 
-/* The project dialog's Ladder part: one box for the YAML, as wide as the
-   dialog, tall enough for the example on the readiness page without
-   scrolling on a desk. On a phone every button and each proposal's
-   disclosure is 44px tall, and the box takes the dialog's full width. */
-.hatch-ladder-box {
-  box-sizing: border-box;
-  width: 100%;
-  font-family: var(--mono);
-  font-size: var(--t-body);
-  line-height: 1.4;
-  tab-size: 2;
-  resize: vertical;
+/* A project's ladder screen (/projects/:id/ladder): the stage names, nine
+   level cards and the proposed changes. One column; the cards are as wide as
+   the page. On a phone every button, the card heads and each proposal's
+   disclosure are 44px tall, and nothing is wider than the screen. */
+.hatch-ladder-page {
+  max-width: 56rem;
 }
 
 .hatch-ladder-link {
@@ -11947,6 +11941,148 @@ button.hatch-readiness-since-item[aria-current='true'] {
 
 .hatch-ladder-faults {
   margin: var(--sp-1) 0 0;
+  padding-left: var(--sp-4);
+}
+
+.hatch-ladder-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--sp-3) var(--sp-5);
+  align-items: start;
+}
+
+.hatch-ladder-stage {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hatch-ladder-stage input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hatch-ladder-levels {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.hatch-ladder-level {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  min-width: 0;
+}
+
+.hatch-ladder-level__head {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: flex-start;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hatch-ladder-level__number {
+  flex: none;
+  min-width: 1.5em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hatch-ladder-level__summary {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-ladder-level__name {
+  font-weight: 600;
+}
+
+.hatch-ladder-level__unsaved {
+  font-weight: 400;
+}
+
+.hatch-ladder-level__body {
+  padding: 0 var(--sp-3) var(--sp-3);
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.hatch-ladder-level > .hatch-ladder-faults {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-5);
+}
+
+.hatch-ladder-form {
+  display: grid;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  min-width: 0;
+}
+
+.hatch-ladder-form input:not([type='checkbox']),
+.hatch-ladder-form select,
+.hatch-ladder-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hatch-ladder-form textarea {
+  resize: vertical;
+}
+
+.hatch-ladder-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.hatch-ladder-subtitle {
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-ladder-capability {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  min-width: 0;
+}
+
+.hatch-ladder-read {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+}
+
+.hatch-ladder-read dt {
+  font-weight: 600;
+}
+
+.hatch-ladder-read dd {
+  margin: 0 0 var(--sp-2);
+  overflow-wrap: anywhere;
+}
+
+.hatch-ladder-brief {
+  white-space: pre-wrap;
+}
+
+.hatch-ladder-capabilities,
+.hatch-ladder-changes {
+  margin: 0;
   padding-left: var(--sp-4);
 }
 
@@ -11962,6 +12098,8 @@ button.hatch-readiness-since-item[aria-current='true'] {
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: var(--sp-2) var(--sp-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .hatch-ladder-proposal p {
@@ -11976,19 +12114,29 @@ button.hatch-readiness-since-item[aria-current='true'] {
 }
 
 @media (max-width: 40rem) {
-  .hatch-ladder-box {
-    height: 24rem;
-  }
-
   .hatch-ladder-link {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
   }
 
+  .hatch-ladder-level__head,
+  .hatch-ladder-page .hatch-btn,
   .hatch-ladder-proposal summary,
   .hatch-ladder-proposal .hatch-btn,
   .hatch-ladder-note .hatch-btn {
+    min-height: 44px;
+  }
+
+  .hatch-ladder-form input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+  }
+
+  .hatch-ladder-checks label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
     min-height: 44px;
   }
 

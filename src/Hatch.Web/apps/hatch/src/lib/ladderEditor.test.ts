@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HttpError } from './errors';
-import { hasLadder, isStale, ladderClears, ladderDirty, ladderFaults, ladderStamp } from './ladderEditor';
+import { hasLadder, isStale, ladderFaults, ladderStamp } from './ladderEditor';
 import type { ProjectLadder } from '../types';
 
 const ladder = (over: Partial<ProjectLadder> = {}): ProjectLadder => ({
@@ -53,19 +53,7 @@ describe('ladderStamp', () => {
   });
 });
 
-describe('ladderDirty and ladderClears', () => {
-  it('is clean where the box holds what was read, whitespace aside', () => {
-    expect(ladderDirty(written.yaml, written)).toBe(false);
-    expect(ladderDirty(`${written.yaml}\n\n`, written)).toBe(false);
-    expect(ladderDirty('levels: {}', written)).toBe(true);
-  });
-
-  it('clears only an emptied box over a ladder that exists', () => {
-    expect(ladderClears('  \n', written)).toBe(true);
-    expect(ladderClears('', ladder())).toBe(false);
-    expect(ladderClears('levels: {}', written)).toBe(false);
-  });
-
+describe('hasLadder', () => {
   it('counts a cleared ladder as none', () => {
     expect(hasLadder(ladder({ version: 4 }))).toBe(false);
     expect(hasLadder(written)).toBe(true);

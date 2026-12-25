@@ -239,12 +239,12 @@ a level on an install with a single project, where the topbar's scope control is
 not drawn. Anyone who is not an owner reads it as a sentence, *Expedited.*,
 *Low priority.* or *Paused.*, and sees nothing at all for a normal project.
 
-The dialog's **Ladder** part, after Level and before Members, holds the project's
-[ladder](readiness#a-projects-ladder): what each readiness level means for it. It is
-drawn for a board and never for a list. An owner edits it as YAML in one box and
-**Save** writes it with the rest of the dialog; anyone else reads it. Under the box
-are the changes sessions have proposed, each with **Approve** and **Reject** for an
-owner. [A project's ladder](readiness#a-projects-ladder) says what each does.
+The dialog's **Ladder** part, after Level and before Members, is a sentence and a link,
+**Open the ladder**, to the project's own ladder screen at `/projects/<id>/ladder`. The
+[ladder](readiness#a-projects-ladder) says what each readiness level means for the project.
+It is drawn for a board and never for a list, and the screen is where an owner edits it and
+decides the changes sessions have proposed. [Editing a ladder](readiness#editing-a-ladder)
+says how.
 
 ## Your first epic
 

@@ -53,6 +53,7 @@ import {
   ProjectsPage,
   StatusesPage,
   PlaybooksPage,
+  ProjectLadderPage,
   RunnersLayout,
   RunnersIndex,
   RunnerDetail,
@@ -298,6 +299,7 @@ function AppShell() {
                       <Route path="/leaderboard" element={<LeaderboardPage />} />
                       <Route path="/bulk" element={<BulkRedirect />} />
                       <Route path="/projects" element={<ProjectsPage />} />
+                      <Route path="/projects/:id/ladder" element={<ProjectLadderPage />} />
                       <Route path="/statuses" element={<StatusesPage />} />
                       <Route path="/playbooks" element={<PlaybooksPage />} />
                       <Route path="/design" element={<DesignIndexPage />} />

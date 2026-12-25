@@ -168,6 +168,7 @@ import type {
   ProjectPriorityWriteRequest,
   ProjectLadder,
   LadderProposal,
+  LadderLevel,
   ProjectRepoSourcedWriteRequest,
   ProjectRepository,
   ProjectReportNote,
@@ -415,6 +416,13 @@ export const getProjectLadder = (id: number) => fetchJson<ProjectLadder>(`/api/p
 /** Replaces the whole ladder from YAML; an empty string clears it. A refusal is a 400 with `{ faults }`, or a 409 where `basedOn` is stale. Owner-only. */
 export const putProjectLadder = (id: number, yaml: string, basedOn: number) =>
   fetchJson<ProjectLadder>(`/api/projects/${id}/ladder`, { method: 'PUT', ...asJson({ basedOn, yaml }) });
+/** Replaces the whole ladder from its parts: the stage names and levels by number. A refusal is a 400 with `{ faults }`, or a 409 where `basedOn` is stale. Owner-only. */
+export const putProjectLadderFields = (
+  id: number,
+  basedOn: number,
+  stages: Record<string, string>,
+  levels: Record<string, LadderLevel>,
+) => fetchJson<ProjectLadder>(`/api/projects/${id}/ladder`, { method: 'PUT', ...asJson({ basedOn, stages, levels }) });
 /** The proposals to change a project's ladder that wait on an owner, oldest first. */
 export const getLadderProposals = (id: number) => fetchJson<LadderProposal[]>(`/api/projects/${id}/ladder/proposals`);
 /** Approves a pending proposal, which writes it as the ladder. Owner-only. */

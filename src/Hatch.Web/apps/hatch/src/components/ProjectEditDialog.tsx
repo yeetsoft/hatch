@@ -73,8 +73,6 @@ import {
   projectRunnerTagsDiff,
   type ProjectDraft,
 } from '../lib/projectDraft';
-import { ladderDirty } from '../lib/ladderEditor';
-import { useLadderEditor } from '../lib/useLadderEditor';
 import { levelAfterPress } from '../lib/projectLevel';
 import { runnerTagsSentence } from '../lib/runnerTags';
 import { memberAwayText } from '../lib/awayUntil';
@@ -109,7 +107,6 @@ import { ProjectFeedStanding } from './ProjectFeedStanding';
 import { PriorityControl } from './PriorityControl';
 import { ProjectIconPicker } from './ProjectIconPicker';
 import { ProjectKeyField } from './ProjectKeyField';
-import { ProjectLadderSection } from './ProjectLadderSection';
 import { ProjectLogoField, type LogoPending } from './ProjectLogoField';
 import { RunnerTagsField } from './RunnerTagsField';
 
@@ -159,9 +156,6 @@ export function ProjectEditDialog({
   const { data: changelogFiles } = useLoaded(getChangelogFiles);
   const { data: feeds, reload: reloadFeeds } = useLoaded(getProjectFeeds);
   const { data: screenings, reload: reloadScreenings } = useLoaded(getProjectScreenings);
-  // A list has no ladder, so it reads none; the hook sits above the early return so save() can reach it.
-  const ladderEditor = useLadderEditor(project && project.kind !== 'list' ? project.id : null);
-
   // Reset whenever a different project is picked, so a half-typed
   // confirmation and a stale draft cannot be carried from one project to
   // another - the same idiom RekeyDialog uses today for its own fields.
@@ -293,9 +287,7 @@ export function ProjectEditDialog({
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
-    const ladderChanged = ladderEditor.ladder !== null && ladderDirty(ladderEditor.text, ladderEditor.ladder);
     if (
-      !ladderChanged &&
       diff.patch === null &&
       diff.repositories === null &&
       landingDiff === null &&
@@ -327,11 +319,6 @@ export function ProjectEditDialog({
     setSaving(true);
     setClockError(null);
     try {
-      // The ladder goes first: a refusal of it writes nothing else, and its box keeps what was typed.
-      if (ladderChanged && !(await ladderEditor.save())) {
-        setError('The ladder was not saved, so nothing was. See under its box.');
-        return;
-      }
       // The question waits go second, for the same reason: a refusal writes nothing else, and the waits keep what was typed.
       if (questionClockDiff !== null) {
         try {
@@ -1226,7 +1213,17 @@ export function ProjectEditDialog({
           </p>
         )}
 
-        {project.kind !== 'list' && <ProjectLadderSection editor={ladderEditor} canEdit={project.canAdminister} />}
+        {project.kind !== 'list' && (
+          <>
+            <h2 className="hatch-section-title">Ladder</h2>
+            <p className="hatch-section-hint text-muted">
+              What each of the nine readiness levels means for this project is read and edited on its own screen.{' '}
+              <Link className="hatch-ladder-link" to={`/projects/${project.id}/ladder`}>
+                Open the ladder
+              </Link>
+            </p>
+          </>
+        )}
 
         <h2 className="hatch-section-title">Members</h2>
         {!hasOwner(project.members) && (
