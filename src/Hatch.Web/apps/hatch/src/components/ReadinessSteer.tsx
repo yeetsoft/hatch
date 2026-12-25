@@ -48,7 +48,7 @@ export function ReadinessSteer({ onView }: { onView: (mode: ReadinessMode) => vo
   return (
     <div className="hatch-page hatch-readiness-page">
       <PageHeader
-        title="Readiness"
+        title="Portfolio"
         switcher={<AmbitionViewSwitch mode="steer" onView={onView} />}
         description="Every area of the projects in scope, its level, its climb, its cost and what waits on a person."
       />
@@ -121,7 +121,7 @@ function SteerList({
 
   const failed = error !== null && (
     <div className="hatch-readiness-failed" role="alert">
-      <p className="text-danger">Readiness could not be read: {error}</p>
+      <p className="text-danger">Portfolio could not be read: {error}</p>
       {list === null && <Button onClick={next}>Try again</Button>}
     </div>
   );

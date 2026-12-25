@@ -91,7 +91,7 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             var first = await deadline.BoundAsync("seeding the areas", () => SeedAsync(harness.Services, filed));
 
             var visits = 0;
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?scope=ONE", context =>
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?scope=ONE", context =>
             {
                 context.Request += (_, request) =>
                 {
@@ -160,12 +160,12 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             // An old link to an area, a pace or a since date still opens the chart.
             foreach (var old in new[] { $"area={first}", "pace=ONE", "since=2026-01-01T00:00:00Z" })
             {
-                await harness.GoToAsync(deadline, $"/readiness?scope=ONE&{old}");
+                await harness.GoToAsync(deadline, $"/portfolio?scope=ONE&{old}");
                 await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             }
 
             // Pressing a row, its line or its name, opens that area on the chart, and Back returns.
-            await harness.GoToAsync(deadline, "/readiness?scope=ONE");
+            await harness.GoToAsync(deadline, "/portfolio?scope=ONE");
             await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
             await harness.ClickAsync(deadline, ".hatch-steer-row__meta");
             await harness.WaitForVisibleAsync(deadline, $"#readiness-detail-{first}");
@@ -176,7 +176,7 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, $"#readiness-detail-{first}");
 
             // A climb says where it is going and links the work in flight.
-            await harness.GoToAsync(deadline, "/readiness?scope=CLB");
+            await harness.GoToAsync(deadline, "/portfolio?scope=CLB");
             await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
             var climbing = await ReadAsync(harness, deadline);
             Assert.Contains("Climbing to 1", Assert.Single(climbing.Rows).Text);
@@ -186,7 +186,7 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             await SaveThemesAsync(harness, deadline, $"readiness-steer-climbing-{profileName}");
 
             // A hundred areas: every one a row, in order, a heading saying so and the area under it indented.
-            await harness.GoToAsync(deadline, "/readiness?scope=HUN");
+            await harness.GoToAsync(deadline, "/portfolio?scope=HUN");
             await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
             var hundred = await ReadAsync(harness, deadline);
             Assert.Equal(100, hundred.Rows.Length);
@@ -205,7 +205,7 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             await SaveThemesAsync(harness, deadline, $"readiness-steer-hundred-{profileName}");
 
             // Several projects head their rows.
-            await harness.GoToAsync(deadline, "/readiness?scope=ONE,HUN");
+            await harness.GoToAsync(deadline, "/portfolio?scope=ONE,HUN");
             await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
             var both = await ReadAsync(harness, deadline);
             Assert.Equal(101, both.Rows.Length);
@@ -214,7 +214,7 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             Assert.Contains("ONE", both.Projects[1]);
 
             // A thousand: a page at first, fewer rows drawn than held, and scrolling reaches every one.
-            await harness.GoToAsync(deadline, "/readiness?scope=THO");
+            await harness.GoToAsync(deadline, "/portfolio?scope=THO");
             await harness.WaitForVisibleAsync(deadline, ".hatch-steer-row__meta");
             var thousand = await ReadAsync(harness, deadline);
             Assert.Equal(200, thousand.Rows.Length);
@@ -243,7 +243,7 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             output.WriteLine($"{profileName}: {all.Drawn} of {all.Rows.Length} rows drawn after scrolling");
 
             // A scope with no area says so.
-            await harness.GoToAsync(deadline, "/readiness?scope=NIL");
+            await harness.GoToAsync(deadline, "/portfolio?scope=NIL");
             await harness.WaitForVisibleAsync(deadline, $"text={Empty}");
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"readiness-steer-empty-{profileName}")}");
 

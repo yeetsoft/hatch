@@ -98,7 +98,7 @@ public class ReadinessShapingPageTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             var alertsId = await deadline.BoundAsync("filing a project with two areas", () => FileProjectAsync(baseUrl));
 
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await WaitForRowsAsync(harness, deadline, "Alerts|Billing");
             await harness.WaitForVisibleAsync(deadline, HeaderAdd);
@@ -288,7 +288,7 @@ public class ReadinessShapingPageTests(ITestOutputHelper output)
             var (ambitionKey, unplacedId) = await deadline.BoundAsync(
                 "filing a project with a capability that holds and one in no area", () => FileCapabilitiesAsync(baseUrl));
 
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await WaitForRowsAsync(harness, deadline, "Alerts|Billing");
             await WaitForLevelAsync(harness, deadline, "Billing", "3");
@@ -484,7 +484,7 @@ public class ReadinessShapingPageTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             await deadline.BoundAsync("filing three drafts with a key", () => FileDraftsAsync(baseUrl));
 
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await WaitForRowsAsync(harness, deadline, "Billing");
             await WaitForSentenceAsync("To TRL 6: Receipts is a draft.");

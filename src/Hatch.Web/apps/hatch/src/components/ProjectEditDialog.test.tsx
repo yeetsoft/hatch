@@ -892,11 +892,11 @@ describe('ProjectEditDialog', () => {
     expect(none).not.toMatch(/Decisions limit <input/);
   });
 
-  it('links a board to the three settings on Readiness, to an owner or not', () => {
+  it('links a board to the three settings on Portfolio, to an owner or not', () => {
     for (const canAdminister of [true, false]) {
       const html = render(project({ canAdminister }));
       expect(html).toContain('How fast it climbs, what agents may start and what is shaped a day are set under <strong>Pace</strong>');
-      expect(html).toContain('href="/readiness?scope=AER&amp;pace=AER"');
+      expect(html).toContain('href="/portfolio?scope=AER&amp;pace=AER"');
     }
   });
 

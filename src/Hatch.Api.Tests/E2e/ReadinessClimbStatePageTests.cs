@@ -62,7 +62,7 @@ public class ReadinessClimbStatePageTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             var keys = await deadline.BoundAsync("filing a project with a ladder and four areas", () => FileAsync(baseUrl, harness.Services));
 
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
 
             // Climbing: the level and its epic, and no press to put the gap on the board beside the climb.
             await OpenAreaAsync(harness, deadline, Climbing);
@@ -102,7 +102,7 @@ public class ReadinessClimbStatePageTests(ITestOutputHelper output)
     private static async Task OpenAreaAsync(E2eHarness harness, Deadline deadline, string area)
     {
         var row = $".hatch-readiness-row__title:text-is(\"{area}\")";
-        await harness.GoToAsync(deadline, "/readiness?view=report");
+        await harness.GoToAsync(deadline, "/portfolio?view=report");
         await harness.WaitForVisibleAsync(deadline, row);
         await harness.ClickAsync(deadline, row);
         await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-goal");
