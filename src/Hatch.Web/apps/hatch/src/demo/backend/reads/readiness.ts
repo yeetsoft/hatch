@@ -6,6 +6,7 @@
    server's, carried across unchanged. */
 
 import type {
+  Area,
   ProjectEvent,
   ReadinessArea,
   ReadinessAreaList,
@@ -333,6 +334,32 @@ export const routes: Route[] = [
   get('/api/areas/:id/events', ({ params, state }) => json(sampleEvents(Number(params.id), state.project.id, state.now.getTime()))),
 
   write('PUT', '/api/me/visits/readiness', ({ state }) => json({ page: 'readiness', visitedAt: state.now.toISOString() })),
+
+  /* The areas of the sample project in the order they wait, for the order a bulk press sends back. */
+  get('/api/projects/:id/areas', ({ state, params }) => {
+    if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
+    const read = readinessOf(state, [], null);
+    const rows = read.projects.flatMap((p) => p.areas);
+    const areas: Area[] = rows.map((a, i) => ({
+      id: a.id,
+      projectId: state.project.id,
+      parentId: a.parentId,
+      position: i + 1,
+      name: a.name,
+      fullName: a.name,
+      summary: a.summary,
+      goalLevel: a.goal?.level ?? null,
+      goalBy: a.goal?.by ?? null,
+      capabilitiesByLevel: Array.from({ length: 9 }, () => 0),
+      createdBy: 'demo',
+      createdAt: state.now.toISOString(),
+      updatedAt: state.now.toISOString(),
+      note: a.note,
+      noteBy: a.noteBy,
+      noteAt: a.noteAt,
+    }));
+    return json(areas);
+  }),
 
   get('/api/readiness', ({ state, query }) => json(readinessOf(state, numbersOf(query, 'projectId'), query.get('since')))),
 

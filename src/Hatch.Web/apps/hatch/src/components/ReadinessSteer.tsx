@@ -11,8 +11,25 @@ import { Button, EmptyState, PageHeader, ProjectMark } from '@hatch/ui';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getReadinessAreas, getReadinessViews } from '../api/client';
 import { AmbitionViewSwitch } from './AmbitionViewSwitch';
+import { AreaBulkOutcome, AreaBulkToolbar } from './AreaBulkToolbar';
+import { applyGoal, applyShape, applyVerdict, applyWait, keptAfter, projectIdOf } from '../lib/areaBulk';
+import type { AreaBulkResult, BulkForm } from '../lib/areaBulk';
+import {
+  EVERY_MATCH_PAGE,
+  cappedWords,
+  capFor,
+  clear,
+  isSelectable,
+  rowKey,
+  selectEveryMatch,
+  selectLoaded,
+  selectionKind,
+  toggleOne,
+  toggleRun,
+} from '../lib/areaSelection';
 import { SteerBar } from './SteerBar';
 import { message } from '../lib/errors';
+import { mayShape } from '../lib/readinessShaping';
 import { projectLogoUrl } from '../lib/projectLogo';
 import {
   HEADING_WORDS,
@@ -24,6 +41,7 @@ import {
   goalWords,
   hasMore,
   levelWords,
+  mergeProjects,
   moreWords,
   movedWords,
   numberWords,
@@ -32,7 +50,6 @@ import {
   startWords,
 } from '../lib/readinessSteer';
 import type { ReadinessMode, SteerList } from '../lib/readinessSteer';
-import { mayShape } from '../lib/readinessShaping';
 import { scopeSearch } from '../lib/scope';
 import {
   MOST_PAGES,
@@ -57,10 +74,16 @@ import { useMe } from '../lib/useMe';
 import { useNearViewport } from '../lib/useNearViewport';
 import { useScope } from '../lib/useScope';
 import { usePhone } from '../lib/viewport';
-import type { Project, ReadinessAreaRow, ReadinessNumber, SavedReadinessViews } from '../types';
+import type {
+  Project,
+  ReadinessAreaProject,
+  ReadinessAreaRow,
+  ReadinessNumber,
+  SavedReadinessViews,
+} from '../types';
 
 /** The most rows one page holds, which the server also caps at. */
-const PAGE = 200;
+const PAGE = EVERY_MATCH_PAGE;
 
 /** No project's rows left out: one array, so the list's read is not remade on each draw. */
 const EVERY_ROW: string[] = [];
@@ -280,31 +303,66 @@ function SteerList({
 }) {
   const navigate = useNavigate();
   const phone = usePhone();
+  const { me } = useMe();
+  const person = mayShape(me);
   const [list, setList] = useState<SteerList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now] = useState(() => new Date());
   /* What the link asked for, read one page after another. */
   const [target] = useState(pages);
   const busy = useRef(false);
+  /* Counted up by each read of the list from its start, so a page still in flight for the one before is dropped. */
+  const generation = useRef(0);
   const offset = list?.received ?? 0;
   const query = viewQuery(view);
+
+  /* The ticked rows, by `kind:id`. `held` keeps the rows and projects of ticks the list does not hold now: those read
+     by Select every match, and those a write refused, which stay ticked across the list being read again. */
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => clear());
+  const [held, setHeld] = useState<{ rows: Map<string, ReadinessAreaRow>; projects: ReadinessAreaProject[] }>(() => ({
+    rows: new Map(),
+    projects: [],
+  }));
+  const [reading, setReading] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<AreaBulkResult | null>(null);
+  const lastTicked = useRef<string | null>(null);
 
   const next = useCallback(() => {
     if (busy.current) return;
     busy.current = true;
     setError(null);
+    const mine = generation.current;
     getReadinessAreas(projectId, offset, PAGE, query)
       .then(
         (page) => {
-          setList((held) => appendPage(held, page, keys));
+          if (mine !== generation.current) return;
+          setList((was) => appendPage(was, page, keys));
           onSeen(page.rows);
         },
-        (err: unknown) => setError(message(err)),
+        (err: unknown) => {
+          if (mine === generation.current) setError(message(err));
+        },
       )
       .finally(() => {
-        busy.current = false;
+        if (mine === generation.current) busy.current = false;
       });
   }, [projectId, offset, keys, query, onSeen]);
+
+  /** Reads the list again from its start, keeping what is on screen until the first page is back. */
+  const reread = useCallback(async () => {
+    const mine = ++generation.current;
+    busy.current = true;
+    try {
+      const page = await getReadinessAreas(projectId, 0, PAGE, query);
+      if (mine === generation.current) setList(appendPage(null, page, keys));
+    } catch (err) {
+      if (mine === generation.current) setError(message(err));
+    } finally {
+      if (mine === generation.current) busy.current = false;
+    }
+  }, [projectId, keys, query]);
 
   /* The first pages are asked for at once, and each later one when the press after the rows comes near. A page that
      failed waits for the press. */
@@ -336,6 +394,87 @@ function SteerList({
   });
   const open = useCallback((id: number) => navigateRef.current(productPath(id)), []);
 
+  const rowsByKey = useMemo(() => {
+    const byKey = new Map(held.rows);
+    for (const row of list?.rows ?? []) byKey.set(rowKey(row), row);
+    return byKey;
+  }, [list, held.rows]);
+  const projects = useMemo(() => mergeProjects(held.projects, list?.projects), [held.projects, list]);
+  const nameOf = useCallback((projectKey: string) => marks.find((m) => m.key === projectKey)?.name ?? projectKey, [marks]);
+  const selectableKeys = useMemo(() => (list?.rows ?? []).filter(isSelectable).map(rowKey), [list]);
+  const kind = selectionKind(selected, rowsByKey);
+
+  /* The ticks are the shared state; a row asks to change one, and a shift-click asks for the run since the last. */
+  const tick = useCallback(
+    (key: string, shift: boolean) => {
+      setNote(null);
+      /* Read now: the updater below runs after `lastTicked` is moved on to this row. */
+      const from = lastTicked.current;
+      setSelected((was) => (shift && from !== null ? toggleRun(was, selectableKeys, from, key) : toggleOne(was, key)));
+      lastTicked.current = key;
+    },
+    [selectableKeys],
+  );
+
+  const clearAll = () => {
+    setSelected(clear());
+    setNote(null);
+    lastTicked.current = null;
+  };
+
+  const everyMatch = async () => {
+    if (list === null) return;
+    setReading(true);
+    setNote(null);
+    try {
+      const every = await selectEveryMatch({ projectId, keys, query }, capFor('area'));
+      setHeld((was) => {
+        const rows = new Map(was.rows);
+        for (const row of every.rows) rows.set(rowKey(row), row);
+        return { rows, projects: mergeProjects(was.projects, every.projects) };
+      });
+      setSelected((was) => selectLoaded(was, every.rows.map(rowKey)));
+      if (every.capped) setNote(cappedWords(capFor('area')));
+    } catch (err) {
+      setNote(`Every match could not be read: ${message(err)}`);
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const write = async (form: BulkForm) => {
+    const ticked = [...selected].map((key) => rowsByKey.get(key)).filter((r): r is ReadinessAreaRow => r !== undefined);
+    const idOf = projectIdOf(projects);
+
+    setWorking(true);
+    setOutcome(null);
+    let result: AreaBulkResult;
+    if (form.action === 'goal') {
+      result = await applyGoal(
+        ticked.map((r) => r.id),
+        form.level === 'clear' || form.level === null ? null : form.level,
+        form.by === '' ? null : form.by,
+      );
+    } else if (form.action === 'wait') result = await applyWait(ticked, idOf);
+    else if (form.action === 'shape') result = await applyShape(ticked, idOf);
+    else result = await applyVerdict(ticked, form.call ?? 'no');
+
+    /* A refused row stays ticked, and its row is kept for when the list is read again. */
+    const kept = keptAfter(selected, result);
+    setSelected(kept);
+    setHeld((was) => {
+      const rows = new Map<string, ReadinessAreaRow>();
+      for (const key of kept) {
+        const row = rowsByKey.get(key) ?? was.rows.get(key);
+        if (row) rows.set(key, row);
+      }
+      return { rows, projects };
+    });
+    setOutcome(result);
+    if (result.wholeFailure === null) await reread();
+    setWorking(false);
+  };
+
   const failed = error !== null && (
     <div className="hatch-readiness-failed" role="alert">
       <p className="text-danger">Portfolio could not be read: {error}</p>
@@ -358,6 +497,31 @@ function SteerList({
 
   return (
     <>
+      {person && list.rows.length > 0 && (
+        <AreaBulkToolbar
+          selected={selected}
+          rowsByKey={rowsByKey}
+          projects={projects}
+          nameOf={nameOf}
+          kind={kind}
+          loaded={selectableKeys.length}
+          total={list.total}
+          done={list.done}
+          reading={reading}
+          working={working}
+          note={note}
+          onClear={clearAll}
+          onSelectLoaded={() => {
+            setNote(null);
+            setSelected((was) => selectLoaded(was, selectableKeys));
+          }}
+          onSelectEvery={() => void everyMatch()}
+          onWrite={(form) => void write(form)}
+        />
+      )}
+      {person && outcome && (
+        <AreaBulkOutcome result={outcome} onDismiss={() => setOutcome(null)} />
+      )}
       {list.rows.length > 0 && (
         <ul className="hatch-steer-list" aria-label="Areas">
           {list.rows.map((row, i) => (
@@ -365,7 +529,16 @@ function SteerList({
               {heads && row.projectKey !== list.rows[i - 1]?.projectKey && (
                 <ProjectLine projectKey={row.projectKey} mark={marks.find((m) => m.key === row.projectKey)} />
               )}
-              <SteerRow row={row} phone={phone} now={now} tree={tree} keyed={headed && !heads} onOpen={open} />
+              <SteerRow
+                row={row}
+                phone={phone}
+                now={now}
+                tree={tree}
+                keyed={headed && !heads}
+                onOpen={open}
+                onTick={person && isSelectable(row) ? tick : undefined}
+                ticked={selected.has(rowKey(row))}
+              />
             </Fragment>
           ))}
         </ul>
@@ -408,6 +581,8 @@ const SteerRow = memo(function SteerRow({
   tree,
   keyed,
   onOpen,
+  onTick,
+  ticked,
 }: {
   row: ReadinessAreaRow;
   phone: boolean;
@@ -417,6 +592,9 @@ const SteerRow = memo(function SteerRow({
   /** The row says its project's key, where no line above it does. */
   keyed: boolean;
   onOpen: (id: number) => void;
+  /** Where a person may tick the row: asked with the row's key and whether Shift was held. Absent, no checkbox is drawn. */
+  onTick?: (key: string, shift: boolean) => void;
+  ticked: boolean;
 }) {
   const [el, setEl] = useState<HTMLLIElement | null>(null);
   const near = useNearViewport(el, String(row.id));
@@ -427,16 +605,29 @@ const SteerRow = memo(function SteerRow({
   const classes = ['hatch-steer-row'];
   if (under) classes.push('hatch-steer-row--under');
   if (heading) classes.push('hatch-steer-row--heading');
+  if (ticked) classes.push('hatch-steer-row--ticked');
 
   /* The name link carries the keyboard and the screen reader; the line is pressable too, a press of its own excepted. */
   const onClick = (e: MouseEvent<HTMLLIElement>) => {
-    if ((e.target as Element).closest('a, button, .hatch-steer-row__more')) return;
+    if ((e.target as Element).closest('a, button, input, label, .hatch-steer-row__more')) return;
     if (window.getSelection()?.toString()) return;
     onOpen(row.id);
   };
 
   return (
     <li ref={setEl} className={classes.join(' ')} onClick={onClick}>
+      {onTick && (
+        /* In Tab order before the name link. The click carries Shift, which a change event does not. */
+        <label className="hatch-steer-row__tick">
+          <input
+            type="checkbox"
+            checked={ticked}
+            onChange={() => undefined}
+            onClick={(e) => onTick(rowKey(row), e.shiftKey)}
+          />
+          <span className="hatch-visually-hidden">Select {row.name}</span>
+        </label>
+      )}
       <div className="hatch-steer-row__main">
         <div className="hatch-steer-row__line">
           <Link className="hatch-steer-row__name" to={productPath(row.id)}>

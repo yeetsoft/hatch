@@ -10,6 +10,7 @@ import { ordinal } from './trains';
 import { moneyPhrase } from './workLog';
 import type {
   ReadinessAreaList,
+  ReadinessAreaProject,
   ReadinessAreaRow,
   ReadinessNumber,
   ReadinessRowCost,
@@ -156,10 +157,22 @@ export interface SteerList {
   total: number;
   /** No page is left to ask for. */
   done: boolean;
+  /** Each project a page named, by id, from every page read: what a row's project is worth in cost and climb room. */
+  projects: ReadinessAreaProject[];
   /** The pages read. */
   pages: number;
   /** The waiting proposals, as the latest page had them. */
   proposals: ReadinessAreaRow[];
+}
+
+/** `held` and `incoming` as one list by id. The later answer of a project stands, as it was read last. */
+export function mergeProjects(
+  held: readonly ReadinessAreaProject[],
+  incoming: readonly ReadinessAreaProject[] | null | undefined,
+): ReadinessAreaProject[] {
+  const byId = new Map(held.map((p) => [p.id, p] as const));
+  for (const project of incoming ?? []) byId.set(project.id, project);
+  return [...byId.values()];
 }
 
 /** `held` with the next page on its end, keeping only the areas of the projects in `keys` - every one where it is
@@ -183,6 +196,7 @@ export function appendPage(held: SteerList | null, page: ReadinessAreaList, keys
     received,
     total: page.total,
     done: page.rows.length === 0 || received >= page.total,
+    projects: mergeProjects(held?.projects ?? [], page.projects),
     pages: (held?.pages ?? 0) + 1,
     proposals: page.proposals.filter(kept),
   };

@@ -16,6 +16,10 @@ import type {
   AreaShapeOutcome,
   AreaOrderRequest,
   AreaGoalRequest,
+  AreaGoalsRequest,
+  AreaGoalsResult,
+  PitchVerdictBatchItem,
+  PitchVerdictBatchResult,
   AreaNumber,
   AreaSlot,
   AreaPatchRequest,
@@ -1035,6 +1039,12 @@ export const removeArea = (id: number) => fetchJson<void>(`/api/areas/${id}`, { 
     call, refused whole for a key and for a project with no shaping playbook row, in words. */
 export const postAreaShape = (projectId: number, areaIds: number[]) =>
   fetchJson<AreaShapeOutcome[]>(`/api/projects/${projectId}/areas/shape`, { method: 'POST', ...asJson({ areaIds }) });
+/** A project's areas in order, each top-level area followed by those under it. */
+export const getProjectAreas = (projectId: number) => fetchJson<Area[]>(`/api/projects/${projectId}/areas`);
+/** Sets, raises or clears the goal of many areas in one call (at most 500): one level and one day for all, `level` null
+    to clear. An area that refuses is named in `failures` with its sentence and the rest are written. A person's call. */
+export const putAreaGoals = (request: AreaGoalsRequest) =>
+  fetchJson<AreaGoalsResult>('/api/areas/goals', { method: 'PUT', ...asJson(request) });
 /** Withdraws an area's waiting ask. The server refuses one whose ticket is already filed, naming the ticket. */
 export const deleteAreaShape = (areaId: number) => fetchJson<void>(`/api/areas/${areaId}/shape`, { method: 'DELETE' });
 /** Sets or changes an area's goal: a level above its own, and a day or null. Answers the area. */
@@ -1219,6 +1229,10 @@ export const addPitch = (request: PitchCreateRequest) =>
 /** Gives a verdict on a pitch and answers with it as it now stands. An approver's yes files its epic. */
 export const addPitchVerdict = (id: number, request: PitchVerdictRequest) =>
   fetchJson<Pitch>(`/api/pitches/${id}/verdicts`, { method: 'POST', ...asJson(request) });
+
+/** Many verdicts in one call (at most 100). All or nothing: a refusal anywhere writes none. A person's call. */
+export const postPitchVerdictBatch = (verdicts: PitchVerdictBatchItem[]) =>
+  fetchJson<PitchVerdictBatchResult>('/api/pitches/verdicts/batch', { method: 'POST', ...asJson({ verdicts }) });
 
 // ---- Lists ----
 

@@ -290,6 +290,23 @@ A saved view and the opening choice are kept for each person on the server, so t
 
 A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Portfolio, the **Hatch** logo leads there, and a **Board** row stands in its place in Track, in the bar or behind the **Menu** button. The board keeps its own address, `/board`.
 
+### Changing many at once
+
+A person ticks rows of the Steer list and acts on them together. A key's browser and a signed-out one see no tick and no bar, as with [adding and arranging areas](#adding-and-arranging-areas). A heading has no tick, since it has no goal, climb or shaping of its own.
+
+- **What ticks.** The box before a row's name ticks one. **Shift**-click another box and every row between the two is ticked. **Select the 200 loaded** ticks every row read so far. **Select every match** reads the rest of the pages and ticks every row the list holds, and stops once more than 500 are ticked, saying *More than 500 areas match* so you narrow the list first. Where every row is read, there is only the first of these. **Clear** unticks them all. The bar shows *40 selected*.
+- **The four actions.** The bar offers the ones the ticked rows allow. A key is never offered any: they are a person's calls.
+  - **Goal** sets, raises, lowers, dates or clears one goal for every ticked area: a level, 1 to 9, or *Clear the goal*, and a day where there is a level. It is one call, and an area the server refuses is left as it was and says why.
+  - **Wait** moves each ticked area to the front of its own siblings, the same project and the same parent, in the order they were in. It never moves one across parents. An area that is not waiting to climb is left out and refused.
+  - **Shape** asks for the next levels of the ticked areas, one project at a time, as [shaping the next levels](#shaping-the-next-levels) does.
+  - **Decide** gives every ticked proposal one call: *Yes*, *Yes, with design* or *No*. A batch of proposals is all or nothing: one refusal writes none. Steer lists areas only, since [proposals are on Report](#report), so Decide is not offered here yet.
+  - Ticked areas and proposals together offer no action, and a line says so.
+- **The most at once.** 500 areas for Goal, Wait and Shape, and 100 proposals for Decide. Over it, **Write** is off and says to untick some or narrow the list first.
+- **The line before Write.** An action opens its form in place, and under it one line says what **Write** would do: *12 areas, 3 already at that level*; for a goal that raises a level in a project with a [ladder](#a-projects-ladder), how many *would wait for Aerial’s climbing limit (2 of 3 free now)* and what the level has cost, *Aerial’s Level 6 has cost a median $420 over 5 areas lately*, or *has not been reached there yet*. These come from the rows on the page and are rough, never a promise. Nothing is asked of the server to say them.
+- **What came of it.** **Write** answers with the counts, *39 changed, 1 refused*, and a line for each refused row in the server's own words. A refused row stays ticked, so you can see which and untick it, and every other row unticks. A refusal of a whole call, a batch of proposals for one, ticks everything again and says nothing was written. The list then reads again.
+
+Every press is reached from the keyboard: Tab reaches a row's box before its name, Space ticks it, and Enter opens an action. On a phone every one is at least 44px tall.
+
 ### Report
 
 Report has these parts, top to bottom.

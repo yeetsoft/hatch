@@ -220,6 +220,31 @@ describe('the pages of the list', () => {
     expect(appendPage(appendPage(null, page(areas(1, 2), 9), []), page([], 9), []).done).toBe(true);
   });
 
+  it('carries each project across the pages by id, the later read standing', () => {
+    const withProjects = (rows: ReadinessAreaRow[], projects: { id: number; key: string; areasClimbing?: number }[]) => ({
+      ...page(rows, 4),
+      projects,
+    });
+    const first = appendPage(null, withProjects(areas(1, 2), [{ id: 1, key: 'AER', areasClimbing: 1 }]), []);
+    const second = appendPage(
+      first,
+      withProjects(areas(3, 4), [
+        { id: 1, key: 'AER', areasClimbing: 2 },
+        { id: 2, key: 'BIL' },
+      ]),
+      [],
+    );
+
+    expect(second.projects).toEqual([
+      { id: 1, key: 'AER', areasClimbing: 2 },
+      { id: 2, key: 'BIL' },
+    ]);
+  });
+
+  it('holds no projects where a page names none', () => {
+    expect(appendPage(null, page(areas(1, 1), 1), []).projects).toEqual([]);
+  });
+
   it('counts the pages read', () => {
     const first = appendPage(null, page(areas(1, 2), 4), []);
 
