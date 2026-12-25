@@ -232,7 +232,7 @@ queue every agent that called on them said no to. It says nothing where there ar
 loaded, which is at most 200 at once, so a longer queue is counted over its first 200. Nothing is hidden and
 nothing is called for you: a pitch the agents said no to is still in the queue, last in the agents' pick, for you to decide.
 
-In a project with a [ladder](readiness#a-projects-ladder), the waiting pitches also show at the foot of the [Readiness page](readiness#proposals), where pressing one opens it here.
+In a project with a [ladder](readiness#a-projects-ladder), the waiting pitches also show at the foot of the [Readiness report](readiness#proposals), where pressing one opens it here.
 
 ## The decided list
 

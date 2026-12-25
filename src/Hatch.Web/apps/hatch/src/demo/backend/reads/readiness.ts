@@ -8,15 +8,19 @@
 import type {
   ProjectEvent,
   ReadinessArea,
+  ReadinessAreaList,
+  ReadinessAreaRow,
   ReadinessCapability,
   ReadinessGoal,
   ReadinessLevel,
+  ReadinessProject,
   ReadinessRead,
   ReadinessStage,
   ReadinessVerdict,
 } from '../../../types';
-import { numbersOf } from '../filters';
+import { countOf, numbersOf } from '../filters';
 import { get, json, write, type Route } from '../router';
+import type { DemoState } from '../state';
 
 const DAY = 86_400_000;
 
@@ -329,123 +333,164 @@ export const routes: Route[] = [
 
   write('PUT', '/api/me/visits/readiness', ({ state }) => json({ page: 'readiness', visitedAt: state.now.toISOString() })),
 
-  get('/api/readiness', ({ state, query }) => {
-    const { project } = state;
-    const ids = numbersOf(query, 'projectId');
-    const now = state.now.getTime();
-    /* Nothing stores a visit here, so a bare read is always a first one. */
-    const asked = query.get('since');
-    const since = asked === null ? now - 7 * DAY : Date.parse(asked);
+  get('/api/readiness', ({ state, query }) => json(readinessOf(state, numbersOf(query, 'projectId'), query.get('since')))),
 
-    let capId = 1;
+  get('/api/readiness/areas', ({ state, query }) => {
+    const read = readinessOf(state, numbersOf(query, 'projectId'), null);
+    const rows = read.projects.flatMap((p) => p.areas.map((area) => rowOf(area, p, state.now.getTime())));
+    const offset = countOf(query, 'offset', 0);
+    const page: ReadinessAreaList = {
+      readAt: read.readAt,
+      total: rows.length,
+      rows: rows.slice(offset, offset + countOf(query, 'limit', 50)),
+      proposals: [],
+    };
+    return json(page);
+  }),
+];
 
-    const areas: ReadinessArea[] = AREAS.map((seed): ReadinessArea => {
-      const capabilities: ReadinessCapability[] = (seed.caps ?? []).map((c): ReadinessCapability => {
-        const held = c.state === 'holds';
-        const at = new Date(now - (c.stoppedDaysAgo ?? 3) * DAY).toISOString();
-        return {
-          id: capId++,
-          shortName: c.name,
-          name: c.name,
-          statement: `${c.name}.`,
-          howToTell: 'The check passes against the trunk.',
-          level: c.level,
-          state: c.state,
-          stage: held ? 'delivered' : (c.stage ?? 'not_started'),
-          waitsOnPerson: c.waits ?? false,
-          newestVerdict:
-            c.state === 'not_checked'
-              ? null
-              : {
-                  id: capId,
-                  capabilityId: capId - 1,
-                  verdict: c.state === 'holds' ? 'holds' : c.state,
-                  lookedAt: at,
-                  sha: '3f2a91c',
-                  author: 'cron',
-                  at,
-                },
-          stoppedHoldingAt: c.stoppedDaysAgo === undefined ? null : at,
-          ambitionKey: c.epic === undefined ? null : 'CAFE-1',
-          ambitionTitle: c.epic === undefined ? null : 'Coffee at every seat',
-          servedBy: c.epic === undefined ? [] : [{ key: c.epic[0], title: c.epic[1] }],
-          draft: c.draft ?? false,
-        };
-      });
+/** One area of the chart as a row of the list, the way the server makes one. */
+function rowOf(area: ReadinessArea, project: ReadinessProject, now: number): ReadinessAreaRow {
+  const above = project.areas.find((a) => a.id === area.parentId);
+  const goal = area.goal ?? undefined;
+  const move = MOVES[area.name];
+  const waits = goal && area.capabilities.some((c) => c.waitsOnPerson && goal.gap.some((g) => g.capabilityId === c.id));
+  const why = waits ? 'A question, a hold or a flag on its work waits for somebody.' : goal?.pastDate ? 'Its goal\u2019s day has passed.' : null;
 
-      const base = {
-        id: idOf(seed.name),
-        projectId: project.id,
-        parentId: seed.under === null ? null : idOf(seed.under),
-        name: seed.name,
-        summary: seed.summary,
-        // The demo's visitor cannot write one, so no area carries a note.
-        note: null,
-        noteBy: null,
-        noteAt: null,
-        noteStale: false,
-        shaping: seed.asked
-          ? { state: 'waiting' as const, place: 1, issueKey: null, askedBy: 'maya', askedAt: new Date(now - DAY / 24).toISOString() }
-          : null,
-      };
+  return {
+    kind: 'area',
+    id: area.id,
+    projectKey: project.key,
+    parentId: area.parentId,
+    name: area.name,
+    path: above ? [above.name] : [],
+    heading: area.level === null,
+    level: area.level ?? undefined,
+    levelName: area.levelName ?? undefined,
+    stageName: area.stageName ?? undefined,
+    goal: goal && { level: goal.level, levelName: goal.levelName, by: goal.by, met: goal.met, pastDate: goal.pastDate },
+    shaping: area.shaping ?? undefined,
+    waitsOn: why === null ? undefined : { who: 'person', why },
+    numbers: [],
+    movedAt: move === undefined ? undefined : new Date(now - move.daysAgo * DAY).toISOString(),
+  };
+}
 
-      if (seed.caps === null) {
-        return { ...base, level: null, levelName: null, levelStage: null, stageName: null, stops: null, capabilities, levelThen: null, movedAt: null, goal: null };
-      }
+/** The chart's read: the sample project's areas as they stand, against `asked`, or the last seven days. */
+function readinessOf(state: DemoState, ids: number[], asked: string | null): ReadinessRead {
+  const { project } = state;
+  const now = state.now.getTime();
+  /* Nothing stores a visit here, so a bare read is always a first one. */
+  const since = asked === null ? now - 7 * DAY : Date.parse(asked);
 
-      /* The level is the one below the lowest capability that does not hold, or the highest written where all do. */
-      const failing = capabilities.filter((c) => c.state !== 'holds').map((c) => c.level);
-      const written = capabilities.map((c) => c.level);
-      const level = failing.length > 0 ? Math.min(...failing) - 1 : written.length > 0 ? Math.max(...written) : 0;
-      const stopsAt = failing.length > 0 ? Math.min(...failing) : null;
-      const move = MOVES[seed.name];
-      const movedAt = move !== undefined && now - move.daysAgo * DAY > since ? now - move.daysAgo * DAY : null;
+  let capId = 1;
 
+  const areas: ReadinessArea[] = AREAS.map((seed): ReadinessArea => {
+    const capabilities: ReadinessCapability[] = (seed.caps ?? []).map((c): ReadinessCapability => {
+      const held = c.state === 'holds';
+      const at = new Date(now - (c.stoppedDaysAgo ?? 3) * DAY).toISOString();
       return {
-        ...base,
-        level,
-        levelName: LEVELS[level].name,
-        levelStage: LEVELS[level].stage,
-        stageName: LEVELS[level].stage,
-        stops:
-          stopsAt === null
+        id: capId++,
+        shortName: c.name,
+        name: c.name,
+        statement: `${c.name}.`,
+        howToTell: 'The check passes against the trunk.',
+        level: c.level,
+        state: c.state,
+        stage: held ? 'delivered' : (c.stage ?? 'not_started'),
+        waitsOnPerson: c.waits ?? false,
+        newestVerdict:
+          c.state === 'not_checked'
             ? null
             : {
-                level: stopsAt,
-                levelName: LEVELS[stopsAt].name,
-                blockers: capabilities.flatMap((c) =>
-                  c.state !== 'holds' && c.level <= stopsAt
-                    ? [{ capabilityId: c.id, shortName: c.shortName, state: c.state, draft: c.draft }]
-                    : [],
-                ),
+                id: capId,
+                capabilityId: capId - 1,
+                verdict: c.state === 'holds' ? 'holds' : c.state,
+                lookedAt: at,
+                sha: '3f2a91c',
+                author: 'cron',
+                at,
               },
-        capabilities,
-        levelThen: movedAt === null ? level : move.from,
-        movedAt: movedAt === null ? null : new Date(movedAt).toISOString(),
-        goal: seed.goal === undefined ? null : goalOf(seed.goal, level, capabilities, now),
+        stoppedHoldingAt: c.stoppedDaysAgo === undefined ? null : at,
+        ambitionKey: c.epic === undefined ? null : 'CAFE-1',
+        ambitionTitle: c.epic === undefined ? null : 'Coffee at every seat',
+        servedBy: c.epic === undefined ? [] : [{ key: c.epic[0], title: c.epic[1] }],
+        draft: c.draft ?? false,
       };
     });
 
-    const read: ReadinessRead = {
-      readAt: state.now.toISOString(),
-      since: new Date(since).toISOString(),
-      basis: asked === null ? 'week' : 'given',
-      levels: LEVELS,
-      stages: STAGES,
-      projects:
-        ids.length === 0 || ids.includes(project.id)
-          ? [
-              {
-                id: project.id,
-                key: project.key,
-                name: project.name,
-                areas,
-                ladder: null,
-                shaping: { dailyLimit: 5, filedInDay: 0, waiting: AREAS.filter((a) => a.asked).length, nextMayFileAt: null },
-              },
-            ]
-          : [],
+    const base = {
+      id: idOf(seed.name),
+      projectId: project.id,
+      parentId: seed.under === null ? null : idOf(seed.under),
+      name: seed.name,
+      summary: seed.summary,
+      // The demo's visitor cannot write one, so no area carries a note.
+      note: null,
+      noteBy: null,
+      noteAt: null,
+      noteStale: false,
+      shaping: seed.asked
+        ? { state: 'waiting' as const, place: 1, issueKey: null, askedBy: 'maya', askedAt: new Date(now - DAY / 24).toISOString() }
+        : null,
     };
-    return json(read);
-  }),
-];
+
+    if (seed.caps === null) {
+      return { ...base, level: null, levelName: null, levelStage: null, stageName: null, stops: null, capabilities, levelThen: null, movedAt: null, goal: null };
+    }
+
+    /* The level is the one below the lowest capability that does not hold, or the highest written where all do. */
+    const failing = capabilities.filter((c) => c.state !== 'holds').map((c) => c.level);
+    const written = capabilities.map((c) => c.level);
+    const level = failing.length > 0 ? Math.min(...failing) - 1 : written.length > 0 ? Math.max(...written) : 0;
+    const stopsAt = failing.length > 0 ? Math.min(...failing) : null;
+    const move = MOVES[seed.name];
+    const movedAt = move !== undefined && now - move.daysAgo * DAY > since ? now - move.daysAgo * DAY : null;
+
+    return {
+      ...base,
+      level,
+      levelName: LEVELS[level].name,
+      levelStage: LEVELS[level].stage,
+      stageName: LEVELS[level].stage,
+      stops:
+        stopsAt === null
+          ? null
+          : {
+              level: stopsAt,
+              levelName: LEVELS[stopsAt].name,
+              blockers: capabilities.flatMap((c) =>
+                c.state !== 'holds' && c.level <= stopsAt
+                  ? [{ capabilityId: c.id, shortName: c.shortName, state: c.state, draft: c.draft }]
+                  : [],
+              ),
+            },
+      capabilities,
+      levelThen: movedAt === null ? level : move.from,
+      movedAt: movedAt === null ? null : new Date(movedAt).toISOString(),
+      goal: seed.goal === undefined ? null : goalOf(seed.goal, level, capabilities, now),
+    };
+  });
+
+  const read: ReadinessRead = {
+    readAt: state.now.toISOString(),
+    since: new Date(since).toISOString(),
+    basis: asked === null ? 'week' : 'given',
+    levels: LEVELS,
+    stages: STAGES,
+    projects:
+      ids.length === 0 || ids.includes(project.id)
+        ? [
+            {
+              id: project.id,
+              key: project.key,
+              name: project.name,
+              areas,
+              ladder: null,
+              shaping: { dailyLimit: 5, filedInDay: 0, waiting: AREAS.filter((a) => a.asked).length, nextMayFileAt: null },
+            },
+          ]
+        : [],
+  };
+  return read;
+}

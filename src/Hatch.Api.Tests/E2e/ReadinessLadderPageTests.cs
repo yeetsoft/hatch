@@ -137,7 +137,7 @@ public class ReadinessLadderPageTests(ITestOutputHelper output)
             var violations = new List<string>();
 
             // 1. The laddered project alone: every shared part and every row in its own words.
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?scope=LAD");
+            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report&scope=LAD");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await harness.WaitForVisibleAsync(deadline, Row("Billing"));
             var one = await ReadAsync(harness, deadline);
@@ -197,7 +197,7 @@ public class ReadinessLadderPageTests(ITestOutputHelper output)
             await harness.PressKeyAsync(deadline, "Escape");
 
             // 3. Two projects: the shared parts go back to the house scale, each area keeps its own project's words.
-            await harness.GoToAsync(deadline, "/readiness?scope=LAD,PLN");
+            await harness.GoToAsync(deadline, "/readiness?view=report&scope=LAD,PLN");
             await harness.WaitForVisibleAsync(deadline, Row("Reports"));
             var two = await ReadAsync(harness, deadline);
             await FullShot(harness, deadline, $"readiness-ladder-two-{profileName}");
@@ -210,7 +210,7 @@ public class ReadinessLadderPageTests(ITestOutputHelper output)
             if (!phone) Expect(two.HeadLabel == "TRL" && !two.HeadNames.Contains("Sketched"), $"two: the heads read {two.HeadLabel} {string.Join("|", two.HeadNames)}", violations);
 
             // 4. A project with no ladder reads as it always did.
-            await harness.GoToAsync(deadline, "/readiness?scope=PLN");
+            await harness.GoToAsync(deadline, "/readiness?view=report&scope=PLN");
             await harness.WaitForVisibleAsync(deadline, Row("Reports"));
             var plain = await ReadAsync(harness, deadline);
             Expect(plain.Lead.Contains("on the 1 to 9 TRL scale") && plain.Lead.Contains("median TRL"), $"plain: the lead reads \"{plain.Lead}\"", violations);
@@ -219,7 +219,7 @@ public class ReadinessLadderPageTests(ITestOutputHelper output)
             Expect(plain.Description.Contains("How TRL works"), $"plain: the heading reads \"{plain.Description}\"", violations);
 
             // 5. Names of forty characters, for a level and a stage: nothing runs out of its box.
-            await harness.GoToAsync(deadline, "/readiness?scope=LNG");
+            await harness.GoToAsync(deadline, "/readiness?view=report&scope=LNG");
             await harness.WaitForVisibleAsync(deadline, Row("Search"));
             var fit = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the long names", FitScript);
             await FullShot(harness, deadline, $"readiness-ladder-long-{profileName}");

@@ -67,7 +67,7 @@ public class ReadinessNotePageTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             var capabilityId = await deadline.BoundAsync("filing a project with a note's worth of areas", () => FileProjectAsync(baseUrl));
 
-            await harness.OpenAsync(deadline, baseUrl, "/readiness");
+            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await harness.WaitForVisibleAsync(deadline, $"{Title}:text-is(\"Alerts\")");
             await harness.EvaluateAsync<bool>(deadline, "marking the page", "() => { window.__noReload = true; return true; }");
@@ -145,7 +145,7 @@ public class ReadinessNotePageTests(ITestOutputHelper output)
 
             // The level moves after the note: the page, read again, draws it stale, in the sentence's muted ink.
             await deadline.BoundAsync("judging the capability so the level moves", () => JudgeAsync(baseUrl, capabilityId));
-            await harness.OpenAsync(deadline, baseUrl, "/readiness");
+            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
             await harness.WaitForVisibleAsync(deadline, $"{NoteOn}--stale");
             var stale = await harness.EvaluateOnAsync<JsonElement>(
                 deadline, "reading the stale note", NoteOn,
