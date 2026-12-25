@@ -210,10 +210,10 @@ public class ReadinessLadderPageTests(ITestOutputHelper output)
             if (!phone) Expect(two.HeadLabel == "TRL" && !two.HeadNames.Contains("Sketched"), $"two: the heads read {two.HeadLabel} {string.Join("|", two.HeadNames)}", violations);
 
             // 3b. The old address: /readiness lands on /portfolio with its query kept, and draws the same ladder.
-            await harness.GoToAsync(deadline, "/readiness?scope=LAD");
+            await harness.GoToAsync(deadline, "/readiness?view=report&scope=LAD");
             await harness.WaitForVisibleAsync(deadline, Row("Billing"));
             var landed = new Uri(harness.Page!.Url);
-            Expect(landed.AbsolutePath == "/portfolio" && landed.Query.Contains("scope=LAD"), $"old address: it landed on \"{landed.PathAndQuery}\"", violations);
+            Expect(landed.AbsolutePath == "/portfolio" && landed.Query.Contains("view=report") && landed.Query.Contains("scope=LAD"), $"old address: it landed on \"{landed.PathAndQuery}\"", violations);
             var oldRead = await ReadAsync(harness, deadline);
             Expect(oldRead.Stages.GetValueOrDefault("Billing") == "Ideas" && oldRead.Lead.Contains("on the 1 to 9 scale"), $"old address: the ladder drawn reads {string.Join(", ", oldRead.Stages.Select(kv => $"{kv.Key}={kv.Value}"))}", violations);
 
