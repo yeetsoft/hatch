@@ -5989,12 +5989,12 @@ public record ReadinessAreaDto(
 
 /// <summary>
 /// A page of <c>GET /api/readiness/areas</c>: one row for each area of the projects in scope that the narrowing leaves, and
-/// the waiting pitches of those projects beside them.
+/// the waiting pitches of those projects beside them, whether or not the project has a ladder.
 /// </summary>
 /// <param name="ReadAt">The instant the read was taken.</param>
 /// <param name="Total">Every row the narrowing matches, not only this page.</param>
 /// <param name="Rows">This page of area rows, in the order asked.</param>
-/// <param name="Proposals">Every waiting pitch of the projects in scope, as a row of the same shape: by project key, then in the order the page lists them. No narrowing of the area rows and no page touches it.</param>
+/// <param name="Proposals">Every waiting pitch of the projects in scope, as a row of the same shape: by project key, then in the order the page lists them. A pitch of a project with no ladder has no level and no level name. No narrowing of the area rows and no page touches it.</param>
 /// <param name="Projects">Each project with an area row on this page or a row in <paramref name="Proposals"/>, by key.</param>
 public record ReadinessAreaListDto(
     DateTimeOffset ReadAt, int Total, IReadOnlyList<ReadinessRowDto> Rows, IReadOnlyList<ReadinessRowDto> Proposals,
@@ -6035,7 +6035,8 @@ public record ReadinessAreaPageDto(
 
 /// <summary>
 /// One row of the areas list: what a row of the page draws, and nothing more. A null field is left out of the JSON. A proposal
-/// row carries only its kind, pitch id, project, title as <paramref name="Name"/>, level, level name and <paramref name="Proposal"/>.
+/// row carries only its kind, pitch id, project, title as <paramref name="Name"/>, level, level name and <paramref name="Proposal"/>;
+/// the level and its name are left out where the project has no ladder.
 /// </summary>
 /// <param name="Kind"><c>area</c> or <c>proposal</c>.</param>
 /// <param name="Id">The area's id, or the pitch's.</param>
@@ -6077,7 +6078,10 @@ public record ReadinessRowGoalDto(int Level, string LevelName, DateOnly? By, boo
 public record ReadinessWaitsOnDto(string Who, string Why);
 
 /// <summary>A pitch a key's yes started on the allowance, as a row shows it.</summary>
-public record ReadinessRowStartDto(long PitchId, string Title, string Key, string Call, DateTimeOffset At);
+/// <param name="Reason">What the key said when it said yes, or null where it said nothing; left out of the JSON when null.</param>
+public record ReadinessRowStartDto(
+    long PitchId, string Title, string Key, string Call, DateTimeOffset At,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
 
 /// <summary>What a proposal row says of its pitch.</summary>
 /// <param name="SourceKind">As <see cref="ReadinessProposalDto"/>'s.</param>
