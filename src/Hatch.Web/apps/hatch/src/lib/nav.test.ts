@@ -49,6 +49,7 @@ const EXCLUDED_ROUTES = new Set([
   '/assistant/:id',
   // One area's page, reached from its open detail on Portfolio.
   '/readiness/products/:id',
+  '/readiness/products/:id/next-levels',
   ':name',
   '*',
 ]);

@@ -6052,6 +6052,7 @@ public record ReadinessAreaPageDto(
 /// <param name="Numbers">The latest value of each name posted on the area, each beside its values 7 and 28 days before.</param>
 /// <param name="Cost">What the area's own work has cost so far.</param>
 /// <param name="MovedAt">When the level last changed, from the area's level history; null for a heading, and for an area whose level was never recorded.</param>
+/// <param name="Drafts">The drafted capabilities the area holds, counted at each level, lowest first; left out where it holds none.</param>
 public record ReadinessRowDto(
     string Kind, long Id, string ProjectKey, long? ParentId, string Name,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Path = null,
@@ -6067,7 +6068,13 @@ public record ReadinessRowDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessNumberDto>? Numbers = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? MovedAt = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessRowProposalDto? Proposal = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessRowProposalDto? Proposal = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessRowDraftDto>? Drafts = null);
+
+/// <summary>How many of an area's capabilities a session drafted and nobody has kept or edited yet, at one level. A row carries one for each level with any.</summary>
+/// <param name="Level">The level the drafts are written at, 0 to 9.</param>
+/// <param name="Count">How many drafts are at that level.</param>
+public record ReadinessRowDraftDto(int Level, int Count);
 
 /// <summary>The goal an area row shows: the level, in the ladder's words, and whether it is met or past its day.</summary>
 /// <param name="By">The day the goal is for, or null.</param>

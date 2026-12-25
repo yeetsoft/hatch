@@ -12,6 +12,7 @@ import type {
   ReadinessAreaList,
   ReadinessAreaPage,
   ReadinessAreaRow,
+  ReadinessRowDraft,
   ReadinessCapability,
   ReadinessGoal,
   ReadinessLevel,
@@ -162,6 +163,8 @@ const AREAS: AreaSeed[] = [
       { name: 'A real credit is taken off', level: 5, state: 'does_not_hold', stage: 'planned', waits: true, epic: ['CAFE-2', 'Order from the table'] },
       { name: 'A refund returns the credit', level: 5, state: 'cannot_tell' },
       { name: 'A receipt is sent for each credit', level: 6, state: 'not_checked', draft: true },
+      { name: 'A receipt can be sent again', level: 6, state: 'not_checked', draft: true },
+      { name: 'A credit is shared between two tables', level: 7, state: 'not_checked', draft: true },
     ],
   },
   {
@@ -479,6 +482,14 @@ function sorted(items: Item[], order: string, desc: boolean): Item[] {
   });
 }
 
+/** The area's drafts counted at each level, lowest first, or none where it holds none. */
+function draftsOf(area: ReadinessArea): ReadinessRowDraft[] | undefined {
+  const counts = new Map<number, number>();
+  for (const c of area.capabilities) if (c.draft) counts.set(c.level, (counts.get(c.level) ?? 0) + 1);
+
+  return counts.size === 0 ? undefined : [...counts].map(([level, count]) => ({ level, count })).sort((a, b) => a.level - b.level);
+}
+
 /** One area of the chart as a row of the list, the way the server makes one. */
 function rowOf(area: ReadinessArea, project: ReadinessProject, now: number): ReadinessAreaRow {
   const above = project.areas.find((a) => a.id === area.parentId);
@@ -506,6 +517,7 @@ function rowOf(area: ReadinessArea, project: ReadinessProject, now: number): Rea
     startedByAgent: start && { pitchId: start.pitchId, title: start.title, key: start.key, call: start.call, at: start.at },
     numbers: [],
     movedAt: move === undefined ? undefined : new Date(now - move.daysAgo * DAY).toISOString(),
+    drafts: draftsOf(area),
   };
 }
 

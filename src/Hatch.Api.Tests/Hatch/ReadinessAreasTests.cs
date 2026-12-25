@@ -558,6 +558,22 @@ public class ReadinessAreasTests
     }
 
     [Fact]
+    public async Task ARow_CountsItsDrafts_AtEachLevelLowestFirst_AndLeavesThemOutWhereThereAreNone()
+    {
+        var s = await SceneAsync();
+        await s.H.CapabilityAsync(s.Billing, 6, draft: true);
+        await s.H.CapabilityAsync(s.Billing, 5, draft: true);
+        await s.H.CapabilityAsync(s.Billing, 5, draft: true);
+
+        var rows = (await s.ReadAsync()).Rows;
+        var drafts = rows.Single(r => r.Id == s.Billing).Drafts!;
+
+        Assert.Equal([(5, 2), (6, 1)], drafts.Select(d => (d.Level, d.Count)));
+        Assert.Null(rows.Single(r => r.Id == s.Alerts).Drafts);
+        Assert.DoesNotContain("drafts", System.Text.Json.JsonSerializer.Serialize(rows.Single(r => r.Id == s.Alerts)));
+    }
+
+    [Fact]
     public async Task TheRead_LeavesTheReadinessReadAsItWas()
     {
         var s = await SceneAsync();

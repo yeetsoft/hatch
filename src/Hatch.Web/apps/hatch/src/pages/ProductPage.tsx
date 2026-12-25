@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, EmptyState, PageHeader, SegmentedControl } from '@hatch/ui';
 import { getAreaNumbers, getAreaPage } from '../api/client';
@@ -9,7 +9,6 @@ import { History, NextLevelsPart, ReadinessCapabilities } from '../components/Re
 import type { Shape } from '../components/ReadinessDetail';
 import { ReadinessGoal } from '../components/ReadinessGoal';
 import { ScopeGate } from '../components/ScopeGate';
-import { ShapeNextLevelsDialog } from '../components/ShapeNextLevelsDialog';
 import { HttpError } from '../lib/errors';
 import { pitchPath } from '../lib/pitches';
 import {
@@ -134,21 +133,12 @@ export function ProductBody({
   const tab = tabInAddress(params);
   const levels = levelsOf(page.levels, project.ladder);
   const label = labelOf(project.ladder);
-  const [asking, setAsking] = useState(false);
 
-  const shape: Shape | undefined = canShape ? { project, onChanged, onShapeNext: () => setAsking(true) } : undefined;
+  const shape: Shape | undefined = canShape ? { project, onChanged } : undefined;
 
   const onSelect = (next: ProductTab) => {
     if (next === tab) return;
     navigate({ pathname, search: scopeSearch(withTab(params, next)) });
-  };
-
-  const closeAsk = () => {
-    setAsking(false);
-    /* The press that opened it is gone once the ask is on its way, so focus goes to the tab in force. */
-    setTimeout(() => {
-      if (document.activeElement === document.body) document.querySelector<HTMLElement>('.hatch-product-page__tabs [aria-pressed="true"]')?.focus();
-    });
   };
 
   return (
@@ -192,10 +182,6 @@ export function ProductBody({
       )}
       {tab === 'numbers' && <Numbers area={area} now={now} />}
       {tab === 'cost' && <Cost area={area} levels={levels} />}
-
-      {asking && shape && (
-        <ShapeNextLevelsDialog projects={[project]} projectId={project.id} areaId={area.id} scopeKeys={scopeKeys} onChanged={onChanged} onClose={closeAsk} />
-      )}
     </div>
   );
 }

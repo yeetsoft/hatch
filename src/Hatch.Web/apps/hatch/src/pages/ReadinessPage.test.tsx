@@ -700,21 +700,19 @@ describe('Shape the next levels', () => {
           now={NOW}
           offsetMinutes={0}
           id="d"
-          shape={shape ? { project: projectA, onChanged: noop, onShapeNext: noop } : undefined}
+          shape={shape ? { project: projectA, onChanged: noop } : undefined}
         />
       </MemoryRouter>,
     );
   const waiting = { state: 'waiting' as const, place: 3, issueKey: null, askedBy: 'maya', askedAt: '2026-12-18T09:00:00Z' };
 
-  it('stands in the header after Add an area, for a person who may shape the areas alone', () => {
-    const html = shaped(read(projectA));
-
-    expect(html.indexOf('hatch-readiness-shape-press')).toBeGreaterThan(html.indexOf('hatch-readiness-add'));
-    expect(html).toMatch(/<header[^>]*>[\s\S]*Shape the next levels[\s\S]*<\/header>/);
-    expect(page(read(projectA))).not.toContain(PRESS);
+  it('has no press in the heading: asking for one area is its own page, asking for several is the list\'s', () => {
+    expect(shaped(read(projectA))).not.toContain('hatch-readiness-shape-press');
+    expect(shaped(read(projectA))).not.toContain(PRESS);
   });
 
-  it('stands in an open area\'s detail, for that person alone', () => {
+  it('is a link to the area\'s own page in its open detail, for that person alone', () => {
+    expect(detail(alerts, true)).toMatch(/<a[^>]*href="\/readiness\/products\/\d+\/next-levels"[^>]*>Shape the next levels<\/a>/);
     expect(detail(alerts, true)).toContain('aria-label="Shape the next levels: Alerts"');
     expect(detail(alerts, false)).not.toContain(PRESS);
     expect(detail(alerts, false)).not.toContain('Next levels');
@@ -736,6 +734,15 @@ describe('Shape the next levels', () => {
     expect(html).toMatch(/<a[^>]*href="\/issues\/AER-12"[^>]*>AER-12<\/a> is shaping it/);
     expect(html).not.toContain(PRESS);
     expect(html).not.toContain('Withdraw');
+  });
+
+  it('says how many drafts there are and at which levels, to any reader, and leads to the page that reads them', () => {
+    const drafted = { ...alerts, capabilities: [cap({ level: 5, draft: true }), cap({ level: 5, draft: true }), cap({ level: 6, draft: true })] };
+
+    for (const shape of [true, false]) {
+      expect(detail(drafted, shape)).toMatch(/<a[^>]*href="\/readiness\/products\/\d+\/next-levels"[^>]*>2 drafts at TRL 5, 1 at TRL 6<\/a>/);
+      expect(detail(drafted, shape)).not.toContain(PRESS);
+    }
   });
 
   it('draws nothing of it on a heading', () => {

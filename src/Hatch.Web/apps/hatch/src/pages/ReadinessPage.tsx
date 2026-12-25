@@ -12,7 +12,6 @@ import { ReadinessScheduleButton } from '../components/ReadinessScheduleDialog';
 import { ReadinessScale } from '../components/ReadinessScale';
 import { ReadinessSince } from '../components/ReadinessSince';
 import { ReadinessSteer } from '../components/ReadinessSteer';
-import { ShapeNextLevelsDialog } from '../components/ShapeNextLevelsDialog';
 import { ScopeGate } from '../components/ScopeGate';
 import { TrlDot } from '../components/TrlDot';
 import { FIRST_VISIT_NOTE } from '../lib/ambitionChanges';
@@ -343,25 +342,6 @@ export function ReadinessBody({
   /* Shown even where no area exists yet: a room can be scheduled before areas are written. */
   const poster = post !== undefined;
   const headLabel = sinceHead(read.since, now, offsetMinutes);
-  /* The one Shape the next levels dialog, held here: what a press did stays up while the page is read again, and a
-     dialog inside a row could be drawn anew by that read. `areaId` is the area it was opened from. */
-  const [asking, setAsking] = useState<{ projectId: number; areaId?: number } | null>(null);
-  const askFor = (areaId: number) => {
-    const project = read.projects.find((p) => p.areas.some((a) => a.id === areaId));
-    if (project) setAsking({ projectId: project.id, areaId });
-  };
-  const closeAsk = () => {
-    const from = asking?.areaId;
-    setAsking(null);
-    if (from === undefined) return;
-    /* The press in the area's detail is gone once the ask is on its way, so focus goes to the area's name instead. */
-    setTimeout(() => {
-      if (document.activeElement === document.body) {
-        document.querySelector<HTMLElement>(`[aria-controls="readiness-detail-${from}"]`)?.focus();
-      }
-    });
-  };
-
   /* The Pace dialog: the project it was pressed open on, else the one the address names. */
   const [pacing, setPacing] = useState<number | null>(null);
   const addressed =
@@ -393,15 +373,6 @@ export function ReadinessBody({
                 </>
               )}
               {adder && <AddAreaButton projects={read.projects} onChanged={onChanged} />}
-              {adder && (
-                <Button
-                  variant="secondary"
-                  className="hatch-readiness-shape-press"
-                  onClick={() => setAsking({ projectId: (read.projects.find((p) => p.areas.length > 0) ?? read.projects[0]).id })}
-                >
-                  Shape the next levels
-                </Button>
-              )}
               {pacer && (
                 <Button
                   variant="secondary"
@@ -435,19 +406,7 @@ export function ReadinessBody({
           offsetMinutes={offsetMinutes}
           canShape={shape}
           onChanged={onChanged}
-          onShapeNext={askFor}
           openArea={openArea}
-        />
-      )}
-
-      {asking !== null && adder && (
-        <ShapeNextLevelsDialog
-          projects={read.projects}
-          projectId={asking.projectId}
-          areaId={asking.areaId}
-          scopeKeys={scopeKeys}
-          onChanged={onChanged}
-          onClose={closeAsk}
         />
       )}
 
