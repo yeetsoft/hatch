@@ -6,6 +6,7 @@ import { getReadiness, putReadinessVisit } from '../api/client';
 import { AddAreaButton } from '../components/AreaDialogs';
 import { ReadinessDownloadButton } from '../components/ReadinessDownload';
 import { ReadinessChart } from '../components/ReadinessChart';
+import { ReadinessPaceDialog } from '../components/ReadinessPaceDialog';
 import { ReadinessScheduleButton } from '../components/ReadinessScheduleDialog';
 import { ReadinessScale } from '../components/ReadinessScale';
 import { ReadinessSince } from '../components/ReadinessSince';
@@ -21,7 +22,7 @@ import { labelOf } from '../lib/readinessLadder';
 import type { LevelLabel } from '../lib/readinessLadder';
 import { mayShape } from '../lib/readinessShaping';
 import { canSetSchedule } from '../lib/reportSchedule';
-import { areaInAddress } from '../lib/readinessDetail';
+import { areaInAddress, paceInAddress, withoutPace } from '../lib/readinessDetail';
 import { sinceFor, sinceHead, sinceInAddress, sincePressLabel, withoutSince } from '../lib/readinessSince';
 import { scopeSearch } from '../lib/scope';
 import type { SinceChoice } from '../lib/readinessSince';
@@ -128,6 +129,8 @@ function ReadinessContent() {
       onChanged={reload}
       since={{ choice, basis: data.basis, onChoose }}
       openArea={areaInAddress(params)}
+      openPace={paceInAddress(params)}
+      onPaceClosed={() => navigate({ pathname, search: scopeSearch(withoutPace(params)), hash }, { replace: true })}
     />
   );
 }
@@ -244,6 +247,8 @@ export function ReadinessBody({
   onChanged,
   since,
   openArea,
+  openPace,
+  onPaceClosed,
 }: {
   read: ReadinessRead;
   /** The projects' own marks, for the line above each project's rows. */
@@ -264,6 +269,10 @@ export function ReadinessBody({
   since?: { choice: SinceChoice; basis: ChangeBasis; onChoose: (choice: SinceChoice) => void };
   /** The area the address asks to have open and in view. */
   openArea?: number;
+  /** The key of the project whose pace the address asks to have open. */
+  openPace?: string;
+  /** Takes `pace` out of the address once that dialog closes. */
+  onPaceClosed?: () => void;
 }) {
   const areas = areasOf(read.projects);
   /* The shared parts - the heading, the lead line, the column heads, the bands and About - follow a ladder only where
@@ -295,12 +304,23 @@ export function ReadinessBody({
     });
   };
 
+  /* The Pace dialog: the project it was pressed open on, else the one the address names. */
+  const [pacing, setPacing] = useState<number | null>(null);
+  const addressed =
+    openPace === undefined ? undefined : read.projects.find((p) => p.key.toLowerCase() === openPace.toLowerCase())?.id;
+  const paceOn = pacing ?? addressed ?? null;
+  const closePace = () => {
+    setPacing(null);
+    if (openPace !== undefined) onPaceClosed?.();
+  };
+  const pacer = read.projects.length > 0;
+
   return (
     <div className="hatch-page hatch-readiness-page">
       <ReadinessHeader
         laddered={one?.ladder != null}
         actions={
-          chooser || adder || downloader || poster ? (
+          chooser || adder || pacer || downloader || poster ? (
             <>
               {chooser && (
                 <>
@@ -321,6 +341,15 @@ export function ReadinessBody({
                   onClick={() => setAsking({ projectId: (read.projects.find((p) => p.areas.length > 0) ?? read.projects[0]).id })}
                 >
                   Shape the next levels
+                </Button>
+              )}
+              {pacer && (
+                <Button
+                  variant="secondary"
+                  className="hatch-readiness-pace-press"
+                  onClick={() => setPacing((read.projects.find((p) => p.areas.length > 0) ?? read.projects[0]).id)}
+                >
+                  Pace
                 </Button>
               )}
               {downloader && (
@@ -361,6 +390,10 @@ export function ReadinessBody({
           onChanged={onChanged}
           onClose={closeAsk}
         />
+      )}
+
+      {paceOn !== null && pacer && (
+        <ReadinessPaceDialog projects={read.projects} projectId={paceOn} onChanged={onChanged} onClose={closePace} />
       )}
 
       <ReadinessLegend />
