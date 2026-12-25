@@ -47,6 +47,24 @@ public static class AmbitionBudget
     public static bool IsSpent(decimal? budget, decimal spent) => budget is { } most && spent >= most;
 
     /// <summary>
+    /// The issues beneath any issue, at any depth and in any project, read through no query filter and on boards only:
+    /// one statement. The walk <see cref="SpentAsync"/> sums over, lifted so a reader that sums by another grouping
+    /// (<see cref="ReadinessReads"/>, by area) counts the same issues.
+    /// </summary>
+    internal static async Task<Func<long, IReadOnlyList<long>>> DescendantsAsync(HatchContext db, CancellationToken ct)
+    {
+        var tree = Rollup.ShapeOf(
+            (await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+                .OrderBy(i => i.Rank).ThenBy(i => i.Id)
+                .Select(i => new { i.Id, i.ParentId, i.StatusId })
+                .ToListAsync(ct))
+            .Select(i => new Rollup.Node(i.Id, i.ParentId, i.StatusId))
+            .ToList());
+
+        return tree.DescendantIds;
+    }
+
+    /// <summary>
     /// What each of these ambitions has cost, and how many of its sessions have
     /// no price: one read of the issue tree and one of the work log, however
     /// many are asked about. Every id asked for has an entry, and asking about
@@ -71,14 +89,7 @@ public static class AmbitionBudget
         }
         else
         {
-            var tree = Rollup.ShapeOf(
-                (await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-                    .OrderBy(i => i.Rank).ThenBy(i => i.Id)
-                    .Select(i => new { i.Id, i.ParentId, i.StatusId })
-                    .ToListAsync(ct))
-                .Select(i => new Rollup.Node(i.Id, i.ParentId, i.StatusId))
-                .ToList());
-            descendantsOf = tree.DescendantIds;
+            descendantsOf = await DescendantsAsync(db, ct);
         }
 
         var under = ambitionIds.Distinct().ToDictionary(id => id, id => descendantsOf(id).Append(id).ToList());

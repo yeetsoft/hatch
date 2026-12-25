@@ -5817,11 +5817,21 @@ public record ReadinessDto(
 /// for none (the readiness file and the Slack post).
 /// </param>
 /// <param name="ProposalsMore">How many waiting pitches <paramref name="Proposals"/> leaves out; absent wherever it is.</param>
+/// <param name="Cost">What the work of every area of the project has cost, an issue two areas count counted once. Present on <c>GET /api/readiness</c> only.</param>
 public record ReadinessProjectDto(
     int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas, ReadinessLadderDto? Ladder = null,
     ReadinessProjectShapingDto? Shaping = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessProposalDto>? Proposals = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ProposalsMore = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ProposalsMore = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null);
+
+/// <summary>
+/// What work has cost: the summed price of every session on it, and how many sessions had no price. Worked out on each
+/// read and stored nowhere; only <c>GET /api/readiness</c> asks for it.
+/// </summary>
+/// <param name="SpentUsd">The sum of every priced session's cost, in US dollars.</param>
+/// <param name="UnpricedSessions">The sessions with no price, which add nothing to <paramref name="SpentUsd"/>.</param>
+public record ReadinessCostDto(decimal SpentUsd, int UnpricedSessions);
 
 /// <summary>One waiting pitch as the readiness read carries it. Never its body.</summary>
 /// <param name="SourceKind">One of <c>brainstorm</c>, <c>person</c>, <c>key</c> or <c>outside</c>.</param>
@@ -5914,6 +5924,7 @@ public record ReadinessLadderLevelDto(
 /// <param name="Numbers">The latest value of each name posted on the area, by name; empty where it has none. A heading may carry some.</param>
 /// <param name="StageName">The level's stage as the project's ladder names it, else as <paramref name="LevelStage"/>; null for a heading.</param>
 /// <param name="Climb">Where the area's climb stands; absent for a heading and in a project with no ladder.</param>
+/// <param name="Cost">What the area's own work has cost: every issue a climb filed for it and every epic serving one of its capabilities, each with everything beneath it, counted once. Nothing rolls up from an area under it. Present on <c>GET /api/readiness</c> only, a heading's too.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
@@ -5921,7 +5932,8 @@ public record ReadinessAreaDto(
     int? LevelThen = null, DateTimeOffset? MovedAt = null, ReadinessGoalDto? Goal = null,
     string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false,
     IReadOnlyList<ReadinessNumberDto>? Numbers = null, string? StageName = null, ReadinessShapingDto? Shaping = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessClimbDto? Climb = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessClimbDto? Climb = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null);
 
 /// <summary>One name's latest value on an area, beside what it read a week and four weeks before that day.</summary>
 /// <param name="Day">The latest day the area has a value for the name.</param>
