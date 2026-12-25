@@ -101,6 +101,26 @@ public class IssueClimbLevelTests
     }
 
     [Fact]
+    public async Task AnIssueFiledForAPitchsArea_NamesThePitch_AndAnyOtherNamesNone()
+    {
+        var board = await NewAsync();
+        Assert.Null((await board.ReadAsync(board.Filed)).PitchId);
+
+        var pitch = new EfHatchPitch
+        {
+            ProjectId = board.Area.ProjectId, Title = "Alerts", Body = "b", SourceKind = PitchSourceKinds.Person, Source = "ann",
+            FiledBy = "ann", State = PitchStates.Filed, CreatedAt = Now, UpdatedAt = Now,
+        };
+        board.Db.Pitches.Add(pitch);
+        await board.Db.SaveChangesAsync();
+        board.Area.PitchId = pitch.Id;
+        await board.Db.SaveChangesAsync();
+
+        Assert.Equal(pitch.Id, (await board.ReadAsync(board.Filed)).PitchId);
+        Assert.Null((await board.ReadAsync(board.Ordinary)).PitchId);
+    }
+
+    [Fact]
     public async Task ARenamedArea_IsNamedAsItReadsNow()
     {
         var board = await NewAsync();

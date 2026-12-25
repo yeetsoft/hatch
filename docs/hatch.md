@@ -5141,11 +5141,11 @@ brainstorm's pitch loop.
   | Who | Call | Pitch was | What happens |
   | --- | --- | --- | --- |
   | A key | any | any | The verdict is recorded, unless the key's latest already says the same. Nothing else changes. |
-  | A person who may pre-approve here | yes, or yes with design | waiting or turned down | The epic is filed. The pitch becomes `filed`. |
+  | A person who may pre-approve here | yes, or yes with design | waiting or turned down | The epic is filed, or the area made. The pitch becomes `filed`. |
   | A person who may not pre-approve here | yes, or yes with design | any | The verdict is recorded, and the pitch waits for somebody who may. |
   | Any person | no | waiting | The pitch becomes `turned_down`. |
   | Any person | no | turned down | The verdict is recorded. Nothing else changes. |
-  | Anyone | any | filed | The verdict is recorded. The epic is the board's from here on. |
+  | Anyone | any | filed | The verdict is recorded. The epic or the area is the board's from here on. |
 
 - **Many verdicts at once: `POST /pitches/verdicts/batch`.** Up to 100
   `{ pitchId, call, reason?, sameAsKey? }`, for a person only; a key is refused
@@ -5155,12 +5155,12 @@ brainstorm's pitch loop.
   written, a refusal names the verdict's place (`verdict 3: ...`), a pitch
   named twice is a `400`, and a pitch the caller cannot see is a `404`. The
   writes are one transaction that takes each pitch's advisory lock in id order,
-  so two batches cannot deadlock and a batch and a single yes at once file one
-  epic; a refusal while writing, a full column say, rolls every earlier
-  verdict back. The answer is each pitch as it stands, in the order sent, with
+  then each lock on a laddered project in id order, so two batches cannot
+  deadlock and a batch and a single yes at once file the pitch once; a refusal
+  while writing, a full column say, rolls every earlier verdict back. The answer is each pitch as it stands, in the order sent, with
   `filed`, `turnedDown` and `recorded` counts that add up to the verdicts sent.
 
-- **A yes files a pre-approved epic**, in the column an epic starts in: the
+- **With no ladder, a yes files a pre-approved epic**, in the column an epic starts in: the
   from-column of the leftmost [playbook](#playbook) row covering `epic`. The
   pitch's body is its Specification (but see the next bullet for a pitch from
   outside), the person's reason is its description,
@@ -5168,6 +5168,20 @@ brainstorm's pitch loop.
   brainstorm. The epic's own issue read carries
   `pitchId`; a list or a board card does not. With no playbook row for
   an epic, the yes is refused whole.
+- **With a ladder, a yes makes an area** and files no epic. It is a new
+  top-level area, last in order, with its goal set in the person's name, so its
+  [climb](#area) files the work. `yes` aims at the lowest level that files an
+  epic or an ambition, `yes_design` at the lowest of those with the design mark;
+  a ladder with no such level refuses the yes, `400`, and nothing is written. The
+  name is `PitchAreaName`'s: the title as one line, cut at a word to 60, and
+  ended with ` #` and the pitch's id where the project has it already. The yes
+  holds a second advisory lock, on the project, so two cannot take one name.
+  `AreaWrites.AddAsync` and `SetGoalAsync` write it, in the verdict's own
+  transaction. The pitch becomes `filed` with no `IssueId`: the link is
+  `PitchId` on the area (`SetNull` on delete, unique). What the climb files
+  quotes the pitch (`PitchSpecification.For`, so outside text stays fenced),
+  is filed from the brainstorm where the pitch came from one, and reads
+  `pitchId`.
 - **A pitch from outside is quoted, not filed as written.** Nobody at the
   project wrote its text, so no session may take it as its brief. For a pitch
   whose source kind is `outside` the epic's Specification is one line the board
@@ -5198,7 +5212,7 @@ brainstorm's pitch loop.
 ### Area
 
 `EfHatchArea` — `Id`, `ProjectId`, `ParentId`, `Position`, `Name`, `Summary`,
-`Note`, `NoteBy`, `NoteAt`, `GoalLevel`, `GoalBy`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. A named group of a
+`Note`, `NoteBy`, `NoteAt`, `GoalLevel`, `GoalBy`, `PitchId`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. A named group of a
 project's [capabilities](#capability), such as *Alerts*: what a person shapes a
 project into so the work reads as a chart rather than a list. Table `Areas`,
 indexed on `ProjectId, ParentId, Position`. `GoalLevel` and `GoalBy` are a person's
@@ -5558,7 +5572,8 @@ on `ProjectId`.
   `AreaId` on the event is the area after, or the one left on a take-out. It is a
   project event alone: no issue event, no change on the ambition, the ambition's
   `UpdatedAt` untouched. A placement that changes nothing writes nothing.
-- **The area kinds** - `area_added` `{ id, name, summary, parentId, position }`,
+- **The area kinds** - `area_added` `{ id, name, summary, parentId, position }`
+  (and `pitchId` where a yes on a pitch added it),
   `area_renamed` `{ id, from: { name, summary }, to: { name, summary } }` for a
   change to the name or the summary, `area_moved` `{ id, from: { parentId, position },
   to: { parentId, position } }` for a new parent or a reorder, and `area_removed`

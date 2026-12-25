@@ -1117,7 +1117,7 @@ an `IssueCardDto` carries it, not just this one.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them. `trunkFix` says which failing trunks the issue is fixing - `[{ canonical, trunk, sha, since, checks }]`, `checks` the names failed since the outage began - and is null where no trunk build names the issue; it is computed at read and is on the card too. `pitchId` is the [pitch](#pitches) a yes filed the issue from, null on every other issue; only the single issue read carries it. `climbLevel` is `{ areaId, areaName, level, levelName }` on an issue a [climb](readiness) filed: the area's name and the project ladder's name for the level (else the house's) as they read now, kept after the climb ends; null on every other issue, and only the single issue read carries it, so it is null on a scan |
+| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them. `trunkFix` says which failing trunks the issue is fixing - `[{ canonical, trunk, sha, since, checks }]`, `checks` the names failed since the outage began - and is null where no trunk build names the issue; it is computed at read and is on the card too. `pitchId` is the [pitch](#pitches) a yes filed the issue from, or the pitch whose area a climb filed it for, null on every other issue; only the single issue read carries it. `climbLevel` is `{ areaId, areaName, level, levelName }` on an issue a [climb](readiness) filed: the area's name and the project ladder's name for the level (else the house's) as they read now, kept after the climb ends; null on every other issue, and only the single issue read carries it, so it is null on a scan |
 | GET | `/issues` | Cards matching a filter, a page at a time: `limit` (1 to 2000, 500 when not given) and `offset` (not negative), in project key then number order. The answer is a bare array, and a page shorter than `limit` is the last one; an offset past the end answers `[]`. A `limit` outside 1 to 2000, or a negative `offset`, is a `400` that names the range. No parameters at all is the first 500 cards of the board |
 | POST | `/issues` | Files one, at the bottom of its column. With no `statusId` it lands leftmost, or in a program's agent-files column where one is ticked, exactly as before. With a `statusId` it lands in that column, through the gates a move there meets: `400` for a deferred or terminal column ("X is deferred - an issue is not born there", "X is a done column - an issue is not born there") or one that does not exist, `403` for a protected column, which a key is never let into and a person must be an owner or approver of the project for, `404` for a project that does not exist, and `409` with the `WipRefusalDto` body where the column's WIP section is full. Nothing is filed on a refusal. `statusId` is last on `IssueCreateRequest`, and a key may send it. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `local`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key may send `human`, and any other name is refused. `humanNote` (`{ do, minutes, with }`, last on `IssueCreateRequest`) files the issue with its [human note](issues#human-work), by the limits of `PUT /issues/{key}/human-note`, born with it and with no `human_note_changed` event; a key may send it, and a part out of limits is a `400` that files nothing. `planningModel`, `planningEffort`, `codingModel` and `codingEffort` file the issue with its [picks](#a-tickets-own-fields), saved with it and with their `planning_pick_changed` and `coding_pick_changed` events; a key may send them only where the project's `keysPickModels` is on, under the picks route's rule, and a refused pick files nothing. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. A key that sends a `description` different from the one the issue holds is refused with a 403 and one sentence, `changing an issue's description is a person's call, not an agent's - a session writes "specification"`, and nothing in the request is written; clearing a description, or sending one to an issue with none, counts as a change, while sending back the exact text it holds is not refused. A person's edit of `description` goes through and writes `redescribed`. The bulk edit takes none, and `POST /issues` takes one of its own, which a key's text always becomes |
@@ -2430,7 +2430,7 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 | GET | `/pitches/{id}` | One pitch, with its verdicts and whether the caller may make the call |
 | POST | `/pitches` | Files a pitch, waiting |
 | POST | `/pitches/batch` | Sends up to 100 pitches from outside under one source name; an idea sent again raises its count |
-| POST | `/pitches/{id}/verdicts` | Gives a verdict; an approver's yes files the pitch as an epic |
+| POST | `/pitches/{id}/verdicts` | Gives a verdict; an approver's yes files the pitch, as an epic or an area |
 | POST | `/pitches/verdicts/batch` | **Person.** Gives up to 100 verdicts at once, all or nothing, each as the single route gives it |
 
 A pitch is an idea put to a project for a yes or a no. `/pitches` takes a
@@ -2442,13 +2442,17 @@ kinds in one list) and `source` (an exact match, such as a brainstorm's key), al
 ones. With no `order`, waiting pitches come first, oldest first, then the
 decided ones, the most recently decided first. Its answer is
 `PitchesPageDto(Pitches, Total)`, `Total` counted before paging, each a
-`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, Asked, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile, Agents, DrewOn, DrawnOnBy)`
+`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, Asked, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile, Agents, DrewOn, DrawnOnBy, Area, HasLadder)`
 (`Asked` is how many times the idea has been put, 1 unless a repeat was sent in bulk);
 `Verdicts` and `CanFile` are null on the list and on the create's `201`.
 `GET /pitches/{id}` fills them: `Verdicts` is a list of
 `PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At, SameAsKey)`, newest first, and
 `CanFile` is true for a person who may approve in the pitch's project and
-false for a key.
+false for a key. `HasLadder` is true where that project has a
+[ladder](readiness#a-projects-ladder), so a yes makes an area; it is null on the
+list and on the create's `201`. `Area` is `PitchAreaDto(Id, Name)`, the area a
+yes made from the pitch, on the list and on the pitch, and null on every other. A
+pitch filed as an area has a null `IssueKey`.
 
 `Agents` is `PitchAgentsDto(Yes, YesDesign, No)`: how many keys' latest call on
 the pitch is each. A key that went from no to yes counts once, as a yes, and a
@@ -2564,13 +2568,13 @@ written. What else it does depends on who gave it:
 | Who | Call | Pitch was | What happens |
 |---|---|---|---|
 | A key | any | any | Nothing else changes |
-| A person who may pre-approve here | `yes` or `yes_design` | `waiting` or `turned_down` | The epic is filed and the pitch is `filed` |
+| A person who may pre-approve here | `yes` or `yes_design` | `waiting` or `turned_down` | The epic is filed, or the area made, and the pitch is `filed` |
 | A person who may not pre-approve here | `yes` or `yes_design` | any | Nothing else changes, and the pitch waits for somebody who may |
 | Any person | `no` | `waiting` | The pitch is `turned_down` |
 | Any person | `no` | `turned_down` | Nothing else changes |
 | Anyone | any | `filed` | Nothing else changes |
 
-The epic a yes files has no parent and starts in the from-column of the
+In a project with no ladder, the epic a yes files has no parent and starts in the from-column of the
 leftmost playbook row that covers `epic`. Its title is the pitch's, its
 Specification is the pitch's body and its description is the reason, empty
 when none was given. It is `preapproved` in the name of the person who said
@@ -2581,19 +2585,33 @@ is a `400` naming the Playbooks page, and nothing is written. A refusal to
 create the epic, such as a full column, is answered as it is and nothing is
 written either. Two yeses at once file one epic.
 
+In a project with a ladder no epic is filed. The yes adds a top-level area,
+last in order, and sets its goal in the name of the person who said it. `yes`
+aims at the lowest level whose `files` is `epic` or `ambition`, and
+`yes_design` at the lowest of those with `design`. Where the ladder has none,
+the yes is a `400` naming the project's ladder and what it lacks, and nothing is
+written. The area's name is the pitch's title as one line, cut at a word to 60
+characters; where the project has that name already, ignoring case, it ends
+with ` #` and the pitch's id, still within 60. Its summary is empty. The pitch
+is `filed`, with `area` set and `issueKey` null. No playbook row is needed. The
+area, its goal, the pitch and the verdict are written in one transaction, and
+two yeses at once make one area. An issue the area's climb files carries the
+`pitchId` on its own read, quotes the pitch in its Specification, and has the
+brainstorm as its `filedFromKey` where the pitch came from one.
+
 `POST /pitches/verdicts/batch` gives many verdicts in one call, for a person who
 has looked a list over and turns down every pitch the agents said no to. The
 body is `PitchVerdictBatchRequest(Verdicts)`, a list of up to 100
 `PitchVerdictBatchItemRequest(PitchId, Call, Reason?, SameAsKey?)`, the single
 route's fields and the pitch they are for. Each verdict does exactly what the
 single route does with it: a yes from a person who may pre-approve files the
-epic, a no turns a waiting pitch down, and every other call is recorded. It is
+pitch, a no turns a waiting pitch down, and every other call is recorded. It is
 all or nothing: every verdict is checked before one is written, and the batch
 is written in one transaction, so a refusal while writing, such as a full
 column, writes none. An empty list is a `200` that does nothing. More than 100
 is a `400` naming the cap and the count. A verdict that fails a check the
 single route makes, a pitch named twice, or a yes that would file with no
-playbook row for an epic, is a `400` whose sentence opens with the verdict's
+playbook row for an epic, or with no ladder level for it, is a `400` whose sentence opens with the verdict's
 place in the batch, such as `verdict 3: ...`. A pitch the caller cannot see
 answers as a missing one, a `404` naming its place. A key is refused with `403`:
 a key's call is advice, given one pitch at a time. The answer is
@@ -2601,7 +2619,7 @@ a key's call is advice, given one pitch at a time. The answer is
 holds each pitch as it now stands, in the order sent, and the three counts add
 up to the verdicts sent, where `Recorded` is a verdict written with the pitch
 neither filed nor turned down. Two batches, or a batch and a single verdict, at
-once on one pitch file one epic.
+once on one pitch file it once.
 
 ## Capabilities
 
@@ -2697,7 +2715,9 @@ the one above it first, `Alerts › Email alerts`.
 `GET /projects/{id}/areas` answers `AreaDto[]`: each top-level area, then the areas
 under it, each in `Position` order. An `AreaDto` is `(Id, ProjectId, ParentId,
 Position, Name, FullName, Summary, GoalLevel, GoalBy, CapabilitiesByLevel, CreatedBy,
-CreatedAt, UpdatedAt, Note, NoteBy, NoteAt)`. `CapabilitiesByLevel` is nine counts, index 0 being level 1,
+CreatedAt, UpdatedAt, Note, NoteBy, NoteAt, PitchId)`. `PitchId` is the
+[pitch](#pitches) a yes made the area from, and `null` on every other area.
+`CapabilitiesByLevel` is nine counts, index 0 being level 1,
 and counts only the area's own capabilities - nothing rolls up. `GoalLevel` and
 `GoalBy` are the area's goal and its day, `null` where none is set. A project that is not a board the caller
 can see answers `404`, and so does an area id its scope does not hold.
@@ -2951,7 +2971,7 @@ A key reads every area, posts numbers on them, adds an area and renames one that
 It is refused each other area write (removing, moving, ordering, a note and a goal) with `403` and a
 sentence, and each placement, patch or delete of a capability at or below its area's goal (above that
 goal, and in an area with none, it may write). Its verdict on a capability in an area is accepted. Every other area write leaves a project
-event naming it: `area_added`, `area_renamed`, `area_moved`, `area_removed`,
+event naming it: `area_added` (which carries `pitchId` where a yes on a pitch added the area), `area_renamed`, `area_moved`, `area_removed`,
 `goal_set` and `goal_cleared`, `goal_slotted`, `note_set` and `note_cleared`, and
 `capability_placed` for a placement. `goal_slotted` carries
 `{ id, ambition, carried, staying }`: the area, the ambition's key, and the capability ids joined

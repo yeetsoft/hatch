@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -8,11 +9,12 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// Takes a verdict on a pitch. A yes from a person who may pre-approve in the
-/// pitch's project files it as a pre-approved epic; see docs/hatch.md,
-/// "Pitch", for what every other verdict does.
+/// pitch's project files it: as a pre-approved epic where the project has no
+/// ladder, and where it has one as a new area with a goal, whose climb files
+/// the work. See docs/hatch.md, "Pitch", for what every other verdict does.
 /// </summary>
 /// <remarks>
-/// Apart from <see cref="PitchesController"/> because filing an epic needs
+/// Apart from <see cref="PitchesController"/> because filing needs
 /// what an issue needs to be born. Every verdict is recorded, a key's too, so
 /// the route accepts a key and decides inside what the call may change.
 /// </remarks>
@@ -26,10 +28,13 @@ public class PitchVerdictsController(
     /// <summary>The advisory lock's class, so a pitch's id cannot collide with another route's lock.</summary>
     private const int LockClass = 0x706974;
 
+    /// <summary>The class of the lock a yes that makes an area holds on the project, so two cannot take one name.</summary>
+    private const int AreaLockClass = 0x706961;
+
     /// <summary>What a verdict did to its pitch.</summary>
     private enum Outcome
     {
-        /// <summary>A yes filed the pitch as an epic.</summary>
+        /// <summary>A yes filed the pitch, as an epic or as an area.</summary>
         Filed,
 
         /// <summary>A no turned a waiting pitch down.</summary>
@@ -114,6 +119,8 @@ public class PitchVerdictsController(
             .Where(p => ids.Contains(p.Id)).ToListAsync(ct)).ToDictionary(p => p.Id);
 
         var hasRow = new Dictionary<int, bool>();
+        var ladders = new Dictionary<int, LadderDto>();
+        var areaProjects = new SortedSet<int>();
         for (var i = 0; i < verdicts.Count; i++)
         {
             var place = $"verdict {i + 1}: ";
@@ -122,6 +129,16 @@ public class PitchVerdictsController(
                 return NotFound($"{place}there is no pitch {pitchId}");
 
             if (!await FilesAsync(seen.Project!, seen.State, verdict.Call, byKey, ct)) continue;
+
+            if (!ladders.TryGetValue(seen.ProjectId, out var ladder))
+                ladders[seen.ProjectId] = ladder = await LadderAsync(seen.ProjectId, ct);
+            if (!LadderDto.IsEmpty(ladder))
+            {
+                if (AimAt(ladder, verdict.Call) is null) return BadRequest($"{place}{NoLevel(seen.Project!, verdict.Call)}");
+                areaProjects.Add(seen.ProjectId);
+                continue;
+            }
+
             if (!hasRow.TryGetValue(seen.ProjectId, out var found))
                 hasRow[seen.ProjectId] = found = await EpicRowAsync(seen.ProjectId, ct) is not null;
             if (!found) return BadRequest($"{place}{NoRow(seen.Project!)}");
@@ -129,13 +146,16 @@ public class PitchVerdictsController(
 
         var actor = await caller.ActorNameAsync(ct);
 
-        // Pass two, in one transaction. The locks are taken in id order, so two
-        // batches over the same pitches cannot each hold one the other wants.
+        // Pass two, in one transaction. The pitch locks are taken in id order, so two
+        // batches over the same pitches cannot each hold one the other wants, and then
+        // the project locks in id order, after every pitch lock, as one verdict takes them.
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
         if (db.Database.IsNpgsql())
         {
             foreach (var key in ids.Select(id => unchecked((int)id)).Distinct().Order())
                 await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({LockClass}, {key})", ct);
+            foreach (var projectId in areaProjects)
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({AreaLockClass}, {projectId})", ct);
         }
 
         int filed = 0, turnedDown = 0, recorded = 0;
@@ -222,6 +242,59 @@ public class PitchVerdictsController(
     private static string NoRow(EfHatchProject project) =>
         $"{project.Key} has no playbook row for an epic - add one on the Playbooks page first";
 
+    private async Task<LadderDto> LadderAsync(int projectId, CancellationToken ct) =>
+        LadderWrites.Read(await db.ProjectLadders.AsNoTracking().FirstOrDefaultAsync(l => l.ProjectId == projectId, ct));
+
+    /// <summary>
+    /// The level a yes aims a new area at: the lowest that files work, and for a yes with design the lowest that
+    /// files with the design mark. Null where the ladder has no such level.
+    /// </summary>
+    private static int? AimAt(LadderDto ladder, string call)
+    {
+        for (var level = ReadinessScale.MinLevel; level <= ReadinessScale.MaxLevel; level++)
+        {
+            if (ladder.Levels.GetValueOrDefault(level.ToString(CultureInfo.InvariantCulture)) is not { } own) continue;
+            if (own.Files is not (LadderFiles.Epic or LadderFiles.Ambition)) continue;
+            if (call == PitchCalls.YesDesign && own.Design != true) continue;
+
+            return level;
+        }
+
+        return null;
+    }
+
+    private static string NoLevel(EfHatchProject project, string call) =>
+        call == PitchCalls.YesDesign
+            ? $"{project.Key}'s ladder has no level that files work with the design mark, so a yes with design has no goal to set - mark one on the Ladder page first"
+            : $"{project.Key}'s ladder has no level that files work, so a yes has no goal to set - have one file an epic or an ambition on the Ladder page first";
+
+    /// <summary>
+    /// Makes the area a yes files a pitch as, in a project with a ladder: named for the pitch, last at the top level,
+    /// with its goal set in the caller's name, which opens the climb that files the work. A refusal from either write
+    /// comes back for the caller to answer with.
+    /// </summary>
+    private async Task<(ObjectResult? Refusal, EfHatchArea? Area)> MakeAreaAsync(
+        EfHatchPitch pitch, int level, string actor, CancellationToken ct)
+    {
+        // Two different pitches of one title would both find the name free. The in-memory provider has no lock to take.
+        if (db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({AreaLockClass}, {pitch.ProjectId})", ct);
+
+        var name = PitchAreaName.Of(pitch.Title);
+        var lowered = name.ToLower();
+        if (await db.Areas.AsNoTracking().AnyAsync(a => a.ProjectId == pitch.ProjectId && a.Name.ToLower() == lowered, ct))
+            name = PitchAreaName.Numbered(pitch.Title, pitch.Id);
+
+        var (notAdded, area) = await AreaWrites.AddAsync(
+            db, caller, time, pitch.ProjectId, new AreaCreateRequest(name), byKey: false, ct, pitch.Id);
+        if (notAdded is not null) return (notAdded, null);
+
+        var raiser = new ClimbRaiser(await SetterAuthority.CallerAsync(actors, ct), actor);
+        var notSet = await AreaWrites.SetGoalAsync(db, caller, time, area!, new AreaGoalRequest(level), raiser, ct);
+
+        return notSet is null ? (null, area) : (notSet, null);
+    }
+
     /// <summary>
     /// Decides one pitch: files it, turns it down or records the verdict. It
     /// runs inside the caller's transaction, takes the pitch's lock itself
@@ -262,8 +335,27 @@ public class PitchVerdictsController(
 
         var files = await FilesAsync(seen.Project!, state, call, byKey, ct);
 
-        long? epicId = null;
+        var level = (int?)null;
         if (files)
+        {
+            var ladder = await LadderAsync(seen.ProjectId, ct);
+            if (!LadderDto.IsEmpty(ladder))
+            {
+                level = AimAt(ladder, call);
+                if (level is null) return (BadRequest($"{place}{NoLevel(seen.Project!, call)}"), Outcome.Recorded);
+            }
+        }
+
+        var madeArea = false;
+        if (level is { } goal)
+        {
+            var (refused, _) = await MakeAreaAsync(seen, goal, actor, ct);
+            if (refused is not null) return (Placed(refused, place), Outcome.Recorded);
+            madeArea = true;
+        }
+
+        long? epicId = null;
+        if (files && !madeArea)
         {
             var row = await EpicRowAsync(seen.ProjectId, ct);
             if (row is null) return (BadRequest($"{place}{NoRow(seen.Project!)}"), Outcome.Recorded);
@@ -293,8 +385,9 @@ public class PitchVerdictsController(
         var now = time.GetUtcNow();
         var outcome = Outcome.Recorded;
 
-        if (epicId is not null)
+        if (epicId is not null || madeArea)
         {
+            // An area is found by its own PitchId, so a pitch filed as one names no issue.
             pitch.State = PitchStates.Filed;
             pitch.IssueId = epicId;
             outcome = Outcome.Filed;

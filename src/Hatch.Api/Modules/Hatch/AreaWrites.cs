@@ -102,9 +102,11 @@ internal static class AreaWrites
     /// <summary>
     /// Adds an area under <c>ParentId</c> (the top level where null), at <c>Position</c> among its siblings or last.
     /// A key sends no position, and adds under no area that has a goal: it refuses both, 403, before anything else.
+    /// <paramref name="pitchId"/> is the pitch a yes makes the area from. It joins the caller's transaction where one is open.
     /// </summary>
     internal static async Task<(ObjectResult? Refusal, EfHatchArea? Row)> AddAsync(
-        HatchContext db, ICallerIdentity caller, TimeProvider time, int projectId, AreaCreateRequest request, bool byKey, CancellationToken ct)
+        HatchContext db, ICallerIdentity caller, TimeProvider time, int projectId, AreaCreateRequest request, bool byKey, CancellationToken ct,
+        long? pitchId = null)
     {
         if (byKey)
         {
@@ -133,7 +135,8 @@ internal static class AreaWrites
         var actor = await caller.ActorNameAsync(ct);
 
         // The row first, so its id is there for the event: two saves, one transaction.
-        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct) : null;
 
         foreach (var later in siblings.Where(s => s.Position >= position).OrderByDescending(s => s.Position))
         {
@@ -148,6 +151,7 @@ internal static class AreaWrites
             Position = position,
             Name = name,
             Summary = summary,
+            PitchId = pitchId,
             CreatedBy = actor,
             CreatedAt = now,
             UpdatedAt = now,
@@ -155,8 +159,11 @@ internal static class AreaWrites
         db.Areas.Add(added);
         await db.SaveChangesAsync(ct);
 
-        Record(db, added, actor, EfHatchProjectEvent.AreaAdded,
-            new { id = added.Id, name, summary, parentId = added.ParentId, position }, now);
+        // pitchId is in the payload only where there is one, so every other area's event reads as it did.
+        object payload = pitchId is null
+            ? new { id = added.Id, name, summary, parentId = added.ParentId, position }
+            : new { id = added.Id, name, summary, parentId = added.ParentId, position, pitchId };
+        Record(db, added, actor, EfHatchProjectEvent.AreaAdded, payload, now);
 
         // A new area stands at 0. Its parent, where it has one, may have just become a heading.
         await AreaLevelLedger.RecordAsync(db, [added.Id], AreaLevelCause.Added, null, now, ct);
@@ -789,7 +796,7 @@ internal static class AreaWrites
     internal static AreaDto Map(EfHatchArea a, string? parentName, int[] capabilitiesByLevel) =>
         new(a.Id, a.ProjectId, a.ParentId, a.Position, a.Name, FullName(parentName, a.Name), a.Summary,
             a.GoalLevel, a.GoalBy, capabilitiesByLevel, a.CreatedBy, a.CreatedAt, a.UpdatedAt,
-            a.Note, a.NoteBy, a.NoteAt);
+            a.Note, a.NoteBy, a.NoteAt, a.PitchId);
 }
 
 /// <summary>Who a climb is raised by: a person's id, or null for a key, and the name to keep beside it.</summary>

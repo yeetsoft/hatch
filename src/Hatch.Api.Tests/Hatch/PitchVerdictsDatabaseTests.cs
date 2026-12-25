@@ -60,6 +60,89 @@ public class PitchVerdictsDatabaseTests
     }
 
     [SkippableFact]
+    public async Task TwoYesesAtOnceOnOnePitch_InALadderedProject_MakeOneArea()
+    {
+        var world = await SeedAsync(laddered: true);
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var id = await world.SeedPitchAsync();
+
+            var pitches = await world.RaceAsync(id, id);
+
+            Assert.All(pitches, p => Assert.Equal(PitchStates.Filed, p.State));
+            Assert.Equal(pitches[0].Area, pitches[1].Area);
+            await using var read = world.Open();
+            Assert.Equal(1, await read.Areas.CountAsync(a => a.PitchId == id));
+            Assert.Equal(round + 1, await read.Areas.CountAsync());
+        }
+    }
+
+    [SkippableFact]
+    public async Task TwoYesesAtOnceOnTwoPitchesOfOneTitle_MakeTwoAreasWithTwoNames()
+    {
+        var world = await SeedAsync(laddered: true);
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var title = $"round {round}";
+            var pitches = await world.RaceAsync(await world.SeedPitchAsync(title: title), await world.SeedPitchAsync(title: title));
+
+            Assert.All(pitches, p => Assert.Equal(PitchStates.Filed, p.State));
+            Assert.Equal(1, pitches.Count(p => p.Area!.Name == title));
+            Assert.Equal(1, pitches.Count(p => p.Area!.Name == $"{title} #{p.Id}"));
+        }
+
+        await using var read = world.Open();
+        var positions = await read.Areas.OrderBy(a => a.Position).Select(a => a.Position).ToListAsync();
+        Assert.Equal(Enumerable.Range(1, 2 * Rounds), positions);
+    }
+
+    [SkippableFact]
+    public async Task ABatchInALadderedProject_MakesItsAreasInOneTransaction()
+    {
+        var world = await SeedAsync(laddered: true);
+        var first = await world.SeedPitchAsync();
+        var second = await world.SeedPitchAsync();
+
+        var result = await world.BatchAsync([new(first, PitchCalls.Yes), new(second, PitchCalls.Yes)]);
+
+        Assert.Equal(2, result.Value!.Filed);
+        await using var read = world.Open();
+        Assert.Equal(2, await read.Areas.CountAsync());
+        Assert.Equal(2, await read.AreaClimbs.CountAsync());
+    }
+
+    /// <summary>The issue read finds the pitch by either route in one statement, which only Npgsql shows it can translate.</summary>
+    [SkippableFact]
+    public async Task AnIssueFiledForAPitchsArea_ReadsThePitchId_OnNpgsql()
+    {
+        var world = await SeedAsync(laddered: true);
+        var id = await world.SeedPitchAsync();
+        var area = (await world.VerdictAsync(id)).Value!.Area!;
+
+        await using var db = world.Open();
+        var issue = new EfHatchIssue
+        {
+            ProjectId = world.ProjectId, Number = 90, Type = "epic", Title = "t", StatusId = (await db.Statuses.FirstAsync()).Id,
+            Rank = 1024, CreatedBy = "board", CreatedAt = Now, UpdatedAt = Now,
+        };
+        db.Issues.Add(issue);
+        await db.SaveChangesAsync();
+        var climb = await db.AreaClimbs.SingleAsync(c => c.AreaId == area.Id);
+        db.AreaClimbIssues.Add(new EfHatchAreaClimbIssue
+        {
+            ClimbId = climb.Id, IssueId = issue.Id, ProjectId = world.ProjectId, AreaId = area.Id, Level = 3, FiledAt = Now,
+        });
+        await db.SaveChangesAsync();
+
+        var read = await IssueProjection.ToDtoAsync(
+            db, world.Actors, await db.Issues.Include(i => i.Project).SingleAsync(i => i.Id == issue.Id), TestClaims.With(), Now, default);
+
+        Assert.Equal(id, read.PitchId);
+    }
+
+    [SkippableFact]
     public async Task TwoIdenticalKeyVerdictsAtOnce_LeaveOneRow()
     {
         var world = await SeedAsync();
@@ -229,12 +312,12 @@ public class PitchVerdictsDatabaseTests
         public HatchContext Open() => new(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(Connection).Options);
 
         public async Task<long> SeedPitchAsync(
-            DateTimeOffset? at = null, string sourceKind = PitchSourceKinds.Person, string source = "ann")
+            DateTimeOffset? at = null, string sourceKind = PitchSourceKinds.Person, string source = "ann", string title = "a title")
         {
             await using var db = Open();
             var pitch = new EfHatchPitch
             {
-                ProjectId = ProjectId, Title = "a title", Body = "a body", SourceKind = sourceKind,
+                ProjectId = ProjectId, Title = title, Body = "a body", SourceKind = sourceKind,
                 Source = source, FiledBy = "ann", State = PitchStates.Waiting, CreatedAt = at ?? Now, UpdatedAt = at ?? Now,
             };
             db.Pitches.Add(pitch);
@@ -381,7 +464,7 @@ public class PitchVerdictsDatabaseTests
         }
     }
 
-    private static async Task<World> SeedAsync(int? epicLimit = null)
+    private static async Task<World> SeedAsync(int? epicLimit = null, bool laddered = false)
     {
         Skip.IfNot(
             HatchDatabase.Available,
@@ -409,6 +492,15 @@ public class PitchVerdictsDatabaseTests
             FromStatusId = breakdown.Id, ToStatusId = done.Id, Types = "epic", Shape = EfHatchPlaybook.AnyShape,
             Prompt = "break it down", Model = "sonnet", Effort = "high", CreatedAt = Now, UpdatedAt = Now,
         });
+        if (laddered)
+        {
+            db.ProjectLadders.Add(new EfHatchProjectLadder
+            {
+                ProjectId = project.Id, Stages = "{}", Levels = """{"3":{"files":"epic"}}""",
+                Version = 1, UpdatedAt = Now, UpdatedBy = "ann",
+            });
+        }
+
         await db.SaveChangesAsync();
 
         return new World(connection, project.Id, actors);

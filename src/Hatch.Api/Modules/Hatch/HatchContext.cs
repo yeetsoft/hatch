@@ -1738,6 +1738,13 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(a => a.ParentId)
                 .OnDelete(DeleteBehavior.NoAction);
+
+            e.HasOne(a => a.Pitch)
+                .WithMany()
+                .HasForeignKey(a => a.PitchId)
+                .OnDelete(DeleteBehavior.SetNull);
+            // A pitch makes one area. The table holds rows, so the index is built without blocking writes.
+            e.HasIndex(a => a.PitchId).IsUnique().IsCreatedConcurrently();
         });
 
         // An area's level history goes with the area. The capability it names is a plain id.

@@ -37,9 +37,13 @@ public static class IssueProjection
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
             FailingTrunks = await FailingTrunksAsync(db, issue.ProjectId, ct),
+            // The pitch a yes filed this issue from, or the one whose area a climb filed it for. One statement.
             PitchId = await db.Pitches.AsNoTracking()
                 .Where(p => p.IssueId == issue.Id)
                 .Select(p => (long?)p.Id)
+                .Concat(db.AreaClimbIssues
+                    .Where(f => f.IssueId == issue.Id)
+                    .Join(db.Areas.Where(a => a.PitchId != null), f => f.AreaId, a => a.Id, (_, a) => a.PitchId))
                 .FirstOrDefaultAsync(ct),
             ClimbLevel = await IssueClimbLevels.ReadAsync(db, issue.Id, issue.ProjectId, ct),
         };

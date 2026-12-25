@@ -27,10 +27,13 @@ internal static class ClimbSpecification
     ///
     /// An ambition gives <paramref name="gap"/> in place of that list: every capability up to the level that does
     /// not hold, said as <see cref="GoalSlot.AppendGap"/> says it.
+    ///
+    /// <paramref name="pitch"/> is what <see cref="PitchSpecification.For"/> says of the pitch the area was made
+    /// from, fenced there where it came from outside. It goes last.
     /// </summary>
     internal static string Specification(
         string areaName, string? summary, int level, int goal, LadderDto ladder, IReadOnlyList<Line> served,
-        IReadOnlyList<GoalSlot.Line>? gap = null)
+        IReadOnlyList<GoalSlot.Line>? gap = null, string? pitch = null)
     {
         var own = Of(ladder, level);
         var text = new StringBuilder();
@@ -53,6 +56,8 @@ internal static class ClimbSpecification
             foreach (var line in served.OrderBy(l => l.Level))
                 text.Append("- TRL ").Append(line.Level).Append(": ").Append(line.Name).Append(": ").Append(line.Statement).Append('\n');
         }
+
+        if (!string.IsNullOrWhiteSpace(pitch)) text.Append("\nThe pitch this area was made from:\n\n").Append(pitch).Append('\n');
 
         return text.ToString();
     }
