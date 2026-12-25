@@ -237,7 +237,7 @@ It follows the tab's project scope as Plan and Ambitions do. With one project in
 
 ### Steer
 
-One row for each area, in the order the areas stand. An area under another is indented, and a screen reader hears *Email alerts, under Alerts*. With several projects in scope, each one's mark, key and name head its rows. Where no project in scope has an area, the page says *No project in scope has an area yet.*
+One row for each area, in the order the areas stand unless you [order them another way](#narrowing-and-ordering-the-list). An area under another is indented, and a screen reader hears *Email alerts, under Alerts*. With several projects in scope, each one's mark, key and name head its rows. Where no project in scope has an area, the page says *No project in scope has an area yet.*
 
 A row has two or three lines.
 
@@ -247,13 +247,46 @@ A row has two or three lines.
 
 A heading says *Heading, no level of its own* and nothing else.
 
-The list reads 200 rows at a time and more as you near the end. **Show more**, after the last row, does the same by hand and tries again where a read failed. Every row's name is there at once, so Tab and a screen reader reach every row that has been read. The list is read once when you open it: change the scope, or switch sides and back, to read it again.
+The list reads 200 rows at a time and more as you near the end. **Show more**, after the last row, does the same by hand and tries again where a read failed. Every row's name is there at once, so Tab and a screen reader reach every row that has been read. The list is read again when you change the scope, the narrowing or the order, or switch sides and back.
 
 Pressing a row opens that area on the chart. On a phone a row is a card with the name, level, climb, work, **Waits on you**, goal, first number, cost and when it moved. **More** opens the other numbers, the ask for next levels, what a key started and why it waits.
 
 Proposals are on Report.
 
-A saved view of the list, a name with its narrowing and order, is kept for each person on the server, so it is the same at a desk and on a phone, and so is the choice of which view the list opens with. Only the person reads or changes their own views, through `/api/me/readiness-views` (see the [API reference](api-reference)). The list has no controls for them yet.
+#### Narrowing and ordering the list
+
+The bar over the list has a search, seven narrowings, **Sort**, an up or down button and **View**. The search matches the name of an area or of any area above it. Narrowings hold together: a row must pass every one that is pressed.
+
+| Narrowing | Keeps |
+| --- | --- |
+| **Waiting on me** | areas that wait on a person |
+| **Climbing** | areas with a climb under way |
+| **Waiting to climb** | areas whose climb is waiting |
+| **At rest** | areas with a level and no climb going |
+| **Proposals** | waiting proposals, which are counted here and listed on Report |
+| **Started by agents** | areas where an agent's key started work in the last seven days |
+| **Much used at rest** | areas at rest in the top quarter of their project for the number that counts as use |
+
+**Much used at rest** needs a [number](#numbers-on-an-area) to count as use. The page takes the name most areas hold, and **Use** changes it. Where no area holds a number, it says *No area holds a number, so nothing counts as use.*
+
+**Sort** orders by **Name** (the order the areas stand in), **Level**, **Goal**, **Cost** or **Last moved**, and the button reverses it. A row with nothing to compare goes last either way. Rows are indented only in the whole list in name order. Otherwise a row under another says *under Alerts*. Projects head their rows only in name order; in other orders each row shows its project's key.
+
+Where a narrowing matches nothing, the page says so, as *No area matches Climbing, search "pager".*, and **Clear** drops the narrowing and keeps the order.
+
+The narrowing, the order and the pages read are in the address, so a copied link opens the same list:
+
+- `filter`, once for each narrowing
+- `used`, the number that counts as use
+- `search`
+- `order`: `level`, `goal`, `cost` or `moved`
+- `desc=true`, the order reversed
+- `pages`, the pages of 200 rows read; a link reads at most 25
+
+#### Views
+
+**View** holds seven views every person has: **Waiting on me**, **Climbing**, **Waiting to climb**, **At rest**, **Proposals**, **Started by agents this week** and **Much used but at rest**. Below them are your own. **Save current view** keeps the narrowing and order shown under a name of up to 60 characters. **Rename** and **Remove** act on the saved view shown. **Open the page at this one** makes the view shown, one of the seven or one of yours, the one the page opens at, and **Stop opening here** undoes it. It applies once in a visit, to an address that says nothing about the list, so **Clear** stays cleared.
+
+A saved view and the opening choice are kept for each person on the server, so they are the same at a desk and on a phone. Only the person reads or changes their own, through `/api/me/readiness-views` (see the [API reference](api-reference)). With no sign-in wall, that person is the local one. A browser that is nobody in particular gets the seven views and saves none.
 
 A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Portfolio, the **Hatch** logo leads there, and a **Board** row stands in its place in Track, in the bar or behind the **Menu** button. The board keeps its own address, `/board`.
 

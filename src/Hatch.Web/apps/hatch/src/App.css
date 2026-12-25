@@ -10898,6 +10898,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-post,
   .hatch-readiness-since,
   .hatch-readiness-since-note,
+  .hatch-steer-bar,
   .hatch-readiness-detail,
   .hatch-readiness-started,
   .hatch-readiness-scale {
@@ -11140,6 +11141,127 @@ button.hatch-readiness-since-item[aria-current='true'] {
   outline-offset: 2px;
 }
 
+.hatch-steer-row__project {
+  color: var(--muted);
+  font-size: var(--t-label);
+  font-weight: 700;
+}
+
+.hatch-steer-row__under {
+  color: var(--muted);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+/* The bar over the list. It wraps, so no width scrolls sideways. */
+.hatch-steer-bar {
+  --facet-h: 2.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-steer-bar__search {
+  box-sizing: border-box;
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 20rem;
+  height: var(--facet-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-in);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-body);
+}
+
+.hatch-steer-bar__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-steer-bar__sort {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.hatch-steer-bar__direction {
+  justify-content: center;
+  min-width: var(--facet-h);
+}
+
+.hatch-steer-bar__views {
+  margin-left: auto;
+  min-width: 0;
+}
+
+/* The menu's own trigger rules give way to the facet's. */
+button.hatch-steer-bar__view {
+  max-width: 100%;
+}
+
+.hatch-steer-bar__view-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 14rem;
+}
+
+button.hatch-steer-bar__item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  width: 100%;
+  min-height: var(--facet-h);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  /* A saved name is as long as its owner made it, in its own row and in Rename's and Remove's. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+button.hatch-steer-bar__item:hover,
+button.hatch-steer-bar__item:focus-visible {
+  background-color: var(--primary-bg);
+}
+
+button.hatch-steer-bar__item[aria-current='true'] {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.hatch-steer-bar__opens {
+  flex: none;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--t-label);
+  font-weight: 500;
+}
+
+.hatch-steer-bar .hatch-menu__surface {
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 2rem));
+}
+
+.hatch-steer-bar__item > span:first-child {
+  min-width: 0;
+}
+
+.hatch-steer-bar__refusal {
+  margin: var(--sp-1) 0 0;
+}
+
 .hatch-steer-project {
   padding: var(--sp-3) var(--sp-4);
   border-top: 1px solid var(--line);
@@ -11170,6 +11292,25 @@ button.hatch-readiness-since-item[aria-current='true'] {
 
 /* A phone draws each row as a card, its presses at least 44px tall. */
 @media (max-width: 40rem) {
+  .hatch-steer-bar {
+    --facet-h: 44px;
+  }
+
+  .hatch-steer-bar__search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  /* The picker takes a line of its own, so its menu opens rightward from the edge. */
+  .hatch-steer-bar__views {
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
+
+  .hatch-steer-bar .hatch-menu__panel {
+    inset-inline: 0 auto;
+  }
+
   .hatch-steer-list {
     display: flex;
     flex-direction: column;

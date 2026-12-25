@@ -156,24 +156,36 @@ export interface SteerList {
   total: number;
   /** No page is left to ask for. */
   done: boolean;
+  /** The pages read. */
+  pages: number;
+  /** The waiting proposals, as the latest page had them. */
+  proposals: ReadinessAreaRow[];
 }
 
 /** `held` with the next page on its end, keeping only the areas of the projects in `keys` - every one where it is
     empty. A row read twice, where areas moved between two reads, is kept once. An empty page ends the list. */
 export function appendPage(held: SteerList | null, page: ReadinessAreaList, keys: readonly string[]): SteerList {
   const wanted = new Set(keys.map((k) => k.toUpperCase()));
+  const kept = (row: ReadinessAreaRow) => wanted.size === 0 || wanted.has(row.projectKey.toUpperCase());
   const seen = new Set((held?.rows ?? []).map((r) => r.id));
   const rows = [...(held?.rows ?? [])];
 
   for (const row of page.rows) {
-    if (seen.has(row.id) || (wanted.size > 0 && !wanted.has(row.projectKey.toUpperCase()))) continue;
+    if (seen.has(row.id) || !kept(row)) continue;
     seen.add(row.id);
     rows.push(row);
   }
 
   const received = (held?.received ?? 0) + page.rows.length;
 
-  return { rows, received, total: page.total, done: page.rows.length === 0 || received >= page.total };
+  return {
+    rows,
+    received,
+    total: page.total,
+    done: page.rows.length === 0 || received >= page.total,
+    pages: (held?.pages ?? 0) + 1,
+    proposals: page.proposals.filter(kept),
+  };
 }
 
 /** The press after the rows: `200 of 1,000 areas · Show more`. Where rows are left out here the server's count is of

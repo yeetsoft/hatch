@@ -184,6 +184,7 @@ import type {
   QueueEntry,
   ReadinessAreaList,
   ReadinessRead,
+  SavedReadinessViews,
   Train,
   TrainRestart,
   TrainsRead,
@@ -987,12 +988,25 @@ export const getReadiness = (projectId?: number, since?: string) => {
   return fetchJson<ReadinessRead>(`/api/readiness${qs ? `?${qs}` : ''}`);
 };
 
-/** One page of the areas as rows, in the chart's order: every project in scope, or the one named. */
-export const getReadinessAreas = (projectId: number | undefined, offset: number, limit: number) => {
+/** One page of the areas as rows: every project in scope, or the one named. `query` narrows and orders them, as
+    lib/steerView writes it; empty is every area in the chart's order. */
+export const getReadinessAreas = (projectId: number | undefined, offset: number, limit: number, query = '') => {
   const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
   if (projectId !== undefined) params.set('projectId', String(projectId));
-  return fetchJson<ReadinessAreaList>(`/api/readiness/areas?${params}`);
+  return fetchJson<ReadinessAreaList>(`/api/readiness/areas?${params}${query ? `&${query}` : ''}`);
 };
+
+/** A person's own saved views of the Steer list; a key is refused. Each write answers the fresh list. */
+export const getReadinessViews = () => fetchJson<SavedReadinessViews>('/api/me/readiness-views');
+export const addReadinessView = (name: string, query: string) =>
+  fetchJson<SavedReadinessViews>('/api/me/readiness-views', { method: 'POST', ...asJson({ name, query }) });
+export const renameReadinessView = (id: string, name: string) =>
+  fetchJson<SavedReadinessViews>(`/api/me/readiness-views/${seg(id)}`, { method: 'PATCH', ...asJson({ name }) });
+export const removeReadinessView = (id: string) =>
+  fetchJson<SavedReadinessViews>(`/api/me/readiness-views/${seg(id)}`, { method: 'DELETE' });
+/** Chooses the view the list opens with, `saved:<id>` or `built:<slug>`; null for none. */
+export const putReadinessViewOpens = (open: string | null) =>
+  fetchJson<SavedReadinessViews>('/api/me/readiness-views/opens', { method: 'PUT', ...asJson({ open }) });
 
 /** What has happened to one area or the capabilities in it, newest first, unpaged. */
 export const getAreaEvents = (areaId: number) => fetchJson<ProjectEvent[]>(`/api/areas/${areaId}/events`);

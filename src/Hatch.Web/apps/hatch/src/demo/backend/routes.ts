@@ -24,6 +24,7 @@ import { routes as workLog } from './reads/workLog';
 import { routes as capabilities } from './writes/capabilities';
 import { routes as comments } from './writes/comments';
 import { routes as issueWrites } from './writes/issues';
+import { routes as readinessViews } from './writes/readinessViews';
 import { routes as todos } from './writes/todos';
 
 export const routes: Route[] = [
@@ -31,6 +32,7 @@ export const routes: Route[] = [
   ...comments,
   ...capabilities,
   ...todos,
+  ...readinessViews,
   ...people,
   ...board,
   ...issues,
