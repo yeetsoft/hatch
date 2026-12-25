@@ -243,15 +243,21 @@ A row has two or three lines.
 
 - **The first line** has the name; the level, such as *Level 6 Shipped*, or *TRL 6* and the house name in a project with no [ladder](#a-projects-ladder); and, with a ladder, the [climb](#climbs): *Climbing to 7*, *Waiting, 2nd in line*, *Waiting* or *At rest*, then the tickets in flight, or *still open:* and what the last climb left.
 - **Waits on you** follows where the area waits on a person, with why.
-- **The last line** has the goal (*Goal: Level 8 by 15 Feb 2027*, with *met* or *past its day*, or *No goal set*); each [number](#numbers-on-an-area) with its change over 7 and 28 days in percent; [what the area has cost](#what-an-area-has-cost), with the unpriced sessions counted; when the level last moved; where an ask for its next levels stands; and, where an agent's key started work on it in the last seven days, *a key started “title” 2 days ago*. A change with no earlier value, or an earlier value of 0, is left out.
+- **The last line** has the goal (*Goal: Level 8 by 15 Feb 2027*, with *met* or *past its day*, or *No goal set*); each [number](#numbers-on-an-area) with its change over 7 and 28 days in percent; [what the area has cost](#what-an-area-has-cost), with the unpriced sessions counted; when the level last moved; where an ask for its next levels stands; and, where an agent's key started work on it in the last seven days, *ci started “title” 2 days ago*, with the key's reason after a colon where it gave one. A change with no earlier value, or an earlier value of 0, is left out.
 
 A heading says *Heading, no level of its own* and nothing else.
 
-The list reads 200 rows at a time and more as you near the end. **Show more**, after the last row, does the same by hand and tries again where a read failed. Every row's name is there at once, so Tab and a screen reader reach every row that has been read. The list is read again when you change the scope, the narrowing or the order, or switch sides and back.
+The list reads 200 rows at a time and more as you near the end. **Show more**, after the last row, does the same by hand and tries again where a read failed. After a pitch is decided the list is read again as far as you had read it. Every row's name is there at once, so Tab and a screen reader reach every row that has been read. The list is read again when you change the scope, the narrowing or the order, or switch sides and back.
 
 Pressing a row opens that area on the chart, and its open detail links to [its own page](#a-products-page). On a phone a row is a card with the name, level, climb, work, **Waits on you**, goal, first number, cost and when it moved. **More** opens the other numbers, the ask for next levels, what a key started and why it waits.
 
-Proposals are on Report.
+#### Proposals on Steer
+
+A waiting [pitch](pitches) is a row too, under the head *Proposals · 3 waiting*, after the last area. While areas are still to be read, a **3 proposals waiting** press opens the Proposals view instead. A row has the level, where the project has a ladder, then the title, where the pitch came from, what the agents think and how many times it was asked for. Unlike the report, Steer shows the pitches of a project with no ladder, and a narrowing of the areas leaves the pitches as they are.
+
+Pressing a row opens the pitch's card, with its calls, under the row at a desk and in a sheet on a phone. The address holds it as `pitch=`.
+
+The **Proposals** narrowing is the Proposals view: the rows alone, with a switch of **Waiting** and **Decided** at a desk, and **One at a time**, **List** and **Decided** on a phone. See [Pitches](pitches).
 
 #### Narrowing and ordering the list
 
@@ -263,7 +269,7 @@ The bar over the list has a search, seven narrowings, **Sort**, an up or down bu
 | **Climbing** | areas with a climb under way |
 | **Waiting to climb** | areas whose climb is waiting |
 | **At rest** | areas with a level and no climb going |
-| **Proposals** | waiting proposals, which are counted here and listed on Report |
+| **Proposals** | no area: the list shows the waiting proposals alone |
 | **Started by agents** | areas where an agent's key started work in the last seven days |
 | **Much used at rest** | areas at rest in the top quarter of their project for the number that counts as use |
 
@@ -271,7 +277,7 @@ The bar over the list has a search, seven narrowings, **Sort**, an up or down bu
 
 **Sort** orders by **Name** (the order the areas stand in), **Level**, **Goal**, **Cost** or **Last moved**, and the button reverses it. A row with nothing to compare goes last either way. Rows are indented only in the whole list in name order. Otherwise a row under another says *under Alerts*. Projects head their rows only in name order; in other orders each row shows its project's key.
 
-Where a narrowing matches nothing, the page says so, as *No area matches Climbing, search "pager".*, and **Clear** drops the narrowing and keeps the order.
+Where a narrowing matches no area, the page says so, as *No area matches Climbing, search "pager".*, and **Clear** drops the narrowing and keeps the order. Waiting proposals follow.
 
 The narrowing, the order and the pages read are in the address, so a copied link opens the same list:
 
@@ -281,6 +287,12 @@ The narrowing, the order and the pages read are in the address, so a copied link
 - `order`: `level`, `goal`, `cost` or `moved`
 - `desc=true`, the order reversed
 - `pages`, the pages of 200 rows read; a link reads at most 25
+- `pitch`, the pitch held open
+- `decided=1`, the decided list, under the Proposals narrowing
+- `list=1`, the rows rather than one at a time, on a phone under the Proposals narrowing
+- `from`, whose pitches the one-at-a-time queue shows
+
+A change of narrowing or order closes the open pitch.
 
 #### Views
 
@@ -294,16 +306,16 @@ A person may make it their home screen, in the **Home screen** card on the Setti
 
 A person ticks rows of the Steer list and acts on them together. A key's browser and a signed-out one see no tick and no bar, as with [adding and arranging areas](#adding-and-arranging-areas). A heading has no tick, since it has no goal, climb or shaping of its own.
 
-- **What ticks.** The box before a row's name ticks one. **Shift**-click another box and every row between the two is ticked. **Select the 200 loaded** ticks every row read so far. **Select every match** reads the rest of the pages and ticks every row the list holds, and stops once more than 500 are ticked, saying *More than 500 areas match* so you narrow the list first. Where every row is read, there is only the first of these. **Clear** unticks them all. The bar shows *40 selected*.
+- **What ticks.** The box before an area's or a proposal's name ticks one. **Shift**-click another box and every row between the two is ticked. **Select the 200 loaded** ticks every row read so far. **Select every match** reads the rest of the pages and ticks every row the list holds, and stops once more than 500 are ticked, saying *More than 500 areas match* so you narrow the list first. Where every row is read, there is only the first of these. **Clear** unticks them all. The bar shows *40 selected*.
 - **The four actions.** The bar offers the ones the ticked rows allow. A key is never offered any: they are a person's calls.
   - **Goal** sets, raises, lowers, dates or clears one goal for every ticked area: a level, 1 to 9, or *Clear the goal*, and a day where there is a level. It is one call, and an area the server refuses is left as it was and says why.
   - **Wait** moves each ticked area to the front of its own siblings, the same project and the same parent, in the order they were in. It never moves one across parents. An area that is not waiting to climb is left out and refused.
   - **Shape** asks for the next levels of the ticked areas, one project at a time, as [shaping the next levels](#shaping-the-next-levels) does.
-  - **Decide** gives every ticked proposal one call: *Yes*, *Yes, with design* or *No*. A batch of proposals is all or nothing: one refusal writes none. Steer lists areas only, since [proposals are on Report](#report), so Decide is not offered here yet.
+  - **Decide** gives every ticked proposal one call: *Yes*, *Yes, with design* or *No*. A batch of proposals is all or nothing: one refusal writes none. The page says *Nothing was written*, names the pitch and why, and offers **Decide the other 2**, which sends the same call without it. The refused row stays ticked.
   - Ticked areas and proposals together offer no action, and a line says so.
 - **The most at once.** 500 areas for Goal, Wait and Shape, and 100 proposals for Decide. Over it, **Write** is off and says to untick some or narrow the list first.
 - **The line before Write.** An action opens its form in place, and under it one line says what **Write** would do: *12 areas, 3 already at that level*; for a goal that raises a level in a project with a [ladder](#a-projects-ladder), how many *would wait for Aerial’s climbing limit (2 of 3 free now)* and what the level has cost, *Aerial’s Level 6 has cost a median $420 over 5 areas lately*, or *has not been reached there yet*. These come from the rows on the page and are rough, never a promise. Nothing is asked of the server to say them.
-- **What came of it.** **Write** answers with the counts, *39 changed, 1 refused*, and a line for each refused row in the server's own words. A refused row stays ticked, so you can see which and untick it, and every other row unticks. A refusal of a whole call, a batch of proposals for one, ticks everything again and says nothing was written. The list then reads again.
+- **What came of it.** **Write** answers with the counts, *39 changed, 1 refused*, and a line for each refused row in the server's own words. A refused row stays ticked, so you can see which and untick it, and every other row unticks. A refusal of a whole call ticks everything again and says nothing was written. The list then reads again.
 
 Every press is reached from the keyboard: Tab reaches a row's box before its name, Space ticks it, and Enter opens an action. On a phone every one is at least 44px tall.
 
@@ -501,8 +513,8 @@ A proposal is a [pitch](pitches) that still waits for a yes or a no, shown at th
 - **The level.** A pitch from outside is at level 1. One from a brainstorm, a person or a key is at level 2. The name of the level is the ladder's.
 - **The order.** The project's own come first, then those from outside. Within each, the agents' pick comes first (the keys that said yes or yes with design, less those that said no), then the older.
 - **A row.** The title, the level name, where the pitch came from, what the agents think, and how many times it was asked for where that is more than once. A title is shown as plain text. Where a person's or a key's name is an email address, the row says *from a person*.
-- **Deciding.** Pressing a row opens that pitch on the Pitches page. The rows have no yes or no of their own.
-- **How many.** A project lists at most 200. Where more wait, a line under the rows says how many and opens the Pitches page.
+- **Deciding.** Pressing a row opens that pitch in the [Proposals view](#proposals-on-steer). The rows have no yes or no of their own.
+- **How many.** A project lists at most 200. Where more wait, a line under the rows says how many and opens the Proposals view.
 
 A yes on one, in a project with a ladder, [makes it an area](pitches#with-a-ladder) of its own with a goal, and that area's [climb](#climbs) files the work.
 

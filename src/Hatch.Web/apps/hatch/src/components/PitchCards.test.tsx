@@ -325,13 +325,13 @@ describe('PitchLinks', () => {
   it('names the pitch that drew on a seed, as a link to it and to its epic', () => {
     const html = cards([pitch(1, { drawnOnBy: [drawn] })]);
     expect(html).toContain('Drawn on by');
-    expect(html).toContain('href="/pitches?pitch=7"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=7"');
     expect(html).toContain('href="/issues/PRJ-9"');
   });
 
   it('leaves out the epic link where none is filed', () => {
     const html = cards([pitch(1, { drawnOnBy: [{ ...drawn, issueKey: null }] })]);
-    expect(html).toContain('href="/pitches?pitch=7"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=7"');
     expect(html).not.toContain('href="/issues/');
   });
 
@@ -346,8 +346,8 @@ describe('PitchLinks', () => {
     ]);
     expect(html).toContain('Drew on');
     expect(html).not.toContain('Drawn on by');
-    expect(html).toContain('href="/pitches?pitch=4"');
-    expect(html).toContain('href="/pitches?pitch=5"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=4"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=5"');
   });
 
   it.each([
@@ -377,8 +377,8 @@ describe('PitchLinks', () => {
     );
     expect(html).toContain('Drew on');
     expect(html).toContain('Drawn on by');
-    expect(html).toContain('href="/pitches?pitch=4"');
-    expect(html).toContain('href="/pitches?pitch=7"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=4"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=7"');
     expect(html).toContain('href="/issues/PRJ-9"');
   });
 });

@@ -396,6 +396,13 @@ export const routes: Route[] = [
         name: pitch.title,
         level: pitch.level,
         levelName: pitch.levelName,
+        proposal: {
+          sourceKind: pitch.sourceKind,
+          source: pitch.source,
+          asked: pitch.asked,
+          createdAt: pitch.createdAt,
+          agents: pitch.agents ?? { yes: 0, yesDesign: 0, no: 0 },
+        },
       })),
     );
     const listed = new Set([...shown, ...proposals].map((r) => r.projectKey));

@@ -37,7 +37,7 @@ public sealed record FeedBrainstorm(string Key, DateTimeOffset FiledAt);
 /// <see cref="FeedVerdictKind.Open"/>) and the earliest instant the daily
 /// limit lets another be filed (where <see cref="FeedVerdictKind.LimitReached"/>),
 /// the count of waiting ideas the sentence was written from, and how many of
-/// those are pitches, which wait on the Pitches page.
+/// those are pitches, which wait under Proposals.
 ///
 /// <see cref="Judge"/> is pure and synchronous - no <see cref="HatchContext"/>,
 /// no clock read - because reading the board is <see cref="FeedStanding"/>'s job
@@ -63,7 +63,7 @@ public sealed record FeedVerdict(
     /// here, so the caller may pass more than it needs. <paramref name="count"/> is
     /// every idea waiting, epics and pitches together; <paramref name="pitches"/> is
     /// how many of them are pitches, so the sentence can say how many wait on the
-    /// Pitches page.
+    /// Proposals view.
     /// </summary>
     public static FeedVerdict Judge(
         FeedSetting setting,
@@ -77,7 +77,7 @@ public sealed record FeedVerdict(
         if (setting.Floor is not { } floor)
             return new FeedVerdict(FeedVerdictKind.Off, $"{setting.ProjectKey}: the feed is off.", Count: count, Pitches: pitches);
 
-        var onPage = pitches > 0 ? $", {pitches} of them on the Pitches page" : "";
+        var onPage = pitches > 0 ? $", {pitches} of them under Proposals" : "";
         var counted = $"{setting.ProjectKey}: {count} {(count == 1 ? "idea" : "ideas")} waiting against a floor of {floor}{onPage}.";
 
         if (count >= floor)

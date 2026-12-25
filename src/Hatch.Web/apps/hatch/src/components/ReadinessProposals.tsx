@@ -1,15 +1,9 @@
 import { Link } from 'react-router-dom';
-import { agentsWords, askedWords, pitchPath } from '../lib/pitches';
+import { agentsWords, askedWords, pitchPath, proposalsPath, sourceWords } from '../lib/pitches';
 import type { ReadinessProposal } from '../types';
 
-/** Where a proposal came from, as text: the whole row is one link, so it holds no other. */
-function sourceWords({ sourceKind, source }: ReadinessProposal): string {
-  if (sourceKind === 'brainstorm') return `from brainstorm ${source}`;
-  return sourceKind === 'key' ? `from ${source} (key)` : `from ${source}`;
-}
-
 /** A project's waiting pitches at the foot of its rows, in the order the server ranked them. A row opens its pitch on
-    the Pitches page, where the yes and the no are. Nothing where none waits. */
+    Portfolio's Proposals view, where the yes and the no are. Nothing where none waits. */
 export function ReadinessProposals({ proposals, more = 0 }: { proposals: ReadinessProposal[]; more?: number }) {
   if (proposals.length === 0) return null;
 
@@ -39,8 +33,8 @@ export function ReadinessProposals({ proposals, more = 0 }: { proposals: Readine
       </ul>
       {more > 0 && (
         <p className="hatch-readiness-proposals__more">
-          <Link to="/pitches" className="hatch-readiness-link">
-            {more} more on the Pitches page
+          <Link to={proposalsPath} className="hatch-readiness-link">
+            {more} more under Proposals
           </Link>
         </p>
       )}

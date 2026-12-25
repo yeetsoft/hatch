@@ -642,7 +642,7 @@ list prints nothing extra.
 With neither `--mine` nor an ancestor key, one line per project whose feed is on
 follows the waiting lines and leads the rows, and is printed over an empty queue
 too: the feed's own sentence, such as `HA: 4 ideas waiting against a floor of 6, 3 of
-them on the Pitches page. HA-3600 is brainstorming.` An idea is an epic or a
+them under Proposals. HA-3600 is brainstorming.` An idea is an epic or a
 brainstorm's pitch still waiting; the second clause appears where a pitch waits. A project with its feed off prints none, and a server
 too old to answer, or a read that fails, prints nothing extra.
 The same run then prints one line per project with pitches unread, its own

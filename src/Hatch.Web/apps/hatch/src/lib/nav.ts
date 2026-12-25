@@ -37,7 +37,6 @@ export const NAV: NavEntry[] = [
       { to: '/ambitions', label: 'Ambitions' },
       { to: '/portfolio', label: 'Portfolio' },
       { to: '/dreams', label: 'Dreams' },
-      { to: '/pitches', label: 'Pitches' },
       { to: '/plan', label: 'Plan' },
       { to: '/reports', label: 'Reports' },
       { to: '/history', label: 'History' },

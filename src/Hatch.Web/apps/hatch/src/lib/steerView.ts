@@ -121,15 +121,8 @@ export function viewWords(view: SteerView): string {
   return words.join(', ');
 }
 
-/** What a narrowing that matched no area says, with `proposals` waiting in the scope. */
-export function emptyWords(view: SteerView, proposals: number): string {
-  if (view.filters.includes('has-proposal') && proposals > 0) {
-    const waiting = proposals === 1 ? '1 proposal is' : `${proposals.toLocaleString('en-GB')} proposals are`;
-    return `No area matches. ${waiting} waiting.`;
-  }
-
-  return `No area matches ${viewWords(view)}.`;
-}
+/** What a narrowing that matched no area says. */
+export const emptyWords = (view: SteerView): string => `No area matches ${viewWords(view)}.`;
 
 /** Whether the read cannot be asked yet: it refuses Much used at rest with no number named. */
 export const needsUsed = (view: SteerView): boolean => view.filters.includes(MUCH_USED) && !view.used.trim();

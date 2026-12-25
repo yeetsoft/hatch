@@ -11,7 +11,9 @@ import { Button, EmptyState, PageHeader, ProjectMark } from '@hatch/ui';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getReadinessAreas, getReadinessViews } from '../api/client';
 import { AmbitionViewSwitch } from './AmbitionViewSwitch';
-import { AreaBulkOutcome, AreaBulkToolbar } from './AreaBulkToolbar';
+import { AreaBulkOutcome, AreaBulkToolbar, RefusedBatchOutcome } from './AreaBulkToolbar';
+import { OnePitch, PitchFlow } from './PitchFlow';
+import { ProposalRows, ProposalsHead } from './SteerProposals';
 import { applyGoal, applyShape, applyVerdict, applyWait, keptAfter, projectIdOf } from '../lib/areaBulk';
 import type { AreaBulkResult, BulkForm } from '../lib/areaBulk';
 import {
@@ -30,6 +32,20 @@ import {
 import { SteerBar } from './SteerBar';
 import { message } from '../lib/errors';
 import { mayShape } from '../lib/readinessShaping';
+import { areaPath, pitchEmptyWords } from '../lib/pitches';
+import type { VerdictOutcome } from '../lib/pitches';
+import {
+  isProposalsView,
+  openPitchId,
+  othersOf,
+  paneShown,
+  proposalsPressWords,
+  refusedBatch,
+  withPane,
+  withPitch,
+  withoutProposalKeys,
+} from '../lib/steerProposals';
+import type { ProposalsPane, RefusedBatch } from '../lib/steerProposals';
 import { projectLogoUrl } from '../lib/projectLogo';
 import {
   HEADING_WORDS,
@@ -85,6 +101,9 @@ import type {
 /** The most rows one page holds, which the server also caps at. */
 const PAGE = EVERY_MATCH_PAGE;
 
+/** How long what a yes filed, an epic or an area, stays above the list. */
+const FILED_NOTICE_MS = 6000;
+
 /** No project's rows left out: one array, so the list's read is not remade on each draw. */
 const EVERY_ROW: string[] = [];
 
@@ -132,7 +151,9 @@ export function ReadinessSteer({
   const seen = useCallback((rows: ReadinessAreaRow[]) => setNames((held) => usedNames(rows, held)), []);
 
   const write = (next: SteerView, pages = 1) => {
-    const to = scopeSearch(writeView(params, next, pages));
+    /* A new view starts with no pitch open and on its own first pane; reading more of this one keeps both. */
+    const base = viewQuery(next) === query ? params : withoutProposalKeys(params);
+    const to = scopeSearch(writeView(base, next, pages));
     if (to !== scopeSearch(params)) navigate({ pathname, search: to }, { replace: true });
   };
 
@@ -185,6 +206,7 @@ export function ReadinessSteer({
         pages={pagesWanted(params)}
         onPages={(pages) => write(view, pages)}
         onClear={clear}
+        onOpenProposals={() => write({ ...clearNarrowing(view), filters: ['has-proposal'] })}
         onSeen={seen}
         headed={scope.projects.length > 1}
         marks={scope.allProjects}
@@ -281,6 +303,7 @@ function SteerList({
   pages,
   onPages,
   onClear,
+  onOpenProposals,
   onSeen,
   headed,
   marks,
@@ -296,6 +319,8 @@ function SteerList({
   /** Writes how many pages have been read into the address. */
   onPages: (pages: number) => void;
   onClear: () => void;
+  /** Turns the list to its Proposals view. */
+  onOpenProposals: () => void;
   onSeen: (rows: ReadinessAreaRow[]) => void;
   /** Several projects are shown. */
   headed: boolean;
@@ -303,6 +328,7 @@ function SteerList({
 }) {
   const navigate = useNavigate();
   const phone = usePhone();
+  const [params] = useSearchParams();
   const { me } = useMe();
   const person = mayShape(me);
   const [list, setList] = useState<SteerList | null>(null);
@@ -327,7 +353,13 @@ function SteerList({
   const [working, setWorking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<AreaBulkResult | null>(null);
+  const [refusal, setRefusal] = useState<RefusedBatch | null>(null);
   const lastTicked = useRef<string | null>(null);
+
+  /* What the last deciding call on one pitch filed. */
+  const [filed, setFiled] = useState<Pick<VerdictOutcome, 'filed' | 'area'> | null>(null);
+  const filedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(filedTimer.current), []);
 
   const next = useCallback(() => {
     if (busy.current) return;
@@ -350,13 +382,24 @@ function SteerList({
       });
   }, [projectId, offset, keys, query, onSeen]);
 
-  /** Reads the list again from its start, keeping what is on screen until the first page is back. */
+  const pagesRead = useRef(0);
+  useEffect(() => {
+    pagesRead.current = list?.pages ?? 0;
+  }, [list]);
+
+  /** Reads the list again from its start, as far as it had been read, keeping what is on screen until it is back. So
+      the rows at its foot stay where they were. */
   const reread = useCallback(async () => {
     const mine = ++generation.current;
     busy.current = true;
     try {
-      const page = await getReadinessAreas(projectId, 0, PAGE, query);
-      if (mine === generation.current) setList(appendPage(null, page, keys));
+      let fresh: SteerList | null = null;
+      do {
+        const page = await getReadinessAreas(projectId, fresh?.received ?? 0, PAGE, query);
+        if (mine !== generation.current) return;
+        fresh = appendPage(fresh, page, keys);
+      } while (!fresh.done && fresh.pages < pagesRead.current);
+      setList(fresh);
     } catch (err) {
       if (mine === generation.current) setError(message(err));
     } finally {
@@ -397,12 +440,64 @@ function SteerList({
   const rowsByKey = useMemo(() => {
     const byKey = new Map(held.rows);
     for (const row of list?.rows ?? []) byKey.set(rowKey(row), row);
+    for (const row of list?.proposals ?? []) byKey.set(rowKey(row), row);
     return byKey;
   }, [list, held.rows]);
   const projects = useMemo(() => mergeProjects(held.projects, list?.projects), [held.projects, list]);
   const nameOf = useCallback((projectKey: string) => marks.find((m) => m.key === projectKey)?.name ?? projectKey, [marks]);
-  const selectableKeys = useMemo(() => (list?.rows ?? []).filter(isSelectable).map(rowKey), [list]);
+  const proposalsView = isProposalsView(view);
+  const pane: ProposalsPane = proposalsView ? paneShown(params, phone) : 'rows';
+  /* Under the Proposals view the rows are one of its panes; elsewhere they follow the last area page. */
+  const proposalRows = useMemo(
+    () => (list && pane === 'rows' && (proposalsView || list.done) ? list.proposals : []),
+    [list, pane, proposalsView],
+  );
+  const areaKeys = useMemo(() => (list?.rows ?? []).filter(isSelectable).map(rowKey), [list]);
+  /* The rows a tick can be put on, in the order drawn: what a Shift-click runs over. */
+  const drawnKeys = useMemo(() => [...areaKeys, ...proposalRows.map(rowKey)], [areaKeys, proposalRows]);
+  const loadedKeys = areaKeys.length > 0 ? areaKeys : drawnKeys;
   const kind = selectionKind(selected, rowsByKey);
+
+  const openId = openPitchId(params);
+  const openRow = openId !== null && proposalRows.some((row) => row.id === openId);
+
+  /* The address as it stands when a call lands, which may be later than the press that sent it. */
+  const addressNow = useRef(params);
+  useEffect(() => {
+    addressNow.current = params;
+  });
+  const go = useCallback((next: (now: URLSearchParams) => URLSearchParams) => {
+    const to = scopeSearch(next(addressNow.current));
+    navigateRef.current({ search: to }, { replace: true });
+  }, []);
+  const openPitch = useCallback((id: number | null) => go((now) => withPitch(now, id)), [go]);
+  const showPane = useCallback((to: ProposalsPane) => go((now) => withPane(now, to, phone)), [go, phone]);
+
+  /** A call landed on one pitch. */
+  const decided = useCallback(
+    (result: VerdictOutcome) => {
+      setNote(null);
+      clearTimeout(filedTimer.current);
+      const made = result.filed || result.area ? result : null;
+      setFiled(made);
+      if (made) filedTimer.current = setTimeout(() => setFiled(null), FILED_NOTICE_MS);
+      if (result.stillWaiting) return;
+
+      /* A ticked key with no row reads as an area, which would leave the selection mixed. */
+      const key = rowKey({ kind: 'proposal', id: result.pitch.id });
+      setSelected((was) => (was.has(key) ? toggleOne(was, key) : was));
+      void reread();
+    },
+    [reread],
+  );
+  /** A call on the open pitch, which closes it where it no longer waits. */
+  const decidedOpen = useCallback(
+    (result: VerdictOutcome) => {
+      decided(result);
+      if (!result.stillWaiting) openPitch(null);
+    },
+    [decided, openPitch],
+  );
 
   /* The ticks are the shared state; a row asks to change one, and a shift-click asks for the run since the last. */
   const tick = useCallback(
@@ -410,15 +505,16 @@ function SteerList({
       setNote(null);
       /* Read now: the updater below runs after `lastTicked` is moved on to this row. */
       const from = lastTicked.current;
-      setSelected((was) => (shift && from !== null ? toggleRun(was, selectableKeys, from, key) : toggleOne(was, key)));
+      setSelected((was) => (shift && from !== null ? toggleRun(was, drawnKeys, from, key) : toggleOne(was, key)));
       lastTicked.current = key;
     },
-    [selectableKeys],
+    [drawnKeys],
   );
 
   const clearAll = () => {
     setSelected(clear());
     setNote(null);
+    setRefusal(null);
     lastTicked.current = null;
   };
 
@@ -448,6 +544,7 @@ function SteerList({
 
     setWorking(true);
     setOutcome(null);
+    setRefusal(null);
     let result: AreaBulkResult;
     if (form.action === 'goal') {
       result = await applyGoal(
@@ -470,8 +567,41 @@ function SteerList({
       }
       return { rows, projects };
     });
-    setOutcome(result);
-    if (result.wholeFailure === null) await reread();
+    const refused = form.action === 'decide' ? refusedBatch(result.wholeFailure, ticked, form.call ?? 'no') : null;
+    setRefusal(refused);
+    setOutcome(refused ? null : result);
+    if (result.wholeFailure === null) {
+      closeDecided(result.changed);
+      await reread();
+    }
+    setWorking(false);
+  };
+
+  /* A pitch a batch decided is not left open over the rows it has left. */
+  const closeDecided = (changed: readonly string[]) => {
+    const id = openPitchId(addressNow.current);
+    if (id !== null && changed.includes(rowKey({ kind: 'proposal', id }))) openPitch(null);
+  };
+
+  /** Sends a refused batch again without the pitch it was refused for, which stays ticked. */
+  const decideOthers = async (batch: RefusedBatch) => {
+    const others = othersOf(batch, selected);
+    setWorking(true);
+    const result = await applyVerdict(others, batch.call);
+
+    if (result.wholeFailure === null) {
+      const changed = new Set(result.changed);
+      setSelected((was) => new Set([...was].filter((key) => !changed.has(key))));
+      setHeld((was) => ({ ...was, rows: new Map(was.rows).set(rowKey(batch.refused), batch.refused) }));
+      setRefusal(null);
+      setOutcome(result);
+      closeDecided(result.changed);
+      await reread();
+    } else {
+      const again = refusedBatch(result.wholeFailure, others, batch.call);
+      setRefusal(again);
+      setOutcome(again ? null : result);
+    }
     setWorking(false);
   };
 
@@ -484,27 +614,72 @@ function SteerList({
 
   if (list === null) return failed || <p className="text-muted">Loading…</p>;
 
-  if (list.done && list.rows.length === 0) {
-    return narrowed(view) ? (
-      <EmptyState message={emptyWords(view, list.proposals.length)} action={<Button onClick={onClear}>Clear</Button>} />
-    ) : (
-      <EmptyState message={NO_AREA_WORDS} />
-    );
-  }
-
   const tree = treeShown(view);
   const heads = headed && headsShown(view);
+  const waiting = list.proposals.length;
+  const noArea = !proposalsView && list.done && list.rows.length === 0;
+
+  const rows = proposalRows.length > 0 && (
+    <ProposalRows
+      rows={proposalRows}
+      openId={openId}
+      phone={phone}
+      keyed={headed}
+      selected={selected}
+      onTick={person ? tick : undefined}
+      onOpen={openPitch}
+      open={openRow && <OnePitch key={openId} id={openId} onDecided={decidedOpen} onChanged={decided} />}
+    />
+  );
+
+  /* The pitch the address names where no row holds it: decided, out of scope, or on a phone's cards. */
+  const named = proposalsView && openId !== null && !openRow && (
+    <OnePitch
+      key={openId}
+      id={openId}
+      onDecided={decidedOpen}
+      onChanged={decided}
+      onClose={() => openPitch(null)}
+      closeWords={pane === 'one' ? 'Back to the queue' : 'Close'}
+    />
+  );
+
+  const paneButton = (to: ProposalsPane, words: string) => (
+    <button type="button" aria-pressed={pane === to} onClick={() => showPane(to)}>
+      {words}
+    </button>
+  );
 
   return (
     <>
-      {person && list.rows.length > 0 && (
+      {proposalsView && (
+        <>
+          <ProposalsHead waiting={waiting} />
+          <div className="hatch-ballot-switch" role="group" aria-label="View">
+            {phone && paneButton('one', 'One at a time')}
+            {paneButton('rows', phone ? 'List' : 'Waiting')}
+            {paneButton('decided', 'Decided')}
+          </div>
+        </>
+      )}
+      {filed?.area && (
+        <p className="hatch-pitch-filed" role="status">
+          Made area <Link to={areaPath(filed.area.id)}>{filed.area.name}</Link>
+        </p>
+      )}
+      {filed?.filed && (
+        <p className="hatch-pitch-filed" role="status">
+          Filed <Link to={`/issues/${filed.filed}`}>{filed.filed}</Link>
+        </p>
+      )}
+      {person && (list.rows.length > 0 || proposalRows.length > 0) && (
         <AreaBulkToolbar
           selected={selected}
           rowsByKey={rowsByKey}
           projects={projects}
           nameOf={nameOf}
           kind={kind}
-          loaded={selectableKeys.length}
+          loaded={loadedKeys.length}
           total={list.total}
           done={list.done}
           reading={reading}
@@ -513,15 +688,25 @@ function SteerList({
           onClear={clearAll}
           onSelectLoaded={() => {
             setNote(null);
-            setSelected((was) => selectLoaded(was, selectableKeys));
+            setSelected((was) => selectLoaded(was, loadedKeys));
           }}
           onSelectEvery={() => void everyMatch()}
           onWrite={(form) => void write(form)}
         />
       )}
-      {person && outcome && (
-        <AreaBulkOutcome result={outcome} onDismiss={() => setOutcome(null)} />
+      {person && outcome && <AreaBulkOutcome result={outcome} onDismiss={() => setOutcome(null)} />}
+      {person && refusal && (
+        <RefusedBatchOutcome
+          batch={refusal}
+          selected={selected}
+          working={working}
+          onDecideOthers={() => void decideOthers(refusal)}
+          onDismiss={() => setRefusal(null)}
+        />
       )}
+      {named}
+      {noArea && narrowed(view) && <EmptyState message={emptyWords(view)} action={<Button onClick={onClear}>Clear</Button>} />}
+      {noArea && !narrowed(view) && waiting === 0 && <EmptyState message={NO_AREA_WORDS} />}
       {list.rows.length > 0 && (
         <ul className="hatch-steer-list" aria-label="Areas">
           {list.rows.map((row, i) => (
@@ -549,7 +734,22 @@ function SteerList({
           <Button variant="secondary" className="hatch-steer-more__press" onClick={next}>
             {moreWords(list, keys.length > 0)}
           </Button>
+          {!proposalsView && waiting > 0 && (
+            <Button variant="secondary" className="hatch-steer-more__press" onClick={onOpenProposals}>
+              {proposalsPressWords(waiting)}
+            </Button>
+          )}
         </div>
+      )}
+      {!proposalsView && rows && (
+        <>
+          <ProposalsHead waiting={waiting} />
+          {rows}
+        </>
+      )}
+      {proposalsView && pane === 'rows' && (rows || (waiting === 0 && <p className="hatch-attention-empty">{pitchEmptyWords()}</p>))}
+      {proposalsView && pane !== 'rows' && !(pane === 'one' && named) && (
+        <PitchFlow pane={pane} onList={() => showPane('decided')} onDecided={decided} />
       )}
     </>
   );

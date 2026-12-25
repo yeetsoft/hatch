@@ -190,8 +190,9 @@ export function PitchCard({
 }: {
   pitch: Pitch;
   position?: string;
-  canSkip: boolean;
-  onSkip: () => void;
+  canSkip?: boolean;
+  /** Where the card is one of a queue. Absent, no footer is drawn. */
+  onSkip?: () => void;
   onDecided: (outcome: VerdictOutcome) => void;
 }) {
   const [full, setFull] = useState<Pitch | null>(null);
@@ -243,12 +244,14 @@ export function PitchCard({
         }}
       />
 
-      <footer className="hatch-pitch-card-foot">
-        <span className="text-muted">Skip sends it to the back of the queue.</span>
-        <Button disabled={!canSkip} onClick={onSkip}>
-          Skip
-        </Button>
-      </footer>
+      {onSkip && (
+        <footer className="hatch-pitch-card-foot">
+          <span className="text-muted">Skip sends it to the back of the queue.</span>
+          <Button disabled={!canSkip} onClick={onSkip}>
+            Skip
+          </Button>
+        </footer>
+      )}
     </section>
   );
 }

@@ -20,6 +20,9 @@ namespace Hatch.Api.Tests.E2e;
 /// the rows read and saved in both themes, the thousand scrolled to its end, and the empty words read. Keyboard order is
 /// checked in Chromium, since WebKit's Tab passes links by.</para>
 ///
+/// <para>HA-4083's: the waiting pitches at the list's foot are read and decided there, alone and together, and an old
+/// <c>/pitches</c> link lands on its pitch.</para>
+///
 /// <para>HA-4081's: a link opens narrowed and ordered, a narrowing that matches nothing is cleared in one press, and, on a
 /// host of its own, the local person saves, renames and removes a view and picks the one the page opens at.</para>
 /// </summary>
@@ -430,13 +433,163 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Tab goes from the bar's last control down the rows in reading order, each with a focus that shows.</summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Proposals_AreDecidedInTheList_AtTheDesktopProfile() => RunProposalsAsync("ReadinessSteerProposalsDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Proposals_AreDecidedInTheList_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunProposalsAsync("ReadinessSteerProposalsPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-4083: the waiting pitches at the list's foot, one opened and decided there, two decided together, and an old
+    /// <c>/pitches?pitch=</c> link. <c>PIT</c>'s ladder has a level with the design mark and <c>LAD</c>'s has none, so a
+    /// yes with design on both is refused for LAD's pitch and written for neither.
+    /// </summary>
+    private async Task RunProposalsAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var gamma = await deadline.BoundAsync("filing the pitches", () => FileProposalsAsync(baseUrl, harness.Services));
+
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?scope=PIT,LAD");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-steer-proposal__about");
+            var page = harness.Page!;
+            var head = page.Locator(".hatch-steer-proposals__head");
+            var titles = page.Locator(".hatch-steer-proposal__title");
+            var held = page.Locator(phone ? "[aria-modal=\"true\"]" : ".hatch-steer-proposals__open");
+            var card = held.Locator(".hatch-pitch-card");
+
+            ILocator Press(ILocator within, string label) =>
+                within.GetByRole(AriaRole.Button, new() { Name = label, Exact = true });
+
+            ILocator Row(string title) => page.Locator(".hatch-steer-proposal").Filter(new() { HasText = title });
+
+            // The foot of the list: every waiting pitch, after the last area.
+            await deadline.BoundAsync("reading the head", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 3 waiting"));
+            await deadline.BoundAsync("counting the rows", () => Assertions.Expect(titles).ToHaveCountAsync(3));
+            Assert.True(await harness.EvaluateAsync<bool>(
+                deadline, "placing the proposals",
+                "() => document.querySelector('[aria-label=\"Areas\"]').getBoundingClientRect().bottom <= document.querySelector('.hatch-steer-proposals__head').getBoundingClientRect().top"),
+                "the proposals do not follow the areas");
+            await AssertProposalPressesAsync(harness, deadline, phone);
+            await SaveThemesAsync(harness, deadline, fullPage: true, name: $"readiness-steer-proposals-foot-{profileName}");
+
+            // One row opened and decided.
+            await deadline.BoundAsync("opening the first", () => titles.Filter(new() { HasText = "Alpha idea" }).ClickAsync());
+            await ExpectAddressAsync(harness, deadline, "pitch=", true);
+            await deadline.BoundAsync("reading its card", () => Assertions.Expect(card.Locator(".hatch-pitch-title")).ToHaveTextAsync("Alpha idea"));
+            await deadline.BoundAsync("reading what a yes will do", () => Assertions.Expect(card.Locator(".hatch-pitch-yes-words")).ToContainTextAsync("makes this an area"));
+            await AssertNoSidewaysScrollAsync(harness, deadline);
+            await SaveThemesAsync(harness, deadline, fullPage: !phone, name: $"readiness-steer-proposals-open-{profileName}");
+            await deadline.BoundAsync("pressing No", () => Press(card, "No").ClickAsync());
+            await deadline.BoundAsync("reading two left", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 2 waiting"));
+            await ExpectAddressAsync(harness, deadline, "pitch=", false);
+
+            // Two decided together: one ladder has no design level, so nothing is written and the refusal names its pitch.
+            await deadline.BoundAsync("ticking the second", () => Row("Beta idea").Locator("input[type=checkbox]").CheckAsync());
+            await deadline.BoundAsync("ticking the third", () => Row("Gamma idea").Locator("input[type=checkbox]").CheckAsync());
+            await harness.ClickAsync(deadline, ".hatch-steer-bulk__bar button:text-is(\"Decide\")");
+            await harness.ClickAsync(deadline, ".hatch-steer-bulk__choice:has-text(\"Yes, with design\")");
+            await harness.ClickAsync(deadline, ".hatch-steer-bulk__form button:text-is(\"Write\")");
+            var outcome = page.Locator(".hatch-steer-outcome");
+            await deadline.BoundAsync("reading the refusal", () =>
+                Assertions.Expect(outcome).ToContainTextAsync("Nothing was written. “Gamma idea”: LAD's ladder has no level that files work with the design mark"));
+            await deadline.BoundAsync("nothing written", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 2 waiting"));
+            await deadline.BoundAsync("both still ticked", () => Assertions.Expect(page.Locator(".hatch-steer-row--ticked")).ToHaveCountAsync(2));
+            await AssertProposalPressesAsync(harness, deadline, phone);
+            await SaveThemesAsync(harness, deadline, fullPage: true, name: $"readiness-steer-proposals-refused-{profileName}");
+
+            await harness.ClickAsync(deadline, ".hatch-steer-outcome button:text-is(\"Decide the other 1\")");
+            await deadline.BoundAsync("reading one changed", () => Assertions.Expect(outcome).ToContainTextAsync("1 changed"));
+            await deadline.BoundAsync("reading one left", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 1 waiting"));
+            await deadline.BoundAsync("the refused still ticked", () => Assertions.Expect(page.Locator(".hatch-steer-row--ticked")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("Gamma idea")));
+
+            // An old link lands on the pitch: under its row at a desk, in place of the queue on a phone.
+            await harness.GoToAsync(deadline, $"/pitches?pitch={gamma}");
+            var landed = page.Locator(phone ? ".hatch-pitch-one .hatch-pitch-card" : ".hatch-steer-proposals__open .hatch-pitch-card");
+            await deadline.BoundAsync("reading the pitch landed on", () => Assertions.Expect(landed.Locator(".hatch-pitch-title")).ToHaveTextAsync("Gamma idea"));
+            Assert.Contains($"/portfolio?filter=has-proposal&pitch={gamma}", page.Url);
+            await AssertNoSidewaysScrollAsync(harness, deadline);
+            await SaveThemesAsync(harness, deadline, fullPage: true, name: $"readiness-steer-proposals-landed-{profileName}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>A phone's presses on the proposal rows, the bar over them and a refusal under it are at least 44px tall.</summary>
+    private static async Task AssertProposalPressesAsync(E2eHarness harness, Deadline deadline, bool phone)
+    {
+        await AssertNoSidewaysScrollAsync(harness, deadline);
+        if (!phone) return;
+        var short_ = await harness.EvaluateAsync<string[]>(
+            deadline, "measuring the presses",
+            "() => [...document.querySelectorAll('.hatch-steer-proposal__title, .hatch-steer-proposal .hatch-steer-row__tick, .hatch-steer-bulk button, .hatch-steer-outcome button')]"
+            + ".filter((p) => p.getBoundingClientRect().height < 43.5).map((p) => p.textContent.trim())");
+        Assert.Empty(short_);
+    }
+
+    /// <summary>Two laddered projects, one area in the first, and a pitch or two put to each. Answers LAD's pitch.</summary>
+    private static async Task<long> FileProposalsAsync(string baseUrl, IServiceProvider services)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var designed = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("PIT", "With design"));
+        var plain = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("LAD", "Without design"));
+        await PostAsync<AreaCreateRequest, AreaDto>(http, $"/api/projects/{designed.Id}/areas", new("Alerts"));
+
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+        foreach (var (project, design) in new[] { (designed, true), (plain, false) })
+            db.ProjectLadders.Add(new EfHatchProjectLadder
+            {
+                ProjectId = project.Id, Stages = "{}", Version = 1, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = "Ada",
+                Levels = JsonSerializer.Serialize(
+                    new Dictionary<string, LadderLevelDto> { ["1"] = new(Name: "Heard", Files: LadderFiles.Epic, Design: design) }, LadderWrites.Json),
+            });
+        await db.SaveChangesAsync();
+
+        await PostAsync<PitchCreateRequest, PitchDto>(http, "/api/pitches", new(designed.Id, "Alpha idea", "The first idea."));
+        await PostAsync<PitchCreateRequest, PitchDto>(http, "/api/pitches", new(designed.Id, "Beta idea", "The second idea."));
+        var gamma = await PostAsync<PitchCreateRequest, PitchDto>(http, "/api/pitches", new(plain.Id, "Gamma idea", "The third idea."));
+
+        return gamma.Id;
+    }
+
+    /// <summary>Tab goes from the first row's tick down the rows' names in reading order, each with a focus that shows.
+    /// The other rows' ticks come between, and <see cref="ReadinessSteerBulkChangeTests"/> reads those.</summary>
     private static async Task AssertTabOrderAsync(E2eHarness harness, Deadline deadline)
     {
-        await deadline.BoundAsync("focusing the bar's last control", () => harness.Page!.Locator("button.hatch-steer-bar__view").FocusAsync());
+        await deadline.BoundAsync("focusing the first tick", () => harness.Page!.Locator(".hatch-steer-row__tick input").First.FocusAsync());
         foreach (var expected in new[] { "area 1", "area 2", "area 3, under area 2", "area 4" })
         {
             await harness.PressKeyAsync(deadline, "Tab");
+            if (await harness.EvaluateAsync<bool>(deadline, "asking for a tick", "() => document.activeElement.type === 'checkbox'"))
+                await harness.PressKeyAsync(deadline, "Tab");
             var focused = await harness.EvaluateAsync<string>(
                 deadline, "reading the focus",
                 "() => document.activeElement.textContent.trim() + '|' + getComputedStyle(document.activeElement).outlineStyle");
@@ -457,7 +610,7 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
     private static Task ExpectTextAsync(E2eHarness harness, Deadline deadline, string selector, string text) =>
         deadline.BoundAsync($"reading {selector}", () => Assertions.Expect(harness.Page!.Locator(selector)).ToHaveTextAsync(text));
 
-    private async Task SaveThemesAsync(E2eHarness harness, Deadline deadline, string name)
+    private async Task SaveThemesAsync(E2eHarness harness, Deadline deadline, string name, bool fullPage = false)
     {
         foreach (var theme in new[] { "dark", "light" })
         {
@@ -468,7 +621,8 @@ public class ReadinessSteerPageTests(ITestOutputHelper output)
             await harness.WaitForFunctionAsync(
                 deadline, "waiting for the page to settle",
                 "() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)");
-            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"{name}-{theme}")}");
+            var label = $"{name}-{theme}";
+            output.WriteLine($"saved {await (fullPage ? harness.FullPageScreenshotAsync(deadline, label) : harness.ScreenshotAsync(deadline, label))}");
         }
     }
 

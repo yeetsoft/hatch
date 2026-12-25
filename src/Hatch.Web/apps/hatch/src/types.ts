@@ -6768,6 +6768,14 @@ export interface ReadinessAreaRow {
   numbers?: ReadinessNumber[];
   cost?: ReadinessRowCost;
   movedAt?: string;
+  /** What a proposal row says of its pitch; an area row has none. Mirrors ReadinessRowProposalDto. */
+  proposal?: {
+    sourceKind: PitchSourceKind;
+    source: string;
+    asked: number;
+    createdAt: string;
+    agents: PitchAgents;
+  };
 }
 
 /** A person's own saved view of the Steer list: its name and the query string it holds. Mirrors ReadinessViewDto.

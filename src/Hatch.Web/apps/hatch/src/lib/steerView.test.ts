@@ -146,11 +146,9 @@ describe('the words of a view', () => {
     expect(viewWords(view({ order: 'cost' }))).toBe('');
   });
 
-  it('says what matched nothing, and the proposals that wait where they were asked for', () => {
-    expect(emptyWords(view({ filters: ['climbing'] }), 3)).toBe('No area matches Climbing.');
-    expect(emptyWords(view({ filters: ['has-proposal'] }), 0)).toBe('No area matches Proposals.');
-    expect(emptyWords(view({ filters: ['has-proposal'] }), 1)).toBe('No area matches. 1 proposal is waiting.');
-    expect(emptyWords(view({ filters: ['has-proposal'] }), 4)).toBe('No area matches. 4 proposals are waiting.');
+  it('says what matched nothing', () => {
+    expect(emptyWords(view({ filters: ['climbing'] }))).toBe('No area matches Climbing.');
+    expect(emptyWords(view({ filters: ['has-proposal'] }))).toBe('No area matches Proposals.');
   });
 });
 

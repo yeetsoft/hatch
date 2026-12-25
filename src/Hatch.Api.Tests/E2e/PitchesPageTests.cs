@@ -10,11 +10,11 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-3530: the Pitches page, rendered. With three waiting pitches the page shows the
-/// oldest; Skip moves past it; a yes files the next and says which epic; a no with a
-/// reason sends a pitch to the decided list, where the reason shows and a yes files it
-/// after all; and with nothing left the page says so. At the phone profile the page is
-/// never wider than the screen at any of those looks.
+/// HA-3530, and HA-4083: proposals decided on Portfolio, from the old <c>/pitches</c> address. On a phone, with three
+/// waiting pitches the view shows the oldest; Skip moves past it; a yes files the next and says which epic; a no with a
+/// reason sends a pitch to the decided list, where the reason shows and a yes files it after all; and with nothing left
+/// the view says so. At a desk the same calls are made on the rows, each opening its card under it. At the phone profile
+/// the page is never wider than the screen at any of those looks.
 ///
 /// <para>HA-3943: in a project with a ladder the line above the calls says a yes makes an area, the area's name
 /// shows above the next card and in the decided list, each a link to it on Readiness, and its history names the
@@ -44,7 +44,7 @@ public class PitchesPageTests(ITestOutputHelper output)
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task ThePitchesPage_DecidesOneAtATime_AtTheDesktopProfile() => RunAsync("PitchesPageDesktop", "desktop", null);
+    public Task TheRows_DecideEachPitch_AtTheDesktopProfile() => RunRowsAsync("PitchesRowsDesktop", "desktop");
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task ThePitchesPage_DecidesOneAtATime_AtThePhoneProfile()
@@ -87,9 +87,11 @@ public class PitchesPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("seeding the ladder", () => SeedLadderAsync(harness.Services, projectId));
 
             await harness.OpenAsync(deadline, baseUrl, "/pitches");
-            await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-card");
+            await harness.WaitForVisibleAsync(deadline, profile is null ? ".hatch-steer-proposal" : ".hatch-pitch-card");
             var page = harness.Page!;
             var card = page.Locator(".hatch-pitch-card");
+            if (profile is null)
+                await deadline.BoundAsync("opening the first row", () => page.Locator(".hatch-steer-proposal__title").Filter(new() { HasText = first }).ClickAsync());
 
             async Task Shot(string step)
             {
@@ -106,7 +108,10 @@ public class PitchesPageTests(ITestOutputHelper output)
             await Shot("waiting");
 
             await deadline.BoundAsync("pressing Yes", () => card.GetByRole(AriaRole.Button, new() { Name = "Yes", Exact = true }).ClickAsync());
-            await deadline.BoundAsync("reading the next title", () => Assertions.Expect(card.Locator(".hatch-pitch-title")).ToHaveTextAsync("Second pitch"));
+            if (profile is null)
+                await deadline.BoundAsync("reading the row gone", () => Assertions.Expect(page.Locator(".hatch-steer-proposal__title")).ToHaveTextAsync(["Second pitch"]));
+            else
+                await deadline.BoundAsync("reading the next title", () => Assertions.Expect(card.Locator(".hatch-pitch-title")).ToHaveTextAsync("Second pitch"));
             var made = page.Locator(".hatch-pitch-filed a[href^='/portfolio?area=']");
             await deadline.BoundAsync("reading the area made", () => Assertions.Expect(made).ToHaveTextAsync(cut));
             await Shot("made");
@@ -238,7 +243,9 @@ public class PitchesPageTests(ITestOutputHelper output)
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-card");
             var page = harness.Page!;
+            Assert.Contains("/portfolio?filter=has-proposal", page.Url);
             var card = page.Locator(".hatch-pitch-card");
+            var head = page.Locator(".hatch-steer-proposals__head");
             var title = card.Locator(".hatch-pitch-title");
 
             async Task Shot(string step)
@@ -257,7 +264,7 @@ public class PitchesPageTests(ITestOutputHelper output)
 
             // The oldest first, and the count in the header.
             await deadline.BoundAsync("reading the oldest title", () => Assertions.Expect(title).ToHaveTextAsync("First pitch"));
-            await deadline.BoundAsync("reading the count", () => Assertions.Expect(page.GetByText("4 pitches waiting")).ToBeVisibleAsync());
+            await deadline.BoundAsync("reading the count", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 4 waiting"));
             await deadline.BoundAsync("reading the position", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 3, oldest first"));
             await deadline.BoundAsync("reading what a yes will do", () => Assertions.Expect(card.Locator(".hatch-pitch-yes-words")).ToContainTextAsync("files this as an epic"));
             await Shot("waiting");
@@ -272,14 +279,14 @@ public class PitchesPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("reading the third title", () => Assertions.Expect(title).ToHaveTextAsync("Third pitch"));
             var filed = page.Locator(".hatch-pitch-filed a[href^='/issues/']");
             await deadline.BoundAsync("reading the filed epic", () => Assertions.Expect(filed).ToHaveCountAsync(1));
-            await deadline.BoundAsync("reading the count again", () => Assertions.Expect(page.GetByText("3 pitches waiting")).ToBeVisibleAsync());
+            await deadline.BoundAsync("reading the count again", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 3 waiting"));
             await Shot("filed");
 
             // A no with a reason moves it out of the queue.
             await deadline.BoundAsync("writing the reason", () => card.GetByLabel("Reason").FillAsync(Reason));
             await deadline.BoundAsync("pressing No", () => Press(card, "No").ClickAsync());
             await deadline.BoundAsync("reading the last title", () => Assertions.Expect(title).ToHaveTextAsync("First pitch"));
-            await deadline.BoundAsync("reading the last count", () => Assertions.Expect(page.GetByText("2 pitches waiting")).ToBeVisibleAsync());
+            await deadline.BoundAsync("reading the last count", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 2 waiting"));
 
             // The decided list: the turned-down pitch, newest decision first, with its reason and its calls.
             await deadline.BoundAsync("opening the decided list", () => Press(page.Locator("body"), "Decided").ClickAsync());
@@ -308,7 +315,7 @@ public class PitchesPageTests(ITestOutputHelper output)
             var whose = page.GetByRole(AriaRole.Group, new() { Name = "Whose pitches" });
             var outside = whose.GetByRole(AriaRole.Button, new() { Name = $"From {OutsideSource}" });
             await deadline.BoundAsync("reading the outside switch", () => Assertions.Expect(outside).ToContainTextAsync("1"));
-            await deadline.BoundAsync("reading the header with only the outside pitch left", () => Assertions.Expect(page.GetByText("1 pitch waiting")).ToBeVisibleAsync());
+            await deadline.BoundAsync("reading the header with only the outside pitch left", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 1 waiting"));
             await deadline.BoundAsync("pressing the outside switch", () => outside.ClickAsync());
             await deadline.BoundAsync("reading the outside title", () => Assertions.Expect(title).ToHaveTextAsync("Outside pitch"));
             await deadline.BoundAsync("reading the outside switch pressed", () => Assertions.Expect(outside).ToHaveAttributeAsync("aria-pressed", "true"));
@@ -340,6 +347,119 @@ public class PitchesPageTests(ITestOutputHelper output)
             lock (probed) Assert.Empty(probed);
 
             // Every yes filed an epic the API can find.
+            using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            var epics = await deadline.BoundAsync("reading the epics", () =>
+                http.GetFromJsonAsync<List<IssueCardDto>>("/api/issues?type=epic", Web));
+            Assert.Equal(["First pitch", "Second pitch", "Third pitch"], epics!.Select(e => e.Title).Order().ToArray());
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>A desk has no queue: every waiting pitch is a row, decided on the card it opens under itself.</summary>
+    private async Task RunRowsAsync(string name, string profileName)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing the pitches", () => SeedAsync(baseUrl));
+
+            var probed = new List<string>();
+            await harness.OpenAsync(deadline, baseUrl, "/pitches", context =>
+            {
+                context.Request += (_, request) =>
+                {
+                    if (request.Url.Contains(ProbeHost, StringComparison.Ordinal)) lock (probed) probed.Add(request.Url);
+                };
+                return Task.CompletedTask;
+            });
+            await harness.WaitForVisibleAsync(deadline, ".hatch-steer-proposal");
+            var page = harness.Page!;
+            var head = page.Locator(".hatch-steer-proposals__head");
+            var titles = page.Locator(".hatch-steer-proposal__title");
+            var open = page.Locator(".hatch-steer-proposals__open");
+            var card = open.Locator(".hatch-pitch-card");
+
+            async Task Shot(string step) =>
+                output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"pitches-rows-{step}-{profileName}")}");
+
+            ILocator Press(ILocator within, string label) =>
+                within.GetByRole(AriaRole.Button, new() { Name = label, Exact = true });
+
+            Task OpenRow(string title) =>
+                deadline.BoundAsync($"opening {title}", () => titles.Filter(new() { HasText = title }).ClickAsync());
+
+            await deadline.BoundAsync("reading the head", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 4 waiting"));
+            await deadline.BoundAsync("reading the rows", () => Assertions.Expect(titles).ToHaveTextAsync(["First pitch", "Second pitch", "Third pitch", "Outside pitch"]));
+            await Shot("waiting");
+
+            // A yes files it, the row leaves and the epic's key shows above the list. A card with no queue has no Skip.
+            await OpenRow("Second pitch");
+            await deadline.BoundAsync("reading the card", () => Assertions.Expect(card.Locator(".hatch-pitch-title")).ToHaveTextAsync("Second pitch"));
+            await deadline.BoundAsync("counting Skip", () => Assertions.Expect(Press(card, "Skip")).ToHaveCountAsync(0));
+            await Shot("open");
+            await deadline.BoundAsync("pressing Yes", () => Press(card, "Yes").ClickAsync());
+            await deadline.BoundAsync("reading the filed epic", () => Assertions.Expect(page.Locator(".hatch-pitch-filed a[href^='/issues/']")).ToHaveCountAsync(1));
+            await deadline.BoundAsync("reading the head again", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 3 waiting"));
+            await deadline.BoundAsync("reading no card", () => Assertions.Expect(card).ToHaveCountAsync(0));
+            Assert.DoesNotContain("pitch=", page.Url);
+            await Shot("filed");
+
+            await OpenRow("Third pitch");
+            await deadline.BoundAsync("writing the reason", () => card.GetByLabel("Reason").FillAsync(Reason));
+            await deadline.BoundAsync("pressing No", () => Press(card, "No").ClickAsync());
+            await deadline.BoundAsync("reading the count", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 2 waiting"));
+
+            // The decided list, and a yes on the turned-down pitch.
+            await deadline.BoundAsync("opening the decided list", () => Press(page.Locator("body"), "Decided").ClickAsync());
+            var rows = page.Locator(".hatch-pitch-row");
+            await deadline.BoundAsync("counting the decided", () => Assertions.Expect(rows).ToHaveCountAsync(2));
+            var turned = rows.Filter(new() { HasText = "Third pitch" });
+            await deadline.BoundAsync("reading the reason", () => Assertions.Expect(turned.Locator(".hatch-pitch-reason-shown")).ToContainTextAsync(Reason));
+            await Shot("decided");
+            await deadline.BoundAsync("pressing Yes on the turned-down pitch", () => Press(turned, "Yes").ClickAsync());
+            await deadline.BoundAsync("reading the second epic link", () => Assertions.Expect(turned.Locator("a[href^='/issues/']")).ToHaveCountAsync(1));
+
+            await deadline.BoundAsync("back to the waiting", () => Press(page.Locator("body"), "Waiting").ClickAsync());
+            await OpenRow("First pitch");
+            await deadline.BoundAsync("pressing Yes on the first", () => Press(card, "Yes").ClickAsync());
+            await deadline.BoundAsync("reading one left", () => Assertions.Expect(head).ToHaveTextAsync("Proposals · 1 waiting"));
+
+            // The outside pitch's words are shown as they were sent.
+            await OpenRow("Outside pitch");
+            await deadline.BoundAsync("reading the source", () => Assertions.Expect(card.Locator(".hatch-pitch-outside")).ToContainTextAsync(OutsideSource));
+            await deadline.BoundAsync("reading how often it was asked", () => Assertions.Expect(card.Locator(".hatch-pitch-outside")).ToContainTextAsync("asked for 3 times"));
+            var plain = card.Locator(".hatch-pitch-plain");
+            await deadline.BoundAsync("reading the outside text as sent", () => Assertions.Expect(plain).ToContainTextAsync("**Strong** words"));
+            await deadline.BoundAsync("counting links in the text", () => Assertions.Expect(plain.Locator("a")).ToHaveCountAsync(0));
+            await deadline.BoundAsync("counting images in the text", () => Assertions.Expect(plain.Locator("img")).ToHaveCountAsync(0));
+            await Shot("outside");
+
+            // A second press closes the row.
+            await OpenRow("Outside pitch");
+            await deadline.BoundAsync("reading it closed", () => Assertions.Expect(open).ToHaveCountAsync(0));
+            lock (probed) Assert.Empty(probed);
+
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
             var epics = await deadline.BoundAsync("reading the epics", () =>
                 http.GetFromJsonAsync<List<IssueCardDto>>("/api/issues?type=epic", Web));
