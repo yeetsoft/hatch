@@ -36,6 +36,7 @@ import {
   FlowPrintPage,
   ReadinessPage,
   ProductPage,
+  AreaNextLevelsPage,
   ReadinessPrintPage,
   BallotPage,
   PlanPage,
@@ -287,6 +288,7 @@ function AppShell() {
                       <Route path="/portfolio" element={<ReadinessPage />} />
                       <Route path="/readiness" element={<ReadinessRedirect />} />
                       <Route path="/readiness/products/:id" element={<ProductPage />} />
+                      <Route path="/readiness/products/:id/next-levels" element={<AreaNextLevelsPage />} />
                       <Route path="/dreams" element={<DreamsPage />} />
                       <Route path="/pitches" element={<PitchesRedirect />} />
                       <Route path="/reports" element={<ReportsPage />} />

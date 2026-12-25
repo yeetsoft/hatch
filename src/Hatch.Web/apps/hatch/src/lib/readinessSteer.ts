@@ -5,6 +5,7 @@
 import { VIEW, reportView, withView, type AmbitionsMode } from './ambitionReport';
 import { agoPhrase } from './claim';
 import { goalDay } from './readiness';
+import { draftSummary } from './productPage';
 import type { LevelLabel } from './readinessLadder';
 import { ordinal } from './trains';
 import { moneyPhrase } from './workLog';
@@ -107,6 +108,12 @@ export function shapingWords(row: Pick<ReadinessAreaRow, 'shaping'>): { lead: st
   return shaping.place == null ? null : { lead: `Shaping: ${ordinal(shaping.place)} in line`, key: null };
 }
 
+/** `2 drafts at Level 5, 1 at Level 6`: how many drafts an area holds and at which levels, from the row's counts. Null
+    where it holds none. */
+export function draftWords(row: Pick<ReadinessAreaRow, 'drafts' | 'climb'>): string | null {
+  return draftSummary(row.drafts ?? [], labelOfRow(row));
+}
+
 export interface ChangeWords {
   text: string;
   tone: 'up' | 'down' | 'flat';
@@ -144,8 +151,8 @@ export const startWords = (start: ReadinessRowStart, now: Date): string =>
   `${start.key} started \u201c${start.title}\u201d ${agoPhrase(start.at, now)}${start.reason ? `: ${start.reason}` : ''}`;
 
 /** Whether a phone's card has anything behind **More**. */
-export function hasMore(row: Pick<ReadinessAreaRow, 'numbers' | 'shaping' | 'startedByAgent' | 'waitsOn'>): boolean {
-  return (row.numbers?.length ?? 0) > 1 || shapingWords(row) !== null || !!row.startedByAgent || !!row.waitsOn;
+export function hasMore(row: Pick<ReadinessAreaRow, 'numbers' | 'shaping' | 'startedByAgent' | 'waitsOn' | 'drafts'>): boolean {
+  return (row.numbers?.length ?? 0) > 1 || shapingWords(row) !== null || draftWords(row) !== null || !!row.startedByAgent || !!row.waitsOn;
 }
 
 /** What has been read of the list. */

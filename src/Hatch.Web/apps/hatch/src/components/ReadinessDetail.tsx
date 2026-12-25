@@ -12,7 +12,8 @@ import type { LevelLabel, ScaleLevel } from '../lib/readinessLadder';
 import { lookOf } from '../lib/readiness';
 import { askability, inFlightWords, lowerGoalNote, writeWithdraw } from '../lib/readinessShapingAsk';
 import { LOOK_WORDS } from '../lib/trl';
-import { productPagePath } from '../lib/productPage';
+import { draftSummary, nextLevelsPath, productPagePath } from '../lib/productPage';
+import { draftCounts } from '../lib/areaNextLevels';
 import { scopedPath } from '../lib/scope';
 import { useLoaded } from '../lib/useLoaded';
 import type { ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessProject } from '../types';
@@ -178,13 +179,12 @@ function DetailCapability({
 export interface Shape {
   project: ReadinessProject;
   onChanged: () => Promise<void> | void;
-  /** Opens the Shape the next levels dialog with this area ticked. */
-  onShapeNext?: (areaId: number) => void;
 }
 
 /** Where the area's next levels stand. An ask on its way says so to any reader, with Withdraw for a waiting one where
-    the person may shape the areas; with none on its way, that person gets the press instead. An area with nothing to
-    say and no press draws nothing. */
+    the person may shape the areas. Drafts a session wrote say how many and at which levels, and lead to the page that
+    reads them; with none, and none on its way, the person who may shape the areas gets the way to ask for them. An area
+    with nothing to say draws nothing. */
 export function NextLevelsPart({
   area,
   label,
@@ -202,8 +202,9 @@ export function NextLevelsPart({
   const [withdrawn, setWithdrawn] = useState(false);
 
   const inFlight = area.shaping ? inFlightWords(area.shaping) : null;
-  const press = shape?.onShapeNext !== undefined && askability(area, label).kind === 'askable';
-  if (inFlight === null && !press) return null;
+  const drafts = draftSummary(draftCounts(area), label);
+  const press = drafts === null && shape !== undefined && askability(area, label).kind === 'askable';
+  if (inFlight === null && drafts === null && !press) return null;
 
   const note = lowerGoalNote(area, label);
 
@@ -235,6 +236,13 @@ export function NextLevelsPart({
           {inFlight.words}
         </p>
       )}
+      {drafts && (
+        <p>
+          <Link className="hatch-readiness-link" to={nextLevelsPath(area.id, scopeKeys)}>
+            {drafts}
+          </Link>
+        </p>
+      )}
       {note && <p className="text-muted">{note}</p>}
       {shape && area.shaping?.state === 'waiting' && (
         <Button
@@ -247,14 +255,16 @@ export function NextLevelsPart({
         </Button>
       )}
       {press && (
-        <Button
-          className="hatch-readiness-cap-press"
+        <Link
+          className="hatch-readiness-link"
           aria-label={`Shape the next levels: ${area.name}`}
-          autoFocus={withdrawn}
-          onClick={() => shape?.onShapeNext?.(area.id)}
+          to={nextLevelsPath(area.id, scopeKeys)}
+          ref={(link) => {
+            if (withdrawn) link?.focus();
+          }}
         >
           Shape the next levels
-        </Button>
+        </Link>
       )}
       {refusal && (
         <p className="text-danger" role="alert">

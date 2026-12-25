@@ -54,6 +54,7 @@ import {
   appendPage,
   climbWords,
   costWords,
+  draftWords,
   goalWords,
   hasMore,
   levelWords,
@@ -66,6 +67,7 @@ import {
   startWords,
 } from '../lib/readinessSteer';
 import type { ReadinessMode, SteerList } from '../lib/readinessSteer';
+import { nextLevelsPath } from '../lib/productPage';
 import { scopeSearch } from '../lib/scope';
 import {
   MOST_PAGES,
@@ -902,6 +904,8 @@ function Facts({ row, phone, now }: { row: ReadinessAreaRow; phone: boolean; now
       )}
     </>
   );
+  const drafts = draftWords(row);
+  const draftsPart = drafts && <Link to={nextLevelsPath(row.id, [])}>{drafts}</Link>;
   const started = row.startedByAgent && startWords(row.startedByAgent, now);
 
   const parts: ReactNode[] = [
@@ -909,6 +913,7 @@ function Facts({ row, phone, now }: { row: ReadinessAreaRow; phone: boolean; now
     ...(phone ? numbers.slice(0, 1) : numbers).map((n) => <NumberPart key={n.name} n={n} />),
     row.cost && costWords(row.cost),
     row.movedAt && movedWords(row.movedAt, now),
+    !phone && draftsPart,
     !phone && shapingPart,
     !phone && started,
   ].filter(Boolean);
@@ -941,6 +946,7 @@ function Facts({ row, phone, now }: { row: ReadinessAreaRow; phone: boolean; now
                 <NumberPart n={n} />
               </div>
             ))}
+            {draftsPart && <div>{draftsPart}</div>}
             {shapingPart && <div>{shapingPart}</div>}
             {started && <div>{started}</div>}
             {row.waitsOn && <div>{row.waitsOn.why}</div>}
