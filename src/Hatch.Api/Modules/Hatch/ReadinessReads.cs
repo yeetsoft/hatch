@@ -372,14 +372,17 @@ internal static class ReadinessReads
 
         return new Stood(
             dto, history,
-            standingOf.Where(s => s.Value.Judgement.Waiting is not null).ToDictionary(s => s.Key, s => s.Value.Judgement.Waiting!.Why));
+            standingOf.Where(s => s.Value.Judgement.Waiting is not null).ToDictionary(s => s.Key, s => s.Value.Judgement.Waiting!.Why),
+            climbing);
     }
 
     /// <summary>A read, and what it worked out that the page does not carry.</summary>
     /// <param name="History">Each area's level changes, oldest first, by area id.</param>
     /// <param name="WaitWhy">Why each waiting climb waits, one of the <see cref="ClimbWait"/> words, by area id.</param>
+    /// <param name="Standing">Each laddered project's climbs as <see cref="ClimbStanding"/> read them, by project id.</param>
     internal sealed record Stood(
-        ReadinessDto Read, ILookup<long, (int Level, DateTimeOffset At)> History, IReadOnlyDictionary<long, string> WaitWhy);
+        ReadinessDto Read, ILookup<long, (int Level, DateTimeOffset At)> History, IReadOnlyDictionary<long, string> WaitWhy,
+        IReadOnlyDictionary<int, ClimbStandingRead> Standing);
 
     /// <summary>
     /// The issues each area's newest climb left open, by area id: only where that climb ended by lowering or clearing its
