@@ -3798,6 +3798,13 @@ public class EfHatchPitch
     public long? IssueId { get; set; }
     public EfHatchIssue? Issue { get; set; }
 
+    /// <summary>
+    /// For <c>key</c> only: the issue whose claim the key held when it filed,
+    /// or null. That key may give no call on the pitch while it holds the claim.
+    /// </summary>
+    public long? FiledDuringIssueId { get; set; }
+    public EfHatchIssue? FiledDuringIssue { get; set; }
+
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
 }

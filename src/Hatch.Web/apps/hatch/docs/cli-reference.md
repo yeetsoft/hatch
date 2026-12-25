@@ -645,11 +645,10 @@ too: the feed's own sentence, such as `HA: 4 ideas waiting against a floor of 6,
 them on the Pitches page. HA-3600 is brainstorming.` An idea is an epic or a
 brainstorm's pitch still waiting; the second clause appears where a pitch waits. A project with its feed off prints none, and a server
 too old to answer, or a read that fails, prints nothing extra.
-The same run then prints one line per project with pitches from outside
-unread, after the feed lines and before the rows, and over an empty queue
+The same run then prints one line per project with pitches unread, its own
+or from outside, after the feed lines and before the rows, and over an empty queue
 too: the screening job's own sentence, such as `AER: 12 pitches from outside
-unread. AER-40 is reading 25.` A project with screening off, or with nothing
-unread, prints none, and a server too old to answer, or a read that fails,
+unread. AER-40 is reading 25.` A project with nothing unread prints none, and a server too old to answer, or a read that fails,
 prints nothing extra.
 Run inside a checkout of a bound repository, with neither `--mine` nor an
 ancestor key, `queue` then lists each open pull request there that no issue

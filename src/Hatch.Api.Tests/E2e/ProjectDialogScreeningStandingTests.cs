@@ -10,7 +10,8 @@ namespace Hatch.Api.Tests.E2e;
 /// The sentence under the owner's "Runners read pitches from outside" switch, rendered
 /// in headless Chromium at 1280x800 against the real API serving the built bundle: where
 /// a project's screening stands, the verdict's own words from
-/// <c>GET /api/projects/screenings</c>. A project with screening off shows none.
+/// <c>GET /api/projects/screenings</c>. A project with screening off still shows it
+/// while one of its own pitches is unread.
 /// </summary>
 public class ProjectDialogScreeningStandingTests(ITestOutputHelper output)
 {
@@ -22,7 +23,7 @@ public class ProjectDialogScreeningStandingTests(ITestOutputHelper output)
         "(dialog, wording) => Array.from(dialog.querySelectorAll('p.hatch-section-hint')).filter(p => p.textContent.includes(wording)).map(p => p.textContent.trim()).join('|')";
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task TheOwnersDialog_ShowsWhereScreeningStands_OnlyWhereItIsOn()
+    public async Task TheOwnersDialog_ShowsWhereScreeningStands_WhetherTheSwitchIsOnOrOff()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -38,14 +39,14 @@ public class ProjectDialogScreeningStandingTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            var sentence = await deadline.BoundAsync(
-                "filing two projects, pitching one and turning the other's screening off", () => FileProjectsAsync(baseUrl));
-            output.WriteLine($"the API's sentence: {sentence}");
+            var (outsideSentence, ownSentence) = await deadline.BoundAsync(
+                "filing two projects, pitching both and turning one's screening off", () => FileProjectsAsync(baseUrl));
+            output.WriteLine($"the API's sentences: {outsideSentence} / {ownSentence}");
 
             await harness.OpenAsync(deadline, baseUrl, "/projects");
 
             var violations = new List<string>();
-            foreach (var (key, expected) in new[] { ("SCS", sentence), ("SCO", "") })
+            foreach (var (key, expected) in new[] { ("SCS", outsideSentence), ("SCO", ownSentence) })
             {
                 var dialog = $"[role=dialog]:has(h3:text-is(\"Edit {key}\"))";
                 await harness.ClickAsync(deadline, $"tr:has(code:text-is(\"{key}\")) button:text-is(\"Edit\")");
@@ -77,8 +78,8 @@ public class ProjectDialogScreeningStandingTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Files SCS with an outside pitch unread and SCO with screening off, and returns the sentence the API gives SCS.</summary>
-    private static async Task<string> FileProjectsAsync(string baseUrl)
+    /// <summary>Files SCS with an outside pitch unread and SCO with screening off and an own pitch unread, and returns the sentence the API gives each.</summary>
+    private static async Task<(string Outside, string Own)> FileProjectsAsync(string baseUrl)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -97,13 +98,18 @@ public class ProjectDialogScreeningStandingTests(ITestOutputHelper output)
             new PitchBatchRequest(scsId, "screening-standing-test", [new PitchBatchItemRequest("A pitch from outside", "Body of the pitch.")]));
         Assert.True(batch.IsSuccessStatusCode, $"POST /api/pitches/batch answered {(int)batch.StatusCode}: {await batch.Content.ReadAsStringAsync()}");
 
+        using var own = await http.PostAsJsonAsync("/api/pitches", new PitchCreateRequest(scoId, "A pitch of its own", "Body of the pitch."));
+        Assert.True(own.IsSuccessStatusCode, $"POST /api/pitches answered {(int)own.StatusCode}: {await own.Content.ReadAsStringAsync()}");
+
         using var off = await http.PutAsJsonAsync($"/api/projects/{scoId}/screening", new ProjectScreeningWriteRequest(false));
         Assert.True(off.IsSuccessStatusCode, $"PUT screening answered {(int)off.StatusCode}: {await off.Content.ReadAsStringAsync()}");
 
         var screenings = JsonDocument.Parse(await http.GetStringAsync("/api/projects/screenings")).RootElement.EnumerateArray().ToList();
         Assert.Equal(["SCO", "SCS"], screenings.Select(s => s.GetProperty("projectKey").GetString()!).Where(k => k.StartsWith("SC")).Order().ToList());
         var standing = screenings.Single(s => s.GetProperty("projectKey").GetString() == "SCS");
-        Assert.False(screenings.Single(s => s.GetProperty("projectKey").GetString() == "SCO").GetProperty("on").GetBoolean());
-        return standing.GetProperty("sentence").GetString()!;
+        var offStanding = screenings.Single(s => s.GetProperty("projectKey").GetString() == "SCO");
+        Assert.False(offStanding.GetProperty("on").GetBoolean());
+        Assert.StartsWith("SCO: 1 pitch of its own unread.", offStanding.GetProperty("sentence").GetString());
+        return (standing.GetProperty("sentence").GetString()!, offStanding.GetProperty("sentence").GetString()!);
     }
 }

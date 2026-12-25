@@ -9,8 +9,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// verdict cannot disagree. The batch and the unread rule are <see cref="ScreeningBatch"/>'s;
 /// nothing here restates them.
 ///
-/// <para>It returns early, in order, so a quiet project is cheap: the setting off reads nothing;
-/// no unread pitch is one count and nothing else.</para>
+/// <para>It returns early so a quiet project is cheap: no unread pitch is one count and
+/// nothing else. The setting off leaves pitches from outside out of it, not the project's own.</para>
 /// </summary>
 public static class ScreeningStanding
 {
@@ -19,12 +19,15 @@ public static class ScreeningStanding
     {
         IReadOnlyList<long> none = [];
 
-        if (!project.ScreensPitches)
-            return (ScreeningVerdict.Judge(project.Key, false, 0, 0, 0, null, [], rowCovers: false, now), null, none);
-
-        var unread = await ScreeningBatch.Unread(db, project.Id).AsNoTracking().CountAsync(ct);
-        if (unread == 0)
-            return (ScreeningVerdict.Judge(project.Key, true, 0, 0, 0, null, [], rowCovers: false, now), null, none);
+        var on = project.ScreensPitches;
+        var counts = await ScreeningBatch.Unread(db, project.Id).AsNoTracking()
+            .GroupBy(p => p.SourceKind == PitchSourceKinds.Outside)
+            .Select(g => new { Outside = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        var own = counts.Where(c => !c.Outside).Sum(c => c.Count);
+        var outside = counts.Where(c => c.Outside).Sum(c => c.Count);
+        if (own + outside == 0)
+            return (ScreeningVerdict.Judge(project.Key, on, 0, 0, 0, 0, null, [], rowCovers: false, now), null, none);
 
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
         var pastReview = Columns.AtOrPastReviewIds(statuses);
@@ -54,17 +57,17 @@ public static class ScreeningStanding
 
         var stuck = await ScreeningBatch.Stuck(db, project.Id).AsNoTracking().CountAsync(ct);
 
-        var candidates = await ScreeningBatch.Unread(db, project.Id).AsNoTracking()
-            .OrderBy(p => p.CreatedAt).ThenBy(p => p.Id)
+        var candidates = await ScreeningBatch.Ordered(ScreeningBatch.Unread(db, project.Id)).AsNoTracking()
             .Take(ScreeningBatch.Max)
-            .Select(p => new ScreeningBatch.Candidate(p.Id, p.CreatedAt, p.Body.Length))
+            .Select(p => new ScreeningBatch.Candidate(p.Id, p.CreatedAt, p.Body.Length, p.SourceKind != PitchSourceKinds.Outside))
             .ToListAsync(ct);
         var batch = ScreeningBatch.Take(candidates);
 
         var verdict = ScreeningVerdict.Judge(
             project.Key,
-            on: true,
-            unread,
+            on,
+            own,
+            outside,
             stuck,
             batch.Count,
             open is null ? null : new ScreeningOpen($"{project.Key}-{open.Number}", openPitches),
