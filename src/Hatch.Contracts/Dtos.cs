@@ -5833,6 +5833,23 @@ public record ReadinessProjectDto(
 /// <param name="UnpricedSessions">The sessions with no price, which add nothing to <paramref name="SpentUsd"/>.</param>
 public record ReadinessCostDto(decimal SpentUsd, int UnpricedSessions);
 
+/// <summary>What one area's work has cost, in total and at each level.</summary>
+/// <param name="SpentUsd">The sum of every priced session's cost, in US dollars.</param>
+/// <param name="UnpricedSessions">The sessions with no price, which add nothing to <paramref name="SpentUsd"/>.</param>
+/// <param name="ByLevel">
+/// The same two figures split by level, levels ascending and then the part with no level. The entries add up to the two
+/// totals. A level with no session has no entry.
+/// </param>
+public record ReadinessAreaCostDto(decimal SpentUsd, int UnpricedSessions, IReadOnlyList<ReadinessLevelCostDto> ByLevel);
+
+/// <summary>The part of an area's cost at one level.</summary>
+/// <param name="Level">
+/// The level a climb filed the nearest issue at, itself or above, for this area; null where no climb filed one.
+/// </param>
+/// <param name="SpentUsd">The sum of every priced session's cost, in US dollars.</param>
+/// <param name="UnpricedSessions">The sessions with no price, which add nothing to <paramref name="SpentUsd"/>.</param>
+public record ReadinessLevelCostDto(int? Level, decimal SpentUsd, int UnpricedSessions);
+
 /// <summary>One waiting pitch as the readiness read carries it. Never its body.</summary>
 /// <param name="SourceKind">One of <c>brainstorm</c>, <c>person</c>, <c>key</c> or <c>outside</c>.</param>
 /// <param name="Source">
@@ -5924,7 +5941,7 @@ public record ReadinessLadderLevelDto(
 /// <param name="Numbers">The latest value of each name posted on the area, by name; empty where it has none. A heading may carry some.</param>
 /// <param name="StageName">The level's stage as the project's ladder names it, else as <paramref name="LevelStage"/>; null for a heading.</param>
 /// <param name="Climb">Where the area's climb stands; absent for a heading and in a project with no ladder.</param>
-/// <param name="Cost">What the area's own work has cost: every issue a climb filed for it and every epic serving one of its capabilities, each with everything beneath it, counted once. Nothing rolls up from an area under it. Present on <c>GET /api/readiness</c> only, a heading's too.</param>
+/// <param name="Cost">What the area's own work has cost: every issue a climb filed for it and every epic serving one of its capabilities, each with everything beneath it, counted once. Nothing rolls up from an area under it. Split by level in <c>byLevel</c>. Present on <c>GET /api/readiness</c> only, a heading's too.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
@@ -5933,7 +5950,7 @@ public record ReadinessAreaDto(
     string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false,
     IReadOnlyList<ReadinessNumberDto>? Numbers = null, string? StageName = null, ReadinessShapingDto? Shaping = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessClimbDto? Climb = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessAreaCostDto? Cost = null);
 
 /// <summary>One name's latest value on an area, beside what it read a week and four weeks before that day.</summary>
 /// <param name="Day">The latest day the area has a value for the name.</param>

@@ -590,9 +590,12 @@ internal static class ReadinessReads
     }
 
     /// <summary>
-    /// What each area's work has cost, from the sets of issues <see cref="CostsAsync"/> counted for it.
+    /// What each area's work has cost, from the sets of issues <see cref="CostsAsync"/> counted for it and the level it
+    /// read for those a climb filed.
     /// </summary>
-    private sealed class AreaCosts(Dictionary<long, HashSet<long>> sets, Dictionary<long, (decimal Spent, int Unpriced)> byIssue)
+    private sealed class AreaCosts(
+        Dictionary<long, HashSet<long>> sets, Dictionary<long, Dictionary<long, int>> levels,
+        Dictionary<long, (decimal Spent, int Unpriced)> byIssue)
     {
         private ReadinessCostDto Sum(IEnumerable<long> ids)
         {
@@ -608,8 +611,29 @@ internal static class ReadinessReads
             return new ReadinessCostDto(spent, unpriced);
         }
 
-        /// <summary>One area's own work. An area nothing counts toward reads zero.</summary>
-        internal ReadinessCostDto OfArea(long areaId) => Sum(sets.GetValueOrDefault(areaId) ?? []);
+        /// <summary>
+        /// One area's own work, and the same split by level: ascending, then the part with no level. Only an issue with
+        /// a session makes an entry. An area nothing counts toward reads zero and no entry.
+        /// </summary>
+        internal ReadinessAreaCostDto OfArea(long areaId)
+        {
+            var set = sets.GetValueOrDefault(areaId) ?? [];
+            var total = Sum(set);
+            var levelOf = levels.GetValueOrDefault(areaId) ?? [];
+
+            var byLevel = set
+                .Where(byIssue.ContainsKey)
+                .GroupBy(id => levelOf.TryGetValue(id, out var level) ? level : (int?)null)
+                .OrderBy(g => g.Key is null).ThenBy(g => g.Key)
+                .Select(g =>
+                {
+                    var sum = Sum(g);
+                    return new ReadinessLevelCostDto(g.Key, sum.SpentUsd, sum.UnpricedSessions);
+                })
+                .ToList();
+
+            return new ReadinessAreaCostDto(total.SpentUsd, total.UnpricedSessions, byLevel);
+        }
 
         /// <summary>A project's work: the areas' issues joined, so one two areas count is counted once.</summary>
         internal ReadinessCostDto OfProject(IEnumerable<long> areaIds) =>
@@ -619,23 +643,24 @@ internal static class ReadinessReads
     /// <summary>
     /// What each area's work has cost. An area counts every issue a climb filed for it and every epic serving one of its
     /// capabilities, each with everything beneath it at any depth, joined by id so each issue is counted once. Nothing
-    /// rolls up from an area under it. The tree and the work log are read through no query filter and on boards only,
-    /// as <see cref="AmbitionBudget.SpentAsync"/> reads them: a session in a project the reader cannot see still counts,
-    /// and only totals leave. Three statements however many areas, and none where no area has an issue to count from.
+    /// rolls up from an area under it. An issue's level is that of the nearest issue, itself or above it, that a climb
+    /// filed for that area, and it has none where there is no such issue. The tree and the work log are read through no
+    /// query filter and on boards only, as <see cref="AmbitionBudget.SpentAsync"/> reads them: a session in a project the
+    /// reader cannot see still counts, and only totals leave. Three statements however many areas, and none where no area
+    /// has an issue to count from.
     /// </summary>
     private static async Task<AreaCosts> CostsAsync(
         HatchContext db, List<long> areaIds, List<(long Id, long AreaId)> capabilities,
         Dictionary<long, List<Epic>> serving, CancellationToken ct)
     {
         var roots = new Dictionary<long, HashSet<long>>();
-        if (areaIds.Count > 0)
-        {
-            var filed = await db.AreaClimbIssues.AsNoTracking()
+        var filed = areaIds.Count == 0
+            ? []
+            : await db.AreaClimbIssues.AsNoTracking()
                 .Where(f => areaIds.Contains(f.AreaId))
-                .Select(f => new { f.AreaId, f.IssueId })
+                .Select(f => new { f.AreaId, f.IssueId, f.Level })
                 .ToListAsync(ct);
-            foreach (var f in filed) Of(f.AreaId).Add(f.IssueId);
-        }
+        foreach (var f in filed) Of(f.AreaId).Add(f.IssueId);
 
         foreach (var (id, areaId) in capabilities)
             foreach (var epic in serving.GetValueOrDefault(id) ?? [])
@@ -643,11 +668,26 @@ internal static class ReadinessReads
 
         HashSet<long> Of(long areaId) => roots.TryGetValue(areaId, out var set) ? set : roots[areaId] = [];
 
-        if (roots.Values.All(r => r.Count == 0)) return new AreaCosts([], []);
+        if (roots.Values.All(r => r.Count == 0)) return new AreaCosts([], [], []);
 
         var descend = await AmbitionBudget.DescendantsAsync(db, ct);
         var sets = roots.ToDictionary(r => r.Key, r => r.Value.SelectMany(root => descend(root)).Concat(r.Value).ToHashSet());
         var ids = sets.Values.SelectMany(s => s).Distinct().ToList();
+
+        // Each filed issue writes its level over itself and everything beneath it, the largest subtree first, so the
+        // nearest filed issue above any one issue has the smallest and writes last.
+        var levels = filed.GroupBy(f => f.AreaId).ToDictionary(
+            area => area.Key,
+            area =>
+            {
+                var levelOf = new Dictionary<long, int>();
+                foreach (var (level, subtree) in area
+                             .Select(f => (f.Level, Subtree: descend(f.IssueId).Append(f.IssueId).ToList()))
+                             .OrderByDescending(f => f.Subtree.Count))
+                    foreach (var id in subtree)
+                        levelOf[id] = level;
+                return levelOf;
+            });
 
         var rows = await db.WorkLog.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(w => ids.Contains(w.IssueId))
@@ -655,7 +695,7 @@ internal static class ReadinessReads
             .Select(g => new { IssueId = g.Key, Spent = g.Sum(w => w.CostUsd ?? 0m), Unpriced = g.Count(w => w.CostUsd == null) })
             .ToListAsync(ct);
 
-        return new AreaCosts(sets, rows.ToDictionary(r => r.IssueId, r => (r.Spent, r.Unpriced)));
+        return new AreaCosts(sets, levels, rows.ToDictionary(r => r.IssueId, r => (r.Spent, r.Unpriced)));
     }
 
     /// <summary>One project's proposals: those listed, and how many more wait.</summary>
