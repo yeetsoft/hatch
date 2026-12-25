@@ -91,7 +91,7 @@ public class ReadinessScheduleDialogTests(ITestOutputHelper output)
 
             await deadline.BoundAsync("filing two projects, three areas and a workspace with three rooms", () => SeedAsync(baseUrl));
 
-            await harness.OpenAsync(deadline, baseUrl, "/portfolio", reducedMotion: true);
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report", reducedMotion: true);
             await harness.WaitForVisibleAsync(deadline, Press);
 
             // The bodies Post one now sends, to see what each room's post asks for.

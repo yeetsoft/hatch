@@ -80,7 +80,7 @@ public class ReadinessProposalsPageTests(ITestOutputHelper output)
             var seeded = await deadline.BoundAsync("filing the pitches", () => FileAsync(baseUrl));
             await deadline.BoundAsync("seeding the ladder and the call", () => SeedAsync(harness.Services, seeded));
 
-            await harness.OpenAsync(deadline, baseUrl, "/portfolio?scope=LAD");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report&scope=LAD");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-proposal");
             var read = await harness.EvaluateAsync<PageRead>(deadline, "reading the proposals", ReadScript);
 
@@ -111,7 +111,7 @@ public class ReadinessProposalsPageTests(ITestOutputHelper output)
             }
 
             // A project with no ladder has none, whatever waits in it.
-            await harness.GoToAsync(deadline, "/portfolio?scope=PLN");
+            await harness.GoToAsync(deadline, "/portfolio?view=report&scope=PLN");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-project__empty");
             Assert.Equal(0, await harness.EvaluateAsync<int>(deadline, "counting the plain project's", "() => document.querySelectorAll('.hatch-readiness-proposals').length"));
 
@@ -122,7 +122,7 @@ public class ReadinessProposalsPageTests(ITestOutputHelper output)
             Assert.DoesNotContain(Own, paper);
 
             // Pressing a row opens that pitch on the Pitches page.
-            await harness.GoToAsync(deadline, "/portfolio?scope=LAD");
+            await harness.GoToAsync(deadline, "/portfolio?view=report&scope=LAD");
             await harness.ClickAsync(deadline, $".hatch-readiness-proposal:has-text(\"{Asked}\")");
             await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-card");
             await deadline.BoundAsync("reading the pitch", () => Assertions.Expect(harness.Page!.Locator(".hatch-pitch-card .hatch-pitch-title")).ToHaveTextAsync(Asked));

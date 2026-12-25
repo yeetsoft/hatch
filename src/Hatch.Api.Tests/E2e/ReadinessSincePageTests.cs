@@ -98,7 +98,7 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
             await deadline.BoundAsync("filing the areas and their history", () => SeedAsync(baseUrl, harness.Services));
 
             // A first visit: the last seven days, said beside the press, and recorded once.
-            await harness.OpenAsync(deadline, baseUrl, "/portfolio");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await WaitForRowsAsync(harness, deadline, "Alerts:rose from 4|Billing:fell from 7|Menus:-|Search:-|Stations:|Sensors:-");
             await harness.WaitForVisibleAsync(deadline, $"{Note}:text-is(\"This is your first visit, so this covers the last seven days.\")");
@@ -197,7 +197,7 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
             }
 
             // Coming back is a visit like any other: it reads from the one just recorded, with no first-visit note.
-            await harness.GoToAsync(deadline, "/portfolio");
+            await harness.GoToAsync(deadline, "/portfolio?view=report");
             await WaitForRowsAsync(harness, deadline, "Alerts:-|Billing:-|Menus:-|Search:-|Stations:|Sensors:-");
             Assert.False(await harness.IsVisibleAsync(deadline, Note));
 

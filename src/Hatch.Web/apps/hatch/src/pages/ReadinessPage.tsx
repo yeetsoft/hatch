@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Button, EmptyState, PageHeader } from '@hatch/ui';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getReadiness, putReadinessVisit } from '../api/client';
+import { AmbitionViewSwitch } from '../components/AmbitionViewSwitch';
 import { AddAreaButton } from '../components/AreaDialogs';
 import { ReadinessDownloadButton } from '../components/ReadinessDownload';
 import { ReadinessChart } from '../components/ReadinessChart';
@@ -10,6 +11,7 @@ import { ReadinessPaceDialog } from '../components/ReadinessPaceDialog';
 import { ReadinessScheduleButton } from '../components/ReadinessScheduleDialog';
 import { ReadinessScale } from '../components/ReadinessScale';
 import { ReadinessSince } from '../components/ReadinessSince';
+import { ReadinessSteer } from '../components/ReadinessSteer';
 import { ShapeNextLevelsDialog } from '../components/ShapeNextLevelsDialog';
 import { ScopeGate } from '../components/ScopeGate';
 import { TrlDot } from '../components/TrlDot';
@@ -24,6 +26,8 @@ import { mayShape } from '../lib/readinessShaping';
 import { canSetSchedule } from '../lib/reportSchedule';
 import { areaInAddress, paceInAddress, withoutPace } from '../lib/readinessDetail';
 import { sinceFor, sinceHead, sinceInAddress, sincePressLabel, withoutSince } from '../lib/readinessSince';
+import { readinessMode, withReadinessMode } from '../lib/readinessSteer';
+import type { ReadinessMode } from '../lib/readinessSteer';
 import { scopeSearch } from '../lib/scope';
 import type { SinceChoice } from '../lib/readinessSince';
 import { LOOKS, LOOK_WORDS } from '../lib/trl';
@@ -43,19 +47,39 @@ export interface ReadinessView {
 }
 
 /**
- * Every area of the projects in scope as one chart on the Technology Readiness Level (TRL) scale, with what stops each
- * one. The server takes one project or none, so one project in scope is asked for by itself, and more are read together
- * and narrowed here.
+ * Every area of the projects in scope, two ways. Steer, which the page opens on, is one row for each. Report is one
+ * chart on the Technology Readiness Level (TRL) scale, with what stops each area. The address says which.
+ *
+ * The chart's server read takes one project or none, so one project in scope is asked for by itself, and more are read
+ * together and narrowed here.
  */
 export function ReadinessPage() {
   return (
     <ScopeGate>
-      <ReadinessContent />
+      <ReadinessModes />
     </ScopeGate>
   );
 }
 
-function ReadinessContent() {
+/* Two components rather than a branch inside one, so Steer makes none of the chart's read and never records a visit. A
+   change of side is a new history entry, so Back returns to the side before; a press that only tidies the address
+   replaces the entry, and one that changes nothing does nothing. */
+function ReadinessModes() {
+  const [params] = useSearchParams();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const mode = readinessMode(params);
+
+  const onView = (next: ReadinessMode) => {
+    const search = scopeSearch(withReadinessMode(params, next));
+    if (search === scopeSearch(params)) return;
+    navigate({ pathname, search }, { replace: next === mode });
+  };
+
+  return mode === 'report' ? <ReadinessContent onView={onView} /> : <ReadinessSteer onView={onView} />;
+}
+
+function ReadinessContent({ onView }: { onView: (mode: ReadinessMode) => void }) {
   usePrintLight();
   const scope = useScope();
   const { me } = useMe();
@@ -106,15 +130,19 @@ function ReadinessContent() {
     putReadinessVisit().catch(() => {});
   }, [current, data]);
 
-  /* Picking a choice takes `since` out of the address, so a copied address opens the page as it is seen. The entry is
-     replaced, so Back is not a trap. `scopeSearch` writes the scope's commas as they were, which `setSearchParams`
-     would not. */
+  /* Takes a part out of the address. It says `view=report` as it goes, since that part may be all that held the
+     chart open. The entry is replaced, so Back is not a trap. `scopeSearch` writes the scope's commas as they were,
+     which `setSearchParams` would not. */
+  const rewrite = (next: URLSearchParams) =>
+    navigate({ pathname, search: scopeSearch(withReadinessMode(next, 'report')), hash }, { replace: true });
+
+  /* Picking a choice takes `since` out of the address, so a copied address opens the page as it is seen. */
   const onChoose = (next: SinceChoice) => {
     setPicked(next);
-    if (fromAddress !== null) navigate({ pathname, search: scopeSearch(withoutSince(params)), hash }, { replace: true });
+    if (fromAddress !== null) rewrite(withoutSince(params));
   };
 
-  if (error && !data) return <ReadinessFailed error={error} onRetry={reload} />;
+  if (error && !data) return <ReadinessFailed error={error} onRetry={reload} onView={onView} />;
   if (!data || !current) return <p className="text-muted">Loading…</p>;
 
   return (
@@ -130,16 +158,25 @@ function ReadinessContent() {
       since={{ choice, basis: data.basis, onChoose }}
       openArea={areaInAddress(params)}
       openPace={paceInAddress(params)}
-      onPaceClosed={() => navigate({ pathname, search: scopeSearch(withoutPace(params)), hash }, { replace: true })}
+      onPaceClosed={() => rewrite(withoutPace(params))}
+      onView={onView}
     />
   );
 }
 
 /** What stays where the read fails: the header, what failed and a way to ask again. */
-export function ReadinessFailed({ error, onRetry }: { error: string; onRetry: () => void }) {
+export function ReadinessFailed({
+  error,
+  onRetry,
+  onView,
+}: {
+  error: string;
+  onRetry: () => void;
+  onView?: (mode: ReadinessMode) => void;
+}) {
   return (
     <div className="hatch-page">
-      <ReadinessHeader />
+      <ReadinessHeader onView={onView} />
       <div className="hatch-readiness-failed" role="alert">
         <p className="text-danger">Portfolio could not be read: {error}</p>
         <Button onClick={onRetry}>Try again</Button>
@@ -148,11 +185,22 @@ export function ReadinessFailed({ error, onRetry }: { error: string; onRetry: ()
   );
 }
 
-/** The page's heading: the title and a line ending in the link that opens the scale. */
-export function ReadinessHeader({ actions, laddered = false }: { actions?: ReactNode; /** One project is shown and it has a ladder. */ laddered?: boolean } = {}) {
+/** The report's heading: the title, the switch beside it and a line ending in the link that opens the scale. */
+export function ReadinessHeader({
+  actions,
+  laddered = false,
+  onView,
+}: {
+  actions?: ReactNode;
+  /** One project is shown and it has a ladder. */
+  laddered?: boolean;
+  /** Changes the side; left off, no switch is drawn. */
+  onView?: (mode: ReadinessMode) => void;
+} = {}) {
   return (
     <PageHeader
       title="Portfolio"
+      switcher={onView && <AmbitionViewSwitch mode="report" onView={onView} />}
       description={
         <>
           {laddered
@@ -249,6 +297,7 @@ export function ReadinessBody({
   openArea,
   openPace,
   onPaceClosed,
+  onView,
 }: {
   read: ReadinessRead;
   /** The projects' own marks, for the line above each project's rows. */
@@ -273,6 +322,8 @@ export function ReadinessBody({
   openPace?: string;
   /** Takes `pace` out of the address once that dialog closes. */
   onPaceClosed?: () => void;
+  /** Changes the side of the page; left off, no switch is drawn. */
+  onView?: (mode: ReadinessMode) => void;
 }) {
   const areas = areasOf(read.projects);
   /* The shared parts - the heading, the lead line, the column heads, the bands and About - follow a ladder only where
@@ -319,6 +370,7 @@ export function ReadinessBody({
     <div className="hatch-page hatch-readiness-page">
       <ReadinessHeader
         laddered={one?.ladder != null}
+        onView={onView}
         actions={
           chooser || adder || pacer || downloader || poster ? (
             <>

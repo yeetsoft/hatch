@@ -88,7 +88,7 @@ public class ReadinessDownloadTests(ITestOutputHelper output)
             var held = new TaskCompletionSource();
             var asked = new TaskCompletionSource();
             var requests = new List<string>();
-            await harness.OpenAsync(deadline, baseUrl, "/portfolio", context => context.RouteAsync(
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report", context => context.RouteAsync(
                 url => new Uri(url).AbsolutePath == "/api/readiness.pdf",
                 async route =>
                 {
@@ -257,7 +257,7 @@ public class ReadinessDownloadTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             var seed = await deadline.BoundAsync("filing two projects", () => FileProjectsAsync(baseUrl));
 
-            await harness.OpenAsync(deadline, baseUrl, "/portfolio");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await harness.WaitForVisibleAsync(deadline, HeaderPress);
 

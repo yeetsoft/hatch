@@ -89,7 +89,7 @@ public class ReadinessStartedPageTests(ITestOutputHelper output)
             var filed = await deadline.BoundAsync("filing the pitches", () => FileAsync(baseUrl));
             var area = await deadline.BoundAsync("seeding the ladder and the starts", () => SeedAsync(harness.Services, filed));
 
-            await harness.OpenAsync(deadline, baseUrl, "/portfolio?scope=LAD");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report&scope=LAD");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-started__row");
             var read = await harness.EvaluateAsync<PageRead>(deadline, "reading the starts", ReadScript);
 
@@ -140,7 +140,7 @@ public class ReadinessStartedPageTests(ITestOutputHelper output)
             Assert.DoesNotContain("twice", paper);
 
             // The title opens that pitch on the Pitches page.
-            await harness.GoToAsync(deadline, "/portfolio?scope=LAD");
+            await harness.GoToAsync(deadline, "/portfolio?view=report&scope=LAD");
             await harness.ClickAsync(deadline, $".hatch-readiness-started__title:has-text(\"{Standing}\")");
             await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-row");
             await deadline.BoundAsync("reading the pitch", () => Assertions.Expect(harness.Page!.Locator(".hatch-pitch-row .hatch-pitch-row-title")).ToHaveTextAsync(Standing));

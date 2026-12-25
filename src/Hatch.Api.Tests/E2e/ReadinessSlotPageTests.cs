@@ -70,7 +70,7 @@ public class ReadinessSlotPageTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             var seeded = await deadline.BoundAsync("filing a project with a goal", () => FileAsync(baseUrl));
 
-            await harness.OpenAsync(deadline, baseUrl, "/portfolio");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await harness.WaitForVisibleAsync(deadline, RowTitle(Area));
             await harness.EvaluateAsync<bool>(deadline, "marking the page", "() => { window.__noReload = true; return true; }");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectEvent, ReadinessRead } from '../../../types';
+import type { ProjectEvent, ReadinessAreaList, ReadinessRead } from '../../../types';
 import { lookOf } from '../../../lib/readiness';
 import { sentenceText } from '../../../lib/readinessSentence';
 import { blankState, readFrom } from './smallState';
@@ -148,5 +148,28 @@ describe('GET /api/areas/:id/events', () => {
       expect(a.goal === null || a.goal !== undefined).toBe(true);
       if (a.level === null) expect(a.goal).toBeNull();
     }
+  });
+});
+
+describe('GET /api/readiness/areas', () => {
+  it('answers a row for each area of the chart, in its order, a page at a time', async () => {
+    const { body: chart } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const names = chart.projects[0].areas.map((a) => a.name);
+
+    const { body: first } = await readFrom<ReadinessAreaList>(state(), '/api/readiness/areas?offset=0&limit=3');
+    expect(first.total).toBe(names.length);
+    expect(first.rows.map((r) => r.name)).toEqual(names.slice(0, 3));
+
+    const { body: rest } = await readFrom<ReadinessAreaList>(state(), '/api/readiness/areas?offset=3&limit=200');
+    expect(rest.rows.map((r) => r.name)).toEqual(names.slice(3));
+  });
+
+  it('marks the heading, what waits on a person, and nothing for a project that is not the sample\'s', async () => {
+    const { body } = await readFrom<ReadinessAreaList>(state(), '/api/readiness/areas?offset=0&limit=200');
+    expect(body.rows.filter((r) => r.heading).map((r) => r.name)).toEqual(['Station operations']);
+    expect(body.rows.find((r) => r.name === 'Menus')!.waitsOn?.who).toBe('person');
+
+    const { body: none } = await readFrom<ReadinessAreaList>(state(), '/api/readiness/areas?projectId=99&offset=0&limit=200');
+    expect(none).toMatchObject({ total: 0, rows: [] });
   });
 });
