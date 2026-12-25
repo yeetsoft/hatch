@@ -814,16 +814,16 @@ written only through `PUT /projects/{id}/shaping` (`ProjectsController.PutShapin
 `ProjectShapingWriteRequest(DailyLimit)`), guarded as `PutFeed` is: `[RequireRole(User)]`, `NotAPerson`, then
 an owner check answering `403` naming the key. A limit outside 1 to 100 is `400` and writes nothing; a body equal
 to what is stored writes and logs nothing; the answer is the project, as `PutFeed`'s is. `ProjectDto` carries it
-as `ShapingDailyLimit`, because the project dialog reads and sets it without the whole readiness read (which
-carries it too). The dialog's owner-only field is **Shaping tickets filed a day**; anyone else reads *Files up to N
-shaping tickets a day.*
+as `ShapingDailyLimit`, because the Readiness page's **Pace** dialog reads it from the project list and sets it.
+The dialog's owner-only field is **Shaping tickets filed a day**; anyone else reads *Hatch files up to N shaping
+tickets a day.* and what happens past that.
 
 How many areas climb at once is another: `AreasClimbingAtOnce` (default 3, `ProjectClimbs.DefaultAtOnce`; 1 to
 100). It is written only through `PUT /projects/{id}/climbs` (`ProjectsController.PutClimbs`, body
 `ProjectClimbsWriteRequest(AtOnce)`), guarded and answered as `PutShaping` is, and `ProjectDto` carries it as
-`areasClimbingAtOnce`. `ClimbStanding` hands it to `ClimbVerdict.Judge` as the number of places. The project
-dialog's owner-only field is **Areas climbing at once**, under **Climbs**; anyone else reads *Up to N areas climb at
-once.*
+`areasClimbingAtOnce`. `ClimbStanding` hands it to `ClimbVerdict.Judge` as the number of places. The **Pace**
+dialog's owner-only field is **Areas climbing at once**; anyone else reads *Up to N areas climb at once.* and what
+happens past that.
 
 The agent allowance is one more: `AgentAllowancePerDay` (default 0, `ProjectAgentAllowance`'s `DefaultPerDay`;
 0 to 100), how many pitches a day an agent's yes may start, and `AgentAllowanceSetBy`, the person id of whoever
@@ -834,8 +834,9 @@ as `PutShaping` is. A change stores the caller as the setter and writes one `age
 authority: each read asks whether they still own the project. `ProjectDto` carries `agentAllowancePerDay`,
 `agentAllowanceSetBy` (the setter's name while they own it) and `agentAllowanceHoldsNothing` (true where they no
 longer do). The stored number is left as it was, and sending that same number then is a write, which makes the
-sender the setter. `PitchVerdictsController` spends it: see [Pitch](#pitch). The dialog's owner-only field is
-**Pitches an agent may start a day**; anyone else reads *Agents may start up to N pitches a day.*
+sender the setter. `PitchVerdictsController` spends it: see [Pitch](#pitch). The **Pace** dialog's owner-only field
+is **Pitches an agent may start a day**; anyone else reads *Agents may start up to N of this project's own pitches a
+day.* and what happens past that.
 
 `ShapingJob` (every fifteen minutes, `FeedJob`'s shell) and the route that asks share one filing path,
 `ShapingFiler.FileDueAsync`, so they cannot disagree. The job's one read is the projects with an
