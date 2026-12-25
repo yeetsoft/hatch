@@ -10887,6 +10887,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-app:has(.hatch-readiness-page) > .hatch-newer-hatch-notice,
   .hatch-app:has(.hatch-readiness-page) > .hatch-pull-indicator,
   body:has(.hatch-readiness-page) .hatch-confirmations,
+  .hatch-readiness-page .hatch-page-header__switch,
   .hatch-readiness-link,
   .hatch-readiness-scale__toggle,
   .hatch-readiness-dot::after,
@@ -10994,6 +10995,225 @@ button.hatch-readiness-since-item[aria-current='true'] {
 
   .hatch-ambition-card__facts {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- The Readiness page, Steer ---- */
+
+/* One row for each area: a title line, then muted lines under it. The minimum height is the drawn row's, so a row that
+   has not come near yet holds its place and the scrollbar does not jump. */
+.hatch-steer-list {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.hatch-steer-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 4.25rem;
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.hatch-steer-row:first-child {
+  border-top: none;
+}
+
+.hatch-steer-row--under {
+  margin-left: var(--sp-6);
+  border-left: 1px solid var(--line-strong);
+}
+
+.hatch-steer-row--heading {
+  background: var(--bg);
+}
+
+.hatch-steer-row:hover {
+  background: var(--primary-bg);
+}
+
+.hatch-steer-row__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hatch-steer-row__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.hatch-steer-row__name {
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.hatch-steer-row__name:hover {
+  text-decoration: underline;
+}
+
+.hatch-steer-pill {
+  padding: 1px var(--sp-2-5);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--ink);
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+
+.hatch-steer-pill--climbing {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+}
+
+.hatch-steer-pill--waiting {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.hatch-steer-row__work {
+  color: var(--muted);
+  font-size: var(--t-body);
+  overflow-wrap: anywhere;
+}
+
+.hatch-steer-key {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.hatch-steer-row__meta {
+  color: var(--muted);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-steer-row__waits {
+  color: var(--warn-ink);
+  font-size: var(--t-label);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.hatch-steer-change {
+  white-space: nowrap;
+}
+
+.hatch-steer-change--up {
+  color: var(--success-ink);
+}
+
+.hatch-steer-change--down {
+  color: var(--danger-ink);
+}
+
+.hatch-steer-row__chevron {
+  color: var(--muted);
+}
+
+.hatch-steer-row__more-press {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: var(--t-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hatch-steer-row__name:focus-visible,
+.hatch-steer-key:focus-visible,
+.hatch-steer-row__more-press:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.hatch-steer-project {
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+
+.hatch-steer-project:first-child {
+  border-top: none;
+}
+
+.hatch-steer-project__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--t-section);
+}
+
+.hatch-steer-project__name {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.hatch-steer-more {
+  display: flex;
+  justify-content: center;
+}
+
+/* A phone draws each row as a card, its presses at least 44px tall. */
+@media (max-width: 40rem) {
+  .hatch-steer-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    background: none;
+    border: none;
+  }
+
+  .hatch-steer-row,
+  .hatch-steer-row:first-child {
+    align-items: flex-start;
+    min-height: 6rem;
+    padding: var(--sp-2) var(--sp-3);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    background: var(--card);
+  }
+
+  .hatch-steer-row.hatch-steer-row--heading {
+    min-height: 4.75rem;
+    background: var(--bg);
+  }
+
+  .hatch-steer-project,
+  .hatch-steer-project:first-child {
+    padding: var(--sp-2) 0 0;
+    border: none;
+  }
+
+  .hatch-steer-row__name,
+  .hatch-steer-key,
+  .hatch-steer-row__more-press {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .hatch-steer-row__chevron {
+    line-height: 44px;
+  }
+
+  .hatch-steer-more .hatch-btn {
+    min-height: 44px;
   }
 }
 

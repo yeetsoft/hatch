@@ -227,13 +227,35 @@ On a phone the screen is one column with nothing wider than the window, and ever
 
 ## The Readiness page
 
-The Readiness page, at `/readiness`, is the second row of the Track menu on the nav bar, after Ambitions, and sits under Track behind the **Menu** button on a phone or a narrow window. It draws every area of the projects in the tab's scope as one chart on the scale above, with what stops each one. The one thing stored for it is when you last opened it. The rest is read each time from `GET /api/readiness`, as [the API reference](api-reference#areas-and-placement) lists it.
+The Readiness page, at `/readiness`, is the second row of the Track menu on the nav bar, after Ambitions, and sits under Track behind the **Menu** button on a phone or a narrow window. It shows every area of the projects in the tab's scope, two ways, with a **Steer | Report** switch beside its title. **Steer**, which the page opens on, is a list with one row for each area. **Report** is one chart on the scale above, with what stops each one. The one thing stored for the page is when you last opened the report. The rest is read each time: the list from `GET /api/readiness/areas` and the chart from `GET /api/readiness`, as [the API reference](api-reference#areas-and-placement) lists them.
+
+The address says which side is open: `view=report` is Report, and no `view` is Steer. A link that names an area, a pace or a since date and has no `view`, such as `/readiness?area=12`, opens Report.
 
 It follows the tab's project scope as Plan and Ambitions do. With one project in scope the page asks for that project alone. With several it reads the lot and keeps the ones in scope. A scope that holds no project gets one sentence, as the Ambitions page does.
 
+### Steer
+
+One row for each area, in the order the areas stand. An area under another is indented, and a screen reader hears *Email alerts, under Alerts*. With several projects in scope, each one's mark, key and name head its rows. Where no project in scope has an area, the page says *No project in scope has an area yet.*
+
+A row has two or three lines.
+
+- **The first line** has the name; the level, such as *Level 6 Shipped*, or *TRL 6* and the house name in a project with no [ladder](#a-projects-ladder); and, with a ladder, the [climb](#climbs): *Climbing to 7*, *Waiting, 2nd in line*, *Waiting* or *At rest*, then the tickets in flight, or *still open:* and what the last climb left.
+- **Waits on you** follows where the area waits on a person, with why.
+- **The last line** has the goal (*Goal: Level 8 by 15 Feb 2027*, with *met* or *past its day*, or *No goal set*); each [number](#numbers-on-an-area) with its change over 7 and 28 days in percent; [what the area has cost](#what-an-area-has-cost), with the unpriced sessions counted; when the level last moved; where an ask for its next levels stands; and, where an agent's key started work on it in the last seven days, *a key started “title” 2 days ago*. A change with no earlier value, or an earlier value of 0, is left out.
+
+A heading says *Heading, no level of its own* and nothing else.
+
+The list reads 200 rows at a time and more as you near the end. **Show more**, after the last row, does the same by hand and tries again where a read failed. Every row's name is there at once, so Tab and a screen reader reach every row that has been read. The list is read once when you open it: change the scope, or switch sides and back, to read it again.
+
+Pressing a row opens that area on the chart. On a phone a row is a card with the name, level, climb, work, **Waits on you**, goal, first number, cost and when it moved. **More** opens the other numbers, the ask for next levels, what a key started and why it waits.
+
+Proposals are on Report.
+
 A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Readiness, the **Hatch** logo leads there, and a **Board** row stands in its place in Track, in the bar or behind the **Menu** button. The board keeps its own address, `/board`.
 
-The page has these parts, top to bottom.
+### Report
+
+Report has these parts, top to bottom.
 
 - **Since.** A press in the page's heading, such as *Since 7 Dec*, says what day the page compares each area against. It reads *since you last looked* until you choose otherwise: opening the page records a visit, once, as the Ambitions page does, and everything read after that in the same view runs from the visit before. On a first visit it covers the last seven days and says so beside the press. The press offers **Since you last looked**, **The last 7 days**, **The last 30 days** and a date of your own, read from midnight where you are. Choosing one records nothing, and the choice lasts until you leave the page. A link may carry the day: `/readiness?scope=HA&since=2026-01-15T00:00:00Z` opens the page reading from that instant, as if you had picked that date, and the press names its day. The instant needs a time and a `Z` or an offset, and a `+` in an offset is written `%2B`; a value that is not an instant is ignored, and the page reads as it does with no `since`. Opening by a link still records the visit, once. Choosing another under the press takes `since` out of the address.
 - **Shape the next levels.** A press in the page's heading, after **Add an area**, for the browsers that may shape the areas and nobody else. It opens a dialog with no area ticked, described under *Shaping the next levels* below. It is left off the page's print.

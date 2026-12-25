@@ -478,6 +478,15 @@ internal static class ReadCostSeed
         }
     }
 
+    /// <summary>
+    /// <paramref name="count"/> top-level areas of one project, <c>area 1</c> on, in that order. Shared with the browser
+    /// test that scrolls a list of a thousand.
+    /// </summary>
+    public static List<EfHatchArea> AreaRows(int projectId, int count, string actor, DateTimeOffset at) =>
+        Enumerable.Range(1, count)
+            .Select(n => new EfHatchArea { ProjectId = projectId, Position = n, Name = $"area {n}", CreatedBy = actor, CreatedAt = at, UpdatedAt = at })
+            .ToList();
+
     /// <summary>Capabilities on the ambition <see cref="AddAmbitionAsync" /> adds.</summary>
     public const int AmbitionCapabilities = 3;
 
@@ -541,12 +550,7 @@ internal static class ReadCostSeed
         await db.SaveChangesAsync();
 
         // The areas the capabilities are placed in, each at a level of its own, for the readiness read.
-        var areas = Enumerable.Range(1, size.Areas)
-            .Select(n => new EfHatchArea
-            {
-                ProjectId = board.ProjectA, Position = n, Name = $"area {n}", CreatedBy = Actor, CreatedAt = now.AddDays(-110), UpdatedAt = now.AddDays(-110),
-            })
-            .ToList();
+        var areas = AreaRows(board.ProjectA, size.Areas, Actor, now.AddDays(-110));
         db.Areas.AddRange(areas);
         await db.SaveChangesAsync();
 

@@ -6636,6 +6636,73 @@ export interface AreaOrderRequest {
   ids: number[];
 }
 
+/** One name's latest value on an area, beside what it read 7 and 28 days before that day. Mirrors ReadinessNumberDto. */
+export interface ReadinessNumber {
+  name: string;
+  day: string;
+  value: number;
+  sevenDaysBefore?: number | null;
+  twentyEightDaysBefore?: number | null;
+}
+
+/** The goal a row of the areas list shows. Mirrors ReadinessRowGoalDto. */
+export interface ReadinessRowGoal {
+  level: number;
+  levelName: string;
+  by?: string | null;
+  met: boolean;
+  pastDate: boolean;
+}
+
+/** What an area's work has cost so far. Mirrors ReadinessCostDto. */
+export interface ReadinessRowCost {
+  spentUsd: number;
+  unpricedSessions: number;
+}
+
+/** The newest pitch a key's yes started in the last seven days that was filed as an area. Mirrors ReadinessRowStartDto. */
+export interface ReadinessRowStart {
+  pitchId: number;
+  title: string;
+  key: string;
+  call: 'yes' | 'yes_design';
+  at: string;
+}
+
+/** One row of the areas list: what a row draws and nothing more. A null field is left out of the JSON. Mirrors
+    ReadinessRowDto; `ReadinessRow` is the chart's component. */
+export interface ReadinessAreaRow {
+  kind: 'area' | 'proposal';
+  id: number;
+  projectKey: string;
+  parentId?: number | null;
+  name: string;
+  /** The names of the areas above, top first. */
+  path?: string[];
+  heading?: boolean;
+  level?: number;
+  levelName?: string;
+  stageName?: string;
+  goal?: ReadinessRowGoal;
+  climb?: ReadinessClimb;
+  shaping?: ReadinessShaping;
+  /** Set where the area waits on a person. */
+  waitsOn?: { who: 'person'; why: string };
+  startedByAgent?: ReadinessRowStart;
+  numbers?: ReadinessNumber[];
+  cost?: ReadinessRowCost;
+  movedAt?: string;
+}
+
+/** A page of `GET /api/readiness/areas`. Mirrors ReadinessAreaListDto. */
+export interface ReadinessAreaList {
+  readAt: string;
+  /** Every row the narrowing matches, not only this page. */
+  total: number;
+  rows: ReadinessAreaRow[];
+  proposals: ReadinessAreaRow[];
+}
+
 /** `GET /api/readiness`. Mirrors ReadinessDto. */
 export interface ReadinessRead {
   readAt: string;
