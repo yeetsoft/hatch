@@ -110,8 +110,8 @@ describe('PitchCards', () => {
   });
 });
 
-const calls = (canFile: boolean | null) =>
-  renderToStaticMarkup(<PitchCalls pitchId={1} canFile={canFile} onDone={noop} />);
+const calls = (canFile: boolean | null, hasLadder = false) =>
+  renderToStaticMarkup(<PitchCalls pitchId={1} canFile={canFile} hasLadder={hasLadder} onDone={noop} />);
 
 describe('PitchCalls', () => {
   it('draws a reason box two lines high and capped at the server\'s 500', () => {
@@ -130,6 +130,12 @@ describe('PitchCalls', () => {
     const html = calls(true);
     expect(html).toContain('Yes files this as an epic');
     expect(html).not.toContain('disabled=""');
+  });
+
+  it('says a yes makes an area, where the project has a ladder', () => {
+    const html = calls(true, true);
+    expect(html).toContain('Yes makes this an area on Readiness');
+    expect(html).not.toContain('epic');
   });
 
   it('says a yes will not file, where the caller may not', () => {
@@ -151,6 +157,12 @@ describe('PitchDecidedRow', () => {
     const html = row(pitch(1, { state: 'filed', issueKey: 'PRJ-12' }));
     expect(html).toMatch(/<a href="\/issues\/PRJ-12"[^>]*>PRJ-12<\/a>/);
     expect(html).not.toContain('<textarea');
+  });
+
+  it('links a pitch filed as an area to it on Readiness', () => {
+    const html = row(pitch(1, { state: 'filed', issueKey: null, area: { id: 4, name: 'Alerts' } }));
+    expect(html).toMatch(/Filed as area <a href="\/readiness\?area=4"[^>]*>Alerts<\/a>/);
+    expect(html).not.toContain('/issues/');
   });
 
   it('shows a turned-down pitch\'s reason, and keeps its three calls', () => {

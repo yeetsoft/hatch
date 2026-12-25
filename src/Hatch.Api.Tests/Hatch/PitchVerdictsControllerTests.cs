@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
@@ -463,6 +464,171 @@ public class PitchVerdictsControllerTests
         Assert.Null((await h.ReadIssueAsync("AER-1")).PitchId);
     }
 
+    // ---- A project with a ladder ----
+
+    /// <summary>Level 2 files nothing, 3 files an epic, 5 files an ambition with the design mark.</summary>
+    private static Dictionary<string, LadderLevelDto> Levels() => new()
+    {
+        ["2"] = new(Name: "Proved"),
+        ["3"] = new(Files: LadderFiles.Epic),
+        ["5"] = new(Files: LadderFiles.Ambition, Design: true),
+    };
+
+    [Fact]
+    public async Task ALadderedYes_MakesAnAreaLastWithItsGoalInThePersonsName_AndFilesNoEpic()
+    {
+        var h = await NewAsync();
+        await h.AddLadderAsync(Levels());
+        await h.AddAreaAsync("Billing");
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes, "go"));
+
+        var area = await h.Db.Areas.AsNoTracking().SingleAsync(a => a.PitchId == id);
+        Assert.Equal(("a title", (string?)null, (long?)null, 2), (area.Name, area.Summary, area.ParentId, area.Position));
+        Assert.Equal((3, (DateOnly?)null, "Nathan"), (area.GoalLevel!.Value, area.GoalBy, area.CreatedBy));
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+
+        var climb = await h.Db.AreaClimbs.AsNoTracking().SingleAsync(c => c.AreaId == area.Id);
+        Assert.Equal(((Guid?)h.Nathan!.Id, "Nathan"), (climb.RaisedBy, climb.RaisedByName));
+
+        var events = await h.Db.ProjectEvents.AsNoTracking().Where(e => e.AreaId == area.Id).OrderBy(e => e.Id).ToListAsync();
+        Assert.Equal(
+            [EfHatchProjectEvent.AreaAdded, EfHatchProjectEvent.GoalSet, EfHatchProjectEvent.ClimbStarted],
+            events.Select(e => e.Kind));
+        Assert.All(events, e => Assert.Equal("Nathan", e.Actor));
+        Assert.Contains($"\"pitchId\":{id}", events[0].Payload);
+
+        Assert.Equal(PitchStates.Filed, pitch.State);
+        Assert.Null(pitch.IssueKey);
+        Assert.Equal(new PitchAreaDto(area.Id, "a title"), pitch.Area);
+        Assert.True(pitch.HasLadder);
+        Assert.Equal(Now, pitch.UpdatedAt);
+        Assert.Single(pitch.Verdicts!);
+        Assert.Equal(id, (await AreaWrites.ReadOneAsync(h.Db, area.Id, default)).PitchId);
+    }
+
+    [Fact]
+    public async Task ALadderedYesWithDesign_AimsAtTheLowestLevelThatFilesWithTheMark()
+    {
+        var h = await NewAsync();
+        await h.AddLadderAsync(Levels());
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.YesDesign);
+
+        Assert.Equal(5, (await h.Db.Areas.AsNoTracking().SingleAsync()).GoalLevel);
+    }
+
+    [Theory]
+    [InlineData(PitchCalls.Yes, LadderFiles.None, false, "AER's ladder has no level that files work, so")]
+    [InlineData(PitchCalls.YesDesign, LadderFiles.Epic, false, "AER's ladder has no level that files work with the design mark, so")]
+    [InlineData(PitchCalls.YesDesign, LadderFiles.None, true, "AER's ladder has no level that files work with the design mark, so")]
+    public async Task ALadderWithoutTheLevelAYesWants_Is400AndNothingIsWritten(string call, string files, bool design, string sentence)
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        await h.AddLadderAsync(new() { ["4"] = new(Name: "Used", Files: files, Design: design ? true : null) });
+        var id = await h.SeedPitchAsync();
+
+        Assert.StartsWith(sentence, Refusal(await h.Verdict(id, call)));
+
+        Assert.Empty(await h.Db.Areas.ToListAsync());
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+        Assert.Equal(PitchStates.Waiting, (await h.Read(id)).Value!.State);
+    }
+
+    [Fact]
+    public async Task AClearedLadder_FilesAnEpicAsBefore()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        await h.AddLadderAsync([]);
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        Assert.Equal("AER-1", pitch.IssueKey);
+        Assert.Null(pitch.Area);
+        Assert.False(pitch.HasLadder);
+        Assert.Empty(await h.Db.Areas.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ASecondYesOnAnAreaPitch_MakesNoSecondAreaAndIsRecorded()
+    {
+        var h = await NewAsync();
+        await h.AddLadderAsync(Levels());
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.Yes);
+        var again = Value(await h.Verdict(id, PitchCalls.YesDesign));
+
+        Assert.Equal(3, (await h.Db.Areas.AsNoTracking().SingleAsync()).GoalLevel);
+        Assert.Equal(PitchStates.Filed, again.State);
+        Assert.Equal(2, again.Verdicts!.Count);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task AYesThatMayNotFile_MakesNoArea(bool program, bool approves)
+    {
+        var h = await NewAsync(program, approves);
+        await h.AddLadderAsync(Levels());
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        Assert.Equal(PitchStates.Waiting, pitch.State);
+        Assert.Empty(await h.Db.Areas.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ATakenName_IsNumberedByThePitch_WhateverItsCase()
+    {
+        var h = await NewAsync();
+        await h.AddLadderAsync(Levels());
+        await h.AddAreaAsync("A Title");
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        Assert.Equal($"a title #{id}", pitch.Area!.Name);
+    }
+
+    [Fact]
+    public async Task ABatchInALadderedProject_MakesAnAreaEach_AndCountsThemFiled()
+    {
+        var h = await NewAsync();
+        await h.AddLadderAsync(Levels());
+        var first = await h.SeedPitchAsync();
+        var second = await h.SeedPitchAsync();
+
+        var result = Value(await h.Batch([Item(first, PitchCalls.Yes), Item(second, PitchCalls.YesDesign)]));
+
+        Assert.Equal((2, 0, 0), (result.Filed, result.TurnedDown, result.Recorded));
+        Assert.Equal(["a title", $"a title #{second}"], result.Pitches.Select(p => p.Area!.Name));
+        Assert.Equal([3, 5], await h.Db.Areas.AsNoTracking().OrderBy(a => a.Position).Select(a => a.GoalLevel!.Value).ToListAsync());
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ABatchWithAYesTheLadderCannotAim_Is400NamingItsPlace_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        await h.AddLadderAsync(new() { ["3"] = new(Files: LadderFiles.Epic) });
+        var first = await h.SeedPitchAsync();
+        var second = await h.SeedPitchAsync();
+
+        var sentence = Refusal(await h.Batch([Item(first, PitchCalls.Yes), Item(second, PitchCalls.YesDesign)]));
+
+        Assert.StartsWith("verdict 2: AER's ladder has no level that files work with the design mark", sentence);
+        Assert.Empty(await h.Db.Areas.ToListAsync());
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
     [Theory]
     [InlineData(PitchSourceKinds.Brainstorm)]
     [InlineData(PitchSourceKinds.Key)]
@@ -755,6 +921,27 @@ public class PitchVerdictsControllerTests
             });
             await Db.SaveChangesAsync();
             return breakdown.Id;
+        }
+
+        public async Task AddLadderAsync(Dictionary<string, LadderLevelDto> levels)
+        {
+            Db.ProjectLadders.Add(new EfHatchProjectLadder
+            {
+                ProjectId = ProjectId, Stages = "{}", Levels = JsonSerializer.Serialize(levels, LadderWrites.Json),
+                Version = 1, UpdatedAt = Now, UpdatedBy = "ann",
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>A top-level area already in the project, last.</summary>
+        public async Task AddAreaAsync(string name)
+        {
+            Db.Areas.Add(new EfHatchArea
+            {
+                ProjectId = ProjectId, Position = await Db.Areas.CountAsync() + 1, Name = name,
+                CreatedBy = "ann", CreatedAt = Now, UpdatedAt = Now,
+            });
+            await Db.SaveChangesAsync();
         }
 
         public async Task<long> SeedPitchAsync(

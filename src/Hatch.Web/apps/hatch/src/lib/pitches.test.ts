@@ -156,16 +156,22 @@ describe('turnedDownReason', () => {
 
 describe('the words', () => {
   it('says nothing about a yes until the pitch says whether the caller may file it', () => {
-    expect(yesWords(null)).toBe('');
+    expect(yesWords(null, null)).toBe('');
   });
 
   it('says a yes files, where the caller may file', () => {
-    expect(yesWords(true)).toContain('files this as an epic');
+    expect(yesWords(true, false)).toContain('files this as an epic');
+  });
+
+  it('says a yes makes an area, where the project has a ladder', () => {
+    expect(yesWords(true, true)).toContain('makes this an area');
+    expect(yesWords(true, true)).not.toContain('epic');
+    expect(yesWords(false, true)).toContain('will not file');
   });
 
   it('says a yes will not file, where the caller may not', () => {
-    expect(yesWords(false)).toContain('will not file');
-    expect(yesWords(false)).toContain('owner or approver');
+    expect(yesWords(false, false)).toContain('will not file');
+    expect(yesWords(false, false)).toContain('owner or approver');
   });
 
   it('counts the waiting', () => {
@@ -209,6 +215,13 @@ describe('giveVerdict', () => {
     const outcome = await giveVerdict(send, 9, 'yes', '');
     expect(outcome.filed).toBe('PRJ-12');
     expect(outcome.stillWaiting).toBe(false);
+  });
+
+  it('reports the area a yes made, and no epic', async () => {
+    const send = vi.fn().mockResolvedValue(pitch(9, { state: 'filed', issueKey: null, area: { id: 4, name: 'Alerts' } }));
+    const outcome = await giveVerdict(send, 9, 'yes', '');
+    expect(outcome.area).toEqual({ id: 4, name: 'Alerts' });
+    expect(outcome.filed).toBeNull();
   });
 
   it('reports a yes that left the pitch waiting, so the queue sends it to the back', async () => {

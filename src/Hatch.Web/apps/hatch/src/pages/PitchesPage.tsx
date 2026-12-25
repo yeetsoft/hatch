@@ -9,6 +9,7 @@ import { ScopeGate } from '../components/ScopeGate';
 import { tabStorage } from '../lib/deployReload';
 import { message } from '../lib/errors';
 import {
+  areaPath,
   choiceParam,
   readOrder,
   resolveChoice,
@@ -24,7 +25,7 @@ import { useLoaded } from '../lib/useLoaded';
 import { useScope } from '../lib/useScope';
 import type { Pitch, PitchesPage, PitchOrder, PitchSourceCount } from '../types';
 
-/** How long the key of an epic a yes filed stays above the next card. */
+/** How long what a yes filed, an epic or an area, stays above the next card. */
 const FILED_NOTICE_MS = 6000;
 
 /** One empty list, so an unscoped read hands the decided list the same `ids` each render. */
@@ -110,15 +111,16 @@ function PitchesContent() {
   }, [ids, scopeKey, from, picked]);
   const { data, error, reload } = useLoaded<WaitingView>(load);
 
-  const [filed, setFiled] = useState<string | null>(null);
+  const [filed, setFiled] = useState<Pick<VerdictOutcome, 'filed' | 'area'> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const decided = useCallback(
     (outcome: VerdictOutcome) => {
       clearTimeout(timer.current);
-      setFiled(outcome.filed);
-      if (outcome.filed) timer.current = setTimeout(() => setFiled(null), FILED_NOTICE_MS);
+      const made = outcome.filed || outcome.area ? outcome : null;
+      setFiled(made);
+      if (made) timer.current = setTimeout(() => setFiled(null), FILED_NOTICE_MS);
       void reload();
     },
     [reload],
@@ -165,9 +167,14 @@ function PitchesContent() {
         </>
       )}
 
-      {filed && (
+      {filed?.area && (
         <p className="hatch-pitch-filed" role="status">
-          Filed <Link to={`/issues/${filed}`}>{filed}</Link>
+          Made area <Link to={areaPath(filed.area.id)}>{filed.area.name}</Link>
+        </p>
+      )}
+      {filed?.filed && (
+        <p className="hatch-pitch-filed" role="status">
+          Filed <Link to={`/issues/${filed.filed}`}>{filed.filed}</Link>
         </p>
       )}
 

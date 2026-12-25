@@ -16,12 +16,15 @@ import type { PitchVerdict } from '../types';
 export function PitchCalls({
   pitchId,
   canFile,
+  hasLadder,
   onDone,
   send = addPitchVerdict,
 }: {
   pitchId: number;
   /** Null while the pitch is still being read. */
   canFile: boolean | null;
+  /** Whether the pitch's project has a ladder, so a yes makes an area. */
+  hasLadder?: boolean | null;
   /** A call landed. The card shows what it left. */
   onDone: (outcome: VerdictOutcome, call: PitchVerdict['call']) => void;
   send?: typeof addPitchVerdict;
@@ -57,7 +60,7 @@ export function PitchCalls({
         placeholder="A reason, if you want to give one."
         onChange={(e) => setReason(e.target.value)}
       />
-      <p className="text-muted hatch-pitch-yes-words">{yesWords(canFile)}</p>
+      <p className="text-muted hatch-pitch-yes-words">{yesWords(canFile, hasLadder)}</p>
       <div className="hatch-pitch-buttons">
         <Button variant="primary" disabled={waiting || busy !== null} loading={busy === 'yes'} onClick={() => void press('yes')}>
           Yes

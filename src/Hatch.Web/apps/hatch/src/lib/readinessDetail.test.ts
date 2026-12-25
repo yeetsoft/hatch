@@ -179,6 +179,7 @@ describe('areaEventWords', () => {
 
   it('says an area was added', () => {
     expect(areaEventWords(event({ kind: 'area_added' }), capsById)).toBe('Added.');
+    expect(areaEventWords(event({ kind: 'area_added', payload: { pitchId: 12 } }), capsById)).toBe('Added from pitch 12.');
   });
 
   it('names what an area was renamed to', () => {

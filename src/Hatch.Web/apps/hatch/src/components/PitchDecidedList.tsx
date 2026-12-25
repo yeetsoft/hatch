@@ -5,7 +5,7 @@ import { getPitch, getPitches } from '../api/client';
 import { PitchCalls } from './PitchCalls';
 import { PitchAgentsLine, PitchLinks, PitchSource, PitchVerdicts } from './PitchCard';
 import { message } from '../lib/errors';
-import { afterWords, agentsWords, appendDecided, askedWords, decidedRequest, turnedDownReason } from '../lib/pitches';
+import { afterWords, agentsWords, appendDecided, areaPath, askedWords, decidedRequest, turnedDownReason } from '../lib/pitches';
 import type { VerdictOutcome } from '../lib/pitches';
 import type { Pitch } from '../types';
 
@@ -77,7 +77,7 @@ export function PitchDecidedList({ ids, waitingTotal, onDecided }: {
   );
 }
 
-/** One decided pitch. A filed one links to its epic; a turned-down one shows
+/** One decided pitch. A filed one links to its area or its epic; a turned-down one shows
     why, and keeps its calls so a person may change their mind. The agents' line
     opens the verdicts; a turned-down row's start open, since it reads them
     already, and any other starts closed. */
@@ -130,10 +130,17 @@ export function PitchDecidedRow({ pitch, onDecided }: { pitch: Pitch; onDecided:
         <PitchSource pitch={now} /> · {new Date(now.updatedAt).toLocaleDateString()}
         {asked && <> · {asked}</>}
       </p>
-      {now.state === 'filed' && now.issueKey && (
+      {now.state === 'filed' && now.area ? (
         <p>
-          Filed as <Link to={`/issues/${now.issueKey}`}>{now.issueKey}</Link>
+          Filed as area <Link to={areaPath(now.area.id)}>{now.area.name}</Link>
         </p>
+      ) : (
+        now.state === 'filed' &&
+        now.issueKey && (
+          <p>
+            Filed as <Link to={`/issues/${now.issueKey}`}>{now.issueKey}</Link>
+          </p>
+        )
       )}
       <PitchLinks pitch={now} />
       {now.state === 'waiting' && <p className="hatch-pitch-note">Waiting again, on the Pitches page's queue.</p>}
@@ -147,6 +154,7 @@ export function PitchDecidedRow({ pitch, onDecided }: { pitch: Pitch; onDecided:
           <PitchCalls
             pitchId={now.id}
             canFile={now.canFile}
+            hasLadder={now.hasLadder}
             onDone={(outcome, call) => {
               setNow(outcome.pitch);
               setNote(afterWords(call, outcome.pitch.state));
