@@ -377,18 +377,21 @@ internal static class ReadinessReads
         return new Stood(
             dto, history,
             standingOf.Where(s => s.Value.Judgement.Waiting is not null).ToDictionary(s => s.Key, s => s.Value.Judgement.Waiting!.Why),
+            climbing,
             proposals.Where(p => !ladders.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value.Listed));
     }
 
     /// <summary>A read, and what it worked out that the page does not carry.</summary>
     /// <param name="History">Each area's level changes, oldest first, by area id.</param>
     /// <param name="WaitWhy">Why each waiting climb waits, one of the <see cref="ClimbWait"/> words, by area id.</param>
+    /// <param name="Standing">Each laddered project's climbs as <see cref="ClimbStanding"/> read them, by project id.</param>
     /// <param name="LadderlessPitches">
     /// The waiting pitches of each project with no ladder, by project id, where the read asked for every pitch; empty
     /// otherwise. Their level is 0 and their level name empty: no ladder names one, and the list does not send either.
     /// </param>
     internal sealed record Stood(
         ReadinessDto Read, ILookup<long, (int Level, DateTimeOffset At)> History, IReadOnlyDictionary<long, string> WaitWhy,
+        IReadOnlyDictionary<int, ClimbStandingRead> Standing,
         IReadOnlyDictionary<int, IReadOnlyList<ReadinessProposalDto>> LadderlessPitches);
 
     /// <summary>

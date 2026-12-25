@@ -5995,8 +5995,27 @@ public record ReadinessAreaDto(
 /// <param name="Total">Every row the narrowing matches, not only this page.</param>
 /// <param name="Rows">This page of area rows, in the order asked.</param>
 /// <param name="Proposals">Every waiting pitch of the projects in scope, as a row of the same shape: by project key, then in the order the page lists them. A pitch of a project with no ladder has no level and no level name. No narrowing of the area rows and no page touches it.</param>
+/// <param name="Projects">Each project with an area row on this page or a row in <paramref name="Proposals"/>, by key.</param>
 public record ReadinessAreaListDto(
-    DateTimeOffset ReadAt, int Total, IReadOnlyList<ReadinessRowDto> Rows, IReadOnlyList<ReadinessRowDto> Proposals);
+    DateTimeOffset ReadAt, int Total, IReadOnlyList<ReadinessRowDto> Rows, IReadOnlyList<ReadinessRowDto> Proposals,
+    IReadOnlyList<ReadinessAreaProjectDto> Projects);
+
+/// <summary>
+/// What a bulk change needs to know of one project on the areas list. A project with no ladder carries
+/// <paramref name="Id"/> and <paramref name="Key"/> alone.
+/// </summary>
+/// <param name="Id">The project.</param>
+/// <param name="Key">The project's key, as a row's <c>projectKey</c> names it.</param>
+/// <param name="AreasClimbingAtOnce">The project's setting: how many of its areas may climb at once.</param>
+/// <param name="AreasClimbing">How many of its areas are in climb state <c>climbing</c>, whatever the filter, search or page. It may exceed <paramref name="AreasClimbingAtOnce"/>.</param>
+/// <param name="LevelCosts">What each level usually costs here, as <c>GET /api/readiness</c> answers it; empty where no level has a figure.</param>
+/// <param name="LevelCostDays">The window, in days before the read, that <paramref name="LevelCosts"/> covers.</param>
+public record ReadinessAreaProjectDto(
+    int Id, string Key,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? AreasClimbingAtOnce,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? AreasClimbing,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessUsualCostDto>? LevelCosts,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? LevelCostDays);
 
 /// <summary>
 /// <c>GET /api/readiness/areas/{id}</c>: everything one product area's page draws. The area and its project are as
