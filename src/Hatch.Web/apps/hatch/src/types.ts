@@ -6513,6 +6513,36 @@ export interface AreaGoalRequest {
   by: string | null;
 }
 
+/** What PUT /api/areas/goals takes: one level and one day for every area named. A null `level` clears. Mirrors
+    AreaGoalsRequest. */
+export interface AreaGoalsRequest {
+  areaIds: number[];
+  level: number | null;
+  by: string | null;
+}
+
+/** What a batch of goals did: the areas whose goal moved, the areas that already stood so, and the areas refused, each
+    with the sentence one goal would answer. Mirrors AreaGoalsResultDto. */
+export interface AreaGoalsResult {
+  changed: number[];
+  unchanged: number[];
+  failures: { areaId: number; reason: string }[];
+}
+
+/** One call on one pitch, in a batch. Mirrors PitchVerdictBatchItemRequest. */
+export interface PitchVerdictBatchItem {
+  pitchId: number;
+  call: 'yes' | 'yes_design' | 'no';
+}
+
+/** What POST /api/pitches/verdicts/batch answers where every verdict went through. Mirrors PitchVerdictBatchResultDto. */
+export interface PitchVerdictBatchResult {
+  pitches: Pitch[];
+  filed: number;
+  turnedDown: number;
+  recorded: number;
+}
+
 /** One project's areas, each top-level area followed by those under it. Mirrors ReadinessProjectDto. */
 export interface ReadinessProject {
   id: number;
