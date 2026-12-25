@@ -516,6 +516,20 @@ internal static class ReadCostSeed
             new EfHatchAreaShaping { ProjectId = board.ProjectA, AreaId = area.Id, RequestedBy = Actor, RequestedAt = now.AddDays(-1) }));
         await db.SaveChangesAsync();
 
+        // A waiting pitch for each area, each with one key's call, for the readiness read's proposals (HA-3941).
+        var pitches = areas
+            .Select(area => new EfHatchPitch
+            {
+                ProjectId = board.ProjectA, Title = $"pitch for {area.Name}", Body = "not read", SourceKind = PitchSourceKinds.Person,
+                Source = Actor, FiledBy = Actor, State = PitchStates.Waiting, CreatedAt = now.AddDays(-1), UpdatedAt = now.AddDays(-1),
+            })
+            .ToList();
+        db.Pitches.AddRange(pitches);
+        await db.SaveChangesAsync();
+        db.PitchVerdicts.AddRange(pitches.Select(pitch =>
+            new EfHatchPitchVerdict { PitchId = pitch.Id, Actor = "builder", ByKey = true, Call = PitchCalls.Yes, At = now.AddDays(-1) }));
+        await db.SaveChangesAsync();
+
         // Each area's level history: level 0 long ago, and a rise inside the week (HA-3617).
         foreach (var area in areas)
         {

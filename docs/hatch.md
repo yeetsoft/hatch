@@ -5340,7 +5340,10 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   open issue filed for it (or the work already on the board for an ambition level), `waiting` with its
   place in the line for a place or the reason, or `at_rest`, naming the issues a lowered or cleared
   climb left open. It is judged by `ClimbVerdict` on each read and nothing is saved. A project with no
-  ladder sends no statement for it.
+  ladder sends no statement for it. A project with a ladder carries `proposals`, its waiting pitches without their
+  bodies, and `proposalsMore` past the first 200; neither is in the JSON of a project without one. Two statements read
+  them for every laddered project at once: the pitches, and the keys' latest calls counted. Only this route asks: the
+  readiness file, the Slack post and the goal slot do not.
 
 ### Capability
 

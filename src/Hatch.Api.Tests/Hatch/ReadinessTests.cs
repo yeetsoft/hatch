@@ -933,6 +933,132 @@ public class ReadinessTests
         Assert.Equal(["Shipped", "Launched"], read.Projects.Select(p => p.Ladder!.Levels[2].Name));
     }
 
+    // ---- Proposals (HA-3941) ----
+
+    private static LadderDto Named() => new(
+        new Dictionary<string, string>(),
+        new Dictionary<string, LadderLevelDto> { ["1"] = new(Name: "Heard"), ["2"] = new(Name: "Sketched") });
+
+    [Fact]
+    public async Task AWaitingPitch_IsAProposal_AtLevelOneFromOutside_AndLevelTwoFromTheProject()
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.A, Named());
+        var brainstorm = await h.PitchAsync("From a brainstorm", PitchSourceKinds.Brainstorm, "AER-4", asked: 3, filedAt: Start.AddHours(-3));
+        var person = await h.PitchAsync("From a person", PitchSourceKinds.Person, "Ada", filedAt: Start.AddHours(-2));
+        var key = await h.PitchAsync("From a key", PitchSourceKinds.Key, "builder", filedAt: Start.AddHours(-1));
+        var outside = await h.PitchAsync("From outside", PitchSourceKinds.Outside, "forum", filedAt: Start.AddHours(-4));
+
+        var project = (await h.ReadAsync()).Project(h.A);
+
+        Assert.Equal(
+            [
+                new(brainstorm, "From a brainstorm", "brainstorm", "AER-4", 3, Start.AddHours(-3), new(0, 0, 0), 2, "Sketched"),
+                new(person, "From a person", "person", "Ada", 1, Start.AddHours(-2), new(0, 0, 0), 2, "Sketched"),
+                new(key, "From a key", "key", "builder", 1, Start.AddHours(-1), new(0, 0, 0), 2, "Sketched"),
+                new ReadinessProposalDto(outside, "From outside", "outside", "forum", 1, Start.AddHours(-4), new(0, 0, 0), 1, "Heard"),
+            ],
+            project.Proposals);
+        Assert.Equal(0, project.ProposalsMore);
+    }
+
+    [Fact]
+    public async Task Proposals_PutTheProjectsOwnFirst_ThenTheAgentsPick_ThenTheOlder_CountingEachKeysLatestCall()
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.A, Named());
+        var outsideLiked = await h.PitchAsync("outside, liked", PitchSourceKinds.Outside, "forum", filedAt: Start.AddDays(-9));
+        var older = await h.PitchAsync("older", filedAt: Start.AddDays(-5));
+        var newer = await h.PitchAsync("newer", filedAt: Start.AddDays(-4));
+        var liked = await h.PitchAsync("liked", filedAt: Start.AddDays(-1));
+        var refused = await h.PitchAsync("refused", filedAt: Start.AddDays(-8));
+
+        foreach (var id in new[] { outsideLiked, liked })
+        {
+            await h.CallAsync(id, "one", PitchCalls.Yes);
+            await h.CallAsync(id, "two", PitchCalls.YesDesign);
+        }
+
+        // A key that changed its mind counts once, as its latest call, and a person's call never counts.
+        await h.CallAsync(refused, "one", PitchCalls.Yes, Start.AddHours(-2));
+        await h.CallAsync(refused, "one", PitchCalls.No, Start.AddHours(-1));
+        await h.CallAsync(newer, "Ada", PitchCalls.Yes, byKey: false);
+
+        var proposals = (await h.ReadAsync()).Project(h.A).Proposals!;
+
+        Assert.Equal([liked, older, newer, refused, outsideLiked], proposals.Select(p => p.Id));
+        Assert.Equal(new PitchAgentsDto(1, 1, 0), proposals[0].Agents);
+        Assert.Equal(new PitchAgentsDto(0, 0, 0), proposals[2].Agents);
+        Assert.Equal(new PitchAgentsDto(0, 0, 1), proposals[3].Agents);
+    }
+
+    [Fact]
+    public async Task Proposals_ListTwoHundred_AndCountTheRest()
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.A, Named());
+        for (var i = 0; i < 203; i++)
+            h.Db.Pitches.Add(Harness.Pitch(h.A, $"pitch {i}", PitchSourceKinds.Person, "Ada", 1, Start.AddMinutes(i - 300)));
+        await h.Db.SaveChangesAsync();
+
+        var project = (await h.ReadAsync()).Project(h.A);
+
+        Assert.Equal((200, 3), (project.Proposals!.Count, project.ProposalsMore));
+        Assert.Equal("pitch 0", project.Proposals[0].Title);
+        Assert.Equal("pitch 199", project.Proposals[^1].Title);
+    }
+
+    [Theory]
+    [InlineData(PitchStates.TurnedDown)]
+    [InlineData(PitchStates.Filed)]
+    public async Task ADecidedPitch_IsGoneFromTheNextRead(string state)
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.A, Named());
+        var pitch = await h.PitchAsync("An idea");
+        Assert.Single((await h.ReadAsync()).Project(h.A).Proposals!);
+
+        (await h.Db.Pitches.SingleAsync(p => p.Id == pitch)).State = state;
+        await h.Db.SaveChangesAsync();
+
+        var project = (await h.ReadAsync()).Project(h.A);
+        Assert.Empty(project.Proposals!);
+        Assert.Equal(0, project.ProposalsMore);
+    }
+
+    [Fact]
+    public async Task AProposal_NeverCarriesTheBody_NorAnEmailAsItsSource()
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.A, Named());
+        await h.PitchAsync("From a person", PitchSourceKinds.Person, "ada@example.com", filedAt: Start.AddHours(-2));
+        await h.PitchAsync("From a key", PitchSourceKinds.Key, "grace@example.com", filedAt: Start.AddHours(-1));
+
+        var read = await h.ReadAsync();
+
+        Assert.All(read.Project(h.A).Proposals!, p => Assert.Equal("a person", p.Source));
+        var json = System.Text.Json.JsonSerializer.Serialize(read);
+        Assert.DoesNotContain("the body nobody reads here", json);
+        Assert.DoesNotContain("example.com", json);
+    }
+
+    [Fact]
+    public async Task AProjectWithNoLadder_CarriesNoProposals_AsItAlwaysDid()
+    {
+        var h = await NewAsync();
+        await h.LadderAsync(h.B, Named());
+        await h.PitchAsync("An idea in the project with none");
+
+        var read = await h.ReadAsync();
+
+        Assert.Null(read.Project(h.A).Proposals);
+        Assert.Null(read.Project(h.A).ProposalsMore);
+        Assert.Empty(read.Project(h.B).Proposals!);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(read.Project(h.A), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("proposals", json);
+    }
+
     // ---- The harness ----
 
     [Fact]
@@ -984,6 +1110,28 @@ public class ReadinessTests
 
         public async Task<ReadinessDto> ReadAsync() =>
             (await new ReadinessController(Db, new StubActorDirectory(), new StubCallerIdentity(), Time).Get(null, null, default)).Value!;
+
+        public static EfHatchPitch Pitch(int project, string title, string sourceKind, string source, int asked, DateTimeOffset filedAt) => new()
+        {
+            ProjectId = project, Title = title, Body = "the body nobody reads here", SourceKind = sourceKind, Source = source, Asked = asked,
+            FiledBy = source, State = PitchStates.Waiting, CreatedAt = filedAt, UpdatedAt = filedAt,
+        };
+
+        /// <summary>A waiting pitch in the first project.</summary>
+        public async Task<long> PitchAsync(
+            string title, string sourceKind = PitchSourceKinds.Person, string source = "Ada", int asked = 1, DateTimeOffset? filedAt = null)
+        {
+            var pitch = Pitch(A, title, sourceKind, source, asked, filedAt ?? Start);
+            Db.Pitches.Add(pitch);
+            await Db.SaveChangesAsync();
+            return pitch.Id;
+        }
+
+        public async Task CallAsync(long pitch, string actor, string call, DateTimeOffset? at = null, bool byKey = true)
+        {
+            Db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = pitch, Actor = actor, ByKey = byKey, Call = call, At = at ?? Start });
+            await Db.SaveChangesAsync();
+        }
 
         /// <summary>Writes a project's ladder the way an owner's write does.</summary>
         public async Task LadderAsync(int project, LadderDto ladder, int basedOn = 0)
