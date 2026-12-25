@@ -209,15 +209,21 @@ The line the read says about the version goes to standard error, so the file hol
 
 ### Editing a ladder
 
-A ladder is edited on the project dialog: **Manage**, **Projects**, **Edit**, then the **Ladder** part, after Level and before Members. It is drawn for a board and never for a list. This is a plain editor; a designed screen is to replace it.
+A ladder is read and edited on its own screen, at `/projects/<id>/ladder`. It is not in the nav bar, since it is a setting of one project: reach it from the project dialog (**Manage**, **Projects**, **Edit**), whose **Ladder** part is a link to it, **Open the ladder**. A list has no ladder, and so no screen: the address says so.
 
-- **The box.** The ladder as YAML, in a monospace face, with the version and who last changed it and when under it. A project with no ladder has an empty box and says it reads the house scale. A line above links to this section.
-- **Saving.** **Save** on the dialog writes the ladder first, with the version the box was read at, so a refusal writes nothing else. A faulty ladder shows each fault on its own line under the box and keeps what was typed. If the ladder changed since it was read, the box says so and offers **Reload**.
-- **Clearing.** Emptying the box and pressing Save changes nothing. The part says the project will read the house scale, and **Clear the ladder** writes the empty ladder.
-- **Proposals.** Under the box, oldest first, each pending proposal shows its author, when, its reason, its ticket where it names one, and the proposed ladder as YAML in a disclosure that starts closed. **Approve** and **Reject** act at once, apart from Save. Approving replaces the box with the new ladder, even over edits not yet saved. A proposal that is out of date says *the ladder has changed since this was proposed* and can only be rejected. A refusal shows on its proposal. With none pending the list says *Nothing is waiting.*
-- **Not an owner.** The same YAML read-only, the proposals with no buttons, and the line *Only an owner may change the ladder.*
+The top of the screen names the project, says the version and who last changed the ladder and when (or that the project has none and reads the house scale), links back to Projects and to this section. Under it are three parts.
 
-On a phone the box takes the dialog's full width and every button is at least 44px tall.
+- **Stage names.** The four stages, each labelled with the levels it covers, which are fixed: *Levels 1 to 3, concept*, *Levels 4 and 5, prototype*, *Level 6, beta* and *Levels 7 to 9, live*. Each box has the house word in grey where it is blank, a count of its 40 characters, and its own **Save**. The nine levels and the four ranges are not offered to edit.
+- **Levels.** Nine cards, level 1 first. A closed card shows the level's number, its name (the house name, in grey, where the ladder gives none), its meaning, what raising a goal to it files (*Files an epic, with design, pre-approved*) and how many standard capabilities it asks for. Pressing the card opens it. An owner then edits the name (40 characters), the meaning (300), what it files (nothing, an epic or an ambition), whether it is marked for design and pre-approved, the brief (8,000, plain text) and the capabilities, each with a name, a statement and how to tell, which can be added and removed. **Save level** writes that level alone: the other levels and the stage names go back as they were. What is typed in another level is kept, marked *(unsaved changes)*, across a save, a refusal and an approval.
+- **Proposed changes.** See below.
+
+**Saving.** Each save is made from the version the screen was read at. If the ladder changed since, the screen says so and offers **Reload**, and keeps what was typed. A refusal is shown where it was caused: a sentence that names a level opens that card and sits under it, one that names a stage sits under that box, and any other is at the top. Nothing is written, and nothing typed is lost. A project with no ladder says so, and the first save of any level or stage name writes its first ladder. **Clear the ladder**, below the levels, writes the empty one and says the project will read the house scale.
+
+**Proposals.** Under the levels, oldest first, each pending proposal shows its author, when, its ticket where it names one, its reason, and a line for each stage name or level it would change (*Level 3: name Shipped to Featured, brief changed, 2 capabilities added*). The whole proposed ladder as YAML is in a disclosure that starts closed. **Approve** and **Reject** act at once, one proposal at a time; approving reads the ladder again, and keeps what was typed in a level. A proposal that is out of date says *the ladder has changed since this was proposed* and can only be rejected. A refusal shows on its proposal. With none pending the list says *Nothing is waiting.*
+
+**Not an owner.** The same fields as text, the proposals with no buttons, and the line *Only an owner may change the ladder.*
+
+On a phone the screen is one column with nothing wider than the window, and every button, link and card head is at least 44px tall.
 
 ## The Readiness page
 

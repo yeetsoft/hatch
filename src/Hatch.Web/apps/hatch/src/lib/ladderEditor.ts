@@ -2,9 +2,9 @@ import { HttpError, message } from './errors';
 import type { ProjectLadder } from '../types';
 
 /**
- * What the ladder box on the project dialog says about a ladder, and about a
- * write of one that was refused. Plain functions, so the section's words are
- * checked without rendering it.
+ * What the project ladder screen says about a ladder, and about a write of
+ * one that was refused. Plain functions, so its words are checked without
+ * rendering it.
  */
 
 /** The sentence a project with no ladder is told it reads. */
@@ -49,14 +49,4 @@ export function ladderStamp(ladder: ProjectLadder): string {
   const by = ladder.updatedBy ?? 'unknown';
   const on = ladder.updatedAt ? new Date(ladder.updatedAt).toLocaleDateString() : 'an unknown date';
   return `Version ${ladder.version}, last changed by ${by} on ${on}.`;
-}
-
-/** Whether the box holds something other than the ladder as it was read. */
-export function ladderDirty(text: string, ladder: ProjectLadder): boolean {
-  return text.trim() !== ladder.yaml.trim();
-}
-
-/** Whether saving the box would clear a ladder that exists, which asks first. */
-export function ladderClears(text: string, ladder: ProjectLadder): boolean {
-  return text.trim() === '' && hasLadder(ladder);
 }

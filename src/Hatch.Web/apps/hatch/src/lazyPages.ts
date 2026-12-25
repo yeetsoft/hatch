@@ -71,6 +71,9 @@ export const LeaderboardPage = lazy(() =>
 );
 export const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));
 export const StatusesPage = lazy(() => import('./pages/StatusesPage').then((m) => ({ default: m.StatusesPage })));
+export const ProjectLadderPage = lazy(() =>
+  import('./pages/ProjectLadderPage').then((m) => ({ default: m.ProjectLadderPage })),
+);
 export const PlaybooksPage = lazy(() => import('./pages/PlaybooksPage').then((m) => ({ default: m.PlaybooksPage })));
 export const RunnersLayout = lazy(() =>
   import('./components/RunnersLayout').then((m) => ({

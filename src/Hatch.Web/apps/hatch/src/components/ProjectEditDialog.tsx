@@ -1,5 +1,5 @@
-import { useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useId, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button, Field, Modal, ProjectMark, safeColor } from '@hatch/ui';
 import {
   claimProject,
@@ -9,6 +9,7 @@ import {
   getAssignees,
   getChangelogFiles,
   getDependencyFiles,
+  getProjectLadder,
   getPeople,
   getStatuses,
   patchProject,
@@ -83,8 +84,7 @@ import {
   projectRunnerTagsDiff,
   type ProjectDraft,
 } from '../lib/projectDraft';
-import { hasLadder, ladderDirty } from '../lib/ladderEditor';
-import { useLadderEditor } from '../lib/useLadderEditor';
+import { hasLadder } from '../lib/ladderEditor';
 import { levelAfterPress } from '../lib/projectLevel';
 import { runnerTagsSentence } from '../lib/runnerTags';
 import { memberAwayText } from '../lib/awayUntil';
@@ -110,7 +110,7 @@ import { moved, repositoryObjection, withoutRemote, withRemote } from '../lib/re
 import { savedThenClose } from '../lib/savedThenClose';
 import { useLoaded } from '../lib/useLoaded';
 import { PLAYBOOK_EFFORTS, PLAYBOOK_MODELS } from '../types';
-import type { Project, ProjectPriority } from '../types';
+import type { Project, ProjectLadder, ProjectPriority } from '../types';
 import { Choice } from './Choice';
 import { LevelButton } from './LevelButton';
 import { PreApprovalControl } from './PreApprovalControl';
@@ -119,7 +119,6 @@ import { ProjectFeedStanding } from './ProjectFeedStanding';
 import { PriorityControl } from './PriorityControl';
 import { ProjectIconPicker } from './ProjectIconPicker';
 import { ProjectKeyField } from './ProjectKeyField';
-import { ProjectLadderSection } from './ProjectLadderSection';
 import { ProjectClimbsControls } from './ProjectClimbsControls';
 import { ProjectLogoField, type LogoPending } from './ProjectLogoField';
 import { RunnerTagsField } from './RunnerTagsField';
@@ -173,8 +172,24 @@ export function ProjectEditDialog({
   const { data: changelogFiles } = useLoaded(getChangelogFiles);
   const { data: feeds, reload: reloadFeeds } = useLoaded(getProjectFeeds);
   const { data: screenings, reload: reloadScreenings } = useLoaded(getProjectScreenings);
-  // A list has no ladder, so it reads none; the hook sits above the early return so save() can reach it.
-  const ladderEditor = useLadderEditor(project && project.kind !== 'list' ? project.id : null);
+  // The ladder is read only to say whether the project has one, for the allowance hint; it is edited on its own
+  // screen. A list has no ladder, so it reads none.
+  const ladderProjectId = project && project.kind !== 'list' ? project.id : null;
+  const [ladderRead, setLadderRead] = useState<{ projectId: number; ladder: ProjectLadder } | null>(null);
+  useEffect(() => {
+    if (ladderProjectId === null) return;
+    let live = true;
+    getProjectLadder(ladderProjectId)
+      .then((read) => {
+        if (live) setLadderRead({ projectId: ladderProjectId, ladder: read });
+      })
+      .catch(() => {
+        // The hint then says nothing about a missing ladder; the screen itself reads it again.
+      });
+    return () => {
+      live = false;
+    };
+  }, [ladderProjectId]);
 
   // Reset whenever a different project is picked, so a half-typed
   // confirmation and a stale draft cannot be carried from one project to
@@ -312,9 +327,7 @@ export function ProjectEditDialog({
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
-    const ladderChanged = ladderEditor.ladder !== null && ladderDirty(ladderEditor.text, ladderEditor.ladder);
     if (
-      !ladderChanged &&
       diff.patch === null &&
       diff.repositories === null &&
       landingDiff === null &&
@@ -351,11 +364,6 @@ export function ProjectEditDialog({
     setClimbsError(null);
     setAgentAllowanceError(null);
     try {
-      // The ladder goes first: a refusal of it writes nothing else, and its box keeps what was typed.
-      if (ladderChanged && !(await ladderEditor.save())) {
-        setError('The ladder was not saved, so nothing was. See under its box.');
-        return;
-      }
       // The question waits go second, for the same reason: a refusal writes nothing else, and the waits keep what was typed.
       if (questionClockDiff !== null) {
         try {
@@ -1301,14 +1309,24 @@ export function ProjectEditDialog({
               value={draft.areasClimbingAtOnce ?? ''}
               saved={project.areasClimbingAtOnce ?? DEFAULT_AREAS_CLIMBING_AT_ONCE}
               canEdit={project.canAdminister}
-              noLadder={ladderEditor.ladder !== null && !hasLadder(ladderEditor.ladder)}
+              noLadder={ladderRead !== null && ladderRead.projectId === ladderProjectId && !hasLadder(ladderRead.ladder)}
               error={climbsError}
               onChange={(value) => setDraft((d) => d && { ...d, areasClimbingAtOnce: value })}
             />
           </>
         )}
 
-        {project.kind !== 'list' && <ProjectLadderSection editor={ladderEditor} canEdit={project.canAdminister} />}
+        {project.kind !== 'list' && (
+          <>
+            <h2 className="hatch-section-title">Ladder</h2>
+            <p className="hatch-section-hint text-muted">
+              What each of the nine readiness levels means for this project is read and edited on its own screen.{' '}
+              <Link className="hatch-ladder-link" to={`/projects/${project.id}/ladder`}>
+                Open the ladder
+              </Link>
+            </p>
+          </>
+        )}
 
         <h2 className="hatch-section-title">Members</h2>
         {!hasOwner(project.members) && (
