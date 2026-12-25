@@ -911,6 +911,38 @@ describe('ProjectEditDialog', () => {
     expect(render(project({ canAdminister: false }))).toContain('Files up to 5 shaping tickets a day.');
   });
 
+  it('shows an owner the agent allowance box between screening and shaping, with what it means', () => {
+    const html = render(project({ canAdminister: true, agentAllowancePerDay: 8 }));
+
+    expect(html).toMatch(/Pitches an agent may start a day <input[^>]*type="number"[^>]*min="0"[^>]*max="100"[^>]*value="8"/);
+    expect(html).toContain(
+      '0 means agents only advise. It acts only in a project with a ladder. A start is on the owner&#x27;s authority.',
+    );
+    expect(html).not.toContain('holds nothing');
+    expect(html.indexOf('Pitches an agent may start a day')).toBeGreaterThan(html.indexOf('Runners read pitches from outside'));
+    expect(html.indexOf('Pitches an agent may start a day')).toBeLessThan(html.indexOf('Shaping tickets filed a day'));
+    expect(render(project({ canAdminister: true }))).toMatch(/Pitches an agent may start a day <input[^>]*value="0"/);
+  });
+
+  it('opens the agent allowance box blank where it holds nothing, and says so', () => {
+    const html = render(project({ canAdminister: true, agentAllowancePerDay: 8, agentAllowanceHoldsNothing: true }));
+
+    expect(html).toMatch(/Pitches an agent may start a day <input[^>]*placeholder="8"[^>]*value=""/);
+    expect(html).toContain('The allowance holds nothing until an owner sets it again.');
+  });
+
+  it('shows anyone else the agent allowance as a sentence, and no box', () => {
+    const held = render(project({ canAdminister: false, agentAllowancePerDay: 8 }));
+    expect(held).toContain('Agents may start up to 8 pitches a day.');
+    expect(held).not.toContain('Pitches an agent may start a day');
+
+    expect(render(project({ canAdminister: false }))).toContain('Agents may start up to 0 pitches a day.');
+
+    const orphaned = render(project({ canAdminister: false, agentAllowancePerDay: 8, agentAllowanceHoldsNothing: true }));
+    expect(orphaned).toContain('The allowance holds nothing until an owner sets it again.');
+    expect(orphaned).not.toContain('Agents may start up to');
+  });
+
   it('shows an owner the areas climbing at once, 3 until changed, under Climbs', () => {
     const held = render(project({ canAdminister: true, areasClimbingAtOnce: 7 }));
     expect(held).toContain('<h2 class="hatch-section-title">Climbs</h2>');

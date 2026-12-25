@@ -82,6 +82,9 @@ namespace Hatch.Contracts;
 /// <param name="QuestionClockAwayHardMinutes">How many minutes a hard question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayHardMinutes"/>.</param>
 /// <param name="ShapingDailyLimit">How many shaping tickets the project may file a day, 1 to 100 - see <see cref="EfHatchProject.ShapingDailyLimit"/>. Five until an owner sets it.</param>
 /// <param name="AreasClimbingAtOnce">How many areas of the project climb at once - see <see cref="EfHatchProject.AreasClimbingAtOnce"/>. 3 by default.</param>
+/// <param name="AgentAllowancePerDay">How many pitches a day an agent's yes may start, 0 to 100 - see <see cref="EfHatchProject.AgentAllowancePerDay"/>. 0, so agents only advise, until an owner sets it.</param>
+/// <param name="AgentAllowanceSetBy">The name of the owner who set <paramref name="AgentAllowancePerDay"/>. Null where nobody has, and where that person no longer owns the project.</param>
+/// <param name="AgentAllowanceHoldsNothing">True where the person who set the allowance no longer owns the project, so it holds nothing until an owner sets it again.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -117,7 +120,9 @@ public record ProjectDto(
     int? QuestionClockAwayEasyMinutes = null, int? QuestionClockAwayHardMinutes = null,
     int ShapingDailyLimit = ReadinessProjectShapingDto.DefaultDailyLimit,
     // Written out for the same reason as the feed's defaults: see ProjectClimbs.
-    int AreasClimbingAtOnce = 3)
+    int AreasClimbingAtOnce = 3,
+    // And ProjectAgentAllowance.DefaultPerDay.
+    int AgentAllowancePerDay = 0, string? AgentAllowanceSetBy = null, bool AgentAllowanceHoldsNothing = false)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -537,6 +542,9 @@ public record ProjectShapingWriteRequest(int DailyLimit);
 
 /// <summary>A write to how many areas of a project climb at once: 1 to 100.</summary>
 public record ProjectClimbsWriteRequest(int AtOnce);
+
+/// <summary>A write to how many pitches a day an agent's yes may start in a project: 0 to 100.</summary>
+public record ProjectAgentAllowanceWriteRequest(int PerDay);
 
 /// <summary>A person asking for the next levels of these areas to be shaped.</summary>
 public record AreaShapeRequest(IReadOnlyList<long>? AreaIds);

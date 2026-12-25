@@ -4306,6 +4306,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AgentAllowancePerDay")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("AgentAllowanceSetBy")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("AllowsUnsignedCommits")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
