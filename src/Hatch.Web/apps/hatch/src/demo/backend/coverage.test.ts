@@ -27,6 +27,7 @@ function withRealIds(path: string): string {
   // The activity report is of one actor, and is refused without one.
   if (path === '/api/reports/activity') return `${path}?actor=${encodeURIComponent(sample.people[0].name)}`;
   return path
+    .replace('/api/readiness/areas/x', '/api/readiness/areas/1')
     .replace('/api/issues/x', `/api/issues/${sample.issues[0].key}`)
     .replace('/api/plan/x', `/api/plan/${sample.issues[0].key}`)
     .replace('/api/projects/x', `/api/projects/${sample.project.id}`)

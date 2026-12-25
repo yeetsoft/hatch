@@ -16,6 +16,7 @@ import type {
   AreaShapeOutcome,
   AreaOrderRequest,
   AreaGoalRequest,
+  AreaNumber,
   AreaSlot,
   AreaPatchRequest,
   AmbitionChange,
@@ -183,6 +184,7 @@ import type {
   ProjectEvent,
   QueueEntry,
   ReadinessAreaList,
+  ReadinessAreaPage,
   ReadinessRead,
   Train,
   TrainRestart,
@@ -993,6 +995,12 @@ export const getReadinessAreas = (projectId: number | undefined, offset: number,
   if (projectId !== undefined) params.set('projectId', String(projectId));
   return fetchJson<ReadinessAreaList>(`/api/readiness/areas?${params}`);
 };
+
+/** Everything one area's page draws. A 404 for an area that is not there or that the caller cannot see. */
+export const getAreaPage = (id: number) => fetchJson<ReadinessAreaPage>(`/api/readiness/areas/${id}`);
+
+/** Every value posted on an area, oldest day first and then by name. */
+export const getAreaNumbers = (areaId: number) => fetchJson<AreaNumber[]>(`/api/areas/${areaId}/numbers`);
 
 /** What has happened to one area or the capabilities in it, newest first, unpaged. */
 export const getAreaEvents = (areaId: number) => fetchJson<ProjectEvent[]>(`/api/areas/${areaId}/events`);
