@@ -70,6 +70,35 @@ public class ReadinessController(HatchContext db, IActorDirectory actors, ICalle
     }
 
     /// <summary>
+    /// Everything one area's page draws: the area and its project as <see cref="Get"/> reads them, the names of the areas
+    /// above it and the pitch it was made from. An area that is not there, one the caller cannot see and one whose project
+    /// is not a board all answer the same 404.
+    /// </summary>
+    /// <param name="id">The area's id.</param>
+    [HttpGet("api/readiness/areas/{id:long}")]
+    public async Task<ActionResult<ReadinessAreaPageDto>> GetAreaPage(long id, [FromServices] IProjectAccess access, CancellationToken ct)
+    {
+        // The query filter hides an area in a project outside the caller's scope.
+        var found = await db.Areas.AsNoTracking().Where(a => a.Id == id).Select(a => new { a.ProjectId, a.PitchId }).SingleOrDefaultAsync(ct);
+        if (found is null || !await db.Projects.BoardsOnly().AnyAsync(p => p.Id == found.ProjectId, ct)) return NotFound();
+
+        // No foot: the page draws no proposals, allowance or agent starts.
+        var stood = await ReadinessReads.StandAsync(
+            db, actors, time, found.ProjectId, time.GetUtcNow(), AmbitionChangeBasis.Given, foot: null, ct, withCost: true);
+
+        // Either can have been removed since the lookup above.
+        var project = stood.Read.Projects.SingleOrDefault();
+        var area = project?.Areas.SingleOrDefault(a => a.Id == id);
+        if (project is null || area is null) return NotFound();
+
+        var pitch = found.PitchId is { } pitchId ? await PitchesController.ReadAsync(db, access, pitchId, ct) : null;
+
+        return new ReadinessAreaPageDto(
+            stood.Read.ReadAt, stood.Read.Levels, stood.Read.Stages, area, project,
+            ReadinessAreaRows.PathOf(area, project.Areas.ToDictionary(a => a.Id)), pitch);
+    }
+
+    /// <summary>
     /// The readiness file for one project, as a Letter-size PDF: see <see cref="ReadinessPdf"/> for the
     /// narrowing, the Client/Team split and the pipeline. Every refusal of an argument is a plain-text
     /// <c>400</c>, as the page needs a sentence to show; a printer that cannot print is a plain-text

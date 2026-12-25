@@ -535,6 +535,7 @@ public class ScopeRouteMatrixTests
         ("AreaNumbersController.GetNumbers", Lookup(t => Get($"/api/areas/{t.AreaId}/numbers"))),
         ("AreasController.DeleteArea", Lookup(t => Delete($"/api/areas/{t.AreaId}")) with { Destructive = true }),
         ("AreasController.GetEvents", Lookup(t => Get($"/api/areas/{t.AreaId}/events"))),
+        ("ReadinessController.GetAreaPage", Lookup(t => Get($"/api/readiness/areas/{t.AreaId}"))),
         ("AreasController.PutNote", Lookup(t => Put($"/api/areas/{t.AreaId}/note", new { text = "a note" }))),
         ("AreasController.DeleteNote", Lookup(t => Delete($"/api/areas/{t.AreaId}/note"))),
         ("AreaNumbersController.PutNumber", Lookup(t => Put($"/api/areas/{t.AreaId}/numbers/visits/{DateTime.UtcNow:yyyy-MM-dd}", new { value = 1 }))),
