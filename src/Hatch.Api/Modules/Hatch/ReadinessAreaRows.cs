@@ -90,7 +90,7 @@ internal static class ReadinessAreaRows
                     Goal: area.Goal is { } g ? new ReadinessRowGoalDto(g.Level, g.LevelName, g.By, g.Met, g.PastDate) : null,
                     Climb: area.Climb, Shaping: area.Shaping,
                     WaitsOn: heading ? null : WaitsOn(area, stood.WaitWhy.GetValueOrDefault(area.Id)),
-                    StartedByAgent: started.TryGetValue(area.Id, out var s) ? new ReadinessRowStartDto(s.PitchId, s.Title, s.Key, s.Call, s.At) : null,
+                    StartedByAgent: started.TryGetValue(area.Id, out var s) ? new ReadinessRowStartDto(s.PitchId, s.Title, s.Key, s.Call, s.At, s.Reason) : null,
                     Numbers: area.Numbers ?? [],
                     Cost: area.Cost is { } c ? new ReadinessCostDto(c.SpentUsd, c.UnpricedSessions) : null,
                     MovedAt: moved);
@@ -105,9 +105,13 @@ internal static class ReadinessAreaRows
                 ? projectItems.Select(i => i with { Used = i.AtRest && i.Used is { } u && cutoff is { } c && u >= c ? u : null })
                 : projectItems);
 
-            foreach (var pitch in project.Proposals ?? [])
+            // A project with no ladder names no level, so its pitches carry none.
+            var ladderless = project.Ladder is null;
+            var waiting = project.Proposals ?? stood.LadderlessPitches.GetValueOrDefault(project.Id) ?? [];
+            foreach (var pitch in waiting)
                 proposals.Add(new ReadinessRowDto(
-                    "proposal", pitch.Id, project.Key, null, pitch.Title, Level: pitch.Level, LevelName: pitch.LevelName,
+                    "proposal", pitch.Id, project.Key, null, pitch.Title,
+                    Level: ladderless ? null : pitch.Level, LevelName: ladderless ? null : pitch.LevelName,
                     Proposal: new ReadinessRowProposalDto(pitch.SourceKind, pitch.Source, pitch.Asked, pitch.CreatedAt, pitch.Agents)));
         }
 
