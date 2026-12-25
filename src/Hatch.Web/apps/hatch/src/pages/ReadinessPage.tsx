@@ -69,6 +69,9 @@ function ReadinessModes() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const mode = readinessMode(params);
+  /* Held here, so neither clearing the list nor a change of side brings the opening view back in this visit. */
+  const [opened, setOpened] = useState(false);
+  const onOpened = useCallback(() => setOpened(true), []);
 
   const onView = (next: ReadinessMode) => {
     const search = scopeSearch(withReadinessMode(params, next));
@@ -76,7 +79,11 @@ function ReadinessModes() {
     navigate({ pathname, search }, { replace: next === mode });
   };
 
-  return mode === 'report' ? <ReadinessContent onView={onView} /> : <ReadinessSteer onView={onView} />;
+  return mode === 'report' ? (
+    <ReadinessContent onView={onView} />
+  ) : (
+    <ReadinessSteer onView={onView} opened={opened} onOpened={onOpened} />
+  );
 }
 
 function ReadinessContent({ onView }: { onView: (mode: ReadinessMode) => void }) {

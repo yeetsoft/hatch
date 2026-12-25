@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectEvent, ReadinessAreaList, ReadinessAreaPage, ReadinessRead } from '../../../types';
+import type { ProjectEvent, ReadinessAreaList, ReadinessAreaPage, ReadinessRead, SavedReadinessViews } from '../../../types';
 import { lookOf } from '../../../lib/readiness';
 import { sentenceText } from '../../../lib/readinessSentence';
+import { dispatch } from '../router';
+import { routes } from '../routes';
 import { blankState, readFrom } from './smallState';
 
 const state = () => ({ ...blankState(), project: { ...blankState().project, id: 1, key: 'CAFE', name: 'Comet Café' } });
@@ -179,6 +181,61 @@ describe('GET /api/readiness/areas', () => {
 
     const { body: none } = await readFrom<ReadinessAreaList>(state(), '/api/readiness/areas?projectId=99&offset=0&limit=200');
     expect(none).toMatchObject({ total: 0, rows: [] });
+  });
+
+  const rowsOf = async (query: string) =>
+    (await readFrom<ReadinessAreaList>(state(), `/api/readiness/areas?offset=0&limit=200&${query}`)).body;
+
+  it('narrows by filters that hold together and by a search of name or path', async () => {
+    const all = await rowsOf('');
+    const waiting = await rowsOf('filter=waiting-on-person');
+    expect(waiting.rows.map((r) => r.name)).toEqual(all.rows.filter((r) => r.waitsOn).map((r) => r.name));
+    expect(waiting.total).toBe(waiting.rows.length);
+    expect((await rowsOf('filter=waiting-on-person&filter=climbing')).rows).toEqual([]);
+
+    const under = all.rows.find((r) => r.path?.length)!;
+    const found = await rowsOf(`search=${encodeURIComponent(under.path![0].toUpperCase())}`);
+    expect(found.rows.map((r) => r.name)).toContain(under.name);
+  });
+
+  it('orders by level both ways, a row with none last', async () => {
+    for (const desc of [false, true]) {
+      const levels = (await rowsOf(`order=level&desc=${desc}`)).rows.map((r) => r.level);
+      const numbered = levels.filter((l): l is number => l !== undefined);
+      expect(numbered).toEqual([...numbered].sort((a, b) => (desc ? b - a : a - b)));
+      expect(levels.slice(numbered.length).every((l) => l === undefined)).toBe(true);
+    }
+  });
+
+  it('refuses what the server refuses', async () => {
+    for (const query of ['filter=nope', 'filter=much-used-at-rest', 'order=size']) {
+      const res = await readFrom<{ error: string }>(state(), `/api/readiness/areas?${query}`);
+      expect(res.status, query).toBe(400);
+    }
+  });
+});
+
+describe('the demo\u2019s saved views', () => {
+  const held = state();
+  const send = async (method: string, path: string, body: unknown = null) => {
+    const res = dispatch(routes, method, path, new URLSearchParams(), held, body);
+    const json: SavedReadinessViews = await res.json();
+    return { status: res.status, json };
+  };
+  const ROOT = '/api/me/readiness-views';
+
+  it('saves, renames, opens at and removes one', async () => {
+    expect((await send('GET', ROOT)).json).toEqual({ views: [], opens: null });
+
+    const added = (await send('POST', ROOT, { name: ' Climbs ', query: 'filter=climbing&desc=true' })).json;
+    const [view] = added.views;
+    expect(view).toMatchObject({ name: 'Climbs', query: 'filter=climbing&desc=true' });
+    expect((await send('POST', ROOT, { name: 'climbs', query: '' })).status).toBe(409);
+
+    expect((await send('PATCH', `${ROOT}/${view.id}`, { name: 'Up' })).json.views[0].name).toBe('Up');
+    expect((await send('PUT', `${ROOT}/opens`, { open: `saved:${view.id}` })).json.opens).toBe(`saved:${view.id}`);
+    expect((await send('PUT', `${ROOT}/opens`, { open: 'saved:nobody' })).status).toBe(400);
+    expect((await send('DELETE', `${ROOT}/${view.id}`)).json).toEqual({ views: [], opens: null });
   });
 });
 
