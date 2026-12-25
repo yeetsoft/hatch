@@ -42,7 +42,7 @@ public class ReadinessClimbHistoryTests(ITestOutputHelper output)
 
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
             await PutGoalAsync(http, area, 5);
-            await harness.OpenAsync(deadline, baseUrl, "/readiness");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio");
             await OpenAreaAsync(harness, deadline);
             await WaitForHistoryAsync(harness, deadline, "Climb started to Level 5.");
             await WaitForHistoryAsync(harness, deadline, "Goal set to Level 5.");
@@ -96,7 +96,7 @@ public class ReadinessClimbHistoryTests(ITestOutputHelper output)
 
     private static async Task OpenAreaAsync(E2eHarness harness, Deadline deadline)
     {
-        await harness.GoToAsync(deadline, "/readiness");
+        await harness.GoToAsync(deadline, "/portfolio");
         await harness.WaitForVisibleAsync(deadline, $".hatch-readiness-row__title:text-is(\"{Area}\")");
         await harness.ClickAsync(deadline, $".hatch-readiness-row__title:text-is(\"{Area}\")");
         await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-detail__events");

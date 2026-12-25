@@ -51,7 +51,7 @@ The line above the buttons says whether your yes makes an epic or an area.
 
 After a call, the next card shows. A yes that filed an epic shows the epic's key as a link above the
 next card for a few seconds. A yes that made an area shows its name, as a link to it on
-[Readiness](readiness).
+[Portfolio](readiness).
 
 ## What a yes does, and who may file one
 
@@ -147,7 +147,7 @@ checkbox *Runners read pitches from outside*, below the feed's controls on the p
 
 A project owner can give the project an agent allowance: how many pitches a day an agent's yes may
 start. It is the number field *Pitches an agent may start a day* under [Pace](readiness#pace) on the
-Readiness page, and `PUT /api/projects/{id}/agent-allowance` with `{"perDay": 5}` sets it. An agent
+Portfolio page, and `PUT /api/projects/{id}/agent-allowance` with `{"perDay": 5}` sets it. An agent
 here is anything that calls with an API key.
 
 A key's **Yes** or **Yes, with design** starts a waiting pitch where all of these hold:
@@ -167,7 +167,7 @@ The pitch then reads *ci (key) said yes, and started it*. The area's history say
 goal, on whose allowance. The history of each issue the climb files says its pre-approval and design
 mark were set on that owner's allowance, by that key.
 
-What agents started in the last seven days is listed on the [Readiness page](readiness#what-agents-started) and by [`hatch readiness`](cli-reference#readiness).
+What agents started in the last seven days is listed on the [Portfolio page](readiness#what-agents-started) and by [`hatch readiness`](cli-reference#readiness).
 
 Where any of these does not hold, the call is advice: it is recorded and the pitch waits. A ladder
 with no level for the call does not refuse a key, as it refuses a person. A key that gives the same
@@ -232,7 +232,7 @@ queue every agent that called on them said no to. It says nothing where there ar
 loaded, which is at most 200 at once, so a longer queue is counted over its first 200. Nothing is hidden and
 nothing is called for you: a pitch the agents said no to is still in the queue, last in the agents' pick, for you to decide.
 
-In a project with a [ladder](readiness#a-projects-ladder), the waiting pitches also show at the foot of the [Readiness page](readiness#proposals), where pressing one opens it here.
+In a project with a [ladder](readiness#a-projects-ladder), the waiting pitches also show at the foot of the [Portfolio page](readiness#proposals), where pressing one opens it here.
 
 ## The decided list
 

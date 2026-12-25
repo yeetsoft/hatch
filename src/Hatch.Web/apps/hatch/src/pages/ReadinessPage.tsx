@@ -141,7 +141,7 @@ export function ReadinessFailed({ error, onRetry }: { error: string; onRetry: ()
     <div className="hatch-page">
       <ReadinessHeader />
       <div className="hatch-readiness-failed" role="alert">
-        <p className="text-danger">Readiness could not be read: {error}</p>
+        <p className="text-danger">Portfolio could not be read: {error}</p>
         <Button onClick={onRetry}>Try again</Button>
       </div>
     </div>
@@ -152,7 +152,7 @@ export function ReadinessFailed({ error, onRetry }: { error: string; onRetry: ()
 export function ReadinessHeader({ actions, laddered = false }: { actions?: ReactNode; /** One project is shown and it has a ladder. */ laddered?: boolean } = {}) {
   return (
     <PageHeader
-      title="Readiness"
+      title="Portfolio"
       description={
         <>
           {laddered

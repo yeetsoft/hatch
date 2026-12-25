@@ -134,7 +134,7 @@ describe('PitchCalls', () => {
 
   it('says a yes makes an area, where the project has a ladder', () => {
     const html = calls(true, true);
-    expect(html).toContain('Yes makes this an area on Readiness');
+    expect(html).toContain('Yes makes this an area on Portfolio');
     expect(html).not.toContain('epic');
   });
 
@@ -159,9 +159,9 @@ describe('PitchDecidedRow', () => {
     expect(html).not.toContain('<textarea');
   });
 
-  it('links a pitch filed as an area to it on Readiness', () => {
+  it('links a pitch filed as an area to it on Portfolio', () => {
     const html = row(pitch(1, { state: 'filed', issueKey: null, area: { id: 4, name: 'Alerts' } }));
-    expect(html).toMatch(/Filed as area <a href="\/readiness\?area=4"[^>]*>Alerts<\/a>/);
+    expect(html).toMatch(/Filed as area <a href="\/portfolio\?area=4"[^>]*>Alerts<\/a>/);
     expect(html).not.toContain('/issues/');
   });
 

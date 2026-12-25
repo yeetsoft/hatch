@@ -71,7 +71,7 @@ public class ReadinessShapeNextLevelsPageTests(ITestOutputHelper output)
             var project = await deadline.BoundAsync("filing a project with areas to ask for", () => FileProjectAsync(http));
             var row = await deadline.BoundAsync("taking the shaping playbook row away", () => RemoveShapingRowsAsync(http));
 
-            await harness.OpenAsync(deadline, baseUrl, "/readiness");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio");
             await harness.WaitForVisibleAsync(deadline, HeadPress);
             if (phone) await AssertTallAsync(harness, deadline, HeadPress, 1);
 

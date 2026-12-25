@@ -1206,8 +1206,8 @@ export function ProjectEditDialog({
         {project.kind !== 'list' && (
           <p className="hatch-section-hint text-muted">
             How fast it climbs, what agents may start and what is shaped a day are set under <strong>Pace</strong> on{' '}
-            <Link className="hatch-ladder-link" to={`/readiness?scope=${project.key}&pace=${project.key}`}>
-              Readiness
+            <Link className="hatch-ladder-link" to={`/portfolio?scope=${project.key}&pace=${project.key}`}>
+              Portfolio
             </Link>
             .
           </p>
