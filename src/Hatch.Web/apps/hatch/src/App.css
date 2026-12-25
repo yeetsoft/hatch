@@ -9444,6 +9444,65 @@ input.hatch-inline-title-input {
   color: var(--muted);
 }
 
+/* A project's waiting pitches, at the foot of its rows. Each row is one link to the Pitches page. */
+.hatch-readiness-proposals__head {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--line);
+  font-size: var(--t-label);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.hatch-readiness-proposals__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-readiness-proposal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.hatch-readiness-proposal:hover {
+  background: var(--primary-bg);
+}
+
+.hatch-readiness-proposal:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.hatch-readiness-proposal__title {
+  min-width: 0;
+}
+
+.hatch-readiness-proposal__about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  min-width: 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-proposals__more {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--line);
+  font-size: var(--t-label);
+}
+
 .hatch-readiness-rows {
   list-style: none;
   margin: 0;

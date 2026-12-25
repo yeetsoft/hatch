@@ -22,6 +22,7 @@ import type {
   ReadinessLadder,
   ReadinessLevel,
   ReadinessProject,
+  ReadinessProposal,
   ReadinessRead,
   ReadinessStage,
 } from '../types';
@@ -506,6 +507,71 @@ describe('the page for a person who may shape the areas', () => {
     expect(html).toContain('Empty has no areas yet.');
     expect(html).not.toContain('POST /api/projects');
     expect(html.match(/Add an area/g)).toHaveLength(2);
+  });
+});
+
+describe('the proposals at the foot of a project', () => {
+  const proposal = (over: Partial<ReadinessProposal>): ReadinessProposal => ({
+    id: 1,
+    title: 'An idea',
+    sourceKind: 'person',
+    source: 'Ada',
+    asked: 1,
+    createdAt: '2026-12-10T09:00:00Z',
+    agents: { yes: 0, yesDesign: 0, no: 0 },
+    level: 2,
+    levelName: 'Sketched',
+    ...over,
+  });
+
+  const listed = [
+    proposal({ id: 11, title: 'Quiet <b>hours</b> **now**', agents: { yes: 2, yesDesign: 1, no: 0 }, asked: 4 }),
+    proposal({ id: 12, title: 'Weekly digest', sourceKind: 'brainstorm', source: 'AER-12' }),
+    proposal({ id: 13, title: 'Export', sourceKind: 'key', source: 'builder' }),
+    proposal({ id: 14, title: 'Dark mode', sourceKind: 'outside', source: 'forum', level: 1, levelName: 'Heard' }),
+  ];
+
+  it('draws a row for each: the title as plain text, the level name, the source, the agents and the times asked', () => {
+    const html = page(read({ ...projectA, proposals: listed, proposalsMore: 0 }));
+
+    expect(html).toContain('>Proposals</h3>');
+    expect(html).toContain('Quiet &lt;b&gt;hours&lt;/b&gt; **now**');
+    expect(html).toContain('<span>Sketched</span><span>from Ada</span><span>Agents: 2 yes, 1 yes with design</span><span>asked for 4 times</span>');
+    expect(html).toContain('<span>Sketched</span><span>from brainstorm AER-12</span></span>');
+    expect(html).toContain('<span>from builder (key)</span>');
+    expect(html).toContain('<span>Heard</span><span>from forum</span></span>');
+    expect(html.match(/class="hatch-readiness-proposal"/g)).toHaveLength(4);
+  });
+
+  it('makes each row one link to its pitch, with nothing to press inside it', () => {
+    const html = page(read({ ...projectA, proposals: listed, proposalsMore: 0 }));
+    const rows = html.slice(html.indexOf('hatch-readiness-proposals__rows'), html.indexOf('</section>'));
+
+    expect(rows).toContain('href="/pitches?pitch=11"');
+    expect(rows.match(/<a /g)).toHaveLength(4);
+    expect(rows).not.toContain('<button');
+  });
+
+  it('counts the rest where more wait than it lists', () => {
+    const html = page(read({ ...projectA, proposals: listed, proposalsMore: 3 }));
+
+    expect(html).toMatch(/href="\/pitches"[^>]*>3 more on the Pitches page<\/a>/);
+  });
+
+  it('draws them under a project that has no areas yet', () => {
+    const empty: ReadinessProject = { id: 3, key: 'EMP', name: 'Empty', areas: [], proposals: listed, proposalsMore: 0 };
+    const html = page(read(empty));
+
+    expect(html).toContain('Empty has no areas yet.');
+    expect(html).toContain('href="/pitches?pitch=11"');
+  });
+
+  it('draws nothing for a project with none', () => {
+    for (const project of [projectA, { ...projectA, proposals: [], proposalsMore: 0 }]) {
+      const html = page(read(project));
+      expect(html).not.toContain('hatch-readiness-proposal');
+      expect(html).not.toContain('Proposals');
+    }
   });
 });
 

@@ -65,6 +65,57 @@ public sealed class ReadinessCommandTests : RepoFixture
 
     private static readonly DateTimeOffset Asked = new(2026, 12, 13, 9, 30, 0, TimeSpan.Zero);
 
+    private static ReadinessProposalDto AProposal(long id, string title, int level, string levelName) =>
+        new(id, title, level == 1 ? "outside" : "person", "ada", 1, Asked, new PitchAgentsDto(0, 0, 0), level, levelName);
+
+    [Fact]
+    public void Proposals_EndTheProjectsBlockWithOneLine_TheirCountByLevel_AndTheFirstFiveTitles()
+    {
+        ReadinessProposalDto[] proposals =
+        [
+            .. Enumerable.Range(1, 4).Select(n => AProposal(n, $"own {n}", 2, "Sketched")),
+            .. Enumerable.Range(5, 5).Select(n => AProposal(n, $"outside {n}", 1, "Heard")),
+        ];
+
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [], Proposals = proposals, ProposalsMore = 0 }]);
+
+        Assert.Equal(
+            ["HA has no areas", "HA proposals  9: 4 at Level 2 Sketched, 5 at Level 1 Heard  - own 1; own 2; own 3; own 4; outside 5"],
+            lines);
+    }
+
+    [Fact]
+    public void Proposals_PastWhatIsListed_AreCounted_AndALevelWithNoneIsLeftOut()
+    {
+        var lines = ReadinessCommand.Draw(
+        [
+            Hatch with { Areas = [AnArea(1, null, "Alerts", 2, "Concept")], Proposals = [AProposal(1, "one", 2, "Sketched")], ProposalsMore = 3 },
+        ]);
+
+        Assert.Equal("HA proposals  4: 1 at Level 2 Sketched, 3 more not listed  - one", lines[^1]);
+    }
+
+    [Fact]
+    public void AControlCharacterInATitle_PrintsAsASpace()
+    {
+        var lines = ReadinessCommand.Draw(
+        [
+            Hatch with { Areas = [], Proposals = [AProposal(1, "red\u001b[31m\nnext\tline", 1, "Heard")], ProposalsMore = 0 },
+        ]);
+
+        Assert.Equal("HA proposals  1: 1 at Level 1 Heard  - red [31m next line", lines[^1]);
+    }
+
+    [Fact]
+    public void AProjectWithNoProposals_PrintsNoLineForThem()
+    {
+        var none = ReadinessCommand.Draw([Hatch with { Areas = [], Proposals = [], ProposalsMore = 0 }]);
+        var absent = ReadinessCommand.Draw([Hatch with { Areas = [] }]);
+
+        Assert.Equal(["HA has no areas"], none);
+        Assert.Equal(["HA has no areas"], absent);
+    }
+
     [Fact]
     public void A_climb_prints_one_line_after_the_goal_and_before_the_shaping()
     {

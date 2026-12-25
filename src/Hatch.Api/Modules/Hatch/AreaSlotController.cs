@@ -39,7 +39,7 @@ public class AreaSlotController(
         if (await db.Areas.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
 
         var now = time.GetUtcNow();
-        var read = await ReadinessReads.ReadAsync(db, actors, time, area.ProjectId, since: now, basis: "slot", ct);
+        var read = await ReadinessReads.ReadAsync(db, actors, time, area.ProjectId, since: now, basis: "slot", withProposals: false, ct);
         var standing = read.Projects.SelectMany(p => p.Areas).FirstOrDefault(a => a.Id == id);
         if (standing is null) return NotFound();
 
