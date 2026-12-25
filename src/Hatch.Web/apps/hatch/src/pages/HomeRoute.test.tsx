@@ -56,7 +56,7 @@ describe('HomeRoute', () => {
     expect(html).not.toContain('the board marker');
   });
 
-  it('draws Readiness once settled for a person whose home is readiness', async () => {
+  it('draws Portfolio once settled for a person whose home is readiness', async () => {
     const html = await renderAs(meOf('readiness'), true);
     expect(html).toContain('the readiness marker');
     expect(html).not.toContain('the board marker');

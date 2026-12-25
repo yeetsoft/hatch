@@ -54,13 +54,13 @@ function searchLink(html: string): string {
 }
 
 describe('PrimaryNav', () => {
-  it('lights Track on /readiness, with Ambitions and Readiness its first rows and no word of their own in the bar', () => {
-    const html = renderAt('/readiness');
+  it('lights Track on /portfolio, with Ambitions and Portfolio its first rows and no word of their own in the bar', () => {
+    const html = renderAt('/portfolio');
     expect(html).toMatch(/<button[^>]*hatch-menu__trigger--active[^>]*>[^<]*Track/);
     const at = (to: string) => html.indexOf(`href="${to}"`);
     expect(at('/ambitions')).toBeGreaterThan(at('/search'));
-    expect(at('/readiness')).toBeGreaterThan(at('/ambitions'));
-    expect(at('/dreams')).toBeGreaterThan(at('/readiness'));
+    expect(at('/portfolio')).toBeGreaterThan(at('/ambitions'));
+    expect(at('/dreams')).toBeGreaterThan(at('/portfolio'));
     expect(html.indexOf('>Track<')).toBeLessThan(at('/ambitions'));
     expect(at('/ambitions')).toBeLessThan(html.indexOf('>Agents<'));
   });

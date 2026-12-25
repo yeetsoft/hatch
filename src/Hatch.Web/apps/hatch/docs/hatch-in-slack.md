@@ -1043,7 +1043,7 @@ area with a level, in the order of their keys. A post that came due while Hatch
 was down goes out once, when it is back; the days it missed are not posted one by
 one. On its schedule, a room that carries no project, or none with an area to
 post, gets nothing, and the schedule moves on. Each message says what the
-Readiness page says for that project: a line of totals, a line for each area with
+Portfolio page says for that project: a line of totals, a line for each area with
 its level, its goal and how it moved, a line for each goal, and what moved.
 Written for the client it looks like this:
 
@@ -1084,18 +1084,18 @@ sent. With none, it is counted over the 1, 2 or 4 weeks the request asks for. A
 message too long for Slack drops the team's sentences first, then area lines,
 then goals, and says how many it left.
 
-**Open Readiness** goes to the Readiness page, on the same project and from the
+**Open Readiness** goes to the Portfolio page, on the same project and from the
 same date. It is a button or a link, as on a [progress
 report](#a-progress-report). The message goes to this one room, whatever its
 switches say. A post made by hand changes nothing about the room's schedule.
 
 A schedule, and a post made at once, can send each project's readiness as a PDF
 too. Ask for it with **Attach the PDF** [on a room's
-card](#readiness-from-a-rooms-card) or [in the Readiness page's
+card](#readiness-from-a-rooms-card) or [in the Portfolio page's
 dialog](readiness#post-readiness-to-slack), or with `attachPdf` on either
 [route](api-reference#chat).
 
-- **It is the file Download PDF gives** on the Readiness page, for that
+- **It is the file Download PDF gives** on the Portfolio page, for that
   message's project, for the same reader and with the same areas left out. It
   counts what moved from the same instant as the message.
 - **It is made once, when the message is queued.** A retry sends the same file.
@@ -1111,7 +1111,7 @@ dialog](readiness#post-readiness-to-slack), or with `attachPdf` on either
 
 ### Readiness from a room's card
 
-The Readiness page sets the same schedules for several rooms at once, with
+The Portfolio page sets the same schedules for several rooms at once, with
 **Post to Slack on a schedule…** in its heading: see
 [Post readiness to Slack](readiness#post-readiness-to-slack).
 

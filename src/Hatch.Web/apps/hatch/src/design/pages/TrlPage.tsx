@@ -32,7 +32,7 @@ export function TrlPage() {
   return (
     <GalleryPage
       title="TRL chart"
-      blurb="The parts the Readiness page is drawn with. A Technology Readiness Level (TRL) runs from 1 to 9, in four stages."
+      blurb="The parts the Portfolio page is drawn with. A Technology Readiness Level (TRL) runs from 1 to 9, in four stages."
     >
       <GallerySection
         title="Stage colours"

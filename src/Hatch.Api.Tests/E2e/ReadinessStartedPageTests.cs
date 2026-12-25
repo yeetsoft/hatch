@@ -89,7 +89,7 @@ public class ReadinessStartedPageTests(ITestOutputHelper output)
             var filed = await deadline.BoundAsync("filing the pitches", () => FileAsync(baseUrl));
             var area = await deadline.BoundAsync("seeding the ladder and the starts", () => SeedAsync(harness.Services, filed));
 
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report&scope=LAD");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report&scope=LAD");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-started__row");
             var read = await harness.EvaluateAsync<PageRead>(deadline, "reading the starts", ReadScript);
 
@@ -103,7 +103,7 @@ public class ReadinessStartedPageTests(ITestOutputHelper output)
             Assert.Equal("ci said yes", read.Rows[1].About[0]);
             Assert.Equal(Standing, read.Rows[1].About[2]);
             Assert.Equal($"/pitches?pitch={filed.Standing}", read.Rows[1].Href);
-            Assert.Equal($"/readiness?area={area}", read.Rows[1].AreaHref);
+            Assert.Equal($"/portfolio?area={area}", read.Rows[1].AreaHref);
             Assert.Equal(Reason, read.Rows[1].Reason);
             Assert.Equal(0, read.Markup);
             Assert.True(read.Below, "the starts are not under the proposals");
@@ -140,7 +140,7 @@ public class ReadinessStartedPageTests(ITestOutputHelper output)
             Assert.DoesNotContain("twice", paper);
 
             // The title opens that pitch on the Pitches page.
-            await harness.GoToAsync(deadline, "/readiness?view=report&scope=LAD");
+            await harness.GoToAsync(deadline, "/portfolio?view=report&scope=LAD");
             await harness.ClickAsync(deadline, $".hatch-readiness-started__title:has-text(\"{Standing}\")");
             await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-row");
             await deadline.BoundAsync("reading the pitch", () => Assertions.Expect(harness.Page!.Locator(".hatch-pitch-row .hatch-pitch-row-title")).ToHaveTextAsync(Standing));

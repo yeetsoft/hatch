@@ -352,7 +352,7 @@ describe('HomeScreenCard', () => {
     const html = renderHome({ checked: 'readiness' });
 
     expect(html.match(/checked=""/g)).toHaveLength(1);
-    expect(checkedLabel(html)).toContain('Readiness');
+    expect(checkedLabel(html)).toContain('Portfolio');
   });
 
   it('shows the refusal sentence and leaves the saved choice checked', () => {
