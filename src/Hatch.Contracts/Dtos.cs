@@ -3218,6 +3218,20 @@ public record PitchBatchResultDto(IReadOnlyList<PitchBatchItemResultDto> Results
 /// <param name="SameAsKey">The key of an issue the pitch repeats, if it does; blank is none.</param>
 public record PitchVerdictRequest(string? Call, string? Reason = null, string? SameAsKey = null);
 
+/// <summary>One verdict in a batch: the single route's fields, and the pitch they are for.</summary>
+/// <param name="PitchId">The pitch decided; nullable so a missing one is a sentence.</param>
+public record PitchVerdictBatchItemRequest(long? PitchId, string? Call, string? Reason = null, string? SameAsKey = null);
+
+/// <summary>Up to 100 verdicts, each on a different pitch.</summary>
+public record PitchVerdictBatchRequest(IReadOnlyList<PitchVerdictBatchItemRequest>? Verdicts);
+
+/// <summary>What a batch of verdicts did.</summary>
+/// <param name="Pitches">Each pitch as it now stands, in the order sent.</param>
+/// <param name="Filed">Verdicts that filed their pitch as an epic.</param>
+/// <param name="TurnedDown">Verdicts that turned a waiting pitch down.</param>
+/// <param name="Recorded">Verdicts written with the pitch neither filed nor turned down.</param>
+public record PitchVerdictBatchResultDto(IReadOnlyList<PitchDto> Pitches, int Filed, int TurnedDown, int Recorded);
+
 /// <summary>
 /// Mark messages as read, and get back the ones this call marked.
 /// </summary>
