@@ -59,7 +59,7 @@ public class PitchesBatchDatabaseTests
                 {
                     Key = new EfApiKey { Name = "a key", Prefix = "hatch_ak_aaaa", Hash = new byte[32], CreatedAt = Now },
                 };
-                var controller = new PitchesController(db, caller, new ProjectAccess(db, Actors), new FakeTimeProvider(Now))
+                var controller = new PitchesController(db, caller, new ProjectAccess(db, Actors), new FakeTimeProvider(Now), TestClaims.With())
                 {
                     ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
                 };

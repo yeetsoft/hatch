@@ -2280,7 +2280,9 @@ export interface ProjectFeedStanding {
 export interface ProjectScreeningStanding {
   projectId: number;
   projectKey: string;
+  /** Whether runners read pitches from outside. */
   on: boolean;
+  /** Pitches a screening may still be handed: the project's own, and those from outside while `on`. */
   unread: number;
   kind: 'off' | 'clear' | 'open' | 'limitReached' | 'noRow' | 'due';
   sentence: string;

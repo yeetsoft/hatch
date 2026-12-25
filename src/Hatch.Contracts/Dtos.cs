@@ -559,10 +559,9 @@ public record ProjectFeedStandingDto(int ProjectId, string ProjectKey, int? Floo
 
 /// <summary>
 /// Where one project's screening of pitches stands - the verdict of <c>ScreeningStanding.ReadAsync</c>.
-/// <paramref name="Unread"/> is 0 where the setting is off.
 /// </summary>
-/// <param name="On">Whether the project screens pitches from outside.</param>
-/// <param name="Unread">Pitches from outside that no screening has read, and that one may still be handed.</param>
+/// <param name="On">Whether the project screens pitches from outside. Its own pitches are screened either way.</param>
+/// <param name="Unread">Pitches that no screening has read, and that one may still be handed: the project's own, and those from outside where <paramref name="On"/>.</param>
 /// <param name="Kind">The verdict's kind, lower-camel: off, clear, open, limitReached, noRow or due.</param>
 /// <param name="Sentence">The verdict's own sentence - the one the screening job logs.</param>
 /// <param name="OpenKey">The screening standing open, where there is one.</param>
@@ -2006,8 +2005,8 @@ public record BrainstormSeedDto(long Id, string Source, int Asked, string Title,
 /// What a session handed a screening reads in one call: the pitches to judge, a
 /// note on where their text came from, and what the project already has.
 /// </summary>
-/// <param name="Pitches">The pitches to judge, oldest first. The screening's own rows that still wait and that no key has judged; or, for a screening with no rows at all, the project's unread pitches by the batch rule.</param>
-/// <param name="PitchesNote">What to remember about the pitches: their text came from outside the project.</param>
+/// <param name="Pitches">The pitches to judge, the project's own first and then those from outside, each oldest first. The screening's own rows that still wait and that no key has judged; or, for a screening with no rows at all, the project's unread pitches by the batch rule.</param>
+/// <param name="PitchesNote">What to remember about the pitches: where the text of each came from.</param>
 /// <param name="Epics">Every epic of the project at any depth, in number order, each with its state.</param>
 public record ScreeningDto(
     IReadOnlyList<ScreeningPitchDto> Pitches,
@@ -2015,12 +2014,14 @@ public record ScreeningDto(
     IReadOnlyList<ScreeningEpicDto> Epics);
 
 /// <summary>
-/// A waiting pitch from outside the project, as a screening reads it to judge.
-/// The title and body are text somebody outside the project wrote.
+/// A waiting pitch, as a screening reads it to judge. Where
+/// <paramref name="Origin"/> is <c>outside</c> the title and body are text
+/// somebody outside the project wrote.
 /// </summary>
-/// <param name="Source">The sender's own source name.</param>
+/// <param name="Source">The brainstorm's key, the sender's own source name, or the name of who filed it.</param>
+/// <param name="Origin"><c>own</c> for a pitch written in the project, <c>outside</c> for one sent in from outside it.</param>
 /// <param name="Asked">How many times the idea has been put.</param>
-public record ScreeningPitchDto(long Id, string Source, int Asked, string Title, string Body);
+public record ScreeningPitchDto(long Id, string Source, string Origin, int Asked, string Title, string Body);
 
 /// <summary>An epic of the project, as a screening reads it to see what the project already has.</summary>
 /// <param name="State">One of <c>open</c>, <c>finished</c> or <c>setAside</c>, read from the epic's column's flags.</param>

@@ -497,12 +497,13 @@ export function feedWaitsForPerson(draft: Pick<ProjectDraft, 'feedFloor' | 'noCo
   return trimmed !== '' && Number.isFinite(floor) && floor > 0 && !draft.noCodeCloses;
 }
 
-/** True while runners read pitches and a no-code declaration cannot close the
-    ticket: each screening then waits in review for a person. Read from the draft,
-    like reflectionWaitsForPerson, so the line it drives comes and goes as either
-    box is ticked. Absent reads as on. */
-export function screeningWaitsForPerson(draft: Pick<ProjectDraft, 'screensPitches' | 'noCodeCloses'>): boolean {
-  return (draft.screensPitches ?? true) && !draft.noCodeCloses;
+/** True while a no-code declaration cannot close the ticket: each screening then
+    waits in review for a person. The screening switch plays no part, since a
+    project's own pitches are screened either way. Read from the draft, like
+    reflectionWaitsForPerson, so the line it drives comes and goes as the box is
+    ticked. */
+export function screeningWaitsForPerson(draft: Pick<ProjectDraft, 'noCodeCloses'>): boolean {
+  return !draft.noCodeCloses;
 }
 
 /** Its own route and its own request shape - null while the box stands as it was opened. */

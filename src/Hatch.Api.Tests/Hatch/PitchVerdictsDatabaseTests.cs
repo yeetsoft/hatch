@@ -98,7 +98,7 @@ public class PitchVerdictsDatabaseTests
             await using var db = world.Open();
             var controller = new PitchesController(
                 db, new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
-                new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now));
+                new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now), TestClaims.With());
             var result = await controller.GetPitches(null, null, null, null, 50, 0, order, unjudged, default);
             return result.Value ?? throw new InvalidOperationException($"expected a page, got {(result.Result as ObjectResult)?.Value ?? result.Result}");
         }
@@ -129,7 +129,7 @@ public class PitchVerdictsDatabaseTests
         await using var db = world.Open();
         var controller = new PitchesController(
             db, new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
-            new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now));
+            new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now), TestClaims.With());
 
         var counts = await controller.GetPitchSources(null, PitchStates.Waiting, default);
         var own = await controller.GetPitches(null, null, [PitchSourceKinds.Brainstorm, PitchSourceKinds.Person], null, 50, 0, null, false, default);

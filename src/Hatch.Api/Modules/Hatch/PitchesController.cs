@@ -18,7 +18,8 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/pitches")]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class PitchesController(HatchContext db, ICallerIdentity caller, IProjectAccess access, TimeProvider time) : ControllerBase
+public class PitchesController(
+    HatchContext db, ICallerIdentity caller, IProjectAccess access, TimeProvider time, IssueClaims claims) : ControllerBase
 {
     private const int DefaultLimit = 50;
     public const int MaxLimit = 200;
@@ -305,9 +306,20 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         }
 
         var now = time.GetUtcNow();
+
+        // What the key was working when it filed, so it cannot also give the
+        // call: the newest live claim, should it hold several.
+        long? filedDuringIssueId = sourceKind != PitchSourceKinds.Key ? null : await db.Issues.AsNoTracking()
+            .Where(claims.Live(now))
+            .Where(i => i.ClaimedBy == filedBy)
+            .OrderByDescending(i => i.ClaimedAt).ThenByDescending(i => i.Id)
+            .Select(i => (long?)i.Id)
+            .FirstOrDefaultAsync(ct);
+
         var pitch = new EfHatchPitch
         {
             ProjectId = project.Id,
+            FiledDuringIssueId = filedDuringIssueId,
             Title = title,
             Body = body,
             SourceKind = sourceKind,

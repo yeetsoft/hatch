@@ -3924,6 +3924,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<bool>("FiledByKey")
                         .HasColumnType("boolean");
 
+                    b.Property<long?>("FiledDuringIssueId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("IssueId")
                         .HasColumnType("bigint");
 
@@ -3962,6 +3965,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FiledDuringIssueId")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("IssueId");
 
@@ -7272,6 +7278,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPitch", b =>
                 {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "FiledDuringIssue")
+                        .WithMany()
+                        .HasForeignKey("FiledDuringIssueId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
                         .WithMany()
                         .HasForeignKey("IssueId")
@@ -7282,6 +7293,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("FiledDuringIssue");
 
                     b.Navigation("Issue");
 

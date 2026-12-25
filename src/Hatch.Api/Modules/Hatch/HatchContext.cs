@@ -1077,6 +1077,12 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(p => p.IssueId)
                 .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(p => p.FiledDuringIssue)
+                .WithMany()
+                .HasForeignKey(p => p.FiledDuringIssueId)
+                .OnDelete(DeleteBehavior.SetNull);
+            // The table holds rows, so the index is built without blocking writes.
+            e.HasIndex(p => p.FiledDuringIssueId).IsCreatedConcurrently();
             // A pitch put once has been asked once, including every one that
             // was there before the column was.
             e.Property(p => p.Asked).HasDefaultValue(1);

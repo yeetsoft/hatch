@@ -63,6 +63,9 @@ public class PitchVerdictsController(
         var byKey = await caller.IsProgramAsync(ct);
         var actor = await caller.ActorNameAsync(ct);
 
+        if (byKey && await WorkedSourceRefusalAsync(seen, actor, ct) is { } refusal)
+            return BadRequest(refusal);
+
         // One transaction, so the epic, the pitch and the verdict are written
         // together or not at all.
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
@@ -157,5 +160,31 @@ public class PitchVerdictsController(
         if (transaction is not null) await transaction.CommitAsync(ct);
 
         return await PitchesController.ReadAsync(db, access, id, ct) is { } read ? read : NotFound();
+    }
+
+    /// <summary>
+    /// Why a key may not give a call on this pitch, or null: it holds the live
+    /// claim on the issue the pitch was filed from - the brainstorm, or the
+    /// issue it was working when it filed. A session does not judge its own idea.
+    /// </summary>
+    private async Task<string?> WorkedSourceRefusalAsync(EfHatchPitch pitch, string actor, CancellationToken ct)
+    {
+        var issues = db.Issues.AsNoTracking();
+        if (pitch.SourceKind == PitchSourceKinds.Brainstorm && IssueKey.TryParse(pitch.Source, out var projectKey, out var number))
+            issues = issues.WithKey(projectKey, number);
+        else if (pitch.FiledDuringIssueId is { } filedDuring)
+            issues = issues.Where(i => i.Id == filedDuring);
+        else
+            return null;
+
+        var key = await issues
+            .Where(claims.Live(time.GetUtcNow()))
+            .Where(i => i.ClaimedBy == actor)
+            .Select(i => new { ProjectKey = i.Project!.Key, i.Number })
+            .FirstOrDefaultAsync(ct);
+
+        return key is null
+            ? null
+            : $"you are working {IssueKey.Format(key.ProjectKey, key.Number)}, which this pitch was filed from, so the call is for another session to give";
     }
 }

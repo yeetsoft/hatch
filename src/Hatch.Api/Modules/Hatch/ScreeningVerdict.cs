@@ -6,10 +6,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>What the board makes of a project's unread pitches right now - the first check that holds, in this order.</summary>
 public enum ScreeningVerdictKind
 {
-    /// <summary>The project does not screen pitches.</summary>
+    /// <summary>The project does not screen pitches from outside, and none of its own is unread.</summary>
     Off,
 
-    /// <summary>No pitch from outside is unread.</summary>
+    /// <summary>No pitch is unread.</summary>
     Clear,
 
     /// <summary>A screening stands left of the review column.</summary>
@@ -56,8 +56,8 @@ public sealed record ScreeningVerdict(
     public const int SourceChars = 80;
 
     /// <summary>
-    /// The first check that holds, in order: the setting is off; nothing is unread;
-    /// a screening stands open; the day's limit is filed; no row would run one;
+    /// The first check that holds, in order: the setting is off and nothing is
+    /// unread; nothing is unread; a screening stands open; the day's limit is filed; no row would run one;
     /// otherwise one is due. <paramref name="boardFiled"/> are the instants the
     /// board filed its screenings - those older than a day are ignored here, so the
     /// caller may pass more than it needs. A screening a person filed is never in it.
@@ -65,7 +65,8 @@ public sealed record ScreeningVerdict(
     public static ScreeningVerdict Judge(
         string projectKey,
         bool on,
-        int unread,
+        int own,
+        int outside,
         int stuck,
         int batch,
         ScreeningOpen? open,
@@ -73,13 +74,18 @@ public sealed record ScreeningVerdict(
         bool rowCovers,
         DateTimeOffset now)
     {
-        if (!on)
+        var unread = own + outside;
+
+        // The setting governs pitches from outside only: the project's own are screened either way.
+        if (!on && unread <= 0)
             return new ScreeningVerdict(ScreeningVerdictKind.Off, $"{projectKey}: pitches from outside are not screened.");
 
         if (unread <= 0)
-            return new ScreeningVerdict(ScreeningVerdictKind.Clear, $"{projectKey}: no pitch from outside is unread.", Stuck: stuck);
+            return new ScreeningVerdict(ScreeningVerdictKind.Clear, $"{projectKey}: no pitch is unread.", Stuck: stuck);
 
-        var counted = $"{projectKey}: {Pitches(unread)} from outside unread.";
+        var counted = own <= 0 ? $"{projectKey}: {Pitches(outside)} from outside unread."
+            : outside <= 0 ? $"{projectKey}: {Pitches(own)} of its own unread."
+            : string.Create(CultureInfo.InvariantCulture, $"{projectKey}: {Pitches(unread)} unread: {own} of its own and {outside} from outside.");
         var twice = stuck > 0
             ? $" {Pitches(stuck)} {(stuck == 1 ? "was" : "were")} handed out twice and never read."
             : "";
@@ -109,20 +115,21 @@ public sealed record ScreeningVerdict(
     }
 
     /// <summary>
-    /// The title and Specification a screening is filed with: the pitches' ids
-    /// and sources, one to a line, and none of their text - the read carries that.
+    /// The title and Specification a screening is filed with: the pitches' ids,
+    /// whether each is own or outside, and their sources, one to a line, and
+    /// none of their text - the read carries that.
     /// A source is cut to one line of at most <see cref="SourceChars"/> characters.
     /// </summary>
     public static (string Title, string Specification) Describe(
-        string projectKey, IReadOnlyList<(long Id, string Source)> pitches, DateTimeOffset now)
+        string projectKey, IReadOnlyList<(long Id, string Source, string SourceKind)> pitches, DateTimeOffset now)
     {
         var title = string.Create(CultureInfo.InvariantCulture, $"Screening: {Pitches(pitches.Count)} on {now.UtcDateTime:yyyy-MM-dd}");
 
         var text = new StringBuilder();
         text.Append(string.Create(CultureInfo.InvariantCulture,
-            $"Judge the {Pitches(pitches.Count)} from outside {projectKey} listed here. Each id and where it came from is below; the text of a pitch is in the screening's read."));
+            $"Judge the {Pitches(pitches.Count)} of {projectKey} listed here. Each id, whether it is own or outside, and where it came from is below; the text of a pitch is in the screening's read."));
         text.Append("\n\n");
-        text.Append(string.Join("\n", pitches.Select(p => string.Create(CultureInfo.InvariantCulture, $"- {p.Id}: {OneLine(p.Source)}"))));
+        text.Append(string.Join("\n", pitches.Select(p => string.Create(CultureInfo.InvariantCulture, $"- {p.Id} ({ScreeningBatch.Origin(p.SourceKind)}): {OneLine(p.Source)}"))));
 
         return (title, text.ToString());
     }

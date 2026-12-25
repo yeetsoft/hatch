@@ -779,7 +779,7 @@ export function ProjectEditDialog({
               />
               Runners read pitches from outside
             </label>
-            {(draft.screensPitches ?? true) && <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />}
+            <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />
             <p className="hatch-section-hint text-muted">
               A runner gives each pitch a yes or a no with a reason. A person still decides.
             </p>
@@ -998,7 +998,7 @@ export function ProjectEditDialog({
             <p>{feedSentence(project)}</p>
             <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
             <p>{(project.screensPitches ?? true) ? 'Runners read pitches from outside.' : 'Runners do not read pitches from outside.'}</p>
-            {(project.screensPitches ?? true) && <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />}
+            <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />
             <p>{shapingSentence(project)}</p>
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}

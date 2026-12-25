@@ -6,8 +6,8 @@ using Quartz;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// Files one screening in every project that screens pitches and has pitches from
-/// outside unread - <see cref="ScreeningStanding.ReadAsync"/> reads and
+/// Files one screening in every project that has pitches unread - its own, or
+/// from outside where it reads those - <see cref="ScreeningStanding.ReadAsync"/> reads and
 /// <see cref="ScreeningVerdict.Judge"/> decides; this job only mints what that says
 /// is <see cref="ScreeningVerdictKind.Due"/>, and the <c>ScreeningPitches</c> rows
 /// that hand it its batch, in the same save as the ticket.
@@ -34,25 +34,27 @@ public class ScreeningJob(HatchContext db, RankService ranks, TimeProvider time,
     {
         var now = time.GetUtcNow();
 
-        var projects = await db.Projects.Where(p => p.ScreensPitches).ToListAsync(ct);
+        // One read for who has anything to screen, so a quiet project costs nothing.
+        var waiting = await ScreeningBatch.Unread(db).Select(p => p.ProjectId).Distinct().ToListAsync(ct);
+        var projects = waiting.Count == 0
+            ? []
+            : await db.Projects.Where(p => waiting.Contains(p.Id)).OrderBy(p => p.Id).ToListAsync(ct);
         foreach (var project in projects)
         {
             var (verdict, row, batchIds) = await ScreeningStanding.ReadAsync(db, project, now, ct);
 
             if (verdict.Kind == ScreeningVerdictKind.NoRow)
             {
-                logger.LogWarning("Project {ProjectKey} screens pitches and has some unread, but no playbook row would run a screening: {Verdict}", project.Key, verdict.Sentence);
+                logger.LogWarning("Project {ProjectKey} has pitches unread, but no playbook row would run a screening: {Verdict}", project.Key, verdict.Sentence);
                 continue;
             }
 
             if (verdict.Kind != ScreeningVerdictKind.Due || row is null || batchIds.Count == 0) continue;
 
-            var batch = await db.Pitches.AsNoTracking()
-                .Where(p => batchIds.Contains(p.Id))
-                .OrderBy(p => p.CreatedAt).ThenBy(p => p.Id)
-                .Select(p => new { p.Id, p.Source })
+            var batch = await ScreeningBatch.Ordered(db.Pitches.Where(p => batchIds.Contains(p.Id))).AsNoTracking()
+                .Select(p => new { p.Id, p.Source, p.SourceKind })
                 .ToListAsync(ct);
-            var (title, specification) = ScreeningVerdict.Describe(project.Key, batch.Select(p => (p.Id, p.Source)).ToList(), now);
+            var (title, specification) = ScreeningVerdict.Describe(project.Key, batch.Select(p => (p.Id, p.Source, p.SourceKind)).ToList(), now);
 
             var filed = false;
             for (var attempt = 1; !filed; attempt++)

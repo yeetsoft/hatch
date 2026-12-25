@@ -1571,14 +1571,15 @@ describe('projectScreeningDiff', () => {
 });
 
 describe('screeningWaitsForPerson', () => {
-  it('is true while runners read and a no-code declaration does not close the ticket', () => {
-    expect(screeningWaitsForPerson({ screensPitches: true, noCodeCloses: false })).toBe(true);
-    expect(screeningWaitsForPerson({ noCodeCloses: false })).toBe(true);
+  it('is true while a no-code declaration does not close the ticket, whatever the screening switch says', () => {
+    for (const screensPitches of [true, false]) {
+      const draft = { screensPitches, noCodeCloses: false };
+      expect(screeningWaitsForPerson(draft)).toBe(true);
+    }
   });
 
-  it('is false when a no-code declaration closes the ticket, or runners do not read', () => {
-    expect(screeningWaitsForPerson({ screensPitches: true, noCodeCloses: true })).toBe(false);
-    expect(screeningWaitsForPerson({ screensPitches: false, noCodeCloses: false })).toBe(false);
+  it('is false when a no-code declaration closes the ticket', () => {
+    expect(screeningWaitsForPerson({ noCodeCloses: true })).toBe(false);
   });
 });
 

@@ -740,15 +740,15 @@ describe('ProjectEditDialog', () => {
       expect(html).toContain('A runner gives each pitch a yes or a no with a reason. A person still decides.');
     });
 
-    it('tells an owner each screening will wait while runners read and a no-code declaration does not close the ticket', () => {
-      const html = render(project({ canAdminister: true, screensPitches: true, noCodeCloses: false }));
+    // The project's own pitches are screened whichever way the switch is set.
+    it.each([true, false])('tells an owner each screening will wait while a no-code declaration does not close the ticket, switch %s', (on) => {
+      const html = render(project({ canAdminister: true, screensPitches: on, noCodeCloses: false }));
 
       expect(html).toContain('Each screening will wait in review for a person to close it.');
     });
 
     it.each([
       ['a no-code declaration closes the ticket', { canAdminister: true, screensPitches: true, noCodeCloses: true }],
-      ['runners do not read', { canAdminister: true, screensPitches: false, noCodeCloses: false }],
       ['the reader cannot administer', { canAdminister: false, screensPitches: true, noCodeCloses: false }],
     ])('does not tell them that where %s', (_why, over) => {
       expect(render(project(over))).not.toContain('Each screening will wait in review');

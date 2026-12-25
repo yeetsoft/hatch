@@ -10,8 +10,9 @@ namespace Hatch.Api.Tests.E2e;
 /// headless Chromium against the real API serving the built bundle, at the
 /// desktop and the phone profile. The box is ticked by default, with its hint
 /// under it. The line about screenings waiting in review is read from the draft,
-/// so it comes and goes as the box and the no-code checkbox change, before
-/// anything is saved. Unticking and pressing Save leaves the box unticked on
+/// so it comes and goes as the no-code checkbox changes, before anything is
+/// saved, and stays with the box unticked, since the project's own pitches are
+/// screened either way. Unticking and pressing Save leaves the box unticked on
 /// reopening.
 /// </summary>
 public class ProjectDialogScreeningTests(ITestOutputHelper output)
@@ -84,7 +85,7 @@ public class ProjectDialogScreeningTests(ITestOutputHelper output)
             await ExpectLineAsync(harness, deadline, dialog, profileName, "ticked, no-code unticked again", shown: true, violations);
 
             await harness.ClickAsync(deadline, boxSelector);
-            await ExpectLineAsync(harness, deadline, dialog, profileName, "unticked, no-code off", shown: false, violations);
+            await ExpectLineAsync(harness, deadline, dialog, profileName, "unticked, no-code off", shown: true, violations);
 
             await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Save\")");
             await harness.WaitForHiddenAsync(deadline, dialog);
