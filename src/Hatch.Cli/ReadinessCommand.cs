@@ -28,6 +28,8 @@ public sealed class ReadinessCommand(Cli cli)
         "  is met or past its date, then each capability that does not hold between the area and it.",
         "",
         "  A project with a ladder shows its own level names, and says Level where the others say TRL.",
+        "  Where pitches wait in it, it ends with one line: how many, how many at each level, and",
+        "  the first five titles.",
         "",
         "  An area asked for its next levels says so: waiting, with its place in line, or under way,",
         "  with its ticket, then who asked and the day. A project where asks wait, or whose daily",
@@ -90,7 +92,8 @@ public sealed class ReadinessCommand(Cli cli)
     /// is its name alone. Where <paramref name="since"/> was asked for, an area that moved after it
     /// says what it stood at: <c>from 4</c>. An area being shaped says where that stands after its goal. An area
     /// with a note prints it last: who, the day (UTC), the text. A project's block starts with its shaping pace
-    /// where asks wait or the daily limit is not the default.
+    /// where asks wait or the daily limit is not the default, and ends with one line for its proposals where it
+    /// has any.
     /// </summary>
     public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects, bool since = false)
     {
@@ -127,9 +130,31 @@ public sealed class ReadinessCommand(Cli cli)
                 if (area.Note is { } note && area.NoteAt is { } noteAt)
                     lines.Add($"{indent}  {Folded(area.NoteBy ?? "someone")}, {Day(noteAt)}: {Folded(note)}");
             }
+
+            if (Proposals(project) is { } proposals) lines.Add(proposals);
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// A project's waiting pitches on one line, or null where it has none: how many wait, how many of those listed
+    /// stand at each level (the higher first), and the first five titles. A title is somebody else's text, so every
+    /// control character in it becomes a space.
+    /// </summary>
+    private static string? Proposals(ReadinessProjectDto project)
+    {
+        if (project.Proposals is not { Count: > 0 } listed) return null;
+
+        var more = project.ProposalsMore ?? 0;
+        var levels = listed
+            .GroupBy(p => (p.Level, p.LevelName))
+            .OrderByDescending(g => g.Key.Level)
+            .Select(g => $"{g.Count()} at Level {g.Key.Level} {Folded(g.Key.LevelName)}");
+        var notListed = more > 0 ? $", {more} more not listed" : "";
+        var titles = listed.Take(5).Select(p => string.Concat(p.Title.Select(c => char.IsControl(c) ? ' ' : c)));
+
+        return $"{project.Key} proposals  {listed.Count + more}: {string.Join(", ", levels)}{notListed}  - {string.Join("; ", titles)}";
     }
 
     /// <summary>
