@@ -2430,7 +2430,7 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 | GET | `/pitches/{id}` | One pitch, with its verdicts and whether the caller may make the call |
 | POST | `/pitches` | Files a pitch, waiting |
 | POST | `/pitches/batch` | Sends up to 100 pitches from outside under one source name; an idea sent again raises its count |
-| POST | `/pitches/{id}/verdicts` | Gives a verdict; an approver's yes files the pitch, as an epic or an area |
+| POST | `/pitches/{id}/verdicts` | Gives a verdict; an approver's yes files the pitch, as an epic or an area, and a key's yes may start it on the agent allowance |
 | POST | `/pitches/verdicts/batch` | **Person.** Gives up to 100 verdicts at once, all or nothing, each as the single route gives it |
 
 A pitch is an idea put to a project for a yes or a no. `/pitches` takes a
@@ -2446,7 +2446,8 @@ decided ones, the most recently decided first. Its answer is
 (`Asked` is how many times the idea has been put, 1 unless a repeat was sent in bulk);
 `Verdicts` and `CanFile` are null on the list and on the create's `201`.
 `GET /pitches/{id}` fills them: `Verdicts` is a list of
-`PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At, SameAsKey)`, newest first, and
+`PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At, SameAsKey, Started)`, newest first, `Started` true on a
+key's call that started the pitch on the project's agent allowance, and
 `CanFile` is true for a person who may approve in the pitch's project and
 false for a key. `HasLadder` is true where that project has a
 [ladder](readiness#a-projects-ladder), so a yes makes an area; it is null on the
@@ -2561,18 +2562,31 @@ AER-12, which this pitch was filed from, so the call is for another session to g
 never is. Every verdict is recorded and sets the pitch's
 `UpdatedAt`, with one exception: a key that says again exactly what its latest
 verdict on the pitch says, the same call, reason and `SameAsKey`, writes
-nothing and changes nothing, and is answered with the pitch as it stands. A
-changed reason or issue writes a new row, and a person's verdict is always
-written. What else it does depends on who gave it:
+nothing and changes nothing, and is answered with the pitch as it stands, unless
+saying it now starts the pitch. A changed reason or issue writes a new row, and a
+person's verdict is always written. What else it does depends on who gave it:
 
 | Who | Call | Pitch was | What happens |
 |---|---|---|---|
-| A key | any | any | Nothing else changes |
+| A key | `yes` or `yes_design` | `waiting`, the project's own | The area is made and the pitch is `filed` where the agent allowance allows it; else nothing else changes |
+| A key | anything else | any | Nothing else changes |
 | A person who may pre-approve here | `yes` or `yes_design` | `waiting` or `turned_down` | The epic is filed, or the area made, and the pitch is `filed` |
 | A person who may not pre-approve here | `yes` or `yes_design` | any | Nothing else changes, and the pitch waits for somebody who may |
 | Any person | `no` | `waiting` | The pitch is `turned_down` |
 | Any person | `no` | `turned_down` | Nothing else changes |
 | Anyone | any | `filed` | Nothing else changes |
+
+A key's yes starts a pitch only where the pitch's source kind is not `outside`,
+it is `waiting`, the project has a ladder with a level for the call, the
+project's `agentAllowancePerDay` is above 0, whoever set it is still an owner,
+and fewer than that many of its pitches have a `Started` verdict in the last 24
+hours. Calls at once are counted one at a time. Where any of those does not hold,
+the call is recorded as advice and answered `200`, a ladder with no level
+included. A start makes the area a person's yes would, its goal raised on that
+owner's authority. The area's `goal_set` event carries `onAllowanceOf`, the
+owner's name, with the key as its actor, and each issue the climb files records
+`pre_approval_changed` and `design_changed` with `member`, `via: "allowance"`
+and `key`.
 
 In a project with no ladder, the epic a yes files has no parent and starts in the from-column of the
 leftmost playbook row that covers `epic`. Its title is the pitch's, its

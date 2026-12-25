@@ -3185,7 +3185,8 @@ public record PitchAgentsDto(int Yes, int YesDesign, int No);
 /// <summary>One call made on a pitch.</summary>
 /// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>.</param>
 /// <param name="SameAsKey">The issue the call says the pitch repeats, or null.</param>
-public record PitchVerdictDto(long Id, string Actor, bool ByKey, string Call, string? Reason, DateTimeOffset At, string? SameAsKey = null);
+/// <param name="Started">Whether this is a key's call that started the pitch on the project's agent allowance.</param>
+public record PitchVerdictDto(long Id, string Actor, bool ByKey, string Call, string? Reason, DateTimeOffset At, string? SameAsKey = null, bool Started = false);
 
 /// <summary>A page of pitches, and how many matched before paging.</summary>
 public record PitchesPageDto(IReadOnlyList<PitchDto> Pitches, int Total);

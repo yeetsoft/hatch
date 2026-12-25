@@ -541,12 +541,14 @@ internal static class AreaWrites
         HatchContext db, EfHatchArea area, string actor, int level, DateOnly? by, ClimbRaiser raiser,
         EfHatchAreaClimb? open, bool hasLadder, DateTimeOffset now)
     {
-        Record(db, area, actor, EfHatchProjectEvent.GoalSet, new
-        {
-            id = area.Id,
-            from = area.GoalLevel is { } was ? new { level = was, by = area.GoalBy } : null,
-            to = new { level = (int?)level, by },
-        }, now);
+        var from = area.GoalLevel is { } was ? new { level = was, by = area.GoalBy } : null;
+        var to = new { level = (int?)level, by };
+        // Set by a key on an owner's allowance, the history says whose it was; the actor already names the key.
+        Record(db, area, actor, EfHatchProjectEvent.GoalSet,
+            raiser.AllowanceKey is null
+                ? new { id = area.Id, from, to }
+                : (object)new { id = area.Id, from, to, onAllowanceOf = raiser.Name },
+            now);
         KeepClimb(db, area, actor, level, raiser, open, hasLadder, now);
         area.GoalLevel = level;
         area.GoalBy = by;
@@ -588,7 +590,7 @@ internal static class AreaWrites
             if (!raised && level < area.GoalLevel) EndClimb(db, area, open, actor, EfHatchAreaClimb.Lowered, now);
 
             // Whoever raised last is who a pre-approval comes from.
-            if (raised) (open.RaisedBy, open.RaisedByName) = (raiser.Id, raiser.Name);
+            if (raised) (open.RaisedBy, open.RaisedByName, open.AllowanceKey) = (raiser.Id, raiser.Name, raiser.AllowanceKey);
             return;
         }
 
@@ -635,6 +637,7 @@ internal static class AreaWrites
             AreaId = area.Id,
             RaisedBy = raiser.Id,
             RaisedByName = raiser.Name,
+            AllowanceKey = raiser.AllowanceKey,
             StartedAt = now,
         };
         db.AreaClimbs.Add(climb);
@@ -800,4 +803,7 @@ internal static class AreaWrites
 }
 
 /// <summary>Who a climb is raised by: a person's id, or null for a key, and the name to keep beside it.</summary>
-internal readonly record struct ClimbRaiser(Guid? Id, string Name);
+/// <param name="AllowanceKey">
+/// The key that raised it on that person's agent allowance, or null where the person raised it themselves.
+/// </param>
+internal readonly record struct ClimbRaiser(Guid? Id, string Name, string? AllowanceKey = null);

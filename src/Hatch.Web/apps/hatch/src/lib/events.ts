@@ -85,6 +85,13 @@ export function describe(event: IssueEvent): string {
     return `express, inherited from ${short(event.payload.expressFrom)}`;
   }
 
+  /* A mark set on an owner's agent allowance - pre_approval_changed and design_changed carry
+     { from, to, member, via: 'allowance', key }: whose allowance, and the key that spent it. */
+  if (event.payload?.via === 'allowance') {
+    const { member, key } = event.payload;
+    return `${short(from)} → ${short(to)}, on ${short(member)}'s allowance, by ${short(key)}`;
+  }
+
   /* An override carries { limit, load, to } - no `from` - so it falls through
      to here unless it is read first. */
   if (event.kind === 'wip_overridden') return overrideLine(event.payload) ?? '';

@@ -155,6 +155,13 @@ public sealed class SetterAuthority
         Honours(starter, projectId)
         && MayMoveInto(into, Approves(Holds(starter!.Value, projectId, ProjectMemberRole.Owner), Holds(starter.Value, projectId, ProjectMemberRole.Approver)));
 
+    /// <summary>
+    /// Whether <paramref name="person"/> is, now, an owner of <paramref name="projectId"/> whose authority counts
+    /// there: a live person with that project in scope. What a key's yes on the agent allowance stands on.
+    /// </summary>
+    public bool Owns(Guid? person, int projectId) =>
+        Honours(person, projectId) && Holds(person!.Value, projectId, ProjectMemberRole.Owner);
+
     /// <summary>Whether a priority set by <paramref name="setter"/> may be honoured on an issue of <paramref name="projectId"/>: a live person with that project in scope.</summary>
     public bool HonoursPriority(Guid? setter, int projectId) => Honours(setter, projectId);
 

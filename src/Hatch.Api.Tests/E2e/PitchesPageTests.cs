@@ -20,6 +20,9 @@ namespace Hatch.Api.Tests.E2e;
 /// shows above the next card and in the decided list, each a link to it on Readiness, and its history names the
 /// pitch.</para>
 ///
+/// <para>HA-3944: where the project gives an agent allowance, a key's yes starts the second pitch: its decided row says
+/// the key started it, and the area's history says which key set the goal, on whose allowance.</para>
+///
 /// <para>The real API and bundle against the harness's own scratch databases,
 /// never a real board. Each look is saved as a PNG beside the case's artifacts.</para>
 /// </summary>
@@ -80,7 +83,7 @@ public class PitchesPageTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            var (projectId, pitchId) = await deadline.BoundAsync("filing the pitches", () => SeedLadderedAsync(baseUrl));
+            var (projectId, pitchId, secondId) = await deadline.BoundAsync("filing the pitches", () => SeedLadderedAsync(baseUrl));
             await deadline.BoundAsync("seeding the ladder", () => SeedLadderAsync(harness.Services, projectId));
 
             await harness.OpenAsync(deadline, baseUrl, "/pitches");
@@ -120,6 +123,21 @@ public class PitchesPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, $".hatch-readiness-detail__events li:has-text(\"Added from pitch {pitchId}.\")");
             await Shot("readiness");
 
+            // A key's yes on the other one, with the project's owner allowing a start a day.
+            await deadline.BoundAsync("a key starting the second pitch", () => StartByKeyAsync(baseUrl, projectId, secondId));
+            await harness.GoToAsync(deadline, "/pitches");
+            await deadline.BoundAsync("opening the decided list again", () => page.GetByRole(AriaRole.Button, new() { Name = "Decided", Exact = true }).ClickAsync());
+            var started = row.Filter(new() { HasText = "Second pitch" });
+            await deadline.BoundAsync("opening the calls", () => started.Locator(".hatch-pitch-agents").ClickAsync());
+            await deadline.BoundAsync("reading that the key started it", () =>
+                Assertions.Expect(started.Locator(".hatch-pitch-verdicts")).ToContainTextAsync("Marsh (key) said yes, and started it"));
+            await Shot("started");
+
+            await deadline.BoundAsync("pressing its area", () => started.Locator("a[href^='/readiness?area=']").ClickAsync());
+            var goal = page.Locator(".hatch-readiness-detail__events li").Filter(new() { HasText = "By Marsh, on " });
+            await deadline.BoundAsync("reading whose allowance set the goal", () => Assertions.Expect(goal).ToContainTextAsync("'s allowance."));
+            await Shot("started-readiness");
+
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
             var epics = await deadline.BoundAsync("reading the epics", () =>
                 http.GetFromJsonAsync<List<IssueCardDto>>("/api/issues?type=epic", Web));
@@ -138,8 +156,24 @@ public class PitchesPageTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Two pitches put to one project; the first is the one decided.</summary>
-    private static async Task<(int ProjectId, long First)> SeedLadderedAsync(string baseUrl)
+    /// <summary>
+    /// The person, who made the project and so owns it, allows one start a day; a key of its own then says yes.
+    /// </summary>
+    private static async Task<PitchDto> StartByKeyAsync(string baseUrl, int projectId, long pitchId)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        await SendAsync<ProjectAgentAllowanceWriteRequest, ProjectDto>(http, HttpMethod.Put, $"/api/projects/{projectId}/agent-allowance", new(1));
+        var minted = await SendAsync<CreateRunnerRequest, JsonElement>(http, HttpMethod.Post, "/api/runners", new("Marsh"));
+
+        using var asKey = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        asKey.DefaultRequestHeaders.Authorization = new("Bearer", minted.GetProperty("secret").GetString());
+
+        return await SendAsync<PitchVerdictRequest, PitchDto>(
+            asKey, HttpMethod.Post, $"/api/pitches/{pitchId}/verdicts", new(PitchCalls.Yes));
+    }
+
+    /// <summary>Two pitches put to one project; the first is the one a person decides.</summary>
+    private static async Task<(int ProjectId, long First, long Second)> SeedLadderedAsync(string baseUrl)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -147,10 +181,10 @@ public class PitchesPageTests(ITestOutputHelper output)
         var first = await SendAsync<PitchCreateRequest, PitchDto>(
             http, HttpMethod.Post, "/api/pitches",
             new(project.Id, "Tell the owner of a service when its alerts have gone unread for a day", "An alert nobody reads is no alert."));
-        await SendAsync<PitchCreateRequest, PitchDto>(
+        var second = await SendAsync<PitchCreateRequest, PitchDto>(
             http, HttpMethod.Post, "/api/pitches", new(project.Id, "Second pitch", "The second idea."));
 
-        return (project.Id, first.Id);
+        return (project.Id, first.Id, second.Id);
     }
 
     /// <summary>Writes the ladder straight into <see cref="HatchContext"/>, as <see cref="ReadinessProposalsPageTests"/> does.</summary>

@@ -834,8 +834,8 @@ as `PutShaping` is. A change stores the caller as the setter and writes one `age
 authority: each read asks whether they still own the project. `ProjectDto` carries `agentAllowancePerDay`,
 `agentAllowanceSetBy` (the setter's name while they own it) and `agentAllowanceHoldsNothing` (true where they no
 longer do). The stored number is left as it was, and sending that same number then is a write, which makes the
-sender the setter. Nothing spends the allowance yet. The dialog's owner-only field is **Pitches an agent may
-start a day**; anyone else reads *Agents may start up to N pitches a day.*
+sender the setter. `PitchVerdictsController` spends it: see [Pitch](#pitch). The dialog's owner-only field is
+**Pitches an agent may start a day**; anyone else reads *Agents may start up to N pitches a day.*
 
 `ShapingJob` (every fifteen minutes, `FeedJob`'s shell) and the route that asks share one filing path,
 `ShapingFiler.FileDueAsync`, so they cannot disagree. The job's one read is the projects with an
@@ -5122,7 +5122,7 @@ brainstorm's pitch loop.
   `filed` (`PitchStates`), and a verdict is what moves it. `UpdatedAt` stands
   for the time of the decision once there is one, so every verdict sets it.
 - **A verdict is its own row.** `EfHatchPitchVerdict` — `Id`, `PitchId`,
-  `Actor`, `ByKey`, `Call`, `Reason`, `SameAsIssueId`, `At`, a cascade-delete FK to the pitch.
+  `Actor`, `ByKey`, `Call`, `Reason`, `SameAsIssueId`, `At`, `Started`, a cascade-delete FK to the pitch.
   `Call` is `yes`, `yes_design` or `no` (`PitchCalls`). `IssueId` on the pitch
   is the issue a yes filed, `SetNull` on delete. `SameAsIssueId` is the issue the
   verdict says the pitch repeats, also `SetNull` on delete; the request names it
@@ -5140,16 +5140,26 @@ brainstorm's pitch loop.
 
   | Who | Call | Pitch was | What happens |
   | --- | --- | --- | --- |
-  | A key | any | any | The verdict is recorded, unless the key's latest already says the same. Nothing else changes. |
+  | A key | yes, or yes with design | waiting, the project's own, with room on the allowance | The area is made on the owner's authority. The pitch becomes `filed`, and the verdict is `Started`. |
+  | A key | any other | any | The verdict is recorded, unless the key's latest already says the same. Nothing else changes. |
   | A person who may pre-approve here | yes, or yes with design | waiting or turned down | The epic is filed, or the area made. The pitch becomes `filed`. |
   | A person who may not pre-approve here | yes, or yes with design | any | The verdict is recorded, and the pitch waits for somebody who may. |
   | Any person | no | waiting | The pitch becomes `turned_down`. |
   | Any person | no | turned down | The verdict is recorded. Nothing else changes. |
   | Anyone | any | filed | The verdict is recorded. The epic or the area is the board's from here on. |
 
+- **A key's yes may start a pitch**, on the project's agent allowance (see `### Project`). It needs all of: a
+  key, a yes, a `waiting` pitch whose `SourceKind` is not `outside`, `AgentAllowancePerDay` above 0, a setter
+  who is still a live owner with the project in scope (`SetterAuthority.Owns`; the local person is asked of
+  `ChatLinkRoster`, since a key's request does not list them), a ladder with a level for the call, and fewer
+  `Started` verdicts on the project's pitches in the last 24 hours than the number. A key's call that is not a
+  no takes an advisory lock on the project before the pitch's lock, so calls at once are counted one at a time;
+  no person's call takes it. A start runs the same `MakeAreaAsync` as a person's yes, the climb raised as
+  `ClimbRaiser(owner, owner's name, key's name)`; events keep the key as actor. Otherwise the call is advice,
+  a ladder with no level included, and the rule that a key repeating itself writes nothing applies only there.
 - **Many verdicts at once: `POST /pitches/verdicts/batch`.** Up to 100
   `{ pitchId, call, reason?, sameAsKey? }`, for a person only; a key is refused
-  `403`, since its call is advice given one pitch at a time. Each verdict is
+  `403`, since it gives its calls one pitch at a time. Each verdict is
   decided by the same function as the single route's (`DecideAsync`), so the
   table above holds. All or nothing: every verdict is checked before one is
   written, a refusal names the verdict's place (`verdict 3: ...`), a pitch
@@ -5278,7 +5288,8 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   fetches a number; whoever holds it posts it. `GET /areas/{id}/numbers` reads one area's history,
   oldest first and then by name, narrowed by `?name=`, `?from=` and `?to=`.
 - **Climbs.** `EfHatchAreaClimb` (table `AreaClimbs`: `Id` a `Guid` made in code, `ProjectId`, `AreaId`,
-  `RaisedBy` and `RaisedByName`, `StartedAt`, `PlacedAt` null until the job places it, `EndedAt`,
+  `RaisedBy` and `RaisedByName`, `AllowanceKey` (the key that raised it on that owner's agent allowance, else
+  null; a person raising later clears it), `StartedAt`, `PlacedAt` null until the job places it, `EndedAt`,
   `EndedWhy`, `Waiting`, `WaitingWhy`) holds one climb of an area, and `EfHatchAreaClimbIssue` (table `AreaClimbIssues`: `Id`,
   `ClimbId`, `IssueId`, `ProjectId`, `AreaId`, `Level`, `FiledAt`) one issue filed for one level of it,
   unique on `ClimbId, Level`. Both go with their area, filtered by project as the area is. A filtered
@@ -5587,7 +5598,10 @@ on `ProjectId`.
   with the row as it was. `AreaId` on each is the area.
 - **The goal kinds** - `goal_set` `{ id, from: { level, by } | null, to: { level, by } }`
   and `goal_cleared` `{ id, from: { level, by }, to: null }`. The same goal again writes no `goal_set`,
-  and a clear with none set writes nothing. `goal_slotted` `{ id, ambition, carried, staying }` is the
+  and a clear with none set writes nothing. A goal a key set on an agent allowance adds `onAllowanceOf`, the
+  owner's name, to `goal_set`; its actor is the key. An issue the climb of such a goal files records
+  `pre_approval_changed` `{ from, to, member, via: "allowance", key }` where it is pre-approved, and
+  `design_changed` carries `member`, `via` and `key` too; their actor is the board. `goal_slotted` `{ id, ambition, carried, staying }` is the
   area, the key of the ambition filed for its gap, and the capability ids joined and left.
 - **The climb kinds** - `climb_started` `{ climbId, goal, raisedBy }`, `climb_ended`
   `{ climbId, why }` with `why` one of `cleared`, `lowered`, `met`, `no_ladder`, `heading`,

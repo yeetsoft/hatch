@@ -244,6 +244,11 @@ describe('areaEventWords', () => {
     expect(areaEventWords(day, capsById)).toBe('Goal TRL 7 moved to 31 Mar 2027.');
   });
 
+  it("says which key set a goal, and on whose allowance", () => {
+    const set = event({ kind: 'goal_set', actor: 'ci', payload: { from: null, to: { level: 3, by: null }, onAllowanceOf: 'Sam' } });
+    expect(areaEventWords(set, capsById)).toBe("Goal set to TRL 3. By ci, on Sam's allowance.");
+  });
+
   it('says a goal cleared, with the level it was', () => {
     expect(areaEventWords(event({ kind: 'goal_cleared', payload: { from: { level: 7, by: null }, to: null } }), capsById)).toBe('Goal TRL 7 cleared.');
   });
