@@ -351,20 +351,25 @@ export const routes: Route[] = [
     const ordered = sorted(matched, (query.get('order') ?? 'name').toLowerCase(), query.get('desc')?.toLowerCase() === 'true');
 
     const offset = countOf(query, 'offset', 0);
+    const shown = ordered.slice(offset, offset + countOf(query, 'limit', 50)).map((item) => item.row);
+    const proposals = read.projects.flatMap((p) =>
+      (p.proposals ?? []).map((pitch): ReadinessAreaRow => ({
+        kind: 'proposal',
+        id: pitch.id,
+        projectKey: p.key,
+        name: pitch.title,
+        level: pitch.level,
+        levelName: pitch.levelName,
+      })),
+    );
+    const listed = new Set([...shown, ...proposals].map((r) => r.projectKey));
     const page: ReadinessAreaList = {
       readAt: read.readAt,
       total: ordered.length,
-      rows: ordered.slice(offset, offset + countOf(query, 'limit', 50)).map((item) => item.row),
-      proposals: read.projects.flatMap((p) =>
-        (p.proposals ?? []).map((pitch): ReadinessAreaRow => ({
-          kind: 'proposal',
-          id: pitch.id,
-          projectKey: p.key,
-          name: pitch.title,
-          level: pitch.level,
-          levelName: pitch.levelName,
-        })),
-      ),
+      rows: shown,
+      proposals,
+      // The sample project has no ladder, so it carries no limit and no costs.
+      projects: read.projects.filter((p) => listed.has(p.key)).map(({ id, key }) => ({ id, key })),
     };
     return json(page);
   }),
