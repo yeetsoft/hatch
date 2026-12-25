@@ -1395,11 +1395,14 @@ refused before anything is read. Areas come in the order the board keeps them:
 ```
 HA Alerts  TRL 4  Works in the lab
   next TRL 5  Works in a relevant setting: #12 does_not_hold Page the on-call; #14 not_checked Quiet hours
+  cost $12.4: TRL 3 $4.1, TRL 4 $8.1, no level $0.2, 1 unpriced
   HA Email alerts  TRL 9  Proven in operation
     at TRL 9
 Operations
   HA Stations  TRL 2  Concept
     nothing is written above TRL 2
+HA cost $310.55, 1 unpriced, each issue once
+HA a level usually costs: TRL 3 $4.1 over 5 areas, TRL 4 $9.8 over 1 area, in the last 90 days
 ```
 
 An area is a line of `<key> <name>  TRL <n>  <level name>`. The line under it
@@ -1475,6 +1478,20 @@ HA Alerts  TRL 4  Works in the lab
     at TRL 9
     shaping  under way  HA-41  asked by a person 12 Dec 2026
 ```
+
+An area with anything counted prints one cost line, after its shaping and before its note, and a
+heading prints it under its name. It is [what an area has cost](readiness#what-an-area-has-cost):
+the total, then each level's part as `TRL <n> $<spent>` (`Level` in a project with a ladder), then the
+part with no level, then `<k> unpriced` where sessions have no price. Money prints as the other commands
+print it, with no trailing zero (`$12.4`, `$310.55`). An area nothing has cost prints no such line.
+
+After a project's areas, `<key> cost $<spent>` is the project's total with each issue counted once, so
+an issue two areas share is not doubled. It adds `<k> unpriced` where sessions have no price and is left
+out where the project has no cost. The next line, `<key> a level usually costs`, is
+[what a level usually costs](readiness#what-a-level-usually-costs): each level's median and how many
+areas it was taken over, as `TRL 3 $4.1 over 5 areas`. The window is the last 90 days, whatever
+`--since` says. It is left out where no level has a median. Both come before the proposals line, which
+still ends the block.
 
 ### ladder
 

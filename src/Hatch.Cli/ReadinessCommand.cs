@@ -38,6 +38,10 @@ public sealed class ReadinessCommand(Cli cli)
         "  In a project with a ladder, a climb line says what an area's climb to its goal is doing:",
         "  the level being worked and its ticket, its place in line or why it waits, or at rest with",
         "  the tickets the last climb left open. An area at rest with nothing open has none.",
+"",
+        "  An area also prints what its work has cost: the total, each level's part, the part with",
+        "  no level, and the sessions with no price. A project prints its own total, each issue",
+        "  once, and what a level usually costs there: the median over the areas that reached it.",
     ];
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
@@ -82,7 +86,7 @@ public sealed class ReadinessCommand(Cli cli)
         }
 
         var read = await cli.Board.ReadinessAsync(projectId, since, ct);
-        cli.Say.Lines(Draw(read?.Projects ?? [], since is not null));
+        cli.Say.Lines(Draw(read?.Projects ?? [], since is not null, read?.LevelCostDays));
         return 0;
     }
 
@@ -95,7 +99,7 @@ public sealed class ReadinessCommand(Cli cli)
     /// where asks wait or the daily limit is not the default, and ends with one line for its proposals where it
     /// has any.
     /// </summary>
-    public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects, bool since = false)
+    public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects, bool since = false, int? levelCostDays = null)
     {
         if (projects.Count == 0) return ["this key can see no project"];
 
@@ -114,6 +118,7 @@ public sealed class ReadinessCommand(Cli cli)
                 {
                     lines.Add($"{indent}{Folded(area.Name)}");
                     if (area.Shaping is { } headingShaping) lines.Add($"{indent}  {Shaping(headingShaping)}");
+                    if (AreaCost(area.Cost, label) is { } headingCost) lines.Add($"{indent}  {headingCost}");
                     continue;
                 }
 
@@ -125,16 +130,56 @@ public sealed class ReadinessCommand(Cli cli)
                 // Outside the goal's: a cleared goal has none, and its climb may have left tickets open.
                 if (area.Climb is { } climb && Climb(climb, label) is { } climbs) lines.Add($"{indent}  {climbs}");
                 if (area.Shaping is { } shaping) lines.Add($"{indent}  {Shaping(shaping)}");
+                if (AreaCost(area.Cost, label) is { } cost) lines.Add($"{indent}  {cost}");
 
                 // A heading keeps any note it had and does not print it.
                 if (area.Note is { } note && area.NoteAt is { } noteAt)
                     lines.Add($"{indent}  {Folded(area.NoteBy ?? "someone")}, {Day(noteAt)}: {Folded(note)}");
             }
 
+            if (ProjectCost(project) is { } projectCost) lines.Add(projectCost);
+            if (UsualCosts(project, label, levelCostDays) is { } usual) lines.Add(usual);
             if (Proposals(project) is { } proposals) lines.Add(proposals);
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// What one area's work has cost on one line, or null where nothing is counted: the total, each level's part, the
+    /// part with no level, then the sessions with no price. <c>cost $12.4: TRL 3 $4.1, no level $0.2, 1 unpriced</c>.
+    /// </summary>
+    private static string? AreaCost(ReadinessAreaCostDto? cost, string label)
+    {
+        if (cost is null || (cost.ByLevel.Count == 0 && cost.SpentUsd == 0 && cost.UnpricedSessions == 0)) return null;
+
+        var parts = cost.ByLevel
+            .Select(p => p.Level is { } n ? $"{label} {n} {Format.Spent(p.SpentUsd)}" : $"no level {Format.Spent(p.SpentUsd)}")
+            .ToList();
+        if (cost.UnpricedSessions > 0) parts.Add($"{cost.UnpricedSessions} unpriced");
+
+        return parts.Count == 0
+            ? $"cost {Format.Spent(cost.SpentUsd)}"
+            : $"cost {Format.Spent(cost.SpentUsd)}: {string.Join(", ", parts)}";
+    }
+
+    /// <summary>A project's total cost, each issue counted once, or null where nothing is counted.</summary>
+    private static string? ProjectCost(ReadinessProjectDto project)
+    {
+        if (project.Cost is not { } cost || (cost.SpentUsd == 0 && cost.UnpricedSessions == 0)) return null;
+
+        var unpriced = cost.UnpricedSessions > 0 ? $", {cost.UnpricedSessions} unpriced" : "";
+        return $"{project.Key} cost {Format.Spent(cost.SpentUsd)}{unpriced}, each issue once";
+    }
+
+    /// <summary>What a level usually costs in a project, or null where no level has a median.</summary>
+    private static string? UsualCosts(ReadinessProjectDto project, string label, int? days)
+    {
+        if (project.LevelCosts is not { Count: > 0 } costs) return null;
+
+        var entries = costs.Select(c => $"{label} {c.Level} {Format.Spent(c.MedianUsd)} over {c.Areas} {(c.Areas == 1 ? "area" : "areas")}");
+        var window = days is { } d ? $", in the last {d} days" : "";
+        return $"{project.Key} a level usually costs: {string.Join(", ", entries)}{window}";
     }
 
     /// <summary>
