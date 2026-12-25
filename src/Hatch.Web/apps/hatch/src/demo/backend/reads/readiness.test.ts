@@ -164,6 +164,14 @@ describe('GET /api/readiness/areas', () => {
     expect(rest.rows.map((r) => r.name)).toEqual(names.slice(3));
   });
 
+  it('lists the sample project by id and key, and no project where the page holds no row', async () => {
+    const { body } = await readFrom<ReadinessAreaList>(state(), '/api/readiness/areas?offset=0&limit=3');
+    expect(body.projects).toEqual([{ id: 1, key: 'CAFE' }]);
+
+    const { body: none } = await readFrom<ReadinessAreaList>(state(), '/api/readiness/areas?projectId=99&offset=0&limit=200');
+    expect(none.projects).toEqual([]);
+  });
+
   it('marks the heading, what waits on a person, and nothing for a project that is not the sample\'s', async () => {
     const { body } = await readFrom<ReadinessAreaList>(state(), '/api/readiness/areas?offset=0&limit=200');
     expect(body.rows.filter((r) => r.heading).map((r) => r.name)).toEqual(['Station operations']);

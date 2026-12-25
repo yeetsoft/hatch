@@ -348,11 +348,14 @@ export const routes: Route[] = [
     const read = readinessOf(state, numbersOf(query, 'projectId'), null);
     const rows = read.projects.flatMap((p) => p.areas.map((area) => rowOf(area, p, state.now.getTime())));
     const offset = countOf(query, 'offset', 0);
+    const shown = rows.slice(offset, offset + countOf(query, 'limit', 50));
     const page: ReadinessAreaList = {
       readAt: read.readAt,
       total: rows.length,
-      rows: rows.slice(offset, offset + countOf(query, 'limit', 50)),
+      rows: shown,
       proposals: [],
+      // The sample project has no ladder, so it carries no limit and no costs.
+      projects: read.projects.filter((p) => shown.some((r) => r.projectKey === p.key)).map(({ id, key }) => ({ id, key })),
     };
     return json(page);
   }),

@@ -1105,6 +1105,61 @@ public class EfHatchPersonHome
 }
 
 /// <summary>
+/// One view of the Steer list a person saved: a name, and the list's own query string. A row each, so two tabs saving
+/// at once do not overwrite each other.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonReadinessViews")]
+[Index(nameof(PersonId), nameof(NameKey), IsUnique = true)]
+public class EfHatchPersonReadinessView
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid Id { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    [MaxLength(ReadinessViewQuery.MostName)]
+    public required string Name { get; set; }
+
+    /// <summary><see cref="Name"/> lower-cased, so the database holds a name unique for the person in any case.</summary>
+    [MaxLength(ReadinessViewQuery.MostName)]
+    public required string NameKey { get; set; }
+
+    /// <summary>Normalised by <see cref="ReadinessViewQuery.Normalise"/>. Empty narrows nothing.</summary>
+    [MaxLength(ReadinessViewQuery.MostQuery)]
+    public required string Query { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// The view one person's Steer list opens with. A person with no row has chosen none.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonReadinessOpens")]
+public class EfHatchPersonReadinessOpens
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    /// <summary><c>saved:&lt;id&gt;</c> or <c>built:&lt;slug&gt;</c>.</summary>
+    [MaxLength(46)]
+    public required string Open { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
 /// Whether one person's Peck clock is on. A person with no row has it on, which is
 /// what makes the table safe to add to an installation that has people already.
 /// </summary>

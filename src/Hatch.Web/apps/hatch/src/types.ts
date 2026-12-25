@@ -6745,6 +6745,26 @@ export interface ReadinessAreaList {
   total: number;
   rows: ReadinessAreaRow[];
   proposals: ReadinessAreaRow[];
+  /** Each project with a row on this page or a proposal, by key. */
+  projects?: ReadinessAreaProject[];
+}
+
+/** What reaching one level usually costs in a project. Mirrors ReadinessUsualCostDto. */
+export interface ReadinessUsualCost {
+  level: number;
+  medianUsd: number;
+  areas: number;
+}
+
+/** One project of the areas list. A project with no ladder has `id` and `key` alone. Mirrors
+    ReadinessAreaProjectDto. */
+export interface ReadinessAreaProject {
+  id: number;
+  key: string;
+  areasClimbingAtOnce?: number;
+  areasClimbing?: number;
+  levelCosts?: ReadinessUsualCost[];
+  levelCostDays?: number;
 }
 
 /** `GET /api/readiness`. Mirrors ReadinessDto. */

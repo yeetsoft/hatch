@@ -251,6 +251,8 @@ Pressing a row opens that area on the chart, and its open detail links to [its o
 
 Proposals are on Report.
 
+A saved view of the list, a name with its narrowing and order, is kept for each person on the server, so it is the same at a desk and on a phone, and so is the choice of which view the list opens with. Only the person reads or changes their own views, through `/api/me/readiness-views` (see the [API reference](api-reference)). The list has no controls for them yet.
+
 A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Readiness, the **Hatch** logo leads there, and a **Board** row stands in its place in Track, in the bar or behind the **Menu** button. The board keeps its own address, `/board`.
 
 ### Report
