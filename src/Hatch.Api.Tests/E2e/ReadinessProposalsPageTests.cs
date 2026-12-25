@@ -17,7 +17,7 @@ namespace Hatch.Api.Tests.E2e;
 /// <para><c>LAD</c> has a ladder naming levels 1 and 2 and three waiting pitches: one a person filed, one from outside
 /// asked for many times with a key's call on it, and one from outside whose title is long, unbroken and full of
 /// markup. <c>PLN</c> has no ladder and one pitch, which its page never shows. The rows are read and saved in both
-/// themes, then one is pressed and its pitch opens on the Pitches page. The printed file shows none.</para>
+/// themes, then one is pressed and its pitch opens under Proposals. The printed file shows none.</para>
 /// </summary>
 public class ReadinessProposalsPageTests(ITestOutputHelper output)
 {
@@ -92,7 +92,7 @@ public class ReadinessProposalsPageTests(ITestOutputHelper output)
             Assert.Equal(2, read.Rows[0].About.Length);
             Assert.Equal(["Heard", "from forum", "Agents: 1 yes", "asked for 12 times"], read.Rows[1].About);
             Assert.Equal(["Heard", "from forum"], read.Rows[2].About);
-            Assert.Equal($"/pitches?pitch={seeded.Own}", read.Rows[0].Href);
+            Assert.Equal($"/portfolio?filter=has-proposal&pitch={seeded.Own}", read.Rows[0].Href);
             Assert.All(read.Rows, r => Assert.True(r.Height >= 43.5, $"the row {r.Title} is {r.Height}px tall"));
             Assert.Equal(0, read.Markup);
             Assert.Equal(0, read.Buttons);
@@ -121,12 +121,12 @@ public class ReadinessProposalsPageTests(ITestOutputHelper output)
             var paper = await harness.EvaluateAsync<string>(deadline, "reading the sheet", "() => document.querySelector('.hatch-paper').innerText");
             Assert.DoesNotContain(Own, paper);
 
-            // Pressing a row opens that pitch on the Pitches page.
+            // Pressing a row opens that pitch under Proposals.
             await harness.GoToAsync(deadline, "/portfolio?view=report&scope=LAD");
             await harness.ClickAsync(deadline, $".hatch-readiness-proposal:has-text(\"{Asked}\")");
             await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-card");
             await deadline.BoundAsync("reading the pitch", () => Assertions.Expect(harness.Page!.Locator(".hatch-pitch-card .hatch-pitch-title")).ToHaveTextAsync(Asked));
-            Assert.Contains($"/pitches?pitch={seeded.Outside}", harness.Page!.Url);
+            Assert.Contains($"/portfolio?filter=has-proposal&pitch={seeded.Outside}", harness.Page!.Url);
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"readiness-proposals-pitch-{profileName}")}");
 
             harness.AssertNoPageErrors();

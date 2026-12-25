@@ -31,3 +31,16 @@ describe('the Steer bar’s stylesheet', () => {
     expect(css.slice(css.indexOf('@media print'))).toContain('.hatch-steer-bar,');
   });
 });
+
+describe('the proposal rows’ stylesheet', () => {
+  it('gives a phone a 44px press on the title, the tick and the presses around them', () => {
+    expect(rule(phone, '.hatch-steer-proposal__title')).toContain('min-height: 44px');
+    expect(css).toMatch(/\.hatch-steer-row__tick\s*\{\s*min-width: 44px;\s*min-height: 44px;/);
+    expect(css).toMatch(/\.hatch-steer-more__press,\s*\.hatch-steer-outcome \.hatch-btn,[^{}]*\{\s*min-height: 44px;/);
+  });
+
+  it('wraps rather than scrolling sideways', () => {
+    expect(rule(css, '.hatch-steer-proposal__main')).toContain('flex-wrap: wrap');
+    expect(rule(css, '.hatch-steer-proposal__title')).toContain('overflow-wrap: anywhere');
+  });
+});

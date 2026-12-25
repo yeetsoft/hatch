@@ -102,7 +102,7 @@ public class ReadinessStartedPageTests(ITestOutputHelper output)
             Assert.Null(read.Rows[0].Reason);
             Assert.Equal("ci said yes", read.Rows[1].About[0]);
             Assert.Equal(Standing, read.Rows[1].About[2]);
-            Assert.Equal($"/pitches?pitch={filed.Standing}", read.Rows[1].Href);
+            Assert.Equal($"/portfolio?filter=has-proposal&pitch={filed.Standing}", read.Rows[1].Href);
             Assert.Equal($"/portfolio?area={area}", read.Rows[1].AreaHref);
             Assert.Equal(Reason, read.Rows[1].Reason);
             Assert.Equal(0, read.Markup);
@@ -139,12 +139,12 @@ public class ReadinessStartedPageTests(ITestOutputHelper output)
             Assert.DoesNotContain("Started by agents", paper);
             Assert.DoesNotContain("twice", paper);
 
-            // The title opens that pitch on the Pitches page.
+            // The title opens that pitch under Proposals.
             await harness.GoToAsync(deadline, "/portfolio?view=report&scope=LAD");
             await harness.ClickAsync(deadline, $".hatch-readiness-started__title:has-text(\"{Standing}\")");
             await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-row");
             await deadline.BoundAsync("reading the pitch", () => Assertions.Expect(harness.Page!.Locator(".hatch-pitch-row .hatch-pitch-row-title")).ToHaveTextAsync(Standing));
-            Assert.Contains($"/pitches?pitch={filed.Standing}", harness.Page!.Url);
+            Assert.Contains($"/portfolio?filter=has-proposal&pitch={filed.Standing}", harness.Page!.Url);
 
             harness.AssertNoPageErrors();
         }

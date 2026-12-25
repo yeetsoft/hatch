@@ -143,7 +143,7 @@ export function PitchDecidedRow({ pitch, onDecided }: { pitch: Pitch; onDecided:
         )
       )}
       <PitchLinks pitch={now} />
-      {now.state === 'waiting' && <p className="hatch-pitch-note">Waiting again, on the Pitches page's queue.</p>}
+      {now.state === 'waiting' && <p className="hatch-pitch-note">Waiting again, under Proposals.</p>}
       {down && <p className="hatch-pitch-reason-shown">{reason ? `Turned down: ${reason}` : 'Turned down, with no reason given.'}</p>}
       <PitchAgentsLine agents={now.agents} open={open} onToggle={() => void toggle()} />
       {(open || (down && !hasLine)) && <PitchVerdicts verdicts={now.verdicts} />}

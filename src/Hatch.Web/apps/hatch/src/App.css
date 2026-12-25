@@ -9444,7 +9444,7 @@ input.hatch-inline-title-input {
   color: var(--muted);
 }
 
-/* A project's waiting pitches, at the foot of its rows. Each row is one link to the Pitches page. */
+/* A project's waiting pitches, at the foot of its rows. Each row is one link to that pitch under Proposals. */
 .hatch-readiness-proposals__head {
   margin: 0;
   padding: var(--sp-2) var(--sp-4);
@@ -11463,7 +11463,75 @@ button.hatch-steer-bar__item[aria-current='true'] {
 
 .hatch-steer-more {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: var(--sp-2);
+}
+
+/* The waiting proposals: a head, then one short row each, and the pitch a row holds open under it. */
+.hatch-steer-proposals__head {
+  /* Top and bottom only: the page's own side margins hold it on the rows' edge. The page's gap is pulled in, so the
+     head stands on what it heads. */
+  margin-block: 0 calc(-1 * var(--sp-3));
+  color: var(--muted);
+  font-size: var(--t-label);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hatch-steer-proposal {
+  min-height: 2.75rem;
+  padding-block: var(--sp-2);
+}
+
+/* One line at a desk, what it says of itself at the far end; it wraps where the width runs out. */
+.hatch-steer-proposal__main {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.hatch-steer-proposal__title {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.hatch-steer-proposal__title:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.hatch-steer-proposal__about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  min-width: 0;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-steer-proposals__open {
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.hatch-steer-outcome__presses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }
 
 /* The tick on a row, and the bar that acts on the ticked ones. */
@@ -11605,7 +11673,17 @@ button.hatch-steer-bar__item[aria-current='true'] {
     height: 1.5rem;
   }
 
+  .hatch-steer-proposal__title {
+    min-height: 44px;
+  }
+
+  .hatch-steer-proposal__about {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
   .hatch-steer-bulk .hatch-btn,
+  .hatch-steer-more__press,
   .hatch-steer-outcome .hatch-btn,
   .hatch-steer-bulk select,
   .hatch-steer-bulk input[type='date'],
@@ -17221,7 +17299,7 @@ button.hatch-option-picture:hover {
 /* ---------------------------------------------------------------------------
    Pitches: one card at a time, and the decided list.
 
-   See pages/PitchesPage.tsx. The switch is the ballot's. The card is built for
+   See components/PitchFlow.tsx. The switch is the ballot's. The card is built for
    a phone first: it may shrink below its content, a long word wraps rather
    than widens the page, and the calls are thumb-sized and stack below 30rem. */
 .hatch-pitch-card,

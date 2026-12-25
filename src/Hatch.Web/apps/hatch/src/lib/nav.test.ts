@@ -39,6 +39,8 @@ const EXCLUDED_ROUTES = new Set([
   '/bulk',
   // The old Readiness address redirects to /portfolio, so it is no row of its own.
   '/readiness',
+  // The old Pitches address redirects to /portfolio's proposals.
+  '/pitches',
   '/ballot',
   '/docs/*',
   '/settings',
@@ -145,10 +147,10 @@ describe('the bar', () => {
     expect(homeLabel('readiness')).toBe('Portfolio');
   });
 
-  it('puts Ambitions, Readiness, Dreams, Pitches, Plan, Reports and History under Track, in that order', () => {
+  it('puts Ambitions, Readiness, Dreams, Plan, Reports and History under Track, in that order', () => {
     const track = NAV.find((entry) => entry.kind === 'group' && entry.label === 'Track');
     if (!track || track.kind !== 'group') throw new Error('Track not found');
-    expect(track.rows.map((row) => row.to)).toEqual(['/ambitions', '/portfolio', '/dreams', '/pitches', '/plan', '/reports', '/history']);
+    expect(track.rows.map((row) => row.to)).toEqual(['/ambitions', '/portfolio', '/dreams', '/plan', '/reports', '/history']);
   });
 
   it('no longer lists History under Manage', () => {
@@ -291,8 +293,8 @@ describe('activeGroup', () => {
     expect(activeGroup('/users')?.label).toBe('Manage');
   });
 
-  it('finds Track from Dreams, Pitches, Plan, Reports, History and a report under it', () => {
-    for (const path of ['/dreams', '/pitches', '/plan', '/reports', '/reports/timeline', '/history']) {
+  it('finds Track from Dreams, Plan, Reports, History and a report under it', () => {
+    for (const path of ['/dreams', '/plan', '/reports', '/reports/timeline', '/history']) {
       expect(activeGroup(path)?.label).toBe('Track');
     }
   });
@@ -380,14 +382,13 @@ describe('navRows', () => {
   }
 
   it('puts Assistant and Search first, with no group label, then Track under its heading, Ambitions and Readiness first', () => {
-    const rows = navRows(false).slice(0, 9);
+    const rows = navRows(false).slice(0, 8);
     expect(rows).toEqual([
       { to: '/assistant', label: 'Assistant', end: undefined, groupLabel: null },
       { to: '/search', label: 'Search', end: undefined, groupLabel: null },
       { to: '/ambitions', label: 'Ambitions', groupLabel: 'Track' },
       { to: '/portfolio', label: 'Portfolio', groupLabel: 'Track' },
       { to: '/dreams', label: 'Dreams', groupLabel: 'Track' },
-      { to: '/pitches', label: 'Pitches', groupLabel: 'Track' },
       { to: '/plan', label: 'Plan', groupLabel: 'Track' },
       { to: '/reports', label: 'Reports', groupLabel: 'Track' },
       { to: '/history', label: 'History', groupLabel: 'Track' },

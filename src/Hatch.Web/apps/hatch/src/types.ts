@@ -6768,6 +6768,14 @@ export interface ReadinessAreaRow {
   numbers?: ReadinessNumber[];
   cost?: ReadinessRowCost;
   movedAt?: string;
+  /** What a proposal row says of its pitch; an area row has none. Mirrors ReadinessRowProposalDto. */
+  proposal?: {
+    sourceKind: PitchSourceKind;
+    source: string;
+    asked: number;
+    createdAt: string;
+    agents: PitchAgents;
+  };
   /** The drafted capabilities the area holds, counted at each level, lowest first; left out where it holds none. */
   drafts?: ReadinessRowDraft[];
 }

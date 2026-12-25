@@ -31,7 +31,7 @@ describe('FiledSection', () => {
     expect(filedFrom).not.toContain('—');
   });
 
-  it('links the pitch to the Pitches page, showing that one pitch', () => {
-    expect(draw({ pitchId: 12 })).toMatch(/<a href="\/pitches\?pitch=12"[^>]*>pitch 12<\/a>/);
+  it('links the pitch to the Proposals view, showing that one pitch', () => {
+    expect(draw({ pitchId: 12 })).toMatch(/<a href="\/portfolio\?filter=has-proposal&amp;pitch=12"[^>]*>pitch 12<\/a>/);
   });
 });

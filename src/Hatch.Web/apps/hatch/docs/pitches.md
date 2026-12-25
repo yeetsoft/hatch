@@ -5,7 +5,7 @@ order: 27
 summary: An idea put to a project for a yes or a no - how to decide one from your phone, what each call does, who may file one, and how a turned-down pitch is filed later.
 ---
 
-The **Pitches** screen, at `/pitches` and second in the Track group of the primary nav, is where
+Under **Proposals**, on the [Portfolio](readiness#proposals-on-steer) page's Steer list, is where
 ideas wait for a yes or a no. A [dream](dreams) is a line somebody wanted said. A pitch is the
 next step: a title and a body, put to one project, that somebody has to decide.
 
@@ -19,13 +19,24 @@ A pitch is not an issue. It sits in no column and the loop never picks it up. A 
 into work: an **epic**, filed for you, or in a project with a [ladder](readiness#a-projects-ladder)
 an **area**, whose goal files the work. See [the API](api-reference#pitches) for the routes.
 
+## Where they wait
+
+The **Proposals** narrowing, or **View**, **Proposals**, opens them: `/portfolio?filter=has-proposal`. The same rows also follow
+the areas at the foot of the list. The head, *Proposals · 3 waiting*, counts every pitch waiting in your scope,
+and the list narrows to the project scope of the tab. The old `/pitches` address still works: it opens the
+Proposals view, with `?pitch=`, `?from=` and `?view=decided` carried over.
+
+A row shows the level (in a project with a ladder), the title, where the pitch came from, what the
+agents think and how many times it was asked for. Pressing a row opens its card: under the row at a
+desk, in a sheet on a phone. A switch under the head shows **Waiting** or **Decided** at a desk, and
+**One at a time**, **List** or **Decided** on a phone.
+
 ## Deciding one
 
-The page shows the waiting pitches **one at a time**, oldest first in your own queue, and the agents' pick in an outside one, unless you pick
+On a phone the view opens on the waiting pitches **one at a time**, oldest first in your own queue, and the agents' pick in an outside one, unless you pick
 [another order](#whose-pitches-and-in-what-order), because the person it is for checks in now and
-then, often from a phone, and wants each call to be one press. The header counts every pitch
-waiting in your scope, whoever's queue it is in. The page narrows to the project scope of the tab, as the
-Ballot and the Plan do.
+then, often from a phone, and wants each call to be one press. **List** shows them as rows, and a desk
+always does.
 
 A card shows the project's key, the title, the body, and where the pitch came from. A brainstorm's
 key is a link to that ticket. Under the body is [the agents' line](#what-the-agents-think), and
@@ -33,7 +44,7 @@ under that the calls already made on it: who made each, whether it was a key, th
 reason. Where a call says the pitch repeats an issue, the issue's key is a link.
 
 Under the body the card also lists **the seeds a pitch drew on** (*Drew on*) and **the pitches that drew on it** (*Drawn on by*).
-Each is a link to that pitch on this page, with its source and, once it is filed as an epic, a link to it. A pitch with neither shows
+Each is a link to that pitch under Proposals, with its source and, once it is filed as an epic, a link to it. A pitch with neither shows
 nothing extra. A title is shown as text, never as markup.
 
 Under that is a **reason** box, one or two lines high and optional, and three buttons:
@@ -44,14 +55,16 @@ Under that is a **reason** box, one or two lines high and optional, and three bu
 | **Yes, with design** | The same, with design: on the epic, or by the level the area aims at. |
 | **No** | Turns the pitch down, with your reason if you gave one. |
 
-**Skip** sends the card to the back of the queue. It writes nothing: a reload puts the queue back in
+One at a time, **Skip** sends the card to the back of the queue. It writes nothing: a reload puts the queue back in
 its first order.
 
 The line above the buttons says whether your yes makes an epic or an area.
 
-After a call, the next card shows. A yes that filed an epic shows the epic's key as a link above the
-next card for a few seconds. A yes that made an area shows its name, as a link to it on
-[Portfolio](readiness).
+After a call, the next card shows, or the row leaves the list. A yes that filed an epic shows the epic's key
+as a link above them for a few seconds. A yes that made an area shows its name, as a link to it on
+[Portfolio](readiness). A call that leaves the pitch waiting keeps it open and says why.
+
+To decide many at once, tick the rows and press **Decide**: see [Changing many at once](readiness#changing-many-at-once).
 
 ## What a yes does, and who may file one
 
@@ -115,7 +128,7 @@ Nobody at the project wrote it, so the page treats its text as somebody else's:
 - **A repeat shows its count.** An idea put more than once says *asked for 14 times*, beside the
   source. Once is not said.
 
-The same holds on the page that one pitch opens at, and a decided row shows how often it was asked.
+The same holds where one pitch is opened by its address, and a decided row shows how often it was asked.
 
 A seed that a pitch drew on says so: *Drawn on by* names each pitch that drew on it, as a link to that pitch and, once filed, to its epic.
 
@@ -206,14 +219,14 @@ and the calls open. A turned-down row starts open, since it shows its calls alre
 
 ## Whose pitches, and in what order
 
-Two switches sit under the title on the one-at-a-time view, and not on the decided list.
+Two switches sit over the one-at-a-time view, which a phone has. A desk shows rows, so it has neither.
 
 **Whose pitches.** *Own pitches* are those a brainstorm, a person or a key filed. Each outside source
 is its own button, *From* and its name. Every button says how many are waiting. A queue holds one of
 them at a time, so a stranger's pitches never wait behind your own, or the other way round. The
 switch is not drawn where there is only one button.
 
-The page chooses once when you open it: your own pitches if any wait, otherwise the outside source
+The view chooses once when you open it: your own pitches if any wait, otherwise the outside source
 with the most waiting. It does not choose again after a call, so finishing the last of your own does
 not carry you off into somebody else's queue. The emptied queue shows the empty state and keeps its
 button, at 0. The choice is in the address as `?from=`, which is `own` or the source's name, so a
@@ -232,11 +245,11 @@ queue every agent that called on them said no to. It says nothing where there ar
 loaded, which is at most 200 at once, so a longer queue is counted over its first 200. Nothing is hidden and
 nothing is called for you: a pitch the agents said no to is still in the queue, last in the agents' pick, for you to decide.
 
-In a project with a [ladder](readiness#a-projects-ladder), the waiting pitches also show at the foot of the [Portfolio report](readiness#proposals), where pressing one opens it here.
+In a project with a [ladder](readiness#a-projects-ladder), the waiting pitches also show at the foot of the [Portfolio report](readiness#proposals), where pressing one opens it under Proposals.
 
 ## The decided list
 
-The **Decided** switch under the title shows the pitches already decided, the newest decision first,
+The **Decided** switch shows the pitches already decided, the newest decision first,
 a page at a time, from every source. A filed pitch links to its area, or to its epic. A turned-down pitch shows the
 reason it was turned down with, and the calls made on it. A row says how often the idea was asked for
 where that was more than once, and carries the agents' line, which opens the calls on a row. A row lists the seeds a pitch drew on and the pitches that drew on it, each a link to that pitch and, once filed, to its epic.
@@ -253,7 +266,7 @@ somebody who may says yes. A no on a turned-down pitch changes nothing but the r
 A project's [feed](getting-started#your-first-project) keeps ideas coming by filing a brainstorm ticket when
 too few are waiting. The stock brainstorm [playbook](playbooks) row tells its session to file each
 idea as a **pitch**, with the brainstorm as its source, and no longer as an epic. So the ideas
-land on this page, one call each, and a yes is what files the work.
+land under Proposals, one call each, and a yes is what files the work.
 
 **How a pitch counts.** The feed's count is the ideas waiting on a person. A pitch counts while it
 is `waiting`, is from a brainstorm of the project, and nobody has decided it. A turned-down pitch
@@ -262,8 +275,8 @@ down whole lets the next brainstorm be filed, within the feed's daily limit. An 
 brainstorm filed into the drafting column, and which is still waiting there, keeps counting until
 somebody decides it, so ideas filed before brainstorms filed pitches do not set off an extra batch.
 A pitch from a person, from a key, or from outside does not count. The sentence the project dialog and `hatch queue`
-show says how many wait here, such as *HA: 5 ideas waiting against a floor of 6, 3 of them on the
-Pitches page.*
+show says how many wait there, such as *HA: 5 ideas waiting against a floor of 6, 3 of them under
+Proposals.*
 
 **What a brainstorm reads.** Its one read, [`GET /api/issues/<KEY>/brainstorm`](api-reference),
 carries the verdicts on the pitches of the **last three earlier brainstorms** of the project, the
@@ -365,11 +378,11 @@ screening for 25 is due.` where one is about to be filed. Pitches handed out twi
 
 ## When none is waiting
 
-The page says that no pitch is waiting, and points to the decided list. On an outside source's
+The view says that no pitch is waiting, and points to the decided list. On an outside source's
 queue it names the source.
 
 ## From an epic back to its pitch
 
 An epic a yes filed, and an issue filed for an area a yes made, names its pitch under **Filed from**
 on its issue page, as a link. The link opens
-this page on that one pitch: its card if it still waits, its row in the decided list if it does not.
+the Proposals view on that one pitch: its card if it still waits, its row in the decided list if it does not.

@@ -555,7 +555,7 @@ describe('the proposals at the foot of a project', () => {
     const html = page(read({ ...projectA, proposals: listed, proposalsMore: 0 }));
     const rows = html.slice(html.indexOf('hatch-readiness-proposals__rows'), html.indexOf('</section>'));
 
-    expect(rows).toContain('href="/pitches?pitch=11"');
+    expect(rows).toContain('href="/portfolio?filter=has-proposal&amp;pitch=11"');
     expect(rows.match(/<a /g)).toHaveLength(4);
     expect(rows).not.toContain('<button');
   });
@@ -563,7 +563,7 @@ describe('the proposals at the foot of a project', () => {
   it('counts the rest where more wait than it lists', () => {
     const html = page(read({ ...projectA, proposals: listed, proposalsMore: 3 }));
 
-    expect(html).toMatch(/href="\/pitches"[^>]*>3 more on the Pitches page<\/a>/);
+    expect(html).toMatch(/href="\/portfolio\?filter=has-proposal"[^>]*>3 more under Proposals<\/a>/);
   });
 
   it('draws them under a project that has no areas yet', () => {
@@ -571,7 +571,7 @@ describe('the proposals at the foot of a project', () => {
     const html = page(read(empty));
 
     expect(html).toContain('Empty has no areas yet.');
-    expect(html).toContain('href="/pitches?pitch=11"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=11"');
   });
 
   it('draws nothing for a project with none', () => {
@@ -604,7 +604,7 @@ describe('what agents started, under the proposals', () => {
     const html = page(read({ ...projectA, startedByAgents: starts }));
 
     expect(html).toContain('>Started by agents</h3>');
-    expect(rows(html)).toContain('href="/pitches?pitch=21"');
+    expect(rows(html)).toContain('href="/portfolio?filter=has-proposal&amp;pitch=21"');
     expect(rows(html)).toContain('href="/portfolio?area=7"');
     expect(rows(html)).toContain('<span>ci said yes</span><span>16 Dec</span>');
     expect(rows(html)).toContain('<span>ci said yes, with design</span><span>13 Dec</span>');
@@ -613,7 +613,7 @@ describe('what agents started, under the proposals', () => {
   it('gives a pitch whose area was removed no area link', () => {
     const html = page(read({ ...projectA, startedByAgents: [starts[1]] }));
 
-    expect(rows(html)).toContain('href="/pitches?pitch=22"');
+    expect(rows(html)).toContain('href="/portfolio?filter=has-proposal&amp;pitch=22"');
     expect(rows(html)).not.toContain('/portfolio?area=');
     expect(rows(html).match(/<a /g)).toHaveLength(1);
   });

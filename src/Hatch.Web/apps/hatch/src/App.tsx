@@ -23,6 +23,7 @@ import { ScopeControl } from './components/ScopeControl';
 import { HomeRoute } from './pages/HomeRoute';
 import { BoardPage } from './pages/BoardPage';
 import { bulkRedirectPath } from './lib/search';
+import { PitchesRedirect } from './lib/pitchesRedirect';
 import { ReadinessRedirect } from './lib/readinessRedirect';
 import { IssueRoute } from './pages/IssueRoute';
 import {
@@ -40,7 +41,6 @@ import {
   BallotPage,
   PlanPage,
   DreamsPage,
-  PitchesPage,
   ReportsPage,
   SearchPage,
   TimelinePage,
@@ -290,7 +290,7 @@ function AppShell() {
                       <Route path="/readiness/products/:id" element={<ProductPage />} />
                       <Route path="/readiness/products/:id/next-levels" element={<AreaNextLevelsPage />} />
                       <Route path="/dreams" element={<DreamsPage />} />
-                      <Route path="/pitches" element={<PitchesPage />} />
+                      <Route path="/pitches" element={<PitchesRedirect />} />
                       <Route path="/reports" element={<ReportsPage />} />
                       <Route path="/reports/timeline" element={<TimelinePage />} />
                       <Route path="/reports/cumulative-flow" element={<CumulativeFlowPage />} />

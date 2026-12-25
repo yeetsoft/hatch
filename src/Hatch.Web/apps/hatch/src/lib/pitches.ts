@@ -1,4 +1,4 @@
-/* The Pitches page's reads and sentences: which pitch is on the card, the
+/* Proposals' reads and sentences: which pitch is on the card, the
    requests that fetch the waiting and the decided, and what a press leaves
    behind. Pure, so each can be read without a page to render. */
 
@@ -195,6 +195,12 @@ export function positionWords(pitches: Pitch[], current: Pitch, order: PitchOrde
 
 // ---- What an outside pitch says ----
 
+/** Where a proposal came from, as text: for a row that is pressed whole, so holds no link of its own. */
+export function sourceWords({ sourceKind, source }: Pick<Pitch, 'sourceKind' | 'source'>): string {
+  if (sourceKind === 'brainstorm') return `from brainstorm ${source}`;
+  return sourceKind === 'key' ? `from ${source} (key)` : `from ${source}`;
+}
+
 /** The keys' reads as one line, `Agents: 2 yes, 1 yes with design, 1 no`; a part at zero is left out, and null where there are none. */
 export function agentsWords(agents: PitchAgents | null): string | null {
   if (!agents) return null;
@@ -319,5 +325,8 @@ export const pitchEmptyWords = (choice: Choice = OWN): string =>
 /** An area a yes made, open on Portfolio. */
 export const areaPath = (id: number): string => `/portfolio?area=${id}`;
 
-/** Where a pitch points: the page showing just that one. */
-export const pitchPath = (id: number): string => `/pitches?pitch=${id}`;
+/** The waiting proposals, on Portfolio. */
+export const proposalsPath = '/portfolio?filter=has-proposal';
+
+/** Where a pitch points: the Proposals view with that one open. */
+export const pitchPath = (id: number): string => `${proposalsPath}&pitch=${id}`;

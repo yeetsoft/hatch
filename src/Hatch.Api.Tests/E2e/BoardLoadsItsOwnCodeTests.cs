@@ -26,7 +26,7 @@ public class BoardLoadsItsOwnCodeTests(ITestOutputHelper output)
     private static readonly string[] PageChunks =
     [
         "DesignPage", "AmbitionsPage", "AssistantPage", "AmbitionsPrintPage", "FlowPrintPage", "ReadinessPage", "BallotPage",
-        "PlanPage", "DreamsPage", "PitchesPage", "ReportsPage", "SearchPage", "TimelinePage", "CumulativeFlowPage",
+        "PlanPage", "DreamsPage", "ReportsPage", "SearchPage", "TimelinePage", "CumulativeFlowPage",
         "ActivityReportPage", "ChangelogReportPage", "ConsumptionReportPage", "DecisionsOwedReportPage", "ReworkReportPage",
         "WipReportPage", "TimeSplitReportPage", "LeaderboardPage", "ProjectsPage", "StatusesPage", "PlaybooksPage",
         "RunnersLayout", "RunnerDetail", "HistoryPage", "ImportPage", "DocsPage", "RunnerPage", "GoosePage", "UsersPage",

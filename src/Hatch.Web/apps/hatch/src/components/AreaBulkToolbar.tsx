@@ -18,6 +18,8 @@ import {
 import type { AreaBulkResult, BulkForm, VerdictCall } from '../lib/areaBulk';
 import { capFor, countWords } from '../lib/areaSelection';
 import type { SelectionKind } from '../lib/areaSelection';
+import { othersOf, othersWords, refusedWords } from '../lib/steerProposals';
+import type { RefusedBatch } from '../lib/steerProposals';
 import type { ReadinessAreaProject, ReadinessAreaRow } from '../types';
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -218,6 +220,42 @@ function ActionFields({
     <p className="hatch-steer-bulk__what">
       {form.action === 'wait' ? 'Move to the front of the wait' : 'Ask for the next levels'}
     </p>
+  );
+}
+
+/** A batch refused for one of its proposals: which one and why, and the press that decides the rest. The press is left
+    out where no other row is still ticked. */
+export function RefusedBatchOutcome({
+  batch,
+  selected,
+  working,
+  onDecideOthers,
+  onDismiss,
+}: {
+  batch: RefusedBatch;
+  selected: ReadonlySet<string>;
+  /** A write is in flight. */
+  working: boolean;
+  onDecideOthers: () => void;
+  onDismiss: () => void;
+}) {
+  const others = othersOf(batch, selected).length;
+
+  return (
+    <div className="hatch-steer-outcome" role="status">
+      <p className="hatch-steer-outcome__line">{refusedWords(batch)}</p>
+      <p className="hatch-steer-outcome__kept">The refused row stays ticked.</p>
+      <div className="hatch-steer-outcome__presses">
+        {others > 0 && (
+          <Button variant="primary" className="hatch-steer-bulk__press" onClick={onDecideOthers} disabled={working} loading={working}>
+            {othersWords(others)}
+          </Button>
+        )}
+        <Button className="hatch-steer-bulk__press" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      </div>
+    </div>
   );
 }
 

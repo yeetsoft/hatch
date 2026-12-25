@@ -189,7 +189,13 @@ describe('the words of a row', () => {
     expect(movedWords('2027-01-08T12:00:00Z', now)).toBe('moved 2 days ago');
     expect(
       startWords({ pitchId: 1, title: 'Retry failed charges', key: 'k', call: 'yes', at: '2027-01-08T12:00:00Z' }, now),
-    ).toBe('a key started \u201cRetry failed charges\u201d 2 days ago');
+    ).toBe('k started \u201cRetry failed charges\u201d 2 days ago');
+    expect(
+      startWords(
+        { pitchId: 1, title: 'Retry failed charges', key: 'ci', call: 'yes', at: '2027-01-08T12:00:00Z', reason: 'Small and safe.' },
+        now,
+      ),
+    ).toBe('ci started \u201cRetry failed charges\u201d 2 days ago: Small and safe.');
   });
 
   it('has nothing behind More where the card already says it all', () => {

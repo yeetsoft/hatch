@@ -774,7 +774,7 @@ floor where that is larger, and is titled `Brainstorm: <n> ideas on <date>`, its
 Specification quoting the brief and asking for `<n>`; the `created` event's
 payload carries `asked`. Each verdict is one sentence opening with the count
 against the floor, such as `HA: 5 ideas waiting against a floor of 6, 3 of
-them on the Pitches page. A brainstorm for 10 ideas is due.` (the second clause
+them under Proposals. A brainstorm for 10 ideas is due.` (the second clause
 only where a pitch waits) `GET /projects/feeds`
 (`ProjectsController.GetFeeds`) reports `FeedStanding.ReadAsync`'s verdict for
 every project in key order, with the count `FeedVerdict` carries (`FeedVerdict.Pitches` is how many of it are pitches); a project with

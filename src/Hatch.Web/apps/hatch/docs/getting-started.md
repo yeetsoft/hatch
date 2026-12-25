@@ -223,8 +223,8 @@ column, or Save is refused in the dialog's error line. While a floor is set and
 will wait in review for a person to close. Anyone else reads one sentence: the
 floor, or that the project keeps no feed of ideas. Where the feed is on, a second
 line under the feed controls, for an owner and a reader alike, says where it
-stands: the ideas waiting against the floor, how many of them are pitches waiting on
-[the Pitches page](pitches), and what the feed will do next -
+stands: the ideas waiting against the floor, how many of them are pitches waiting under
+[Proposals](pitches), and what the feed will do next -
 the same sentence `hatch queue` prints. Save sends the feed only when
 something about it changed.
 

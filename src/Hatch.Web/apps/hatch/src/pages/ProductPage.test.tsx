@@ -77,9 +77,9 @@ describe('ProductBody', () => {
       drewOn: [{ id: 41, title: 'A nightly digest', source: 'ci', state: 'waiting' as const, issueKey: null }],
     } as NonNullable<ReadinessAreaPage['pitch']>;
     const html = draw('', false, { ...page, pitch });
-    expect(html).toContain('href="/pitches?pitch=40"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=40"');
     expect(html).toContain('Filed');
-    expect(html).toContain('href="/pitches?pitch=41"');
+    expect(html).toContain('href="/portfolio?filter=has-proposal&amp;pitch=41"');
   });
 
   it('draws the cost by level with its total and the unpriced sessions', () => {

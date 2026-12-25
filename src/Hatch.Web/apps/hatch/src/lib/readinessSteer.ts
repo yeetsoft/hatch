@@ -148,7 +148,7 @@ export function costWords(cost: ReadinessRowCost): string {
 export const movedWords = (movedAt: string, now: Date): string => `moved ${agoPhrase(movedAt, now)}`;
 
 export const startWords = (start: ReadinessRowStart, now: Date): string =>
-  `a key started \u201c${start.title}\u201d ${agoPhrase(start.at, now)}`;
+  `${start.key} started \u201c${start.title}\u201d ${agoPhrase(start.at, now)}${start.reason ? `: ${start.reason}` : ''}`;
 
 /** Whether a phone's card has anything behind **More**. */
 export function hasMore(row: Pick<ReadinessAreaRow, 'numbers' | 'shaping' | 'startedByAgent' | 'waitsOn' | 'drafts'>): boolean {

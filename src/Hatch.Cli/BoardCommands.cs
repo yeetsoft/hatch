@@ -66,7 +66,7 @@ public sealed class BoardCommands(Cli cli)
         "",
         "  Without --mine or an ancestor, one line per project whose feed is on",
         "  then says where it stands - the ideas waiting against its floor, how",
-        "  many of them are pitches waiting on the Pitches page, and what the",
+        "  many of them are pitches waiting under Proposals, and what the",
         "  feed will do about it. A project with its feed off prints none, and a",
         "  server too old to say so prints nothing extra.",
         "",
