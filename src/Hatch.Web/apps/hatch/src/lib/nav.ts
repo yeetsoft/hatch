@@ -187,6 +187,10 @@ function matches(pathname: string, to: string): boolean {
   return path === target || path.startsWith(`${target}/`);
 }
 
+/** A product's page kept its address when the screen that opens it moved to
+    `/portfolio`, so it counts as a page under that row. */
+const PRODUCT_PAGES = '/readiness/products';
+
 /** The group holding the page at `pathname`, by NavLink's own rule - equal, or
     equal up to a following "/", ignoring case - so a trigger and its marked
     row never disagree. Gated rows still count, so an Admin reaching a Manage
@@ -197,11 +201,12 @@ function matches(pathname: string, to: string): boolean {
     and lights Track the same way. */
 export function activeGroup(pathname: string, home?: Me['home']): NavGroup | null {
   if (isHomeCurrent(pathname, home)) return null;
+  const page = matches(pathname, PRODUCT_PAGES) ? HOMES.readiness.to : pathname;
   for (const entry of NAV) {
     if (entry.kind !== 'group') continue;
     // A row and its stand-in both count: the home page's own sub-pages still
     // belong to Track, though its row now reads Board.
-    if (entry.rows.some((row) => matches(pathname, row.to) || matches(pathname, standIn(row, home).to))) return entry;
+    if (entry.rows.some((row) => matches(page, row.to) || matches(page, standIn(row, home).to))) return entry;
   }
   return null;
 }

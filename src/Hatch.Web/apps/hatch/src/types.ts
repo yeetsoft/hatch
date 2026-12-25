@@ -6427,6 +6427,50 @@ export interface ReadinessArea {
   shaping?: ReadinessShaping | null;
   /** Where the area's climb to its goal stands; absent for a heading and in a project with no ladder. */
   climb?: ReadinessClimb | null;
+  /** The latest value of each name posted on the area, by name; empty where it has none. */
+  numbers?: ReadinessNumber[];
+  /** What the area's own work has cost, by level. Only the reads that ask for it carry it. */
+  cost?: ReadinessAreaCost | null;
+}
+
+/** What one area's work has cost, in total and at each level. Mirrors ReadinessAreaCostDto. */
+export interface ReadinessAreaCost {
+  spentUsd: number;
+  unpricedSessions: number;
+  /** Levels ascending, then the part no climb filed a level for. A level with no session has no entry. */
+  byLevel: ReadinessLevelCost[];
+}
+
+/** The part of an area's cost at one level. Mirrors ReadinessLevelCostDto. */
+export interface ReadinessLevelCost {
+  level: number | null;
+  spentUsd: number;
+  unpricedSessions: number;
+}
+
+/** Everything one area's page draws. Mirrors ReadinessAreaPageDto. */
+export interface ReadinessAreaPage {
+  readAt: string;
+  levels: ReadinessLevel[];
+  stages: ReadinessStage[];
+  area: ReadinessArea;
+  /** The area's project, with every one of its areas: the page's presses read the areas beside and under it. */
+  project: ReadinessProject;
+  /** The names of the areas above this one, top first. */
+  path: string[];
+  /** The pitch the area was made from; left out where there is none. */
+  pitch?: Pitch | null;
+}
+
+/** One number as stored: one per area, name and day. Mirrors AreaNumberDto. */
+export interface AreaNumber {
+  areaId: number;
+  name: string;
+  /** `YYYY-MM-DD`. */
+  day: string;
+  value: number;
+  postedBy: string;
+  postedAt: string;
 }
 
 /** Where an area's climb stands. `open` is true where the area has a climb that has not ended. A climbing one has the

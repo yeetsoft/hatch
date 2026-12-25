@@ -9,6 +9,7 @@ import type {
   ProjectEvent,
   ReadinessArea,
   ReadinessAreaList,
+  ReadinessAreaPage,
   ReadinessAreaRow,
   ReadinessCapability,
   ReadinessGoal,
@@ -19,7 +20,7 @@ import type {
   ReadinessVerdict,
 } from '../../../types';
 import { countOf, numbersOf } from '../filters';
-import { badRequest, get, json, write, type Route } from '../router';
+import { badRequest, get, json, notFound, write, type Route } from '../router';
 import type { DemoState } from '../state';
 
 const DAY = 86_400_000;
@@ -335,6 +336,14 @@ export const routes: Route[] = [
 
   get('/api/readiness', ({ state, query }) => json(readinessOf(state, numbersOf(query, 'projectId'), query.get('since')))),
 
+  // The sample posts no number on any area.
+  get('/api/areas/:id/numbers', () => json([])),
+
+  get('/api/readiness/areas/:id', ({ params, state }) => {
+    const page = pageOf(readinessOf(state, [], null), Number(params.id));
+    return page === null ? notFound('There is no such area.') : json(page);
+  }),
+
   get('/api/readiness/areas', ({ state, query }) => {
     const refusal = refusalOf(query);
     if (refusal !== null) return badRequest(refusal);
@@ -374,6 +383,18 @@ export const routes: Route[] = [
     return json(page);
   }),
 ];
+
+/** One area's page from the chart's read, the way the server makes one, or null for an area the sample does not hold.
+    The sample makes no area from a pitch and keeps no cost. */
+function pageOf(read: ReadinessRead, id: number): ReadinessAreaPage | null {
+  for (const project of read.projects) {
+    const area = project.areas.find((a) => a.id === id);
+    if (area === undefined) continue;
+    const above = project.areas.find((a) => a.id === area.parentId);
+    return { readAt: read.readAt, levels: read.levels, stages: read.stages, area, project, path: above ? [above.name] : [] };
+  }
+  return null;
+}
 
 const FILTERS = ['waiting-on-person', 'climbing', 'waiting-to-climb', 'at-rest', 'has-proposal', 'started-by-agent', 'much-used-at-rest'];
 const ORDERS = ['name', 'level', 'goal', 'cost', 'moved'];

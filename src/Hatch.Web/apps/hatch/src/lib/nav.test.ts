@@ -47,6 +47,8 @@ const EXCLUDED_ROUTES = new Set([
   '/projects/:id/ladder',
   '/assistant',
   '/assistant/:id',
+  // One area's page, reached from its open detail on Portfolio.
+  '/readiness/products/:id',
   ':name',
   '*',
 ]);
@@ -298,6 +300,11 @@ describe('activeGroup', () => {
     for (const path of ['/ambitions', '/ambitions/x', '/Ambitions/x', '/portfolio', '/portfolio/x']) {
       expect(activeGroup(path)?.label).toBe('Track');
     }
+  });
+
+  it('finds Track from a product\u2019s page, which Portfolio opens', () => {
+    expect(activeGroup('/readiness/products/7')?.label).toBe('Track');
+    expect(activeGroup('/readiness/products/7', 'readiness')?.label).toBe('Track');
   });
 
   it('leaves Track dark on the home page, where the logo is lit', () => {

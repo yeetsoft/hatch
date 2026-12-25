@@ -308,3 +308,21 @@ describe('the draft mark', () => {
     expect(bodyOf(outside, '.hatch-readiness-detail__cap-head')).toContain('flex-wrap: wrap;');
   });
 });
+
+describe('a product area\u2019s own page', () => {
+  it('runs the way to it across the head of the open detail', () => {
+    expect(bodyOf(outside, '.hatch-readiness-detail__open')).toContain('grid-column: 1 / -1');
+  });
+
+  it('draws its lines in the house\u2019s ink, unfilled, so both themes hold', () => {
+    expect(bodyOf(outside, '.hatch-product-line path')).toContain('fill: none');
+    expect(bodyOf(outside, '.hatch-product-line path')).toContain('stroke: var(--primary)');
+    expect(bodyOf(outside, '.hatch-product-page__change--down')).toContain('color: var(--danger-ink)');
+  });
+
+  it('gives every press a 44px height on a phone', () => {
+    for (const press of ['.hatch-product-page__tabs .hatch-segmented__part', '.hatch-product-page__card a', '.hatch-product-page .hatch-btn', '.hatch-readiness-link']) {
+      expect(bodyOf(phone, press)).toContain('min-height: 44px');
+    }
+  });
+});
