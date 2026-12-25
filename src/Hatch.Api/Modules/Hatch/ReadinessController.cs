@@ -40,7 +40,8 @@ public class ReadinessController(HatchContext db, IActorDirectory actors, ICalle
 
     /// <summary>
     /// One page of area rows for every area of every project in the caller's scope, or of the one project named, and every
-    /// waiting pitch of those projects as a row of the same shape: see <see cref="ReadinessAreaRows"/>. A project the caller
+    /// waiting pitch of those projects, with or without a ladder, as a row of the same shape (no level where there is no
+    /// ladder): see <see cref="ReadinessAreaRows"/>. A project the caller
     /// cannot see, or that is not a board, answers 404, and a bad value a 400 with a sentence.
     /// </summary>
     /// <param name="filter">A narrowing, repeated for each and all of them holding: <c>waiting-on-person</c>, <c>climbing</c>, <c>waiting-to-climb</c>, <c>at-rest</c>, <c>has-proposal</c> (the proposals alone: no area rows), <c>started-by-agent</c>, <c>much-used-at-rest</c>.</param>
@@ -63,7 +64,7 @@ public class ReadinessController(HatchContext db, IActorDirectory actors, ICalle
         // Read as of now, with the cost and the foot: the rows draw both, and so does no other read here take them once for every area.
         var now = time.GetUtcNow();
         var stood = await ReadinessReads.StandAsync(
-            db, actors, time, projectId, now, AmbitionChangeBasis.Given, foot: roster, ct, withCost: true, proposalsListed: int.MaxValue);
+            db, actors, time, projectId, now, AmbitionChangeBasis.Given, foot: roster, ct, withCost: true, proposalsListed: int.MaxValue, everyPitch: true);
 
         return ReadinessAreaRows.Page(stood, new ReadinessAreaRows.Ask(tokens, used, search, order ?? "name", desc, offset, limit));
     }

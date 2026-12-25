@@ -6667,6 +6667,8 @@ export interface ReadinessRowStart {
   key: string;
   call: 'yes' | 'yes_design';
   at: string;
+  /** What the key said when it said yes; left out where it said nothing. */
+  reason?: string;
 }
 
 /** One row of the areas list: what a row draws and nothing more. A null field is left out of the JSON. Mirrors

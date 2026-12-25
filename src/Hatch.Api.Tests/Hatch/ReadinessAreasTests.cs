@@ -121,7 +121,7 @@ public class ReadinessAreasTests
         pitch.State = PitchStates.Filed;
         h.Db.Pitches.Add(pitch);
         await h.Db.SaveChangesAsync();
-        h.Db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = pitch.Id, Actor = "ci", ByKey = true, Call = PitchCalls.Yes, At = Start.AddDays(-1), Started = true });
+        h.Db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = pitch.Id, Actor = "ci", ByKey = true, Call = PitchCalls.Yes, At = Start.AddDays(-1), Started = true, Reason = "Small and safe" });
         (await h.Db.Areas.SingleAsync(a => a.Id == s.Agents)).PitchId = pitch.Id;
         await h.Db.SaveChangesAsync();
 
@@ -286,6 +286,26 @@ public class ReadinessAreasTests
     }
 
     [Fact]
+    public async Task AStartByAKey_CarriesTheReasonItGave_AndLeavesItOutWhereItGaveNone()
+    {
+        var s = await SceneAsync();
+
+        var agents = (await s.ReadAsync()).Rows.Single(r => r.Id == s.Agents);
+        Assert.Equal("Small and safe", agents.StartedByAgent!.Reason);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(agents.StartedByAgent, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Contains("\"reason\":\"Small and safe\"", json);
+
+        var verdict = await s.H.Db.PitchVerdicts.SingleAsync(v => v.Started);
+        verdict.Reason = null;
+        await s.H.Db.SaveChangesAsync();
+
+        var without = (await s.ReadAsync()).Rows.Single(r => r.Id == s.Agents).StartedByAgent!;
+        Assert.Null(without.Reason);
+        Assert.DoesNotContain("reason", System.Text.Json.JsonSerializer.Serialize(without, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+    }
+
+    [Fact]
     public async Task EachNarrowing_KeepsTheAreasItNames()
     {
         var s = await SceneAsync();
@@ -399,6 +419,36 @@ public class ReadinessAreasTests
         Assert.Equal(2, page.Proposals.First(p => p.Name == "Idea 0").Level);
         Assert.Null(outside.Climb);
         Assert.Null(outside.Heading);
+    }
+
+    [Fact]
+    public async Task AWaitingPitchOfAProjectWithNoLadder_IsAProposalWithNoLevel_AndTheReadinessReadListsNone()
+    {
+        var s = await SceneAsync();
+        var ladderless = await s.H.PitchAsync("An idea where there is no ladder", PitchSourceKinds.Person, "Ada", project: s.H.B);
+
+        var page = await s.ReadAsync();
+
+        var row = page.Proposals.Single(p => p.Id == ladderless);
+        Assert.Equal("proposal", row.Kind);
+        Assert.Equal("An idea where there is no ladder", row.Name);
+        Assert.NotEqual("AER", row.ProjectKey);
+        Assert.Null(row.Level);
+        Assert.Null(row.LevelName);
+        Assert.NotNull(row.Proposal);
+        var json = System.Text.Json.JsonSerializer.Serialize(row, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("level", json, StringComparison.OrdinalIgnoreCase);
+
+        // The laddered project's pitch is still in the list, with its level.
+        Assert.Equal(1, page.Proposals.Single(p => p.Id == s.Pitch).Level);
+
+        // Only the project named, then, reads its own.
+        Assert.Equal([ladderless], (await s.ReadAsync(project: s.H.B)).Proposals.Select(p => p.Id));
+
+        var read = (await s.ControllerAsync().Get(null, null, default)).Value!;
+        Assert.Null(read.Project(s.H.B).Proposals);
+        Assert.Null(read.Project(s.H.B).ProposalsMore);
+        Assert.Single(read.Project(s.H.A).Proposals!);
     }
 
     [Fact]

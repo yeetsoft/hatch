@@ -1286,11 +1286,12 @@ public class ReadinessTests
             FiledBy = source, State = PitchStates.Waiting, CreatedAt = filedAt, UpdatedAt = filedAt,
         };
 
-        /// <summary>A waiting pitch in the first project.</summary>
+        /// <summary>A waiting pitch in the first project, or in <paramref name="project"/>.</summary>
         public async Task<long> PitchAsync(
-            string title, string sourceKind = PitchSourceKinds.Person, string source = "Ada", int asked = 1, DateTimeOffset? filedAt = null)
+            string title, string sourceKind = PitchSourceKinds.Person, string source = "Ada", int asked = 1, DateTimeOffset? filedAt = null,
+            int? project = null)
         {
-            var pitch = Pitch(A, title, sourceKind, source, asked, filedAt ?? Start);
+            var pitch = Pitch(project ?? A, title, sourceKind, source, asked, filedAt ?? Start);
             Db.Pitches.Add(pitch);
             await Db.SaveChangesAsync();
             return pitch.Id;
