@@ -28,7 +28,8 @@ internal static class ReadinessReads
     /// named project is one it can see.
     /// </summary>
     internal static async Task<ReadinessDto> ReadAsync(
-        HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, DateTimeOffset since, string basis, CancellationToken ct)
+        HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, DateTimeOffset since, string basis, CancellationToken ct,
+        bool withCost = false)
     {
         var readAt = time.GetUtcNow();
 
@@ -73,6 +74,7 @@ internal static class ReadinessReads
 
         var stoppedHolding = await StoppedHoldingAsync(db, ids.Where(id => !Holds(id)).ToList(), ct);
         var serving = await ServingAsync(db, ids, ct);
+        var cost = withCost ? await CostsAsync(db, areas.Select(a => a.Id).ToList(), capabilities.Select(c => (c.Id, c.AreaId)).ToList(), serving, ct) : null;
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
 
         // Only the asks that can still say something: waiting, filed inside the day the limit counts, or with a
@@ -276,7 +278,7 @@ internal static class ReadinessReads
             if (LevelOf(area) is not { } level)
                 return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary, null, null, null, null, capabilitiesOf,
                     Note: area.Note, NoteBy: area.NoteBy, NoteAt: area.NoteAt, NoteStale: noteStale, Numbers: numbers[area.Id].ToList(),
-                    Shaping: ShapingOf(area.Id));
+                    Shaping: ShapingOf(area.Id), Cost: cost?.OfArea(area.Id));
 
             var stoppedAt = AreaLevel.StoppedAt(standing);
             var (then, movedAt) = Moved(history[area.Id].Select(h => (h.Level, h.At)).ToList(), level, since);
@@ -295,12 +297,12 @@ internal static class ReadinessReads
                 level, LevelName(ladder, level), stage, stops, capabilitiesOf,
                 then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds, r.Ambition)).ToList(), readAt, stages, ladder),
                 area.Note, area.NoteBy, area.NoteAt, noteStale, numbers[area.Id].ToList(), StageName(ladder, stage), ShapingOf(area.Id),
-                ladder is null ? null : ClimbOf(area));
+                ladder is null ? null : ClimbOf(area), cost?.OfArea(area.Id));
         }
 
         var dtos = projects.Select(p => new ReadinessProjectDto(
             p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList(), ladders.GetValueOrDefault(p.Id),
-            PaceOf(p.Id, p.Key, p.ShapingDailyLimit))).ToList();
+            PaceOf(p.Id, p.Key, p.ShapingDailyLimit), cost?.OfProject(areas.Where(a => a.ProjectId == p.Id).Select(a => a.Id)))).ToList();
 
         return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
     }
@@ -517,6 +519,75 @@ internal static class ReadinessReads
         return after
             .GroupBy(v => v.CapabilityId)
             .ToDictionary(g => g.Key, g => g.OrderBy(v => v.Id).First().CreatedAt);
+    }
+
+    /// <summary>
+    /// What each area's work has cost, from the sets of issues <see cref="CostsAsync"/> counted for it.
+    /// </summary>
+    private sealed class AreaCosts(Dictionary<long, HashSet<long>> sets, Dictionary<long, (decimal Spent, int Unpriced)> byIssue)
+    {
+        private ReadinessCostDto Sum(IEnumerable<long> ids)
+        {
+            var spent = 0m;
+            var unpriced = 0;
+            foreach (var id in ids)
+            {
+                if (!byIssue.TryGetValue(id, out var row)) continue;
+                spent += row.Spent;
+                unpriced += row.Unpriced;
+            }
+
+            return new ReadinessCostDto(spent, unpriced);
+        }
+
+        /// <summary>One area's own work. An area nothing counts toward reads zero.</summary>
+        internal ReadinessCostDto OfArea(long areaId) => Sum(sets.GetValueOrDefault(areaId) ?? []);
+
+        /// <summary>A project's work: the areas' issues joined, so one two areas count is counted once.</summary>
+        internal ReadinessCostDto OfProject(IEnumerable<long> areaIds) =>
+            Sum(areaIds.SelectMany(id => sets.GetValueOrDefault(id) ?? []).ToHashSet());
+    }
+
+    /// <summary>
+    /// What each area's work has cost. An area counts every issue a climb filed for it and every epic serving one of its
+    /// capabilities, each with everything beneath it at any depth, joined by id so each issue is counted once. Nothing
+    /// rolls up from an area under it. The tree and the work log are read through no query filter and on boards only,
+    /// as <see cref="AmbitionBudget.SpentAsync"/> reads them: a session in a project the reader cannot see still counts,
+    /// and only totals leave. Three statements however many areas, and none where no area has an issue to count from.
+    /// </summary>
+    private static async Task<AreaCosts> CostsAsync(
+        HatchContext db, List<long> areaIds, List<(long Id, long AreaId)> capabilities,
+        Dictionary<long, List<Epic>> serving, CancellationToken ct)
+    {
+        var roots = new Dictionary<long, HashSet<long>>();
+        if (areaIds.Count > 0)
+        {
+            var filed = await db.AreaClimbIssues.AsNoTracking()
+                .Where(f => areaIds.Contains(f.AreaId))
+                .Select(f => new { f.AreaId, f.IssueId })
+                .ToListAsync(ct);
+            foreach (var f in filed) Of(f.AreaId).Add(f.IssueId);
+        }
+
+        foreach (var (id, areaId) in capabilities)
+            foreach (var epic in serving.GetValueOrDefault(id) ?? [])
+                Of(areaId).Add(epic.Id);
+
+        HashSet<long> Of(long areaId) => roots.TryGetValue(areaId, out var set) ? set : roots[areaId] = [];
+
+        if (roots.Values.All(r => r.Count == 0)) return new AreaCosts([], []);
+
+        var descend = await AmbitionBudget.DescendantsAsync(db, ct);
+        var sets = roots.ToDictionary(r => r.Key, r => r.Value.SelectMany(root => descend(root)).Concat(r.Value).ToHashSet());
+        var ids = sets.Values.SelectMany(s => s).Distinct().ToList();
+
+        var rows = await db.WorkLog.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(w => ids.Contains(w.IssueId))
+            .GroupBy(w => w.IssueId)
+            .Select(g => new { IssueId = g.Key, Spent = g.Sum(w => w.CostUsd ?? 0m), Unpriced = g.Count(w => w.CostUsd == null) })
+            .ToListAsync(ct);
+
+        return new AreaCosts(sets, rows.ToDictionary(r => r.IssueId, r => (r.Spent, r.Unpriced)));
     }
 
     private sealed record Epic(long Id, string Key, string Title, int StatusId, bool Held);

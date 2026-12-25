@@ -203,11 +203,23 @@ public class QueryFilterAuditTests
             + "it, and a scoped caller who got fewer entries would see a file forever behind. It reads every "
             + "project's repositories, closed issues and tree, and returns the entries of a file."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
-        ["AmbitionBudget.SpentAsync"] = (2, ListRule.LeftOut,
-            "What an ambition has cost: its tree and the work log of every issue in it. A budget is a fact about "
+        ["AmbitionBudget.SpentAsync"] = (1, ListRule.LeftOut,
+            "What an ambition has cost: the work log of every issue in its tree (read by DescendantsAsync). A budget is a fact about "
             + "the ambition, not about who asks, so a scoped caller whose scope hides one of its epics must read "
             + "the same figure as everyone else - and the later refusal that stops work on it must not be talked "
             + "past by a narrower read. What leaves is a sum, a count and a flag; no row and no key does."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["AmbitionBudget.DescendantsAsync"] = (1, ListRule.LeftOut,
+            "The issue tree an ambition's cost is summed over, and an area's (HA-3929). Which issues sit beneath "
+            + "another is a fact about the work, not about who asks, so a scoped caller whose scope hides one of "
+            + "them must read the same figure as everyone else. What leaves is never a row: the caller sums over "
+            + "the ids and only the sum leaves."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["ReadinessReads.CostsAsync"] = (1, ListRule.LeftOut,
+            "The work log of every issue an area counts (HA-3929): what each area's work has cost is a fact about "
+            + "the work, so a scoped reader must read the same figure as everyone else, and a session in a project "
+            + "they cannot see still counts. What leaves is a sum and a count for each area and project, never a "
+            + "row, key or title."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["QuestionTrail.ReadAsync"] = (2, ListRule.LeftOut,
             "The questions and answers of every board project, when the caller asks for every project's (HA-3498). The WIP "
