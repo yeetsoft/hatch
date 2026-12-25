@@ -53,6 +53,10 @@ Whoever holds a number posts it, a person or an agent's key, one at a time or up
 - **No roll-up into a parent area.** An area with areas under it counts its own work only, as its level does. An area nothing counts toward reads `0` and `0`.
 - **Two areas, one issue.** An issue that two areas count is in both areas' figures. A project's figure is the same sum over all its areas' issues joined, so that issue counts once there.
 - **Unpriced sessions.** A session with no price adds nothing to `spentUsd` and adds one to `unpricedSessions`, as an ambition's budget counts it.
+- **Split by level.** An area's `cost.byLevel` lists `{ level, spentUsd, unpricedSessions }`, levels ascending, then the part with no level as `level: null`. The entries add up to the area's two totals. A project's `cost` has no split.
+- **How a level is known.** An issue's level is that of the nearest issue, itself or above it, that a climb filed for this area. So a story under an epic filed at level 3 counts at 3, and an epic filed at level 4 under an issue filed at level 3 counts at 4, with everything beneath it.
+- **No level.** `level: null` means no climb of this area filed the issue or anything above it. An epic that only serves the area's capabilities counts there. A level is never read off the capabilities an epic serves, so an issue filed for one area at level 3 that serves another area's capabilities counts at 3 in the first and under no level in the second.
+- **Empty entries.** A level with no session has no entry. An area with no session has an empty list.
 - **The figure ignores the reader's scope.** A session in a project the reader cannot see still counts toward the area. Only totals leave: no issue, key or title does.
 
 It is worked out on each read from the rows it reads and stored nowhere. Only `GET /api/readiness` asks for it: the area's slot, the PDF and the Slack post do not carry it. It adds three statements, however many areas there are.
