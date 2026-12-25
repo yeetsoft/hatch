@@ -9940,6 +9940,14 @@ button.hatch-readiness-since-item[aria-current='true'] {
   animation: hatch-readiness-detail-open var(--transition) both;
 }
 
+/* The way from an open area to its own page, across the head of the detail. */
+.hatch-readiness-detail__open {
+  grid-column: 1 / -1;
+  justify-self: end;
+  margin: 0;
+  font-size: var(--t-label);
+}
+
 /* The detail's left column: the Goal part over History. */
 .hatch-readiness-detail__left {
   display: flex;
@@ -10394,6 +10402,130 @@ button.hatch-readiness-since-item[aria-current='true'] {
   font-size: var(--t-label);
 }
 
+/* One product area's own page: the way back, the tabs and the panel each one opens. The parts it shares with the open
+   detail keep the detail's own rules. */
+.hatch-product-page__back {
+  margin-bottom: 0;
+  font-size: var(--t-label);
+}
+
+.hatch-product-page__tabs {
+  flex-wrap: wrap;
+}
+
+.hatch-product-page__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.hatch-product-page__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.hatch-product-page__card p,
+.hatch-product-page__card h2,
+.hatch-product-page__card h3 {
+  margin: 0;
+}
+
+.hatch-product-page__level strong,
+.hatch-product-page__number {
+  font-size: var(--t-heading);
+}
+
+.hatch-product-page__seeds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-product-page__changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  font-size: var(--t-label);
+}
+
+.hatch-product-page__change--up {
+  color: var(--primary-ink);
+}
+
+.hatch-product-page__change--down {
+  color: var(--danger-ink);
+}
+
+.hatch-product-page__change--flat {
+  color: var(--muted);
+}
+
+.hatch-product-line {
+  margin: 0 0 var(--sp-2);
+}
+
+.hatch-product-line svg {
+  display: block;
+  width: 100%;
+  height: 6rem;
+}
+
+.hatch-product-line path {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hatch-product-line__axis {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-micro);
+  color: var(--muted);
+}
+
+.hatch-product-cost {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-label);
+}
+
+.hatch-product-cost th,
+.hatch-product-cost td {
+  padding: var(--sp-2);
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.hatch-product-cost td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.hatch-product-cost thead th {
+  border-top: none;
+  color: var(--muted);
+}
+
+.hatch-product-cost thead th + th {
+  text-align: right;
+}
+
+.hatch-product-cost tfoot th,
+.hatch-product-cost tfoot td {
+  font-weight: 700;
+}
+
 /* Writing capabilities into an area: the presses under a capability and at the foot of the part, quiet as This area's
    are, and the form that opens where they were. */
 .hatch-readiness-cap-presses {
@@ -10784,12 +10916,21 @@ button.hatch-readiness-since-item[aria-current='true'] {
   .hatch-readiness-pace-press,
   .hatch-readiness-shape-next__key,
   .hatch-readiness-next__key,
+  .hatch-product-page__tabs .hatch-segmented__part,
+  .hatch-product-page__card a,
+  .hatch-product-page .hatch-btn,
   .hatch-readiness-download,
   .hatch-readiness-post,
   .hatch-readiness-download__area {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+
+  /* The five tabs keep to one row: each as wide as its word, with the padding drawn in. */
+  .hatch-product-page__tabs .hatch-segmented__part {
+    flex: 1 0 auto;
+    padding-inline: var(--sp-1);
   }
 
   /* The tick box stays with the area's name, above its lines. */

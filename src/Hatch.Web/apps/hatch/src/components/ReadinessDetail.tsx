@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { AreaFoot } from './AreaFoot';
@@ -11,15 +12,30 @@ import type { LevelLabel, ScaleLevel } from '../lib/readinessLadder';
 import { lookOf } from '../lib/readiness';
 import { askability, inFlightWords, lowerGoalNote, writeWithdraw } from '../lib/readinessShapingAsk';
 import { LOOK_WORDS } from '../lib/trl';
+import { productPagePath } from '../lib/productPage';
 import { scopedPath } from '../lib/scope';
 import { useLoaded } from '../lib/useLoaded';
 import type { ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessProject } from '../types';
 
 const HISTORY_SHOWN = 3;
 
-/** The last three of an area's events, with a control to show the rest - no page lists an area's events on its
-    own, so this is where the link the brief asks for opens. */
-function History({ area, now, offsetMinutes, label }: { area: ReadinessArea; now: Date; offsetMinutes: number; label: LevelLabel }) {
+/** An area's events, newest first: the last three with a control to show the rest, or every one (`all`), as the area's
+    own page draws them. `above` is drawn over the list from the same events, so a chart of them asks for nothing more. */
+export function History({
+  area,
+  now,
+  offsetMinutes,
+  label,
+  all = false,
+  above,
+}: {
+  area: ReadinessArea;
+  now: Date;
+  offsetMinutes: number;
+  label: LevelLabel;
+  all?: boolean;
+  above?: (events: ProjectEvent[]) => ReactNode;
+}) {
   /* Keyed on the area as read, not its id: each re-read of the page makes a new one, so what a write did shows here
      too. */
   const load = useCallback(() => getAreaEvents(area.id), [area]);
@@ -40,16 +56,17 @@ function History({ area, now, offsetMinutes, label }: { area: ReadinessArea; now
   if (events === null) return <p className="text-muted">Loading…</p>;
   if (events.length === 0) return <p className="text-muted">Nothing has happened to it yet.</p>;
 
-  const shown = showAll ? events : events.slice(0, HISTORY_SHOWN);
+  const shown = all || showAll ? events : events.slice(0, HISTORY_SHOWN);
 
   return (
     <>
+      {above?.(events)}
       <ul className="hatch-readiness-detail__events">
         {shown.map((event) => (
           <li key={event.id}>{areaEventWords(event, capsById, offsetMinutes, now, label)}</li>
         ))}
       </ul>
-      {!showAll && events.length > HISTORY_SHOWN && (
+      {!all && !showAll && events.length > HISTORY_SHOWN && (
         <Button className="hatch-readiness-detail__show-all" onClick={() => setShowAll(true)}>
           Show all {events.length}
         </Button>
@@ -158,7 +175,7 @@ function DetailCapability({
 }
 
 /** Where a person may shape the areas: the area's project, and what reads the page again after a write. */
-interface Shape {
+export interface Shape {
   project: ReadinessProject;
   onChanged: () => Promise<void> | void;
   /** Opens the Shape the next levels dialog with this area ticked. */
@@ -168,7 +185,7 @@ interface Shape {
 /** Where the area's next levels stand. An ask on its way says so to any reader, with Withdraw for a waiting one where
     the person may shape the areas; with none on its way, that person gets the press instead. An area with nothing to
     say and no press draws nothing. */
-function NextLevelsPart({
+export function NextLevelsPart({
   area,
   label,
   scopeKeys,
@@ -343,6 +360,11 @@ export function ReadinessDetail({
 }) {
   return (
     <div className="hatch-readiness-detail" id={id}>
+      <p className="hatch-readiness-detail__open">
+        <Link className="hatch-readiness-link" to={productPagePath(area.id, scopeKeys)}>
+          Open its page
+        </Link>
+      </p>
       <div className="hatch-readiness-detail__left">
         {area.level !== null && (
           <ReadinessGoal area={area} levels={levels} label={label} scopeKeys={scopeKeys} now={now} onChanged={shape?.onChanged} projectKey={shape?.project.key} />

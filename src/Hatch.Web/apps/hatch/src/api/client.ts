@@ -20,6 +20,7 @@ import type {
   AreaGoalsResult,
   PitchVerdictBatchItem,
   PitchVerdictBatchResult,
+  AreaNumber,
   AreaSlot,
   AreaPatchRequest,
   AmbitionChange,
@@ -187,6 +188,7 @@ import type {
   ProjectEvent,
   QueueEntry,
   ReadinessAreaList,
+  ReadinessAreaPage,
   ReadinessRead,
   SavedReadinessViews,
   Train,
@@ -999,6 +1001,12 @@ export const getReadinessAreas = (projectId: number | undefined, offset: number,
   if (projectId !== undefined) params.set('projectId', String(projectId));
   return fetchJson<ReadinessAreaList>(`/api/readiness/areas?${params}${query ? `&${query}` : ''}`);
 };
+
+/** Everything one area's page draws. A 404 for an area that is not there or that the caller cannot see. */
+export const getAreaPage = (id: number) => fetchJson<ReadinessAreaPage>(`/api/readiness/areas/${id}`);
+
+/** Every value posted on an area, oldest day first and then by name. */
+export const getAreaNumbers = (areaId: number) => fetchJson<AreaNumber[]>(`/api/areas/${areaId}/numbers`);
 
 /** A person's own saved views of the Steer list; a key is refused. Each write answers the fresh list. */
 export const getReadinessViews = () => fetchJson<SavedReadinessViews>('/api/me/readiness-views');

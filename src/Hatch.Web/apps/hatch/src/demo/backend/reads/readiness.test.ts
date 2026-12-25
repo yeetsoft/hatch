@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectEvent, ReadinessAreaList, ReadinessRead, SavedReadinessViews } from '../../../types';
+import type { ProjectEvent, ReadinessAreaList, ReadinessAreaPage, ReadinessRead, SavedReadinessViews } from '../../../types';
 import { lookOf } from '../../../lib/readiness';
 import { sentenceText } from '../../../lib/readinessSentence';
 import { dispatch } from '../router';
@@ -236,5 +236,28 @@ describe('the demo\u2019s saved views', () => {
     expect((await send('PUT', `${ROOT}/opens`, { open: `saved:${view.id}` })).json.opens).toBe(`saved:${view.id}`);
     expect((await send('PUT', `${ROOT}/opens`, { open: 'saved:nobody' })).status).toBe(400);
     expect((await send('DELETE', `${ROOT}/${view.id}`)).json).toEqual({ views: [], opens: null });
+  });
+});
+
+describe('GET /api/readiness/areas/:id', () => {
+  it('answers one area with its project and the names above it', async () => {
+    const { body: chart } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const screen = chart.projects[0].areas.find((a) => a.name === 'Barista screen')!;
+
+    const { body } = await readFrom<ReadinessAreaPage>(state(), `/api/readiness/areas/${screen.id}`);
+    expect(body.area).toEqual(screen);
+    expect(body.path).toEqual(['Ordering']);
+    expect(body.project.areas).toHaveLength(chart.projects[0].areas.length);
+    expect(body.levels).toEqual(chart.levels);
+  });
+
+  it('answers 404 for an area the sample does not hold', async () => {
+    const { status } = await readFrom(state(), '/api/readiness/areas/999');
+    expect(status).toBe(404);
+  });
+
+  it('answers no number for any area', async () => {
+    const { body } = await readFrom(state(), '/api/areas/1/numbers');
+    expect(body).toEqual([]);
   });
 });
