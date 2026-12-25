@@ -357,4 +357,205 @@ public class ReadinessCostTests
         Assert.Null(read.Area(area.Id).Cost);
         Assert.Null(read.Project(project.Id).Cost);
     }
+
+    // What a level usually costs.
+
+    /// <summary>A row of the area's level history, <paramref name="daysBack"/> days before the read.</summary>
+    private static async Task RoseAsync(Board board, EfHatchArea area, int level, double daysBack)
+    {
+        board.Db.AreaLevels.Add(new EfHatchAreaLevel
+        {
+            ProjectId = area.ProjectId, AreaId = area.Id, Level = level, At = Start.AddDays(-daysBack), Cause = AreaLevelCause.Verdict,
+        });
+        await board.Db.SaveChangesAsync();
+    }
+
+    /// <summary>Work a climb filed for the area at the level, with one session of that price.</summary>
+    private static async Task SpentAtAsync(Board board, EfHatchArea area, int level, decimal usd)
+    {
+        var climb = await board.ClimbAsync(area);
+        var issue = await board.IssueAsync(area.ProjectId);
+        await board.FileAsync(climb, issue, level);
+        await board.SpendAsync(issue, usd);
+    }
+
+    /// <summary>An area that reached the level ten days ago with this much spent at it.</summary>
+    private static async Task<EfHatchArea> ReachedAsync(Board board, EfHatchProject project, string name, int level, decimal usd)
+    {
+        var area = await board.AreaAsync(project, name);
+        await RoseAsync(board, area, level, 10);
+        await SpentAtAsync(board, area, level, usd);
+        return area;
+    }
+
+    private static ReadinessUsualCostDto? Usual(ReadinessDto read, int project, int level) =>
+        read.Project(project).LevelCosts!.SingleOrDefault(c => c.Level == level);
+
+    [Fact]
+    public async Task ALevelCosts_TheMedianOfTheAreasThatReachedIt_NotTheMean()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        await ReachedAsync(board, project, "A", 4, 2m);
+        await ReachedAsync(board, project, "B", 4, 3m);
+        await ReachedAsync(board, project, "C", 4, 40m);
+
+        var three = Usual(await board.ReadAsync(), project.Id, 4)!;
+        Assert.Equal(3m, three.MedianUsd);
+        Assert.Equal(3, three.Areas);
+
+        await ReachedAsync(board, project, "D", 4, 5m);
+
+        var four = Usual(await board.ReadAsync(), project.Id, 4)!;
+        Assert.Equal(4m, four.MedianUsd);
+        Assert.Equal(4, four.Areas);
+    }
+
+    [Fact]
+    public async Task ARiseNinetyOneDaysBack_IsLeftOut_AndOneEightyNineDaysBackIsCounted()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        var old = await board.AreaAsync(project, "Old");
+        await RoseAsync(board, old, 4, 91);
+        await SpentAtAsync(board, old, 4, 100m);
+        var recent = await board.AreaAsync(project, "Recent");
+        await RoseAsync(board, recent, 4, 89);
+        await SpentAtAsync(board, recent, 4, 7m);
+
+        var read = await board.ReadAsync();
+
+        Assert.Equal(90, read.LevelCostDays);
+        var usual = Usual(read, project.Id, 4)!;
+        Assert.Equal(7m, usual.MedianUsd);
+        Assert.Equal(1, usual.Areas);
+    }
+
+    [Fact]
+    public async Task OneRowFromTwoToFour_CountsTowardThreeAndFour_EachWithItsOwnFigure()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        var area = await board.AreaAsync(project, "Jumper");
+        await RoseAsync(board, area, 2, 200);
+        await RoseAsync(board, area, 4, 10);
+        await SpentAtAsync(board, area, 3, 6m);
+        await SpentAtAsync(board, area, 4, 9m);
+
+        var read = await board.ReadAsync();
+
+        Assert.Equal([3, 4], read.Project(project.Id).LevelCosts!.Select(c => c.Level));
+        Assert.Equal(6m, Usual(read, project.Id, 3)!.MedianUsd);
+        Assert.Equal(9m, Usual(read, project.Id, 4)!.MedianUsd);
+    }
+
+    [Fact]
+    public async Task AnAreaWithNoWorkFiledAtTheLevel_IsLeftOutOfIt_NeverReadAsZero()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        await ReachedAsync(board, project, "Paid", 4, 8m);
+        var bare = await board.AreaAsync(project, "Bare");
+        await RoseAsync(board, bare, 4, 10);
+        await SpentAtAsync(board, bare, 3, 50m);
+
+        var usual = Usual(await board.ReadAsync(), project.Id, 4)!;
+
+        Assert.Equal(8m, usual.MedianUsd);
+        Assert.Equal(1, usual.Areas);
+    }
+
+    [Fact]
+    public async Task AnEntryThatSpentNothing_StillCountsAsZero()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        await ReachedAsync(board, project, "Free", 4, 0m);
+
+        var usual = Usual(await board.ReadAsync(), project.Id, 4)!;
+
+        Assert.Equal(0m, usual.MedianUsd);
+        Assert.Equal(1, usual.Areas);
+    }
+
+    [Fact]
+    public async Task AnAreaThatRoseFellAndRoseAgain_CountsOnce()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        var area = await board.AreaAsync(project, "Bouncer");
+        await RoseAsync(board, area, 4, 30);
+        await RoseAsync(board, area, 3, 20);
+        await RoseAsync(board, area, 4, 10);
+        await SpentAtAsync(board, area, 4, 12m);
+
+        var usual = Usual(await board.ReadAsync(), project.Id, 4)!;
+
+        Assert.Equal(12m, usual.MedianUsd);
+        Assert.Equal(1, usual.Areas);
+    }
+
+    [Fact]
+    public async Task TwoProjectsInOneRead_EachGetTheirOwnMedians()
+    {
+        var board = await NewBoardAsync();
+        var first = await board.ProjectAsync("AER");
+        var second = await board.ProjectAsync("BRK");
+        await ReachedAsync(board, first, "A", 4, 2m);
+        await ReachedAsync(board, second, "B", 4, 30m);
+        await ReachedAsync(board, second, "C", 4, 50m);
+
+        var read = await board.ReadAsync();
+
+        Assert.Equal(2m, Usual(read, first.Id, 4)!.MedianUsd);
+        Assert.Equal(1, Usual(read, first.Id, 4)!.Areas);
+        Assert.Equal(40m, Usual(read, second.Id, 4)!.MedianUsd);
+        Assert.Equal(2, Usual(read, second.Id, 4)!.Areas);
+    }
+
+    [Fact]
+    public async Task AFirstRowAtZero_ReachesNothing_AndAProjectWithNoRiseCarriesAnEmptyList()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        var area = await board.AreaAsync(project, "Fresh");
+        await RoseAsync(board, area, 0, 5);
+        await SpentAtAsync(board, area, 2, 3m);
+
+        var read = await board.ReadAsync();
+
+        Assert.NotNull(read.Project(project.Id).LevelCosts);
+        Assert.Empty(read.Project(project.Id).LevelCosts!);
+    }
+
+    [Fact]
+    public async Task TheWindow_IsNinetyDaysBeforeTheRead_WhateverSinceSays()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        var area = await board.AreaAsync(project, "Slow");
+        await RoseAsync(board, area, 4, 60);
+        await SpentAtAsync(board, area, 4, 5m);
+
+        board.Db.ChangeTracker.Clear();
+        var read = await ReadinessReads.ReadAsync(
+            board.Db, new StubActorDirectory(), new FakeTimeProvider(Start), null, Start.AddDays(-1), "given", withProposals: false, default,
+            withCost: true);
+
+        Assert.Equal(5m, Usual(read, project.Id, 4)!.MedianUsd);
+        Assert.Equal(90, read.LevelCostDays);
+    }
+
+    [Fact]
+    public async Task WhereCostIsNotAsked_NeitherLevelCostsNorTheWindowIsSent()
+    {
+        var board = await NewBoardAsync();
+        var project = await board.ProjectAsync("AER");
+        await ReachedAsync(board, project, "A", 4, 2m);
+
+        var read = await board.ReadAsync(withCost: false);
+
+        Assert.Null(read.LevelCostDays);
+        Assert.Null(read.Project(project.Id).LevelCosts);
+    }
 }
