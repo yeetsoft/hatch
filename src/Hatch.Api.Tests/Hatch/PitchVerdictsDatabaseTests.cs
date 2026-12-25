@@ -76,6 +76,85 @@ public class PitchVerdictsDatabaseTests
     }
 
     [SkippableFact]
+    public async Task ABatchWhoseLastYesMeetsAFullColumn_LeavesTheFirstVerdictAndEpicUnwritten()
+    {
+        var world = await SeedAsync(epicLimit: 1);
+        var no = await world.SeedPitchAsync();
+        var fits = await world.SeedPitchAsync();
+        var full = await world.SeedPitchAsync();
+
+        var result = await world.BatchAsync(
+            [new(no, PitchCalls.No), new(fits, PitchCalls.Yes), new(full, PitchCalls.Yes)]);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        await using var read = world.Open();
+        Assert.Empty(await read.PitchVerdicts.ToListAsync());
+        Assert.Empty(await read.Issues.ToListAsync());
+        Assert.All(await read.Pitches.ToListAsync(), p => Assert.Equal(PitchStates.Waiting, p.State));
+    }
+
+    [SkippableFact]
+    public async Task TwoBatchesOverTheSamePitchesInOppositeOrders_FinishWithNoDeadlock()
+    {
+        var world = await SeedAsync();
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            long[] ids = [await world.SeedPitchAsync(), await world.SeedPitchAsync(), await world.SeedPitchAsync()];
+            var forward = ids.Select(id => new PitchVerdictBatchItemRequest(id, PitchCalls.No)).ToList();
+            var backward = Enumerable.Reverse(forward).ToList();
+
+            var gate = new TaskCompletionSource();
+            var runs = new[] { forward, backward }.Select(items => Task.Run(async () =>
+            {
+                await gate.Task;
+                return await world.BatchAsync(items);
+            })).ToArray();
+            gate.SetResult();
+            var results = await Task.WhenAll(runs).WaitAsync(TimeSpan.FromSeconds(60));
+
+            Assert.All(results, r => Assert.NotNull(r.Value));
+            await using var read = world.Open();
+            Assert.All(await read.Pitches.Where(p => ids.Contains(p.Id)).ToListAsync(), p => Assert.Equal(PitchStates.TurnedDown, p.State));
+            Assert.Equal(2 * ids.Length, await read.PitchVerdicts.CountAsync(v => ids.Contains(v.PitchId)));
+        }
+    }
+
+    [SkippableFact]
+    public async Task ABatchAndASingleYesAtOnceOnOnePitch_FileOneEpic()
+    {
+        var world = await SeedAsync();
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var id = await world.SeedPitchAsync();
+
+            var gate = new TaskCompletionSource();
+            var single = Task.Run(async () =>
+            {
+                await gate.Task;
+                return (await world.VerdictAsync(id)).Value;
+            });
+            var batch = Task.Run(async () =>
+            {
+                await gate.Task;
+                return await world.BatchAsync([new(id, PitchCalls.Yes)]);
+            });
+            gate.SetResult();
+            var pitch = await single;
+            var batched = (await batch).Value;
+
+            Assert.NotNull(pitch);
+            Assert.NotNull(batched);
+            Assert.Equal(pitch.IssueKey, batched.Pitches.Single().IssueKey);
+            Assert.Equal(1, batched.Filed + batched.Recorded);
+            await using var read = world.Open();
+            Assert.Equal(round + 1, await read.Issues.CountAsync());
+            Assert.Equal(2, await read.PitchVerdicts.CountAsync(v => v.PitchId == id));
+        }
+    }
+
+    [SkippableFact]
     public async Task TheListsOrdersAndUnjudged_RunOnNpgsql()
     {
         var world = await SeedAsync();
@@ -163,6 +242,28 @@ public class PitchVerdictsDatabaseTests
             return pitch.Id;
         }
 
+        /// <summary>A batch on a context of its own, as a request gets one, from the person.</summary>
+        public Task<ActionResult<PitchVerdictBatchResultDto>> BatchAsync(IReadOnlyList<PitchVerdictBatchItemRequest> items)
+        {
+            var db = Open();
+            return Controller(db).PostVerdictBatch(new PitchVerdictBatchRequest(items), default);
+        }
+
+        /// <summary>A yes from the person, on a context of its own.</summary>
+        public Task<ActionResult<PitchDto>> VerdictAsync(long id)
+        {
+            var db = Open();
+            return Controller(db).PostVerdict(id, new PitchVerdictRequest(PitchCalls.Yes), default);
+        }
+
+        private PitchVerdictsController Controller(HatchContext db) => new(
+            db, new FakeTimeProvider(Now),
+            new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
+            new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
         /// <summary>The same call from the same key twice, each on its own context, started together.</summary>
         public async Task RaceAsKeyAsync(long id, string call, string reason)
         {
@@ -213,7 +314,7 @@ public class PitchVerdictsDatabaseTests
         }
     }
 
-    private static async Task<World> SeedAsync()
+    private static async Task<World> SeedAsync(int? epicLimit = null)
     {
         Skip.IfNot(
             HatchDatabase.Available,
@@ -229,9 +330,10 @@ public class PitchVerdictsDatabaseTests
 
         await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).Options);
         var project = new EfHatchProject { Key = "AER", Name = "Aerie", CreatedAt = Now };
-        var breakdown = new EfHatchStatus { Name = "breakdown", SortOrder = 20 };
+        var breakdown = new EfHatchStatus { Name = "breakdown", SortOrder = 20, IsWip = epicLimit is not null };
         var done = new EfHatchStatus { Name = "done", SortOrder = 30 };
         db.AddRange(project, breakdown, done);
+        if (epicLimit is { } limit) db.WipLimits.Add(new EfHatchWipLimit { Types = EfHatchWipLimit.Epics, Limit = limit });
         await db.SaveChangesAsync();
 
         db.Add(new EfHatchProjectMember { ProjectId = project.Id, PersonId = nathan.Id, Role = ProjectMemberRole.Approver, CreatedAt = Now });

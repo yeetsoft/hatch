@@ -314,6 +314,7 @@ public class AdminSurfaceTests
         "PitchesController.AddPitch",
         "PitchesController.AddPitchBatch",
         "PitchVerdictsController.PostVerdict",
+        "PitchVerdictsController.PostVerdictBatch",
 
         // The read a meter is drawn from, key-accepting like the rest of the
         // module: it says how far along a subtree is, which is exactly what a
@@ -1592,6 +1593,7 @@ public class AdminSurfaceTests
         "PitchesController.AddPitch",
         "PitchesController.AddPitchBatch",
         "PitchVerdictsController.PostVerdict",
+        "PitchVerdictsController.PostVerdictBatch",
         "PitchesController.GetPitch",
         "PitchesController.GetPitches",
         "PitchesController.GetPitchSources",
