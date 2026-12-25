@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Field, Modal, ProjectMark, safeColor } from '@hatch/ui';
 import {
@@ -9,7 +9,6 @@ import {
   getAssignees,
   getChangelogFiles,
   getDependencyFiles,
-  getProjectLadder,
   getPeople,
   getStatuses,
   patchProject,
@@ -21,9 +20,6 @@ import {
   putProjectAllowsUnsignedCommits,
   putProjectKeysPickModels,
   putProjectDecisionsLimit,
-  putProjectShaping,
-  putProjectClimbs,
-  putProjectAgentAllowance,
   putProjectQuestionClock,
   putProjectFeed,
   putProjectScreening,
@@ -43,12 +39,9 @@ import {
 import { message } from '../lib/errors';
 import { boardColumns } from '../lib/columns';
 import {
-  AGENT_ALLOWANCE_HOLDS_NOTHING,
-  agentAllowanceSentence,
   feedSentence,
   feedStandingSentence,
   screeningStandingSentence,
-  shapingSentence,
 } from '../lib/feedSentence';
 import { feedColumnChoices, suggestedFeedColumns } from '../lib/feedColumns';
 import { changelogSentence } from '../lib/changelogFiles';
@@ -64,10 +57,6 @@ import {
   projectAllowsUnsignedCommitsDiff,
   projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
-  projectShapingDiff,
-  projectClimbsDiff,
-  projectAgentAllowanceDiff,
-  DEFAULT_AREAS_CLIMBING_AT_ONCE,
   projectQuestionClockDiff,
   projectFeedDiff,
   projectScreeningDiff,
@@ -84,7 +73,6 @@ import {
   projectRunnerTagsDiff,
   type ProjectDraft,
 } from '../lib/projectDraft';
-import { hasLadder } from '../lib/ladderEditor';
 import { levelAfterPress } from '../lib/projectLevel';
 import { runnerTagsSentence } from '../lib/runnerTags';
 import { memberAwayText } from '../lib/awayUntil';
@@ -110,7 +98,7 @@ import { moved, repositoryObjection, withoutRemote, withRemote } from '../lib/re
 import { savedThenClose } from '../lib/savedThenClose';
 import { useLoaded } from '../lib/useLoaded';
 import { PLAYBOOK_EFFORTS, PLAYBOOK_MODELS } from '../types';
-import type { Project, ProjectLadder, ProjectPriority } from '../types';
+import type { Project, ProjectPriority } from '../types';
 import { Choice } from './Choice';
 import { LevelButton } from './LevelButton';
 import { PreApprovalControl } from './PreApprovalControl';
@@ -119,7 +107,6 @@ import { ProjectFeedStanding } from './ProjectFeedStanding';
 import { PriorityControl } from './PriorityControl';
 import { ProjectIconPicker } from './ProjectIconPicker';
 import { ProjectKeyField } from './ProjectKeyField';
-import { ProjectClimbsControls } from './ProjectClimbsControls';
 import { ProjectLogoField, type LogoPending } from './ProjectLogoField';
 import { RunnerTagsField } from './RunnerTagsField';
 
@@ -157,9 +144,6 @@ export function ProjectEditDialog({
   const [error, setError] = useState<string | null>(null);
   // The server's own sentence for a refused question wait, drawn beside the waits.
   const [clockError, setClockError] = useState<string | null>(null);
-  // The same, for a refused number of areas climbing at once.
-  const [climbsError, setClimbsError] = useState<string | null>(null);
-  const [agentAllowanceError, setAgentAllowanceError] = useState<string | null>(null);
   const landingName = useId();
   const policyName = useId();
   const clockLevelName = useId();
@@ -172,25 +156,6 @@ export function ProjectEditDialog({
   const { data: changelogFiles } = useLoaded(getChangelogFiles);
   const { data: feeds, reload: reloadFeeds } = useLoaded(getProjectFeeds);
   const { data: screenings, reload: reloadScreenings } = useLoaded(getProjectScreenings);
-  // The ladder is read only to say whether the project has one, for the allowance hint; it is edited on its own
-  // screen. A list has no ladder, so it reads none.
-  const ladderProjectId = project && project.kind !== 'list' ? project.id : null;
-  const [ladderRead, setLadderRead] = useState<{ projectId: number; ladder: ProjectLadder } | null>(null);
-  useEffect(() => {
-    if (ladderProjectId === null) return;
-    let live = true;
-    getProjectLadder(ladderProjectId)
-      .then((read) => {
-        if (live) setLadderRead({ projectId: ladderProjectId, ladder: read });
-      })
-      .catch(() => {
-        // The hint then says nothing about a missing ladder; the screen itself reads it again.
-      });
-    return () => {
-      live = false;
-    };
-  }, [ladderProjectId]);
-
   // Reset whenever a different project is picked, so a half-typed
   // confirmation and a stale draft cannot be carried from one project to
   // another - the same idiom RekeyDialog uses today for its own fields.
@@ -213,8 +178,6 @@ export function ProjectEditDialog({
     setError(null);
     setReflectError(null);
     setClockError(null);
-    setClimbsError(null);
-    setAgentAllowanceError(null);
   }
 
   if (!project || !draft || !membersDraft) return <Modal open={false} onClose={onClose} title="" />;
@@ -321,9 +284,6 @@ export function ProjectEditDialog({
     const reflectionDiff = projectReflectionDiff(draft!);
     const feedDiff = projectFeedDiff(draft!);
     const screeningDiff = projectScreeningDiff(draft!);
-    const shapingDiff = projectShapingDiff(draft!);
-    const climbsDiff = projectClimbsDiff(draft!);
-    const agentAllowanceDiff = projectAgentAllowanceDiff(draft!);
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
@@ -346,9 +306,6 @@ export function ProjectEditDialog({
       reflectionDiff === null &&
       feedDiff === null &&
       screeningDiff === null &&
-      shapingDiff === null &&
-      climbsDiff === null &&
-      agentAllowanceDiff === null &&
       runnerTagsDiff === null &&
       levelDiff === null &&
       logoPending === null &&
@@ -361,8 +318,6 @@ export function ProjectEditDialog({
 
     setSaving(true);
     setClockError(null);
-    setClimbsError(null);
-    setAgentAllowanceError(null);
     try {
       // The question waits go second, for the same reason: a refusal writes nothing else, and the waits keep what was typed.
       if (questionClockDiff !== null) {
@@ -371,26 +326,6 @@ export function ProjectEditDialog({
         } catch (err) {
           setClockError(message(err));
           setError('The question waits were not saved. See beside them.');
-          return;
-        }
-      }
-      // A refusal here stops the rest too, so later settings are not left half saved.
-      if (climbsDiff !== null) {
-        try {
-          await putProjectClimbs(project!.id, climbsDiff);
-        } catch (err) {
-          setClimbsError(message(err));
-          setError('The areas climbing at once was not saved. See beside it.');
-          return;
-        }
-      }
-      // The same for the agent allowance, whose box is far below where the dialog's own error is drawn.
-      if (agentAllowanceDiff !== null) {
-        try {
-          await putProjectAgentAllowance(project!.id, agentAllowanceDiff);
-        } catch (err) {
-          setAgentAllowanceError(message(err));
-          setError('The agent allowance was not saved. See beside it.');
           return;
         }
       }
@@ -416,7 +351,6 @@ export function ProjectEditDialog({
         reloadFeeds();
       }
       if (screeningDiff !== null) await putProjectScreening(project!.id, screeningDiff);
-      if (shapingDiff !== null) await putProjectShaping(project!.id, shapingDiff);
       reloadScreenings();
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
@@ -822,37 +756,6 @@ export function ProjectEditDialog({
               </p>
             )}
             <label>
-              Pitches an agent may start a day{' '}
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={100}
-                placeholder={String(project.agentAllowancePerDay ?? 0)}
-                value={draft.agentAllowancePerDay ?? ''}
-                onChange={(e) => setDraft((d) => d && { ...d, agentAllowancePerDay: e.target.value })}
-              />
-            </label>
-            {agentAllowanceError && <p className="text-danger">{agentAllowanceError}</p>}
-            <p className="hatch-section-hint text-muted">
-              0 means agents only advise. It acts only in a project with a ladder. A start is on the owner's authority.
-            </p>
-            {project.agentAllowanceHoldsNothing && <p className="hatch-section-hint text-muted">{AGENT_ALLOWANCE_HOLDS_NOTHING}</p>}
-            <label>
-              Shaping tickets filed a day{' '}
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={100}
-                value={draft.shapingDailyLimit ?? ''}
-                onChange={(e) => setDraft((d) => d && { ...d, shapingDailyLimit: e.target.value })}
-              />
-            </label>
-            <p className="hatch-section-hint text-muted">
-              Nothing is filed until a person asks for a project's next levels on the Readiness page.
-            </p>
-            <label>
               <input
                 type="checkbox"
                 checked={draft.repoSourced}
@@ -1048,8 +951,6 @@ export function ProjectEditDialog({
             <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
             <p>{(project.screensPitches ?? true) ? 'Runners read pitches from outside.' : 'Runners do not read pitches from outside.'}</p>
             <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />
-            <p>{agentAllowanceSentence(project)}</p>
-            <p>{shapingSentence(project)}</p>
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}
               {project.checkApprovesMergeBy || project.checkApprovesMergeAt
@@ -1303,17 +1204,13 @@ export function ProjectEditDialog({
         )}
 
         {project.kind !== 'list' && (
-          <>
-            <h2 className="hatch-section-title">Climbs</h2>
-            <ProjectClimbsControls
-              value={draft.areasClimbingAtOnce ?? ''}
-              saved={project.areasClimbingAtOnce ?? DEFAULT_AREAS_CLIMBING_AT_ONCE}
-              canEdit={project.canAdminister}
-              noLadder={ladderRead !== null && ladderRead.projectId === ladderProjectId && !hasLadder(ladderRead.ladder)}
-              error={climbsError}
-              onChange={(value) => setDraft((d) => d && { ...d, areasClimbingAtOnce: value })}
-            />
-          </>
+          <p className="hatch-section-hint text-muted">
+            How fast it climbs, what agents may start and what is shaped a day are set under <strong>Pace</strong> on{' '}
+            <Link className="hatch-ladder-link" to={`/readiness?scope=${project.key}&pace=${project.key}`}>
+              Readiness
+            </Link>
+            .
+          </p>
         )}
 
         {project.kind !== 'list' && (

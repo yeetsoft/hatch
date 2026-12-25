@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaEventWords, areaInAddress, byLevelDescending, missingAbove, reveal, toggle, verdictWords } from './readinessDetail';
+import { areaEventWords, areaInAddress, byLevelDescending, missingAbove, paceInAddress, reveal, toggle, verdictWords, withoutPace } from './readinessDetail';
 import type { CapabilityVerdict, ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
 
 const cap = (over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
@@ -323,6 +323,20 @@ describe('areaInAddress', () => {
 
   it('refuses anything but a positive whole number', () => {
     for (const search of ['', 'area=', 'area=abc', 'area=0', 'area=-1', 'area=1.5']) expect(read(search)).toBeUndefined();
+  });
+});
+
+describe('paceInAddress', () => {
+  const read = (search: string) => paceInAddress(new URLSearchParams(search));
+
+  it('reads the project the address names, and nothing where it names none', () => {
+    expect(read('pace=AER')).toBe('AER');
+    expect(read('pace=')).toBeUndefined();
+    expect(read('scope=AER')).toBeUndefined();
+  });
+
+  it('is taken out of the address alone', () => {
+    expect(withoutPace(new URLSearchParams('scope=AER&pace=AER')).toString()).toBe('scope=AER');
   });
 });
 

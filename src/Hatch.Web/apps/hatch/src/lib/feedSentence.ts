@@ -7,22 +7,6 @@ export function feedSentence(project: Pick<Project, 'feedFloor'>): string {
   return `Keeps at least ${floor} ${floor === 1 ? 'idea' : 'ideas'} waiting.`;
 }
 
-/** The one sentence a reader gets about how many shaping tickets a project files a day. Absent reads as 5. */
-export function shapingSentence(project: Pick<Project, 'shapingDailyLimit'>): string {
-  const limit = project.shapingDailyLimit ?? 5;
-  return `Files up to ${limit} shaping ${limit === 1 ? 'ticket' : 'tickets'} a day.`;
-}
-
-/** What the dialog says where the owner who set the agent allowance no longer owns the project. */
-export const AGENT_ALLOWANCE_HOLDS_NOTHING = 'The allowance holds nothing until an owner sets it again.';
-
-/** The one sentence a reader gets about a project's agent allowance. Absent reads as 0. */
-export function agentAllowanceSentence(project: Pick<Project, 'agentAllowancePerDay' | 'agentAllowanceHoldsNothing'>): string {
-  if (project.agentAllowanceHoldsNothing) return AGENT_ALLOWANCE_HOLDS_NOTHING;
-  const perDay = project.agentAllowancePerDay ?? 0;
-  return `Agents may start up to ${perDay} ${perDay === 1 ? 'pitch' : 'pitches'} a day.`;
-}
-
 /**
  * Where a project's feed stands, in the verdict's own words - or null where the
  * feed is off, the read has not arrived, or it holds nothing for the project.

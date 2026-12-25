@@ -138,6 +138,13 @@ const page = (r: ReadinessRead) =>
     </MemoryRouter>,
   );
 
+describe('the Pace press', () => {
+  it('stands in the heading for every reader where a project is shown, and not where none is', () => {
+    expect(page(read(projectA))).toMatch(/<button[^>]*hatch-readiness-pace-press[^>]*>Pace</);
+    expect(page(read())).not.toContain('hatch-readiness-pace-press');
+  });
+});
+
 describe('the page with areas across two projects', () => {
   const html = page(read(projectA, projectB));
 

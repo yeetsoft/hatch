@@ -146,8 +146,8 @@ checkbox *Runners read pitches from outside*, below the feed's controls on the p
 ## What an agent may start
 
 A project owner can give the project an agent allowance: how many pitches a day an agent's yes may
-start. It is the number field *Pitches an agent may start a day*, under the screening switch on the
-project dialog, and `PUT /api/projects/{id}/agent-allowance` with `{"perDay": 5}` sets it. An agent
+start. It is the number field *Pitches an agent may start a day* under [Pace](readiness#pace) on the
+Readiness page, and `PUT /api/projects/{id}/agent-allowance` with `{"perDay": 5}` sets it. An agent
 here is anything that calls with an API key.
 
 A key's **Yes** or **Yes, with design** starts a waiting pitch where all of these hold:
