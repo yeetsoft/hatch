@@ -5401,7 +5401,10 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   climb left open. It is judged by `ClimbVerdict` on each read and nothing is saved. A project with no
   ladder sends no statement for it. A project with a ladder carries `proposals`, its waiting pitches without their
   bodies, and `proposalsMore` past the first 200; neither is in the JSON of a project without one. Two statements read
-  them for every laddered project at once: the pitches, and the keys' latest calls counted. Only this route asks: the
+  them for every laddered project at once: the pitches, and the keys' latest calls counted. Such a project also carries
+  `allowance` (`perDay`, `startedInDay`, `setBy`, `holdsNothing`) and `startedByAgents`, the `Started` verdicts of the last
+  seven days, newest first, with the area each pitch was filed as. One statement reads the starts, and
+  `ProjectAgentAllowance.OwnersAsync`, which a key's yes asks too, three more where a setter is named. Only this route asks: the
   readiness file, the Slack post and the goal slot do not. Each area, a heading's too, and each project also carries `cost`
   (`spentUsd`, `unpricedSessions`), and only this route asks for it (`withCost`): the slot route, the PDF
   and the post do not. An area counts every issue a climb filed for it (`AreaClimbIssues`, open or

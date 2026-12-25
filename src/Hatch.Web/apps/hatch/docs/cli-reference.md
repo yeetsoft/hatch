@@ -1426,6 +1426,12 @@ A project with a ladder whose pitches wait ends with one line of [proposals](rea
 and the first five titles, as `PYC proposals  9: 4 at Level 2 Sketched, 5 at Level 1 Idea  - Quiet hours; Weekly digest; Export; Dark mode; Search`.
 Where more wait than the 200 the read lists, the line adds how many were not listed and the level counts are of those listed. A project with none has no such line.
 
+After that, a project with a ladder says how much of its [agent allowance](pitches#what-an-agent-may-start) the last 24 hours used,
+as `PYC allowance  2 of 5 a day used in the last 24 hours`, ending `; holds nothing until an owner sets it again` where whoever set
+it no longer owns the project. The line is left out where the allowance is 0 and nothing was started in the day. Then one line
+for each pitch a key started in the last seven days, newest first: the title, the key and the key's reason, as
+`PYC started  Quiet hours  - ci: asked for twice`, or `PYC started  Quiet hours  - ci` where it gave none.
+
 With `--since`, an area that moved after that instant ends its line with the level it
 stood at then, as `HA Alerts  TRL 5  Works in a relevant setting  from 4`. An area
 that did not move, or went up and came back, and a heading, add nothing.
