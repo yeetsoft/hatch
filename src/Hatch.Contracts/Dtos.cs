@@ -5999,6 +5999,22 @@ public record ReadinessAreaListDto(
     DateTimeOffset ReadAt, int Total, IReadOnlyList<ReadinessRowDto> Rows, IReadOnlyList<ReadinessRowDto> Proposals);
 
 /// <summary>
+/// <c>GET /api/readiness/areas/{id}</c>: everything one product area's page draws. The area and its project are as
+/// <c>GET /api/readiness</c> reads them.
+/// </summary>
+/// <param name="ReadAt">The instant the read was taken.</param>
+/// <param name="Levels">The nine levels of the readiness scale.</param>
+/// <param name="Stages">The four stages the levels fall in.</param>
+/// <param name="Area">The area asked for. It is one of <paramref name="Project"/>'s areas too.</param>
+/// <param name="Project">The area's project, with its ladder and every one of its areas, not only this one: the page's presses read the areas beside and under it.</param>
+/// <param name="Path">The names of the areas above this one, top first; empty for a top-level area.</param>
+/// <param name="Pitch">The pitch the area was made from; left out where it was made from none, or the pitch is not there.</param>
+public record ReadinessAreaPageDto(
+    DateTimeOffset ReadAt, IReadOnlyList<ReadinessLevelDto> Levels, IReadOnlyList<ReadinessStageDto> Stages,
+    ReadinessAreaDto Area, ReadinessProjectDto Project, IReadOnlyList<string> Path,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PitchDto? Pitch = null);
+
+/// <summary>
 /// One row of the areas list: what a row of the page draws, and nothing more. A null field is left out of the JSON. A proposal
 /// row carries only its kind, pitch id, project, title as <paramref name="Name"/>, level, level name and <paramref name="Proposal"/>.
 /// </summary>
