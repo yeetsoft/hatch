@@ -116,6 +116,63 @@ public sealed class ReadinessCommandTests : RepoFixture
         Assert.Equal(["HA has no areas"], absent);
     }
 
+    private static ReadinessStartedPitchDto AStart(string title, string key, string? reason) =>
+        new(1, title, key, "yes", reason, Asked);
+
+    [Fact]
+    public void What_agents_started_ends_the_block_the_allowance_then_a_line_for_each_pitch()
+    {
+        var lines = ReadinessCommand.Draw(
+        [
+            Hatch with
+            {
+                Areas = [], Proposals = [AProposal(1, "one", 2, "Sketched")], ProposalsMore = 0,
+                Allowance = new(5, 2, "Sam"),
+                StartedByAgents = [AStart("Quiet hours", "ci", "asked for twice"), AStart("Loud hours", "ci", null)],
+            },
+        ]);
+
+        Assert.StartsWith("HA proposals  ", lines[^4]);
+        Assert.Equal(
+            [
+                "HA allowance  2 of 5 a day used in the last 24 hours",
+                "HA started  Quiet hours  - ci: asked for twice",
+                "HA started  Loud hours  - ci",
+            ],
+            lines.Skip(lines.Count - 3));
+    }
+
+    [Fact]
+    public void An_allowance_whose_setter_is_no_owner_says_it_holds_nothing()
+    {
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [], Allowance = new(2, 0, HoldsNothing: true), StartedByAgents = [] }]);
+
+        Assert.Equal(
+            "HA allowance  0 of 2 a day used in the last 24 hours; holds nothing until an owner sets it again", lines[^1]);
+    }
+
+    [Fact]
+    public void An_allowance_of_zero_with_nothing_started_in_the_day_prints_no_line_for_it()
+    {
+        var none = ReadinessCommand.Draw([Hatch with { Areas = [], Allowance = new(0, 0), StartedByAgents = [] }]);
+        Assert.DoesNotContain(none, l => l.Contains("allowance") || l.Contains("started"));
+
+        // Lowered to zero after a start, the day still says what it used.
+        var lowered = ReadinessCommand.Draw([Hatch with { Areas = [], Allowance = new(0, 1, "Sam"), StartedByAgents = [] }]);
+        Assert.Equal("HA allowance  1 of 0 a day used in the last 24 hours", lowered[^1]);
+    }
+
+    [Fact]
+    public void A_control_character_in_a_started_pitchs_words_prints_as_a_space()
+    {
+        var lines = ReadinessCommand.Draw(
+        [
+            Hatch with { Areas = [], Allowance = new(1, 1, "Sam"), StartedByAgents = [AStart("red\u001b[31m\ntitle", "c\ti", "one\r\ntwo")] },
+        ]);
+
+        Assert.Equal("HA started  red [31m title  - c i: one  two", lines[^1]);
+    }
+
     [Fact]
     public void A_climb_prints_one_line_after_the_goal_and_before_the_shaping()
     {

@@ -6498,6 +6498,35 @@ export interface ReadinessProject {
   proposals?: ReadinessProposal[] | null;
   /** How many waiting pitches `proposals` leaves out. */
   proposalsMore?: number | null;
+  /** How much of the agent allowance is used, in a project with a ladder. Absent without one. */
+  allowance?: ReadinessAllowance | null;
+  /** The pitches a key started on the allowance in the last seven days, newest first. Absent without a ladder. */
+  startedByAgents?: ReadinessStartedPitch[] | null;
+}
+
+/** How many pitches a day agents may start in a project, and how many they started. Mirrors ReadinessAllowanceDto. */
+export interface ReadinessAllowance {
+  perDay: number;
+  startedInDay: number;
+  /** The owner who set it, or `a person` where that is an email. Null where nobody who is still an owner did. */
+  setBy?: string | null;
+  /** Whoever set it is no longer an owner, so a key's yes starts nothing. */
+  holdsNothing: boolean;
+}
+
+/** One pitch a key's yes started. Mirrors ReadinessStartedPitchDto. */
+export interface ReadinessStartedPitch {
+  pitchId: number;
+  title: string;
+  /** The API key's name. */
+  key: string;
+  call: 'yes' | 'yes_design';
+  /** The key's own words: plain text, never markdown. */
+  reason?: string | null;
+  at: string;
+  /** The area the pitch was filed as; absent once that area is removed. */
+  areaId?: number | null;
+  areaName?: string | null;
 }
 
 /** One waiting pitch as the readiness read carries it, without its body. Mirrors ReadinessProposalDto. */

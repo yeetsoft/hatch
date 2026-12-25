@@ -51,7 +51,7 @@ export function withoutSince(params: URLSearchParams): URLSearchParams {
 }
 
 /** An instant's day as the page says it: `7 Dec`, with the year where it is not today's. */
-const dayOfInstant = (at: string, now: Date, offsetMinutes: number): string =>
+export const dayOfInstant = (at: string, now: Date, offsetMinutes: number): string =>
   dayWords(dayOf(Date.parse(at), offsetMinutes), dayOf(now.getTime(), offsetMinutes));
 
 /** A note's byline as the row draws it: `ada, 13 Dec:`, the year added where it is not this one's. Null where the area

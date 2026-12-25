@@ -9503,6 +9503,70 @@ input.hatch-inline-title-input {
   font-size: var(--t-label);
 }
 
+/* What agents started, under the proposals. Plain rows: the title and the area are links, the rest is text. */
+.hatch-readiness-started__head {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--line);
+  font-size: var(--t-label);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.hatch-readiness-started__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-readiness-started__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.hatch-readiness-started__title {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.hatch-readiness-started__about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+  min-width: 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-started__area {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.hatch-readiness-started__reason {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-label);
+}
+
+@media (max-width: 40rem) {
+  .hatch-readiness-started__title,
+  .hatch-readiness-started__area {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 .hatch-readiness-rows {
   list-style: none;
   margin: 0;

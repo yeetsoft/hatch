@@ -4,6 +4,7 @@ import { AddAreaButton } from './AreaDialogs';
 import { TrlBand } from './TrlBand';
 import { ReadinessProposals } from './ReadinessProposals';
 import { ReadinessRow } from './ReadinessRow';
+import { ReadinessStarted } from './ReadinessStarted';
 import { STAGES } from '../lib/trl';
 import { labelOf, levelsOf, stageNameOf } from '../lib/readinessLadder';
 import type { LevelLabel, ScaleLevel } from '../lib/readinessLadder';
@@ -146,6 +147,7 @@ function ProjectRows({
         </ul>
       )}
       {!paper && <ReadinessProposals proposals={project.proposals ?? []} more={project.proposalsMore ?? 0} />}
+      {!paper && <ReadinessStarted starts={project.startedByAgents ?? []} now={now} offsetMinutes={offsetMinutes} />}
     </section>
   );
 }

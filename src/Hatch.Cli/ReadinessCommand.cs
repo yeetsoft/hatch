@@ -31,6 +31,10 @@ public sealed class ReadinessCommand(Cli cli)
         "  Where pitches wait in it, it ends with one line: how many, how many at each level, and",
         "  the first five titles.",
         "",
+        "  Where such a project has an agent allowance or a start in the last day, its block then says",
+        "  how much of the allowance the last 24 hours used, and lists each pitch a key started in the",
+        "  last seven days with the key and its reason.",
+        "",
         "  An area asked for its next levels says so: waiting, with its place in line, or under way,",
         "  with its ticket, then who asked and the day. A project where asks wait, or whose daily",
         "  limit is not the usual one, starts with a line for the limit and the count.",
@@ -97,7 +101,7 @@ public sealed class ReadinessCommand(Cli cli)
     /// says what it stood at: <c>from 4</c>. An area being shaped says where that stands after its goal. An area
     /// with a note prints it last: who, the day (UTC), the text. A project's block starts with its shaping pace
     /// where asks wait or the daily limit is not the default, and ends with one line for its proposals where it
-    /// has any.
+    /// has any, one for its agent allowance, and one for each pitch a key started.
     /// </summary>
     public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects, bool since = false, int? levelCostDays = null)
     {
@@ -140,6 +144,8 @@ public sealed class ReadinessCommand(Cli cli)
             if (ProjectCost(project) is { } projectCost) lines.Add(projectCost);
             if (UsualCosts(project, label, levelCostDays) is { } usual) lines.Add(usual);
             if (Proposals(project) is { } proposals) lines.Add(proposals);
+            if (Allowance(project) is { } allowance) lines.Add(allowance);
+            lines.AddRange((project.StartedByAgents ?? []).Select(s => Started(project.Key, s)));
         }
 
         return lines;
@@ -197,10 +203,32 @@ public sealed class ReadinessCommand(Cli cli)
             .OrderByDescending(g => g.Key.Level)
             .Select(g => $"{g.Count()} at Level {g.Key.Level} {Folded(g.Key.LevelName)}");
         var notListed = more > 0 ? $", {more} more not listed" : "";
-        var titles = listed.Take(5).Select(p => string.Concat(p.Title.Select(c => char.IsControl(c) ? ' ' : c)));
+        var titles = listed.Take(5).Select(p => Plain(p.Title));
 
         return $"{project.Key} proposals  {listed.Count + more}: {string.Join(", ", levels)}{notListed}  - {string.Join("; ", titles)}";
     }
+
+    /// <summary>
+    /// How much of a project's agent allowance the last 24 hours used, or null where there is none and nothing was
+    /// started in them.
+    /// </summary>
+    private static string? Allowance(ReadinessProjectDto project)
+    {
+        if (project.Allowance is not { } allowance || (allowance.PerDay <= 0 && allowance.StartedInDay <= 0)) return null;
+
+        var holds = allowance.HoldsNothing ? "; holds nothing until an owner sets it again" : "";
+        return $"{project.Key} allowance  {allowance.StartedInDay} of {allowance.PerDay} a day used in the last 24 hours{holds}";
+    }
+
+    /// <summary>One pitch a key started: its title, the key and the key's reason, each somebody else's text.</summary>
+    private static string Started(string projectKey, ReadinessStartedPitchDto pitch)
+    {
+        var reason = pitch.Reason is null ? "" : $": {Plain(pitch.Reason)}";
+        return $"{projectKey} started  {Plain(pitch.Title)}  - {Plain(pitch.Key)}{reason}";
+    }
+
+    /// <summary>Somebody else's text on one line: every control character in it becomes a space.</summary>
+    private static string Plain(string text) => string.Concat(text.Select(c => char.IsControl(c) ? ' ' : c));
 
     /// <summary>
     /// The goal line, then each capability still between the area and it, then - where nothing is written at the
