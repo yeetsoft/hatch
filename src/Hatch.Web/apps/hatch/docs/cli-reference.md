@@ -1440,6 +1440,22 @@ HA Alerts  TRL 4  Works in the lab
     nothing is written at TRL 7 or above, so the goal cannot be met
 ```
 
+In a project with a ladder, one line after the goal says what the area's [climb](readiness#climbs)
+is doing, as one of:
+
+```
+  climb  Level 3  AER-9
+  climb  Level 3  work already on the board: AER-4, AER-7
+  climb  Level 3  not filed yet
+  climb  waiting, second in line
+  climb  waiting  Level 3 needs shaping first: write a capability there.
+  climb  at rest  still open: AER-3, AER-5
+```
+
+The last is for an area whose goal was lowered or cleared while issues of its climb were open, and
+it prints with a goal or without. The place is in words to tenth and in figures after. An area at
+rest with nothing left open prints no such line.
+
 An area asked for its [next levels](readiness#shaping-the-next-levels) says where that stands, after
 its goal and before its note, and a heading says it under its name. A waiting ask gives its place in
 the project's filing order, and one under way gives its ticket. Both end with who asked and the day in

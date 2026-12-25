@@ -32,6 +32,10 @@ public sealed class ReadinessCommand(Cli cli)
         "  An area asked for its next levels says so: waiting, with its place in line, or under way,",
         "  with its ticket, then who asked and the day. A project where asks wait, or whose daily",
         "  limit is not the usual one, starts with a line for the limit and the count.",
+        "",
+        "  In a project with a ladder, a climb line says what an area's climb to its goal is doing:",
+        "  the level being worked and its ticket, its place in line or why it waits, or at rest with",
+        "  the tickets the last climb left open. An area at rest with nothing open has none.",
     ];
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
@@ -115,6 +119,8 @@ public sealed class ReadinessCommand(Cli cli)
                 lines.Add($"{indent}  {Next(level, area.Stops, label)}");
                 if (Drafts(area.Capabilities, label) is { } drafts) lines.Add($"{indent}  {drafts}");
                 if (area.Goal is { } goal) lines.AddRange(Goal(goal, indent, label));
+                // Outside the goal's: a cleared goal has none, and its climb may have left tickets open.
+                if (area.Climb is { } climb && Climb(climb, label) is { } climbs) lines.Add($"{indent}  {climbs}");
                 if (area.Shaping is { } shaping) lines.Add($"{indent}  {Shaping(shaping)}");
 
                 // A heading keeps any note it had and does not print it.
@@ -142,6 +148,21 @@ public sealed class ReadinessCommand(Cli cli)
         if (goal.NothingWritten)
             yield return $"{indent}    nothing is written at {label} {goal.Level} or above, so the goal cannot be met";
     }
+
+    /// <summary>
+    /// Where one area's climb stands, or null where there is nothing to say: at rest with nothing left open.
+    /// </summary>
+    private static string? Climb(ReadinessClimbDto climb, string label) => climb switch
+    {
+        { State: "climbing", Level: { } level, IssueKey: { } key } => $"climb  {label} {level}  {key}",
+        { State: "climbing", Level: { } level, WorkKeys: { Count: > 0 } work } =>
+            $"climb  {label} {level}  work already on the board: {string.Join(", ", work)}",
+        { State: "climbing", Level: { } level } => $"climb  {label} {level}  not filed yet",
+        { State: "waiting", Place: { } place } => $"climb  waiting, {Increment.Ordinal(place)} in line",
+        { State: "waiting", Reason: { } reason } => $"climb  waiting  {Folded(reason)}",
+        { State: "at_rest", LeftOpen: { Count: > 0 } left } => $"climb  at rest  still open: {string.Join(", ", left)}",
+        _ => null,
+    };
 
     /// <summary>Where one area's shaping stands: its place in line or its ticket, then who asked and the day.</summary>
     private static string Shaping(ReadinessShapingDto shaping)

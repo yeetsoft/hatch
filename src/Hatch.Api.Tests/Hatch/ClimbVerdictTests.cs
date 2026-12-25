@@ -67,7 +67,25 @@ public class ClimbVerdictTests
     {
         var judged = Judge(Epics, Area(1, 1, 4, placed: true, capabilities: [Loose2], filed: [new(2, Open: true)]));
 
-        Assert.Equal(new ClimbJudgement(1, End: null, NewlyPlaced: false, Due: null, Waiting: null), judged);
+        Assert.Equal(new ClimbJudgement(1, End: null, NewlyPlaced: false, Due: null, Waiting: null, Working: 2), judged);
+    }
+
+    [Fact]
+    public void AClimbThatGoesOn_IsWorkingTheLowestOpenLevelWithACapabilityNotHolding()
+    {
+        var judged = Judge(Epics, Area(1, 1, 4, placed: true, capabilities: [Holds2, Loose3], filed: [new(4, true), new(2, true), new(3, true)]));
+
+        // Level 2 holds, so its open issue is not what the climb is on.
+        Assert.Equal((3, (int?)null), (judged.Working, judged.Due));
+    }
+
+    [Fact]
+    public void AClimbWithNoPlace_IsWorkingNothing()
+    {
+        var judged = ClimbVerdict.Judge(
+            Epics, [Area(1, 1, 4, capabilities: [Loose2], filed: [new(2, true)]), Area(2, 1, 4, placed: true)], 1, true);
+
+        Assert.Equal(((int?)null, "turn"), (judged[0].Working, judged[0].Waiting?.Why));
     }
 
     [Theory]

@@ -11,6 +11,7 @@ import { verdictWords } from '../lib/readinessDetail';
 import {
   BOARD_AS,
   boardSentence,
+  climbLine,
   NOTHING_TO_SLOT,
   SLOT_WAITS,
   gapSentence,
@@ -365,6 +366,21 @@ function LiveGoal({
   const capsById = new Map(area.capabilities.map((cap) => [cap.id, cap]));
   const press = 'hatch-readiness-cap-press';
   const carries = slotPlan(area).carries.length;
+  /* An open climb files its own work, so the gap is not put on the board by hand beside it. */
+  const climbing = area.climb?.open === true;
+  const line = climbLine(area, label);
+  const climb = line && (
+    <p className="hatch-readiness-goal__climb">
+      {line.lead}
+      {line.keys.map((key, i) => (
+        <span key={key}>
+          {i === 0 ? ' ' : ', '}
+          <Link to={scopedPath(`/issues/${key}`, scopeKeys)}>{key}</Link>
+        </span>
+      ))}
+      {line.keys.length > 0 && '.'}
+    </p>
+  );
 
   const presses = (which: ('set' | 'slot' | 'change' | 'next' | 'clear')[]) => {
     if (onChanged === undefined) return null;
@@ -376,7 +392,7 @@ function LiveGoal({
             Set a goal
           </Button>
         )}
-        {which.includes('slot') && carries > 0 && (
+        {which.includes('slot') && carries > 0 && !climbing && (
           <Button className={press} aria-label={`Put on the board: ${area.name}`} onClick={() => setSlotting(true)}>
             Put on the board
           </Button>
@@ -417,6 +433,7 @@ function LiveGoal({
           {noGoalSentence(area, label)}
           {next === null && ' There is nothing left to aim at.'}
         </p>
+        {climb}
         {presses(['set'])}
       </>
     );
@@ -440,6 +457,7 @@ function LiveGoal({
             <StagePill stage={goal.board.stage as AmbitionStage} />
           </p>
         )}
+        {climb}
         {state !== 'met' && (
           <>
             <p className="hatch-readiness-goal__gap">{gapSentence(area.level ?? 0, goal, label)}</p>

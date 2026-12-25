@@ -66,6 +66,59 @@ public sealed class ReadinessCommandTests : RepoFixture
     private static readonly DateTimeOffset Asked = new(2026, 12, 13, 9, 30, 0, TimeSpan.Zero);
 
     [Fact]
+    public void A_climb_prints_one_line_after_the_goal_and_before_the_shaping()
+    {
+        var area = AnArea(1, null, "Alerts", 2, "Concept") with
+        {
+            Goal = new ReadinessGoalDto(4, "Works in the lab", null, false, false, false, []),
+            Climb = new ReadinessClimbDto("climbing", Open: true, Level: 3, IssueKey: "HA-9"),
+            Shaping = new ReadinessShapingDto("waiting", 1, null, "ada", Asked),
+        };
+
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [area] }]);
+
+        Assert.Equal(
+            [
+                "HA Alerts  TRL 2  Concept",
+                "  nothing is written above TRL 2",
+                "  goal TRL 4  Works in the lab",
+                "  climb  TRL 3  HA-9",
+                "  shaping  waiting, first  asked by ada 13 Dec 2026",
+            ],
+            lines);
+    }
+
+    [Theory]
+    [InlineData("work", "climb  Level 3  work already on the board: HA-4, HA-7")]
+    [InlineData("unfiled", "climb  Level 3  not filed yet")]
+    [InlineData("turn", "climb  waiting, second in line")]
+    [InlineData("reason", "climb  waiting  Level 3 needs shaping first: write a capability there.")]
+    [InlineData("left", "climb  at rest  still open: HA-3, HA-5")]
+    [InlineData("rest", null)]
+    [InlineData("ending", null)]
+    public void A_climb_says_what_it_is_doing_in_the_projects_words(string which, string? line)
+    {
+        var climb = which switch
+        {
+            "work" => new ReadinessClimbDto("climbing", Open: true, Level: 3, WorkKeys: ["HA-4", "HA-7"]),
+            "unfiled" => new ReadinessClimbDto("climbing", Open: true, Level: 3),
+            "turn" => new ReadinessClimbDto("waiting", Open: true, Place: 2),
+            "reason" => new ReadinessClimbDto("waiting", Open: true, Reason: "Level 3 needs shaping first: write a capability there."),
+            // A cleared goal has none, and its climb's tickets are still said.
+            "left" => new ReadinessClimbDto("at_rest", LeftOpen: ["HA-3", "HA-5"]),
+            "ending" => new ReadinessClimbDto("at_rest", Open: true),
+            _ => new ReadinessClimbDto("at_rest"),
+        };
+        var area = AnArea(1, 7, "Alerts", 2, "Concept") with { Climb = climb };
+        var ladder = new ReadinessLadderDto(1, [], []);
+
+        var lines = ReadinessCommand.Draw([Hatch with { Areas = [area], Ladder = ladder }]);
+
+        string[] expected = ["  HA Alerts  Level 2  Concept", "    nothing is written above Level 2"];
+        Assert.Equal(line is null ? expected : [.. expected, "    " + line], lines);
+    }
+
+    [Fact]
     public void A_shaping_prints_after_the_goal_and_before_the_note_waiting_or_under_way_and_under_a_heading()
     {
         var waiting = AnArea(1, null, "Alerts", 4, "Works in the lab", note: "Soon.", noteBy: "ada", noteAt: Asked) with

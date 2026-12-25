@@ -3,8 +3,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch;
 
-/// <summary>One open climb as read: the area, the row (tracked, so it can be written), its level and what the rule makes of it.</summary>
-public sealed record ClimbStandingRow(EfHatchArea Area, EfHatchAreaClimb Climb, int? Level, ClimbJudgement Judgement);
+/// <summary>
+/// One open climb as read: the area, the row (tracked, so it can be written), its level, what the rule makes of it and
+/// <see cref="OpenKeys"/>, the key of each filed issue that is still open, by the level it was filed for.
+/// </summary>
+public sealed record ClimbStandingRow(
+    EfHatchArea Area, EfHatchAreaClimb Climb, int? Level, ClimbJudgement Judgement, IReadOnlyDictionary<int, string> OpenKeys);
 
 /// <summary>
 /// A project's ladder, the playbook row that says where its epics start (null where none does), and its open climbs,
@@ -13,32 +17,40 @@ public sealed record ClimbStandingRow(EfHatchArea Area, EfHatchAreaClimb Climb, 
 public sealed record ClimbStandingRead(LadderDto Ladder, EfHatchPlaybook? EpicRow, IReadOnlyList<ClimbStandingRow> Climbs);
 
 /// <summary>
-/// Reads a project's areas, climbs, filed issues, capabilities, ladder and epic row, and gives <see cref="ClimbVerdict.Judge"/>
+/// Reads projects' areas, climbs, filed issues, capabilities, ladders and epic rows, and gives <see cref="ClimbVerdict.Judge"/>
 /// what it needs. The order is the Readiness page's (<see cref="ReadinessReads.Ordered"/>, over every area
-/// of the project) and a level is worked out as <see cref="AreaLevelLedger"/> does.
+/// of a project) and a level is worked out as <see cref="AreaLevelLedger"/> does.
 /// </summary>
 public static class ClimbStanding
 {
-    public static async Task<ClimbStandingRead> ReadAsync(HatchContext db, Dispatch dispatch, int projectId, CancellationToken ct)
+    /// <summary>
+    /// A read for each project given, by id. Each table is asked once for all of them, apart from the playbooks, which
+    /// are read for each project that has an open climb.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<int, ClimbStandingRead>> ReadAsync(
+        HatchContext db, IReadOnlyList<int> projectIds, CancellationToken ct)
     {
-        var ladder = LadderWrites.Read(await db.ProjectLadders.AsNoTracking().FirstOrDefaultAsync(l => l.ProjectId == projectId, ct));
+        if (projectIds.Count == 0) return new Dictionary<int, ClimbStandingRead>();
 
-        var areas = await db.Areas.AsNoTracking().Where(a => a.ProjectId == projectId).ToListAsync(ct);
+        var ladders = (await db.ProjectLadders.AsNoTracking().Where(l => projectIds.Contains(l.ProjectId)).ToListAsync(ct))
+            .ToDictionary(l => l.ProjectId);
+
+        var areas = await db.Areas.AsNoTracking().Where(a => projectIds.Contains(a.ProjectId)).ToListAsync(ct);
         var areaIds = areas.Select(a => a.Id).ToList();
 
-        var climbs = await db.AreaClimbs.Where(c => c.ProjectId == projectId && c.EndedAt == null).ToListAsync(ct);
+        var climbs = await db.AreaClimbs.Where(c => projectIds.Contains(c.ProjectId) && c.EndedAt == null).ToListAsync(ct);
         var climbIds = climbs.Select(c => c.Id).ToList();
         var filed = await db.AreaClimbIssues.AsNoTracking()
             .Where(i => climbIds.Contains(i.ClimbId))
             .Select(i => new { i.ClimbId, i.IssueId, i.Level })
             .ToListAsync(ct);
         var filedIds = filed.Select(f => f.IssueId).ToList();
-        var openIds = (await db.Issues.AsNoTracking()
+        var openKeys = (await db.Issues.AsNoTracking()
                 .Where(i => filedIds.Contains(i.Id) && db.Statuses.Any(s => s.Id == i.StatusId && !s.IsTerminal && !s.IsDeferred))
-                .Select(i => i.Id)
+                .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
                 .ToListAsync(ct))
-            .ToHashSet();
-        var filedOf = filed.ToLookup(f => f.ClimbId, f => new ClimbFiled(f.Level, openIds.Contains(f.IssueId)));
+            .ToDictionary(i => i.Id, i => IssueKey.Format(i.ProjectKey, i.Number));
+        var filedOf = filed.ToLookup(f => f.ClimbId);
 
         var capabilities = await db.Capabilities.AsNoTracking()
             .Where(c => c.AreaId != null && areaIds.Contains(c.AreaId.Value) && c.Level != null)
@@ -48,33 +60,60 @@ public static class ClimbStanding
         var owned = capabilities.ToLookup(c => c.AreaId);
         var headings = areas.Where(a => a.ParentId is not null).Select(a => a.ParentId!.Value).ToHashSet();
 
+        bool Holds(long id) => newest.GetValueOrDefault(id)?.Verdict == EfHatchCapabilityVerdict.Holds;
+
         int? LevelOf(EfHatchArea area) => AreaLevel.OfAreaDrafts(
-            owned[area.Id].Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds, Draft: c.PlacedByKey)).ToList(),
+            owned[area.Id].Select(c => (c.Level, Holds: Holds(c.Id), Draft: c.PlacedByKey)).ToList(),
             headings.Contains(area.Id));
 
+        // With its repositories: a repo-sourced project's epic row is its file's.
+        var projects = await db.Projects.AsNoTracking()
+            .Include(p => p.Repositories)
+            .Where(p => projectIds.Contains(p.Id))
+            .ToListAsync(ct);
+
         var climbOf = climbs.ToDictionary(c => c.AreaId);
-        var ordered = ReadinessReads.Ordered(areas).Where(a => climbOf.ContainsKey(a.Id)).ToList();
-        var levels = ordered.ToDictionary(a => a.Id, LevelOf);
+        var reads = new Dictionary<int, ClimbStandingRead>();
 
-        var project = await db.Projects.AsNoTracking().FirstAsync(p => p.Id == projectId, ct);
-        var epicRow = Dispatch.MatchWeave(await dispatch.PlaybooksForLadderAsync(project, ct), projectId);
+        foreach (var project in projects)
+        {
+            var ladder = LadderWrites.Read(ladders.GetValueOrDefault(project.Id));
+            var ordered = ReadinessReads.Ordered(areas.Where(a => a.ProjectId == project.Id)).Where(a => climbOf.ContainsKey(a.Id)).ToList();
 
-        var judgements = ClimbVerdict.Judge(
-            ladder,
-            ordered.Select(a => new ClimbArea(
-                a.Id, levels[a.Id], a.GoalLevel,
-                owned[a.Id].Where(c => ReadinessScale.IsWritable(c.Level))
-                    .Select(c => new ClimbCapability(c.Level, newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds))
-                    .ToList(),
-                new ClimbOpen(climbOf[a.Id].PlacedAt is not null, filedOf[climbOf[a.Id].Id].ToList()))).ToList(),
-            project.AreasClimbingAtOnce,
-            epicRow is not null);
+            if (ordered.Count == 0)
+            {
+                reads[project.Id] = new ClimbStandingRead(ladder, null, []);
+                continue;
+            }
 
-        var byArea = judgements.ToDictionary(j => j.AreaId);
+            var levels = ordered.ToDictionary(a => a.Id, LevelOf);
+            var epicRow = Dispatch.MatchWeave(await Dispatch.PlaybooksForLadderAsync(db, project, ct), project.Id);
 
-        return new ClimbStandingRead(
-            ladder,
-            epicRow,
-            ordered.Select(a => new ClimbStandingRow(a, climbOf[a.Id], levels[a.Id], byArea[a.Id])).ToList());
+            var judgements = ClimbVerdict.Judge(
+                ladder,
+                ordered.Select(a => new ClimbArea(
+                    a.Id, levels[a.Id], a.GoalLevel,
+                    owned[a.Id].Where(c => ReadinessScale.IsWritable(c.Level))
+                        .Select(c => new ClimbCapability(c.Level, Holds(c.Id)))
+                        .ToList(),
+                    new ClimbOpen(
+                        climbOf[a.Id].PlacedAt is not null,
+                        filedOf[climbOf[a.Id].Id].Select(f => new ClimbFiled(f.Level, openKeys.ContainsKey(f.IssueId))).ToList()))).ToList(),
+                project.AreasClimbingAtOnce,
+                epicRow is not null);
+
+            var byArea = judgements.ToDictionary(j => j.AreaId);
+
+            reads[project.Id] = new ClimbStandingRead(
+                ladder,
+                epicRow,
+                ordered.Select(a => new ClimbStandingRow(
+                    a, climbOf[a.Id], levels[a.Id], byArea[a.Id],
+                    filedOf[climbOf[a.Id].Id]
+                        .Where(f => openKeys.ContainsKey(f.IssueId))
+                        .ToDictionary(f => f.Level, f => openKeys[f.IssueId]))).ToList());
+        }
+
+        return reads;
     }
 }

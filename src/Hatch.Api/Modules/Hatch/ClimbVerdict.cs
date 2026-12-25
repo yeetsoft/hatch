@@ -34,9 +34,10 @@ public sealed record ClimbWait(string Why, int Level, string Sentence)
 /// <summary>
 /// What the rule makes of one open climb: it ends (<see cref="End"/>, one of <see cref="EfHatchAreaClimb"/>'s reasons),
 /// it takes a place now, it has a level to file (<see cref="Due"/>), or it waits (<see cref="Waiting"/>). A climb that
-/// is none of them goes on as it is.
+/// is none of them goes on as it is, and where it holds a place <see cref="Working"/> is the level it goes on at: the
+/// lowest filed one whose issue is open with a capability up to it that does not hold.
 /// </summary>
-public sealed record ClimbJudgement(long AreaId, string? End, bool NewlyPlaced, int? Due, ClimbWait? Waiting);
+public sealed record ClimbJudgement(long AreaId, string? End, bool NewlyPlaced, int? Due, ClimbWait? Waiting, int? Working = null);
 
 /// <summary>
 /// Which climbs of a project end, which wait, which take a place and which file a level. Pure and synchronous, as
@@ -73,26 +74,27 @@ public static class ClimbVerdict
             var placed = running && (area.Climb!.Placed || newlyPlaced);
             var waiting = running && !placed ? Turn((area.Level ?? 0) + 1) : own.Waiting;
 
-            judgements.Add(new ClimbJudgement(area.Id, own.End, newlyPlaced, placed ? own.Due : null, waiting));
+            judgements.Add(new ClimbJudgement(area.Id, own.End, newlyPlaced, placed ? own.Due : null, waiting, placed ? own.Working : null));
         }
 
         return judgements;
     }
 
     /// <summary>What one climb comes to on its own, places aside.</summary>
-    private static (string? End, int? Due, ClimbWait? Waiting) OwnOf(LadderDto ladder, ClimbArea area, bool epicRow)
+    private static (string? End, int? Due, ClimbWait? Waiting, int? Working) OwnOf(LadderDto ladder, ClimbArea area, bool epicRow)
     {
-        if (LadderDto.IsEmpty(ladder)) return (EfHatchAreaClimb.NoLadder, null, null);
-        if (area.Level is not { } standing) return (EfHatchAreaClimb.Heading, null, null);
+        if (LadderDto.IsEmpty(ladder)) return (EfHatchAreaClimb.NoLadder, null, null, null);
+        if (area.Level is not { } standing) return (EfHatchAreaClimb.Heading, null, null, null);
 
         // A goal cleared ends the climb in the same save, so an open one always has a goal.
-        if (area.Goal is not { } goal) return (null, null, null);
-        if (standing >= goal) return (EfHatchAreaClimb.Met, null, null);
+        if (area.Goal is not { } goal) return (null, null, null, null);
+        if (standing >= goal) return (EfHatchAreaClimb.Met, null, null, null);
 
         var filed = area.Climb!.Filed;
         int Unheld(int level) => area.Capabilities.Count(c => c.Level <= level && !c.Holds);
 
-        if (filed.Any(f => f.Open && Unheld(f.Level) > 0)) return (null, null, null);
+        var working = filed.Where(f => f.Open && Unheld(f.Level) > 0).Select(f => (int?)f.Level).Min();
+        if (working is not null) return (null, null, null, working);
 
         for (var level = standing + 1; level <= goal; level++)
         {
@@ -103,16 +105,16 @@ public static class ClimbVerdict
             var isFiled = filed.Any(f => f.Level == level);
             if (isFiled && unheld == 0) continue;
 
-            if (isFiled) return (null, null, Closed(level, unheld));
+            if (isFiled) return (null, null, Closed(level, unheld), null);
 
             var standard = own.Capabilities?.Any(c => c.Statement.Length > 0) == true;
-            if (!standard && !area.Capabilities.Any(c => c.Level == level)) return (null, null, Shaping(level));
+            if (!standard && !area.Capabilities.Any(c => c.Level == level)) return (null, null, Shaping(level), null);
 
             // An ambition needs no playbook row to be filed.
-            return own.Files == LadderFiles.Ambition || epicRow ? (null, level, null) : (null, null, NoRow(level));
+            return own.Files == LadderFiles.Ambition || epicRow ? (null, level, null, null) : (null, null, NoRow(level), null);
         }
 
-        return (EfHatchAreaClimb.NothingLeft, null, null);
+        return (EfHatchAreaClimb.NothingLeft, null, null, null);
     }
 
     private static ClimbWait Shaping(int level) =>

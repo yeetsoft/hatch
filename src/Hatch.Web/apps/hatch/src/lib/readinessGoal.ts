@@ -9,6 +9,7 @@ import type { ReadinessArea, ReadinessGap, ReadinessGoal } from '../types';
 import { message } from './errors';
 import { goalDay } from './readiness';
 import type { LevelLabel, ScaleLevel } from './readinessLadder';
+import { ordinal } from './trains';
 import { TOP_LEVEL } from './trl';
 
 export { goalCounts, goalDay } from './readiness';
@@ -119,6 +120,34 @@ export const BOARD_AS = 'On the board as';
 
 /** Where a goal is on the board: "On the board as AER-160". */
 export const boardSentence = (board: { key: string }): string => `${BOARD_AS} ${board.key}`;
+
+/** The one line saying what an area's climb is doing: the words, and the ticket keys that follow them. */
+export interface ClimbLine {
+  lead: string;
+  keys: string[];
+}
+
+/** What the line says, or null where there is nothing to: no climb to read, or at rest with nothing left open. With keys,
+    the lead ends where the first of them goes and a full stop follows the last. */
+export function climbLine(area: Pick<ReadinessArea, 'climb'>, label: LevelLabel = 'TRL'): ClimbLine | null {
+  const climb = area.climb ?? null;
+  if (climb === null) return null;
+
+  if (climb.state === 'climbing') {
+    if (climb.level == null) return null;
+    const to = `Climbing to ${label} ${climb.level}`;
+    if (climb.issueKey != null) return { lead: `${to} with`, keys: [climb.issueKey] };
+    if (climb.workKeys?.length) return { lead: `${to} with work already on the board:`, keys: climb.workKeys };
+    return { lead: `${to}: not filed yet.`, keys: [] };
+  }
+
+  if (climb.state === 'waiting') {
+    if (climb.place != null) return { lead: `Waiting for a place, ${ordinal(climb.place)} in line.`, keys: [] };
+    return climb.reason != null ? { lead: `Waiting. ${climb.reason}`, keys: [] } : null;
+  }
+
+  return climb.leftOpen?.length ? { lead: 'Not climbing. Still open from the last climb:', keys: climb.leftOpen } : null;
+}
 
 /** Files the ambition for an area's gap. Answers null on success or the refusal. */
 export async function writeSlotGoal(id: number): Promise<string | null> {

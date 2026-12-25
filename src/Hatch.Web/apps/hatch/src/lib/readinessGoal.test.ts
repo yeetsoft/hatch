@@ -15,11 +15,12 @@ import {
   writeSetGoal,
   writeSlotGoal,
   boardSentence,
+  climbLine,
   NOTHING_TO_SLOT,
   slotFilesSentence,
   slotPlan,
 } from './readinessGoal';
-import type { ReadinessArea, ReadinessGap, ReadinessGoal, ReadinessLevel } from '../types';
+import type { ReadinessArea, ReadinessClimb, ReadinessGap, ReadinessGoal, ReadinessLevel } from '../types';
 
 vi.mock('../api/client', () => ({ setAreaGoal: vi.fn(), clearAreaGoal: vi.fn(), slotAreaGoal: vi.fn() }));
 
@@ -249,5 +250,57 @@ describe('the goal\'s sentences for a project with a ladder', () => {
 
   it('keep the title the server files, which says TRL', () => {
     expect(slotPlan({ name: 'Billing', goal: { level: 6, gap: [] } } as unknown as ReadinessArea).title).toBe('Billing to TRL 6');
+  });
+});
+
+describe('climbLine', () => {
+  const climb = (over: Partial<ReadinessClimb>): ReadinessArea['climb'] => ({
+    state: 'climbing',
+    open: true,
+    level: null,
+    issueKey: null,
+    workKeys: null,
+    place: null,
+    reason: null,
+    leftOpen: null,
+    ...over,
+  });
+  const said = (over: Partial<ReadinessClimb>) => climbLine({ climb: climb(over) }, 'Level');
+
+  it('names the level and its ticket', () => {
+    expect(said({ level: 3, issueKey: 'AER-9' })).toEqual({ lead: 'Climbing to Level 3 with', keys: ['AER-9'] });
+  });
+
+  it('names the work already on the board where none is filed', () => {
+    expect(said({ level: 3, workKeys: ['AER-4', 'AER-7'] })).toEqual({
+      lead: 'Climbing to Level 3 with work already on the board:',
+      keys: ['AER-4', 'AER-7'],
+    });
+  });
+
+  it('says a level with nothing behind it is not filed yet', () => {
+    expect(said({ level: 3 })).toEqual({ lead: 'Climbing to Level 3: not filed yet.', keys: [] });
+    expect(climbLine({ climb: climb({ level: 3 }) })?.lead).toBe('Climbing to TRL 3: not filed yet.');
+  });
+
+  it('gives a waiting climb its place in line, or why it waits', () => {
+    expect(said({ state: 'waiting', place: 2 })).toEqual({ lead: 'Waiting for a place, 2nd in line.', keys: [] });
+    expect(said({ state: 'waiting', reason: 'Level 3 needs shaping first: write a capability there.' })).toEqual({
+      lead: 'Waiting. Level 3 needs shaping first: write a capability there.',
+      keys: [],
+    });
+  });
+
+  it('names what the last climb left open', () => {
+    expect(said({ state: 'at_rest', open: false, leftOpen: ['AER-3', 'AER-5'] })).toEqual({
+      lead: 'Not climbing. Still open from the last climb:',
+      keys: ['AER-3', 'AER-5'],
+    });
+  });
+
+  it('says nothing for a climb at rest with nothing left open, or with no climb to read', () => {
+    expect(said({ state: 'at_rest', open: false })).toBeNull();
+    expect(said({ state: 'at_rest' })).toBeNull();
+    expect(climbLine({})).toBeNull();
   });
 });

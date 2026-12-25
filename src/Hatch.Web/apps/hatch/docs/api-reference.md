@@ -2825,6 +2825,18 @@ who asked, or `a person` where the name is an email. Each project carries
 limit, how many asks wait, where asks wait and the day's limit is filed the earliest instant another may
 be filed (else `null`), and how many shaping tickets the board filed in the last 24 hours. Shaping adds one statement to the read, however many areas there are.
 
+In a project with a ladder, each area but a heading carries `Climb`, where its
+[climb](readiness#climbs) stands: `ReadinessClimbDto(State, Open, Level, IssueKey, WorkKeys, Place,
+Reason, LeftOpen)`. The field is left out for a heading and in a project with no ladder. `State` is
+`climbing`, `waiting` or `at_rest`, and `Open` is true where the area has a climb that has not
+ended: one that is about to end reads `at_rest` and `Open`. A climbing area carries the `Level`
+being worked, with `IssueKey` the open issue filed for it. Where none is, and the level files an
+ambition that has nothing left to take on, `WorkKeys` names the ambitions, else the epics, already
+behind its capabilities. A waiting area carries `Place`, its place in the project's line for one, 1
+first, or `Reason`, the sentence saying why it waits. An area at rest whose last climb ended because
+the goal was lowered or cleared carries `LeftOpen`, that climb's issues in a column that is neither
+terminal nor deferred, by level then number. Each of the others is `null`.
+
 An area with a goal carries `Goal`, a `ReadinessGoalDto(Level, LevelName, By, Met, PastDate,
 NothingWritten, Gap)`, and `null` otherwise. `Met` is true where the area's level is at or
 above the goal. `PastDate` is true where it is not met and `By` is before the read's UTC day:
