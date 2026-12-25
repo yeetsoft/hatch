@@ -119,8 +119,8 @@ public class ProjectsController(
 
     /// <summary>
     /// Where every project's screening of pitches stands, in key order - <see cref="ScreeningStanding.ReadAsync"/>'s
-    /// verdict, so the dialog, `hatch queue` and the screening job's log say one sentence. A project that does not
-    /// screen returns before any pitch is read, and a project with nothing unread after one count.
+    /// verdict, so the dialog, `hatch queue` and the screening job's log say one sentence. A project with nothing
+    /// unread returns after one count. A project that does not screen pitches from outside still counts its own.
     /// </summary>
     [HttpGet("screenings")]
     [RequireRole(PersonRole.User, AcceptKey = true)]

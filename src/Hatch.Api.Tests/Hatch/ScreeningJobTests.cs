@@ -213,7 +213,7 @@ public class ScreeningJobTests
         await board.RunAsync();
 
         var issue = Assert.Single(await board.Screenings());
-        Assert.Contains($"- {pitch.Id}: support-desk", issue.Specification);
+        Assert.Contains($"- {pitch.Id} (outside): support-desk", issue.Specification);
         Assert.DoesNotContain("SECRET-BODY-TEXT", issue.Specification);
         Assert.DoesNotContain("An idea", issue.Specification);
     }
@@ -399,19 +399,30 @@ public class ScreeningJobTests
     }
 
     [Fact]
-    public async Task OnlyOutsidePitchesThatWait_AreHandedOut()
+    public async Task OwnPitchesAreHandedOut_FromABrainstormAPersonAndAKey()
     {
         var board = await NewBoardAsync();
-        var other = new EfHatchProject { Key = "OT", Name = "OT", CreatedAt = Start, ScreensPitches = false };
-        board.Db.Add(other);
-        await board.Db.SaveChangesAsync();
+        var byPerson = await AddPitchAsync(board, PitchSourceKinds.Person, source: "a person", minute: 0);
+        var byKey = await AddPitchAsync(board, PitchSourceKinds.Key, source: "a key", minute: 1);
+        var brainstormed = await AddPitchAsync(board, PitchSourceKinds.Brainstorm, source: "HA-1", minute: 2);
 
-        await AddPitchAsync(board, PitchSourceKinds.Person, source: "a person");
-        await AddPitchAsync(board, PitchSourceKinds.Key, source: "a key");
-        await AddPitchAsync(board, PitchSourceKinds.Brainstorm, source: "HA-1");
+        await board.RunAsync();
+
+        var issue = Assert.Single(await board.Screenings());
+        Assert.Equal(
+            new[] { byPerson.Id, byKey.Id, brainstormed.Id }.OrderBy(i => i),
+            (await board.Rows()).Select(r => r.PitchId).OrderBy(i => i));
+        Assert.Contains($"- {brainstormed.Id} (own): HA-1", issue.Specification);
+    }
+
+    [Fact]
+    public async Task OnlyPitchesThatWait_AreHandedOut()
+    {
+        var board = await NewBoardAsync();
         await AddPitchAsync(board, state: PitchStates.Filed);
         await AddPitchAsync(board, state: PitchStates.TurnedDown);
-        await AddPitchAsync(board, projectId: other.Id);
+        await AddPitchAsync(board, PitchSourceKinds.Person, state: PitchStates.Filed);
+        await AddPitchAsync(board, PitchSourceKinds.Brainstorm, state: PitchStates.TurnedDown);
 
         await board.RunAsync();
 
@@ -419,7 +430,24 @@ public class ScreeningJobTests
     }
 
     [Fact]
-    public async Task SettingOff_FilesNothing()
+    public async Task ABatch_TakesOwnPitchesFirst_HoweverOldTheOutsideOnesAre()
+    {
+        var board = await NewBoardAsync();
+        await AddPitchesAsync(board, 30);
+        var own = await AddPitchAsync(board, PitchSourceKinds.Person, source: "a person", minute: 500);
+
+        await board.RunAsync();
+
+        var rows = await board.Rows();
+        Assert.Equal(25, rows.Count);
+        Assert.Contains(rows, r => r.PitchId == own.Id);
+        var issue = Assert.Single(await board.Screenings());
+        Assert.Contains($"listed here. Each id", issue.Specification);
+        Assert.StartsWith($"- {own.Id} (own): a person", issue.Specification!.Split("\n\n")[1]);
+    }
+
+    [Fact]
+    public async Task SettingOff_FilesNothing_ForPitchesFromOutside()
     {
         var board = await NewBoardAsync(on: false);
         await AddPitchesAsync(board, 3);
@@ -431,7 +459,20 @@ public class ScreeningJobTests
     }
 
     [Fact]
-    public async Task NoOutsidePitch_FilesNothing_AndWarnsOfNothing()
+    public async Task SettingOff_StillScreensTheProjectsOwn_AndOnlyThose()
+    {
+        var board = await NewBoardAsync(on: false);
+        await AddPitchesAsync(board, 3);
+        var own = await AddPitchAsync(board, PitchSourceKinds.Key, source: "a key", minute: 500);
+
+        await board.RunAsync();
+
+        Assert.Single(await board.Screenings());
+        Assert.Equal(own.Id, Assert.Single(await board.Rows()).PitchId);
+    }
+
+    [Fact]
+    public async Task NoPitch_FilesNothing_AndWarnsOfNothing()
     {
         var board = await NewBoardAsync(withRow: false);
 

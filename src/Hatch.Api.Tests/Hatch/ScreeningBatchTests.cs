@@ -1,4 +1,5 @@
 using Hatch.Api.Modules.Hatch;
+using Hatch.Contracts;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -7,7 +8,8 @@ public class ScreeningBatchTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
 
-    private static ScreeningBatch.Candidate C(long id, int minutes, int chars = 10) => new(id, Now.AddMinutes(minutes), chars);
+    private static ScreeningBatch.Candidate C(long id, int minutes, int chars = 10, bool own = false) =>
+        new(id, Now.AddMinutes(minutes), chars, own);
 
     [Fact]
     public void TheLimits_AreTwentyFiveAndSixtyThousand()
@@ -22,6 +24,35 @@ public class ScreeningBatchTests
         var taken = ScreeningBatch.Take([C(3, 2), C(2, 1), C(1, 1), C(4, 0)]);
 
         Assert.Equal([4L, 1, 2, 3], taken.Select(c => c.Id));
+    }
+
+    [Fact]
+    public void ItTakesOwnPitchesFirst_OldestFirst_ThenOutsideOnes_OldestFirst()
+    {
+        var taken = ScreeningBatch.Take([C(1, 0), C(2, 5, own: true), C(3, 3), C(4, 4, own: true)]);
+
+        Assert.Equal([4L, 2, 1, 3], taken.Select(c => c.Id));
+    }
+
+    [Fact]
+    public void TheCaps_CutOutsidePitches_BeforeOwnOnes()
+    {
+        var many = ScreeningBatch.Take(Enumerable.Range(1, 40).Select(i => C(i, i, own: i > 30)));
+        Assert.Equal(25, many.Count);
+        Assert.Equal(10, many.Count(c => c.Own));
+
+        var lengthy = ScreeningBatch.Take([C(1, 1, 59_000), C(2, 2, 2_000, own: true)]);
+        Assert.Equal([2L], lengthy.Select(c => c.Id));
+    }
+
+    [Theory]
+    [InlineData(PitchSourceKinds.Person, ScreeningBatch.Own)]
+    [InlineData(PitchSourceKinds.Key, ScreeningBatch.Own)]
+    [InlineData(PitchSourceKinds.Brainstorm, ScreeningBatch.Own)]
+    [InlineData(PitchSourceKinds.Outside, ScreeningBatch.Outside)]
+    public void APitchIsMarked_OwnOrOutside(string sourceKind, string origin)
+    {
+        Assert.Equal(origin, ScreeningBatch.Origin(sourceKind));
     }
 
     [Fact]

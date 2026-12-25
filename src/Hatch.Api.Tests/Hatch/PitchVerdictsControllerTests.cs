@@ -629,6 +629,59 @@ public class PitchVerdictsControllerTests
         Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
     }
 
+    [Theory]
+    [InlineData(PitchSourceKinds.Brainstorm)]
+    [InlineData(PitchSourceKinds.Key)]
+    public async Task AKeyWorkingTheIssueAPitchWasFiledFrom_IsRefusedItsCall(string sourceKind)
+    {
+        var h = await NewAsync(program: true);
+        var (id, issue) = await h.SeedFiledFromAsync(sourceKind);
+        await h.ClaimAsync(issue, "a key", Now);
+
+        var result = await h.Verdict(id, PitchCalls.Yes);
+
+        Assert.Equal("you are working AER-7, which this pitch was filed from, so the call is for another session to give", Refusal(result));
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(PitchSourceKinds.Brainstorm)]
+    [InlineData(PitchSourceKinds.Key)]
+    public async Task AKeyWithNoLiveClaimOnThatIssue_GivesItsCall(string sourceKind)
+    {
+        var h = await NewAsync(program: true);
+        var (id, issue) = await h.SeedFiledFromAsync(sourceKind);
+
+        // Nobody's claim, then this key's own long lapsed.
+        Assert.Single(Value(await h.Verdict(id, PitchCalls.Yes)).Verdicts!);
+        await h.ClaimAsync(issue, "a key", Now.AddHours(-2));
+        Assert.Equal(2, Value(await h.Verdict(id, PitchCalls.No)).Verdicts!.Count);
+    }
+
+    [Theory]
+    [InlineData(PitchSourceKinds.Brainstorm)]
+    [InlineData(PitchSourceKinds.Key)]
+    public async Task AnotherKeysClaimOnThatIssue_RefusesNothing(string sourceKind)
+    {
+        var h = await NewAsync(program: true);
+        var (id, issue) = await h.SeedFiledFromAsync(sourceKind);
+        await h.ClaimAsync(issue, "another key", Now);
+
+        Assert.Single(Value(await h.Verdict(id, PitchCalls.No)).Verdicts!);
+    }
+
+    [Theory]
+    [InlineData(PitchSourceKinds.Brainstorm)]
+    [InlineData(PitchSourceKinds.Key)]
+    public async Task APersonsCall_IsNeverRefused_WhateverTheyHold(string sourceKind)
+    {
+        var h = await NewAsync();
+        var (id, issue) = await h.SeedFiledFromAsync(sourceKind);
+        await h.ClaimAsync(issue, "Nathan", Now);
+
+        Assert.Equal(PitchStates.TurnedDown, Value(await h.Verdict(id, PitchCalls.No)).State);
+    }
+
     // ---- Batch ----
 
     private static PitchVerdictBatchItemRequest Item(long pitchId, string? call, string? reason = null, string? sameAsKey = null) =>
@@ -826,7 +879,7 @@ public class PitchVerdictsControllerTests
         public async Task<ActionResult<PitchDto>> Read(long id)
         {
             var db = new HatchContext(Options);
-            var controller = new PitchesController(db, Caller, new ProjectAccess(db, Actors), Time)
+            var controller = new PitchesController(db, Caller, new ProjectAccess(db, Actors), Time, TestClaims.With())
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
@@ -902,6 +955,31 @@ public class PitchVerdictsControllerTests
             Db.Pitches.Add(pitch);
             await Db.SaveChangesAsync();
             return pitch.Id;
+        }
+
+        /// <summary>A pitch filed from AER-7: by the brainstorm it names, or by a key that was working it.</summary>
+        public async Task<(long Id, EfHatchIssue Issue)> SeedFiledFromAsync(string sourceKind)
+        {
+            var brainstorm = sourceKind == PitchSourceKinds.Brainstorm;
+            await SeedIssueAsync(7, brainstorm ? "brainstorm" : "task");
+            var issue = await Db.Issues.SingleAsync(i => i.Number == 7);
+            var id = await SeedPitchAsync(sourceKind: sourceKind, source: brainstorm ? "AER-7" : "a key");
+            if (!brainstorm)
+            {
+                (await Db.Pitches.SingleAsync(p => p.Id == id)).FiledDuringIssueId = issue.Id;
+                await Db.SaveChangesAsync();
+            }
+            return (id, issue);
+        }
+
+        /// <summary>A claim on the issue by <paramref name="holder"/>, last heard at <paramref name="at"/>.</summary>
+        public async Task ClaimAsync(EfHatchIssue issue, string holder, DateTimeOffset at)
+        {
+            issue.ClaimToken = Guid.NewGuid();
+            issue.ClaimedBy = holder;
+            issue.ClaimedAt = at;
+            issue.ClaimHeartbeatAt = at;
+            await Db.SaveChangesAsync();
         }
 
         /// <summary>An issue already on the board, taking <paramref name="number"/> and moving the project past it.</summary>

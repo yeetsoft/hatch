@@ -90,6 +90,62 @@ public class PitchesControllerTests
     }
 
     [Fact]
+    public async Task AddPitch_AKeyHoldingAClaim_RecordsTheIssueItWasWorking()
+    {
+        var h = await NewAsync();
+        var working = await h.SeedIssueAsync(h.ProjectA, 7, "task");
+        await h.ClaimAsync(working, h.Key.Name, Now);
+
+        var pitch = Created(await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body"), default));
+
+        Assert.Equal(working.Id, await h.FiledDuringAsync(pitch.Id));
+    }
+
+    [Fact]
+    public async Task AddPitch_AKeyHoldingSeveralClaims_RecordsTheNewest()
+    {
+        var h = await NewAsync();
+        var newest = await h.SeedIssueAsync(h.ProjectA, 7, "task");
+        var older = await h.SeedIssueAsync(h.ProjectA, 8, "task");
+        await h.ClaimAsync(newest, h.Key.Name, Now.AddSeconds(-10));
+        await h.ClaimAsync(older, h.Key.Name, Now.AddSeconds(-60));
+
+        var pitch = Created(await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body"), default));
+
+        Assert.Equal(newest.Id, await h.FiledDuringAsync(pitch.Id));
+    }
+
+    [Fact]
+    public async Task AddPitch_WithNoLiveClaimOfItsOwn_RecordsNoIssue()
+    {
+        var h = await NewAsync();
+        var lapsed = await h.SeedIssueAsync(h.ProjectA, 7, "task");
+        var anothers = await h.SeedIssueAsync(h.ProjectA, 8, "task");
+        await h.ClaimAsync(lapsed, h.Key.Name, Now.AddHours(-2));
+        await h.ClaimAsync(anothers, "another key", Now);
+
+        var pitch = Created(await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body"), default));
+
+        Assert.Null(await h.FiledDuringAsync(pitch.Id));
+    }
+
+    [Fact]
+    public async Task AddPitch_APersonsOrABrainstormsPitch_RecordsNoIssue()
+    {
+        var h = await NewAsync();
+        await h.SeedIssueAsync(h.ProjectA, 7, "brainstorm");
+        var working = await h.SeedIssueAsync(h.ProjectA, 8, "task");
+        await h.ClaimAsync(working, h.Key.Name, Now);
+        await h.ClaimAsync(await h.SeedIssueAsync(h.ProjectA, 9, "task"), "a person", Now);
+
+        var byPerson = Created(await h.Controller().AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body"), default));
+        var brainstormed = Created(await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body", "AER-7"), default));
+
+        Assert.Null(await h.FiledDuringAsync(byPerson.Id));
+        Assert.Null(await h.FiledDuringAsync(brainstormed.Id));
+    }
+
+    [Fact]
     public async Task AddPitch_AKeyOutOfScope_Is404AndNothingIsWritten()
     {
         var h = await NewAsync();
@@ -1091,7 +1147,7 @@ public class PitchesControllerTests
                 Person = key is null ? new EfPerson { Name = "a person", CreatedAt = Now, UpdatedAt = Now } : null,
                 Key = key,
             };
-            return new PitchesController(db, caller, new StubProjectAccess(approves), Time);
+            return new PitchesController(db, caller, new StubProjectAccess(approves), Time, TestClaims.With());
         }
 
         public async Task<long> SeedPitchAsync(
@@ -1140,6 +1196,19 @@ public class PitchesControllerTests
             await Db.SaveChangesAsync();
             return pitch.Id;
         }
+
+        /// <summary>A claim on the issue by <paramref name="holder"/>, last heard at <paramref name="at"/>.</summary>
+        public async Task ClaimAsync(EfHatchIssue issue, string holder, DateTimeOffset at)
+        {
+            issue.ClaimToken = Guid.NewGuid();
+            issue.ClaimedBy = holder;
+            issue.ClaimedAt = at;
+            issue.ClaimHeartbeatAt = at;
+            await Db.SaveChangesAsync();
+        }
+
+        public Task<long?> FiledDuringAsync(long pitchId) =>
+            Db.Pitches.AsNoTracking().Where(p => p.Id == pitchId).Select(p => p.FiledDuringIssueId).SingleAsync();
 
         public async Task<EfHatchIssue> SeedIssueAsync(int projectId, int number, string type)
         {

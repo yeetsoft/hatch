@@ -781,27 +781,29 @@ every project in key order, with the count `FeedVerdict` carries (`FeedVerdict.P
 the feed off answers a null floor and kind `off` without reading the board. The
 project dialog and `hatch queue` print its `sentence`, the one the job logs.
 
-`ScreeningJob` (every fifteen minutes) is `FeedJob`'s pattern for pitches from
-outside. For each project with `ScreensPitches` on it files one `screening` as
+`ScreeningJob` (every fifteen minutes) is `FeedJob`'s pattern for waiting
+pitches. For each project with an unread pitch (its own, or from outside with
+`ScreensPitches` on) it files one `screening` as
 the board, into the from-column of the row `Dispatch.MatchScreening` picks, with
 one `ScreeningPitches` row per pitch of its batch added in the same
 `SaveChangesAsync` as the ticket (rebuilt on each mint attempt, since the retry
 clears the tracker). `ScreeningStanding.ReadAsync` makes the call and returns
 the verdict, the row and the batch's pitch ids, so `GET /projects/screenings`
 (`ProjectsController.GetScreenings`) and the job cannot disagree. It returns
-early so a quiet project is cheap: the setting off reads nothing; no unread pitch
-(`ScreeningBatch.Unread`) is one count and nothing else. **The verdict**
-(`ScreeningVerdict.Judge`, pure) is the first check that holds: setting off
-(`Off`); nothing unread (`Clear`); a screening of the project stands left of
+early so a quiet project is cheap: no unread pitch (`ScreeningBatch.Unread`) is
+one count and nothing else. **The verdict**
+(`ScreeningVerdict.Judge`, pure) is the first check that holds: setting off and
+nothing unread (`Off`); nothing unread (`Clear`); a screening of the project stands left of
 the review column, whoever filed it (`Open`); the board has filed six in the
 last 24 hours (`LimitReached`; a screening a person filed never counts); no row
 would run a screening (`NoRow`, which the job logs as a warning); otherwise
 `Due`. The batch is `ScreeningBatch.Take`: at most 25, under 60,000 body
 characters, at least one. The title is `Screening: <n> pitches on <date>`; the
-Specification lists each pitch's id and source, the source collapsed to one line
-and cut at 80 characters because a stranger wrote it, and none of the pitch's
-text. The sentence reads `AER: 12 pitches from outside unread. AER-40 is reading
-25.`, and adds `3 pitches were handed out twice and never read.` for
+Specification lists each pitch's id, `own` or `outside`, and source, the source
+collapsed to one line and cut at 80 characters because a stranger may have written
+it, and none of the pitch's text. The sentence reads `AER: 12 pitches from outside
+unread. AER-40 is reading 25.` (`12 pitches of its own unread.`, or `12 pitches
+unread: 5 of its own and 7 from outside.`), and adds `3 pitches were handed out twice and never read.` for
 `ScreeningBatch.Stuck`: unjudged pitches handed to two screenings, which are
 never handed out again (counted only once something is unread). The project
 dialog and `hatch queue` print its `sentence`, the one the job logs.
@@ -5054,7 +5056,7 @@ issue.
 ### Pitch
 
 `EfHatchPitch` — `Id`, `ProjectId`, `Title`, `Body`, `SourceKind`, `Source`, `Asked`,
-`MatchKey`, `MatchHash`, `FiledBy`, `FiledByKey`, `State`, `IssueId`, `CreatedAt`, `UpdatedAt`. An idea
+`MatchKey`, `MatchHash`, `FiledBy`, `FiledByKey`, `State`, `IssueId`, `FiledDuringIssueId`, `CreatedAt`, `UpdatedAt`. An idea
 put to a project for a yes or a no, before it is an issue. Part of the
 brainstorm's pitch loop.
 
@@ -5094,12 +5096,19 @@ brainstorm's pitch loop.
   on delete, with an index on `PitchId`, filtered by the pitch's project as
   `PitchSeeds` is. One row for each pitch a screening was handed; a screening
   with none is one a person filed by hand. `ScreeningBatch` is the one place that
-  says which pitches are unread (from outside, waiting, no key's verdict, fewer
-  than two screenings handed it) and how many make a batch (the oldest first, at
-  most 25, stopping before their bodies pass 60,000 characters, the first always
-  taken). `GET /issues/{key}/screening` reads them and writes nothing. A row
+  says which pitches are unread (waiting, no key's verdict, fewer than two
+  screenings handed it; one from outside only where the project has
+  `ScreensPitches` on) and how many make a batch (the project's own first, then
+  those from outside, each oldest first, at most 25, stopping before their
+  bodies pass 60,000 characters, the first always taken). `GET /issues/{key}/screening` reads them and writes nothing. A row
   never changes a pitch's state.
   `ScreeningJob` files the screening and its rows (see `### Project`).
+- **A key does not judge its own idea.** `FiledDuringIssueId` is, for a `key`
+  pitch only, the issue whose live claim the key held when it filed, the newest
+  where it held several; `SetNull` on delete, and indexed. A key's verdict is a
+  `400` while the key holds the live claim on the issue the pitch was filed
+  from: the `Source` of a brainstorm pitch, else `FiledDuringIssueId`. A
+  person's verdict never is.
 - **A pitch may name the seeds it drew on.** `EfHatchPitchSeed` — `PitchId`,
   `SeedId`, keyed on both, each cascading on delete, with an index on `SeedId`.
   `POST /pitches` takes `SeedIds`: up to `PitchSeedLimits.Max` (20) pitches

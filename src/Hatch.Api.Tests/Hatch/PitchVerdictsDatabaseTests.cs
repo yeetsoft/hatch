@@ -260,7 +260,7 @@ public class PitchVerdictsDatabaseTests
             await using var db = world.Open();
             var controller = new PitchesController(
                 db, new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
-                new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now));
+                new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now), TestClaims.With());
             var result = await controller.GetPitches(null, null, null, null, 50, 0, order, unjudged, default);
             return result.Value ?? throw new InvalidOperationException($"expected a page, got {(result.Result as ObjectResult)?.Value ?? result.Result}");
         }
@@ -291,7 +291,7 @@ public class PitchVerdictsDatabaseTests
         await using var db = world.Open();
         var controller = new PitchesController(
             db, new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
-            new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now));
+            new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now), TestClaims.With());
 
         var counts = await controller.GetPitchSources(null, PitchStates.Waiting, default);
         var own = await controller.GetPitches(null, null, [PitchSourceKinds.Brainstorm, PitchSourceKinds.Person], null, 50, 0, null, false, default);
@@ -394,6 +394,73 @@ public class PitchVerdictsDatabaseTests
             })).ToArray();
             gate.SetResult();
             return await Task.WhenAll(runs);
+        }
+    }
+
+    [SkippableFact]
+    public async Task AKeyFilingWhileItHoldsAClaim_HasTheIssueRecorded_AndItsCallRefused()
+    {
+        var world = await SeedAsync();
+        var key = new EfApiKey { Name = "a key", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+        long working, brainstorm;
+        await using (var db = world.Open())
+        {
+            var status = await db.Statuses.OrderBy(s => s.SortOrder).FirstAsync();
+
+            EfHatchIssue Claimed(int number, string type) => new()
+            {
+                ProjectId = world.ProjectId, Number = number, Type = type, Title = "t", Description = "", StatusId = status.Id,
+                Rank = number, CreatedBy = "ann", CreatedAt = Now, UpdatedAt = Now,
+                ClaimToken = Guid.NewGuid(), ClaimedBy = key.Name, ClaimedAt = Now, ClaimHeartbeatAt = Now,
+            };
+
+            var task = Claimed(1, "task");
+            var issue = Claimed(2, "brainstorm");
+            db.Issues.AddRange(task, issue);
+            await db.SaveChangesAsync();
+            (working, brainstorm) = (task.Id, issue.Id);
+
+            // The task's claim is the newer, so it is the one recorded.
+            issue.ClaimedAt = Now.AddSeconds(-30);
+            issue.ClaimHeartbeatAt = Now.AddSeconds(-30);
+            await db.SaveChangesAsync();
+        }
+
+        var caller = new PitchVerdictsControllerTests.StubCallerIdentity { Key = key };
+
+        async Task<long> File(string? brainstormKey)
+        {
+            await using var db = world.Open();
+            var pitches = new PitchesController(db, caller, new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now), TestClaims.With());
+            var result = await pitches.AddPitch(new PitchCreateRequest(world.ProjectId, "a title", "a body", brainstormKey), default);
+            return Assert.IsType<PitchDto>(Assert.IsType<CreatedResult>(result.Result).Value).Id;
+        }
+
+        async Task<string?> Refused(long id)
+        {
+            await using var db = world.Open();
+            var verdicts = new PitchVerdictsController(
+                db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, world.Actors), world.Actors, new RankService(db), TestClaims.With())
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+            var result = await verdicts.PostVerdict(id, new PitchVerdictRequest(PitchCalls.Yes), default);
+            return (result.Result as BadRequestObjectResult)?.Value?.ToString();
+        }
+
+        var byKey = await File(null);
+        var brainstormed = await File("AER-2");
+
+        await using (var db = world.Open())
+            Assert.Equal(working, (await db.Pitches.SingleAsync(p => p.Id == byKey)).FiledDuringIssueId);
+        Assert.StartsWith("you are working AER-1,", await Refused(byKey));
+        Assert.StartsWith("you are working AER-2,", await Refused(brainstormed));
+
+        // An issue that goes takes only the record of it with it.
+        await using (var db = world.Open())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM hatch."Issues" WHERE "Id" IN ({working}, {brainstorm})""");
+            Assert.Null((await db.Pitches.SingleAsync(p => p.Id == byKey)).FiledDuringIssueId);
         }
     }
 
