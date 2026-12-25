@@ -44,6 +44,19 @@ Whoever holds a number posts it, a person or an agent's key, one at a time or up
 
 [The API reference](api-reference#areas-and-placement) says how to post and read them.
 
+## What an area has cost
+
+**The readiness read says what each area's work has cost so far, and what each project's work has cost in total.** It is the sum of the price of every session on that work, in US dollars: `cost.spentUsd`, with `cost.unpricedSessions` beside it.
+
+- **What counts.** An area counts two kinds of issue, each with everything beneath it at any depth: every issue a climb filed for the area, open or ended, and every epic serving a capability placed in the area.
+- **Counted once.** The issues are joined by id. An epic a climb filed that also serves the area's capabilities is one issue, and so is a story under two counted issues. Each session on it is counted once.
+- **No roll-up into a parent area.** An area with areas under it counts its own work only, as its level does. An area nothing counts toward reads `0` and `0`.
+- **Two areas, one issue.** An issue that two areas count is in both areas' figures. A project's figure is the same sum over all its areas' issues joined, so that issue counts once there.
+- **Unpriced sessions.** A session with no price adds nothing to `spentUsd` and adds one to `unpricedSessions`, as an ambition's budget counts it.
+- **The figure ignores the reader's scope.** A session in a project the reader cannot see still counts toward the area. Only totals leave: no issue, key or title does.
+
+It is worked out on each read from the rows it reads and stored nowhere. Only `GET /api/readiness` asks for it: the area's slot, the PDF and the Slack post do not carry it. It adds three statements, however many areas there are.
+
 ## What a level is
 
 Technology Readiness Level (TRL) is the public nine-step maturity scale NASA wrote for hardware and later said for software. The names below are the ones Hatch uses. The meaning and the proof are said for software, and the server sends the same words on every install.
