@@ -2189,7 +2189,7 @@ export function FiledForLine({ issue }: { issue: Issue }) {
 
   return (
     <p className="hatch-issue-filed-for">
-      Filed for <Link to={`/readiness?area=${climb.areaId}`}>{climb.areaName}</Link>, TRL {climb.level} ({climb.levelName})
+      Filed for <Link to={`/portfolio?area=${climb.areaId}`}>{climb.areaName}</Link>, TRL {climb.level} ({climb.levelName})
     </p>
   );
 }

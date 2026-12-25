@@ -76,7 +76,7 @@ describe('the side the address names', () => {
   });
 
   it('sends a press on a row to the area on the chart', () => {
-    expect(productPath(12)).toBe('/readiness?view=report&area=12');
+    expect(productPath(12)).toBe('/portfolio?view=report&area=12');
     expect(readinessMode(address(productPath(12).split('?')[1]))).toBe('report');
   });
 });
@@ -243,6 +243,22 @@ describe('the pages of the list', () => {
 
   it('holds no projects where a page names none', () => {
     expect(appendPage(null, page(areas(1, 1), 1), []).projects).toEqual([]);
+  });
+
+  it('counts the pages read', () => {
+    const first = appendPage(null, page(areas(1, 2), 4), []);
+
+    expect(first.pages).toBe(1);
+    expect(appendPage(first, page(areas(3, 4), 4), []).pages).toBe(2);
+  });
+
+  it('keeps the latest page\u2019s proposals, of the projects in scope', () => {
+    const pitch = (id: number, projectKey: string) => row({ kind: 'proposal', id, projectKey });
+    const first = appendPage(null, { ...page(areas(1, 1), 2), proposals: [pitch(1, 'AER'), pitch(2, 'BIL')] }, []);
+    expect(first.proposals.map((p) => p.id)).toEqual([1, 2]);
+
+    const second = appendPage(first, { ...page(areas(2, 2), 2), proposals: [pitch(3, 'AER'), pitch(4, 'BIL')] }, ['bil']);
+    expect(second.proposals.map((p) => p.id)).toEqual([4]);
   });
 
   it('says the count on the press, and none where rows are left out here', () => {

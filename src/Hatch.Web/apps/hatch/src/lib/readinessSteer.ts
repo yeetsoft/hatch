@@ -38,7 +38,7 @@ export function withReadinessMode(params: URLSearchParams, mode: ReadinessMode):
 }
 
 /** Where pressing a row goes: the area on the chart, until products have their own page. */
-export const productPath = (id: number): string => `/readiness?view=report&area=${id}`;
+export const productPath = (id: number): string => `/portfolio?view=report&area=${id}`;
 
 export const HEADING_WORDS = 'Heading, no level of its own';
 export const NO_AREA_WORDS = 'No project in scope has an area yet.';
@@ -159,6 +159,10 @@ export interface SteerList {
   done: boolean;
   /** Each project a page named, by id, from every page read: what a row's project is worth in cost and climb room. */
   projects: ReadinessAreaProject[];
+  /** The pages read. */
+  pages: number;
+  /** The waiting proposals, as the latest page had them. */
+  proposals: ReadinessAreaRow[];
 }
 
 /** `held` and `incoming` as one list by id. The later answer of a project stands, as it was read last. */
@@ -175,11 +179,12 @@ export function mergeProjects(
     empty. A row read twice, where areas moved between two reads, is kept once. An empty page ends the list. */
 export function appendPage(held: SteerList | null, page: ReadinessAreaList, keys: readonly string[]): SteerList {
   const wanted = new Set(keys.map((k) => k.toUpperCase()));
+  const kept = (row: ReadinessAreaRow) => wanted.size === 0 || wanted.has(row.projectKey.toUpperCase());
   const seen = new Set((held?.rows ?? []).map((r) => r.id));
   const rows = [...(held?.rows ?? [])];
 
   for (const row of page.rows) {
-    if (seen.has(row.id) || (wanted.size > 0 && !wanted.has(row.projectKey.toUpperCase()))) continue;
+    if (seen.has(row.id) || !kept(row)) continue;
     seen.add(row.id);
     rows.push(row);
   }
@@ -192,6 +197,8 @@ export function appendPage(held: SteerList | null, page: ReadinessAreaList, keys
     total: page.total,
     done: page.rows.length === 0 || received >= page.total,
     projects: mergeProjects(held?.projects ?? [], page.projects),
+    pages: (held?.pages ?? 0) + 1,
+    proposals: page.proposals.filter(kept),
   };
 }
 

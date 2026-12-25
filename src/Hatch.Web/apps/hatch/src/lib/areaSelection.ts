@@ -76,10 +76,12 @@ export const countWords = (n: number): string => `${n.toLocaleString('en-GB')} s
 export const capFor = (kind: SelectionKind): number => (kind === 'proposal' ? VERDICT_CAP : SELECT_CAP);
 
 /** What the list is asking for now: the one project the server is asked about, and the keys the rows are narrowed to.
-    The filter, search and order HA-3953 adds join it here and are handed on as they are. */
+    The filter, search and order are handed on as the query string. */
 export interface SteerAsk {
   projectId: number | undefined;
   keys: readonly string[];
+  /** The narrowing and order as the read's query string, `viewQuery(view)`; empty for none. */
+  query?: string;
 }
 
 /** The most rows one page may hold, which the server also caps at. */
@@ -101,7 +103,7 @@ export async function selectEveryMatch(
   ask: SteerAsk,
   cap: number,
   fetchPage: (offset: number, limit: number) => ReturnType<typeof getReadinessAreas> = (offset, limit) =>
-    getReadinessAreas(ask.projectId, offset, limit),
+    getReadinessAreas(ask.projectId, offset, limit, ask.query ?? ''),
 ): Promise<EveryMatch> {
   let held: SteerList | null = null;
   let projects: ReadinessAreaProject[] = [];

@@ -6697,6 +6697,8 @@ export interface ReadinessRowStart {
   key: string;
   call: 'yes' | 'yes_design';
   at: string;
+  /** What the key said when it said yes; left out where it said nothing. */
+  reason?: string;
 }
 
 /** One row of the areas list: what a row draws and nothing more. A null field is left out of the JSON. Mirrors
@@ -6722,6 +6724,22 @@ export interface ReadinessAreaRow {
   numbers?: ReadinessNumber[];
   cost?: ReadinessRowCost;
   movedAt?: string;
+}
+
+/** A person's own saved view of the Steer list: its name and the query string it holds. Mirrors ReadinessViewDto.
+    `ReadinessView` is the chart's page. */
+export interface SavedReadinessView {
+  id: string;
+  name: string;
+  query: string;
+}
+
+/** What every route under `/api/me/readiness-views` answers. Mirrors ReadinessViewListDto. */
+export interface SavedReadinessViews {
+  /** In the order they were saved. */
+  views: SavedReadinessView[];
+  /** The view the list opens with, `saved:<id>` or `built:<slug>`; null or left out for none. */
+  opens?: string | null;
 }
 
 /** A page of `GET /api/readiness/areas`. Mirrors ReadinessAreaListDto. */

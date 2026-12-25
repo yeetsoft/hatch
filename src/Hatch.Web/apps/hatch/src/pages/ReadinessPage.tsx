@@ -69,6 +69,9 @@ function ReadinessModes() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const mode = readinessMode(params);
+  /* Held here, so neither clearing the list nor a change of side brings the opening view back in this visit. */
+  const [opened, setOpened] = useState(false);
+  const onOpened = useCallback(() => setOpened(true), []);
 
   const onView = (next: ReadinessMode) => {
     const search = scopeSearch(withReadinessMode(params, next));
@@ -76,7 +79,11 @@ function ReadinessModes() {
     navigate({ pathname, search }, { replace: next === mode });
   };
 
-  return mode === 'report' ? <ReadinessContent onView={onView} /> : <ReadinessSteer onView={onView} />;
+  return mode === 'report' ? (
+    <ReadinessContent onView={onView} />
+  ) : (
+    <ReadinessSteer onView={onView} opened={opened} onOpened={onOpened} />
+  );
 }
 
 function ReadinessContent({ onView }: { onView: (mode: ReadinessMode) => void }) {
@@ -178,7 +185,7 @@ export function ReadinessFailed({
     <div className="hatch-page">
       <ReadinessHeader onView={onView} />
       <div className="hatch-readiness-failed" role="alert">
-        <p className="text-danger">Readiness could not be read: {error}</p>
+        <p className="text-danger">Portfolio could not be read: {error}</p>
         <Button onClick={onRetry}>Try again</Button>
       </div>
     </div>
@@ -199,7 +206,7 @@ export function ReadinessHeader({
 } = {}) {
   return (
     <PageHeader
-      title="Readiness"
+      title="Portfolio"
       switcher={onView && <AmbitionViewSwitch mode="report" onView={onView} />}
       description={
         <>

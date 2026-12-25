@@ -244,7 +244,7 @@ export function yesWords(canFile: boolean | null, hasLadder: boolean | null | un
   if (canFile === null) return '';
   if (!canFile) return 'Your yes will not file this. It is recorded, and an owner or approver files it.';
   return hasLadder
-    ? 'Yes makes this an area on Readiness and sets its first goal, in your name. With design aims at the first level with the design mark.'
+    ? 'Yes makes this an area on Portfolio and sets its first goal, in your name. With design aims at the first level with the design mark.'
     : 'Yes files this as an epic, pre-approved in your name. With design also puts the design mark on it.';
 }
 
@@ -316,8 +316,8 @@ export const pitchEmptyWords = (choice: Choice = OWN): string =>
     ? 'No pitch is waiting. The ones already decided are in the decided list.'
     : `No pitch from ${choice.source} is waiting. The ones already decided are in the decided list.`;
 
-/** An area a yes made, open on Readiness. */
-export const areaPath = (id: number): string => `/readiness?area=${id}`;
+/** An area a yes made, open on Portfolio. */
+export const areaPath = (id: number): string => `/portfolio?area=${id}`;
 
 /** Where a pitch points: the page showing just that one. */
 export const pitchPath = (id: number): string => `/pitches?pitch=${id}`;

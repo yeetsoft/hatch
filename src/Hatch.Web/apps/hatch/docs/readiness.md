@@ -1,9 +1,11 @@
 ---
-title: Readiness
+title: Portfolio
 section: Concepts
 order: 28
 summary: What an area is, what a readiness level means, and the scale every install shares, from level 1 to level 9.
 ---
+
+The screen was called Readiness before it was called Portfolio. An old `/readiness` link still opens it, on the same view, with its query kept.
 
 A project holds many [capabilities](ambitions#capabilities), and a list of them does not say how ready the product is. Readiness answers that. A person shapes a project into **areas**, such as *Alerts* or *Billing*, puts each capability in one of them, and says at which **level** of a nine-step scale it is proven. This page says what an area is and what the levels mean. The scale is the same on every install.
 
@@ -183,7 +185,7 @@ A project with no ladder, or a cleared one, reads the house scale, the level nam
 
 - **The API.** [`GET /readiness`](api-reference#areas-and-placement) gives each area the ladder's names, and carries the ladder beside the project's areas, without its briefs and standard capabilities.
 - **The Slack post** and **[`hatch readiness`](cli-reference#readiness).** Both say *Level* where a project without a ladder says *TRL*, even where the ladder renames nothing. A laddered area's line in Slack reads *Level 3 Shipped · Ideas*.
-- **The Readiness page and the [readiness file](#the-readiness-file).** Both read the ladder wherever they print a level's or a stage's name or meaning, and say *Level* where a project without a ladder says *TRL*, even where the ladder renames nothing. [The Readiness page](#a-projects-ladder-on-the-page) and [the readiness file](#a-projects-ladder-in-the-file) say where.
+- **The Portfolio page and the [readiness file](#the-readiness-file).** Both read the ladder wherever they print a level's or a stage's name or meaning, and say *Level* where a project without a ladder says *TRL*, even where the ladder renames nothing. [The Portfolio page](#a-projects-ladder-on-the-page) and [the readiness file](#a-projects-ladder-in-the-file) say where.
 
 What [putting a gap on the board](#goals) files keeps the house words.
 
@@ -225,17 +227,17 @@ The top of the screen names the project, says the version and who last changed t
 
 On a phone the screen is one column with nothing wider than the window, and every button, link and card head is at least 44px tall.
 
-## The Readiness page
+## The Portfolio page
 
-The Readiness page, at `/readiness`, is the second row of the Track menu on the nav bar, after Ambitions, and sits under Track behind the **Menu** button on a phone or a narrow window. It shows every area of the projects in the tab's scope, two ways, with a **Steer | Report** switch beside its title. **Steer**, which the page opens on, is a list with one row for each area. **Report** is one chart on the scale above, with what stops each one. The one thing stored for the page is when you last opened the report. The rest is read each time: the list from `GET /api/readiness/areas` and the chart from `GET /api/readiness`, as [the API reference](api-reference#areas-and-placement) lists them.
+The Portfolio page, at `/portfolio`, is the second row of the Track menu on the nav bar, after Ambitions, and sits under Track behind the **Menu** button on a phone or a narrow window. It shows every area of the projects in the tab's scope, two ways, with a **Steer | Report** switch beside its title. **Steer**, which the page opens on, is a list with one row for each area. **Report** is one chart on the scale above, with what stops each one. The one thing stored for the page is when you last opened the report. The rest is read each time: the list from `GET /api/readiness/areas` and the chart from `GET /api/readiness`, as [the API reference](api-reference#areas-and-placement) lists them.
 
-The address says which side is open: `view=report` is Report, and no `view` is Steer. A link that names an area, a pace or a since date and has no `view`, such as `/readiness?area=12`, opens Report.
+The address says which side is open: `view=report` is Report, and no `view` is Steer. A link that names an area, a pace or a since date and has no `view`, such as `/portfolio?area=12`, opens Report.
 
 It follows the tab's project scope as Plan and Ambitions do. With one project in scope the page asks for that project alone. With several it reads the lot and keeps the ones in scope. A scope that holds no project gets one sentence, as the Ambitions page does.
 
 ### Steer
 
-One row for each area, in the order the areas stand. An area under another is indented, and a screen reader hears *Email alerts, under Alerts*. With several projects in scope, each one's mark, key and name head its rows. Where no project in scope has an area, the page says *No project in scope has an area yet.*
+One row for each area, in the order the areas stand unless you [order them another way](#narrowing-and-ordering-the-list). An area under another is indented, and a screen reader hears *Email alerts, under Alerts*. With several projects in scope, each one's mark, key and name head its rows. Where no project in scope has an area, the page says *No project in scope has an area yet.*
 
 A row has two or three lines.
 
@@ -245,15 +247,48 @@ A row has two or three lines.
 
 A heading says *Heading, no level of its own* and nothing else.
 
-The list reads 200 rows at a time and more as you near the end. **Show more**, after the last row, does the same by hand and tries again where a read failed. Every row's name is there at once, so Tab and a screen reader reach every row that has been read. The list is read once when you open it: change the scope, or switch sides and back, to read it again.
+The list reads 200 rows at a time and more as you near the end. **Show more**, after the last row, does the same by hand and tries again where a read failed. Every row's name is there at once, so Tab and a screen reader reach every row that has been read. The list is read again when you change the scope, the narrowing or the order, or switch sides and back.
 
 Pressing a row opens that area on the chart. On a phone a row is a card with the name, level, climb, work, **Waits on you**, goal, first number, cost and when it moved. **More** opens the other numbers, the ask for next levels, what a key started and why it waits.
 
 Proposals are on Report.
 
-A saved view of the list, a name with its narrowing and order, is kept for each person on the server, so it is the same at a desk and on a phone, and so is the choice of which view the list opens with. Only the person reads or changes their own views, through `/api/me/readiness-views` (see the [API reference](api-reference)). The list has no controls for them yet.
+#### Narrowing and ordering the list
 
-A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Readiness, the **Hatch** logo leads there, and a **Board** row stands in its place in Track, in the bar or behind the **Menu** button. The board keeps its own address, `/board`.
+The bar over the list has a search, seven narrowings, **Sort**, an up or down button and **View**. The search matches the name of an area or of any area above it. Narrowings hold together: a row must pass every one that is pressed.
+
+| Narrowing | Keeps |
+| --- | --- |
+| **Waiting on me** | areas that wait on a person |
+| **Climbing** | areas with a climb under way |
+| **Waiting to climb** | areas whose climb is waiting |
+| **At rest** | areas with a level and no climb going |
+| **Proposals** | waiting proposals, which are counted here and listed on Report |
+| **Started by agents** | areas where an agent's key started work in the last seven days |
+| **Much used at rest** | areas at rest in the top quarter of their project for the number that counts as use |
+
+**Much used at rest** needs a [number](#numbers-on-an-area) to count as use. The page takes the name most areas hold, and **Use** changes it. Where no area holds a number, it says *No area holds a number, so nothing counts as use.*
+
+**Sort** orders by **Name** (the order the areas stand in), **Level**, **Goal**, **Cost** or **Last moved**, and the button reverses it. A row with nothing to compare goes last either way. Rows are indented only in the whole list in name order. Otherwise a row under another says *under Alerts*. Projects head their rows only in name order; in other orders each row shows its project's key.
+
+Where a narrowing matches nothing, the page says so, as *No area matches Climbing, search "pager".*, and **Clear** drops the narrowing and keeps the order.
+
+The narrowing, the order and the pages read are in the address, so a copied link opens the same list:
+
+- `filter`, once for each narrowing
+- `used`, the number that counts as use
+- `search`
+- `order`: `level`, `goal`, `cost` or `moved`
+- `desc=true`, the order reversed
+- `pages`, the pages of 200 rows read; a link reads at most 25
+
+#### Views
+
+**View** holds seven views every person has: **Waiting on me**, **Climbing**, **Waiting to climb**, **At rest**, **Proposals**, **Started by agents this week** and **Much used but at rest**. Below them are your own. **Save current view** keeps the narrowing and order shown under a name of up to 60 characters. **Rename** and **Remove** act on the saved view shown. **Open the page at this one** makes the view shown, one of the seven or one of yours, the one the page opens at, and **Stop opening here** undoes it. It applies once in a visit, to an address that says nothing about the list, so **Clear** stays cleared.
+
+A saved view and the opening choice are kept for each person on the server, so they are the same at a desk and on a phone. Only the person reads or changes their own, through `/api/me/readiness-views` (see the [API reference](api-reference)). With no sign-in wall, that person is the local one. A browser that is nobody in particular gets the seven views and saves none.
+
+A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Portfolio, the **Hatch** logo leads there, and a **Board** row stands in its place in Track, in the bar or behind the **Menu** button. The board keeps its own address, `/board`.
 
 ### Changing many at once
 
@@ -276,7 +311,7 @@ Every press is reached from the keyboard: Tab reaches a row's box before its nam
 
 Report has these parts, top to bottom.
 
-- **Since.** A press in the page's heading, such as *Since 7 Dec*, says what day the page compares each area against. It reads *since you last looked* until you choose otherwise: opening the page records a visit, once, as the Ambitions page does, and everything read after that in the same view runs from the visit before. On a first visit it covers the last seven days and says so beside the press. The press offers **Since you last looked**, **The last 7 days**, **The last 30 days** and a date of your own, read from midnight where you are. Choosing one records nothing, and the choice lasts until you leave the page. A link may carry the day: `/readiness?scope=HA&since=2026-01-15T00:00:00Z` opens the page reading from that instant, as if you had picked that date, and the press names its day. The instant needs a time and a `Z` or an offset, and a `+` in an offset is written `%2B`; a value that is not an instant is ignored, and the page reads as it does with no `since`. Opening by a link still records the visit, once. Choosing another under the press takes `since` out of the address.
+- **Since.** A press in the page's heading, such as *Since 7 Dec*, says what day the page compares each area against. It reads *since you last looked* until you choose otherwise: opening the page records a visit, once, as the Ambitions page does, and everything read after that in the same view runs from the visit before. On a first visit it covers the last seven days and says so beside the press. The press offers **Since you last looked**, **The last 7 days**, **The last 30 days** and a date of your own, read from midnight where you are. Choosing one records nothing, and the choice lasts until you leave the page. A link may carry the day: `/portfolio?scope=HA&since=2026-01-15T00:00:00Z` opens the page reading from that instant, as if you had picked that date, and the press names its day. The instant needs a time and a `Z` or an offset, and a `+` in an offset is written `%2B`; a value that is not an instant is ignored, and the page reads as it does with no `since`. Opening by a link still records the visit, once. Choosing another under the press takes `since` out of the address.
 - **Shape the next levels.** A press in the page's heading, after **Add an area**, for the browsers that may shape the areas and nobody else. It opens a dialog with no area ticked, described under *Shaping the next levels* below. It is left off the page's print.
 - **Pace.** A press in the page's heading, after **Shape the next levels**, wherever the page holds a project. Everybody sees it. It opens the three settings that set how fast a project moves, described under *Pace* below. It is left off the page's print.
 - **Download PDF.** A press in the page's heading, after **Since**, **Add an area**, **Shape the next levels** and **Pace**, wherever the page holds a project. A key's browser sees it too, since a key may read the file. It opens a dialog, described under *Download PDF* below. It is left off the page's print.
@@ -388,7 +423,7 @@ An area at rest with nothing left open has no line, and neither has a heading or
 - **Whether it runs.** Where the ladder pre-approves the level and the person who raised the goal may approve in the project, the ambition is filed in the implementation column, started in that person's name, and its first pass needs no press. Otherwise it is a draft in the board's first column, and a person [starts it](ambitions#a-draft-ambition).
 - **An ambition to be designed.** Where the ladder asks for design too, it is filed as a marked draft in the column that designs, or the first column where no playbook row designs. No session shapes it, since it already has its capabilities. A pre-approved one is started by the board once its design is done and it reads **Ready**, even where its climb has ended. While a session still holds it, that waits for a later minute.
 - **A full column.** Where the column is at its work limit, nothing is written or filed, and Hatch tries again the next minute.
-- **On the issue.** An issue a climb filed says on its page which area and level it is for, *Filed for Billing, TRL 3 (Proof of concept)*. The area's name is a link that opens the area here with its row in view. Any address of the form `/readiness?area=<id>` opens that area's row; an id the page draws no row for changes nothing.
+- **On the issue.** An issue a climb filed says on its page which area and level it is for, *Filed for Billing, TRL 3 (Proof of concept)*. The area's name is a link that opens the area here with its row in view. Any address of the form `/portfolio?area=<id>` opens that area's row; an id the page draws no row for changes nothing.
 
 #### Waiting
 
@@ -441,7 +476,7 @@ On a phone the bands are two by two, the column heads and the dots go, each row 
 
 ## Proposals
 
-A proposal is a [pitch](pitches) that still waits for a yes or a no, shown at the foot of its project's rows on the Readiness page. Only a project with a [ladder](#a-projects-ladder) shows them.
+A proposal is a [pitch](pitches) that still waits for a yes or a no, shown at the foot of its project's rows on the Portfolio page. Only a project with a [ladder](#a-projects-ladder) shows them.
 
 - **The level.** A pitch from outside is at level 1. One from a brainstorm, a person or a key is at level 2. The name of the level is the ladder's.
 - **The order.** The project's own come first, then those from outside. Within each, the agents' pick comes first (the keys that said yes or yes with design, less those that said no), then the older.
@@ -509,7 +544,7 @@ The first two act only in a project with a [ladder](#a-projects-ladder), and the
 
 - **An owner** changes any of the three and presses **Save** once. Each is written by itself. A number that is refused shows why beside its own box and keeps what was typed, and the others are saved. The dialog stays open, and the chart behind it reads itself again.
 - **Anybody else** reads each setting and where the project stands, with nothing to change.
-- **A link** opens it: `/readiness?scope=HA&pace=HA`. Closing the dialog takes `pace` out of the address. The project dialog links here.
+- **A link** opens it: `/portfolio?scope=HA&pace=HA`. Closing the dialog takes `pace` out of the address. The project dialog links here.
 
 ## The readiness file
 
@@ -522,7 +557,7 @@ A person may open it to see the layout in a browser. It takes these arguments in
 | Argument | What it is |
 | --- | --- |
 | `projectId` | The project the file is of. Required. Without it, or with a project the reader cannot see, the page says so in one sentence. |
-| `since` | The instant what moved is read from, as `GET /api/readiness` takes it. Left out, the server chooses, as for the Readiness page. |
+| `since` | The instant what moved is read from, as `GET /api/readiness` takes it. Left out, the server chooses, as for the Portfolio page. |
 | `written` | `client` or `team`. Left out, `client`. |
 | `leaveOut` | An area's id, repeated for each. The area is left out of the file, and every area under it. |
 
@@ -531,7 +566,7 @@ The page reads `GET /api/readiness` as the signed-in person and leaves the areas
 **The Client file** holds these parts, in this order.
 
 1. The masthead: the project's logo and name, the word *Readiness*, and the day it was read, in the reader's offset.
-2. The lead line, as the Readiness page writes it, over the areas drawn. Its last part names the day, *read 22 Dec at 10:42*, and is never *today*, since the sheet is kept.
+2. The lead line, as the Portfolio page writes it, over the areas drawn. Its last part names the day, *read 22 Dec at 10:42*, and is never *today*, since the sheet is kept.
 3. The stage bands, counting the areas drawn.
 4. The chart: the column heads, then a row for each area in the page's order, with its name, summary, level, stage, the bar, the goal's mark and what moved. A goal's label says in words where it stands, *Goal · 15 Jan · past its date* or *Goal · met*, so the row reads without its colour. A heading shows its name and summary alone.
 5. **Goals**: a block for each area with a goal, *TRL 8 Complete and qualified by 15 Jan 2027*, then *met* or *past its date*. Under an unmet goal, each capability in the gap, with its look in words and the work behind it: *not started*, *planned*, *being built* or *in review*. Where nothing is written at the goal's level or above, the page's own sentence follows. With no goal set anywhere, there is no section.
@@ -560,7 +595,7 @@ A file is of one project, so a project's ladder reads throughout it, in the Clie
 
 ## Download PDF
 
-**Download PDF** in the Readiness page's heading makes [the readiness file](#the-readiness-file) for one project and saves it. It opens a dialog with these parts, in this order.
+**Download PDF** in the Portfolio page's heading makes [the readiness file](#the-readiness-file) for one project and saves it. It opens a dialog with these parts, in this order.
 
 - **Project**, a select, only where the page holds more than one project. Changing it ticks every area of the new project again.
 - **Written for**: **Client** or **Team**, with Client chosen. It decides which of the two files is made.
@@ -576,7 +611,7 @@ On a phone the dialog fits the width, nothing scrolls sideways, and every press 
 
 ## Post readiness to Slack
 
-**Post to Slack on a schedule…** in the Readiness page's heading opens **Post readiness to Slack**, where an admin chooses which Slack rooms get the page's readiness on a schedule, or posts it to a room at once, without leaving the page. Only an admin sees the press, and the local person of a host with no sign-in. The server refuses anyone else's write.
+**Post to Slack on a schedule…** in the Portfolio page's heading opens **Post readiness to Slack**, where an admin chooses which Slack rooms get the page's readiness on a schedule, or posts it to a room at once, without leaving the page. Only an admin sees the press, and the local person of a host with no sign-in. The server refuses anyone else's write.
 
 The dialog lists every room that carries a project in the page's scope, each with a tick box and a line saying which projects it carries (*Carries Spotlite and others* where it carries some the reader may not see). A room with a readiness schedule is ticked. With no room in scope, the dialog says so and links the Chat screen, where rooms are set up.
 

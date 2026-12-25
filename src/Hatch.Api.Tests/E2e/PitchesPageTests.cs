@@ -107,13 +107,13 @@ public class PitchesPageTests(ITestOutputHelper output)
 
             await deadline.BoundAsync("pressing Yes", () => card.GetByRole(AriaRole.Button, new() { Name = "Yes", Exact = true }).ClickAsync());
             await deadline.BoundAsync("reading the next title", () => Assertions.Expect(card.Locator(".hatch-pitch-title")).ToHaveTextAsync("Second pitch"));
-            var made = page.Locator(".hatch-pitch-filed a[href^='/readiness?area=']");
+            var made = page.Locator(".hatch-pitch-filed a[href^='/portfolio?area=']");
             await deadline.BoundAsync("reading the area made", () => Assertions.Expect(made).ToHaveTextAsync(cut));
             await Shot("made");
 
             await deadline.BoundAsync("opening the decided list", () => page.GetByRole(AriaRole.Button, new() { Name = "Decided", Exact = true }).ClickAsync());
             var row = page.Locator(".hatch-pitch-row");
-            var link = row.Locator("a[href^='/readiness?area=']");
+            var link = row.Locator("a[href^='/portfolio?area=']");
             await deadline.BoundAsync("reading the row's area", () => Assertions.Expect(link).ToHaveTextAsync(cut));
             await deadline.BoundAsync("reading no epic on the row", () => Assertions.Expect(row.Locator("a[href^='/issues/']")).ToHaveCountAsync(0));
             await Shot("decided");
@@ -133,7 +133,7 @@ public class PitchesPageTests(ITestOutputHelper output)
                 Assertions.Expect(started.Locator(".hatch-pitch-verdicts")).ToContainTextAsync("Marsh (key) said yes, and started it"));
             await Shot("started");
 
-            await deadline.BoundAsync("pressing its area", () => started.Locator("a[href^='/readiness?area=']").ClickAsync());
+            await deadline.BoundAsync("pressing its area", () => started.Locator("a[href^='/portfolio?area=']").ClickAsync());
             var goal = page.Locator(".hatch-readiness-detail__events li").Filter(new() { HasText = "By Marsh, on " });
             await deadline.BoundAsync("reading whose allowance set the goal", () => Assertions.Expect(goal).ToContainTextAsync("'s allowance."));
             await Shot("started-readiness");

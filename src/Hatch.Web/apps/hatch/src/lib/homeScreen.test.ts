@@ -61,7 +61,7 @@ describe('HOME_CHOICES', () => {
     expect(HOME_CHOICES.map((c) => [c.value, c.label])).toEqual([
       ['board', 'Board'],
       ['ambitions', 'Ambitions'],
-      ['readiness', 'Readiness'],
+      ['readiness', 'Portfolio'],
     ]);
   });
 });

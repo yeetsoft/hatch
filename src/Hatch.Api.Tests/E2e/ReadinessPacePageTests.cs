@@ -52,7 +52,7 @@ public class ReadinessPacePageTests(ITestOutputHelper output)
         RunAsync(name, profile, async (harness, deadline, baseUrl) =>
         {
             await deadline.BoundAsync("filing a second project", () => FileSecondAsync(baseUrl));
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await OpenPaceAsync(harness, deadline);
 
             Assert.Equal("1", await ValueAsync(harness, deadline, Climbs));
@@ -100,7 +100,7 @@ public class ReadinessPacePageTests(ITestOutputHelper output)
                 "Hatch files up to 12 shaping tickets a day. Past that, an ask waits, and is filed oldest first as room opens, on a look every 15 minutes.");
             await ShootAsync(harness, deadline, $"pace-saved-{profileName}");
 
-            await harness.GoToAsync(deadline, "/readiness?view=report");
+            await harness.GoToAsync(deadline, "/portfolio?view=report");
             await OpenPaceAsync(harness, deadline);
             Assert.Equal("5", await ValueAsync(harness, deadline, Allowance));
             Assert.Equal("12", await ValueAsync(harness, deadline, Shaping));
@@ -110,7 +110,7 @@ public class ReadinessPacePageTests(ITestOutputHelper output)
     public Task ARefusedNumber_ShowsTheServersSentenceBesideItsBox_AndTheOthersAreSaved() =>
         RunAsync("ReadinessPaceRefusal", null, async (harness, deadline, baseUrl) =>
         {
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await OpenPaceAsync(harness, deadline);
 
             await TypeAsync(harness, deadline, Climbs, "101");
@@ -135,7 +135,7 @@ public class ReadinessPacePageTests(ITestOutputHelper output)
     public Task RaisingTheNumberClimbingAtOnce_ChangesTheOpenAreasLine_WithNoReload() =>
         RunAsync("ReadinessPaceRaise", null, async (harness, deadline, baseUrl) =>
         {
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             var row = ".hatch-readiness-row__title:text-is(\"Billing\")";
             await harness.WaitForVisibleAsync(deadline, row);
             await harness.ClickAsync(deadline, row);
@@ -160,7 +160,7 @@ public class ReadinessPacePageTests(ITestOutputHelper output)
         RunAsync("ReadinessPaceNonOwner", null, async (harness, deadline, baseUrl) =>
         {
             await deadline.BoundAsync("taking the project's members away", () => DisownAsync(harness.Services, "CLS"));
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await OpenPaceAsync(harness, deadline);
 
             await SaysAsync(harness, deadline, Climbs, "Up to 1 area climbs at once. Past that, an area waits in line for a place.");
@@ -180,7 +180,7 @@ public class ReadinessPacePageTests(ITestOutputHelper output)
         RunAsync("ReadinessPaceOrphaned", null, async (harness, deadline, baseUrl) =>
         {
             await deadline.BoundAsync("setting an allowance by somebody who has left", () => OrphanAsync(harness.Services, "CLS", 8));
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await OpenPaceAsync(harness, deadline);
 
             await SaysAsync(harness, deadline, Allowance, HoldsNothing);
@@ -204,7 +204,7 @@ public class ReadinessPacePageTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, "/projects");
             await harness.ClickAsync(deadline, "tr:has(code:text-is(\"CLS\")) button:text-is(\"Edit\")");
             var edit = "[role=dialog]:has(h3:text-is(\"Edit CLS\"))";
-            var link = $"{edit} a:text-is(\"Readiness\")";
+            var link = $"{edit} a:text-is(\"Portfolio\")";
             await harness.WaitForVisibleAsync(deadline, link);
             Assert.Equal(0, await CountAsync(harness, deadline, $"{edit} label:has-text(\"Areas climbing at once\")"));
             await harness.EvaluateOnAsync<bool>(deadline, "scrolling the link into view", link,

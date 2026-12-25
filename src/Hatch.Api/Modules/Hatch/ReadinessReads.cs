@@ -48,9 +48,13 @@ internal static class ReadinessReads
     /// history, and why each waiting climb waits. The same statements as <see cref="ReadAsync"/>, however it is called.
     /// </summary>
     /// <param name="proposalsListed">The most waiting pitches each project lists; the rest are counted.</param>
+    /// <param name="everyPitch">
+    /// True to read the waiting pitches of a project with no ladder too. They come back in <see cref="Stood.LadderlessPitches"/>,
+    /// never in the project's own <c>Proposals</c>, so the page, the file and the post read as before.
+    /// </param>
     internal static async Task<Stood> StandAsync(
         HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, DateTimeOffset since, string basis, ChatLinkRoster? foot, CancellationToken ct,
-        bool withCost = false, int proposalsListed = ProposalsListed)
+        bool withCost = false, int proposalsListed = ProposalsListed, bool everyPitch = false)
     {
         var readAt = time.GetUtcNow();
 
@@ -218,7 +222,7 @@ internal static class ReadinessReads
         var laddered = ladders.Keys.Order().ToList();
         var climbing = await ClimbStanding.ReadAsync(db, laddered, ct);
         var leftOpen = await LeftOpenAsync(db, laddered, statuses, ct);
-        var proposals = foot is null ? [] : await ProposalsAsync(db, ladders, proposalsListed, ct);
+        var proposals = foot is null ? [] : await ProposalsAsync(db, ladders, everyPitch ? projectIds : [.. ladders.Keys], proposalsListed, ct);
         var starts = foot is null || laddered.Count == 0 ? null : await StartsAsync(db, laddered, readAt, ct);
         var owners = foot is null
             ? []
@@ -332,7 +336,7 @@ internal static class ReadinessReads
 
         var dtos = projects.Select(p =>
         {
-            var listed = proposals.GetValueOrDefault(p.Id);
+            var listed = ladders.ContainsKey(p.Id) ? proposals.GetValueOrDefault(p.Id) : null;
 
             ReadinessAllowanceDto? allowance = null;
             List<ReadinessStartedPitchDto>? started = null;
@@ -373,16 +377,22 @@ internal static class ReadinessReads
         return new Stood(
             dto, history,
             standingOf.Where(s => s.Value.Judgement.Waiting is not null).ToDictionary(s => s.Key, s => s.Value.Judgement.Waiting!.Why),
-            climbing);
+            climbing,
+            proposals.Where(p => !ladders.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value.Listed));
     }
 
     /// <summary>A read, and what it worked out that the page does not carry.</summary>
     /// <param name="History">Each area's level changes, oldest first, by area id.</param>
     /// <param name="WaitWhy">Why each waiting climb waits, one of the <see cref="ClimbWait"/> words, by area id.</param>
     /// <param name="Standing">Each laddered project's climbs as <see cref="ClimbStanding"/> read them, by project id.</param>
+    /// <param name="LadderlessPitches">
+    /// The waiting pitches of each project with no ladder, by project id, where the read asked for every pitch; empty
+    /// otherwise. Their level is 0 and their level name empty: no ladder names one, and the list does not send either.
+    /// </param>
     internal sealed record Stood(
         ReadinessDto Read, ILookup<long, (int Level, DateTimeOffset At)> History, IReadOnlyDictionary<long, string> WaitWhy,
-        IReadOnlyDictionary<int, ClimbStandingRead> Standing);
+        IReadOnlyDictionary<int, ClimbStandingRead> Standing,
+        IReadOnlyDictionary<int, IReadOnlyList<ReadinessProposalDto>> LadderlessPitches);
 
     /// <summary>
     /// The issues each area's newest climb left open, by area id: only where that climb ended by lowering or clearing its
@@ -440,17 +450,18 @@ internal static class ReadinessReads
                 .ToList());
 
     /// <summary>
-    /// The waiting pitches of each project that has a ladder, by project id: an entry for every one of them, empty where
+    /// The waiting pitches of each project given, by project id: an entry for every one of them, empty where
     /// none waits. The project's own come first, then those from outside; within each, the agents' pick first (yes plus
     /// yes with design, less no), then the older. Two statements however many wait, neither reading a body, and none
-    /// where no project has a ladder.
+    /// where no project is given. A project with no entry in <paramref name="ladders"/> reads level 0 with no name:
+    /// only the server sees that, the list leaves both out.
     /// </summary>
     private static async Task<Dictionary<int, Proposals>> ProposalsAsync(
-        HatchContext db, Dictionary<int, ReadinessLadderDto> ladders, int listedAtMost, CancellationToken ct)
+        HatchContext db, Dictionary<int, ReadinessLadderDto> ladders, List<int> given, int listedAtMost, CancellationToken ct)
     {
-        if (ladders.Count == 0) return [];
+        if (given.Count == 0) return [];
 
-        var projectIds = ladders.Keys.Order().ToList();
+        var projectIds = given.Order().ToList();
         var waiting = await db.Pitches.AsNoTracking()
             .Where(p => p.State == PitchStates.Waiting && projectIds.Contains(p.ProjectId))
             .Select(p => new { p.Id, p.ProjectId, p.Title, p.SourceKind, p.Source, p.Asked, p.CreatedAt })
@@ -481,14 +492,15 @@ internal static class ReadinessReads
                     .Take(listedAtMost)
                     .Select(r =>
                     {
-                        var level = r.Pitch.SourceKind == PitchSourceKinds.Outside ? 1 : 2;
+                        var laddered = ladders.TryGetValue(id, out var ladder);
+                        var level = !laddered ? 0 : r.Pitch.SourceKind == PitchSourceKinds.Outside ? 1 : 2;
                         var source = r.Pitch.SourceKind is PitchSourceKinds.Person or PitchSourceKinds.Key
                             ? ShapingFiler.AskedBy(r.Pitch.Source)
                             : r.Pitch.Source;
 
                         return new ReadinessProposalDto(
                             r.Pitch.Id, r.Pitch.Title, r.Pitch.SourceKind, source, r.Pitch.Asked, r.Pitch.CreatedAt, r.Agents,
-                            level, LevelName(ladders[id], level));
+                            level, laddered ? LevelName(ladder, level) : "");
                     })
                     .ToList();
 
