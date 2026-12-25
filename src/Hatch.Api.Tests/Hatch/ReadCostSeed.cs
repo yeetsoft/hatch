@@ -470,6 +470,9 @@ internal static class ReadCostSeed
     /// <summary>Capabilities on the ambition <see cref="AddAmbitionAsync" /> adds.</summary>
     public const int AmbitionCapabilities = 3;
 
+    /// <summary>The issues <see cref="AddAmbitionAsync" /> puts sessions on: two epics and a story, each a counted issue of some area (HA-3929).</summary>
+    public const int CostCountedIssues = 3;
+
     /// <summary>
     /// One ambition under the first project, for the read of what changed under it. Passed to
     /// <see cref="SeedAsync"/> as <c>extend</c>, so the reads that do not know of ambitions keep the
@@ -499,6 +502,31 @@ internal static class ReadCostSeed
         var firstEpic = Issue("epic", "the first epic", board.Doing, ambition.Id, windowStart.AddDays(3));
         var secondEpic = Issue("epic", "the second epic", board.Todo, ambition.Id, windowStart.AddDays(4));
         db.Issues.AddRange(firstEpic, secondEpic);
+        await db.SaveChangesAsync();
+
+        // A story under the first epic, and sessions on the epics and the story, one without a price, for what an area
+        // has cost (HA-3929): the two epics are what a climb filed or a capability serves, so the read joins them.
+        var story = Issue("story", "a story under the first epic", board.Doing, firstEpic.Id, windowStart.AddDays(3));
+        db.Issues.Add(story);
+        await db.SaveChangesAsync();
+        var sessions = 0;
+        void Spend(EfHatchIssue issue, decimal? usd)
+        {
+            var at = windowStart.AddDays(5).AddHours(sessions);
+            db.WorkLog.Add(new EfHatchWorkLogEntry
+            {
+                IssueId = issue.Id, SessionId = $"cost-{++sessions}", StartedAt = at, EndedAt = at.AddMinutes(20),
+                DurationMs = 1_200_000, Title = "a priced session", Turns = 10, InputTokens = 1000, OutputTokens = 200,
+                CostUsd = usd, CreatedAt = at.AddMinutes(20),
+            });
+        }
+
+        Spend(firstEpic, 1.5m);
+        Spend(firstEpic, 0.75m);
+        Spend(story, 2m);
+        Spend(story, 0.25m);
+        Spend(secondEpic, 3m);
+        Spend(secondEpic, null);
         await db.SaveChangesAsync();
 
         // The areas the capabilities are placed in, each at a level of its own, for the readiness read.
@@ -593,6 +621,12 @@ internal static class ReadCostSeed
         {
             ClimbId = climbs[0].Id, IssueId = firstEpic.Id, ProjectId = board.ProjectA, AreaId = areas[0].Id, Level = 3, FiledAt = now.AddDays(-2),
         });
+        // The second epic is filed for a second area, one the first epic also serves, so the cost read joins both ways.
+        if (areas.Count > 1)
+            db.AreaClimbIssues.Add(new EfHatchAreaClimbIssue
+            {
+                ClimbId = climbs[1].Id, IssueId = secondEpic.Id, ProjectId = board.ProjectA, AreaId = areas[1].Id, Level = 3, FiledAt = now.AddDays(-2),
+            });
 
         // A verdict and the event the route writes beside it.
         void Judge(EfHatchCapability capability, string verdict, DateTimeOffset at)

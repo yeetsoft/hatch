@@ -5377,7 +5377,16 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   ladder sends no statement for it. A project with a ladder carries `proposals`, its waiting pitches without their
   bodies, and `proposalsMore` past the first 200; neither is in the JSON of a project without one. Two statements read
   them for every laddered project at once: the pitches, and the keys' latest calls counted. Only this route asks: the
-  readiness file, the Slack post and the goal slot do not.
+  readiness file, the Slack post and the goal slot do not. Each area, a heading's too, and each project also carries `cost`
+  (`spentUsd`, `unpricedSessions`), and only this route asks for it (`withCost`): the slot route, the PDF
+  and the post do not. An area counts every issue a climb filed for it (`AreaClimbIssues`, open or
+  ended) and every epic serving one of its capabilities, each with everything beneath it, joined by id so
+  each is counted once; nothing rolls up from an area under it, and a project sums its areas' issues
+  joined. `ReadinessReads.CostsAsync` sends three statements however many areas there are: the climb
+  issues, the issue tree (`AmbitionBudget.DescendantsAsync`, shared with `SpentAsync`) and the work
+  log summed by issue, the last two through no query filter and on boards only, so a session in a
+  project the reader cannot see still counts. A session with no price adds one to `unpricedSessions`.
+  The read is 36 statements with a ladder, and the last two are skipped where no area has an issue to count from.
 
 ### Capability
 
