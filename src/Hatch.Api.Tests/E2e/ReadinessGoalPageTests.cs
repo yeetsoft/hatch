@@ -96,7 +96,7 @@ public class ReadinessGoalPageTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             var seeded = await deadline.BoundAsync("filing a project with an area", () => FileAsync(baseUrl));
 
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await harness.WaitForVisibleAsync(deadline, RowTitle(Area));
 
@@ -262,7 +262,7 @@ public class ReadinessGoalPageTests(ITestOutputHelper output)
     /// <summary>Reads the page again, as a visit would, and opens the area.</summary>
     private static async Task OpenAreaAsync(E2eHarness harness, Deadline deadline)
     {
-        await harness.GoToAsync(deadline, "/readiness?view=report");
+        await harness.GoToAsync(deadline, "/portfolio?view=report");
         await harness.WaitForVisibleAsync(deadline, RowTitle(Area));
         await harness.ClickAsync(deadline, RowTitle(Area));
         await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-goal");

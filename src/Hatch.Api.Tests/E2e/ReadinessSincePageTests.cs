@@ -98,7 +98,7 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
             await deadline.BoundAsync("filing the areas and their history", () => SeedAsync(baseUrl, harness.Services));
 
             // A first visit: the last seven days, said beside the press, and recorded once.
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?view=report");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?view=report");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await WaitForRowsAsync(harness, deadline, "Alerts:rose from 4|Billing:fell from 7|Menus:-|Search:-|Stations:|Sensors:-");
             await harness.WaitForVisibleAsync(deadline, $"{Note}:text-is(\"This is your first visit, so this covers the last seven days.\")");
@@ -197,7 +197,7 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
             }
 
             // Coming back is a visit like any other: it reads from the one just recorded, with no first-visit note.
-            await harness.GoToAsync(deadline, "/readiness?view=report");
+            await harness.GoToAsync(deadline, "/portfolio?view=report");
             await WaitForRowsAsync(harness, deadline, "Alerts:-|Billing:-|Menus:-|Search:-|Stations:|Sensors:-");
             Assert.False(await harness.IsVisibleAsync(deadline, Note));
 
@@ -233,7 +233,7 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
             await deadline.BoundAsync("filing the areas and their history", () => SeedAsync(baseUrl, harness.Services));
 
             // A value that is not an instant is ignored, and says nothing: the page reads as a first visit.
-            await harness.OpenAsync(deadline, baseUrl, "/readiness?since=nonsense");
+            await harness.OpenAsync(deadline, baseUrl, "/portfolio?since=nonsense");
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await WaitForRowsAsync(harness, deadline, "Alerts:rose from 4|Billing:fell from 7|Menus:-|Search:-|Stations:|Sensors:-");
             await harness.WaitForVisibleAsync(deadline, $"{Note}:text-is(\"This is your first visit, so this covers the last seven days.\")");
@@ -243,7 +243,7 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
 
             // A link that names an instant ten days back, with its colon and zone written as a link writes them.
             var instant = DateTimeOffset.UtcNow.AddDays(-10).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
-            await harness.GoToAsync(deadline, "/readiness?since=" + Uri.EscapeDataString(instant));
+            await harness.GoToAsync(deadline, "/portfolio?since=" + Uri.EscapeDataString(instant));
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-chart");
             await WaitForRowsAsync(harness, deadline, "Alerts:rose from 4|Billing:fell from 7|Menus:-|Search:-|Stations:|Sensors:-");
             await harness.WaitForFunctionAsync(

@@ -23,8 +23,8 @@ describe('FiledForLine', () => {
     expect(words).toBe('Filed for Billing, TRL 3 (Proof of concept)');
   });
 
-  it("links the area's name to its row on Readiness", () => {
-    expect(draw({ climbLevel })).toMatch(/<a href="\/readiness\?area=7"[^>]*>Billing<\/a>/);
+  it("links the area's name to its row on Portfolio", () => {
+    expect(draw({ climbLevel })).toMatch(/<a href="\/portfolio\?area=7"[^>]*>Billing<\/a>/);
   });
 
   it('draws nothing for any other issue', () => {

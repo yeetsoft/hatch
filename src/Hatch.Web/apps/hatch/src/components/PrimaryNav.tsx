@@ -110,8 +110,8 @@ function AssistantNavLink() {
  * menus, with the Assistant's mark right before Search. Where the bar is short
  * of room (lib/barFold.ts) the three menus are one `MainMenu` button instead,
  * and further along Search and the Assistant head its list too.
- * Ambitions and Readiness are the first rows of Track. The board is the logo's,
- * and Docs the settings menu's. For a person who chose Ambitions or Readiness
+ * Ambitions and Portfolio are the first rows of Track. The board is the logo's,
+ * and Docs the settings menu's. For a person who chose Ambitions or Portfolio
  * as their home screen the logo is that page's, so a Board row stands in its
  * place in Track. `lib/nav.ts` is the one place to change what it shows or
  * where a page lives; this component only draws whatever that file returns.
