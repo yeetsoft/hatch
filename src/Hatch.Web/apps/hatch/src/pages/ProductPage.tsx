@@ -104,7 +104,7 @@ function ProductContent({ id }: { id: number | undefined }) {
 export function NothingHere({ scopeKeys }: { scopeKeys: string[] }) {
   return (
     <div className="hatch-page">
-      <EmptyState message="Nothing here" action={<Link to={scopedPath('/readiness', scopeKeys)}>Back to Readiness</Link>} />
+      <EmptyState message="Nothing here" action={<Link to={scopedPath('/portfolio', scopeKeys)}>Back to Portfolio</Link>} />
     </div>
   );
 }

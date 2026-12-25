@@ -14,7 +14,7 @@ using SignedOut = Hatch.Api.Tests.E2e.PeckSignedOutTests;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-4079: one product area's own page, rendered. A person reaches it from the open detail on Readiness, reads each of
+/// HA-4079: one product area's own page, rendered. A person reaches it from the open detail on Portfolio, reads each of
 /// its five tabs, and changes a goal from it with no reload; an area with nothing on it says so tab by tab; and a person
 /// whose scope does not reach the project reads <c>Nothing here</c>. Run at the desktop viewport in Chromium and at the
 /// <c>iPhone 14 Pro</c> profile in WebKit, where every press must be at least 44px tall and nothing may scroll sideways.
@@ -65,7 +65,7 @@ public class ReadinessProductPageTests(ITestOutputHelper output)
             var area = await deadline.BoundAsync("filing a full area", () => FileFullAsync(baseUrl));
 
             // From the open detail on Readiness.
-            await harness.OpenAsync(deadline, baseUrl, $"/readiness?view=report&area={area}");
+            await harness.OpenAsync(deadline, baseUrl, $"/portfolio?view=report&area={area}");
             await harness.WaitForVisibleAsync(deadline, $"#readiness-detail-{area} a:text-is(\"Open its page\")");
             await harness.EvaluateOnAsync<bool>(
                 deadline, "scrolling the link into view", $"#readiness-detail-{area} a:text-is(\"Open its page\")",

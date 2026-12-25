@@ -256,7 +256,7 @@ describe('commandRows', () => {
       'Go to Assistant',
       'Go to Search',
       'Go to Ambitions',
-      'Go to Readiness',
+      'Go to Portfolio',
       'Go to Dreams',
       'Go to Pitches',
     ]);

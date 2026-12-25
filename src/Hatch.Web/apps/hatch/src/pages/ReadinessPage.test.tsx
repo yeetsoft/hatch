@@ -270,7 +270,7 @@ describe('the parts around the chart', () => {
   const html = page(read(projectA));
 
   it('names the page and ends its first line with the link that opens the scale', () => {
-    expect(html).toContain('<h1>Readiness</h1>');
+    expect(html).toContain('<h1>Portfolio</h1>');
     expect(html).toMatch(/<a href="#about-trl"[^>]*>How TRL works<\/a>/);
   });
 
@@ -318,8 +318,8 @@ describe('the read failing', () => {
   );
 
   it('keeps the header and says what failed, with a way to try again', () => {
-    expect(html).toContain('<h1>Readiness</h1>');
-    expect(html).toContain('Readiness could not be read: the server said no');
+    expect(html).toContain('<h1>Portfolio</h1>');
+    expect(html).toContain('Portfolio could not be read: the server said no');
     expect(html).toContain('Try again');
   });
 });
@@ -605,7 +605,7 @@ describe('what agents started, under the proposals', () => {
 
     expect(html).toContain('>Started by agents</h3>');
     expect(rows(html)).toContain('href="/pitches?pitch=21"');
-    expect(rows(html)).toContain('href="/readiness?area=7"');
+    expect(rows(html)).toContain('href="/portfolio?area=7"');
     expect(rows(html)).toContain('<span>ci said yes</span><span>16 Dec</span>');
     expect(rows(html)).toContain('<span>ci said yes, with design</span><span>13 Dec</span>');
   });
@@ -614,7 +614,7 @@ describe('what agents started, under the proposals', () => {
     const html = page(read({ ...projectA, startedByAgents: [starts[1]] }));
 
     expect(rows(html)).toContain('href="/pitches?pitch=22"');
-    expect(rows(html)).not.toContain('/readiness?area=');
+    expect(rows(html)).not.toContain('/portfolio?area=');
     expect(rows(html).match(/<a /g)).toHaveLength(1);
   });
 

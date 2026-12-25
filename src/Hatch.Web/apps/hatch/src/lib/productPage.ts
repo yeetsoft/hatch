@@ -18,7 +18,7 @@ export function chartPath(id: number | undefined, scopeKeys: string[]): string {
   const params = new URLSearchParams({ view: 'report' });
   if (id !== undefined) params.set('area', String(id));
   if (scopeKeys.length > 0) params.set(SCOPE, scopeKeys.join(','));
-  return `/readiness${scopeSearch(params)}`;
+  return `/portfolio${scopeSearch(params)}`;
 }
 
 export const PRODUCT_TABS = [

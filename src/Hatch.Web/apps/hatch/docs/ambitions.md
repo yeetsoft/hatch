@@ -7,7 +7,7 @@ summary: Take an idea to a running ambition in the browser, then every part of h
 
 An ambition is the largest aim Hatch tracks: what you are driving at, written as a few capabilities that each say how anyone would tell it is true. Sessions carve epics under it, a pass at a time, and check every capability against the trunk until all of them hold. Take an ambition when the aim is bigger than one epic and you cannot yet say which epics it needs; take an epic when you already know the work.
 
-An ambition can also begin from a gap on the [Readiness](readiness) page: **Put on the board** on an area's goal files one ambition for the capabilities in the gap that have nothing behind them.
+An ambition can also begin from a gap on the [Portfolio](readiness) page: **Put on the board** on an area's goal files one ambition for the capabilities in the gap that have nothing behind them.
 
 ## From an idea to a running ambition
 
@@ -88,7 +88,7 @@ statement and a line saying how anyone would tell. An ambition holds an
 ordered list of them. Each is a row of its own, not text in the description or the
 Specification, so it can be counted and, later, judged.
 
-A capability that sits in an area of [Readiness](readiness) shows the area and
+A capability that sits in an area of [Portfolio](readiness) shows the area and
 the level under its statement, e.g. *Billing, TRL 6* or
 *Alerts › Email alerts, TRL 6*. One in no area shows neither.
 
@@ -666,7 +666,7 @@ follows the tab's project scope the same way Plan and Ballot do, and nothing is
 stored for it.
 
 A person may make this page their home screen, in the **Home screen** card
-on the Settings page, where [Readiness](readiness#the-readiness-page) is the
+on the Settings page, where [Portfolio](readiness#the-portfolio-page) is the
 other page offered beside the board. The root address (`/`) then opens Ambitions, and the
 **Hatch** logo leads here too; the board is the default, and what a person
 who has chosen nothing gets. The board is never lost to the choice: it has

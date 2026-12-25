@@ -178,7 +178,7 @@ export function ReadinessFailed({
     <div className="hatch-page">
       <ReadinessHeader onView={onView} />
       <div className="hatch-readiness-failed" role="alert">
-        <p className="text-danger">Readiness could not be read: {error}</p>
+        <p className="text-danger">Portfolio could not be read: {error}</p>
         <Button onClick={onRetry}>Try again</Button>
       </div>
     </div>
@@ -199,7 +199,7 @@ export function ReadinessHeader({
 } = {}) {
   return (
     <PageHeader
-      title="Readiness"
+      title="Portfolio"
       switcher={onView && <AmbitionViewSwitch mode="report" onView={onView} />}
       description={
         <>

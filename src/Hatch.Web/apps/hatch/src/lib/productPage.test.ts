@@ -44,8 +44,8 @@ describe('productPagePath', () => {
 
 describe('chartPath', () => {
   it('opens the chart at the area, with the scope', () => {
-    expect(chartPath(7, [])).toBe('/readiness?view=report&area=7');
-    expect(chartPath(7, ['AER'])).toBe('/readiness?view=report&area=7&scope=AER');
+    expect(chartPath(7, [])).toBe('/portfolio?view=report&area=7');
+    expect(chartPath(7, ['AER'])).toBe('/portfolio?view=report&area=7&scope=AER');
   });
 });
 

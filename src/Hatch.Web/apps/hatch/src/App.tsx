@@ -23,6 +23,7 @@ import { ScopeControl } from './components/ScopeControl';
 import { HomeRoute } from './pages/HomeRoute';
 import { BoardPage } from './pages/BoardPage';
 import { bulkRedirectPath } from './lib/search';
+import { ReadinessRedirect } from './lib/readinessRedirect';
 import { IssueRoute } from './pages/IssueRoute';
 import {
   DesignIndexPage,
@@ -216,7 +217,7 @@ function AppShell() {
               homeHref={appHref(scopedPath(HOME, keys))}
               /* The bar has no Board word: the logo is the way home, so it is
                  named for where it goes - the board, unless the person chose
-                 Ambitions or Readiness as their home screen on Settings. */
+                 Ambitions or Portfolio as their home screen on Settings. */
               homeLabel={homeLabel(me?.home)}
               homeCurrent={isHomeCurrent(location.pathname, me?.home)}
               width="full"
@@ -283,7 +284,8 @@ function AppShell() {
                       <Route path="/ballot" element={<BallotPage />} />
                       <Route path="/plan" element={<PlanPage />} />
                       <Route path="/ambitions" element={<AmbitionsPage />} />
-                      <Route path="/readiness" element={<ReadinessPage />} />
+                      <Route path="/portfolio" element={<ReadinessPage />} />
+                      <Route path="/readiness" element={<ReadinessRedirect />} />
                       <Route path="/readiness/products/:id" element={<ProductPage />} />
                       <Route path="/dreams" element={<DreamsPage />} />
                       <Route path="/pitches" element={<PitchesPage />} />

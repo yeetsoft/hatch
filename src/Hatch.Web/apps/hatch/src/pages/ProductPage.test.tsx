@@ -47,7 +47,7 @@ describe('ProductBody', () => {
     const html = draw('', false);
     expect(html).toContain('Email alerts');
     expect(html).toContain('Aerial \u203a Alerts');
-    expect(html).toContain('href="/readiness?view=report&amp;area=7"');
+    expect(html).toContain('href="/portfolio?view=report&amp;area=7"');
     expect(html).toContain('href="/board?scope=AER"');
   });
 
@@ -103,6 +103,6 @@ describe('NothingHere', () => {
       </MemoryRouter>,
     );
     expect(html).toContain('Nothing here');
-    expect(html).toContain('href="/readiness?scope=AER"');
+    expect(html).toContain('href="/portfolio?scope=AER"');
   });
 });

@@ -76,7 +76,7 @@ describe('the side the address names', () => {
   });
 
   it('sends a press on a row to the area on the chart', () => {
-    expect(productPath(12)).toBe('/readiness?view=report&area=12');
+    expect(productPath(12)).toBe('/portfolio?view=report&area=12');
     expect(readinessMode(address(productPath(12).split('?')[1]))).toBe('report');
   });
 });

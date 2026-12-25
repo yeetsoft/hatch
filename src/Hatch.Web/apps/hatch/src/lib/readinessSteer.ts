@@ -37,7 +37,7 @@ export function withReadinessMode(params: URLSearchParams, mode: ReadinessMode):
 }
 
 /** Where pressing a row goes: the area on the chart, until products have their own page. */
-export const productPath = (id: number): string => `/readiness?view=report&area=${id}`;
+export const productPath = (id: number): string => `/portfolio?view=report&area=${id}`;
 
 export const HEADING_WORDS = 'Heading, no level of its own';
 export const NO_AREA_WORDS = 'No project in scope has an area yet.';

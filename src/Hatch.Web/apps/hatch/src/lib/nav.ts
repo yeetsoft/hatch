@@ -35,7 +35,7 @@ export const NAV: NavEntry[] = [
     // to it: the plan ahead, the measures of flow, and the record behind both.
     rows: [
       { to: '/ambitions', label: 'Ambitions' },
-      { to: '/readiness', label: 'Readiness' },
+      { to: '/portfolio', label: 'Portfolio' },
       { to: '/dreams', label: 'Dreams' },
       { to: '/pitches', label: 'Pitches' },
       { to: '/plan', label: 'Plan' },
@@ -112,12 +112,12 @@ export const assistantHolding = (runners: string[]): string => `Assistant, holdi
     goes, and what it is called. One table, so a new home page is one line. */
 const HOMES: Record<'ambitions' | 'readiness', { to: string; label: string }> = {
   ambitions: { to: '/ambitions', label: 'Ambitions' },
-  readiness: { to: '/readiness', label: 'Readiness' },
+  readiness: { to: '/portfolio', label: 'Portfolio' },
 };
 
 const chosenHome = (home?: Me['home']) => (home === 'ambitions' || home === 'readiness' ? HOMES[home] : null);
 
-/** The address of the page `home` names: `/ambitions` or `/readiness` for a
+/** The address of the page `home` names: `/ambitions` or `/portfolio` for a
     person who chose one, the board's own address for anybody else. */
 export function homeAddress(home?: Me['home']): string {
   return chosenHome(home)?.to ?? BOARD;
@@ -131,7 +131,7 @@ export function isHomeCurrent(pathname: string, home?: Me['home']): boolean {
 }
 
 /** The logo's accessible name for a person whose home screen is `home`:
-    `Ambitions` or `Readiness` for a person who chose one on Settings,
+    `Ambitions` or `Portfolio` for a person who chose one on Settings,
     `Board` for anybody else, including nobody answered yet. */
 export function homeLabel(home?: Me['home']): string {
   return chosenHome(home)?.label ?? HOME_LABEL;
@@ -146,7 +146,7 @@ const standIn = (row: NavRow, home?: Me['home']): NavRow => (row.to === chosenHo
 
 /** `NAV`, with the admin-only rows dropped for anybody else, and a group left
     with nothing in it dropped along with them - a menu never opens on
-    nothing. For a person whose `home` is Ambitions or Readiness, a Board row
+    nothing. For a person whose `home` is Ambitions or Portfolio, a Board row
     stands in that page's place in Track: the logo is their way to it. */
 export function navFor(isAdmin: boolean, home?: Me['home']): NavEntry[] {
   return NAV.map((entry): NavEntry | null => {
@@ -187,21 +187,26 @@ function matches(pathname: string, to: string): boolean {
   return path === target || path.startsWith(`${target}/`);
 }
 
+/** A product's page kept its address when the screen that opens it moved to
+    `/portfolio`, so it counts as a page under that row. */
+const PRODUCT_PAGES = '/readiness/products';
+
 /** The group holding the page at `pathname`, by NavLink's own rule - equal, or
     equal up to a following "/", ignoring case - so a trigger and its marked
     row never disagree. Gated rows still count, so an Admin reaching a Manage
     page by URL still lights Manage. Top-level links are never a match, and
-    neither is the root (`HOME`). Ambitions and Readiness are rows of Track, so
+    neither is the root (`HOME`). Ambitions and Portfolio are rows of Track, so
     they light it - except on the person's own home page, which the logo lights
     instead. Where `home` names one of them, the board is that row's stand-in
     and lights Track the same way. */
 export function activeGroup(pathname: string, home?: Me['home']): NavGroup | null {
   if (isHomeCurrent(pathname, home)) return null;
+  const page = matches(pathname, PRODUCT_PAGES) ? HOMES.readiness.to : pathname;
   for (const entry of NAV) {
     if (entry.kind !== 'group') continue;
     // A row and its stand-in both count: the home page's own sub-pages still
     // belong to Track, though its row now reads Board.
-    if (entry.rows.some((row) => matches(pathname, row.to) || matches(pathname, standIn(row, home).to))) return entry;
+    if (entry.rows.some((row) => matches(page, row.to) || matches(page, standIn(row, home).to))) return entry;
   }
   return null;
 }

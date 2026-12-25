@@ -6,7 +6,7 @@ summary: The seven columns a stock board ships with, and who moves work out of e
 ---
 
 This is the stock board, which is what the **Hatch** logo at the left of the
-bar opens, unless the person chose Ambitions or Readiness in the Home screen
+bar opens, unless the person chose Ambitions or Portfolio in the Home screen
 card on the Settings page: the board is the home page otherwise. It also has its own
 address, `/board`, which draws it for everybody whatever their home screen.
 A person who chose one of them has the logo for it, so a **Board** row
