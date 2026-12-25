@@ -5427,13 +5427,17 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   left out of L and never read as zero. The median is the middle figure, or the mean of the middle two, unrounded, and
   `areas` is the count. The window ignores `since`. It adds no statement: the history and the cost split are already loaded.
 
-- **`GET /api/readiness/areas`** (`ReadinessController.GetAreas`, `ReadinessAreaRows`) answers `{ readAt, total, rows, proposals }`: one page of
+- **`GET /api/readiness/areas`** (`ReadinessController.GetAreas`, `ReadinessAreaRows`) answers `{ readAt, total, rows, proposals, projects }`: one page of
   area rows, one for each area of the projects in scope or the one `?projectId=` names (`404` as `GET /api/readiness`),
   and every waiting pitch of those projects. It calls `ReadinessReads.StandAsync` once - the read above, with the cost and the
   foot, `since` the instant of the read and the proposals not cut at 200 - so the climb, drafts, numbers, cost, proposals
   and starts are each read once for every area, and it sends the same statements for one area, twenty and a thousand
   (`ReportReadCostTests`). `ReadAsync` is `StandAsync`'s `.Read`, so `GET /api/readiness` is unchanged. `StandAsync` also
-  returns each area's level history and why each waiting climb waits, which the page does not carry. Narrowing, ordering and paging are done in memory by
+  returns each area's level history, why each waiting climb waits and each laddered project's climb standing. `projects` is one
+  `{ id, key, areasClimbingAtOnce, areasClimbing, levelCosts, levelCostDays }` for each project with an area row on the page
+  or a waiting pitch, by key: the project's setting; how many of its areas are `climbing`, whatever the filter, search or
+  page, which may exceed the setting; the read's `levelCosts` for it, `[]` where no level has a figure; and
+  `levelCostDays`. A project with no ladder has only `id` and `key`. Narrowing, ordering and paging are done in memory by
   `ReadinessAreaRows`. `movedAt` is the newest level-history row, null for a heading. `waitsOn` is a person by the first
   of: the climb waits for `shaping` and the area has no shaping ask, or waits for `closed` or `no_row` (its own sentence);
   a capability in the goal's gap waits on a person; the goal's day has passed. A heading never does. `filter` is repeated
@@ -5441,6 +5445,12 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   `started-by-agent` (the project's `startedByAgents` names the area), `much-used-at-rest` (needs `used`; the top quarter of the
   project's areas holding that number, ties at the cutoff in) and `has-proposal`: a waiting pitch belongs to no area until a
   yes, so this is the proposals view, with no area rows and `total` 0. `order` ties break by project key, tree position, id.
+  A key may read it.
+- **`GET /api/readiness/areas/{id}`** (`ReadinessController.GetAreaPage`) answers `{ readAt, levels, stages, area, project,
+  path, pitch }`: one area's page. It calls `ReadinessReads.StandAsync` for the area's project, with the cost and no foot,
+  so `area` is what `GET /api/readiness` answers for it, and `project` holds every area of the project, because the page's
+  presses read the areas beside and under this one. `pitch` is `PitchesController.ReadAsync`'s, left out where there is
+  none. One `404` covers an area that is not there, one out of the caller's scope and one whose project is not a board.
   A key may read it.
 
 ### Capability

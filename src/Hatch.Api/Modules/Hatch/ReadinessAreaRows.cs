@@ -115,10 +115,33 @@ internal static class ReadinessAreaRows
         var matched = filters.Contains(HasProposal) ? [] : items.Where(i => Matches(i, filters, ask.Search)).ToList();
         var ordered = Sorted(matched, ask.Order.ToLowerInvariant(), ask.Desc);
 
-        return new ReadinessAreaListDto(read.ReadAt, matched.Count, ordered.Skip(ask.Offset).Take(ask.Limit).Select(i => i.Row).ToList(), proposals);
+        var rows = ordered.Skip(ask.Offset).Take(ask.Limit).Select(i => i.Row).ToList();
+
+        return new ReadinessAreaListDto(read.ReadAt, matched.Count, rows, proposals, ProjectsOf(stood, rows.Concat(proposals)));
     }
 
-    private static IReadOnlyList<string> PathOf(ReadinessAreaDto area, Dictionary<long, ReadinessAreaDto> byId)
+    /// <summary>
+    /// What a bulk change needs to know of each project with a row in <paramref name="shown"/>, in the read's order. A project
+    /// with no ladder carries its id and key alone.
+    /// </summary>
+    private static List<ReadinessAreaProjectDto> ProjectsOf(ReadinessReads.Stood stood, IEnumerable<ReadinessRowDto> shown)
+    {
+        var keys = shown.Select(r => r.ProjectKey).ToHashSet();
+
+        return stood.Read.Projects.Where(p => keys.Contains(p.Key)).Select(p =>
+        {
+            // Only a laddered project is in the standing.
+            var standing = stood.Standing.GetValueOrDefault(p.Id);
+
+            return new ReadinessAreaProjectDto(
+                p.Id, p.Key, standing?.AreasClimbingAtOnce, standing?.AreasClimbing,
+                p.Ladder is null ? null : p.LevelCosts,
+                p.Ladder is null ? null : stood.Read.LevelCostDays);
+        }).ToList();
+    }
+
+    /// <summary>The names of the areas above this one, top first, from the areas of its project by id.</summary>
+    internal static IReadOnlyList<string> PathOf(ReadinessAreaDto area, Dictionary<long, ReadinessAreaDto> byId)
     {
         var path = new List<string>();
         var seen = new HashSet<long> { area.Id };

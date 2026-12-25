@@ -329,6 +329,11 @@ public class ReportReadCostTests
         ["GET /api/readiness/areas"] = (
             new(40, 3, 472, 63, "AreaClimbIssues=2;AreaClimbs=2;AreaLevels=2;AreaNumbers=90;AreaShapings=1;Areas=4;Capabilities=54;CapabilityLinks=3;CapabilityVerdicts=176;Comments=223;Issues=3069;PitchVerdicts=6;Pitches=8;ProjectLadders=2;Projects=101;Statuses=27;WorkLogEntries=6"),
             new(40, 3, 817, 407, "AreaClimbIssues=4;AreaClimbs=40;AreaLevels=40;AreaNumbers=180;AreaShapings=20;Areas=64;Capabilities=126;CapabilityLinks=3;CapabilityVerdicts=1856;Comments=723;Issues=3298;PitchVerdicts=120;Pitches=160;ProjectLadders=2;Projects=356;Statuses=30;WorkLogEntries=6")),
+        // One area's page (HA-4078) reads its project as GET /api/readiness does, without the foot: thirty-six statements
+        // at both sizes, four fewer than the list. The measured table, from a run against Postgres 18.
+        ["GET /api/readiness/areas/{id}"] = (
+            new(36, 3, 470, 61, "AreaClimbIssues=2;AreaClimbs=2;AreaLevels=2;AreaNumbers=90;AreaShapings=1;Areas=5;Capabilities=54;CapabilityLinks=3;CapabilityVerdicts=176;Comments=223;Issues=3069;ProjectLadders=2;Projects=99;Statuses=27;WorkLogEntries=6"),
+            new(36, 3, 758, 348, "AreaClimbIssues=4;AreaClimbs=40;AreaLevels=40;AreaNumbers=180;AreaShapings=20;Areas=84;Capabilities=126;CapabilityLinks=3;CapabilityVerdicts=1856;Comments=723;Issues=3298;ProjectLadders=2;Projects=350;Statuses=30;WorkLogEntries=6")),
         // The whole status history of every issue that moved in the two windows, and every session of the
         // tickets done or merged in them: both grow with history, and the seed's large size has more of each
         // inside the window. The measured table, from a run against Postgres (HA-3475).
@@ -380,6 +385,9 @@ public class ReportReadCostTests
         // A page of area rows, narrowed and ordered, with every waiting pitch beside it (HA-3951): the same statements as the
         // readiness read, whatever the page and however many areas. The defaults: the first fifty, in the chart's order.
         new(AreasRead, h => Ok(h.Readiness.GetAreas(null, null, null, null, null, false, 0, 50, default))),
+        // One area's page (HA-4078): the readiness read of its project, without the foot, and two lookups for the area.
+        new("GET /api/readiness/areas/{id}",
+            h => Ok(h.Readiness.GetAreaPage(h.AreaId, new ProjectAccess(h.Db, new StubActorDirectory()), default))),
         new("ColumnNormals.ForAsync", async h => await new ColumnNormals().ForAsync(h.Db, h.Statuses, Now, h.Tree!, default)),
         // The poll's own trail reads, apart from the rest of the poll (HA-2783).
         new("BoardHealthTrail.MovesAsync", async h => await BoardHealthTrail.MovesAsync(h.Db, WindowStart, null, default)),
@@ -672,6 +680,8 @@ public class ReportReadCostTests
         var statuses = await setup.Statuses.AsNoTracking().ToListAsync();
         // Nor the tree the column normals are handed: both of their callers already hold one.
         var tree = await PriorityTree.ForAsync(setup, new StubActorDirectory(), default, ignoreFilters: true);
+        // Nor the area the area page is asked for.
+        var areaId = await setup.Areas.OrderBy(a => a.Id).Select(a => a.Id).FirstAsync();
 
         var measured = new Dictionary<string, Measurement>();
 
@@ -680,7 +690,7 @@ public class ReportReadCostTests
             // Every read gets a context, controllers and caches of its own, so
             // nothing a read before it left behind hides what this one does.
             var m = await ReadCounter.MeasureAsync(connectionString, async db =>
-                await read.Call(Harness.On(db, statuses, tree)));
+                await read.Call(Harness.On(db, statuses, tree, areaId)));
 
             var c = m.Cost;
             measured[read.Name] = new Measurement(new Row(c.Statements, c.IssueLoads, c.Rows, c.RowsOutsideIssueLoads, c.Read), m.Statements);
@@ -887,13 +897,14 @@ public class ReportReadCostTests
         public required HatchContext Db { get; init; }
         public required List<EfHatchStatus> Statuses { get; init; }
         public PriorityTree? Tree { get; init; }
+        public long AreaId { get; init; }
         public required ReportsController Reports { get; init; }
         public required WorkLogController WorkLog { get; init; }
         public required BoardHealthController Health { get; init; }
         public required AmbitionsController Ambitions { get; init; }
         public required ReadinessController Readiness { get; init; }
 
-        public static Harness On(HatchContext db, List<EfHatchStatus> statuses, PriorityTree? tree = null)
+        public static Harness On(HatchContext db, List<EfHatchStatus> statuses, PriorityTree? tree = null, long areaId = 0)
         {
             var time = new FakeTimeProvider(Now);
             var actors = new StubActorDirectory();
@@ -914,6 +925,7 @@ public class ReportReadCostTests
                 Db = db,
                 Statuses = statuses,
                 Tree = tree,
+                AreaId = areaId,
                 Reports = new ReportsController(db, actors, TestClaims.With(), time),
                 WorkLog = new WorkLogController(db, time),
                 Ambitions = new AmbitionsController(db, actors, new StubCallerIdentity(), time),

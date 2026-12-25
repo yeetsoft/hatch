@@ -177,6 +177,8 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPersonScope> PersonScopes => Set<EfHatchPersonScope>();
     public DbSet<EfHatchPersonScopeProject> PersonScopeProjects => Set<EfHatchPersonScopeProject>();
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
+    public DbSet<EfHatchPersonReadinessView> PersonReadinessViews => Set<EfHatchPersonReadinessView>();
+    public DbSet<EfHatchPersonReadinessOpens> PersonReadinessOpens => Set<EfHatchPersonReadinessOpens>();
     public DbSet<EfHatchPersonAway> PersonAways => Set<EfHatchPersonAway>();
     public DbSet<EfHatchAwayReturnDecision> AwayReturnDecisions => Set<EfHatchAwayReturnDecision>();
     public DbSet<EfHatchPersonClock> PersonClocks => Set<EfHatchPersonClock>();
@@ -1896,7 +1898,7 @@ public class HatchContext : DbContext, IModuleContext
         // navigation: the rule should read the same whichever way EF composes
         // it.
         //
-        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonAways, AwayReturnDecisions, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
+        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonReadinessViews, PersonReadinessOpens, PersonAways, AwayReturnDecisions, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
         // (a line is the person's own and must survive its todo leaving their sight, so a filter would hide it; the title is read through the filtered Issues),
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and

@@ -82,6 +82,7 @@ public class ScopeRouteMatrixTests
     private const string ChatRoomRoutesNameNoProject = "channels, test and DELETE room read no project";
     private const string ChatLinksNameNoProject = "a Slack link names a person and a workspace, never a project; an admin sees every one";
     private const string MeChatNamesNoProject = "the caller's own Slack links; workspaces are narrowed by the bound projects the caller sees, pinned in MeChatControllerTests";
+    private const string MeReadinessViewsNameNoProject = "the caller's own saved views of the Steer list; a view holds no scope and no project, pinned in ReadinessViewsControllerTests";
     private const string HouseSettings = "house settings and the agent credentials; no project";
     private const string HouseBackup = "the house backup; no project";
     private const string RunnerBinary = "the runner binary; no project";
@@ -213,6 +214,11 @@ public class ScopeRouteMatrixTests
         ("MeAwayController.DeleteAway", "says the caller is back; it names no project and returns none"),
         ("MeAwayController.PutAway", "sets the time the caller is away until; it names no project and returns none"),
         ("MeHomeController.PutHome", "sets the caller's own home screen; it names no project and returns none"),
+        ("MeReadinessViewsController.DeleteView", MeReadinessViewsNameNoProject),
+        ("MeReadinessViewsController.GetViews", MeReadinessViewsNameNoProject),
+        ("MeReadinessViewsController.PatchView", MeReadinessViewsNameNoProject),
+        ("MeReadinessViewsController.PostView", MeReadinessViewsNameNoProject),
+        ("MeReadinessViewsController.PutOpens", MeReadinessViewsNameNoProject),
         ("MeVisitController.PutAmbitions", "records the caller's own last visit to the Ambitions page; it names no project and returns none"),
         ("MeVisitController.PutReadiness", "records the caller's own last visit to the Readiness page; it names no project and returns none"),
         ("MeWorkSessionsController.Add", "adds a whole work session after the fact for the caller; it names no project and returns none"),
@@ -535,6 +541,7 @@ public class ScopeRouteMatrixTests
         ("AreaNumbersController.GetNumbers", Lookup(t => Get($"/api/areas/{t.AreaId}/numbers"))),
         ("AreasController.DeleteArea", Lookup(t => Delete($"/api/areas/{t.AreaId}")) with { Destructive = true }),
         ("AreasController.GetEvents", Lookup(t => Get($"/api/areas/{t.AreaId}/events"))),
+        ("ReadinessController.GetAreaPage", Lookup(t => Get($"/api/readiness/areas/{t.AreaId}"))),
         ("AreasController.PutNote", Lookup(t => Put($"/api/areas/{t.AreaId}/note", new { text = "a note" }))),
         ("AreasController.DeleteNote", Lookup(t => Delete($"/api/areas/{t.AreaId}/note"))),
         ("AreaNumbersController.PutNumber", Lookup(t => Put($"/api/areas/{t.AreaId}/numbers/visits/{DateTime.UtcNow:yyyy-MM-dd}", new { value = 1 }))),

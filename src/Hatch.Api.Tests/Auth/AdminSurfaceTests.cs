@@ -384,6 +384,9 @@ public class AdminSurfaceTests
         // key-accepting and open to a person, like Get.
         "ReadinessController.GetAreas",
 
+        // One area's page, the same read for a single area: a read, key-accepting and open to a person, like Get.
+        "ReadinessController.GetAreaPage",
+
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
         // asks what it did as readily as a person asks what a runner did.
@@ -494,6 +497,11 @@ public class AdminSurfaceTests
         "MeAwayController.PutAway",
         "MeClockController.PutClock",
         "MeHomeController.PutHome",
+        "MeReadinessViewsController.DeleteView",
+        "MeReadinessViewsController.GetViews",
+        "MeReadinessViewsController.PatchView",
+        "MeReadinessViewsController.PostView",
+        "MeReadinessViewsController.PutOpens",
         "MeVisitController.PutAmbitions",
         "MeVisitController.PutReadiness",
         "MeWorkSessionsController.Add",
@@ -1262,6 +1270,11 @@ public class AdminSurfaceTests
         "MeAwayController.PutAway",
         "MeClockController.PutClock",
         "MeHomeController.PutHome",
+        "MeReadinessViewsController.DeleteView",
+        "MeReadinessViewsController.GetViews",
+        "MeReadinessViewsController.PatchView",
+        "MeReadinessViewsController.PostView",
+        "MeReadinessViewsController.PutOpens",
         "MeVisitController.PutAmbitions",
         "MeVisitController.PutReadiness",
         "MeWorkSessionsController.Add",
@@ -1634,6 +1647,7 @@ public class AdminSurfaceTests
         "QuestionsController.GetIssueQuestions",
         "QuestionsController.GetQuestions",
         "ReadinessController.Get",
+        "ReadinessController.GetAreaPage",
         "ReadinessController.GetAreas",
         "ReadinessController.GetReadinessPdf",
         "ReportsController.GetActivityReport",
