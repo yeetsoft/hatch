@@ -5404,6 +5404,13 @@ unchanged and refused. A key is `403` on all three, and a heading takes no goal 
   log summed by issue, the last two through no query filter and on boards only, so a session in a
   project the reader cannot see still counts. A session with no price adds one to `unpricedSessions`.
   The read is 36 statements with a ladder, and the last two are skipped where no area has an issue to count from.
+  Each project also carries `levelCosts` (`level`, `medianUsd`, `areas`), levels ascending, and the answer carries
+  `levelCostDays` (90); both only where `withCost`, and both left out of the JSON otherwise. `ReadinessLevelCosts.Usual` takes
+  each area's level history (`AreaLevels`) and its `byLevel` and counts an area toward level L where a row at L or above
+  followed a row below L at or after `readAt` minus 90 days (a first row rises from 0; a row exactly 90 days back
+  counts), once however often it rose. The figure is the area's `byLevel` entry for L, whole; an area with no entry for L is
+  left out of L and never read as zero. The median is the middle figure, or the mean of the middle two, unrounded, and
+  `areas` is the count. The window ignores `since`. It adds no statement: the history and the cost split are already loaded.
 
 ### Capability
 

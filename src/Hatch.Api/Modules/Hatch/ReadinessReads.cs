@@ -312,10 +312,16 @@ internal static class ReadinessReads
             return new ReadinessProjectDto(
                 p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList(), ladders.GetValueOrDefault(p.Id),
                 PaceOf(p.Id, p.Key, p.ShapingDailyLimit), listed?.Listed, listed?.More,
-                cost?.OfProject(areas.Where(a => a.ProjectId == p.Id).Select(a => a.Id)));
+                cost?.OfProject(areas.Where(a => a.ProjectId == p.Id).Select(a => a.Id)),
+                cost is null ? null : ReadinessLevelCosts.Usual(
+                    areas.Where(a => a.ProjectId == p.Id).Select(a =>
+                        ((IReadOnlyList<(int Level, DateTimeOffset At)>)history[a.Id].Select(h => (h.Level, h.At)).ToList(),
+                            cost.OfArea(a.Id).ByLevel)),
+                    readAt));
         }).ToList();
 
-        return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
+        return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos,
+            cost is null ? null : ReadinessLevelCosts.Days);
     }
 
     /// <summary>
