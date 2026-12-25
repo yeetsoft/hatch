@@ -147,6 +147,7 @@ public sealed class BoardVersion
         // What a return message named: read by AwayReturnJob and AwayReturnPressHandler alone, neither a
         // review answer nor the board's own tree or a scan's load.
         typeof(EfHatchAwayReturnDecision),
+        typeof(EfHatchPersonReadinessView), typeof(EfHatchPersonReadinessOpens),
         typeof(EfHatchPersonHome), typeof(EfHatchPersonClock), typeof(EfHatchPersonRounding), typeof(EfHatchPersonVisit), typeof(EfHatchWorkSession), typeof(EfHatchWorkSessionEntry),
         typeof(EfHatchProjectLogo), typeof(EfHatchProjectLadder), typeof(EfHatchLadderProposal), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchProjectEvent), typeof(EfHatchArea), typeof(EfHatchAreaLevel), typeof(EfHatchAreaNumber), typeof(EfHatchAreaClimb), typeof(EfHatchAreaClimbIssue),
         typeof(EfHatchDream), typeof(EfHatchDreamThread), typeof(EfHatchDreamRemand),
