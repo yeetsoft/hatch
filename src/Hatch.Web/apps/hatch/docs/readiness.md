@@ -61,6 +61,19 @@ Whoever holds a number posts it, a person or an agent's key, one at a time or up
 
 It is worked out on each read from the rows it reads and stored nowhere. Only `GET /api/readiness` asks for it: the area's slot, the PDF and the Slack post do not carry it. It adds three statements, however many areas there are.
 
+## What a level usually costs
+
+**The readiness read says what reaching each level usually costs in a project: the median, over the areas that reached it in the last 90 days.** Each project carries `levelCosts`, `[{ level, medianUsd, areas }]`, levels ascending, and the answer carries `levelCostDays`, which is `90`, so a reader can say what window the medians cover.
+
+- **The window.** The 90 days before the read, whatever `since` says. `since` moves with a person's last visit, and what a level usually costs should not move with it. A rise exactly 90 days back counts.
+- **Which areas count toward a level.** An area counts toward level L where its level history rises to L or above inside the window. A rise is a row at L or above whose row before it was below L, and an area's first row is a rise from 0. An area that rose, fell and rose again in the window counts once. An area whose one row jumped from 2 to 4 counts toward 3 and toward 4, each with that level's own cost.
+- **The figure for an area.** The area's `cost.byLevel` entry for L, all of it, including work done before the window.
+- **Left out, never zero.** An area with no `byLevel` entry for L, because no climb filed work at L for it, is left out of L. It is not read as zero: an area that reached L before the project had a ladder would otherwise pull the median down. An entry that exists counts as it stands, so an area whose only sessions at L had no price reads `0`.
+- **The median.** The middle figure, or the mean of the middle two where there is an even number, not rounded. `areas` is how many figures it was taken over. It is the median and not the mean so that one runaway product does not move what a level usually costs.
+- **Empty entries.** A level no area counts toward has no entry. A project where no area rose in the window has an empty list.
+
+It is worked out on each read from the level history and the cost split the read already loads, and stored nowhere. Only `GET /api/readiness` asks for it, as it does `cost`: the PDF and the Slack post do not carry it. It adds no statement.
+
 ## What a level is
 
 Technology Readiness Level (TRL) is the public nine-step maturity scale NASA wrote for hardware and later said for software. The names below are the ones Hatch uses. The meaning and the proof are said for software, and the server sends the same words on every install.

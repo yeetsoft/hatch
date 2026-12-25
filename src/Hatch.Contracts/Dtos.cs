@@ -5805,9 +5805,11 @@ public record ReadinessStageDto(string Name, int From, int To, string Summary);
 /// <param name="Levels">The scale: levels 0 to 9.</param>
 /// <param name="Stages">The four stages and the levels each covers.</param>
 /// <param name="Projects">Each project in the caller's scope, by key.</param>
+/// <param name="LevelCostDays">The window, in days before <paramref name="ReadAt"/>, that each project's <c>levelCosts</c> covers. Present on <c>GET /api/readiness</c> only.</param>
 public record ReadinessDto(
     DateTimeOffset ReadAt, DateTimeOffset Since, string Basis, IReadOnlyList<ReadinessLevelDto> Levels, IReadOnlyList<ReadinessStageDto> Stages,
-    IReadOnlyList<ReadinessProjectDto> Projects);
+    IReadOnlyList<ReadinessProjectDto> Projects,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? LevelCostDays = null);
 
 /// <summary>One project's areas, each top-level area followed by those under it.</summary>
 /// <param name="Ladder">The project's ladder, or null where it has none or a cleared one.</param>
@@ -5819,12 +5821,20 @@ public record ReadinessDto(
 /// </param>
 /// <param name="ProposalsMore">How many waiting pitches <paramref name="Proposals"/> leaves out; absent wherever it is.</param>
 /// <param name="Cost">What the work of every area of the project has cost, an issue two areas count counted once. Present on <c>GET /api/readiness</c> only.</param>
+/// <param name="LevelCosts">What each level usually costs here, levels ascending: the median over the areas that reached it in the last 90 days. A level no area counts toward has no entry. Present on <c>GET /api/readiness</c> only.</param>
 public record ReadinessProjectDto(
     int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas, ReadinessLadderDto? Ladder = null,
     ReadinessProjectShapingDto? Shaping = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessProposalDto>? Proposals = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ProposalsMore = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessUsualCostDto>? LevelCosts = null);
+
+/// <summary>What reaching one level usually costs in a project.</summary>
+/// <param name="Level">The level.</param>
+/// <param name="MedianUsd">The median, in US dollars, of what the areas that reached the level in the window spent on work filed at it. The mean of the middle two where there is an even number.</param>
+/// <param name="Areas">How many areas the median was taken over.</param>
+public record ReadinessUsualCostDto(int Level, decimal MedianUsd, int Areas);
 
 /// <summary>
 /// What work has cost: the summed price of every session on it, and how many sessions had no price. Worked out on each
