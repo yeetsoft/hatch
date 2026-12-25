@@ -35,7 +35,7 @@ public class ReadinessController(HatchContext db, IActorDirectory actors, ICalle
         var (from, basis, refusal) = await SinceAndBasisAsync(since, ct);
         if (refusal is not null) return BadRequest(refusal);
 
-        return await ReadinessReads.ReadAsync(db, actors, time, projectId, from, basis!, ct);
+        return await ReadinessReads.ReadAsync(db, actors, time, projectId, from, basis!, withProposals: true, ct);
     }
 
     /// <summary>
