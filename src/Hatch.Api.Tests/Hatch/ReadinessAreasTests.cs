@@ -439,6 +439,75 @@ public class ReadinessAreasTests
     }
 
     [Fact]
+    public async Task AProject_CarriesItsLimit_HowManyAreasClimb_AndWhatALevelCost()
+    {
+        var s = await SceneAsync();
+        (await s.H.Db.Projects.SingleAsync(p => p.Id == s.H.A)).AreasClimbingAtOnce = 5;
+        // Alerts reached level 2, with its priced session, and fell back.
+        s.H.Db.AreaLevels.AddRange(
+            new EfHatchAreaLevel { ProjectId = s.H.A, AreaId = s.Alerts, Level = 2, At = Start.AddDays(-5), Cause = "verdict" },
+            new EfHatchAreaLevel { ProjectId = s.H.A, AreaId = s.Alerts, Level = 1, At = Start.AddDays(-4), Cause = "verdict" });
+        await s.H.Db.SaveChangesAsync();
+
+        var project = Assert.Single((await s.ReadAsync()).Projects);
+
+        Assert.Equal(s.H.A, project.Id);
+        Assert.Equal("AER", project.Key);
+        Assert.Equal(5, project.AreasClimbingAtOnce);
+        Assert.Equal(1, project.AreasClimbing);
+        Assert.Equal(90, project.LevelCostDays);
+        Assert.Equal([new ReadinessUsualCostDto(2, 12.5m, 1)], project.LevelCosts);
+        var chart = (await s.ControllerAsync().Get(s.H.A, null, default)).Value!;
+        Assert.Equal(Assert.Single(chart.Projects).LevelCosts, project.LevelCosts);
+
+        // The count is the project's, not the narrowed page's.
+        Assert.Equal(1, Assert.Single((await s.ReadAsync(["at-rest"])).Projects).AreasClimbing);
+    }
+
+    [Fact]
+    public async Task AProjectWithNoLadder_CarriesItsIdAndKeyAlone_AndOneWithNoClimbCountsNone()
+    {
+        var s = await SceneAsync();
+        await s.H.AreaAsync("Theirs", project: s.H.B);
+
+        var bare = Assert.Single((await s.ReadAsync(project: s.H.B)).Projects);
+
+        Assert.Equal(s.H.B, bare.Id);
+        Assert.Null(bare.AreasClimbingAtOnce);
+        Assert.Null(bare.AreasClimbing);
+        Assert.Null(bare.LevelCosts);
+        Assert.Null(bare.LevelCostDays);
+        Assert.Equal(
+            $$"""{"Id":{{s.H.B}},"Key":"{{bare.Key}}"}""", System.Text.Json.JsonSerializer.Serialize(bare));
+
+        await s.H.LadderAsync(s.H.B, new LadderDto(
+            new Dictionary<string, string>(), new Dictionary<string, LadderLevelDto> { ["1"] = new(Name: "Heard") }));
+
+        var laddered = Assert.Single((await s.ReadAsync(project: s.H.B)).Projects);
+
+        Assert.Equal(0, laddered.AreasClimbing);
+        Assert.NotNull(laddered.AreasClimbingAtOnce);
+        Assert.Empty(laddered.LevelCosts!);
+        Assert.Equal(90, laddered.LevelCostDays);
+    }
+
+    [Fact]
+    public async Task Projects_AreThoseWithARowOnThePageOrAWaitingPitch()
+    {
+        var s = await SceneAsync();
+        await s.H.AreaAsync("Theirs", project: s.H.B);
+        var theirs = (await s.ReadAsync(project: s.H.B)).Projects.Single().Key;
+
+        Assert.Equal(new[] { "AER", theirs }.Order(), (await s.ReadAsync()).Projects.Select(p => p.Key));
+        // Off the page, or narrowed away, with no waiting pitch.
+        Assert.Equal(["AER"], (await s.ReadAsync(limit: 1)).Projects.Select(p => p.Key));
+        Assert.Equal(["AER"], (await s.ReadAsync(["climbing"])).Projects.Select(p => p.Key));
+        // A waiting pitch is enough.
+        Assert.Equal(["AER"], (await s.ReadAsync(["has-proposal"])).Projects.Select(p => p.Key));
+        Assert.Equal([theirs], (await s.ReadAsync(project: s.H.B)).Projects.Select(p => p.Key));
+    }
+
+    [Fact]
     public async Task TheRead_LeavesTheReadinessReadAsItWas()
     {
         var s = await SceneAsync();

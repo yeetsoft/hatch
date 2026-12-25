@@ -12,9 +12,11 @@ public sealed record ClimbStandingRow(
 
 /// <summary>
 /// A project's ladder, the playbook row that says where its epics start (null where none does), and its open climbs,
-/// in the order places are taken.
+/// in the order places are taken. <see cref="AreasClimbingAtOnce"/> is the project's limit and <see cref="AreasClimbing"/>
+/// how many of its areas are climbing now, which may be over the limit.
 /// </summary>
-public sealed record ClimbStandingRead(LadderDto Ladder, EfHatchPlaybook? EpicRow, IReadOnlyList<ClimbStandingRow> Climbs);
+public sealed record ClimbStandingRead(
+    LadderDto Ladder, EfHatchPlaybook? EpicRow, IReadOnlyList<ClimbStandingRow> Climbs, int AreasClimbingAtOnce, int AreasClimbing);
 
 /// <summary>
 /// Reads projects' areas, climbs, filed issues, capabilities, ladders and epic rows, and gives <see cref="ClimbVerdict.Judge"/>
@@ -82,7 +84,7 @@ public static class ClimbStanding
 
             if (ordered.Count == 0)
             {
-                reads[project.Id] = new ClimbStandingRead(ladder, null, []);
+                reads[project.Id] = new ClimbStandingRead(ladder, null, [], project.AreasClimbingAtOnce, 0);
                 continue;
             }
 
@@ -111,7 +113,9 @@ public static class ClimbStanding
                     a, climbOf[a.Id], levels[a.Id], byArea[a.Id],
                     filedOf[climbOf[a.Id].Id]
                         .Where(f => openKeys.ContainsKey(f.IssueId))
-                        .ToDictionary(f => f.Level, f => openKeys[f.IssueId]))).ToList());
+                        .ToDictionary(f => f.Level, f => openKeys[f.IssueId]))).ToList(),
+                project.AreasClimbingAtOnce,
+                judgements.Count(j => j.End is null && j.Waiting is null));
         }
 
         return reads;
