@@ -784,6 +784,10 @@ jobs:
 
           for name in phone wide; do
             [ -f "$results/$name/$name.trx" ] || { echo "The $name lane's test host left no report."; exit "$code"; }
+            # A host that dies partway still leaves a report, of the cases it got to.
+            given=$(grep -o 'ran=[0-9]*' "$name-shard.txt" | grep -o '[0-9]*')
+            total=$(grep -m1 -o '<Counters [^>]*>' "$results/$name/$name.trx" | grep -o ' total="[0-9]*"' | grep -o '[0-9]*')
+            [ "$total" -ge "$given" ] || { echo "The $name lane's test host stopped after $total of its $given cases."; exit 1; }
           done
           # A theory's arguments are not part of its full name.
           failed=$(cat "$results"/{phone,wide}/*.trx | grep -o '<UnitTestResult [^>]*outcome="Failed"[^>]*>' \
@@ -814,8 +818,10 @@ jobs:
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
       # passed. So read the counters: at least one case passed, and every one
-      # passed, on the first try or on the second. A red Test step has already
-      # failed the job, so this one only runs after a clean exit.
+      # passed, on the first try or on the second. The report only counts the
+      # cases the host got to, so it is held to the number the shard was given. A
+      # red Test step has already failed the job, so this one only runs after a
+      # clean exit.
       - name: Check that the cases ran, and passed
         shell: bash
         run: |
@@ -829,9 +835,14 @@ jobs:
             total=$(number $lane/$lane.trx total)
             passed=$(number $lane/$lane.trx passed)
             lost=$(number $lane/$lane.trx failed)
+            given=$(grep -o 'ran=[0-9]*' "$GITHUB_WORKSPACE/$lane-shard.txt" | grep -o '[0-9]*')
             echo "$lane: $passed of $total passed, $lost failed"
             if [ "$passed" -lt 1 ] || [ $((passed + lost)) -ne "$total" ]; then
               echo "Only $((passed + lost)) of $total $lane cases ran: a skip is not a pass here."
+              exit 1
+            fi
+            if [ "$total" -lt "$given" ]; then
+              echo "The $lane lane reported $total of the $given cases it was given."
               exit 1
             fi
             failed=$((failed + lost))
