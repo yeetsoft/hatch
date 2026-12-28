@@ -12,14 +12,16 @@
 
 import {
   GO_TO_LIMIT,
-  compareByNumber,
+  byActivity,
+  byRecent,
   goToFound,
   keyMarks,
   prefixMarks,
   squash,
+  wantedKey,
 } from './goTo';
-import type { GoToRow, Mark } from './goTo';
-import { splitKey } from './issuePicker';
+import type { GoToRow, Mark, Rankable } from './goTo';
+import { compareIssueKeys, splitKey } from './issuePicker';
 import type { GoToRowDto, IssueCard, Project } from '../types';
 
 /** A row of the console: a key, with whatever is known about its issue. */
@@ -43,6 +45,10 @@ export interface GoToListing {
   entries: GoToEntry[];
   /** How many matched, before the cap. Exact for keys: the numbers say how many. */
   total: number;
+  /** How many of the keys the projects' numbers name the page holds no card for.
+      A count, never a walk: `listedKeys` stops at fifty and a project may be at a
+      million. Zero means the server has nothing to add. */
+  unheld: number;
 }
 
 /** What the last answer was to, kept for deciding whether the next query needs one. */
@@ -194,16 +200,37 @@ export function listedKeys(
   };
 }
 
-const ordered = (a: GoToEntry, b: GoToEntry): number =>
-  Number(b.outOfScope) - Number(a.outOfScope) || compareByNumber(a.key, b.key);
+/** When anything last happened on the entry's issue: the live card's, else the
+    server's row, else unknown (a placeholder, or a card from an older response). */
+const activityOf = (entry: GoToEntry): string | undefined =>
+  entry.card?.activityAt ?? entry.looked?.activityAt ?? undefined;
+
+const rankable = (entry: GoToEntry): Rankable => ({
+  key: entry.key,
+  outOfScope: entry.outOfScope,
+  activityAt: activityOf(entry),
+});
+
+/** Key entries in the console's order: see `byRecent`. A placeholder has no
+    time, so it comes after every dated entry, by number. */
+const keyOrder = (typed: string) => {
+  const recent = byRecent(wantedKey(typed));
+  return (a: GoToEntry, b: GoToEntry): number => recent(rankable(a), rankable(b));
+};
+
+/** Title entries: most recently active first, then by key. */
+const titleOrder = (a: GoToEntry, b: GoToEntry): number =>
+  byActivity(activityOf(a), activityOf(b)) || compareIssueKeys(a.key, b.key);
 
 /**
- * What the console lists for a query before the server has been asked: the keys
- * the projects' numbers name, titled from the cards in hand, then the cards whose
- * title holds the words. At most `GO_TO_LIMIT`, and `total` counts all.
+ * What the console lists for a query before the server has been asked: the
+ * cards in hand whose key matches, most recently active first, then a
+ * placeholder for each other key the projects' numbers name (by number) to fill
+ * the page, then the cards whose title holds the words. At most `GO_TO_LIMIT`,
+ * and `total` counts all.
  *
- * Every key a card in hand names is listed too, so a project whose number is
- * stale loses nothing the page can already see.
+ * Every key a card in hand names is listed, so a project whose number is stale
+ * loses nothing the page can already see.
  */
 export function listEntries(args: {
   cards: IssueCard[];
@@ -214,7 +241,7 @@ export function listEntries(args: {
 }): GoToListing {
   const { cards, projects, allProjects, scopeKeys } = args;
   const typed = args.query.trim();
-  if (!typed) return { entries: [], total: 0 };
+  if (!typed) return { entries: [], total: 0, unheld: 0 };
 
   const held = new Map(cards.map((card) => [card.key, card]));
   const found = goToFound(cards, typed, scopeKeys);
@@ -234,33 +261,40 @@ export function listEntries(args: {
     };
   };
 
-  const keyEntries: GoToEntry[] = listing.keys.map((k) => ({
-    key: k.key,
-    projectKey: k.projectKey,
-    number: k.number,
-    card: held.get(k.key),
-    looked: undefined,
-    field: 'key',
-    marks: keyMarks(k.key, typed) ?? prefixMarks(k.key, squash(typed).length),
-    outOfScope: k.outOfScope,
-  }));
+  const heldKeys = found.filter((row) => row.field === 'key').map(entry);
+  const heldNow = new Set(heldKeys.map((e) => e.key));
 
-  const listed = new Set(keyEntries.map((e) => e.key));
-  const extras = found
-    .filter((row) => row.field === 'key')
-    .filter((row) => {
-      const parts = splitKey(row.card.key);
-      return !listed.has(row.card.key) && !(parts && listing.has(parts.project, parts.index));
-    })
-    .map(entry);
+  // The first keys the numbers name that no card in hand matched: placeholders,
+  // or a card the scope rules left out of `found` (a second whole key outside it).
+  const named: GoToEntry[] = listing.keys
+    .filter((k) => !heldNow.has(k.key))
+    .map((k) => ({
+      key: k.key,
+      projectKey: k.projectKey,
+      number: k.number,
+      card: held.get(k.key),
+      looked: undefined,
+      field: 'key',
+      marks: keyMarks(k.key, typed) ?? prefixMarks(k.key, squash(typed).length),
+      outOfScope: k.outOfScope,
+    }));
 
-  const keys = [...keyEntries, ...extras].sort(ordered);
+  const numbered = (e: GoToEntry) => {
+    const parts = splitKey(e.key);
+    return !!parts && listing.has(parts.project, parts.index);
+  };
+  const extras = heldKeys.filter((e) => !numbered(e));
+  const keys = [...heldKeys, ...named].sort(keyOrder(typed));
   const keyed = new Set(keys.map((e) => e.key));
-  const titles = found.filter((row) => row.field === 'title' && !keyed.has(row.card.key)).map(entry);
+  const titles = found
+    .filter((row) => row.field === 'title' && !keyed.has(row.card.key))
+    .map(entry)
+    .sort(titleOrder);
 
   return {
     entries: [...keys.slice(0, GO_TO_LIMIT), ...titles].slice(0, GO_TO_LIMIT),
     total: listing.total + extras.length + titles.length,
+    unheld: listing.total - heldKeys.filter(numbered).length,
   };
 }
 
@@ -280,16 +314,20 @@ export function narrows(earlier: string, later: string): boolean {
 }
 
 /**
- * The listing with the server's answer laid over it.
+ * The listing with the server's answer laid over it, in the answer's order.
  *
- * - An answer row replaces the entry of the same key, and joins when none was
- *   listed - an issue past the number the page last read.
+ * - An answer row is laid over the entry of the same key (a card in hand stays,
+ *   with the row as `looked`), and joins when none was listed - an issue past
+ *   the number the page last read.
  * - A listed key with no card that the answer does not have drops out, once the
- *   answer covers its place: it was deleted. An answer covers every key when it
- *   was complete, and else the keys up to its last row; and only for a query it
- *   answered or the new one narrows. A key outside the scope drops only for the
- *   very query that was asked, since a narrower answer is not asked about it.
+ *   answer covers its place: it was deleted, or, when the answer left rows out
+ *   (`more`), it is older than the rows the answer kept, which are the most
+ *   recent ones. Only for a query it answered or the new one narrows. A key
+ *   outside the scope drops only for the very query that was asked, and only
+ *   from a complete answer, since a narrower answer is not asked about it.
  * - A card in hand is never dropped: the page can see the issue.
+ * - Then every key is sorted as `byRecent` says, a placeholder after the dated
+ *   ones, and so are the titles.
  *
  * An answer to another scope is not for this listing and changes nothing.
  */
@@ -306,11 +344,6 @@ export function mergeAnswer(
   const narrowed = narrows(answered.query, typed);
   const same = narrowed && squash(answered.query) === squash(typed);
 
-  const inScope = answered.rows.filter((row) => !row.outOfScope);
-  const edge = inScope.length > 0 ? inScope[inScope.length - 1].key : null;
-  const covers = (key: string): boolean =>
-    !answered.more || (edge !== null && compareByNumber(key, edge) <= 0);
-
   let total = listing.total;
   const kept: GoToEntry[] = [];
   for (const entry of listing.entries) {
@@ -323,8 +356,7 @@ export function mergeAnswer(
     const dropped =
       entry.field === 'key' &&
       !entry.card &&
-      (entry.outOfScope ? same : narrowed) &&
-      (entry.outOfScope ? !answered.more : covers(entry.key));
+      (entry.outOfScope ? same && !answered.more : narrowed);
     if (dropped) total -= 1;
     else kept.push(entry);
   }
@@ -352,26 +384,28 @@ export function mergeAnswer(
     total += 1;
   }
 
-  const keys = kept.filter((entry) => entry.field === 'key').sort(ordered);
-  const titles = kept.filter((entry) => entry.field === 'title');
-  return { entries: [...keys, ...titles].slice(0, GO_TO_LIMIT), total };
+  const keys = kept.filter((entry) => entry.field === 'key').sort(keyOrder(typed));
+  const titles = kept.filter((entry) => entry.field === 'title').sort(titleOrder);
+  return { entries: [...keys, ...titles].slice(0, GO_TO_LIMIT), total, unheld: listing.unheld };
 }
 
 /**
  * Whether the console must ask the server about `query`.
  *
- * Not when no listed key lacks its card, since there is nothing to learn; not
- * when this query was answered already; and not when a complete answer to a
- * broader query of the same scope is held, which already says what exists.
+ * Not when the page holds a card for every key the projects' numbers name
+ * (`unheld` is the listing's count of those that it does not), since there is
+ * nothing to learn; not when this query was answered already; and not when a
+ * complete answer to a broader query of the same scope is held, which already
+ * says what exists.
  */
 export function needsLookup(
-  entries: GoToEntry[],
+  unheld: number,
   query: string,
   scope: string,
   last: Pick<GoToAnswered, 'query' | 'scope' | 'more'> | null,
 ): boolean {
   const typed = query.trim();
-  if (!typed || entries.every((entry) => entry.card)) return false;
+  if (!typed || unheld === 0) return false;
 
   if (last && last.scope === scope) {
     if (last.query === typed) return false;
