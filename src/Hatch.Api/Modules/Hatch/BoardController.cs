@@ -73,7 +73,8 @@ public class BoardController(
         ClaimSnapshot Claim,
         string CreatedBy,
         DateTimeOffset CreatedAt,
-        bool StoryOnEpic);
+        bool StoryOnEpic,
+        DateTimeOffset ActivityAt);
 
     /// <summary>
     /// The projection itself, as an expression tree so it translates to SQL -
@@ -116,7 +117,8 @@ public class BoardController(
             i.ClaimQuietLimitSeconds, i.ClaimMaxRunSeconds),
         i.CreatedBy,
         i.CreatedAt,
-        i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic");
+        i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic",
+        i.ActivityAt);
 
     /// <summary>
     /// The WIP section as the board draws it, with what each project that has a
@@ -530,7 +532,8 @@ public class BoardController(
                 Design: i.Design,
                 DesignedAt: i.DesignedAt,
                 DesignDoneAt: i.DesignDoneAt,
-                PausedSeconds: (long)pausedFor.GetValueOrDefault(i.Id).TotalSeconds);
+                PausedSeconds: (long)pausedFor.GetValueOrDefault(i.Id).TotalSeconds,
+                ActivityAt: i.ActivityAt);
         }
 
         var cards = issues.Select(Card).ToList();

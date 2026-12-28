@@ -162,6 +162,7 @@ public class SearchController(
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
                     i.ClaimQuietLimitSeconds, i.ClaimMaxRunSeconds),
                 i.CreatedAt,
+                i.ActivityAt,
                 TitleMatched = false,
                 PreviousTitleMatched = false,
                 DescriptionMatched = false,
@@ -207,6 +208,7 @@ public class SearchController(
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
                     i.ClaimQuietLimitSeconds, i.ClaimMaxRunSeconds),
                 i.CreatedAt,
+                i.ActivityAt,
                 TitleMatched = EF.Functions.ToTsVector(SearchQuery.Config, i.Title)
                     .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)),
                 PreviousTitleMatched = EF.Functions.ToTsVector(SearchQuery.Config, i.PreviousTitles)
@@ -313,7 +315,8 @@ public class SearchController(
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,
-                TrunkFix: trunkFixes.GetValueOrDefault(i.Id));
+                TrunkFix: trunkFixes.GetValueOrDefault(i.Id),
+                ActivityAt: i.ActivityAt);
 
             var matched = new List<string>(6);
             if (i.TitleMatched) matched.Add("title");

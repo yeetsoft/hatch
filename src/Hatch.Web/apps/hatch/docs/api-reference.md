@@ -1074,11 +1074,13 @@ stories the horizon withheld, handed over separately so a client can count
 them against their still-open epic - `Normals`, one `{ StatusId, Seconds }` per
 active column (`Seconds` null under ten stays, worked out over every project and
 kept five minutes), and `At`, the instant the board was read at. Each card also
-carries `EnteredColumnAt`, `Aged` and `PausedSeconds`: when it entered its
+carries `EnteredColumnAt`, `Aged`, `PausedSeconds` and `ActivityAt`: when it entered its
 column; whether it has stood there longer than the column's normal, leaving out
 the time it was paused there, with no open child and not paused now; and how
 many whole seconds were left out. `PausedSeconds` is worked out only for a card
-past normal on plain time and not paused now, and is 0 elsewhere. There is no
+past normal on plain time and not paused now, and is 0 elsewhere. `ActivityAt` is when
+anything last happened on the issue, as the `/go-to` rows carry it (null on cards some
+routes build). There is no
 write here, and no refusal beyond the standard ones.
 
 `/board/health` answers a `BoardHealthDto` - `From`, `To`, `BarMinutes`, `Bars` (each a

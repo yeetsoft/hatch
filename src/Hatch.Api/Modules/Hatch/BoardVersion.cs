@@ -198,7 +198,8 @@ public sealed class BoardVersion
 
         var type = entry.Entity.GetType();
         // An event lifts its issue's ActivityAt (HatchContext.ApplyActivity), so a save that only adds one writes the
-        // issue row too. No share reads that column, and events are left out of both counters on purpose.
+        // issue row too. Events are left out of both counters on purpose, so a shared board's ActivityAt can lag until
+        // the next change that counts. It only orders the board's own matches until the server answers.
         if (entry.State == EntityState.Modified && entry.Entity is EfHatchIssue
             && entry.Properties.Where(p => p.IsModified).All(p => p.Metadata.Name == nameof(EfHatchIssue.ActivityAt)))
             return Level.None;

@@ -1043,6 +1043,7 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// past normal on plain time and not paused now; 0 elsewhere. Trailing and
 /// defaulted.
 /// </param>
+/// <param name="ActivityAt">When anything last happened on the issue; see <see cref="EfHatchIssue.ActivityAt"/>. Trailing and defaulted; null where the builder had no issue row.</param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -1110,7 +1111,8 @@ public record IssueCardDto(
     DateTimeOffset? DesignedAt = null,
     DateTimeOffset? DesignDoneAt = null,
     IReadOnlyList<TrunkFixDto>? TrunkFix = null,
-    long PausedSeconds = 0)
+    long PausedSeconds = 0,
+    DateTimeOffset? ActivityAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -

@@ -56,6 +56,7 @@ internal static class IssueCardProjection
                 i.InboxAt,
                 i.NoCode,
                 i.CreatedBy,
+                i.ActivityAt,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -157,7 +158,8 @@ internal static class IssueCardProjection
                 InboxAt: i.InboxAt,
                 Design: i.Design,
                 DesignedAt: i.DesignedAt,
-                DesignDoneAt: i.DesignDoneAt));
+                DesignDoneAt: i.DesignDoneAt,
+                ActivityAt: i.ActivityAt));
         }
 
         return cards;
