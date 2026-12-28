@@ -161,8 +161,9 @@ public sealed class PassListener(Runtime runtime, Passes passes, Tally tally, Pa
                 continue;
             }
 
+            // A taken pass is run into the gate, which answers false at once on a stop, so it ends lost
+            // with "the loop stopped" rather than being dropped. A null pass still leaves the loop, through the cancelled delay.
             var pass = await passes.NextAsync(WaitSeconds, ct);
-            if (ct.IsCancellationRequested) return;
             if (pass is null)
             {
                 // The server's own long poll paces this in the ordinary case;
