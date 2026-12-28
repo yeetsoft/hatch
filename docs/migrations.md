@@ -128,7 +128,7 @@ that already exist (an old build can write a row that violates it), and dropping
 constraints. It cannot tell a data change that breaks the old build (an
 `UPDATE` or `INSERT` writing a value it cannot parse) from one that does not.
 Those are on whoever writes the migration and whoever reviews it. The
-[old-code job](#the-old-build-on-the-new-schema) below catches some of them by
+[migration-safety job](#the-old-build-on-the-new-schema) below catches some of them by
 running the old build against the migrated database.
 
 ## The old build on the new schema
@@ -138,11 +138,12 @@ while the build that was serving is reading and writing a schema it was not
 written for. A pull request whose migrations break that build fails its own
 build, even when no single operation looks unsafe.
 
-The `old-code` job in `.github/workflows/ci.yml` does it on every pull request
-and on every push to the trunk, with one exception: a pull request that changes
-only web files and docs, and none a .NET build or test reads, skips it
-(`.github/ci-scope.sh` says which). A push to the trunk and a manual run never
-skip it. It is one of the `ci` job's `needs`, so a red `old-code` is a red
+The `migration-safety` job in `.github/workflows/ci.yml` does it on every push to
+the trunk, and on a pull request that changes a migration, a contract step, the
+check itself or CI (`.github/ci-scope.sh` says which). Code can also start saving
+a value the old build cannot read with no migration at all; that is caught on the
+trunk, after the merge, so run `make old-code` yourself for such a change. The
+job is one of the `ci` job's `needs`, so a red `migration-safety` is a red
 `CI`, and a skip the scope called for still passes. `make old-code` runs the same script on a developer
 machine: [`scripts/old-code-check.cs`](../scripts/old-code-check.cs).
 
