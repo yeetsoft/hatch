@@ -15,15 +15,17 @@
    The stand-in server matches the way the picker's own rule does. The real
    one matches its own way (stemmed, key and number); this does not claim
    that, only that given the same matches the page keeps and drops the same
-   keys. Order is the server's now, so only the sets are compared. */
+   keys. The order is lib/pickerOrder.test.ts's to claim, so only the sets are
+   compared. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getGoTo } from '../api/client';
 import { dependencyCandidates, dependencyLookupFilter } from './dependencies';
 import { filedFromCandidates, filedFromLookupFilter } from './filedFrom';
-import { matchesPickerQuery, pickerRows } from './issuePicker';
+import { matchesPickerQuery } from './issuePicker';
 import { parentCandidates, parentLookupFilter } from './parents';
 import { lookupView, mergePickerRows } from './pickerLookup';
+import { pickerRows } from './pickerOrder';
 import type { PickedRow } from './pickerLookup';
 import { LEGAL_PARENT_TYPES } from '../types';
 import type { GoToAnswer, GoToRowDto, IssueCard, IssueType } from '../types';
@@ -147,7 +149,7 @@ const answer = async (query: string): Promise<GoToRowDto[]> => {
    with no candidates of the page's own. */
 const offeredNow = async (query: string, accept: (row: PickedRow) => boolean): Promise<string[]> => {
   const finished = { query: query.trim(), rows: await answer(query.trim()), failed: false };
-  return mergePickerRows([], lookupView(query, finished).rows, accept)
+  return mergePickerRows([], lookupView(query, finished).rows, accept, query)
     .map((r) => r.key)
     .sort();
 };
