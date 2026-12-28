@@ -197,6 +197,12 @@ public sealed class BoardVersion
         if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) return Level.None;
 
         var type = entry.Entity.GetType();
+        // An event lifts its issue's ActivityAt (HatchContext.ApplyActivity), so a save that only adds one writes the
+        // issue row too. No share reads that column, and events are left out of both counters on purpose.
+        if (entry.State == EntityState.Modified && entry.Entity is EfHatchIssue
+            && entry.Properties.Where(p => p.IsModified).All(p => p.Metadata.Name == nameof(EfHatchIssue.ActivityAt)))
+            return Level.None;
+
         if (Inputs.Contains(type)) return Level.Both;
         if (!LoadInputs.Contains(type)) return Level.None;
 

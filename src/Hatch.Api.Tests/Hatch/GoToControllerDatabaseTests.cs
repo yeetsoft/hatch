@@ -20,31 +20,45 @@ public class GoToControllerDatabaseTests
     // ---- Numbers ----
 
     [SkippableFact]
-    public async Task ANumber_IsAPrefixInEveryProject_ByNumberThenProjectKey_AndNeverAMiddle()
+    public async Task ANumber_IsAPrefixInEveryProject_MostRecentlyActiveFirst_AndNeverAMiddle()
     {
         await using var h = await NewAsync();
+
+        // Each issue is filed a minute after the last, so the later it was filed, the more recently active it is.
         await h.FileAsync(h.Ha, 4, 14, 40, 49, 400, 499, 5);
         await h.FileAsync(h.Zz, 4, 41);
 
         var result = await h.GoToAsync("4");
 
         Assert.Equal(
-            ["HA-4", "ZZ-4", "HA-40", "ZZ-41", "HA-49", "HA-400", "HA-499"],
+            ["ZZ-41", "ZZ-4", "HA-499", "HA-400", "HA-49", "HA-40", "HA-4"],
             result.Rows.Select(r => r.Key));
         Assert.False(result.More);
     }
 
     [SkippableFact]
-    public async Task ANumber_AcrossManyDigitLengths_StaysInNumberOrder()
+    public async Task ANumber_AcrossManyDigitLengths_RunsMostRecentlyActiveFirst_NotByNumber()
     {
         await using var h = await NewAsync();
-        await h.FileAsync(h.Ha, 45, 450, 4_500, 45_000, 450_000, 4_500_000, 99, 145, 1_450);
+        await h.FileAsync(h.Ha, 4_500, 45, 4_500_000, 450, 45_000, 450_000, 99, 145, 1_450);
 
         var result = await h.GoToAsync("45");
 
         Assert.Equal(
-            [45, 450, 4_500, 45_000, 450_000, 4_500_000],
+            [450_000, 45_000, 450, 4_500_000, 45, 4_500],
             result.Rows.Select(r => r.Number));
+    }
+
+    [SkippableFact]
+    public async Task EveryRow_CarriesItsActivityTime()
+    {
+        await using var h = await NewAsync();
+        var at = Now.AddDays(3);
+        await h.FileAtAsync(h.Ha, 7, at);
+
+        var row = Assert.Single((await h.GoToAsync("7")).Rows);
+
+        Assert.Equal(at, row.ActivityAt);
     }
 
     [SkippableFact]
@@ -71,8 +85,8 @@ public class GoToControllerDatabaseTests
     public async Task AClosedIssue_IsFound_WithItsColumn()
     {
         await using var h = await NewAsync();
-        await h.FileAsync(h.Ha, 7);
         await h.FileAsync(h.Ha, closed: true, 70);
+        await h.FileAsync(h.Ha, 7);
 
         var result = await h.GoToAsync("7");
 
@@ -98,6 +112,21 @@ public class GoToControllerDatabaseTests
         Assert.Equal(7, sql.Split("UNION ALL").Length - 1);
     }
 
+    [SkippableFact]
+    public async Task ANarrowRange_IsReadByNumberAndSortedWhole_WhereABroadOneIsLeftToWalkTheActivityIndex()
+    {
+        await using var h = await NewAsync();
+        await using var db = h.Connect();
+
+        // 4000 is one number across a few projects: it can hold few rows, so the read is bounded by number inside.
+        var narrow = GoToController.NumberQueryString(db.Issues, "4000", 51, projects: 3);
+        Assert.Contains("ORDER BY i.\"Number\"", narrow);
+
+        // 4 across ten thousand projects can hold more than the bound: no inner read by number.
+        var broad = GoToController.NumberQueryString(db.Issues, "4", 51, projects: 10_000);
+        Assert.DoesNotContain("ORDER BY i.\"Number\"", broad.Split("UNION ALL")[^1]);
+    }
+
     // ---- Keys ----
 
     [SkippableFact]
@@ -111,7 +140,7 @@ public class GoToControllerDatabaseTests
     }
 
     [SkippableFact]
-    public async Task AProjectPrefix_ListsEveryIssueOfEveryProjectItStartsTheKeyOf_ByNumberThenKey()
+    public async Task AProjectPrefix_ListsEveryIssueOfEveryProjectItStartsTheKeyOf_MostRecentlyActiveFirst()
     {
         await using var h = await NewAsync();
         await h.FileAsync(h.Ha, 2, 1);
@@ -120,20 +149,47 @@ public class GoToControllerDatabaseTests
 
         var result = await h.GoToAsync("ha");
 
-        Assert.Equal(["HA-1", "HA3-1", "HA-2", "HA3-2"], result.Rows.Select(r => r.Key));
+        Assert.Equal(["HA3-2", "HA3-1", "HA-1", "HA-2"], result.Rows.Select(r => r.Key));
     }
 
     [SkippableFact]
-    public async Task AKeyWithADigitInIt_ReadsBothWays_ByNumberThenKey()
+    public async Task AKeyWithADigitInIt_ReadsBothWays_WholeKeysFirst_ThenMostRecentlyActive()
     {
         await using var h = await NewAsync();
         await h.FileAsync(h.Ha, 34, 340, 3, 35);
         await h.FileAsync(h.Ha3, 4, 40, 5);
 
-        // HA + 34, and HA3 + 4. HA-340 is a prefix of 34 and HA3-40 of 4.
+        // HA + 34, and HA3 + 4: both name an issue whole, so both come first, the more recently active before the
+        // other. HA-340 is a prefix of 34 and HA3-40 of 4, and follow in the same order.
         var result = await h.GoToAsync("ha34");
 
         Assert.Equal(["HA3-4", "HA-34", "HA3-40", "HA-340"], result.Rows.Select(r => r.Key));
+    }
+
+    [SkippableFact]
+    public async Task TheWholeKeyTyped_ComesFirst_EvenWhenItIsTheLeastRecentlyActive()
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync(h.Ha, 4, 40, 41, 4_000);
+
+        var result = await h.GoToAsync("ha4");
+
+        Assert.Equal(["HA-4", "HA-4000", "HA-41", "HA-40"], result.Rows.Select(r => r.Key));
+    }
+
+    [SkippableFact]
+    public async Task TheWholeKeyTyped_InScope_ComesAfterTheOneOutsideIt_AndNeverTwice()
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync(h.Ha3, 4);
+        await h.FileAsync(h.Ha, 34, 340);
+        await h.FileAsync(h.Zz, 1);
+
+        // HA3-4 is outside the one project asked for, HA-34 is inside it; HA-340 is neither whole.
+        var result = await h.GoToAsync("ha34", narrowedTo: h.Ha);
+
+        Assert.Equal(["HA3-4", "HA-34", "HA-340"], result.Rows.Select(r => r.Key));
+        Assert.Equal([true, false, false], result.Rows.Select(r => r.OutOfScope));
     }
 
     [SkippableFact]
@@ -196,20 +252,118 @@ public class GoToControllerDatabaseTests
     }
 
     [SkippableFact]
-    public async Task TitleRows_RunNewestFirst_ByIdDescending_RegardlessOfNumberOrder()
+    public async Task TitleRows_RunMostRecentlyActiveFirst_RegardlessOfNumberOrder()
     {
         await using var h = await NewAsync();
         var first = await h.FileTitledAsync(h.Ha, "Dashboard one");
         var third = await h.FileTitledAsync(h.Ha, "Dashboard three");
         var second = await h.FileTitledAsync(h.Ha, "Dashboard two");
 
-        // Filed in the order first, third, second - ids ascend in that order.
+        // Filed in the order first, third, second, a minute apart.
         var result = await h.GoToAsync("dashboard");
 
         Assert.Equal(
             ["HA-" + second, "HA-" + third, "HA-" + first],
             result.Rows.Select(r => r.Key));
     }
+
+    [SkippableFact]
+    public async Task TitleRowsWithTheSameActivityTime_BreakTheTieByIdDescending()
+    {
+        await using var h = await NewAsync();
+        var first = await h.FileTitledAsync(h.Ha, "Dashboard one", at: Now);
+        var second = await h.FileTitledAsync(h.Ha, "Dashboard two", at: Now);
+
+        var result = await h.GoToAsync("dashboard");
+
+        Assert.Equal(["HA-" + second, "HA-" + first], result.Rows.Select(r => r.Key));
+    }
+
+    [SkippableFact]
+    public async Task ACommentOnAnOldIssue_LiftsItAboveTheNewerOnes_ByNumberAndByTitle()
+    {
+        await using var h = await NewAsync();
+        var oldest = await h.FileTitledAsync(h.Ha, "Dashboard one");
+        await h.FileTitledAsync(h.Ha, "Dashboard two");
+        await h.FileTitledAsync(h.Ha, "Dashboard three");
+
+        // An event added to an issue this context never loaded: one statement lifts it.
+        await h.AddEventAsync(h.Ha, oldest, Now.AddDays(1));
+
+        var byTitle = await h.GoToAsync("dashboard");
+        Assert.Equal("HA-" + oldest, byTitle.Rows[0].Key);
+        Assert.Equal(Now.AddDays(1), byTitle.Rows[0].ActivityAt);
+
+        var byNumber = await h.GoToAsync(oldest.ToString());
+        Assert.Equal("HA-" + oldest, byNumber.Rows[0].Key);
+    }
+
+    // ---- The activity time ----
+
+    [SkippableFact]
+    public async Task ANewIssue_HasItsCreationTime_AndASaveThatTouchesNeitherTimeNorEvent_LeavesItAlone()
+    {
+        await using var h = await NewAsync();
+        var created = Now.AddHours(5);
+        await h.FileAtAsync(h.Ha, 7, created);
+        Assert.Equal(created, await h.ActivityAsync(h.Ha, 7));
+
+        // What a claim's heartbeat is: a write that changes no time and adds no event.
+        await h.ChangeAsync(h.Ha, 7, issue => issue.Rank += 1);
+
+        Assert.Equal(created, await h.ActivityAsync(h.Ha, 7));
+    }
+
+    [SkippableFact]
+    public async Task ASaveThatChangesUpdatedAt_MovesTheActivityTimeToIt_AndNeverBackward()
+    {
+        await using var h = await NewAsync();
+        var created = Now.AddHours(5);
+        await h.FileAtAsync(h.Ha, 7, created);
+
+        await h.ChangeAsync(h.Ha, 7, issue => issue.UpdatedAt = created.AddHours(2));
+        Assert.Equal(created.AddHours(2), await h.ActivityAsync(h.Ha, 7));
+
+        await h.ChangeAsync(h.Ha, 7, issue => issue.UpdatedAt = created.AddHours(1));
+        Assert.Equal(created.AddHours(2), await h.ActivityAsync(h.Ha, 7));
+    }
+
+    [SkippableFact]
+    public async Task AnEventAddedThroughALoadedIssue_AndOneAddedToAnIssueNeverLoaded_BothMoveItForward_NeverBackward()
+    {
+        await using var h = await NewAsync();
+        var created = Now.AddHours(5);
+        await h.FileAtAsync(h.Ha, 7, created);
+        await h.FileAtAsync(h.Ha, 8, created);
+
+        await h.ChangeAsync(h.Ha, 7, issue => issue.Events.Add(Event(created.AddHours(3))));
+        await h.AddEventAsync(h.Ha, 8, created.AddHours(3));
+        Assert.Equal(created.AddHours(3), await h.ActivityAsync(h.Ha, 7));
+        Assert.Equal(created.AddHours(3), await h.ActivityAsync(h.Ha, 8));
+
+        // An event older than what the issue holds, written late.
+        await h.ChangeAsync(h.Ha, 7, issue => issue.Events.Add(Event(created.AddHours(1))));
+        await h.AddEventAsync(h.Ha, 8, created.AddHours(1));
+        Assert.Equal(created.AddHours(3), await h.ActivityAsync(h.Ha, 7));
+        Assert.Equal(created.AddHours(3), await h.ActivityAsync(h.Ha, 8));
+    }
+
+    [SkippableFact]
+    public async Task ManyIssuesTouchedInOneSave_AreLiftedTogether()
+    {
+        await using var h = await NewAsync();
+        await h.FileAtAsync(h.Ha, 7, Now);
+        await h.FileAtAsync(h.Ha, 8, Now);
+        await h.FileAtAsync(h.Ha, 9, Now);
+
+        await h.AddEventsAsync(h.Ha, [(7, Now.AddHours(1)), (8, Now.AddHours(2)), (7, Now.AddHours(3))]);
+
+        Assert.Equal(Now.AddHours(3), await h.ActivityAsync(h.Ha, 7));
+        Assert.Equal(Now.AddHours(2), await h.ActivityAsync(h.Ha, 8));
+        Assert.Equal(Now, await h.ActivityAsync(h.Ha, 9));
+    }
+
+    private static EfHatchIssueEvent Event(DateTimeOffset at) => new() { Actor = "operator", Kind = EfHatchIssueEvent.Retitled, At = at };
 
     [SkippableFact]
     public async Task TitleWords_More_IsTruePastTheLimit_AndFalseAtExactlyIt()
@@ -237,11 +391,12 @@ public class GoToControllerDatabaseTests
         var haystack = await h.FileTitledAsync(h.Zz, "Haystack search");
 
         // "ha" is a key prefix of project HA, so HA-4 and the harbor issue (whose
-        // title also starts with "ha") are both key rows; the haystack issue, in
-        // another project, is found only as a title row and comes after them.
+        // title also starts with "ha") are both key rows, the harbor issue first
+        // for it was filed later; the haystack issue, in another project, is found
+        // only as a title row and comes after them.
         var result = await h.GoToAsync("ha");
 
-        Assert.Equal(["HA-4", "HA-" + harbor, "ZZ-" + haystack], result.Rows.Select(r => r.Key));
+        Assert.Equal(["HA-" + harbor, "HA-4", "ZZ-" + haystack], result.Rows.Select(r => r.Key));
     }
 
     [SkippableFact]
@@ -362,7 +517,7 @@ public class GoToControllerDatabaseTests
 
         var result = await h.GoToAsync("ha", limit: 2);
 
-        Assert.Equal(["HA-1", "HA-2"], result.Rows.Select(r => r.Key));
+        Assert.Equal(["HA-5", "HA-4"], result.Rows.Select(r => r.Key));
         Assert.True(result.More);
     }
 
@@ -386,11 +541,12 @@ public class GoToControllerDatabaseTests
         await h.FileAsync(h.Ha3, 1);
 
         var byNumber = await h.GoToAsync("1", limit: 3);
-        Assert.Equal(["HA-1", "HA3-1", "HA-10"], byNumber.Rows.Select(r => r.Key));
+        Assert.Equal(["HA3-1", "HA-100", "HA-12"], byNumber.Rows.Select(r => r.Key));
         Assert.True(byNumber.More);
 
         var bySplit = await h.GoToAsync("ha1", limit: 2);
-        Assert.Equal(["HA-1", "HA-10"], bySplit.Rows.Select(r => r.Key));
+        // The whole key typed first, then the most recently active.
+        Assert.Equal(["HA-1", "HA-100"], bySplit.Rows.Select(r => r.Key));
         Assert.True(bySplit.More);
     }
 
@@ -443,8 +599,8 @@ public class GoToControllerDatabaseTests
             }
         }
 
-        Assert.Equal(["HA-4", "HA-40"], (await h.GoToAsync("4", scopedTo: h.Ha)).Rows.Select(r => r.Key));
-        Assert.Equal(["HA-4", "HA-40"], (await h.GoToAsync("ha", scopedTo: h.Ha)).Rows.Select(r => r.Key));
+        Assert.Equal(["HA-40", "HA-4"], (await h.GoToAsync("4", scopedTo: h.Ha)).Rows.Select(r => r.Key));
+        Assert.Equal(["HA-40", "HA-4"], (await h.GoToAsync("ha", scopedTo: h.Ha)).Rows.Select(r => r.Key));
     }
 
     [SkippableFact]
@@ -502,6 +658,10 @@ public class GoToControllerDatabaseTests
     {
         private readonly List<HatchContext> open = [];
         private int nextTitledNumber = 9000;
+        private int tick;
+
+        /// <summary>Each issue filed without a time of its own is filed a minute after the last.</summary>
+        private DateTimeOffset Next() => Now.AddMinutes(++tick);
 
         public int Ha { get; } = ha;
         public int Ha3 { get; } = ha3;
@@ -529,6 +689,7 @@ public class GoToControllerDatabaseTests
             var db = Connect();
             foreach (var number in numbers)
             {
+                var at = Next();
                 db.Issues.Add(new EfHatchIssue
                 {
                     ProjectId = projectId,
@@ -539,11 +700,68 @@ public class GoToControllerDatabaseTests
                     StatusId = closed ? DoneId : TodoId,
                     Rank = 1024 * number,
                     CreatedBy = "operator",
-                    CreatedAt = Now,
-                    UpdatedAt = Now,
-                    ClosedAt = closed ? Now : null,
+                    CreatedAt = at,
+                    UpdatedAt = at,
+                    ClosedAt = closed ? at : null,
                 });
             }
+
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>An open issue created at a time of the caller's choosing.</summary>
+        public async Task FileAtAsync(int projectId, int number, DateTimeOffset at)
+        {
+            var db = Connect();
+            db.Issues.Add(new EfHatchIssue
+            {
+                ProjectId = projectId,
+                Number = number,
+                Type = "story",
+                Title = $"issue {number}",
+                Description = "",
+                StatusId = TodoId,
+                Rank = 1024 * number,
+                CreatedBy = "operator",
+                CreatedAt = at,
+                UpdatedAt = at,
+            });
+
+            await db.SaveChangesAsync();
+        }
+
+        public async Task<DateTimeOffset> ActivityAsync(int projectId, int number)
+        {
+            await using var db = new HatchContext(options);
+            return await db.Issues.AsNoTracking()
+                .Where(i => i.ProjectId == projectId && i.Number == number)
+                .Select(i => i.ActivityAt)
+                .SingleAsync();
+        }
+
+        /// <summary>Loads an issue, changes it, and saves: the tracked path.</summary>
+        public async Task ChangeAsync(int projectId, int number, Action<EfHatchIssue> change)
+        {
+            var db = Connect();
+            var issue = await db.Issues.SingleAsync(i => i.ProjectId == projectId && i.Number == number);
+            change(issue);
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>An event added to an issue the context never loaded: the untracked path.</summary>
+        public Task AddEventAsync(int projectId, int number, DateTimeOffset at) =>
+            AddEventsAsync(projectId, [(number, at)]);
+
+        public async Task AddEventsAsync(int projectId, IReadOnlyList<(int Number, DateTimeOffset At)> events)
+        {
+            var db = Connect();
+            var numbers = events.Select(e => e.Number).Distinct().ToList();
+            var ids = await db.Issues.AsNoTracking()
+                .Where(i => i.ProjectId == projectId && numbers.Contains(i.Number))
+                .ToDictionaryAsync(i => i.Number, i => i.Id);
+
+            foreach (var (number, at) in events)
+                db.IssueEvents.Add(new EfHatchIssueEvent { IssueId = ids[number], Actor = "operator", Kind = EfHatchIssueEvent.Retitled, At = at });
 
             await db.SaveChangesAsync();
         }
@@ -555,10 +773,12 @@ public class GoToControllerDatabaseTests
         /// within one project.
         /// </summary>
         public async Task<int> FileTitledAsync(
-            int projectId, string title, string description = "", string previousTitles = "", bool closed = false)
+            int projectId, string title, string description = "", string previousTitles = "", bool closed = false,
+            DateTimeOffset? at = null)
         {
             var db = Connect();
             var number = nextTitledNumber++;
+            var filedAt = at ?? Next();
             db.Issues.Add(new EfHatchIssue
             {
                 ProjectId = projectId,
@@ -570,9 +790,9 @@ public class GoToControllerDatabaseTests
                 StatusId = closed ? DoneId : TodoId,
                 Rank = 1024L * number,
                 CreatedBy = "operator",
-                CreatedAt = Now,
-                UpdatedAt = Now,
-                ClosedAt = closed ? Now : null,
+                CreatedAt = filedAt,
+                UpdatedAt = filedAt,
+                ClosedAt = closed ? filedAt : null,
             });
 
             await db.SaveChangesAsync();

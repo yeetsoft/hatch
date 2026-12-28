@@ -98,15 +98,94 @@ public class HatchContext : DbContext, IModuleContext
     {
         ApplyHappenedAt();
         ApplyConversation();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        var untracked = ApplyActivity();
+        var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+        if (untracked.Count > 0) LiftActivity(untracked);
+        return saved;
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ApplyHappenedAt();
         ApplyConversation();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var untracked = ApplyActivity();
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (untracked.Count > 0) await LiftActivityAsync(untracked, cancellationToken);
+        return saved;
     }
+
+    /// <summary>
+    /// Keeps <see cref="EfHatchIssue.ActivityAt"/>: for every issue this save adds, changes <see cref="EfHatchIssue.UpdatedAt"/>
+    /// on, or adds an event for, it becomes the greatest of what it holds and that change's time - so it never moves backward,
+    /// and a new issue has its creation time. Runs after <see cref="ApplyHappenedAt"/>, so it sees the time an event keeps.
+    /// About ninety places build an event; none of them knows. Returns the times for issues this context does not track,
+    /// which <see cref="LiftActivityAsync"/> writes with one statement once the save has gone through.
+    /// </summary>
+    private Dictionary<long, DateTimeOffset> ApplyActivity()
+    {
+        var issues = new Dictionary<long, EfHatchIssue>();
+        var lifts = new List<(long IssueId, DateTimeOffset At)>();
+
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            switch (entry.Entity)
+            {
+                case EfHatchIssue added when entry.State == EntityState.Added:
+                    issues[added.Id] = added;
+                    if (added.ActivityAt < added.CreatedAt) added.ActivityAt = added.CreatedAt;
+                    break;
+                case EfHatchIssue modified when entry.State is EntityState.Modified or EntityState.Unchanged:
+                    issues[modified.Id] = modified;
+                    if (entry.State == EntityState.Modified
+                        && entry.OriginalValues.GetValue<DateTimeOffset>(nameof(EfHatchIssue.UpdatedAt)) != modified.UpdatedAt
+                        && modified.ActivityAt < modified.UpdatedAt)
+                    {
+                        modified.ActivityAt = modified.UpdatedAt;
+                    }
+
+                    break;
+                case EfHatchIssueEvent addedEvent when entry.State == EntityState.Added:
+                    lifts.Add((addedEvent.Issue?.Id ?? addedEvent.IssueId, addedEvent.At));
+                    break;
+            }
+        }
+
+        var rest = new Dictionary<long, DateTimeOffset>();
+        foreach (var (issueId, at) in lifts)
+        {
+            if (issues.TryGetValue(issueId, out var tracked))
+            {
+                if (tracked.ActivityAt < at) tracked.ActivityAt = at;
+            }
+            else if (issueId > 0 && (!rest.TryGetValue(issueId, out var held) || held < at))
+            {
+                rest[issueId] = at;
+            }
+        }
+
+        return rest;
+    }
+
+    /// <summary>
+    /// One statement for every issue an event was added to that this context did not track, each only ever moved forward.
+    /// Where the provider is not Postgres there is no such statement and an untracked issue keeps what it holds.
+    /// </summary>
+    private async Task LiftActivityAsync(Dictionary<long, DateTimeOffset> lifts, CancellationToken ct)
+    {
+        if (!Database.IsNpgsql()) return;
+
+        var ids = lifts.Keys.ToArray();
+        var times = lifts.Values.ToArray();
+        await Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            UPDATE hatch."Issues" AS i SET "ActivityAt" = v.at
+            FROM unnest({ids}::bigint[], {times}::timestamptz[]) AS v(id, at)
+            WHERE i."Id" = v.id AND i."ActivityAt" < v.at
+            """, ct);
+    }
+
+    private void LiftActivity(Dictionary<long, DateTimeOffset> lifts) =>
+        LiftActivityAsync(lifts, CancellationToken.None).GetAwaiter().GetResult();
 
     /// <summary>
     /// Stamps every event this save adds with the conversation the request named, where
@@ -477,6 +556,14 @@ public class HatchContext : DbContext, IModuleContext
         // reason: EnsureCreated must leave the same empty-array default a
         // migrated row carries.
         issue.Property(i => i.RunnerTags).HasColumnType("jsonb").HasDefaultValue("[]");
+
+        // Go to lists issues most recently active first: "ORDER BY ActivityAt DESC, Id DESC LIMIT n" walks this index
+        // for a number or a key prefix, and for a common title word. The default keeps a row the old build inserts
+        // non-null while a migration is running; the save (ApplyActivity) sets it for every row the new build writes.
+        issue.Property(i => i.ActivityAt).HasDefaultValueSql("now()");
+        issue.HasIndex(i => new { i.ActivityAt, i.Id })
+            .IsDescending(true, true)
+            .IsCreatedConcurrently();
 
         modelBuilder.Entity<EfHatchStatus>(e =>
         {

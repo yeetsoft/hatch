@@ -1895,7 +1895,8 @@ plan's arithmetic in full.
 `/go-to` takes `q`, a repeatable `projectId` and `limit` (1-50, default 50), and
 answers a `GoToDto(Rows, More)`: at most `limit` rows, each a `GoToRowDto` with
 `Key`, `ProjectKey`, `Number`, `Type`, `Title`, `OutOfScope`, and its column's
-`StatusId`, `StatusName` and `StatusColor`, so a client can draw a row without
+`StatusId`, `StatusName` and `StatusColor`, and `ActivityAt` (ISO 8601, when
+anything last happened on the issue), so a client can draw a row without
 reading anything else; `More` is true when rows were left out past `limit`. There
 is no total, because counting every match of a short number across a large board
 is the slow part - a client says "keep typing" instead. `q` follows the console:
@@ -1904,8 +1905,11 @@ and so on); any other single word is a key prefix on letters and digits alone,
 ignoring case (`ha`, `ha-4` and `ha4` agree); several words are title words -
 each the start of a word in the title and every one of them present, the title
 only, closed issues included - and a single word that is not a number is both:
-key rows first, then title rows not already listed. Key and number rows run by
-number, then by project key; title rows run newest first, by id descending. A
+key rows first, then title rows not already listed. The issue a whole key names
+comes first; key and number rows then run most recently active first, and title
+rows the same way after them, ties by id descending. `ActivityAt` moves to the
+time of any change to an issue's `UpdatedAt` or any event added to it, and never
+backward; a claim's heartbeat leaves it. A
 project key may hold digits, so `ha34` reads as HA with 34 and as HA3 with 4,
 wherever both projects exist. `projectId` narrows the answer; a single word that
 is the whole key of an issue outside it is listed first with `OutOfScope` true,

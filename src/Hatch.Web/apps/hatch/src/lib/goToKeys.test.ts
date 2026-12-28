@@ -23,6 +23,7 @@ const row = (key: string, over: Partial<GoToRowDto> = {}): GoToRowDto => {
     statusId: 2,
     statusName: 'Done',
     statusColor: '#336699',
+    activityAt: '2026-01-01T00:00:00Z',
     ...over,
   };
 };

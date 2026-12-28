@@ -126,6 +126,7 @@ const rowOf = (c: IssueCard): GoToRowDto => ({
   statusId: c.statusId,
   statusName: c.statusId === DONE ? 'Done' : 'To Do',
   statusColor: '#888888',
+  activityAt: '2026-01-01T00:00:00Z',
 });
 
 /* The stand-in server, reached through the real getGoTo. Closed cards are

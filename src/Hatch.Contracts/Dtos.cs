@@ -3763,9 +3763,10 @@ public record SearchDto(int Total, IReadOnlyList<SearchHitDto> Hits, string? Rea
 /// <param name="StatusId">The column the issue stands in.</param>
 /// <param name="StatusName">That column's name.</param>
 /// <param name="StatusColor">That column's colour, as <c>#rrggbb</c>.</param>
+/// <param name="ActivityAt">When anything last happened on the issue: the order a list runs in.</param>
 public record GoToRowDto(
     string Key, string ProjectKey, int Number, string Type, string Title, bool OutOfScope,
-    int StatusId, string StatusName, string StatusColor);
+    int StatusId, string StatusName, string StatusColor, DateTimeOffset ActivityAt);
 
 /// <summary>
 /// The issues a typed number or key could mean, the first few. There is no total:

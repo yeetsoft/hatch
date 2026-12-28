@@ -266,8 +266,8 @@ public class BoardReadCostTests(ITestOutputHelper output)
     /// </summary>
     private static readonly Dictionary<int, (int Statements, string Read)> Pinned = new()
     {
-        [0] = (19, "Comments=1540;Issues=13453;Projects=827;Statuses=47"),
-        [OldMoves] = (19, "Comments=1540;Issues=15476;Projects=827;Statuses=47"),
+        [0] = (19, "Comments=1540;Issues=13451;Projects=827;Statuses=47"),
+        [OldMoves] = (19, "Comments=1540;Issues=15474;Projects=827;Statuses=47"),
     };
 
     /// <summary>The statements that load the whole issue row: the reader's priority tree, read once.</summary>

@@ -3084,6 +3084,13 @@ public class EfHatchIssue
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>
+    /// When anything last happened on the issue: the greatest of its creation, its last change to <see cref="UpdatedAt"/>
+    /// and the time of its last event. Never moves backward. Kept by <see cref="HatchContext"/>'s save, so no writer sets it;
+    /// the go-to lookup lists issues by it, newest first. A claim's heartbeat writes neither a time nor an event, and leaves it.
+    /// </summary>
+    public DateTimeOffset ActivityAt { get; set; }
+
     public ICollection<EfHatchComment> Comments { get; set; } = [];
     public ICollection<EfHatchIssueEvent> Events { get; set; } = [];
     public ICollection<EfHatchMergeCheck> MergeChecks { get; set; } = [];
