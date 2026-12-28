@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardQueue, holdsWords, keepOption, optionsRecommendedFirst, outcomeWords, programAnswer, relativeWords, rootOf, settledWords, settleWords, thenWords, timeOfDay } from './ballotCards';
+import { cardQueue, holdsWords, keepOption, optionsRecommendedFirst, outcomeWords, programAnswer, relativeWords, rootOf, settledWords, settleWords, shownCard, thenWords, timeOfDay } from './ballotCards';
 import type { BallotNode, BallotQuestion, Comment, Question, QuestionSettle } from '../types';
 
 const ask = (id: number): BallotQuestion => ({
@@ -25,6 +25,23 @@ const ask = (id: number): BallotQuestion => ({
 });
 
 const ids = (qs: BallotQuestion[]) => qs.map((q) => q.question.id);
+
+describe('shownCard', () => {
+  it('is the first of the queue when none is held', () => {
+    expect(shownCard([ask(1), ask(2)], null)?.question.id).toBe(1);
+    expect(shownCard([], null)).toBeNull();
+  });
+
+  it('keeps a held card the server no longer lists', () => {
+    expect(shownCard([ask(2)], ask(1))?.question.id).toBe(1);
+    expect(shownCard([], ask(1))?.question.id).toBe(1);
+  });
+
+  it('draws a held card the server still lists from what it says now', () => {
+    const now = { ...ask(1), holds: 5 };
+    expect(shownCard([ask(2), now], ask(1))).toBe(now);
+  });
+});
 
 const node = (key: string, children: BallotNode[] = []): BallotNode => ({
   key,

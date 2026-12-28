@@ -22,6 +22,17 @@ export function cardQueue(questions: BallotQuestion[], skipped: number[]): Ballo
   return [...questions.filter((q) => !skippedIds.has(q.question.id)), ...later];
 }
 
+/**
+ * The card on screen: the first of the queue, unless one is held. An answer that
+ * leaves something to read - the task an overturn filed - holds its card until
+ * the person presses Next, and by then the server may no longer list it. A held
+ * card the server still lists is drawn from what the server says now.
+ */
+export function shownCard(queue: BallotQuestion[], held: BallotQuestion | null): BallotQuestion | null {
+  if (held === null) return queue[0] ?? null;
+  return queue.find((q) => q.question.id === held.question.id) ?? held;
+}
+
 /** The options with the recommended one first and the rest as they were. */
 export const optionsRecommendedFirst = (options: QuestionOption[]): QuestionOption[] => [
   ...options.filter((o) => o.recommended),

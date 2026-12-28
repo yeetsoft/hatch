@@ -22,6 +22,7 @@ export function LookBackPresses({
   options,
   wentAheadOn,
   ambitionKey,
+  onHold,
   onDone,
   onOpenOverturn,
 }: {
@@ -34,6 +35,9 @@ export function LookBackPresses({
       undefined where none stands above it - the checkbox draws only where
       there is an ambition to promote into. */
   ambitionKey?: string | null;
+  /** An answer is being sent that will leave something to read until Next, so what
+      holds these presses should not drop them when the question stops being listed. */
+  onHold?: () => void;
   /** Keep landed, or the person pressed Next after an overturn or a promotion. */
   onDone: () => void;
   /** The first Overturn press, which is when the other options are drawn. */
@@ -71,6 +75,7 @@ export function LookBackPresses({
 
   async function keep() {
     if (wentAheadOn === null) return;
+    if (promoting) onHold?.();
     setSaving(true);
     setError(null);
     try {
@@ -86,6 +91,7 @@ export function LookBackPresses({
 
   async function overturn() {
     if (!answer) return;
+    onHold?.();
     setSaving(true);
     setError(null);
     try {
