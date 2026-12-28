@@ -1909,9 +1909,9 @@ key rows first, then title rows not already listed. The issue a whole key names
 comes first; key and number rows then run most recently active first, and title
 rows the same way after them, ties by id descending. `ActivityAt` moves to the
 time of any change to an issue's `UpdatedAt` or any event added to it, and never
-backward; a claim's heartbeat leaves it. A
-project key may hold digits, so `ha34` reads as HA with 34 and as HA3 with 4,
-wherever both projects exist. `projectId` narrows the answer; a single word that
+backward; a claim's heartbeat leaves it. A move of it also moves every issue
+above, and never the issues under. A project key may hold digits, so `ha34`
+reads as HA with 34 and as HA3 with 4, wherever both projects exist. `projectId` narrows the answer; a single word that
 is the whole key of an issue outside it is listed first with `OutOfScope` true,
 and counts against `limit`. The caller's own project scope applies as on every
 read: an issue the caller cannot see is never a row, out of scope or not. A

@@ -272,11 +272,11 @@ public class ReportReadCostTests
         // are one statement and not one a kind. The rows are the same. The loop's cost grew with the fleet; this
         // seed's three runners understate it by about two statements a runner.
         ["GET /api/board/health"] = (
-            new(57, 11, 5152, 2652, "Comments=2319;IssueEvents=2759;Issues=6163;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
-            new(57, 11, 5152, 2652, "Comments=2790;IssueEvents=2647;Issues=6163;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
+            new(57, 11, 5152, 2652, "Comments=2319;IssueEvents=2759;Issues=6308;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
+            new(57, 11, 5152, 2652, "Comments=2790;IssueEvents=2647;Issues=6308;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(61, 12, 5116, 2601, "Comments=2319;IssueEvents=2803;Issues=6746;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
-            new(61, 12, 5116, 2601, "Comments=2790;IssueEvents=2691;Issues=6746;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
+            new(61, 12, 5116, 2601, "Comments=2319;IssueEvents=2803;Issues=6920;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
+            new(61, 12, 5116, 2601, "Comments=2790;IssueEvents=2691;Issues=6920;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too

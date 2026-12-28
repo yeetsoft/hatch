@@ -363,6 +363,110 @@ public class GoToControllerDatabaseTests
         Assert.Equal(Now, await h.ActivityAsync(h.Ha, 9));
     }
 
+    [SkippableFact]
+    public async Task AGrandchildsEvent_LiftsStoryAndEpic_LoadedOrNeverLoaded_AndGoToListsTheEpicByIt()
+    {
+        await using var h = await NewAsync();
+        await h.FileAtAsync(h.Ha, 1, Now);
+        await h.FileAtAsync(h.Ha, 2, Now, parent: 1);
+        await h.FileAtAsync(h.Ha, 3, Now, parent: 2);
+        await h.FileAtAsync(h.Ha, 4, Now.AddHours(1));
+
+        await h.ChangeAsync(h.Ha, 3, issue => issue.Events.Add(Event(Now.AddHours(2))));
+        Assert.Equal(Now.AddHours(2), await h.ActivityAsync(h.Ha, 2));
+        Assert.Equal(Now.AddHours(2), await h.ActivityAsync(h.Ha, 1));
+
+        await h.AddEventAsync(h.Ha, 3, Now.AddHours(3));
+        Assert.Equal(Now.AddHours(3), await h.ActivityAsync(h.Ha, 2));
+        Assert.Equal(Now.AddHours(3), await h.ActivityAsync(h.Ha, 1));
+
+        // The epic, with the story and task under it, is ahead of an issue changed since it was filed.
+        var rows = (await h.GoToAsync("ha")).Rows;
+        Assert.Equal("HA-4", rows[^1].Key);
+        Assert.Equal(Now.AddHours(3), rows.Single(r => r.Key == "HA-1").ActivityAt);
+    }
+
+    [SkippableFact]
+    public async Task AChildFiledUnderAParent_LiftsIt_AndWhatIsAboveIt()
+    {
+        await using var h = await NewAsync();
+        await h.FileAtAsync(h.Ha, 1, Now);
+        await h.FileAtAsync(h.Ha, 2, Now, parent: 1);
+
+        await h.FileAtAsync(h.Ha, 3, Now.AddHours(1), parent: 2);
+
+        Assert.Equal(Now.AddHours(1), await h.ActivityAsync(h.Ha, 2));
+        Assert.Equal(Now.AddHours(1), await h.ActivityAsync(h.Ha, 1));
+    }
+
+    [SkippableFact]
+    public async Task AParentAndItsChildFiledInOneSave_TheParentTakesTheChildsTime()
+    {
+        await using var h = await NewAsync();
+
+        await h.FileTreeAsync(h.Ha, (1, Now), (2, Now.AddHours(1)), (3, Now.AddHours(2)));
+
+        Assert.Equal(Now.AddHours(2), await h.ActivityAsync(h.Ha, 1));
+        Assert.Equal(Now.AddHours(2), await h.ActivityAsync(h.Ha, 2));
+    }
+
+    [SkippableFact]
+    public async Task AReparent_LiftsTheNewParentAndItsParent_AndTheOldOneKeepsItsTime()
+    {
+        await using var h = await NewAsync();
+        await h.FileAtAsync(h.Ha, 1, Now);
+        await h.FileAtAsync(h.Ha, 2, Now, parent: 1);
+        await h.FileAtAsync(h.Ha, 3, Now);
+        await h.FileAtAsync(h.Ha, 4, Now.AddHours(5), parent: 3);
+        Assert.Equal(Now.AddHours(5), await h.ActivityAsync(h.Ha, 3));
+
+        await h.ReparentAsync(h.Ha, 4, under: 2);
+
+        Assert.Equal(Now.AddHours(5), await h.ActivityAsync(h.Ha, 2));
+        Assert.Equal(Now.AddHours(5), await h.ActivityAsync(h.Ha, 1));
+        Assert.Equal(Now.AddHours(5), await h.ActivityAsync(h.Ha, 3));
+    }
+
+    [SkippableFact]
+    public async Task AnEpicsOwnChange_LeavesItsChildren()
+    {
+        await using var h = await NewAsync();
+        await h.FileAtAsync(h.Ha, 1, Now);
+        await h.FileAtAsync(h.Ha, 2, Now, parent: 1);
+
+        await h.ChangeAsync(h.Ha, 1, issue => issue.UpdatedAt = Now.AddHours(1));
+        await h.AddEventAsync(h.Ha, 1, Now.AddHours(2));
+
+        Assert.Equal(Now.AddHours(2), await h.ActivityAsync(h.Ha, 1));
+        Assert.Equal(Now, await h.ActivityAsync(h.Ha, 2));
+    }
+
+    [SkippableFact]
+    public async Task ASaveThreeDeep_SendsOneClimb_AndAParentlessOneSendsNone()
+    {
+        await using var h = await NewAsync();
+        await h.FileAtAsync(h.Ha, 1, Now);
+        await h.FileAtAsync(h.Ha, 2, Now, parent: 1);
+        await h.FileAtAsync(h.Ha, 3, Now, parent: 2);
+        await h.FileAtAsync(h.Ha, 4, Now);
+
+        Assert.Equal(1, await ClimbsAsync(3));
+        Assert.Equal(0, await ClimbsAsync(4));
+
+        async Task<int> ClimbsAsync(int number)
+        {
+            var measured = await ReadCounter.MeasureAsync(h.ConnectionString, async db =>
+            {
+                var issue = await db.Issues.SingleAsync(i => i.ProjectId == h.Ha && i.Number == number);
+                issue.UpdatedAt = Now.AddHours(1);
+                issue.Events.Add(Event(Now.AddHours(1)));
+                await db.SaveChangesAsync();
+            });
+
+            return measured.Statements.Count(s => s.Sql.Contains("WITH RECURSIVE", StringComparison.Ordinal));
+        }
+    }
+
     private static EfHatchIssueEvent Event(DateTimeOffset at) => new() { Actor = "operator", Kind = EfHatchIssueEvent.Retitled, At = at };
 
     [SkippableFact]
@@ -650,11 +754,12 @@ public class GoToControllerDatabaseTests
         db.AddRange(ha, ha3, zz, todo, done);
         await db.SaveChangesAsync();
 
-        return new Harness(options, ha.Id, ha3.Id, zz.Id, todo.Id, done.Id);
+        return new Harness(connectionString, options, ha.Id, ha3.Id, zz.Id, todo.Id, done.Id);
     }
 
     private sealed class Harness(
-        DbContextOptions<HatchContext> options, int ha, int ha3, int zz, int todoId, int doneId) : IAsyncDisposable
+        string connectionString, DbContextOptions<HatchContext> options, int ha, int ha3, int zz, int todoId, int doneId)
+        : IAsyncDisposable
     {
         private readonly List<HatchContext> open = [];
         private int nextTitledNumber = 9000;
@@ -663,6 +768,7 @@ public class GoToControllerDatabaseTests
         /// <summary>Each issue filed without a time of its own is filed a minute after the last.</summary>
         private DateTimeOffset Next() => Now.AddMinutes(++tick);
 
+        public string ConnectionString { get; } = connectionString;
         public int Ha { get; } = ha;
         public int Ha3 { get; } = ha3;
         public int Zz { get; } = zz;
@@ -709,26 +815,59 @@ public class GoToControllerDatabaseTests
             await db.SaveChangesAsync();
         }
 
-        /// <summary>An open issue created at a time of the caller's choosing.</summary>
-        public async Task FileAtAsync(int projectId, int number, DateTimeOffset at)
+        /// <summary>An open issue created at a time of the caller's choosing, under <paramref name="parent"/> if one is named.</summary>
+        public async Task FileAtAsync(int projectId, int number, DateTimeOffset at, int? parent = null)
         {
             var db = Connect();
-            db.Issues.Add(new EfHatchIssue
-            {
-                ProjectId = projectId,
-                Number = number,
-                Type = "story",
-                Title = $"issue {number}",
-                Description = "",
-                StatusId = TodoId,
-                Rank = 1024 * number,
-                CreatedBy = "operator",
-                CreatedAt = at,
-                UpdatedAt = at,
-            });
+            var issue = At(projectId, number, at);
+            if (parent is { } above) issue.ParentId = await IdAsync(db, projectId, above);
+            db.Issues.Add(issue);
 
             await db.SaveChangesAsync();
         }
+
+        /// <summary>Issues filed in one save, each under the one before it, none with an id until the save.</summary>
+        public async Task FileTreeAsync(int projectId, params (int Number, DateTimeOffset At)[] chain)
+        {
+            var db = Connect();
+            EfHatchIssue? above = null;
+            foreach (var (number, at) in chain)
+            {
+                var issue = At(projectId, number, at);
+                issue.Parent = above;
+                db.Issues.Add(issue);
+                above = issue;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>Moves an issue under another, changing no time of its own.</summary>
+        public async Task ReparentAsync(int projectId, int number, int under)
+        {
+            var db = Connect();
+            var parentId = await IdAsync(db, projectId, under);
+            var issue = await db.Issues.SingleAsync(i => i.ProjectId == projectId && i.Number == number);
+            issue.ParentId = parentId;
+            await db.SaveChangesAsync();
+        }
+
+        private static Task<long> IdAsync(HatchContext db, int projectId, int number) =>
+            db.Issues.Where(i => i.ProjectId == projectId && i.Number == number).Select(i => i.Id).SingleAsync();
+
+        private EfHatchIssue At(int projectId, int number, DateTimeOffset at) => new()
+        {
+            ProjectId = projectId,
+            Number = number,
+            Type = "story",
+            Title = $"issue {number}",
+            Description = "",
+            StatusId = TodoId,
+            Rank = 1024 * number,
+            CreatedBy = "operator",
+            CreatedAt = at,
+            UpdatedAt = at,
+        };
 
         public async Task<DateTimeOffset> ActivityAsync(int projectId, int number)
         {
