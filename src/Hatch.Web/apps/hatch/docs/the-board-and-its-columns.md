@@ -541,7 +541,14 @@ ones on the board: each project knows the highest number it has handed out,
 so typing `455` lists issue 455 of every project that got that far, at once.
 The rows for keys the page already holds show their titles right away; the
 rest show the key with a dim `…` where the title goes, and fill in a moment
-after you stop typing, when the console asks the server once. More than fifty
+after you stop typing, when the console asks the server once. The rows run
+most recently active first: the board's own matching cards at once, and the
+rest in that order when the server answers, so a number shared by an old closed
+issue and one being worked on now lists the one being worked on first. A key
+typed whole, `ha4` for HA-4, still leads. When the numbers name a key the page
+holds no card for, the console asks; when it holds a card for every one, it
+sends nothing. The highlight stays on the first row until you move it, however
+the answer reorders the list. More than fifty
 keys say `50 of 112 — keep typing`. It is not a
 shortcut while you are typing:
 `/` in a text box, a description editor, or the board's own search box is a

@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getGoTo } from '../api/client';
 import { GO_TO_DEBOUNCE_MS } from './goTo';
 import { needsLookup, scopeToken } from './goToKeys';
-import type { GoToAnswered, GoToEntry } from './goToKeys';
+import type { GoToAnswered, GoToListing } from './goToKeys';
 import { createLedger } from './refresh';
 
 export interface UseGoTo {
@@ -37,7 +37,7 @@ export function useGoTo(
   query: string,
   enabled: boolean,
   scopeIds: number[],
-  list: (query: string) => GoToEntry[],
+  list: (query: string) => GoToListing,
 ): UseGoTo {
   const [settled, setSettled] = useState('');
   const [answer, setAnswer] = useState<GoToAnswered | null>(null);
@@ -90,7 +90,7 @@ export function useGoTo(
       return;
     }
 
-    if (!needsLookup(listNow.current(settled), settled, scope, last.current)) {
+    if (!needsLookup(listNow.current(settled).unheld, settled, scope, last.current)) {
       if (flight.current) cancel();
       return;
     }

@@ -73,6 +73,53 @@ export function compareByNumber(a: string, b: string): number {
   return left.project < right.project ? -1 : left.project > right.project ? 1 : 0;
 }
 
+const stamp = (time: string | null | undefined): number | null => {
+  if (!time) return null;
+  const at = Date.parse(time);
+  return Number.isNaN(at) ? null : at;
+};
+
+/**
+ * Most recently active first. Compared as instants, not as text, since two
+ * times may carry different offsets. A missing or unreadable time (a card from
+ * an older response, a key not yet looked up) sorts after every dated one and
+ * ties with another. Returns 0 for two equal times, so a caller adds its own
+ * tie-break.
+ */
+export function byActivity(a: string | null | undefined, b: string | null | undefined): number {
+  const left = stamp(a);
+  const right = stamp(b);
+  if (left === right) return 0;
+  if (left === null) return 1;
+  if (right === null) return -1;
+  return right - left;
+}
+
+/** What the order of the console's key rows reads on one row. */
+export interface Rankable {
+  key: string;
+  outOfScope: boolean;
+  activityAt: string | null | undefined;
+}
+
+/**
+ * The order of the console's key rows, for a query whose letters and digits are
+ * `wanted` (`squash` of what was typed; empty for several words): a whole key
+ * outside the scope first, then the issue whose whole key was typed, then most
+ * recently active first, then by number.
+ */
+export function byRecent(wanted: string): (a: Rankable, b: Rankable) => number {
+  const whole = (row: Rankable) => (wanted !== '' && squash(row.key) === wanted ? 1 : 0);
+  return (a, b) =>
+    Number(b.outOfScope) - Number(a.outOfScope) ||
+    whole(b) - whole(a) ||
+    byActivity(a.activityAt, b.activityAt) ||
+    compareByNumber(a.key, b.key);
+}
+
+/** The letters and digits a query's whole key would be: empty for several words. */
+export const wantedKey = (typed: string): string => (/\s/.test(typed.trim()) ? '' : squash(typed));
+
 /**
  * The marks for a key that matched by letters and digits: from the start to just
  * past the nth letter or digit, which carries them across the hyphen.
@@ -149,7 +196,8 @@ export function goToRows(all: IssueCard[], query: string, scopeKeys: string[] = 
 }
 
 /** Every row `goToRows` would draw, before the cap: the whole-key row outside the
-    scope, then the keys, then the titles. */
+    scope, then the keys, then the titles. Keys and titles both run most recently
+    active first; a key typed whole leads the keys. */
 export function goToFound(all: IssueCard[], query: string, scopeKeys: string[] = []): GoToRow[] {
   const typed = query.trim();
   if (!typed) return [];
@@ -171,12 +219,18 @@ export function goToFound(all: IssueCard[], query: string, scopeKeys: string[] =
     if (marks) keyRows.push({ card, field: 'key', marks, outOfScope: false });
   }
 
-  keyRows.sort((a, b) => compareByNumber(a.card.key, b.card.key));
+  const recent = byRecent(wantedKey(typed));
+  const ranked = (row: GoToRow): Rankable => ({
+    key: row.card.key,
+    outOfScope: row.outOfScope,
+    activityAt: row.card.activityAt,
+  });
+  keyRows.sort((a, b) => recent(ranked(a), ranked(b)));
   for (const row of keyRows) listed.add(row.card.key);
 
   const titleRows: GoToRow[] = cards
     .filter((card) => !listed.has(card.key) && matchesText(card.title, typed))
-    .sort((a, b) => compareIssueKeys(a.key, b.key))
+    .sort((a, b) => byActivity(a.activityAt, b.activityAt) || compareIssueKeys(a.key, b.key))
     .map((card) => ({ card, field: 'title', marks: titleMarks(card.title, typed), outOfScope: false }));
 
   return [...outside, ...keyRows, ...titleRows];
