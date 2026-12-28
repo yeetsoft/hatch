@@ -432,49 +432,50 @@ public sealed class PassListenerTests
     public async Task A_stop_while_a_pass_waits_behind_a_turn_ends_it_lost_and_says_the_loop_stopped()
     {
         using var h = new Harness();
-        NamedForThePart(h);
+        OnePass(h);
 
-        var turnId = Guid.NewGuid();
-        var conversationId = Guid.NewGuid();
-        h.Wire.Once(
-            "GET", "/api/conversation-turns/next", HttpStatusCode.OK,
-            System.Text.Json.JsonSerializer.Serialize(new ConversationTurnDto(turnId, conversationId, "hold the machine", null), Fixtures.Json));
-        h.Wire.Reply("GET", "/api/conversation-turns/next", HttpStatusCode.NoContent);
-        h.Wire.Json("POST", $"/api/conversation-turns/{turnId}/pieces", new ConversationPiecesResponse(false));
-        h.Wire.Reply("POST", $"/api/conversation-turns/{turnId}/end", HttpStatusCode.OK);
+        // A turn holds the machine, so the taken pass waits behind it.
+        var gate = new PassGate();
+        await gate.EnterTurnAsync(default);
 
-        var release = new TaskCompletionSource();
-        var turnStarted = new TaskCompletionSource();
-        h.Sessions.TurnBehaviour = async (request, _, _) =>
-        {
-            turnStarted.TrySetResult();
-            await release.Task;
-            return new TurnResult(0, request.AgentSessionId, 0, 0, null);
-        };
-        h.Sessions.PassBehaviour = (_, _) => Task.FromResult(new TurnResult(0, "", 1, 0.01m, null, Said: "hi"));
-
-        var runtime = h.Runtime with { Adapter = new FakeAdapter { ConverseAnswer = (true, ""), PassAnswer = (true, "") } };
-
+        var runtime = TakingPasses(h);
         using var cts = new CancellationTokenSource();
-        var running = new GoToWorkCommand(runtime).RunAsync(["--interval", "3600"], cts.Token);
+        var listener = new PassListener(runtime, runtime.Passes(), new Tally(h.Clock), gate, cts.Token);
+        var running = listener.RunAsync();
 
-        await turnStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var passId = OnePass(h);
-
-        await Harness.Eventually(() => h.Wire.To("GET", PassesNext).Count > 0, "the pass taken");
-        await Task.Delay(200);
-
-        // The turn still holds the machine: the stop must end the waiting pass at once, and not after five minutes.
+        // Busy is set once the pass is taken: the stop lands on a pass that is in hand, with no sleep.
+        await Harness.Eventually(() => listener.Busy, "the pass taken");
         cts.Cancel();
-        await Harness.Eventually(() => h.Wire.To("POST", PassEnd(passId)).Count > 0, "the pass's own end");
+        await running.WaitAsync(TimeSpan.FromSeconds(5));
 
-        var ended = Assert.Single(h.Wire.To("POST", PassEnd(passId))).Read<PartPassEndRequest>();
+        var ended = Assert.Single(h.Wire.To("POST", PassEnd(1))).Read<PartPassEndRequest>();
         Assert.Equal("lost", ended.Outcome);
         Assert.Equal("the loop stopped", ended.Error);
         Assert.Empty(h.Sessions.Passes);
+    }
 
-        release.SetResult();
-        await running;
+    [Fact]
+    public async Task A_pass_handed_out_as_the_loop_stops_is_still_ended_lost()
+    {
+        using var h = new Harness();
+        using var cts = new CancellationTokenSource();
+
+        // The stop lands as the board answers with the pass: it must still be ended, not dropped.
+        h.Wire.Serve("GET", PassesNext, _ =>
+        {
+            cts.Cancel();
+            return System.Text.Json.JsonSerializer.Serialize(new PartPassDto(1, "glance", "small", "glance text"), Fixtures.Json);
+        });
+        h.Wire.Reply("POST", PassEnd(1), HttpStatusCode.OK);
+
+        var runtime = TakingPasses(h);
+        var listener = new PassListener(runtime, runtime.Passes(), new Tally(h.Clock), new PassGate(), cts.Token);
+        await listener.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        var ended = Assert.Single(h.Wire.To("POST", PassEnd(1))).Read<PartPassEndRequest>();
+        Assert.Equal("lost", ended.Outcome);
+        Assert.Equal("the loop stopped", ended.Error);
+        Assert.Empty(h.Sessions.Passes);
     }
 }
 
