@@ -2952,6 +2952,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasIndex("StatusId", "Rank");
 
+                    b.HasIndex("ProjectId", "ActivityAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
+
                     b.ToTable("Issues", "hatch", t =>
                         {
                             t.HasCheckConstraint("CK_Issues_OneAssignee", "num_nonnulls(\"AssigneePersonId\", \"AssigneeApiKeyId\") <= 1");
