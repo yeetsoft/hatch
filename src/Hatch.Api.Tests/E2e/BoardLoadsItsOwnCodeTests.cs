@@ -1,3 +1,4 @@
+using Microsoft.Playwright;
 using Hatch.Api.Tests.Hatch;
 using Xunit.Abstractions;
 
@@ -103,7 +104,8 @@ public class BoardLoadsItsOwnCodeTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
 
             var chunkRequests = 0;
-            await harness.OpenAsync(deadline, baseUrl, "/settings", context => context.RouteAsync(SettingsChunk, async route =>
+            var loads = 0;
+            await harness.OpenAsync(deadline, baseUrl, "/settings", context => CountingLoads(context, () => Interlocked.Increment(ref loads)).RouteAsync(SettingsChunk, async route =>
             {
                 // The first ask is the old tab's, for a file the new copy does not have. Later ones meet the real host.
                 if (Interlocked.Increment(ref chunkRequests) == 1)
@@ -111,18 +113,16 @@ public class BoardLoadsItsOwnCodeTests(ITestOutputHelper output)
                 else
                     await route.ContinueAsync();
             }));
-            var navigations = 0;
-            harness.Page!.FrameNavigated += (_, frame) => { if (frame.ParentFrame is null) Interlocked.Increment(ref navigations); };
 
             await harness.WaitForFunctionAsync(deadline, "waiting for the one reload", $"() => ({ReloadedAt})() !== null");
             await harness.WaitForVisibleAsync(deadline, SettingsHeading);
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "page-chunk-reloaded"));
 
-            Assert.Equal(1, navigations);
+            Assert.Equal(2, loads);
             Assert.Equal(2, chunkRequests);
             Assert.False(await harness.IsVisibleAsync(deadline, ".hatch-newer-hatch-notice"));
             Assert.False(await harness.IsVisibleAsync(deadline, NotLoaded));
-            output.WriteLine($"navigations after the first load: {navigations}; chunk asked for {chunkRequests} times; desktop profile");
+            output.WriteLine($"page loads: {loads}; chunk asked for {chunkRequests} times; desktop profile");
 
             harness.AssertNoPageErrors();
         }
@@ -153,13 +153,12 @@ public class BoardLoadsItsOwnCodeTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
 
             var chunkRequests = 0;
-            await harness.OpenAsync(deadline, baseUrl, "/settings", context => context.RouteAsync(SettingsChunk, route =>
+            var loads = 0;
+            await harness.OpenAsync(deadline, baseUrl, "/settings", context => CountingLoads(context, () => Interlocked.Increment(ref loads)).RouteAsync(SettingsChunk, route =>
             {
                 Interlocked.Increment(ref chunkRequests);
                 return route.FulfillAsync(new() { Status = 404, ContentType = "text/plain", Body = "gone" });
             }));
-            var navigations = 0;
-            harness.Page!.FrameNavigated += (_, frame) => { if (frame.ParentFrame is null) Interlocked.Increment(ref navigations); };
 
             // One reload, then the second failure: the line, inside the page.
             await harness.WaitForVisibleAsync(deadline, NotLoaded);
@@ -167,13 +166,13 @@ public class BoardLoadsItsOwnCodeTests(ITestOutputHelper output)
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "page-chunk-gone"));
 
             Assert.NotNull(await harness.EvaluateAsync<string?>(deadline, "reading the reload mark", ReloadedAt));
-            Assert.Equal(1, navigations);
+            Assert.Equal(2, loads);
             Assert.Equal(2, chunkRequests);
             Assert.True(await harness.IsVisibleAsync(deadline, E2eHarness.TopBar));
             Assert.False(await harness.IsVisibleAsync(deadline, SettingsHeading));
             var line = (await harness.Page!.Locator(NotLoaded).InnerTextAsync()).Trim();
             Assert.Contains("did not load", line);
-            output.WriteLine($"navigations after the first load: {navigations}; chunk asked for {chunkRequests} times; line: {line}; desktop profile");
+            output.WriteLine($"page loads: {loads}; chunk asked for {chunkRequests} times; line: {line}; desktop profile");
         }
         catch (Exception e) when (e is not Xunit.SkipException)
         {
@@ -184,5 +183,19 @@ public class BoardLoadsItsOwnCodeTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    /// Calls <paramref name="count"/> for each load of the page itself, the first included. A request is
+    /// counted as it is made; the event for a finished navigation can arrive after the case has gone on, and then
+    /// the first load was counted as a reload.
+    /// </summary>
+    private static IBrowserContext CountingLoads(IBrowserContext context, Action count)
+    {
+        context.Request += (_, request) =>
+        {
+            if (request.IsNavigationRequest) count();
+        };
+        return context;
     }
 }

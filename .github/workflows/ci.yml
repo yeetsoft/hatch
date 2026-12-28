@@ -580,8 +580,9 @@ jobs:
   #
   # Runners that each built for themselves spent 4 of their 8 to 11 minutes on
   # setup and the same build, so `e2e-build` builds once and hands the result
-  # on, and six `e2e` runners share the cases (HA-2980). Six and not more: the
-  # plan runs 20 jobs at once for everybody, and this run has others.
+  # on, and eight `e2e` runners share the cases (HA-2980). Not more, since the
+  # plan runs 20 jobs at once for everybody and this run has others; and not
+  # fewer, since six took up to 9.5 minutes each.
   e2e-build:
     needs: changes
     if: needs.changes.outputs.browser == 'true'
@@ -673,9 +674,8 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # Each runner has two lanes side by side. A case mostly waits - for a page, a
-  # poll, an animation - so more classes than cores can run at once, and the wide
-  # lane does that. WebKit takes one case at a time (docs/browser-testing.md), so
+  # Each runner has two lanes side by side. The wide lane runs four classes at
+  # once; eight made cases fail by chance. WebKit takes one case at a time (docs/browser-testing.md), so
   # phone cases beside each other only wait for it and spend their own budgets
   # doing so. They have a lane of their own, one class at a time.
   #
@@ -693,7 +693,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4, 5, 6]
+        group: [1, 2, 3, 4, 5, 6, 7, 8]
     container:
       image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
       options: --ipc=host
@@ -704,7 +704,7 @@ jobs:
       # needs nothing from containers/hatch-db. A job in a container reaches its
       # service by the service's label, not by localhost.
       HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
-      E2E_SHARDS: 6
+      E2E_SHARDS: 8
     services:
       postgres:
         image: postgres:18
@@ -778,7 +778,7 @@ jobs:
           lane phone "FullyQualifiedName~E2e&FullyQualifiedName~Phone" 1 &
           phone=$!
           code=0
-          lane wide "FullyQualifiedName~E2e&FullyQualifiedName!~Phone" 8 || code=$?
+          lane wide "FullyQualifiedName~E2e&FullyQualifiedName!~Phone" 4 || code=$?
           wait "$phone" || code=$?
           [ "$code" -ne 0 ] || exit 0
 
@@ -848,7 +848,7 @@ jobs:
       # The harness leaves its screenshot and trace under the repository, not
       # under --results-directory, so both places are named. Only on failure: a
       # green run leaves nothing worth keeping. The matrix group is in the name
-      # since all six run in the same workflow run, and upload-artifact refuses
+      # since all eight run in the same workflow run, and upload-artifact refuses
       # two uploads sharing a name there.
       - name: Upload evidence
         if: failure()
@@ -1279,6 +1279,6 @@ jobs:
           }
           if [ "${{ needs.api.result }}" = success ]; then add_up api 4 'api-shard-*/shard.txt'; fi
           if [ "${{ needs.e2e.result }}" = success ]; then
-            add_up phone 6 'e2e-shard-*/phone-shard.txt'
-            add_up wide 6 'e2e-shard-*/wide-shard.txt'
+            add_up phone 8 'e2e-shard-*/phone-shard.txt'
+            add_up wide 8 'e2e-shard-*/wide-shard.txt'
           fi

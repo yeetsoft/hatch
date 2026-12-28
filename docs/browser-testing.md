@@ -227,11 +227,11 @@ those as the `ambition-page-screenshots-<group>` and
 
 CI runs the cases in Playwright's own image (`mcr.microsoft.com/playwright/dotnet`,
 tagged with the version of the `Microsoft.Playwright` package). `e2e-build` builds
-the tests and the bundles once, and six `e2e` jobs each run a sixth of the cases, in
+the tests and the bundles once, and eight `e2e` jobs each run an eighth of the cases, in
 two lanes side by side: those with `Phone` in their name one class at a time, and the
-rest eight classes at a time. A pull request that no screen is drawn from skips them
+rest four classes at a time. A pull request that no screen is drawn from skips them
 (`browser` in `.github/ci-scope.sh`); a push to the trunk never does.
-To run one sixth here, set `HATCH_TEST_SHARD=3/6` on the `dotnet test` command.
+To run one eighth here, set `HATCH_TEST_SHARD=3/8` on the `dotnet test` command.
 The first pass sets `HATCH_TEST_TRACE=off`, so it records no trace. Up to three cases
 that fail are run once more, with a trace. One that then passes leaves the check green
 and a warning on the run, "Passed on the second try", that names it: that case has a
