@@ -192,6 +192,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
     private readonly CapturedLogs logs = new();
     private readonly List<string> pageErrors = [];
+    private string? openedAt;
 
     private string? hatch;
     private string? quartz;
@@ -303,6 +304,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public async Task OpenAsync(
         Deadline deadline, string baseUrl, string path, Func<IBrowserContext, Task>? beforeNavigate = null, bool reducedMotion = false, float? deviceScaleFactor = null, string? timezoneId = null, bool holidays = false)
     {
+        openedAt = baseUrl;
         await deadline.BoundAsync("opening the page", async () =>
         {
             var options = profile is null
@@ -703,14 +705,34 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <summary>
     /// Uncaught exceptions only: console messages and failed requests are not render failures, and an offline runner would make the latter flaky.
     /// A case that reloads on purpose passes the fragments of the messages a reload is known to cause (a fetch aborted in flight); the rest still fail it.
+    /// A read WebKit cancelled is forgiven in every case: see <see cref="IsCancelledRead"/>.
     /// </summary>
     public void AssertNoPageErrors(params string[] ignoring)
     {
         lock (pageErrors)
         {
-            var thrown = pageErrors.Where(e => !ignoring.Any(fragment => e.Contains(fragment, StringComparison.Ordinal))).ToList();
+            var thrown = pageErrors
+                .Where(e => !IsCancelledRead(e, openedAt))
+                .Where(e => !ignoring.Any(fragment => e.Contains(fragment, StringComparison.Ordinal)))
+                .ToList();
             Assert.True(thrown.Count == 0, $"The page threw {thrown.Count} uncaught exception(s):{Environment.NewLine}{string.Join(Environment.NewLine, thrown)}");
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="message"/> is WebKit's report of a read the page cancelled by moving on.
+    /// WebKit words that as a failed cross-origin check, "Fetch API cannot load … due to access control
+    /// checks", and reports it even where the app catches the rejection (HA-4094). The host the page came
+    /// from is its own origin, where that check cannot fail, so there the words only ever mean cancelled. The same
+    /// words about any other address are a real refusal, and are not forgiven.
+    /// </summary>
+    internal static bool IsCancelledRead(string message, string? baseUrl)
+    {
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var own) || own.Scheme is not ("http" or "https")) return false;
+
+        var line = message.Split('\n', 2)[0].TrimEnd();
+        return line.StartsWith($"Fetch API cannot load {own.GetLeftPart(UriPartial.Authority)}/", StringComparison.Ordinal)
+            && line.EndsWith(" due to access control checks.", StringComparison.Ordinal);
     }
 
     /// <summary>A little past <see cref="CleanupBudget"/>, so disposal that behaves never trips it - only a native call stuck underneath one of its own bounded phases does.</summary>
