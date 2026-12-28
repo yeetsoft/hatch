@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Which parts of CI a pull request needs, from the paths it changes.
 #
-# Reads changed paths on standard input, one per line, and prints two lines for
+# Reads changed paths on standard input, one per line, and prints three lines for
 # $GITHUB_OUTPUT:
 #
-#   dotnet=true|false   the .NET jobs: api, cli-tests, old-code, and the hatch
-#                       publishes' steps
+#   dotnet=true|false   the .NET jobs: api, cli and hatch-cli
 #   docker=true|false   the Docker jobs: hatch-runner-image, -recipes, hatch-image-cli
+#   migrations=true|false  the migration-safety job
 #
-# It fails safe. A path this file does not know to be harmless means both
-# true, and so does no path at all. Only a change that is nothing but web files
+# The first two fail safe. A path this file does not know to be harmless means both
+# true, and no path at all means all three. Only a change that is nothing but web files
 # and docs can turn either off:
 #
 #   - docker=false when every path is a web file or a doc. The runner image is
@@ -20,7 +20,11 @@
 #     CiScopeTests keeps the list honest: it finds every file those two
 #     projects name and checks that this script says true for it.
 #
-# docker=true implies dotnet=true, so the hatch-cli job's linux-x64 artifact,
+# migrations is the one that is off unless a path asks for it: a migration, a
+# contract step, the database's first script, the check, or CI itself. A push to
+# the trunk does not ask this script, and always runs the job.
+#
+# docker=true implies dotnet=true, so the cli job's linux-x64 artifact,
 # which the Docker jobs download, is always built when they run.
 #
 # No third-party action, so a path filter is not one more thing to pin.
@@ -29,12 +33,19 @@ set -euo pipefail
 
 dotnet=false
 docker=false
+migrations=false
 seen=false
 
 while IFS= read -r path || [ -n "$path" ]; do
   path=${path%$'\r'}
   [ -n "$path" ] || continue
   seen=true
+
+  # Not anchored to the end or the start, so a path git quoted still matches.
+  case "$path" in
+    *src/*/Migrations/* | *src/*ContractStep* | *containers/hatch-db/* | *scripts/old-code-check.cs* | *.github/*)
+      migrations=true; dotnet=true ;;
+  esac
 
   case "$path" in
     # --- Web files and docs that a .NET build or test reads -----------------
@@ -80,6 +91,7 @@ done
 if [ "$seen" = false ]; then
   dotnet=true
   docker=true
+  migrations=true
 fi
 
-printf 'dotnet=%s\ndocker=%s\n' "$dotnet" "$docker"
+printf 'dotnet=%s\ndocker=%s\nmigrations=%s\n' "$dotnet" "$docker" "$migrations"

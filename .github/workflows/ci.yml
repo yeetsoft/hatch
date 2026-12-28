@@ -32,6 +32,7 @@ jobs:
     outputs:
       dotnet: ${{ steps.scope.outputs.dotnet }}
       docker: ${{ steps.scope.outputs.docker }}
+      migrations: ${{ steps.scope.outputs.migrations }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -45,14 +46,14 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git diff --name-only --no-renames HEAD^1 HEAD | bash .github/ci-scope.sh >> "$GITHUB_OUTPUT"
           else
-            printf 'dotnet=true\ndocker=true\n' >> "$GITHUB_OUTPUT"
+            printf 'dotnet=true\ndocker=true\nmigrations=true\n' >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
 
   # The Hatch.Api.Tests suite, in four slices that run side by side (HA-3621).
   # Whole, the job took 9-11 minutes on every pull request and the merge train
   # waits for it: about 3 of them building, 6 running Api tests, and the Cli
-  # tests beside those (the `cli-tests` job now).
+  # tests beside those (the `cli` job now).
   #
   # Four because each leg builds for itself, and the build is the floor: a leg
   # is about 0.5 min of setup, 3 of build and 1.5-2 of tests, so a fifth slice
@@ -181,7 +182,7 @@ jobs:
         run: dotnet build src/Hatch.Api.Tests/Hatch.Api.Tests.csproj --no-restore --configuration Release
 
       # This leg's slice of Hatch.Api.Tests against the Postgres above. The
-      # Cli suite is its own job (`cli-tests`), which needs neither a database
+      # Cli suite is its own job (`cli`), which needs neither a database
       # nor a network, since its wire and its sessions are stubs.
       #
       # A test that stops making progress is killed at two minutes and named,
@@ -243,14 +244,19 @@ jobs:
   # of the api job's test step, a minute beside the Api suite. It needs no
   # database and no network (its wire and its sessions are stubs, and
   # `make test-hatch` runs it with neither), so no service and no PGDG client.
-  cli-tests:
+  cli:
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    timeout-minutes: 12
+    timeout-minutes: 18
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      # The publish below restores linux-x64's runtime pack, so the cache key
+      # says so. This file is only there to be hashed.
+      - name: Name the RID for the NuGet cache key
+        run: echo "linux-x64 with tests" > .nuget-rid
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -258,6 +264,7 @@ jobs:
           dotnet-version: "10.0.x"
           cache: true
           cache-dependency-path: |
+            .nuget-rid
             src/Hatch.Cli/Hatch.Cli.csproj
             src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj
             src/Hatch.Contracts/Hatch.Contracts.csproj
@@ -280,6 +287,39 @@ jobs:
             --blame-hang-timeout 2m \
             --blame-hang-dump-type mini \
             --results-directory "${{ runner.temp }}/test-results"
+
+      # The same command `make publish-hatch` runs for one RID. The other three
+      # platforms are the `hatch-cli` job's. This one is here because
+      # `hatch-image-cli` waits for it, and three publishes would be a longer wait.
+      - name: Publish linux-x64
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          dotnet publish src/Hatch.Cli/Hatch.Cli.csproj \
+            --runtime linux-x64 \
+            --configuration Release \
+            --output artifacts/hatch/linux-x64 \
+            -p:PublishSingleFile=true \
+            -p:SelfContained=true \
+            -p:PublishTrimmed=true \
+            -p:HatchLauncher=true
+          test -f artifacts/hatch/linux-x64/hatch || { echo "no hatch was published"; ls -R artifacts/hatch; exit 1; }
+          ls -lh artifacts/hatch/linux-x64/hatch
+
+      # The binary `hatch-image-cli` runs, published once, here, and handed on,
+      # stamped as a launcher like the other three (that job runs it with no
+      # stored build on the runner, where a launcher answers for itself). Only
+      # when that job will run; the Docker scope is never on without the .NET
+      # one. An uploaded file loses its mode, so the download puts it back.
+      - name: Hand the linux-x64 binary on
+        if: needs.changes.outputs.docker == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: hatch-linux-x64
+          path: artifacts/hatch/linux-x64/hatch
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
       - name: Upload hang dumps
         if: failure()
@@ -306,9 +346,14 @@ jobs:
   #
   # Pulls postgres:18 anonymously like the api job, so known failure #30 (Docker
   # Hub's 429) reaches it too.
-  old-code:
+  #
+  # A pull request runs it only when it changes a migration, a contract step, the
+  # check itself or CI (`migrations` in .github/ci-scope.sh). The trunk always
+  # runs it: code can start saving a value the old build cannot read with no
+  # migration at all, and that is caught there.
+  migration-safety:
     needs: changes
-    if: needs.changes.outputs.dotnet == 'true'
+    if: needs.changes.outputs.migrations == 'true'
     # Twice the slowest green run (HA-2428): the first took 3 min 17 s, 2 min 36 s of
     # it the script. Re-set both when a slower green run is seen.
     timeout-minutes: 7
@@ -368,40 +413,33 @@ jobs:
   # A cross-compiled, trimmed, self-contained publish is the one build that can
   # break without any test noticing: trimming decides what to keep by static
   # analysis, and a reflection path it could not see fails at runtime on the
-  # operator's machine and nowhere before it. So all four are built on every PR,
-  # in a matrix that names which RID broke rather than surfacing as a puzzling
-  # failure in whichever happened to run first.
+  # operator's machine and nowhere before it. So all four are built: linux-x64 in
+  # `cli`, because `hatch-image-cli` waits for it, and the other three here, one
+  # after another, since each is a minute and a half and a job each would hold
+  # three of the 20 runners the plan allows.
   #
   # Every RID cross-compiles from ubuntu: `dotnet publish --runtime` needs only
   # the target's runtime pack, not the target's operating system. Running the
   # result is a different question, and one the tests above already answer on
   # this platform.
   #
-  # A change to web files and docs alone publishes nothing, and does it by
-  # skipping the steps, not the job (HA-3649). The branch ruleset requires the
-  # four `hatch-cli (rid)` checks by name, and a matrix job that is skipped
-  # whole reports none of them, which would hold the pull request forever.
+  # A change to web files and docs alone publishes nothing (HA-3649). The branch
+  # ruleset requires `CI` alone, so a skipped job holds nothing up.
   hatch-cli:
     needs: changes
-    timeout-minutes: 7
+    if: needs.changes.outputs.dotnet == 'true'
+    timeout-minutes: 15
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        rid: [win-x64, osx-arm64, osx-x64, linux-x64]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      # The runtime pack a publish restores is the RID's, so the cache key has to
-      # carry it: the project files are the same on all four legs. This file is
-      # only there to be hashed.
-      - name: Name the RID for the NuGet cache key
-        if: needs.changes.outputs.dotnet == 'true'
-        run: echo "${{ matrix.rid }}" > .nuget-rid
+      # The runtime packs a publish restores are the RIDs', so the cache key has
+      # to carry them. This file is only there to be hashed.
+      - name: Name the RIDs for the NuGet cache key
+        run: echo "win-x64 osx-arm64 osx-x64" > .nuget-rid
 
       - name: Setup .NET
-        if: needs.changes.outputs.dotnet == 'true'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
@@ -411,57 +449,52 @@ jobs:
             src/Hatch.Contracts/Hatch.Contracts.csproj
             .nuget-rid
 
-      # The same command `make publish-hatch` runs for one RID. Named here
-      # rather than shelling out to make, so the matrix leg is the unit that
-      # fails and the log says which platform it was.
-      - name: Publish
-        if: needs.changes.outputs.dotnet == 'true'
-        timeout-minutes: 6
+      # The same command `make publish-hatch` runs for one RID, and a check that
+      # it left a binary called hatch: a publish that produced none, or one under
+      # the old `hatch-runner` name, is a green step and a broken artifact
+      # otherwise.
+      - name: Write the publish script
         run: |
+          cat > "${{ runner.temp }}/publish.sh" <<'EOF'
+          set -euo pipefail
+          rid=$1
           dotnet publish src/Hatch.Cli/Hatch.Cli.csproj \
-            --runtime ${{ matrix.rid }} \
+            --runtime "$rid" \
             --configuration Release \
-            --output artifacts/hatch/${{ matrix.rid }} \
+            --output "artifacts/hatch/$rid" \
             -p:PublishSingleFile=true \
             -p:SelfContained=true \
             -p:PublishTrimmed=true \
             -p:HatchLauncher=true
-
-      # A publish that produced no binary, or produced one under the old
-      # `hatch-runner` name, is a green step and a broken artifact otherwise.
-      - name: Check the binary is there, and is called hatch
-        if: needs.changes.outputs.dotnet == 'true'
-        run: |
-          set -euo pipefail
-          case "${{ matrix.rid }}" in
-            win-*) binary="artifacts/hatch/${{ matrix.rid }}/hatch.exe" ;;
-            *)     binary="artifacts/hatch/${{ matrix.rid }}/hatch" ;;
+          case "$rid" in
+            win-*) binary="artifacts/hatch/$rid/hatch.exe" ;;
+            *)     binary="artifacts/hatch/$rid/hatch" ;;
           esac
           test -f "$binary" || { echo "no $binary was published"; ls -R artifacts/hatch; exit 1; }
           ls -lh "$binary"
+          EOF
 
-      # The linux-x64 binary is the one `hatch-image-cli` runs, so it is
-      # published once, here, and handed on, stamped as a launcher like the
-      # other three (that job runs it with no stored build on the runner, where
-      # a launcher answers for itself). Only when that job will run; the Docker
-      # scope is never on without the .NET one. An uploaded file loses its mode,
-      # so the download puts it back.
-      - name: Hand the linux-x64 binary on
-        if: matrix.rid == 'linux-x64' && needs.changes.outputs.docker == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: hatch-linux-x64
-          path: artifacts/hatch/linux-x64/hatch
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
+      # A step each, so the red one says which platform broke.
+      - name: Publish win-x64
+        timeout-minutes: 6
+        run: bash "${{ runner.temp }}/publish.sh" win-x64
 
+      - name: Publish osx-arm64
+        timeout-minutes: 6
+        run: bash "${{ runner.temp }}/publish.sh" osx-arm64
+
+      - name: Publish osx-x64
+        timeout-minutes: 6
+        run: bash "${{ runner.temp }}/publish.sh" osx-x64
+
+  # Hatch.Web is one npm workspace, so one install serves every app. The five
+  # were a job each; together they take about four minutes, half of what the api
+  # legs do, and hold one runner instead of five (HA-4093). A step each, so the
+  # red one says which app broke. hatch goes first because it is the one that
+  # fails, and a failure stops the rest.
   web:
-    timeout-minutes: 5
+    timeout-minutes: 15
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        app: [auth, chrome, hatch, peck, site]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -473,108 +506,85 @@ jobs:
           cache: npm
           cache-dependency-path: src/Hatch.Web/package-lock.json
 
-      # Hatch.Web is one npm workspace, so the install is the whole workspace's
-      # and every job pays for it. That redundancy is bought deliberately: the
-      # matrix is what makes a PR check say *which* app broke, and a job per app
-      # is worth more than the minutes a single job would save.
       - name: Install dependencies
         timeout-minutes: 2
         working-directory: src/Hatch.Web
         run: npm ci
 
-      - name: Lint
+      - name: Lint, test and build hatch
+        timeout-minutes: 6
         working-directory: src/Hatch.Web
-        run: npm run lint -w apps/${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          npm run lint -w apps/hatch
+          npm run test --if-present -w apps/hatch
+          npm run build -w apps/hatch
 
-      - name: Test
+      - name: Lint, test and build site
+        timeout-minutes: 5
+        working-directory: src/Hatch.Web
+        run: |
+          set -euo pipefail
+          npm run lint -w apps/site
+          npm run test --if-present -w apps/site
+          npm run build -w apps/site
+
+      - name: Lint, test and build peck
+        timeout-minutes: 4
+        working-directory: src/Hatch.Web
+        run: |
+          set -euo pipefail
+          npm run lint -w apps/peck
+          npm run test --if-present -w apps/peck
+          npm run build -w apps/peck
+
+      - name: Lint, test and build auth
         timeout-minutes: 3
         working-directory: src/Hatch.Web
-        run: npm run test --if-present -w apps/${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          npm run lint -w apps/auth
+          npm run test --if-present -w apps/auth
+          npm run build -w apps/auth
 
-      - name: Build
-        timeout-minutes: 2
+      - name: Lint, test and build chrome
+        timeout-minutes: 3
         working-directory: src/Hatch.Web
-        run: npm run build -w apps/${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          npm run lint -w apps/chrome
+          npm run test --if-present -w apps/chrome
+          npm run build -w apps/chrome
 
-  # The board, rendered in a real headless Chromium, on every PR.
+  # The board, rendered in a real headless Chromium and WebKit, on every PR.
   #
   # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api legs,
   # where it skips - no browser, no bundle - and a skipped case is a green job.
-  # So here it is a job of its own, with the browser present and the hatch
-  # bundle built, and a step after the test that fails the job unless every case
-  # that matched actually passed. Its own job, rather than two more steps in
-  # api, so the red check names a rendering rather than a unit test and the api
-  # legs' time stays what it is.
+  # So here it is jobs of its own, with the browser present and the bundles
+  # built, and a step after the test that fails the job unless every case that
+  # matched actually passed. A red check then names a rendering rather than a
+  # unit test, and the api legs' time stays what it is.
   #
-  # The job runs in Playwright's own image, so there is no browser install: the
+  # Both jobs run in Playwright's own image, so there is no browser install: the
   # image carries Chromium, Firefox and WebKit with their shared libraries, the
   # .NET SDK and git. The tag is the Playwright package's version
   # (Hatch.Api.csproj), because a Playwright build only drives the browser
   # builds its own release was made for. PlaywrightImageTagTests fails the api
-  # job when the tag and the package disagree, so a bump touches both. Node is
+  # job when a tag and the package disagree, so a bump touches them all. Node is
   # not in the image, and `npm ci` needs it, so setup-node stays.
   # `--ipc=host` is Playwright's own advice for Chromium in a container: the
   # default shared memory is small enough to crash a page.
   #
-  # Every e2e class is in one xUnit collection (QuartzSchedulerCollection: the
-  # Quartz log provider is static, one per process), so the classes of one
-  # process run one after another. The speed comes from more processes, but
-  # four of them side by side on one standard runner's 4 vCPUs did not clear
-  # the 6 minute bar - measured at 19 minutes, with its test hosts crashing
-  # and hanging under the contention. Two runners of two processes each fixed
-  # the crashes - every process then has room - but was still measured at 14
-  # and 17 minutes: the content, not the CPU, was the limit, since several
-  # classes wait out a budget before failing. Four runners were then measured
-  # at 9 to over 15 minutes a shard, two of them capped a few cases short of
-  # the end with nothing failed. So this is a matrix of eight runners, each
-  # running exactly one of the eight `dotnet test` processes, on its own 4 vCPUs
-  # and its own memory. The
-  # runners do not meet: the Test step deals the sorted list of classes
-  # round-robin into E2E_SHARDS groups, and each matrix job runs the one
-  # group its own index names. Each process makes its own scratch databases
-  # from its own template, named with its process id (MinimalDatabases), and
-  # binds its own Kestrel port (port 0) - though with one process per runner
-  # now, that is no longer what keeps them apart. The matrix keeps the job id
-  # `e2e`, so `needs: e2e` below still waits for all eight, and the merge
-  # train's own build read (Forge.Classify) asks every check run for the
-  # commit, not one by name.
-  e2e:
-    timeout-minutes: 20
+  # The cases are limited by the CPU, so they are spread over runners. Eight that
+  # each built for themselves spent 4 of their 8 to 11 minutes on setup and the
+  # same build. So `e2e-build` builds once and hands the result on, and ten
+  # `e2e` runners each take a tenth of the cases (HA-2980).
+  e2e-build:
+    timeout-minutes: 12
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [0, 1, 2, 3, 4, 5, 6, 7]
     container:
       image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
       options: --ipc=host
-    env:
-      # The same variable, and the same stock image, as the api job. The harness
-      # makes its own scratch databases with CREATE DATABASE (MinimalDatabases),
-      # which the image's POSTGRES_USER, a superuser, is allowed to; the image
-      # needs nothing from containers/hatch-db. A job in a container reaches its
-      # service by the service's label, not by localhost.
-      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
-      # How many `dotnet test` processes the matrix jobs start between
-      # them - one each - and so the modulus the Test step divides the class
-      # list by.
-      E2E_SHARDS: 8
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: hatch
-          POSTGRES_PASSWORD: hatch
-          POSTGRES_DB: hatch_test
-          # The api job's "skip the disk" settings, given when the database is
-          # made because this image has no psql. Every case makes databases of
-          # its own, and nothing here outlives the job.
-          POSTGRES_INITDB_ARGS: -c fsync=off -c full_page_writes=off -c synchronous_commit=off
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -632,57 +642,115 @@ jobs:
             --no-restore --configuration Release \
             -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SkipPeckBuild=true
 
+      # What a run needs and a checkout does not hold: the built tests, the
+      # bundles, and the compressed copies of them the host serves, which its
+      # static asset manifest names by their place under obj. The paths in that
+      # manifest are absolute, so the jobs below have to run in the same image,
+      # where the checkout is in the same place. The image has no zstd.
+      - name: Pack the build
+        timeout-minutes: 2
+        run: |
+          tar -czf e2e-build.tar.gz \
+            src/Hatch.Api.Tests/bin/Release \
+            src/Hatch.Api/wwwroot \
+            src/Hatch.Api/obj/Release/net10.0/compressed
+
+      - name: Hand the build on
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-build
+          path: e2e-build.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # The slice is chosen by the test project itself, as in the api legs
+  # (HATCH_TEST_SHARD, src/Hatch.Api.Tests/TestShard.cs): whole classes, dealt so
+  # each runner has about as many cases. Each reports how many it ran of how
+  # many there are, and the `CI` job fails the run unless those add up. A new
+  # case lands in a slice with no edit here. To change how many there are, change
+  # the list and E2E_SHARDS here, and the number the `CI` job expects.
+  e2e:
+    needs: e2e-build
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    container:
+      image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
+      options: --ipc=host
+    env:
+      # The same variable, and the same stock image, as the api job. The harness
+      # makes its own scratch databases with CREATE DATABASE (MinimalDatabases),
+      # which the image's POSTGRES_USER, a superuser, is allowed to; the image
+      # needs nothing from containers/hatch-db. A job in a container reaches its
+      # service by the service's label, not by localhost.
+      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
+      E2E_SHARDS: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hatch
+          POSTGRES_PASSWORD: hatch
+          POSTGRES_DB: hatch_test
+          # The api job's "skip the disk" settings, given when the database is
+          # made because this image has no psql. Every case makes databases of
+          # its own, and nothing here outlives the job.
+          POSTGRES_INITDB_ARGS: -c fsync=off -c full_page_writes=off -c synchronous_commit=off
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download the build
+        timeout-minutes: 3
+        uses: actions/download-artifact@v7
+        with:
+          name: e2e-build
+
+      - name: Unpack the build
+        timeout-minutes: 2
+        run: tar -xzf e2e-build.tar.gz && rm e2e-build.tar.gz
+
       # Blame's limit is past the longest an e2e case may run (the run
       # watchdog's 210 s case limit), so a case's own deadline, then the
       # watchdog, name a stall before blame does (HA-3485; E2E_TEST_CLAMP in
       # the Makefile is the same number). The trx file is what the next step
-      # reads.
-      #
-      # The classes come from one listing, sorted, so every shard is cut from the
-      # same list and a new class lands in one of them with no edit here. Each
-      # class in a filter ends in a dot, so a class whose name starts another's
-      # is not run twice. The console logger at normal verbosity prints each
-      # case as it finishes, passing ones too, so a shard that goes quiet and
-      # hits the step's cap shows in its log which case it stopped after; the
-      # trx is only written when the run ends. This job's shard is its own matrix group, so the
-      # matrix jobs between them cover every shard and never run the same one.
+      # reads. The console logger at normal verbosity prints each case as it
+      # finishes, so a run that goes quiet and hits the step's cap shows in its
+      # log which case it stopped after; the trx is only written at the end.
       - name: Test
-        timeout-minutes: 15
+        timeout-minutes: 10
         shell: bash
         run: |
-          set -uo pipefail
-          project=src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
-          results="${{ runner.temp }}/test-results"
-          i=${{ matrix.group }}
-
-          # `--list-tests` prints each case indented four spaces, as
-          # Namespace.Class.Method, with theory arguments in parentheses. Drop the
-          # arguments, then the method, and what is left is the class.
-          classes=$(
-            dotnet test "$project" --no-build --configuration Release \
-              --list-tests --filter "FullyQualifiedName~E2e" \
-              | sed -n 's/^    \(Hatch\.Api\.Tests\.E2e\.[^( ]*\).*/\1/p' \
-              | sed 's/\.[^.]*$//' \
-              | sort -u
-          )
-          if [ -z "$classes" ]; then
-            echo "No e2e classes were listed."
-            exit 1
-          fi
-          echo "$(wc -l <<<"$classes") e2e classes in $E2E_SHARDS shards, this job's shard $i"
-
-          filter=$(awk -v n="$E2E_SHARDS" -v i="$i" \
-            '(NR - 1) % n == i { printf "%sFullyQualifiedName~%s.", sep, $0; sep = "|" }' \
-            <<<"$classes")
-
-          dotnet test "$project" \
-            --no-build --configuration Release \
-            --filter "$filter" \
+          set -euo pipefail
+          export HATCH_TEST_SHARD="${{ matrix.group }}/$E2E_SHARDS"
+          export HATCH_TEST_SHARD_REPORT="$PWD/shard.txt"
+          dotnet test src/Hatch.Api.Tests/bin/Release/net10.0/Hatch.Api.Tests.dll \
+            --filter "FullyQualifiedName~E2e" \
             --blame-hang-timeout 4m \
             --blame-hang-dump-type mini \
-            --logger "trx;LogFileName=e2e-$i.trx" \
+            --logger "trx;LogFileName=e2e-${{ matrix.group }}.trx" \
             --logger "console;verbosity=normal" \
-            --results-directory "$results"
+            --results-directory "${{ runner.temp }}/test-results"
+
+      # For the CI job to add up. Always, so a red one still says what it held.
+      - name: Upload the shard report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-shard-${{ matrix.group }}
+          path: shard.txt
+          if-no-files-found: warn
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
@@ -711,7 +779,7 @@ jobs:
       # The harness leaves its screenshot and trace under the repository, not
       # under --results-directory, so both places are named. Only on failure: a
       # green run leaves nothing worth keeping. The matrix group is in the name
-      # since all eight run in the same workflow run, and upload-artifact refuses
+      # since all ten run in the same workflow run, and upload-artifact refuses
       # two uploads sharing a name there.
       - name: Upload evidence
         if: failure()
@@ -867,10 +935,10 @@ jobs:
   # hatch-runner-image or hatch-cli, because a slow Docker build is a
   # different risk from the C# around it.
   #
-  # It runs the linux-x64 binary the hatch-cli matrix published and the image
+  # It runs the linux-x64 binary the cli job published and the image
   # hatch-runner-image built, rather than making either again (HA-3649).
   hatch-image-cli:
-    needs: [changes, hatch-cli, hatch-runner-image]
+    needs: [changes, cli, hatch-runner-image]
     if: needs.changes.outputs.docker == 'true'
     # Raised from 14 to 20 alongside the step below (HA-2520), so that step's
     # own timeout still fires first, with a clear message, instead of this
@@ -894,7 +962,7 @@ jobs:
         timeout-minutes: 3
         run: zstd -dc hatch-runner.tar.zst | docker load
 
-      # The hatch-cli matrix's linux-x64 leg's publish. It carries the launcher
+      # The cli job's linux-x64 publish. It carries the launcher
       # stamp the plain publish this job used to make did not; with no stored
       # build on the runner, `hatch image` answers for itself.
       - name: Download the hatch binary
@@ -1003,19 +1071,18 @@ jobs:
   # A matrix job's result is `failure` if any leg failed, and `cancelled` if
   # any was, so `api` stays one name here. A job that did not run at all reads
   # `skipped` and one left out of `needs` reads as nothing, and neither is a
-  # pass: api and cli-tests have to say `success` (HA-3621).
+  # pass: api and cli have to say `success` (HA-3621).
   #
   # A job `changes` ruled out reads `skipped` too, and that is the one skip
   # that passes (HA-3649): each job below must say `success` when its scope is
   # `true` and `skipped` when it is `false`. A scope that is neither, which is
   # what a broken `changes` job would leave, fails, since it would otherwise
-  # read as every job skipped on purpose. `web`, `hatch-cli` and `e2e` always
-  # run (hatch-cli skips its steps, so its four required check names still
-  # report), so each has to say `success`.
+  # read as every job skipped on purpose. `web`, `e2e-build` and `e2e` always
+  # run.
   ci:
     name: CI
     if: always()
-    needs: [changes, api, cli-tests, old-code, hatch-cli, web, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
+    needs: [changes, api, cli, migration-safety, hatch-cli, web, e2e-build, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
@@ -1025,10 +1092,12 @@ jobs:
           DOTNET: ${{ needs.changes.outputs.dotnet }}
           DOCKER: ${{ needs.changes.outputs.docker }}
           API: ${{ needs.api.result }}
-          CLI_TESTS: ${{ needs.cli-tests.result }}
-          OLD_CODE: ${{ needs.old-code.result }}
+          CLI: ${{ needs.cli.result }}
+          MIGRATIONS: ${{ needs.changes.outputs.migrations }}
+          MIGRATION_SAFETY: ${{ needs.migration-safety.result }}
           HATCH_CLI: ${{ needs.hatch-cli.result }}
           WEB: ${{ needs.web.result }}
+          E2E_BUILD: ${{ needs.e2e-build.result }}
           E2E: ${{ needs.e2e.result }}
           RUNNER_IMAGE: ${{ needs.hatch-runner-image.result }}
           RUNNER_RECIPES: ${{ needs.hatch-runner-recipes.result }}
@@ -1065,13 +1134,18 @@ jobs:
             truetrue | truefalse | falsefalse) ;;
             *) echo "changes said dotnet='$DOTNET' and docker='$DOCKER'."; bad=1 ;;
           esac
+          case "$DOTNET$MIGRATIONS" in
+            truetrue | truefalse | falsefalse) ;;
+            *) echo "changes said dotnet='$DOTNET' and migrations='$MIGRATIONS'."; bad=1 ;;
+          esac
 
           expect web "$WEB" success
+          expect e2e-build "$E2E_BUILD" success
           expect e2e "$E2E" success
-          expect hatch-cli "$HATCH_CLI" success
+          expect hatch-cli "$HATCH_CLI" "$(wanted "$DOTNET")"
           expect api "$API" "$(wanted "$DOTNET")"
-          expect cli-tests "$CLI_TESTS" "$(wanted "$DOTNET")"
-          expect old-code "$OLD_CODE" "$(wanted "$DOTNET")"
+          expect cli "$CLI" "$(wanted "$DOTNET")"
+          expect migration-safety "$MIGRATION_SAFETY" "$(wanted "$MIGRATIONS")"
           expect hatch-runner-image "$RUNNER_IMAGE" "$(wanted "$DOCKER")"
           expect hatch-runner-recipes "$RUNNER_RECIPES" "$(wanted "$DOCKER")"
           expect hatch-image-cli "$IMAGE_CLI" "$(wanted "$DOCKER")"
@@ -1081,11 +1155,11 @@ jobs:
             exit 1
           fi
 
-      # The api legs each run a slice of the Api suite, and a slice that no leg
-      # holds is a case that never ran under a green run. Each leg wrote
-      # `shard=i/4 ran=N of=M`: M, the cases there are, is the same on every
-      # leg, and the N add up to it. Only after the legs all passed; a red run
-      # is already red.
+      # The api legs and the e2e runners each run a slice of their cases, and a
+      # slice nobody holds is a case that never ran under a green run. Each wrote
+      # `shard=i/n ran=N of=M`: M, the cases there are, is the same on every one,
+      # and the N add up to it. Only after they all passed; a red run is already
+      # red.
       - name: Download the api shard reports
         if: needs.api.result == 'success'
         uses: actions/download-artifact@v7
@@ -1093,34 +1167,46 @@ jobs:
           pattern: api-shard-*
           path: ${{ runner.temp }}/shards
 
-      - name: Add up the api legs
-        if: needs.api.result == 'success'
+      - name: Download the e2e shard reports
+        if: needs.e2e.result == 'success'
+        uses: actions/download-artifact@v7
+        with:
+          pattern: e2e-shard-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Add up the shards
+        if: needs.api.result == 'success' || needs.e2e.result == 'success'
         run: |
           set -euo pipefail
           cd "${{ runner.temp }}/shards"
           shopt -s nullglob
-          files=(api-shard-*/shard.txt)
-          reports=${#files[@]}
-          if [ "$reports" -ne 4 ]; then
-            echo "Expected four shard reports and found ${reports}." >&2
-            find . >&2
-            exit 1
-          fi
-          cat api-shard-*/shard.txt
-          for f in api-shard-*/shard.txt; do
-            [ "$(wc -l < "$f")" -eq 1 ] || { echo "$f should hold one line." >&2; exit 1; }
-          done
-          cat api-shard-*/shard.txt | awk '
-            {
-              if ($1 !~ /^shard=[1-4]\/4$/ || $2 !~ /^ran=[0-9]+$/ || $3 !~ /^of=[0-9]+$/) { print "malformed report: " $0 > "/dev/stderr"; bad = 1; next }
-              split($1, s, "[=/]"); seen[s[2]]++
-              ran += substr($2, 5); of[substr($3, 4)]++; n++
-            }
-            END {
-              if (bad) exit 1
-              for (i = 1; i <= 4; i++) if (seen[i] != 1) { print "shard " i " reported " seen[i] + 0 " times, not once" > "/dev/stderr"; exit 1 }
-              distinct = 0; for (k in of) { distinct++; total = k }
-              if (distinct != 1) { print "the legs disagree on how many cases there are" > "/dev/stderr"; exit 1 }
-              if (ran != total) { print "the legs ran " ran " cases of " total > "/dev/stderr"; exit 1 }
-              print "The four legs ran " ran " of " total " cases."
-            }'
+          # add_up <suite> <how many shards it has>
+          add_up() {
+            local files=("$1"-shard-*/shard.txt)
+            if [ "${#files[@]}" -ne "$2" ]; then
+              echo "Expected $2 $1 shard reports and found ${#files[@]}." >&2
+              find . >&2
+              return 1
+            fi
+            cat "${files[@]}"
+            for f in "${files[@]}"; do
+              [ "$(wc -l < "$f")" -eq 1 ] || { echo "$f should hold one line." >&2; return 1; }
+            done
+            awk -v suite="$1" -v count="$2" '
+              {
+                if ($1 !~ /^shard=[0-9]+\/[0-9]+$/ || $2 !~ /^ran=[0-9]+$/ || $3 !~ /^of=[0-9]+$/) { print "malformed report: " $0 > "/dev/stderr"; bad = 1; next }
+                split($1, s, "[=/]"); seen[s[2]]++
+                if (s[3] != count) { print "a report of " s[3] " shards, not " count > "/dev/stderr"; bad = 1 }
+                ran += substr($2, 5); of[substr($3, 4)]++
+              }
+              END {
+                if (bad) exit 1
+                for (i = 1; i <= count; i++) if (seen[i] != 1) { print suite " shard " i " reported " seen[i] + 0 " times, not once" > "/dev/stderr"; exit 1 }
+                distinct = 0; for (k in of) { distinct++; total = k }
+                if (distinct != 1) { print "the " suite " shards disagree on how many cases there are" > "/dev/stderr"; exit 1 }
+                if (ran != total) { print "the " suite " shards ran " ran " cases of " total > "/dev/stderr"; exit 1 }
+                print "The " count " " suite " shards ran " ran " of " total " cases."
+              }' "${files[@]}"
+          }
+          if [ "${{ needs.api.result }}" = success ]; then add_up api 4; fi
+          if [ "${{ needs.e2e.result }}" = success ]; then add_up e2e 10; fi

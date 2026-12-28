@@ -226,9 +226,10 @@ those as the `ambition-page-screenshots-<group>` and
 `scope-control-screenshots-<group>` artifacts.
 
 CI runs the cases in Playwright's own image (`mcr.microsoft.com/playwright/dotnet`,
-tagged with the version of the `Microsoft.Playwright` package), as a matrix of
-eight `e2e` jobs, each its own runner running one process. `make browsers` is
-for a developer's machine only.
+tagged with the version of the `Microsoft.Playwright` package). `e2e-build` builds
+the tests and the bundles once, and ten `e2e` jobs each run a tenth of the cases.
+To run one of them here, set `HATCH_TEST_SHARD=3/10` on the `dotnet test` command.
+`make browsers` is for a developer's machine only.
 
 ## When the test host stalls
 
