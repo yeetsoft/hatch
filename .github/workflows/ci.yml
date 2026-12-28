@@ -33,6 +33,7 @@ jobs:
       dotnet: ${{ steps.scope.outputs.dotnet }}
       docker: ${{ steps.scope.outputs.docker }}
       migrations: ${{ steps.scope.outputs.migrations }}
+      browser: ${{ steps.scope.outputs.browser }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -46,7 +47,7 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git diff --name-only --no-renames HEAD^1 HEAD | bash .github/ci-scope.sh >> "$GITHUB_OUTPUT"
           else
-            printf 'dotnet=true\ndocker=true\nmigrations=true\n' >> "$GITHUB_OUTPUT"
+            printf 'dotnet=true\ndocker=true\nmigrations=true\nbrowser=true\n' >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
 
@@ -556,7 +557,9 @@ jobs:
           npm run test --if-present -w apps/chrome
           npm run build -w apps/chrome
 
-  # The board, rendered in a real headless Chromium and WebKit, on every PR.
+  # The board, rendered in a real headless Chromium and WebKit, on every PR
+  # that could change a screen (`browser` in .github/ci-scope.sh) and every push
+  # to the trunk.
   #
   # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api legs,
   # where it skips - no browser, no bundle - and a skipped case is a green job.
@@ -575,11 +578,13 @@ jobs:
   # `--ipc=host` is Playwright's own advice for Chromium in a container: the
   # default shared memory is small enough to crash a page.
   #
-  # The cases are limited by the CPU, so they are spread over runners. Eight that
-  # each built for themselves spent 4 of their 8 to 11 minutes on setup and the
-  # same build. So `e2e-build` builds once and hands the result on, and ten
-  # `e2e` runners each take a tenth of the cases (HA-2980).
+  # Runners that each built for themselves spent 4 of their 8 to 11 minutes on
+  # setup and the same build, so `e2e-build` builds once and hands the result
+  # on, and six `e2e` runners share the cases (HA-2980). Six and not more: the
+  # plan runs 20 jobs at once for everybody, and this run has others.
   e2e-build:
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
     timeout-minutes: 12
     runs-on: ubuntu-latest
     container:
@@ -668,20 +673,27 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  # Each runner has two lanes side by side. A case mostly waits - for a page, a
+  # poll, an animation - so more classes than cores can run at once, and the wide
+  # lane does that. WebKit takes one case at a time (docs/browser-testing.md), so
+  # phone cases beside each other only wait for it and spend their own budgets
+  # doing so. They have a lane of their own, one class at a time.
+  #
   # The slice is chosen by the test project itself, as in the api legs
   # (HATCH_TEST_SHARD, src/Hatch.Api.Tests/TestShard.cs): whole classes, dealt so
-  # each runner has about as many cases. Each reports how many it ran of how
+  # each runner has about as many cases of each lane. Each reports how many it ran of how
   # many there are, and the `CI` job fails the run unless those add up. A new
   # case lands in a slice with no edit here. To change how many there are, change
   # the list and E2E_SHARDS here, and the number the `CI` job expects.
   e2e:
-    needs: e2e-build
+    needs: [changes, e2e-build]
+    if: needs.changes.outputs.browser == 'true'
     timeout-minutes: 15
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        group: [1, 2, 3, 4, 5, 6]
     container:
       image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
       options: --ipc=host
@@ -692,7 +704,7 @@ jobs:
       # needs nothing from containers/hatch-db. A job in a container reaches its
       # service by the service's label, not by localhost.
       HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
-      E2E_SHARDS: 10
+      E2E_SHARDS: 6
     services:
       postgres:
         image: postgres:18
@@ -702,8 +714,9 @@ jobs:
           POSTGRES_DB: hatch_test
           # The api job's "skip the disk" settings, given when the database is
           # made because this image has no psql. Every case makes databases of
-          # its own, and nothing here outlives the job.
-          POSTGRES_INITDB_ARGS: -c fsync=off -c full_page_writes=off -c synchronous_commit=off
+          # its own, and nothing here outlives the job. Each case is also a host
+          # with its own connections, and the default 100 is for fewer of them.
+          POSTGRES_INITDB_ARGS: -c max_connections=400 -c fsync=off -c full_page_writes=off -c synchronous_commit=off
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -745,26 +758,35 @@ jobs:
         run: |
           set -euo pipefail
           results="${{ runner.temp }}/test-results"
-          run() { # <trx name> <filter>
+          run() { # <trx name> <filter> <classes at once>
             dotnet test src/Hatch.Api.Tests/bin/Release/net10.0/Hatch.Api.Tests.dll \
               --filter "$2" \
               --blame-hang-timeout 4m \
               --blame-hang-dump-type mini \
               --logger "trx;LogFileName=$1" \
               --logger "console;verbosity=normal" \
-              --results-directory "$results"
+              --results-directory "$results/${1%.trx}" \
+              -- xUnit.MaxParallelThreads="$3"
+          }
+          lane() { # <name> <filter> <classes at once>
+            HATCH_TEST_TRACE=off \
+            HATCH_TEST_SHARD="${{ matrix.group }}/$E2E_SHARDS" \
+            HATCH_TEST_SHARD_REPORT="$PWD/$1-shard.txt" \
+              run "$1.trx" "$2" "$3"
           }
 
+          lane phone "FullyQualifiedName~E2e&FullyQualifiedName~Phone" 1 &
+          phone=$!
           code=0
-          HATCH_TEST_TRACE=off \
-          HATCH_TEST_SHARD="${{ matrix.group }}/$E2E_SHARDS" \
-          HATCH_TEST_SHARD_REPORT="$PWD/shard.txt" \
-            run first.trx "FullyQualifiedName~E2e" || code=$?
+          lane wide "FullyQualifiedName~E2e&FullyQualifiedName!~Phone" 8 || code=$?
+          wait "$phone" || code=$?
           [ "$code" -ne 0 ] || exit 0
 
-          [ -f "$results/first.trx" ] || { echo "The test host left no report."; exit "$code"; }
+          for name in phone wide; do
+            [ -f "$results/$name/$name.trx" ] || { echo "The $name lane's test host left no report."; exit "$code"; }
+          done
           # A theory's arguments are not part of its full name.
-          failed=$(grep -o '<UnitTestResult [^>]*outcome="Failed"[^>]*>' "$results/first.trx" \
+          failed=$(cat "$results"/{phone,wide}/*.trx | grep -o '<UnitTestResult [^>]*outcome="Failed"[^>]*>' \
             | sed 's/.* testName="\([^"(]*\).*/\1/' | sort -u || true)
           count=$(grep -c . <<<"$failed" || true)
           if [ "$count" -lt 1 ] || [ "$count" -gt 3 ]; then
@@ -773,7 +795,7 @@ jobs:
           fi
 
           filter=$(sed 's/^/FullyQualifiedName=/' <<<"$failed" | paste -sd '|' -)
-          run again.trx "$filter"
+          run again.trx "$filter" 1
           while read -r name; do
             echo "::warning title=Passed on the second try::$name"
           done <<<"$failed"
@@ -784,7 +806,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-shard-${{ matrix.group }}
-          path: shard.txt
+          path: |
+            phone-shard.txt
+            wide-shard.txt
           if-no-files-found: warn
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
@@ -800,18 +824,22 @@ jobs:
           number() { # <trx> <counter>
             grep -m1 -o '<Counters [^>]*>' "$1" | grep -o " $2=\"[0-9]*\"" | grep -o '[0-9]*'
           }
-          total=$(number first.trx total)
-          passed=$(number first.trx passed)
-          failed=$(number first.trx failed)
-          echo "$passed of $total passed, $failed failed"
-          if [ "$passed" -lt 1 ] || [ $((passed + failed)) -ne "$total" ]; then
-            echo "Only $((passed + failed)) of $total e2e cases ran: a skip is not a pass here."
-            exit 1
-          fi
+          failed=0
+          for lane in phone wide; do
+            total=$(number $lane/$lane.trx total)
+            passed=$(number $lane/$lane.trx passed)
+            lost=$(number $lane/$lane.trx failed)
+            echo "$lane: $passed of $total passed, $lost failed"
+            if [ "$passed" -lt 1 ] || [ $((passed + lost)) -ne "$total" ]; then
+              echo "Only $((passed + lost)) of $total $lane cases ran: a skip is not a pass here."
+              exit 1
+            fi
+            failed=$((failed + lost))
+          done
           if [ "$failed" -gt 0 ]; then
-            again=$(number again.trx total)
-            echo "$(number again.trx passed) of $again passed on the second try"
-            if [ "$again" -lt "$failed" ] || [ "$(number again.trx passed)" -ne "$again" ]; then
+            again=$(number again/again.trx total)
+            echo "$(number again/again.trx passed) of $again passed on the second try"
+            if [ "$again" -lt "$failed" ] || [ "$(number again/again.trx passed)" -ne "$again" ]; then
               echo "The cases that failed did not all pass on the second try."
               exit 1
             fi
@@ -820,7 +848,7 @@ jobs:
       # The harness leaves its screenshot and trace under the repository, not
       # under --results-directory, so both places are named. Only on failure: a
       # green run leaves nothing worth keeping. The matrix group is in the name
-      # since all ten run in the same workflow run, and upload-artifact refuses
+      # since all six run in the same workflow run, and upload-artifact refuses
       # two uploads sharing a name there.
       - name: Upload evidence
         if: failure()
@@ -1118,8 +1146,7 @@ jobs:
   # that passes (HA-3649): each job below must say `success` when its scope is
   # `true` and `skipped` when it is `false`. A scope that is neither, which is
   # what a broken `changes` job would leave, fails, since it would otherwise
-  # read as every job skipped on purpose. `web`, `e2e-build` and `e2e` always
-  # run.
+  # read as every job skipped on purpose. `web` always runs.
   ci:
     name: CI
     if: always()
@@ -1138,6 +1165,7 @@ jobs:
           MIGRATION_SAFETY: ${{ needs.migration-safety.result }}
           HATCH_CLI: ${{ needs.hatch-cli.result }}
           WEB: ${{ needs.web.result }}
+          BROWSER: ${{ needs.changes.outputs.browser }}
           E2E_BUILD: ${{ needs.e2e-build.result }}
           E2E: ${{ needs.e2e.result }}
           RUNNER_IMAGE: ${{ needs.hatch-runner-image.result }}
@@ -1181,8 +1209,8 @@ jobs:
           esac
 
           expect web "$WEB" success
-          expect e2e-build "$E2E_BUILD" success
-          expect e2e "$E2E" success
+          expect e2e-build "$E2E_BUILD" "$(wanted "$BROWSER")"
+          expect e2e "$E2E" "$(wanted "$BROWSER")"
           expect hatch-cli "$HATCH_CLI" "$(wanted "$DOTNET")"
           expect api "$API" "$(wanted "$DOTNET")"
           expect cli "$CLI" "$(wanted "$DOTNET")"
@@ -1221,9 +1249,9 @@ jobs:
           set -euo pipefail
           cd "${{ runner.temp }}/shards"
           shopt -s nullglob
-          # add_up <suite> <how many shards it has>
+          # add_up <suite> <how many shards it has> <the reports, a path in each>
           add_up() {
-            local files=("$1"-shard-*/shard.txt)
+            local files=($3)
             if [ "${#files[@]}" -ne "$2" ]; then
               echo "Expected $2 $1 shard reports and found ${#files[@]}." >&2
               find . >&2
@@ -1249,5 +1277,8 @@ jobs:
                 print "The " count " " suite " shards ran " ran " of " total " cases."
               }' "${files[@]}"
           }
-          if [ "${{ needs.api.result }}" = success ]; then add_up api 4; fi
-          if [ "${{ needs.e2e.result }}" = success ]; then add_up e2e 10; fi
+          if [ "${{ needs.api.result }}" = success ]; then add_up api 4 'api-shard-*/shard.txt'; fi
+          if [ "${{ needs.e2e.result }}" = success ]; then
+            add_up phone 6 'e2e-shard-*/phone-shard.txt'
+            add_up wide 6 'e2e-shard-*/wide-shard.txt'
+          fi

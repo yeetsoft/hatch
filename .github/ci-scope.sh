@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Which parts of CI a pull request needs, from the paths it changes.
 #
-# Reads changed paths on standard input, one per line, and prints three lines for
+# Reads changed paths on standard input, one per line, and prints four lines for
 # $GITHUB_OUTPUT:
 #
 #   dotnet=true|false   the .NET jobs: api, cli and hatch-cli
 #   docker=true|false   the Docker jobs: hatch-runner-image, -recipes, hatch-image-cli
 #   migrations=true|false  the migration-safety job
+#   browser=true|false  the browser tests: e2e-build and e2e
 #
 # The first two fail safe. A path this file does not know to be harmless means both
 # true, and no path at all means all three. Only a change that is nothing but web files
@@ -24,6 +25,12 @@
 # contract step, the database's first script, the check, or CI itself. A push to
 # the trunk does not ask this script, and always runs the job.
 #
+# browser fails safe too: it is off only when every path is one no screen is drawn
+# from. Those are listed below. A change to the API alone runs them, since it is
+# what a screen shows. A help page is on a screen, but only its words change, so
+# it skips them unless a browser test opens it, and CiScopeTests keeps that list
+# honest. The trunk always runs them.
+#
 # docker=true implies dotnet=true, so the cli job's linux-x64 artifact,
 # which the Docker jobs download, is always built when they run.
 #
@@ -34,6 +41,7 @@ set -euo pipefail
 dotnet=false
 docker=false
 migrations=false
+browser=false
 seen=false
 
 while IFS= read -r path || [ -n "$path" ]; do
@@ -45,6 +53,24 @@ while IFS= read -r path || [ -n "$path" ]; do
   case "$path" in
     *src/*/Migrations/* | *src/*ContractStep* | *containers/hatch-db/* | *scripts/old-code-check.cs* | *.github/*)
       migrations=true; dotnet=true ;;
+  esac
+
+  case "$path" in
+    # Help pages a browser test opens.
+    src/Hatch.Web/apps/hatch/docs/environment-variables.md | \
+    src/Hatch.Web/apps/hatch/docs/hatch-in-slack.md | \
+    src/Hatch.Web/apps/hatch/docs/peck.md | \
+    src/Hatch.Web/apps/hatch/docs/the-runner.md | \
+    src/Hatch.Web/apps/hatch/docs/troubleshooting.md)
+      browser=true ;;
+    # The other help pages, the public site, unit tests, the command line tool,
+    # its image and the documents: nothing a browser test draws.
+    src/Hatch.Web/apps/hatch/docs/*.md | src/Hatch.Web/apps/site/* | \
+    src/Hatch.Web/*.test.ts | src/Hatch.Web/*.test.tsx | \
+    src/Hatch.Cli/* | src/Hatch.Cli.Tests/* | containers/hatch-runner/* | docs/*) ;;
+    */*) browser=true ;;
+    *.md | LICENSE) ;;
+    *) browser=true ;;
   esac
 
   case "$path" in
@@ -92,6 +118,7 @@ if [ "$seen" = false ]; then
   dotnet=true
   docker=true
   migrations=true
+  browser=true
 fi
 
-printf 'dotnet=%s\ndocker=%s\nmigrations=%s\n' "$dotnet" "$docker" "$migrations"
+printf 'dotnet=%s\ndocker=%s\nmigrations=%s\nbrowser=%s\n' "$dotnet" "$docker" "$migrations" "$browser"

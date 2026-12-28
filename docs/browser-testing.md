@@ -220,15 +220,18 @@ A failed case leaves both under `src/Hatch.Api.Tests/TestResults/e2e/<case>-<pid
 full page: the full-page capture at device scale 3 crashed the page twice, and a screenshot that
 throws is logged rather than allowed to replace the case's own failure. A passing case leaves nothing by itself, but
 the ambition page cases and the scope control cases save their screenshots
-whether they pass or fail. Any `e2e` run - every pull request, every push to
+whether they pass or fail. Any `e2e` run - a pull request that could change a screen, every push to
 `main`, and a dispatched one (`gh workflow run ci.yml --ref <branch>`) - keeps
 those as the `ambition-page-screenshots-<group>` and
 `scope-control-screenshots-<group>` artifacts.
 
 CI runs the cases in Playwright's own image (`mcr.microsoft.com/playwright/dotnet`,
 tagged with the version of the `Microsoft.Playwright` package). `e2e-build` builds
-the tests and the bundles once, and ten `e2e` jobs each run a tenth of the cases.
-To run one of them here, set `HATCH_TEST_SHARD=3/10` on the `dotnet test` command.
+the tests and the bundles once, and six `e2e` jobs each run a sixth of the cases, in
+two lanes side by side: those with `Phone` in their name one class at a time, and the
+rest eight classes at a time. A pull request that no screen is drawn from skips them
+(`browser` in `.github/ci-scope.sh`); a push to the trunk never does.
+To run one sixth here, set `HATCH_TEST_SHARD=3/6` on the `dotnet test` command.
 The first pass sets `HATCH_TEST_TRACE=off`, so it records no trace. Up to three cases
 that fail are run once more, with a trace. One that then passes leaves the check green
 and a warning on the run, "Passed on the second try", that names it: that case has a
