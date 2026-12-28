@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -94,37 +95,62 @@ public class HatchContext : DbContext, IModuleContext
     /// </summary>
     internal DateTimeOffset? HappenedAt { get; set; }
 
+    /// <summary>
+    /// Saves, and where an issue's <see cref="EfHatchIssue.ActivityAt"/> has something to lift - an issue above one this
+    /// save touched, or one it added an event to without loading - lifts it in the same transaction, one begun here
+    /// unless the caller has one open. See <see cref="ApplyActivity"/>.
+    /// </summary>
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         ApplyHappenedAt();
         ApplyConversation();
-        var untracked = ApplyActivity();
+        var activity = ApplyActivity();
+        if (!activity.Any || !Database.IsNpgsql()) return base.SaveChanges(acceptAllChangesOnSuccess);
+
+        using var own = Database.CurrentTransaction is null ? Database.BeginTransaction() : null;
         var saved = base.SaveChanges(acceptAllChangesOnSuccess);
-        if (untracked.Count > 0) LiftActivity(untracked);
+        if (Seeds(activity) is { Count: > 0 } seeds) Database.ExecuteSql(Climb(seeds));
+        own?.Commit();
         return saved;
     }
 
+    /// <inheritdoc cref="SaveChanges(bool)"/>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ApplyHappenedAt();
         ApplyConversation();
-        var untracked = ApplyActivity();
+        var activity = ApplyActivity();
+        if (!activity.Any || !Database.IsNpgsql()) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        await using var own = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
         var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        if (untracked.Count > 0) await LiftActivityAsync(untracked, cancellationToken);
+        if (Seeds(activity) is { Count: > 0 } seeds) await Database.ExecuteSqlAsync(Climb(seeds), cancellationToken);
+        if (own is not null) await own.CommitAsync(cancellationToken);
         return saved;
+    }
+
+    /// <summary>
+    /// What a save has left to lift once it is written: the issues this context tracks whose parents have to hear of
+    /// them, and the times for issues an event was added to that it does not track.
+    /// </summary>
+    private readonly record struct Activity(List<EfHatchIssue> Climbers, Dictionary<long, DateTimeOffset> Untracked)
+    {
+        public bool Any => Climbers.Count > 0 || Untracked.Count > 0;
     }
 
     /// <summary>
     /// Keeps <see cref="EfHatchIssue.ActivityAt"/>: for every issue this save adds, changes <see cref="EfHatchIssue.UpdatedAt"/>
     /// on, or adds an event for, it becomes the greatest of what it holds and that change's time - so it never moves backward,
     /// and a new issue has its creation time. Runs after <see cref="ApplyHappenedAt"/>, so it sees the time an event keeps.
-    /// About ninety places build an event; none of them knows. Returns the times for issues this context does not track,
-    /// which <see cref="LiftActivityAsync"/> writes with one statement once the save has gone through.
+    /// About ninety places build an event; none of them knows. Returns what <see cref="Climb"/> writes with one statement
+    /// once the save has gone through: every issue above one that is new, moved in time or reparented takes its time, and so
+    /// does an issue this context does not track.
     /// </summary>
-    private Dictionary<long, DateTimeOffset> ApplyActivity()
+    private Activity ApplyActivity()
     {
         var issues = new Dictionary<long, EfHatchIssue>();
-        var lifts = new List<(long IssueId, DateTimeOffset At)>();
+        var saving = new List<(EntityEntry Entry, EfHatchIssue Issue)>();
+        var lifts = new List<(EfHatchIssue? Issue, long IssueId, DateTimeOffset At)>();
 
         foreach (var entry in ChangeTracker.Entries())
         {
@@ -132,10 +158,12 @@ public class HatchContext : DbContext, IModuleContext
             {
                 case EfHatchIssue added when entry.State == EntityState.Added:
                     issues[added.Id] = added;
+                    saving.Add((entry, added));
                     if (added.ActivityAt < added.CreatedAt) added.ActivityAt = added.CreatedAt;
                     break;
                 case EfHatchIssue modified when entry.State is EntityState.Modified or EntityState.Unchanged:
                     issues[modified.Id] = modified;
+                    saving.Add((entry, modified));
                     if (entry.State == EntityState.Modified
                         && entry.OriginalValues.GetValue<DateTimeOffset>(nameof(EfHatchIssue.UpdatedAt)) != modified.UpdatedAt
                         && modified.ActivityAt < modified.UpdatedAt)
@@ -145,47 +173,83 @@ public class HatchContext : DbContext, IModuleContext
 
                     break;
                 case EfHatchIssueEvent addedEvent when entry.State == EntityState.Added:
-                    lifts.Add((addedEvent.Issue?.Id ?? addedEvent.IssueId, addedEvent.At));
+                    lifts.Add((addedEvent.Issue, addedEvent.IssueId, addedEvent.At));
                     break;
             }
         }
 
-        var rest = new Dictionary<long, DateTimeOffset>();
-        foreach (var (issueId, at) in lifts)
+        var untracked = new Dictionary<long, DateTimeOffset>();
+        foreach (var (issue, issueId, at) in lifts)
         {
-            if (issues.TryGetValue(issueId, out var tracked))
+            // The issue the event names first: new issues share an id of 0 until the save.
+            if ((issue ?? issues.GetValueOrDefault(issueId)) is { } tracked)
             {
                 if (tracked.ActivityAt < at) tracked.ActivityAt = at;
             }
-            else if (issueId > 0 && (!rest.TryGetValue(issueId, out var held) || held < at))
+            else if (issueId > 0)
             {
-                rest[issueId] = at;
+                Latest(untracked, issueId, at);
             }
         }
 
-        return rest;
+        // Read after the events have lifted, so an event alone climbs too. It is the times that are compared, not the
+        // state: an issue lifted just now still says Unchanged.
+        var climbers = new List<EfHatchIssue>();
+        foreach (var (entry, issue) in saving)
+        {
+            if (issue.ParentId is null && issue.Parent is null) continue;
+            if (entry.State == EntityState.Added
+                || entry.OriginalValues.GetValue<DateTimeOffset>(nameof(EfHatchIssue.ActivityAt)) != issue.ActivityAt
+                || entry.Property(nameof(EfHatchIssue.ParentId)).IsModified)
+            {
+                climbers.Add(issue);
+            }
+        }
+
+        return new Activity(climbers, untracked);
     }
 
     /// <summary>
-    /// One statement for every issue an event was added to that this context did not track, each only ever moved forward.
-    /// Where the provider is not Postgres there is no such statement and an untracked issue keeps what it holds.
+    /// Where the climb starts, built after the save: a new issue's parent, or a new parent's id, is only real by then.
+    /// A tracked issue starts at its parent, an untracked one at itself, each id once with its greatest time.
     /// </summary>
-    private async Task LiftActivityAsync(Dictionary<long, DateTimeOffset> lifts, CancellationToken ct)
+    private Dictionary<long, DateTimeOffset> Seeds(Activity activity)
     {
-        if (!Database.IsNpgsql()) return;
+        var seeds = new Dictionary<long, DateTimeOffset>(activity.Untracked);
+        foreach (var issue in activity.Climbers)
+        {
+            if (Entry(issue).Property(i => i.ParentId).CurrentValue is { } parentId) Latest(seeds, parentId, issue.ActivityAt);
+        }
 
-        var ids = lifts.Keys.ToArray();
-        var times = lifts.Values.ToArray();
-        await Database.ExecuteSqlInterpolatedAsync(
-            $"""
-            UPDATE hatch."Issues" AS i SET "ActivityAt" = v.at
-            FROM unnest({ids}::bigint[], {times}::timestamptz[]) AS v(id, at)
-            WHERE i."Id" = v.id AND i."ActivityAt" < v.at
-            """, ct);
+        return seeds;
     }
 
-    private void LiftActivity(Dictionary<long, DateTimeOffset> lifts) =>
-        LiftActivityAsync(lifts, CancellationToken.None).GetAwaiter().GetResult();
+    private static void Latest(Dictionary<long, DateTimeOffset> times, long id, DateTimeOffset at)
+    {
+        if (!times.TryGetValue(id, out var held) || held < at) times[id] = at;
+    }
+
+    /// <summary>
+    /// The one statement that moves each seed and every issue above it forward to the seed's time, never back and never
+    /// downward. The climb passes through an ancestor already ahead, and <c>UNION</c> ends it on a parent cycle. Where the
+    /// provider is not Postgres there is no such statement and nothing is lifted.
+    /// </summary>
+    private static FormattableString Climb(Dictionary<long, DateTimeOffset> seeds)
+    {
+        var ids = seeds.Keys.ToArray();
+        var times = seeds.Values.ToArray();
+        return $"""
+            WITH RECURSIVE climb(id, at) AS (
+                SELECT v.id, v.at FROM unnest({ids}::bigint[], {times}::timestamptz[]) AS v(id, at)
+              UNION
+                SELECT i."ParentId", c.at FROM climb AS c JOIN hatch."Issues" AS i ON i."Id" = c.id
+                WHERE i."ParentId" IS NOT NULL
+            )
+            UPDATE hatch."Issues" AS i SET "ActivityAt" = l.at
+            FROM (SELECT id, max(at) AS at FROM climb GROUP BY id) AS l
+            WHERE i."Id" = l.id AND i."ActivityAt" < l.at
+            """;
+    }
 
     /// <summary>
     /// Stamps every event this save adds with the conversation the request named, where
