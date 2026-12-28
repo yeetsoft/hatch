@@ -3,10 +3,26 @@ import { HttpError, refusalSentence } from '../lib/errors';
 import { READ_RETRY_DELAY_MS, retriesRead } from '../lib/readRetry';
 import type { PreApprovalOwn } from '../lib/preApproval';
 import type { PriorityOwn } from '../lib/priority';
+import type { HolidayAnswer } from '@hatch/ui/holiday';
 import { handledRefusal } from '@hatch/ui/signIn';
 import type {
   ActivityPage,
+  PartAction,
+  PartProposal,
+  PartProposalPress,
   ActivityReport,
+  Area,
+  AreaCreateRequest,
+  AreaShapeOutcome,
+  AreaOrderRequest,
+  AreaGoalRequest,
+  AreaGoalsRequest,
+  AreaGoalsResult,
+  PitchVerdictBatchItem,
+  PitchVerdictBatchResult,
+  AreaNumber,
+  AreaSlot,
+  AreaPatchRequest,
   AmbitionChange,
   AmbitionChanges,
   AmbitionReport,
@@ -30,6 +46,10 @@ import type {
   Comment,
   CommentCreateRequest,
   ConsumptionReport,
+  Conversation,
+  ConversationEvent,
+  ConversationReceipt,
+  ConversationRunner,
   CumulativeFlow,
   DecisionsOwed,
   Rework,
@@ -51,6 +71,7 @@ import type {
   HumanWork,
   ImportRequest,
   ImportResult,
+  HumanNote,
   Issue,
   List,
   LocalModel,
@@ -92,6 +113,12 @@ import type {
   ChatRoomPatch,
   ChatReportNextPost,
   ChatReportPosted,
+  ChatFlowNextPost,
+  ChatFlowScheduleBody,
+  ChatReadinessNextPost,
+  ChatReadinessScheduleBody,
+  ChatReadinessScheduleRow,
+  ChatFlowScheduleRow,
   ChatReportScheduleBody,
   ChatReportScheduleRow,
   ChatTestResult,
@@ -134,10 +161,19 @@ import type {
   ProjectAllowsUnsignedCommitsWriteRequest,
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectShapingWriteRequest,
+  ProjectClimbsWriteRequest,
+  ProjectAgentAllowanceWriteRequest,
+  ProjectQuestionClockWriteRequest,
   ProjectFeedStanding,
+  ProjectScreeningStanding,
   ProjectFeedWriteRequest,
+  ProjectScreeningWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
+  ProjectLadder,
+  LadderProposal,
+  LadderLevel,
   ProjectRepoSourcedWriteRequest,
   ProjectRepository,
   ProjectReportNote,
@@ -149,7 +185,12 @@ import type {
   QuestionLevel,
   QuestionOverturn,
   QuestionPromote,
+  ProjectEvent,
   QueueEntry,
+  ReadinessAreaList,
+  ReadinessAreaPage,
+  ReadinessRead,
+  SavedReadinessViews,
   Train,
   TrainRestart,
   TrainsRead,
@@ -174,6 +215,15 @@ import type {
   GooseFindingBugRequest,
   GooseRun,
   GooseRunDetail,
+  Part,
+  PartLook,
+  PartPassDetail,
+  PartPassRow,
+  PartThread,
+  PartThreadPatchRequest,
+  PartWriteRequest,
+  WaitingItem,
+  WaitWeeks,
   TrunkBuildBugRequest,
   TimeSplit,
   Utilization,
@@ -241,6 +291,39 @@ const seg = (key: string) => encodeURIComponent(key);
 // ---- Board ----
 
 export const getBoard = () => fetchJson<Board>('/api/board');
+
+/** The most keys `GET /api/board/cards` answers at once. */
+const CARDS_AT_A_TIME = 100;
+
+/**
+ * The card for each key that exists and the caller's scope reaches, in no
+ * particular order; a key the server leaves out is simply absent. No keys is
+ * answered here with no request, as `getGoTo`'s empty query is. More than the
+ * server takes at once go in several reads.
+ */
+export const getBoardCards = async (keys: string[], signal?: AbortSignal): Promise<IssueCard[]> => {
+  if (keys.length === 0) return [];
+  const reads: Promise<IssueCard[]>[] = [];
+  for (let at = 0; at < keys.length; at += CARDS_AT_A_TIME) {
+    const chunk = keys.slice(at, at + CARDS_AT_A_TIME);
+    reads.push(fetchJson<IssueCard[]>(`/api/board/cards?keys=${chunk.join(',')}`, { signal }));
+  }
+  return (await Promise.all(reads)).flat();
+};
+
+/** How many cards each Done column, and each limited column (Draft, Breakdown,
+    Backlog), is asked for on the board page until a person presses "Show all". */
+export const BOARD_LIMITED_CARDS = 30;
+
+/** The board with each terminal column limited to its newest cards and each
+    limited column to its first. The answer carries `terminalCounts`,
+    `columnCounts` and `trimmedStories`. `fullColumns` names the columns a
+    person pressed "Show all" on, which come whole. */
+export const getBoardTrimmed = (fullColumns: readonly number[] = []) =>
+  fetchJson<Board>(
+    `/api/board?terminalCards=${BOARD_LIMITED_CARDS}&columnCards=${BOARD_LIMITED_CARDS}` +
+      (fullColumns.length > 0 ? `&fullColumns=${fullColumns.join(',')}` : ''),
+  );
 
 // ---- Projects ----
 
@@ -312,17 +395,61 @@ export const putProjectKeysPickModels = (id: number, request: ProjectKeysPickMod
 /** Sets, or with null clears, how many decisions a project may owe at once. */
 export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
+/** Sets how many shaping tickets a project may file a day. */
+export const putProjectShaping = (id: number, request: ProjectShapingWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/shaping`, { method: 'PUT', ...asJson(request) });
+/** Sets how many of a project's areas climb at once. */
+export const putProjectClimbs = (id: number, request: ProjectClimbsWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/climbs`, { method: 'PUT', ...asJson(request) });
+/** Sets how many pitches a day an agent's yes may start in a project. */
+export const putProjectAgentAllowance = (id: number, request: ProjectAgentAllowanceWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/agent-allowance`, { method: 'PUT', ...asJson(request) });
+/** Sets, or with all three null clears, how long a project's questions wait before the board settles them. */
+export const putProjectQuestionClock = (id: number, request: ProjectQuestionClockWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/question-clock`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with a null floor clears, a project's feed. */
 export const putProjectFeed = (id: number, request: ProjectFeedWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/feed`, { method: 'PUT', ...asJson(request) });
+/** Sets whether runners read a project's pitches from outside. */
+export const putProjectScreening = (id: number, request: ProjectScreeningWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/screening`, { method: 'PUT', ...asJson(request) });
 /** Sets whether a ticket's work must land in one pull request. */
 export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/one-pr-policy`, { method: 'PUT', ...asJson(request) });
 /** Sets how much a project matters to the loop. */
 export const putProjectPriority = (id: number, request: ProjectPriorityWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/priority`, { method: 'PUT', ...asJson(request) });
-export const putProjectMember =(id: number, personId: string, role: string) =>
-  fetchJson<ProjectMember[]>(`/api/projects/${id}/members/${seg(personId)}`, { method: 'PUT', ...asJson({ role }) });
+/** A project's ladder: the YAML to edit, and the version a write must say it was made from. */
+export const getProjectLadder = (id: number) => fetchJson<ProjectLadder>(`/api/projects/${id}/ladder`);
+/** Replaces the whole ladder from YAML; an empty string clears it. A refusal is a 400 with `{ faults }`, or a 409 where `basedOn` is stale. Owner-only. */
+export const putProjectLadder = (id: number, yaml: string, basedOn: number) =>
+  fetchJson<ProjectLadder>(`/api/projects/${id}/ladder`, { method: 'PUT', ...asJson({ basedOn, yaml }) });
+/** Replaces the whole ladder from its parts: the stage names and levels by number. A refusal is a 400 with `{ faults }`, or a 409 where `basedOn` is stale. Owner-only. */
+export const putProjectLadderFields = (
+  id: number,
+  basedOn: number,
+  stages: Record<string, string>,
+  levels: Record<string, LadderLevel>,
+) => fetchJson<ProjectLadder>(`/api/projects/${id}/ladder`, { method: 'PUT', ...asJson({ basedOn, stages, levels }) });
+/** The proposals to change a project's ladder that wait on an owner, oldest first. */
+export const getLadderProposals = (id: number) => fetchJson<LadderProposal[]>(`/api/projects/${id}/ladder/proposals`);
+/** Approves a pending proposal, which writes it as the ladder. Owner-only. */
+export const approveLadderProposal = (id: number, proposalId: number) =>
+  fetchJson<LadderProposal>(`/api/projects/${id}/ladder/proposals/${proposalId}/approve`, { method: 'POST' });
+/** Rejects a pending proposal, out of date or not. Owner-only. */
+export const rejectLadderProposal = (id: number, proposalId: number) =>
+  fetchJson<LadderProposal>(`/api/projects/${id}/ladder/proposals/${proposalId}/reject`, { method: 'POST' });
+/** Sets a member's role and, given, their forge account (`""` clears it) and pre-approval switch. A field left out is left alone. */
+export const putProjectMember = (
+  id: number,
+  personId: string,
+  role: string,
+  extra?: { forgeLogin?: string; preApprovesPullRequests?: boolean },
+) =>
+  fetchJson<ProjectMember[]>(`/api/projects/${id}/members/${seg(personId)}`, {
+    method: 'PUT',
+    ...asJson({ role, ...extra }),
+  });
 export const deleteProjectMember = (id: number, personId: string) =>
   fetchJson<ProjectMember[]>(`/api/projects/${id}/members/${seg(personId)}`, { method: 'DELETE' });
 export const claimProject = (id: number) =>
@@ -464,6 +591,7 @@ export const getPlaybookFiles = () => fetchJson<PlaybookFilesDto>('/api/playbook
 export const getDependencyFiles = () => fetchJson<DependencyFilesDto>('/api/dependency-files');
 export const getChangelogFiles = () => fetchJson<ChangelogFilesDto>('/api/changelog-files');
 export const getProjectFeeds = () => fetchJson<ProjectFeedStanding[]>('/api/projects/feeds');
+export const getProjectScreenings = () => fetchJson<ProjectScreeningStanding[]>('/api/projects/screenings');
 
 // ---- Runners ----
 //
@@ -492,6 +620,10 @@ export const patchRunner = (name: string, request: RunnerPatchRequest) =>
   fetchJson<Runner>(`/api/runners/${seg(name)}`, { method: 'PATCH', ...asJson(request) });
 export const putRunnerRefusedModels = (name: string, models: string[]) =>
   fetchJson<Runner>(`/api/runners/${seg(name)}/refused-models`, { method: 'PUT', ...asJson({ models }) });
+export const putRunnerConversations = (name: string, on: boolean) =>
+  fetchJson<Runner>(`/api/runners/${seg(name)}/conversations`, { method: 'PUT', ...asJson({ on }) });
+export const deleteRunnerTakeover = (name: string) =>
+  fetchJson<void>(`/api/runners/${seg(name)}/takeover`, { method: 'DELETE' });
 export const orderRunner = (name: string, request: RunnerOrderRequest) =>
   fetchJson<Runner>(`/api/runners/${seg(name)}/order`, { method: 'POST', ...asJson(request) });
 export const withdrawOrder = (name: string) =>
@@ -539,19 +671,43 @@ export const getIssue = (key: string) => fetchJson<Issue>(`/api/issues/${seg(key
 export const getIssueQuestions = (key: string, open = true) =>
   fetchJson<Question[]>(`/api/issues/${seg(key)}/questions${open ? '' : '?open=false'}`);
 
-/** The issues a filter finds, as cards. An absent field is left off the query
+/** How many cards one page of the issue list asks for. A page shorter than
+    this is the last one. */
+const ISSUE_PAGE_SIZE = 500;
+
+/** Every issue a filter finds, as cards. An absent field is left off the query
     string entirely - an empty `parentKey` means "no parent" to the server, so
     sending one for a field nobody filled in would silently ask a different
-    question. */
-export const searchIssues = (filter: IssueSearch) => {
+    question. The server answers a page at a time, so this reads pages until one
+    is short; a caller of this means every match. A Hatch older than the paging
+    ignores `limit` and `offset` and answers everything each time, so a page that
+    adds no card not seen already ends the read too. Cards are kept once by key,
+    which also covers a row filed mid-read shifting an offset. */
+export const searchIssues = async (filter: IssueSearch) => {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filter)) {
     if (value === null || value === undefined) continue;
     if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
     else params.set(name, String(value));
   }
-  const query = params.toString();
-  return fetchJson<IssueCard[]>(`/api/issues${query ? `?${query}` : ''}`);
+
+  const seen = new Set<string>();
+  const cards: IssueCard[] = [];
+  for (let offset = 0; ; offset += ISSUE_PAGE_SIZE) {
+    params.set('limit', String(ISSUE_PAGE_SIZE));
+    params.set('offset', String(offset));
+    const page = await fetchJson<IssueCard[]>(`/api/issues?${params.toString()}`);
+
+    let added = 0;
+    for (const card of page) {
+      if (seen.has(card.key)) continue;
+      seen.add(card.key);
+      cards.push(card);
+      added++;
+    }
+
+    if (page.length < ISSUE_PAGE_SIZE || added === 0) return cards;
+  }
 };
 
 /**
@@ -624,6 +780,14 @@ export const setReleaseNote = (key: string, note: string) =>
     ...asJson({ note }),
   });
 
+/** A ticket's note on its human work, replaced whole: all three parts empty clears it. Open to an API key, since it is
+    information and not permission - see IssueHumanNoteController. */
+export const setHumanNote = (key: string, note: HumanNote) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/human-note`, {
+    method: 'PUT',
+    ...asJson(note),
+  });
+
 /** The approve press given in advance. Its own route rather than a field on
     the patch, and for the same reason priority has one: writing it is closed
     to an API key, because pre-approval decides which gates the loop may pass
@@ -664,6 +828,15 @@ export const setQuestionLevel = (key: string, id: number, level: QuestionLevel) 
   fetchJson<Question>(`/api/issues/${seg(key)}/questions/${id}/level`, {
     method: 'PUT',
     ...asJson({ level }),
+  });
+
+/** Stop a question's clock, so it never settles and waits for an answer. A
+    person's alone; a refusal comes back as a plain sentence - see
+    QuestionClockController. */
+export const stopQuestionClock = (key: string, id: number) =>
+  fetchJson<Question>(`/api/issues/${seg(key)}/questions/${id}/clock`, {
+    method: 'PUT',
+    ...asJson({ stopped: true }),
   });
 
 /** Overturn a look-back question: the person's own answer in place of the
@@ -810,6 +983,83 @@ export const getBallot = (projectId?: number | number[]) => {
 /** Every ambition across projects, each with its capabilities counted four
     ways and the epics open under it. `projectId`, given, narrows to those
     projects - repeated per id, and left off when none, as `getBallot`'s is. */
+/** Where each area stands on the readiness scale. The server takes one project or none: with none it reads every
+    project in the caller's scope, so a page narrowed to several reads unscoped and keeps the ones it wants. `since`
+    left out, the server reads what stood at the person's last visit, or seven days back where there is none. */
+export const getReadiness = (projectId?: number, since?: string) => {
+  const params = new URLSearchParams();
+  if (projectId !== undefined) params.set('projectId', String(projectId));
+  if (since !== undefined) params.set('since', since);
+  const qs = params.toString();
+  return fetchJson<ReadinessRead>(`/api/readiness${qs ? `?${qs}` : ''}`);
+};
+
+/** One page of the areas as rows: every project in scope, or the one named. `query` narrows and orders them, as
+    lib/steerView writes it; empty is every area in the chart's order. */
+export const getReadinessAreas = (projectId: number | undefined, offset: number, limit: number, query = '') => {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+  if (projectId !== undefined) params.set('projectId', String(projectId));
+  return fetchJson<ReadinessAreaList>(`/api/readiness/areas?${params}${query ? `&${query}` : ''}`);
+};
+
+/** Everything one area's page draws. A 404 for an area that is not there or that the caller cannot see. */
+export const getAreaPage = (id: number) => fetchJson<ReadinessAreaPage>(`/api/readiness/areas/${id}`);
+
+/** Every value posted on an area, oldest day first and then by name. */
+export const getAreaNumbers = (areaId: number) => fetchJson<AreaNumber[]>(`/api/areas/${areaId}/numbers`);
+
+/** A person's own saved views of the Steer list; a key is refused. Each write answers the fresh list. */
+export const getReadinessViews = () => fetchJson<SavedReadinessViews>('/api/me/readiness-views');
+export const addReadinessView = (name: string, query: string) =>
+  fetchJson<SavedReadinessViews>('/api/me/readiness-views', { method: 'POST', ...asJson({ name, query }) });
+export const renameReadinessView = (id: string, name: string) =>
+  fetchJson<SavedReadinessViews>(`/api/me/readiness-views/${seg(id)}`, { method: 'PATCH', ...asJson({ name }) });
+export const removeReadinessView = (id: string) =>
+  fetchJson<SavedReadinessViews>(`/api/me/readiness-views/${seg(id)}`, { method: 'DELETE' });
+/** Chooses the view the list opens with, `saved:<id>` or `built:<slug>`; null for none. */
+export const putReadinessViewOpens = (open: string | null) =>
+  fetchJson<SavedReadinessViews>('/api/me/readiness-views/opens', { method: 'PUT', ...asJson({ open }) });
+
+/** What has happened to one area or the capabilities in it, newest first, unpaged. */
+export const getAreaEvents = (areaId: number) => fetchJson<ProjectEvent[]>(`/api/areas/${areaId}/events`);
+
+/** Adds an area to a project, last among its siblings. A person's call: the routes refuse a program. */
+export const addArea = (projectId: number, request: AreaCreateRequest) =>
+  fetchJson<Area>(`/api/projects/${projectId}/areas`, { method: 'POST', ...asJson(request) });
+/** Renames an area, changes its summary, or moves it with `parentId`: another area's id, or an explicit null for the
+    top level. */
+export const editArea = (id: number, request: AreaPatchRequest) =>
+  fetchJson<Area>(`/api/areas/${id}`, { method: 'PATCH', ...asJson(request) });
+/** Puts the areas under one parent in the order given - every one, once. */
+export const orderAreas = (projectId: number, request: AreaOrderRequest) =>
+  fetchJson<Area[]>(`/api/projects/${projectId}/areas/order`, { method: 'PUT', ...asJson(request) });
+/** Removes an area that holds no capability and has none under it; the server refuses otherwise, in words. */
+export const removeArea = (id: number) => fetchJson<void>(`/api/areas/${id}`, { method: 'DELETE' });
+/** Asks for the next levels of these areas, all of one project: an answer for each, in the order sent. A person's
+    call, refused whole for a key and for a project with no shaping playbook row, in words. */
+export const postAreaShape = (projectId: number, areaIds: number[]) =>
+  fetchJson<AreaShapeOutcome[]>(`/api/projects/${projectId}/areas/shape`, { method: 'POST', ...asJson({ areaIds }) });
+/** A project's areas in order, each top-level area followed by those under it. */
+export const getProjectAreas = (projectId: number) => fetchJson<Area[]>(`/api/projects/${projectId}/areas`);
+/** Sets, raises or clears the goal of many areas in one call (at most 500): one level and one day for all, `level` null
+    to clear. An area that refuses is named in `failures` with its sentence and the rest are written. A person's call. */
+export const putAreaGoals = (request: AreaGoalsRequest) =>
+  fetchJson<AreaGoalsResult>('/api/areas/goals', { method: 'PUT', ...asJson(request) });
+/** Withdraws an area's waiting ask. The server refuses one whose ticket is already filed, naming the ticket. */
+export const deleteAreaShape = (areaId: number) => fetchJson<void>(`/api/areas/${areaId}/shape`, { method: 'DELETE' });
+/** Sets or changes an area's goal: a level above its own, and a day or null. Answers the area. */
+export const setAreaGoal = (id: number, request: AreaGoalRequest) =>
+  fetchJson<Area>(`/api/areas/${id}/goal`, { method: 'PUT', ...asJson(request) });
+/** Clears an area's goal. History keeps it. */
+export const clearAreaGoal = (id: number) => fetchJson<void>(`/api/areas/${id}/goal`, { method: 'DELETE' });
+/** Files an ambition for the uncovered part of an area's goal gap. The server refuses a key and an empty gap, in words. */
+export const slotAreaGoal = (id: number) => fetchJson<AreaSlot>(`/api/areas/${id}/goal/slot`, { method: 'POST' });
+/** Sets an area's note (1 to 300 characters, trimmed by the server) and stamps who and when. Every save restamps. */
+export const setAreaNote = (id: number, text: string) =>
+  fetchJson<Area>(`/api/areas/${id}/note`, { method: 'PUT', ...asJson({ text }) });
+/** Clears an area's note. An area with none answers the same. */
+export const clearAreaNote = (id: number) => fetchJson<void>(`/api/areas/${id}/note`, { method: 'DELETE' });
+
 export const getAmbitions = (projectId?: number | number[]) => {
   const params = new URLSearchParams();
   for (const id of ([] as number[]).concat(projectId ?? [])) params.append('projectId', String(id));
@@ -933,7 +1183,18 @@ export const clearDriver = (project: string) =>
 export const getComments = (key: string) => fetchJson<Comment[]>(`/api/issues/${seg(key)}/comments`);
 export const addComment = (key: string, request: CommentCreateRequest) =>
   fetchJson<Comment>(`/api/issues/${seg(key)}/comments`, { method: 'POST', ...asJson(request) });
-export const getEvents = (key: string) => fetchJson<IssueEvent[]>(`/api/issues/${seg(key)}/events`);
+/** The trail, newest first. With no `options` this sends no query at all - the
+    server's own default is the newest page. `kind` is repeated for each value;
+    `full` sends `text=full`, asking for an edit's texts whole. */
+export const getEvents = (key: string, options?: { limit?: number; before?: number; kind?: string[]; full?: boolean }) => {
+  const params = new URLSearchParams();
+  if (options?.limit !== undefined) params.set('limit', String(options.limit));
+  if (options?.before !== undefined) params.set('before', String(options.before));
+  for (const k of options?.kind ?? []) params.append('kind', k);
+  if (options?.full) params.set('text', 'full');
+  const qs = params.toString();
+  return fetchJson<IssueEvent[]>(`/api/issues/${seg(key)}/events${qs === '' ? '' : `?${qs}`}`);
+};
 
 // ---- Dreams ----
 
@@ -969,6 +1230,10 @@ export const addPitch = (request: PitchCreateRequest) =>
 export const addPitchVerdict = (id: number, request: PitchVerdictRequest) =>
   fetchJson<Pitch>(`/api/pitches/${id}/verdicts`, { method: 'POST', ...asJson(request) });
 
+/** Many verdicts in one call (at most 100). All or nothing: a refusal anywhere writes none. A person's call. */
+export const postPitchVerdictBatch = (verdicts: PitchVerdictBatchItem[]) =>
+  fetchJson<PitchVerdictBatchResult>('/api/pitches/verdicts/batch', { method: 'POST', ...asJson({ verdicts }) });
+
 // ---- Lists ----
 
 /** The caller's lists, for Pull in's choice of where a todo lands. */
@@ -996,6 +1261,16 @@ export const moveCapabilities = (key: string, ids: number[]) =>
   fetchJson<Capability[]>(`/api/issues/${seg(key)}/capabilities/order`, { method: 'PUT', ...asJson({ ids }) });
 export const removeCapability = (key: string, id: number) =>
   fetchJson<void>(`/api/issues/${seg(key)}/capabilities/${id}`, { method: 'DELETE' });
+/** Every capability of a project, an ambition's or not, in an area or not. */
+export const getProjectCapabilities = (projectId: number) =>
+  fetchJson<Capability[]>(`/api/projects/${projectId}/capabilities`);
+/** Adds a capability no ambition drives, placed in an area where the request names one. */
+export const addProjectCapability = (projectId: number, request: CapabilityCreateRequest) =>
+  fetchJson<LooseCapability>(`/api/projects/${projectId}/capabilities`, { method: 'POST', ...asJson(request) });
+/** Edits or places a capability by its id, whether or not an ambition drives it. */
+export const editCapabilityById = (id: number, request: CapabilityPatchRequest) =>
+  fetchJson<Capability>(`/api/capabilities/${id}`, { method: 'PATCH', ...asJson(request) });
+export const removeCapabilityById = (id: number) => fetchJson<void>(`/api/capabilities/${id}`, { method: 'DELETE' });
 /** What an issue serves, with each capability's ambition. Empty for any type
     that serves nothing - see IssueServesController. */
 export const getIssueServes = (key: string) => fetchJson<ServedCapability[]>(`/api/issues/${seg(key)}/serves`);
@@ -1091,6 +1366,60 @@ export const runImport = (request: ImportRequest) =>
 export const getUtilization = () =>
   fetchJson<Utilization | undefined>('/api/utilization').then((reading) => reading ?? null);
 
+// ---- Conversations ----
+
+/** The caller's own conversations, newest first, without their transcripts. */
+export const getConversations = () => fetchJson<Conversation[]>('/api/conversations');
+
+/** One conversation with every line of it. Anybody else's reads as a 404. */
+export const getConversation = (id: string, signal?: AbortSignal) =>
+  fetchJson<Conversation>(`/api/conversations/${seg(id)}`, { signal });
+
+/** The lines after `after`. With `wait`, in seconds, the request is held until
+    one arrives, and answers an empty list where none does. */
+export const getConversationEvents = (id: string, after: number, wait: number, signal?: AbortSignal) =>
+  fetchJson<ConversationEvent[]>(`/api/conversations/${seg(id)}/events?after=${after}&wait=${wait}`, { signal });
+
+/** What the conversation's turns did to the board, oldest first. */
+export const getConversationReceipts = (id: string, signal?: AbortSignal) =>
+  fetchJson<ConversationReceipt[]>(`/api/conversations/${seg(id)}/receipts`, { signal });
+
+/** The runners the caller can talk to, idle ones first. */
+export const getConversationRunners = () => fetchJson<ConversationRunner[]>('/api/conversations/runners');
+
+export const startConversation = (runner: string) =>
+  fetchJson<{ id: string }>('/api/conversations', { method: 'POST', ...asJson({ runner }) });
+
+/** `subject` is the issue key in view: the runner is told it on a conversation's first message only. */
+export const sendConversationMessage = (id: string, text: string, subject?: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/messages`, {
+    method: 'POST',
+    ...asJson(subject ? { text, subject } : { text }),
+  });
+
+export const stopConversation = (id: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/stop`, { method: 'POST' });
+
+/** Asks for the machine the conversation runs on: after the ticket its loop holds, or now. */
+export const takeOverConversation = (id: string, when: 'after' | 'now') =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/takeover`, { method: 'POST', ...asJson({ when }) });
+
+/** Gives the machine back, or withdraws an ask that is still waiting. */
+export const giveBackConversation = (id: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/takeover`, { method: 'DELETE' });
+
+export const renameConversation = (id: string, title: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}`, { method: 'PATCH', ...asJson({ title }) });
+
+export const deleteConversation = (id: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}`, { method: 'DELETE' });
+
+export const markConversationSeen = (id: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/seen`, { method: 'POST' });
+
+/** How many of the caller's conversations have a reply they have not seen, and which runners are held. */
+export const getUnseenCount = () => fetchJson<{ count: number; holding?: string[] }>('/api/conversations/unseen');
+
 // ---- What is waiting on a person ----
 
 /**
@@ -1124,6 +1453,76 @@ export const getGooseFindings = () => fetchJson<GooseFinding[]>('/api/goose/find
     about tickets - newest first, scoped to the caller by the server. */
 export const getGooseActions = () => fetchJson<GooseAction[]>('/api/goose/actions');
 
+// ---- The Chief of Staiff ----
+
+/** The board's part: how it is set, and the board's judgement of it. A caller
+    whose scope is narrower is answered `404`, so the page does not ask. */
+export const getStaiff = () => fetchJson<Part>('/api/parts/board');
+
+/** Passes newest first, without their texts. */
+export const getStaiffPasses = () => fetchJson<PartPassRow[]>('/api/parts/board/passes');
+
+/** One pass with the texts it was given, said and did. */
+export const getStaiffPass = (id: number) => fetchJson<PartPassDetail>(`/api/parts/passes/${id}`);
+
+/** The runs of looks that made no pass, newest first. */
+export const getStaiffLooks = () => fetchJson<PartLook[]>('/api/parts/board/looks');
+
+/** The threads the part is watching, soonest to look first. */
+export const getStaiffThreads = () => fetchJson<PartThread[]>('/api/parts/board/threads');
+
+/** A person's correction to a thread. Answers the thread as it now stands. */
+export const patchStaiffThread = (id: number, request: PartThreadPatchRequest) =>
+  fetchJson<PartThread>(`/api/parts/board/threads/${id}`, { method: 'PATCH', ...asJson(request) });
+
+/** Deletes a thread, open or closed. */
+export const deleteStaiffThread = (id: number) => fetchJson<void>(`/api/parts/board/threads/${id}`, { method: 'DELETE' });
+
+/** Asks the part for a look now. A `409` carries the sentence saying why it will not. */
+export const askStaiffToLook = () => fetchJson<void>('/api/parts/board/look', { method: 'POST' });
+
+/** Replaces the part's settings (admin only), and makes the row the first time. */
+export const putStaiff = (request: PartWriteRequest) =>
+  fetchJson<Part>('/api/parts/board', { method: 'PUT', ...asJson(request) });
+
+/** Each kind of action with its level and its last 30 days. */
+export const getStaiffActions = () => fetchJson<PartAction[]>('/api/parts/board/actions');
+
+/** Sets a kind's level (admin only). A refusal carries the sentence saying why. Answers the kind as it now stands. */
+export const putStaiffLevel = (kind: string, level: string) =>
+  fetchJson<PartAction>(`/api/parts/board/actions/${seg(kind)}/level`, { method: 'PUT', ...asJson({ level }) });
+
+/** The part's proposals: the open ones, or with `done-alone` what it did by itself in the last 30 days. */
+export const getStaiffProposals = (state?: 'done-alone') =>
+  fetchJson<PartProposal[]>(`/api/parts/proposals${state ? `?state=${state}` : ''}`);
+
+/** A person's answer, `do` or `no`. A `403` or `409` has a `PartProposalPress` as its error's body. */
+export const pressStaiffProposal = (id: number, choice: 'do' | 'no') =>
+  fetchJson<PartProposalPress>(`/api/parts/proposals/${id}/press`, { method: 'POST', ...asJson({ choice }) });
+
+/** Puts back what the part did by itself. Refused as a press is. */
+export const undoStaiffProposal = (id: number) =>
+  fetchJson<PartProposalPress>(`/api/parts/proposals/${id}/undo`, { method: 'POST' });
+
+/** What waits on the caller, the item that holds the most first. */
+export const getWaitingForMe = () => fetchJson<{ items: WaitingItem[] }>('/api/waiting?for=me');
+
+/** The projects a read is narrowed to, as a query: empty for every project. */
+const projectQuery = (projectIds: number[] | undefined): string => {
+  const params = new URLSearchParams();
+  for (const id of projectIds ?? []) params.append('projectId', String(id));
+  const qs = params.toString();
+  return qs ? '?' + qs : '';
+};
+
+/** Everything that waits on any person, in the projects named or in all of them. */
+export const getWaiting = (projectIds?: number[]) =>
+  fetchJson<{ items: WaitingItem[] }>('/api/waiting' + projectQuery(projectIds));
+
+/** The hours finished tickets waited on a person, week by week, for the last twelve weeks. */
+export const getWaitWeeks = (projectIds?: number[]) =>
+  fetchJson<WaitWeeks>('/api/reports/time-split/weeks' + projectQuery(projectIds));
+
 /** Files the bug a goose finding's *File a bug* button asks for, or answers the
     one already filed - see GooseFindingBugController. Person-only, as
     `fileTrunkBuildBug` is of a key: the bug it files is expedited. */
@@ -1144,6 +1543,15 @@ export const getMe = () => fetchJson<Me | undefined>('/api/me').then((me) => me 
 /** Whether Peck is on. Any signed-in person may read it; the bar asks once per
     page load to decide whether to draw its link. */
 export const getPeck = () => fetchJson<PeckState>('/api/peck');
+
+/** Which holidays this installation keeps. Any signed-in person or key may read it; each page asks once per load
+    and keeps the answer, so the looks follow what an admin chose. */
+export const getHolidays = () => fetchJson<HolidayAnswer>('/api/holidays');
+
+/** An admin's change to the holidays, answered with the whole value. A field left out is left alone, and `null`
+    forgets that holiday's choice so it takes its kind's default again. */
+export const patchHolidays = (body: { enabled?: boolean; choices?: Record<string, boolean | null> }) =>
+  fetchJson<HolidayAnswer>('/api/holidays', { method: 'PATCH', ...asJson(body) });
 
 /** The person's running work session, if any. The board reads it to draw the clocked-in mark; a person with no
     role, or a key, is refused, and the mark reads that as not clocked in. */
@@ -1552,11 +1960,20 @@ export interface WorkLogByPlaybookQuery {
 }
 
 /** A person's own home screen; a key is refused. Answers the fresh `/api/me`. */
-export const putMyHome = (home: 'board' | 'ambitions') =>
+export const putMyHome = (home: 'board' | 'ambitions' | 'readiness') =>
   fetchJson<Me>('/api/me/home', { method: 'PUT', ...asJson({ home }) });
+
+/** A person's own away date: they are back at `until` (an ISO instant). A key is refused. Answers the fresh `/api/me`. */
+export const putMyAway = (until: string) => fetchJson<Me>('/api/me/away', { method: 'PUT', ...asJson({ until }) });
+
+/** Ends the person's away early; a key is refused. Answers the fresh `/api/me`. */
+export const clearMyAway = () => fetchJson<Me>('/api/me/away', { method: 'DELETE' });
 
 /** Records that the person opened the Ambitions page just now; a key is refused. */
 export const putAmbitionsVisit = () => fetchJson<PersonVisit>('/api/me/visits/ambitions', { method: 'PUT' });
+
+/** The same for the Readiness page. */
+export const putReadinessVisit = () => fetchJson<PersonVisit>('/api/me/visits/readiness', { method: 'PUT' });
 
 /**
  * The caller's own Slack links; person-only, a key is refused. The secret of a
@@ -1573,7 +1990,11 @@ export const confirmChatLink = (secret: string) =>
   fetchJson<MeChatLink>('/api/me/chat/links/confirm', { method: 'POST', ...asJson({ secret }) });
 export const unlinkChat = (linkId: number) =>
   fetchJson<void>(`/api/me/chat/links/${seg(String(linkId))}`, { method: 'DELETE' });
-export const setChatLinkSwitches = (linkId: number, body: { runnerFailures?: boolean; stuckTickets?: boolean }) =>
+/** Writes what a link is for. `assistantRunner` is a runner's name; an empty string clears the choice. */
+export const setChatLinkSwitches = (
+  linkId: number,
+  body: { runnerFailures?: boolean; stuckTickets?: boolean; assistantRunner?: string },
+) =>
   fetchJson<MeChatLink>(`/api/me/chat/links/${seg(String(linkId))}`, { method: 'PUT', ...asJson(body) });
 
 /** Every person's Slack links, for an admin; a key is refused. */
@@ -1614,6 +2035,11 @@ export const setChatAppToken = (id: number, token: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'PUT', ...asJson({ token }) });
 export const setChatTypeEmoji = (id: number, pattern: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/type-emoji`, { method: 'PUT', ...asJson({ pattern }) });
+export const setChatFilingColumn = (id: number, statusId: number | null) =>
+  fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/filing-column`, { method: 'PUT', ...asJson({ statusId }) });
+export const setChatFilingEmoji = (id: number, name: string) =>
+  fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/filing-emoji`, { method: 'PUT', ...asJson({ name }) });
+
 export const setChatJoinPublicChannels = (id: number, on: boolean) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/join-public-channels`, { method: 'PUT', ...asJson({ on }) });
 export const removeChatAppToken = (id: number) =>
@@ -1666,6 +2092,56 @@ export const postReportNow = (
   body: { written: 'client' | 'team'; every: number; timeZone: string; attachPdf: boolean },
 ) =>
   fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/report`, { method: 'POST', ...asJson(body) });
+
+/** The rooms that carry a project the caller may see, each with its flow schedule or null. */
+export const getFlowSchedules = () => fetchJson<ChatFlowScheduleRow[]>('/api/chat/flow-schedules');
+export const putFlowSchedule = (roomId: number, body: ChatFlowScheduleBody) =>
+  fetchJson<ChatFlowScheduleRow>(`/api/chat/rooms/${seg(String(roomId))}/flow-schedule`, {
+    method: 'PUT',
+    ...asJson(body),
+  });
+export const deleteFlowSchedule = (roomId: number) =>
+  fetchJson<void>(`/api/chat/rooms/${seg(String(roomId))}/flow-schedule`, { method: 'DELETE' });
+/** When a flow schedule that is not saved would next post: the one reckoning the card's line is drawn from. */
+export const getFlowNextPost = (roomId: number, q: { everyHours: number; startsAt: string; timeZone: string }) => {
+  const params = new URLSearchParams({ everyHours: String(q.everyHours), startsAt: q.startsAt, timeZone: q.timeZone });
+  return fetchJson<ChatFlowNextPost>(`/api/chat/rooms/${seg(String(roomId))}/flow-schedule/next?${params}`);
+};
+/** Queues the room's flow report at once, with the seven-day chart. The schedule is left alone. */
+export const postFlowNow = (roomId: number, body: { everyHours: number; timeZone: string }) =>
+  fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/flow-report`, {
+    method: 'POST',
+    ...asJson({ ...body, includeWeek: true }),
+  });
+
+/** The rooms that carry a project the caller may see, each with its readiness schedule or null.
+    `projectIds` narrows them to the rooms that carry one of those projects. */
+export const getReadinessSchedules = (projectIds?: number[]) => {
+  const params = new URLSearchParams();
+  for (const id of projectIds ?? []) params.append('projectId', String(id));
+  const query = params.toString();
+  return fetchJson<ChatReadinessScheduleRow[]>(`/api/chat/readiness-schedules${query ? `?${query}` : ''}`);
+};
+export const putReadinessSchedule = (roomId: number, body: ChatReadinessScheduleBody) =>
+  fetchJson<ChatReadinessScheduleRow>(`/api/chat/rooms/${seg(String(roomId))}/readiness-schedule`, {
+    method: 'PUT',
+    ...asJson(body),
+  });
+export const deleteReadinessSchedule = (roomId: number) =>
+  fetchJson<void>(`/api/chat/rooms/${seg(String(roomId))}/readiness-schedule`, { method: 'DELETE' });
+/** When a readiness schedule that is not saved would next post, and where that post reads what moved from. */
+export const getReadinessNextPost = (
+  roomId: number,
+  q: { every: number; weekday: string; at: string; timeZone: string },
+) => {
+  const params = new URLSearchParams({ every: String(q.every), weekday: q.weekday, at: q.at, timeZone: q.timeZone });
+  return fetchJson<ChatReadinessNextPost>(`/api/chat/rooms/${seg(String(roomId))}/readiness-schedule/next?${params}`);
+};
+/** Queues the room's readiness post at once, leaving out the areas named. The schedule is left alone. */
+export const postReadinessNow = (
+  roomId: number,
+  body: { written: 'client' | 'team'; every: number; timeZone: string; leaveOut: number[]; attachPdf: boolean },
+) => fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/readiness`, { method: 'POST', ...asJson(body) });
 
 /**
  * The grant this browser holds - how the Users page knows which session row is

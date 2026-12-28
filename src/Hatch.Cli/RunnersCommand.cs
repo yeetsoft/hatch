@@ -177,7 +177,7 @@ public sealed class RunnersCommand(Cli cli)
     private static IReadOnlyList<string> Render(IReadOnlyList<RunnerDto> rows, IReadOnlyList<StatusDto> statuses, DateTimeOffset now)
     {
         var table = new List<(string Runner, string State, string Ticket, string Heard)> { ("runner", "state", "ticket", "heard") };
-        table.AddRange(rows.Select(r => (r.Name, NotBeating(r, now) ? NotBeatingWords : State(r.LastSeenAt, r.GoneAfterSeconds, r.ExhaustedUntil, r.State, r.ClaimKey, now, r.AgentDownUntil, r.AgentDownKind), r.ClaimKey ?? "none", Heard(r, now) + Facts(r, now) + Build(r) + Has(r) + Accelerator(r) + Signing(r) + Forge(r) + Bound(r) + Drives(r) + Models(r) + Refuses(r) + ColumnRule(r, statuses) + Preferred(r))));
+        table.AddRange(rows.Select(r => (r.Name, NotBeating(r, now) ? NotBeatingWords : r.TakenOver is not null ? TakenOverWords : State(r.LastSeenAt, r.GoneAfterSeconds, r.ExhaustedUntil, r.State, r.ClaimKey, now, r.AgentDownUntil, r.AgentDownKind), r.ClaimKey ?? "none", Heard(r, now) + TakenOver(r, now) + Facts(r, now) + Build(r) + Has(r) + Accelerator(r) + Signing(r) + Forge(r) + Bound(r) + Drives(r) + Models(r) + Refuses(r) + ColumnRule(r, statuses) + Preferred(r))));
 
         var runnerWidth = table.Max(r => r.Runner.Length);
         var stateWidth = table.Max(r => r.State.Length);
@@ -278,6 +278,19 @@ public sealed class RunnersCommand(Cli cli)
         _ => null,
     };
 
+    /// <summary>The state a runner reads as while a conversation holds its machine and its loop is beating.</summary>
+    public const string TakenOverWords = "taken over";
+
+    /// <summary>
+    /// Who holds the machine and since when - <c>by Ada, 12m ago</c> - and <c>, giving it back</c> once it
+    /// has been given back and the loops are putting their trees right. Nothing for a runner no
+    /// conversation holds, and for one whose loop is not beating, whose row says that instead.
+    /// </summary>
+    private static string TakenOver(RunnerDto row, DateTimeOffset now) =>
+        row.TakenOver is { } held && !NotBeating(row, now)
+            ? $"  by {held.By}, {Format.Ago(now - held.Since)}" + (held.State == "returning" ? ", giving it back" : "")
+            : "";
+
     /// <summary>
     /// What a runner reports about its own process - the machine, the increments
     /// run and the dollars spent - each only where it has said so, so a row from
@@ -366,7 +379,7 @@ public sealed class RunnersCommand(Cli cli)
 
     /// <summary>
     /// Whether a runner is signed in to its forge, after its signing: <c>signed in
-    /// to its forge</c>, or <c>forge sign-in fails:</c> and what gh said. Nothing
+    /// to its forge</c>, <c>forge sign-in fails:</c> and what gh said, or <c>forge limited until</c> a time. Nothing
     /// where it never said, or said a word this build does not know, so a row from
     /// an older runner reads as it always has.
     /// </summary>
@@ -374,6 +387,9 @@ public sealed class RunnersCommand(Cli cli)
     {
         RunnerForge.Works => "  signed in to its forge",
         RunnerForge.Fails => row.ForgeWhy is { Length: > 0 } why ? $"  forge sign-in fails: {why}" : "  forge sign-in fails",
+        RunnerForge.Limited => row.ForgeUntil is { } until
+            ? $"  forge limited until {until.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC"
+            : "  forge limited",
         _ => "",
     };
 

@@ -65,10 +65,13 @@ builder.Services.AddSingleton<ISecrets>(new EnvSecrets(builder.Configuration));
 // same pool) for services that only ever touch the DB sequentially.
 builder.Services.AddPooledDbContextFactory<AppDbContext>(o =>
 {
-    o.UseNpgsql(connections.Hatch);
+    // The history table pinned into public, so neither the migrate step nor the
+    // readiness check leaves it to the role's search path (Ef/CoreMigrations.cs).
+    o.UseNpgsql(connections.Hatch, CoreMigrations.Pin);
 
-    // Counts commands for the request log line, and changes none of them.
-    o.AddInterceptors(StatementCounter.Instance);
+    // Counts and times commands and connection opens for the request table and
+    // its log line, and changes none of them.
+    o.AddInterceptors(StatementCounter.Instance, ConnectionTimer.Instance);
 
     // Moves the board version when a person is written, which decides whose priority is honoured.
     o.AddInterceptors(BoardVersion.Instance.Interceptors);
@@ -128,6 +131,8 @@ builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = ApiShutdown.Tim
 // instance AddQuartzHostedService starts, so this stays in sync with it.
 builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<ISchedulerFactory>().GetScheduler().GetAwaiter().GetResult());
+// An old copy in a rollout can trip the trigger of a job only the new build has.
+builder.Services.AddHostedService<StuckTriggerReset>();
 
 // The build's own git identity, and what Flux has reconciled from it
 // (docs/plans/version.md). Singletons: the first is immutable for the life of
@@ -143,6 +148,7 @@ builder.Services.AddSingleton<ISiteSettingsService, SiteSettingsService>();
 builder.Services.AddSingleton<Hatch.Api.Services.Printing.IReportPrinter, Hatch.Api.Services.Printing.ReportPrinter>();
 builder.Services.AddScoped<Hatch.Api.Services.Printing.ReportPdf>();
 builder.Services.AddScoped<Hatch.Api.Services.Printing.ListReportPdf>();
+builder.Services.AddScoped<Hatch.Api.Services.Printing.ReadinessPdf>();
 
 // Signing in with Google. One named client covers every host Google answers on
 // - accounts.google.com and oauth2.googleapis.com - so it carries no
@@ -237,7 +243,10 @@ builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
     // Flips /health/ready to 503 once the host starts to stop, so the proxy
     // moves traffic away while the requests already taken finish.
-    .AddCheck<ShuttingDownHealthCheck>("stopping", tags: ["ready"]);
+    .AddCheck<ShuttingDownHealthCheck>("stopping", tags: ["ready"])
+    // Holds a new copy out of the Service until its migrate step has run, so a
+    // deploy that starts the two in either order never serves on an old schema.
+    .AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -258,6 +267,7 @@ builder.Services.AddControllers()
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddHatchCompression();
+builder.Services.AddHatchMetricsExport(builder.Configuration);
 
 var app = builder.Build();
 
@@ -272,7 +282,12 @@ if (migrateMode)
     using var scope = app.Services.CreateScope();
 
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
+    await CoreMigrations.MigrateAsync(db, app.Logger);
+
+    // Quartz's tables are no context's, so no migration reaches them. Not an
+    // IModuleMigrationStep: a throw there fails the migration, and the
+    // scheduler runs without these columns.
+    await QuartzColumns.AddAsync(connections.Quartz, app.Logger, app.Lifetime.ApplicationStopping);
 
     // Every registered module context, in whatever order the registry lists them -
     // module schemas are independent by construction, so there is nothing to order.

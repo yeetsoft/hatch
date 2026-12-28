@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyReport, sampleReport } from '../lib/reportSamples';
 import type { Period } from '../lib/reportPeriod';
 import { ReportBody, type ReportBodyProps } from './ReportBody';
-import { PeriodControl, ReportWaiting } from './ReportScreen';
+import { PeriodControl, ReportScreen, ReportWaiting } from './ReportScreen';
 
 const now = new Date(2026, 11, 7, 12);
 const period: Period = { kind: 'week', first: '2026-11-30' };
@@ -142,5 +142,18 @@ describe('PeriodControl', () => {
 describe('ReportWaiting', () => {
   it('says a report needs signal', () => {
     expect(renderToStaticMarkup(<ReportWaiting state="no-signal" onRetry={vi.fn()} />)).toContain('A report needs signal.');
+  });
+});
+
+describe('<ReportScreen> the way back to the board', () => {
+  it('carries the Hatch mark at 20 right after the Peck mark and before the title', () => {
+    const html = renderToStaticMarkup(<ReportScreen listKey="PECK" />);
+    const peckMark = html.indexOf('class="peck-mark"');
+    const hatch = html.indexOf('href="/" class="peck-hatch-entry" aria-label="Hatch" title="Hatch"');
+
+    expect(peckMark).toBeGreaterThanOrEqual(0);
+    expect(hatch).toBeGreaterThan(peckMark);
+    expect(html.indexOf('peck-list-masthead-name')).toBeGreaterThan(hatch);
+    expect(html).toMatch(/class="peck-hatch-entry"[^>]*><svg[^>]*width="20" height="20"/);
   });
 });

@@ -82,6 +82,7 @@ public class ScopeRouteMatrixTests
     private const string ChatRoomRoutesNameNoProject = "channels, test and DELETE room read no project";
     private const string ChatLinksNameNoProject = "a Slack link names a person and a workspace, never a project; an admin sees every one";
     private const string MeChatNamesNoProject = "the caller's own Slack links; workspaces are narrowed by the bound projects the caller sees, pinned in MeChatControllerTests";
+    private const string MeReadinessViewsNameNoProject = "the caller's own saved views of the Steer list; a view holds no scope and no project, pinned in ReadinessViewsControllerTests";
     private const string HouseSettings = "house settings and the agent credentials; no project";
     private const string HouseBackup = "the house backup; no project";
     private const string RunnerBinary = "the runner binary; no project";
@@ -101,6 +102,24 @@ public class ScopeRouteMatrixTests
         // is everything - pinned in GooseControllerTests.
         ("GooseController.ListRuns", "a run names no project; a bounded caller is answered empty"),
         ("GooseController.GetRun", "a run names no project; a bounded caller is answered not found"),
+        // The part and its notebook belong to no project and are read as a whole: every route
+        // answers not found unless the caller's scope is everything - pinned in PartsControllerTests.
+        ("PartsController.GetPart", "the part names no project; a bounded caller is answered not found"),
+        ("PartsController.PutPart", "the part names no project; a bounded caller is answered not found"),
+        ("PartsController.ListThreads", "a thread is read as the part's whole notebook; a bounded caller is answered not found"),
+        ("PartsController.PatchThread", "a thread is read as the part's whole notebook; a bounded caller is answered not found"),
+        ("PartsController.DeleteThread", "a thread is read as the part's whole notebook; a bounded caller is answered not found"),
+        ("PartsController.AskForLook", "the part names no project; a bounded caller is answered not found"),
+        ("PartsController.ListPasses", "a pass names no project; a bounded caller is answered not found"),
+        ("PartsController.ListLooks", "a look names no project; a bounded caller is answered not found"),
+        ("PartsController.ListActions", "a level names no project; a bounded caller is answered not found"),
+        ("PartsController.PutLevel", "a level names no project; a bounded caller is answered not found"),
+        ("PartProposalsController.List", "a proposal is read as the part's whole record; a bounded caller is answered not found"),
+        ("PartProposalsController.Press", "a proposal is read as the part's whole record; a bounded caller is answered not found"),
+        ("PartProposalsController.Undo", "a proposal is read as the part's whole record; a bounded caller is answered not found"),
+        ("PartPassesController.GetPass", "a pass holds what was seen in every project; a bounded caller is answered not found"),
+        ("PartPassesController.Next", "a pass holds what was seen in every project; a bounded caller is answered not found"),
+        ("PartPassesController.End", "a pass holds what was seen in every project; a bounded caller is answered not found"),
         ("AttachmentsController.DeleteAttachment", Ha2388),
         ("AttachmentsController.GetAttachment", Ha2388),
         ("AttachmentsController.GetAttachments", Ha2388),
@@ -109,6 +128,28 @@ public class ScopeRouteMatrixTests
         ("DiagnosticsController.GetProcess", "the answer is this process's CPU, memory, threads and pool counts, and holds no row of any project"),
         ("BackupController.GetBackup", HouseBackup),
         ("BackupController.PostBackupRun", HouseBackup),
+        // A conversation is its person's alone and names no project; held in ConversationsTests.
+        ("ConversationsController.Start", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.List", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Get", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Events", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Receipts", "a conversation names no project and is its person's alone; the tickets it lists go through the issue and event query filters, pinned in ConversationReceiptsTests"),
+        ("ConversationsController.Send", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Stop", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Rename", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Delete", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Seen", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Unseen", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Runners", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationTurnsController.Next", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationTurnsController.Pieces", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationTurnsController.End", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationTurnsController.Takeover", "a takeover names no project and is its conversation's runner's alone; pinned in ConversationTakeoverTests"),
+        ("ConversationTurnsController.Standing", "a takeover names no project and is its conversation's runner's alone; pinned in ConversationTakeoverTests"),
+        ("ConversationTurnsController.Returned", "a takeover names no project and is its conversation's runner's alone; pinned in ConversationTakeoverTests"),
+        ("ConversationTakeoverController.Take", "a takeover names no project and is its conversation's runner's alone; pinned in ConversationTakeoverTests"),
+        ("ConversationTakeoverController.Give", "a takeover names no project and is its conversation's runner's alone; pinned in ConversationTakeoverTests"),
+        ("ConversationTakeoverController.Offer", "a takeover names no project and is its conversation's runner's alone; pinned in ConversationTakeoverTests"),
         ("ServingBuildsController.Get", "the answer is which builds of Hatch are running, one row per process start, and holds no row of any project"),
         ("ChatController.ConnectWorkspace", ChatBoundIdsPinned),
         ("ChatController.GetManifest", ChatWorkspaces),
@@ -117,6 +158,8 @@ public class ScopeRouteMatrixTests
         ("ChatController.RemoveWorkspace", ChatWorkspaces),
         ("ChatController.ReplaceToken", ChatBoundIdsPinned),
         ("ChatController.PutAppToken", ChatBoundIdsPinned),
+        ("ChatController.PutFilingColumn", ChatBoundIdsPinned),
+        ("ChatController.PutFilingEmoji", ChatBoundIdsPinned),
         ("ChatController.PutJoinPublicChannels", ChatBoundIdsPinned),
         ("ChatController.PutTypeEmoji", ChatBoundIdsPinned),
         ("ChatController.RemoveAppToken", ChatWorkspaces),
@@ -168,8 +211,16 @@ public class ScopeRouteMatrixTests
         ("MeChatController.PostLink", MeChatNamesNoProject),
         ("MeChatController.PutLink", MeChatNamesNoProject),
         ("MeClockController.PutClock", "turns the caller's own Peck clock on or off; it names no project and returns none"),
+        ("MeAwayController.DeleteAway", "says the caller is back; it names no project and returns none"),
+        ("MeAwayController.PutAway", "sets the time the caller is away until; it names no project and returns none"),
         ("MeHomeController.PutHome", "sets the caller's own home screen; it names no project and returns none"),
+        ("MeReadinessViewsController.DeleteView", MeReadinessViewsNameNoProject),
+        ("MeReadinessViewsController.GetViews", MeReadinessViewsNameNoProject),
+        ("MeReadinessViewsController.PatchView", MeReadinessViewsNameNoProject),
+        ("MeReadinessViewsController.PostView", MeReadinessViewsNameNoProject),
+        ("MeReadinessViewsController.PutOpens", MeReadinessViewsNameNoProject),
         ("MeVisitController.PutAmbitions", "records the caller's own last visit to the Ambitions page; it names no project and returns none"),
+        ("MeVisitController.PutReadiness", "records the caller's own last visit to the Readiness page; it names no project and returns none"),
         ("MeWorkSessionsController.Add", "adds a whole work session after the fact for the caller; it names no project and returns none"),
         ("MeWorkSessionsController.AddEntry", "adds a note to the caller's own running work session; it names no project and returns none"),
         ("MeWorkSessionsController.ClockIn", "starts the caller's own work session; it names no project and returns none"),
@@ -196,12 +247,14 @@ public class ScopeRouteMatrixTests
         ("RunnersController.GetRunnerFailures", RunnerAdmin),
         ("RunnersController.GetRunnerStates", RunnerAdmin),
         ("RunnersController.GetRunners", RunnerAdmin),
+        ("RunnersController.GiveBack", RunnerAdmin),
         ("RunnersController.Heartbeat", RunnerAdmin),
         ("RunnersController.PatchRunner", RunnerAdmin),
         ("RunnersController.PatchRunnerSession", RunnerAdmin),
         ("RunnersController.PauseAll", RunnerAdmin),
         ("RunnersController.PostRunnerOrder", RunnerAdmin),
         ("RunnersController.PostRunnerSessionOrder", RunnerAdmin),
+        ("RunnersController.PutConversations", RunnerAdmin),
         ("RunnersController.PutRefusedModels", RunnerAdmin),
         ("RunnersController.RevokeRunner", RunnerAdmin),
         ("RunnersController.RotateRunner", RunnerAdmin),
@@ -212,6 +265,8 @@ public class ScopeRouteMatrixTests
         ("ScopesController.GetScope", ScopeWriting),
         ("ScopesController.GetScopes", ScopeWriting),
         ("ScopesController.PutScope", ScopeWriting),
+        ("HolidaysController.GetHolidays", "holiday looks; no project"),
+        ("HolidaysController.PatchHolidays", "holiday looks; no project"),
         ("PeckController.GetPeck", "whether Peck is on; no project"),
         ("SettingsController.GetClaudeToken", HouseSettings),
         ("SettingsController.GetCredential", HouseSettings),
@@ -356,11 +411,15 @@ public class ScopeRouteMatrixTests
         ("AmbitionsController.GetAmbitions", Rows(false, t => Get("/api/ambitions"), t => Get($"/api/ambitions?projectId={t.ProjectId}"))),
         ("AmbitionsController.GetChanges", Rows(false, t => Get("/api/ambitions/changes"), t => Get($"/api/ambitions/changes?projectId={t.ProjectId}"))),
         ("ReadinessController.Get", Rows(false, t => Get("/api/readiness"), t => Get($"/api/readiness?projectId={t.ProjectId}"))),
+        ("ReadinessController.GetReadinessPdf", Rows(false, t => Get($"/api/readiness.pdf?projectId={t.ProjectId}"))),
+        ("ReadinessController.GetAreas", Rows(false, t => Get("/api/readiness/areas"), t => Get($"/api/readiness/areas?projectId={t.ProjectId}"))),
         ("AmbitionsController.GetProgress", Rows(false, t => Get("/api/ambitions/progress"), t => Get($"/api/ambitions/progress?projectId={t.ProjectId}"))),
         ("AmbitionsController.GetReport", Rows(false, t => Get("/api/ambitions/report"), t => Get($"/api/ambitions/report?projectId={t.ProjectId}"))),
         ("AmbitionsController.GetReportPdf", Rows(false, t => Get("/api/ambitions/report.pdf"), t => Get($"/api/ambitions/report.pdf?projectId={t.ProjectId}"))),
         ("BallotController.GetBallot", Rows(false, t => Get("/api/ballot"), t => Get($"/api/ballot?projectId={t.ProjectId}"))),
+        ("WaitingController.GetWaiting", Rows(false, t => Get("/api/waiting"), t => Get($"/api/waiting?projectId={t.ProjectId}"), t => Get("/api/waiting?for=me"))),
         ("BoardController.GetBoard", Rows(true, t => Get("/api/board"))),
+        ("BoardController.GetCards", Rows(false, t => Get($"/api/board/cards?keys={t.Key}"))),
         ("ChangelogController.GetChangelog", Rows(false, t => Get("/api/changelog"), t => Get($"/api/changelog?projectId={t.ProjectId}"))),
         // A number, a key prefix, a whole key, and a whole key narrowed away from its own
         // project: every way the lookup can name an issue of the hidden project.
@@ -383,6 +442,7 @@ public class ScopeRouteMatrixTests
         ("TrunkBuildController.GetTrunkBuilds", Rows(false, t => Get("/api/trunk-builds"))),
         ("ProjectsController.GetProjects", Rows(false, t => Get("/api/projects"))),
         ("ProjectsController.GetFeeds", Rows(false, t => Get("/api/projects/feeds"))),
+        ("ProjectsController.GetScreenings", Rows(false, t => Get("/api/projects/screenings"))),
         ("IssuesController.SearchIssues", Rows(true, t => Get("/api/issues"), t => Get($"/api/issues?projectId={t.ProjectId}"))),
         ("DreamsController.GetDreams", Rows(true, t => Get("/api/dreams"), t => Get($"/api/dreams?projectId={t.ProjectId}"))),
         ("PitchesController.GetPitches", Rows(true, t => Get("/api/pitches"), t => Get($"/api/pitches?projectId={t.ProjectId}"))),
@@ -393,6 +453,7 @@ public class ScopeRouteMatrixTests
         ("ReportsController.GetDecisions", Rows(false, t => Get("/api/reports/decisions"), t => Get($"/api/reports/decisions?projectId={t.ProjectId}"))),
         ("WipReportController.GetWipReport", Rows(false, t => Get("/api/reports/wip"))),
         ("TimeSplitController.GetTimeSplit", Rows(false, t => Get("/api/reports/time-split"), t => Get($"/api/reports/time-split?projectId={t.ProjectId}"))),
+        ("TimeSplitController.GetWeeks", Rows(false, t => Get("/api/reports/time-split/weeks"), t => Get($"/api/reports/time-split/weeks?projectId={t.ProjectId}"))),
 
         // By remote. A remote that only a hidden project binds is read as one
         // nobody binds, so these are listed with the remote of the hidden project.
@@ -411,11 +472,13 @@ public class ScopeRouteMatrixTests
         ("WorkController.GetNextWork", Rows(false, t => Get("/api/work/next"))),
         ("WorkController.GetQueue", Rows(false, t => Get("/api/work/queue"))),
         ("WorkController.GetReview", Rows(false, t => Get("/api/work/review"))),
+        ("WorkController.GetFinishedPullRequests", Rows(false, t => Get("/api/work/finished-pull-requests"))),
         ("WorkController.GetWork", Rows(false, t => Get($"/api/work/{t.Key}"))),
         ("WorkController.HopWork", Rows(false, t => Post($"/api/work/{t.Key}/hop"))),
         ("WorkController.VerdictWork", Rows(false, t => Post($"/api/work/{t.Key}/verdict?heldToken={Guid.NewGuid()}"))),
         ("WorkController.MergedWork", Rows(false, t => Post($"/api/work/{t.Key}/merged", new { url = "pull-request", runner = "r" }))),
         ("WorkController.PushbackWork", Rows(false, t => Post($"/api/work/{t.Key}/pushback", new { url = "pull-request", runner = "r" }))),
+        ("WorkController.EmptiedWork", Rows(false, t => Post($"/api/work/{t.Key}/emptied", new { url = "pull-request", headSha = "sha", runner = "r" }))),
         ("WorkController.LandedWork", Rows(false, t => Post($"/api/work/{t.Key}/landed"))),
         ("WorkController.ClosedWork", Rows(false, t => Post($"/api/work/{t.Key}/closed", new { url = "pull-request", runner = "r" }))),
 
@@ -467,9 +530,26 @@ public class ScopeRouteMatrixTests
         ("AreasController.GetAreas", Lookup(t => Get($"/api/projects/{t.ProjectId}/areas"))),
         ("AreasController.PostArea", Lookup(t => Post($"/api/projects/{t.ProjectId}/areas", new { name = "a new area" }))),
         ("AreasController.PutOrder", Lookup(t => Put($"/api/projects/{t.ProjectId}/areas/order", new { parentId = (long?)null, ids = Array.Empty<long>() }))),
+        ("AreasController.PostShape", Lookup(t => Post($"/api/projects/{t.ProjectId}/areas/shape", new { areaIds = new[] { t.AreaId } }))),
+        ("AreasController.DeleteShape", Lookup(t => Delete($"/api/areas/{t.AreaId}/shape")) with { Destructive = true }),
         ("AreasController.PatchArea", Lookup(t => Patch($"/api/areas/{t.AreaId}", new { name = "renamed" }))),
+        // Before DeleteArea, which removes the area these two probe.
+        ("AreasController.PutGoal", Lookup(t => Put($"/api/areas/{t.AreaId}/goal", new { level = 5 }))),
+        ("AreasController.PutGoals", Lookup(t => Put("/api/areas/goals", new { areaIds = new[] { t.AreaId }, level = 5 }))),
+        ("AreaSlotController.PostSlot", Lookup(t => Post($"/api/areas/{t.AreaId}/goal/slot", null))),
+        ("AreasController.DeleteGoal", Lookup(t => Delete($"/api/areas/{t.AreaId}/goal")) with { Destructive = true }),
+        ("AreaNumbersController.GetNumbers", Lookup(t => Get($"/api/areas/{t.AreaId}/numbers"))),
         ("AreasController.DeleteArea", Lookup(t => Delete($"/api/areas/{t.AreaId}")) with { Destructive = true }),
         ("AreasController.GetEvents", Lookup(t => Get($"/api/areas/{t.AreaId}/events"))),
+        ("ReadinessController.GetAreaPage", Lookup(t => Get($"/api/readiness/areas/{t.AreaId}"))),
+        ("AreasController.PutNote", Lookup(t => Put($"/api/areas/{t.AreaId}/note", new { text = "a note" }))),
+        ("AreasController.DeleteNote", Lookup(t => Delete($"/api/areas/{t.AreaId}/note"))),
+        ("AreaNumbersController.PutNumber", Lookup(t => Put($"/api/areas/{t.AreaId}/numbers/visits/{DateTime.UtcNow:yyyy-MM-dd}", new { value = 1 }))),
+        ("AreaNumbersController.PostNumbers", Lookup(t => Post($"/api/projects/{t.ProjectId}/numbers", new
+        {
+            numbers = new[] { new { areaId = t.AreaId, name = "visits", day = $"{DateTime.UtcNow:yyyy-MM-dd}", value = 1 } },
+        }))),
+        ("AreaNumbersController.DeleteNumbers", Lookup(t => Delete($"/api/projects/{t.ProjectId}/numbers/visits")) with { Destructive = true }),
         ("IssuePassesController.GetPasses", Lookup(t => Get($"/api/issues/{t.Key}/passes"))),
         ("IssueChangesController.GetChanges", Lookup(t => Get($"/api/issues/{t.Key}/changes"))),
         ("IssueChangesController.PostOutcome", Lookup(t => Post($"/api/issues/{t.Key}/changes/1/outcomes", new { epicKey = OtherIssue, outcome = "carries_on", why = "x" }))),
@@ -493,7 +573,9 @@ public class ScopeRouteMatrixTests
         ("IssueTrunkFixController.PutIssueTrunkFix", Lookup(t => Put($"/api/issues/{t.Key}/trunk-fix", new { on = false }))),
         ("IssueTitleLevelController.PutIssueTitleLevel", Lookup(t => Put($"/api/issues/{t.Key}/title-level", new { level = "tidy" }))),
         ("QuestionLevelController.PutQuestionLevel", Lookup(t => Put($"/api/issues/{t.Key}/questions/1/level", new { level = "hold" }))),
+        ("QuestionClockController.PutQuestionClock", Lookup(t => Put($"/api/issues/{t.Key}/questions/1/clock", new { stopped = true }))),
         ("QuestionPromoteController.Promote", Lookup(t => Post($"/api/issues/{t.Key}/questions/1/promote", new { principle = "a principle" }))),
+        ("IssueHumanNoteController.PutIssueHumanNote", Lookup(t => Put($"/api/issues/{t.Key}/human-note", new { @do = "Write the letter.", minutes = 20, with = "Letters" }))),
         ("IssueHumanWorkController.PutIssueHumanWork", Lookup(t => Put($"/api/issues/{t.Key}/human-work", new { value = "inherit" }))),
         ("IssuePreApprovalController.PutIssueExpress", Lookup(t => Put($"/api/issues/{t.Key}/express", new { express = false }))),
         ("IssueOnePrController.PutIssueOnePr", Lookup(t => Put($"/api/issues/{t.Key}/one-pr", new { value = "inherit" }))),
@@ -509,6 +591,8 @@ public class ScopeRouteMatrixTests
         ("IssueWipLimitController.PatchIssueWipLimit", Lookup(t => Patch($"/api/issues/{t.Key}/wip", new { limit = (string?)null }))),
         ("IssueBudgetController.PatchIssueBudget", Lookup(t => Patch($"/api/issues/{t.Key}/budget", new { amount = (string?)null }))),
         ("IssueBrainstormController.GetBrainstorm", Lookup(t => Get($"/api/issues/{t.Key}/brainstorm"))),
+        ("IssueScreeningController.GetScreening", Lookup(t => Get($"/api/issues/{t.Key}/screening"))),
+        ("IssueShapingController.GetShaping", Lookup(t => Get($"/api/issues/{t.Key}/shaping"))),
         ("IssueBudgetController.GetIssueBudget", Lookup(t => Get($"/api/issues/{t.Key}/budget"))),
         // No role at all, so open to a key: a dispatcher is who leaves this mark.
         ("IssueStallController.PutStall", Lookup(t => Put($"/api/issues/{t.Key}/stall", new { why = "x" }))),
@@ -544,6 +628,7 @@ public class ScopeRouteMatrixTests
             projectId = t.ProjectId, source = "support-desk", pitches = new[] { new { title = "a pitch", body = "a body" } },
         }))),
         ("PitchVerdictsController.PostVerdict",Lookup(t => Post($"/api/pitches/{t.PitchId}/verdicts", new { call = "no" }))),
+        ("PitchVerdictsController.PostVerdictBatch", Lookup(t => Post("/api/pitches/verdicts/batch", new { verdicts = new[] { new { pitchId = t.PitchId, call = "no" } } })) with { RefusesKey = true }),
         ("DreamWeaveController.PostWeave", Lookup(t => Post("/api/dreams/weave", new { projectId = t.ProjectId, mode = "common" }))),
         ("DreamShapeController.PostShape", Lookup(t => Post("/api/dreams/shape", new { projectId = t.ProjectId, words = "a draft" }))),
         ("PlaybookProposalsController.SubmitProposal", Lookup(t => Post("/api/playbook-proposals", new
@@ -555,6 +640,7 @@ public class ScopeRouteMatrixTests
         // project N", for a hidden project as for one nothing has.
         ("BoardHealthController.GetBoardHealth", Lookup(t => Get($"/api/board/health?project={t.ProjectKey}"))),
         ("ReportsController.GetCumulativeFlow", Lookup(t => Get($"/api/reports/cumulative-flow?project={t.ProjectKey}"))),
+        ("ReportsController.GetVelocity", Lookup(t => Get($"/api/reports/velocity?project={t.ProjectKey}"))),
         ("ReportsController.GetChangelogReport", Lookup(t => Get($"/api/reports/changelog?projectId={t.ProjectId}"))),
         ("ReportsController.GetActivityReport", Lookup(t => Get($"/api/reports/activity?actor=someone&projectId={t.ProjectId}"))),
         ("ReportsController.GetConsumption", Lookup(t => Get($"/api/reports/consumption?projectId={t.ProjectId}"))),
@@ -594,6 +680,15 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.DeleteLogo", Lookup(t => Delete($"/api/projects/{t.ProjectId}/logo")) with { Destructive = true }),
         ("ProjectReportNoteController.GetReportNote", Lookup(t => Get($"/api/projects/{t.ProjectId}/report-note"))),
         ("ProjectReportNoteController.PutReportNote", Lookup(t => Put($"/api/projects/{t.ProjectId}/report-note", new { note = "words" }))),
+        ("ProjectLadderController.GetLadder", Lookup(t => Get($"/api/projects/{t.ProjectId}/ladder"))),
+        ("ProjectLadderController.PutLadder", Lookup(t => Put($"/api/projects/{t.ProjectId}/ladder", new { basedOn = 0, stages = new { }, levels = new { } }))),
+        ("ProjectLadderController.GetHistory", Lookup(t => Get($"/api/projects/{t.ProjectId}/ladder/history"))),
+        ("LadderProposalsController.ProposeLadder", Lookup(t => Post($"/api/projects/{t.ProjectId}/ladder/proposals", new { reason = "r", basedOn = 0, stages = new { }, levels = new { } }))),
+        ("LadderProposalsController.GetProposals", Lookup(t => Get($"/api/projects/{t.ProjectId}/ladder/proposals"))),
+        // The seed files no ladder proposal, so a project that is seen answers a 404 for one too.
+        ("LadderProposalsController.GetProposal", Lookup(t => Get($"/api/projects/{t.ProjectId}/ladder/proposals/1")) with { NoTwin = true }),
+        ("LadderProposalsController.ApproveProposal", Lookup(t => Post($"/api/projects/{t.ProjectId}/ladder/proposals/1/approve")) with { Destructive = true, NoTwin = true }),
+        ("LadderProposalsController.RejectProposal", Lookup(t => Post($"/api/projects/{t.ProjectId}/ladder/proposals/1/reject")) with { Destructive = true, NoTwin = true }),
         ("ProjectKnownFailuresController.GetKnownFailures", Lookup(t => Get($"/api/projects/{t.ProjectId}/known-failures"))),
         ("ProjectKnownFailuresController.PostKnownFailure", Lookup(t => Post($"/api/projects/{t.ProjectId}/known-failures", new { name = "a check", summary = "fails", evidence = "ran it" }))),
         ("ProjectKnownFailuresController.RetireKnownFailure", Lookup(t => Post($"/api/projects/{t.ProjectId}/known-failures/1/retire", new { note = "fixed" }))),
@@ -608,6 +703,10 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutPlaybooksSource", Lookup(t => Put($"/api/projects/{t.ProjectId}/playbooks-source", new { repoSourced = false }))),
         ("ProjectsController.PutReflection", Lookup(t => Put($"/api/projects/{t.ProjectId}/reflection", new { cadenceDays = (int?)null }))),
         ("ProjectsController.PutFeed", Lookup(t => Put($"/api/projects/{t.ProjectId}/feed", new { floor = (int?)null }))),
+        ("ProjectsController.PutScreening", Lookup(t => Put($"/api/projects/{t.ProjectId}/screening", new { on = false }))),
+        ("ProjectsController.PutShaping", Lookup(t => Put($"/api/projects/{t.ProjectId}/shaping", new { dailyLimit = 5 }))),
+        ("ProjectsController.PutClimbs", Lookup(t => Put($"/api/projects/{t.ProjectId}/climbs", new { atOnce = 3 }))),
+        ("ProjectsController.PutAgentAllowance", Lookup(t => Put($"/api/projects/{t.ProjectId}/agent-allowance", new { perDay = 3 }))),
         ("ProjectsController.PutRunnerTags", Lookup(t => Put($"/api/projects/{t.ProjectId}/runner-tags", new { tags = Array.Empty<string>() }))),
         ("ProjectsController.PutBindsTracker", Lookup(t => Put($"/api/projects/{t.ProjectId}/binds-tracker", new { bindsTracker = false }))),
         ("ProjectsController.PutStoriesOnEpics", Lookup(t => Put($"/api/projects/{t.ProjectId}/stories-on-epics", new { storiesOnEpics = false }))),
@@ -615,8 +714,9 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutRunnersWorkContributions", Lookup(t => Put($"/api/projects/{t.ProjectId}/runners-work-contributions", new { runnersWorkContributions = false }))),
         ("ProjectsController.PutFilesContributions", Lookup(t => Put($"/api/projects/{t.ProjectId}/files-contributions", new { filesContributions = false }))),
         ("ProjectsController.PutAllowsUnsignedCommits", Lookup(t => Put($"/api/projects/{t.ProjectId}/allows-unsigned-commits", new { allowsUnsignedCommits = true }))),
-        ("ProjectsController.PutKeysPickModels", Lookup(t => Put($"/api/projects/{t.ProjectId}/keys-pick-models", new { keysPickModels = false }))),
+        ("ProjectsController.PutKeysPickModels", Lookup(t => Put($"/api/projects/{t.ProjectId}/keys-pick-models", new { keysPickModels = true }))),
         ("ProjectsController.PutDecisionsLimit", Lookup(t => Put($"/api/projects/{t.ProjectId}/decisions-limit", new { decisionsLimit = 3 }))),
+        ("ProjectsController.PutQuestionClock", Lookup(t => Put($"/api/projects/{t.ProjectId}/question-clock", new { easyMinutes = 60, hardMinutes = 1440, level = "build" }))),
         ("ProjectsController.PutNoCodeCloses", Lookup(t => Put($"/api/projects/{t.ProjectId}/no-code-closes", new { noCodeCloses = false }))),
         ("ProjectsController.PutOnePrPolicy", Lookup(t => Put($"/api/projects/{t.ProjectId}/one-pr-policy", new { policy = "optional" }))),
         ("ProjectsController.PutPriority", Lookup(t => Put($"/api/projects/{t.ProjectId}/priority", new { priority = "normal" }))),
@@ -661,6 +761,35 @@ public class ScopeRouteMatrixTests
         {
             written = "client", every = 1, timeZone = "Europe/Berlin",
         })) with { AdminOnly = true }),
+        ("ChatFlowReportController.PostFlowReport", Lookup(t => Post($"/api/chat/rooms/{t.ScheduleRoomId}/flow-report", new
+        {
+            everyHours = 4, timeZone = "Europe/Berlin",
+        })) with { AdminOnly = true }),
+        ("ChatReadinessPostController.PostReadiness", Lookup(t => Post($"/api/chat/rooms/{t.ScheduleRoomId}/readiness", new
+        {
+            written = "client", every = 1, timeZone = "Europe/Berlin",
+        })) with { AdminOnly = true }),
+
+        // ---- Chat flow schedules: the same rooms read the same way, but every route is an admin's, a key
+        // reading nothing, so the list is held to AdminOnly as ChatController.GetRooms is.
+        ("ChatFlowSchedulesController.PutFlowSchedule", Lookup(t => Put($"/api/chat/rooms/{t.ScheduleRoomId}/flow-schedule", new
+        {
+            timeZone = "Europe/Berlin",
+        })) with { AdminOnly = true }),
+        ("ChatFlowSchedulesController.DeleteFlowSchedule", Lookup(t => Delete($"/api/chat/rooms/{t.ScheduleRoomId}/flow-schedule")) with { Destructive = true, AdminOnly = true }),
+        ("ChatFlowSchedulesController.GetNextFlowPost", Lookup(t => Get($"/api/chat/rooms/{t.ScheduleRoomId}/flow-schedule/next?timeZone=Europe/Berlin")) with { AdminOnly = true }),
+        ("ChatFlowSchedulesController.GetFlowSchedules", Rows(false, t => Get("/api/chat/flow-schedules"), t => Get($"/api/chat/flow-schedules?projectId={t.ProjectId}")) with { AdminOnly = true }),
+
+        // ---- Chat readiness schedules: the same rooms read the same way as the progress schedules. The read is
+        // open to a key; the three room routes are an admin's and a person's. The left-out areas are read through
+        // the area's own filter, so the list holds only areas of projects the caller sees.
+        ("ChatReadinessSchedulesController.GetReadinessSchedules", Rows(false, t => Get("/api/chat/readiness-schedules"), t => Get($"/api/chat/readiness-schedules?projectId={t.ProjectId}"))),
+        ("ChatReadinessSchedulesController.PutReadinessSchedule", Lookup(t => Put($"/api/chat/rooms/{t.ScheduleRoomId}/readiness-schedule", new
+        {
+            every = 1, weekday = "friday", at = "09:00", timeZone = "Europe/Berlin", written = "client", leaveOut = Array.Empty<long>(),
+        })) with { AdminOnly = true }),
+        ("ChatReadinessSchedulesController.DeleteReadinessSchedule", Lookup(t => Delete($"/api/chat/rooms/{t.ScheduleRoomId}/readiness-schedule")) with { Destructive = true, AdminOnly = true }),
+        ("ChatReadinessSchedulesController.GetNextReadinessPost", Lookup(t => Get($"/api/chat/rooms/{t.ScheduleRoomId}/readiness-schedule/next?every=1&weekday=friday&at=09:00&timeZone=Europe/Berlin")) with { AdminOnly = true }),
     ];
 
     // ---- The lists are held to the code ----

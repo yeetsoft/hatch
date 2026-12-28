@@ -28,10 +28,16 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
   narrow what the loop picks up and never widen it. `local` is how an agent tracks
   work it is doing itself. To work an existing ticket, `hatch start <key>`; hand
   it back with `hatch local <key> --clear`.
-- A project's owner may let keys pick models (`keysPickModels` on the project).
-  Then the same call takes `planningModel`, `planningEffort`, `codingModel` and
-  `codingEffort`: for example `"planningModel": "sonnet"` on a story that needs
-  little planning. A key sets or lowers a pick and never raises or clears one;
+  Human work is filed with its note on the same call, `humanNote: { do, minutes, with }`:
+  one or two sentences saying what the person will do (300 characters), about how many
+  minutes it takes (1 to 480), and, for tickets one person would do in one sitting, the same
+  short words (60 characters) so the waiting list shows them as one item. Each part is
+  optional, and a key may send it: it is information and not permission. Later,
+  `hatch human-note <key> --do "..." --minutes 20 --with "..."` changes it.
+- A project lets keys pick models (`keysPickModels` on the project) by default,
+  and an owner can turn it off. While it is on, the same call takes
+  `planningModel`, `planningEffort`, `codingModel` and `codingEffort`: for example
+  `"planningModel": "sonnet"` on a story that needs little planning. A key sets or lowers a pick and never raises or clears one;
   `./scripts/hatch.sh pick <key>` does the same on an issue that already exists.
   Where the setting is off, a filing that names a pick is a `403` and nothing is
   filed.
@@ -66,7 +72,11 @@ POST ${HATCH_BASE}/api/issues/bulk
 
 The filters are `projectId`, `type`, `statusId`, `parentKey`, `ancestorKey`,
 `text` and `filedFromKey` (the issues filed from one issue, `""` for those filed
-from nothing); they combine with AND and every one is optional. Two are worth knowing:
+from nothing); they combine with AND and every one is optional. `limit` (1 to 2000,
+500 when not given) and `offset` page the answer, in project key then number order:
+it is a bare array, and a page shorter than `limit` is the last one, so a script that
+means every match reads pages, adding `limit` to `offset` each time, until one is
+short. Two filters are worth knowing:
 `ancestorKey` returns everything below an issue at any depth — an epic's stories
 and their tasks in one request — and `parentKey=` (empty) finds the issues with
 no parent at all.

@@ -92,7 +92,7 @@ describe('the bar at phone width', () => {
     expect(declarationsWithin('max-width: 40rem', '.hatch-topbar__inner')['padding-inline']).toBe('var(--sp-4)');
   });
 
-  it('steps each side\'s gap down one token', () => {
+  it('holds each side\'s gap at the 8px step (App.css narrows it further for a phone)', () => {
     expect(declarationsWithin('max-width: 40rem', '.hatch-topbar__side')['gap']).toBe('var(--sp-2)');
   });
 });
@@ -102,7 +102,23 @@ describe('the bar outside phone width', () => {
     expect(declarationsOutsideMedia('.hatch-topbar__inner')['padding-inline']).toBe('var(--sp-5)');
   });
 
-  it('keeps each side\'s gap at its current token', () => {
-    expect(declarationsOutsideMedia('.hatch-topbar__side')['gap']).toBe('var(--sp-3)');
+  it('keeps each side\'s gap at the one 8px step the marks are spaced by', () => {
+    expect(declarationsOutsideMedia('.hatch-topbar__side')['gap']).toBe('var(--sp-2)');
+  });
+});
+
+describe('a holiday look\'s ornament', () => {
+  it('takes back the gap its room adds, at every width', () => {
+    const gap = declarationsOutsideMedia('.hatch-topbar__inner')['gap'];
+    expect(declarationsOutsideMedia('.hatch-topbar__room')['margin-inline-start']).toBe(`calc(-1 * ${gap})`);
+    expect(css.match(/\.hatch-topbar__inner[^{]*\{[^}]*\bgap:[^;]+;/g)?.every((rule) => rule.includes(`gap: ${gap};`))).toBe(true);
+  });
+
+  it('draws neither box under forced colours, or in print', () => {
+    for (const selector of ['.hatch-topbar__ornament', '.hatch-topbar__room']) {
+      expect(css).toMatch(/@media \(forced-colors: active\), print \{/);
+      const block = css.slice(css.indexOf('@media (forced-colors: active), print {'));
+      expect(block.slice(0, block.indexOf('}'))).toContain(selector);
+    }
   });
 });

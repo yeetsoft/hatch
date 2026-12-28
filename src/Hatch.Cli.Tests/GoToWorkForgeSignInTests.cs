@@ -210,6 +210,123 @@ public sealed class GoToWorkForgeSignInTests
         });
     }
 
+    // ---- A held rate limit ----
+
+    private static readonly DateTimeOffset Start = new(2026, 11, 22, 20, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The host the harness's own checkout is cloned from.</summary>
+    private const string CheckoutHost = "example.test";
+
+    private static Microsoft.Extensions.Time.Testing.FakeTimeProvider At() => new(Start);
+
+    [Fact]
+    public async Task The_beat_says_limited_with_the_time_while_a_host_the_checkout_uses_is_held()
+    {
+        var clock = At();
+        using var h = new Harness(clock: clock);
+        var until = Start.AddMinutes(75);
+        h.Runtime.ForgeLimits.Hold(CheckoutHost, until, Start);
+        h.Forge.SignIn = SignedIn;
+        Ticket(h);
+
+        await OneRun(h);
+
+        Assert.NotEmpty(Beats(h));
+        Assert.All(Beats(h), b =>
+        {
+            Assert.Equal(RunnerForge.Limited, b.Forge);
+            Assert.Equal(until, b.ForgeUntil);
+            Assert.Null(b.ForgeWhy);
+        });
+    }
+
+    [Fact]
+    public async Task A_checkout_whose_sign_in_fails_still_wins_over_a_hold()
+    {
+        var clock = At();
+        using var h = new Harness(clock: clock);
+        h.Runtime.ForgeLimits.Hold(CheckoutHost, Start.AddMinutes(75), Start);
+        h.Forge.SignIn = SignedOut;
+        Ticket(h);
+
+        await OneRun(h);
+
+        Assert.All(Beats(h), b =>
+        {
+            Assert.Equal(RunnerForge.Fails, b.Forge);
+            Assert.Equal(SignedOut.Why, b.ForgeWhy);
+            Assert.Null(b.ForgeUntil);
+        });
+    }
+
+    [Fact]
+    public async Task A_hold_on_a_host_no_checkout_uses_changes_nothing_on_the_beat()
+    {
+        var clock = At();
+        using var h = new Harness(clock: clock);
+        h.Runtime.ForgeLimits.Hold("other.example", Start.AddMinutes(75), Start);
+        h.Forge.SignIn = SignedIn;
+        Ticket(h);
+
+        await OneRun(h);
+
+        Assert.All(Beats(h), b =>
+        {
+            Assert.Equal(RunnerForge.Works, b.Forge);
+            Assert.Null(b.ForgeUntil);
+        });
+    }
+
+    [Fact]
+    public async Task The_beat_sends_the_held_answer_after_the_reset_with_no_new_check()
+    {
+        var clock = At();
+        using var h = new Harness(clock: clock);
+        var runtime = h.Runtime;
+
+        // The runner was asked, and was signed in, just before the hold ended; the loop's own minute between
+        // asks has not run out when it starts, so any ask it made now would be a new gh call.
+        var asked = Start.AddMinutes(10);
+        runtime.ForgeCache.TryBegin(runtime.Root, asked, passTop: false);
+        runtime.ForgeCache.Record(runtime.Root, SignedIn, asked);
+        runtime.ForgeLimits.Hold(CheckoutHost, asked, Start);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(RunnerForge.Limited, runtime.ForgeAnswer()!.Value.State);
+
+        clock.Advance(TimeSpan.FromMinutes(5.5));
+        Ticket(h);
+        await OneRun(h);
+
+        Assert.Empty(h.Forge.SignInAsked);
+        Assert.NotEmpty(Beats(h));
+        Assert.All(Beats(h), b =>
+        {
+            Assert.Equal(RunnerForge.Works, b.Forge);
+            Assert.Null(b.ForgeUntil);
+        });
+    }
+
+    [Fact]
+    public async Task The_queue_read_carries_limited_and_no_time()
+    {
+        var clock = At();
+        using var h = new Harness(clock: clock);
+        h.Runtime.ForgeLimits.Hold(CheckoutHost, Start.AddMinutes(75), Start);
+        h.Forge.SignIn = SignedIn;
+        Ticket(h);
+
+        Assert.Equal(0, await Once(h));
+
+        var reads = h.Wire.To("GET", Queue);
+        Assert.NotEmpty(reads);
+        Assert.All(reads, c =>
+        {
+            Assert.Contains("forge=limited", c.Query, StringComparison.Ordinal);
+            Assert.DoesNotContain("forgeUntil", c.Query, StringComparison.Ordinal);
+            Assert.DoesNotContain("forgeWhy", c.Query, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public async Task A_checkout_with_no_answer_says_nothing_on_the_beat()
     {
@@ -402,7 +519,7 @@ public sealed class GoToWorkForgeSignInTests
         var reset = runtime.Workspace(checkout.Root, "main").Prepare();
 
         Assert.Equal(Reset.Later, reset);
-        var (state, why) = runtime.ForgeAnswer()!.Value;
+        var (state, why, _) = runtime.ForgeAnswer()!.Value;
         Assert.Equal("fails", state);
         Assert.Contains("terminal prompts disabled", why, StringComparison.OrdinalIgnoreCase);
     }

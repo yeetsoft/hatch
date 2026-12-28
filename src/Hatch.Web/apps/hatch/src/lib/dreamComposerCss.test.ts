@@ -81,8 +81,8 @@ describe('the fade', () => {
 });
 
 describe('Post', () => {
-  it('is the chrome gradient, and brightens rather than swapping on hover', () => {
-    expect(declarationsOf('.hatch-btn.hatch-gradient-fill')['background-image']).toContain('var(--chrome-end)');
+  it('is the fill gradient, and brightens rather than swapping on hover', () => {
+    expect(declarationsOf('.hatch-btn.hatch-gradient-fill')['background-image']).toContain('var(--fill-to)');
     expect(declarationsOf('.hatch-btn.hatch-gradient-fill:hover:not(:disabled)')['filter']).toBe('brightness(1.1)');
   });
 });
@@ -146,10 +146,10 @@ describe('the weave mode pill', () => {
     expect(declarationsOf('.hatch-weave-mode-steps')['flex-direction']).toBe('column');
   });
 
-  it('marks the current step in --chrome, not a borrowed type colour', () => {
+  it('marks the current step in --fill-from, not a borrowed type colour', () => {
     const rule = declarationsOf('.hatch-weave-mode-step.here');
-    expect(rule['border-color']).toBe('var(--chrome)');
-    expect(rule['background']).toContain('var(--chrome)');
+    expect(rule['border-color']).toBe('var(--fill-from)');
+    expect(rule['background']).toContain('var(--fill-from)');
   });
 });
 

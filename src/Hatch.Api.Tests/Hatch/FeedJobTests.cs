@@ -394,7 +394,7 @@ public class FeedJobTests
         Assert.Equal(FeedVerdictKind.AtFloor, verdict.Kind);
         Assert.Equal(4, verdict.Count);
         Assert.Equal(2, verdict.Pitches);
-        Assert.Equal("HA: 4 ideas waiting against a floor of 4, 2 of them on the Pitches page.", verdict.Sentence);
+        Assert.Equal("HA: 4 ideas waiting against a floor of 4, 2 of them under Proposals.", verdict.Sentence);
 
         await board.RunAsync();
         Assert.Single(await board.Brainstorms());

@@ -44,6 +44,9 @@ public sealed record Cli(
     /// <summary>The environment variable a loop sets on every session it spawns, naming the issue the session is for.</summary>
     public const string SessionIssueVariable = "HATCH_SESSION_ISSUE";
 
+    /// <summary>The environment variable a conversation turn is spawned with, naming the conversation it belongs to.</summary>
+    public const string ConversationVariable = "HATCH_CONVERSATION";
+
     /// <summary>
     /// The issue key of the loop session this process runs inside, or null in a
     /// person's own shell. <c>start</c> marks a ticket local only when this is
@@ -51,6 +54,15 @@ public sealed record Cli(
     /// environment only, never from a settings file.
     /// </summary>
     public string? SessionIssue { get; init; }
+
+    /// <summary>
+    /// The conversation whose turn this process runs inside, or null in anyone's own shell. Read from the
+    /// environment only (<see cref="ConversationVariable"/>), never from a settings file.
+    /// </summary>
+    public Guid? Conversation { get; init; }
+
+    /// <summary>Where a conversation's own folder is made: <see cref="Path.GetTempPath"/>, which the loop spawned this process under.</summary>
+    public string TempDirectory { get; init; } = Path.GetTempPath();
 
     /// <summary>What this runner advertises: detected once at start, merged with what it declares.</summary>
     public IReadOnlyList<string> Has { get; init; } = [];

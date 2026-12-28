@@ -63,6 +63,11 @@ public class WorkLogOutcomeTests(ITestOutputHelper output)
             var key = await deadline.BoundAsync("logging and releasing four sessions", () => SeedAsync(baseUrl, harness.Services));
 
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{key}");
+            // The page reads the work log as its place nears the screen (HA-3795), so the case goes there first.
+            await harness.WaitForVisibleAsync(deadline, ".hatch-status-bar");
+            await harness.EvaluateAsync<int>(
+                deadline, "scrolling to the end of the page",
+                "() => { document.querySelector('.hatch-issue-page')?.scrollTo(0, 1e6); window.scrollTo(0, 1e6); return 0; }");
             await harness.WaitForVisibleAsync(deadline, ".hatch-worklog-entry");
 
             var entries = await harness.EvaluateAsync<int>(

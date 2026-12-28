@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GO_TO_LIMIT, SEARCH_ROW, entryKeys, goToRows, goToStatus, issueTabPath, keepHighlight, pastedKeyTarget, searchTabPath, whereOnBoard, wholeKey } from './goTo';
+import { GO_TO_LIMIT, SEARCH_ROW, byActivity, entryKeys, goToRows, goToStatus, issueTabPath, keepHighlight, pastedKeyTarget, searchTabPath, whereOnBoard, wholeKey } from './goTo';
 import type { IssueCard, Status } from '../types';
 
 /* Spread onto rather than written whole, so a new field on IssueCard is one
@@ -242,6 +242,68 @@ describe('goToRows: the tab scope', () => {
   });
 });
 
+describe('byActivity', () => {
+  it('puts the later time first, comparing instants and not text', () => {
+    expect(byActivity('2026-03-02T00:00:00Z', '2026-03-01T00:00:00Z')).toBeLessThan(0);
+    expect(byActivity('2026-03-01T00:00:00Z', '2026-03-02T00:00:00Z')).toBeGreaterThan(0);
+    // 23:00 at +05:00 is 18:00 UTC: earlier than 20:00 UTC although it sorts later as text.
+    expect(byActivity('2026-03-01T23:00:00+05:00', '2026-03-01T20:00:00Z')).toBeGreaterThan(0);
+    expect(byActivity('2026-03-01T12:00:00Z', '2026-03-01T12:00:00.000+00:00')).toBe(0);
+  });
+
+  it('puts a missing time after every dated one', () => {
+    expect(byActivity(undefined, '2026-03-01T00:00:00Z')).toBeGreaterThan(0);
+    expect(byActivity('2026-03-01T00:00:00Z', null)).toBeLessThan(0);
+    expect(byActivity(null, undefined)).toBe(0);
+  });
+});
+
+describe('goToRows: most recently active first', () => {
+  const at = (days: number) => new Date(Date.UTC(2026, 0, 1 + days)).toISOString();
+
+  it('lists 123 by activity, with an old key of another project below them', () => {
+    const board = [
+      card('ITEM-123', { activityAt: at(1) }),
+      card('AER-123', { activityAt: at(20) }),
+      card('AER-1230', { activityAt: at(30) }),
+      card('BQX-1234', { activityAt: at(10) }),
+    ];
+
+    expect(keys(board, '123')).toEqual(['AER-1230', 'AER-123', 'BQX-1234', 'ITEM-123']);
+  });
+
+  it('breaks a tie by number, and puts a card with no time last', () => {
+    const board = [card('AER-12'), card('AER-11', { activityAt: at(2) }), card('AER-10', { activityAt: at(2) }), card('AER-13', { activityAt: at(9) })];
+
+    expect(keys(board, '1')).toEqual(['AER-13', 'AER-10', 'AER-11', 'AER-12']);
+  });
+
+  it('lists the issue whose whole key was typed first', () => {
+    const board = [card('AER-4', { activityAt: at(1) }), card('AER-40', { activityAt: at(9) }), card('AER-41', { activityAt: at(5) })];
+
+    expect(keys(board, 'aer4')).toEqual(['AER-4', 'AER-40', 'AER-41']);
+    expect(keys(board, '4')).toEqual(['AER-40', 'AER-41', 'AER-4']);
+  });
+
+  it('keeps a whole key outside the scope ahead of the rest', () => {
+    const board = [card('AER-4', { activityAt: at(9) }), card('FIL-4', { activityAt: at(1) }), card('AER-41', { activityAt: at(5) })];
+    const rows = goToRows(board, 'fil4', ['AER']).rows;
+
+    expect(rows.map((r) => r.card.key)).toEqual(['FIL-4']);
+    expect(rows[0].outOfScope).toBe(true);
+  });
+
+  it('lists title rows most recently active first, after the key rows', () => {
+    const board = [
+      card('AER-1', { title: 'Old fix', activityAt: at(1) }),
+      card('AER-2', { title: 'New fix', activityAt: at(9) }),
+      card('AER-3', { title: 'Mid fix', activityAt: at(5) }),
+    ];
+
+    expect(keys(board, 'fix')).toEqual(['AER-2', 'AER-3', 'AER-1']);
+  });
+});
+
 describe('keepHighlight', () => {
   const rows = goToRows(numbered('AER', 1, 2, 3), 'aer').rows.map((r) => ({ key: r.card.key }));
 
@@ -252,6 +314,16 @@ describe('keepHighlight', () => {
   it('falls to the first row when its issue has gone, or nothing was highlighted', () => {
     expect(keepHighlight(rows, 'AER-9')).toBe('AER-1');
     expect(keepHighlight(rows, null)).toBe('AER-1');
+  });
+
+  it('lands a null highlight on the new first row when the order changes', () => {
+    const before = [{ key: 'AER-1' }, { key: 'AER-2' }];
+    const after = [{ key: 'AER-2' }, { key: 'AER-1' }];
+
+    expect(keepHighlight(before, null)).toBe('AER-1');
+    expect(keepHighlight(after, null)).toBe('AER-2');
+    // Once moved, it stays on its key through the reorder.
+    expect(keepHighlight(after, 'AER-1')).toBe('AER-1');
   });
 
   it('is null when there are no rows', () => {

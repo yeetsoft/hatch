@@ -318,8 +318,11 @@ public sealed class IssueCommands(Cli cli)
         if (issue.ChildBeyondScope) cli.Say.Line("children: some are in a project outside your scope");
         await PrintCapabilitiesAsync(issue, ct);
         if (issue.FiledFromKey is { Length: > 0 } filedFrom) cli.Say.Line($"filed from: {filedFrom}");
+        if (issue.ClimbLevel is { } climb)
+            cli.Say.Line($"filed for: {climb.AreaName.ReplaceLineEndings(" ")}, TRL {climb.Level} ({climb.LevelName.ReplaceLineEndings(" ")})");
         if (issue.FiledKeys.Count > 0) cli.Say.Line($"filed:    {string.Join(", ", issue.FiledKeys)}");
         if (issue.DependsOnKeys.Count > 0) cli.Say.Line($"depends:  {string.Join(", ", issue.DependsOnKeys)}");
+        if (issue.DependsOnBeyondScope) cli.Say.Line("depends:  some are in a project outside your scope");
         if (issue.DependentKeys.Count > 0) cli.Say.Line($"blocks:   {string.Join(", ", issue.DependentKeys)}");
         // Todos is empty on every read but the single issue read, and for a reader outside every list, so a key never prints this.
         if (issue.Todos.Count > 0)
@@ -505,6 +508,7 @@ public sealed class IssueCommands(Cli cli)
         clauses.Add($"by {c.AuthorLogin} ({c.AuthorAssociation})");
         if (c.HeadBranch is { Length: > 0 } branch) clauses.Add($"branch {branch}");
         clauses.Add($"filed {c.FiledAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC by {c.FiledBy}");
+        if (c.PreApprovedFor is { Length: > 0 } member) clauses.Add($"pre-approved for {member}");
         return $"contribution: {string.Join(", ", clauses)}";
     }
 
@@ -586,7 +590,9 @@ public sealed class IssueCommands(Cli cli)
     /// <summary>
     /// <c>start</c>: work a ticket yourself. Outside a loop session it marks the
     /// ticket local first, so no runner takes it, then moves it into the
-    /// implementation column. Inside a session it only moves.
+    /// implementation column. Inside a session it only moves. Inside a conversation that holds the
+    /// machine (HA-3605) it only moves too, and says the key to the loop, which takes the claim
+    /// that keeps every other runner off it; a ticket someone else's live claim holds is refused.
     /// </summary>
     public async Task<int> StartAsync(string[] args, CancellationToken ct)
     {
@@ -605,6 +611,21 @@ public sealed class IssueCommands(Cli cli)
         }
 
         if (RefuseColumn(board, key, column, column.Name, contribution: false) is { } refused) return refused;
+
+        if (cli.Conversation is { } conversation)
+        {
+            var held = (await cli.Board.IssueAsync(key, ct))?.Claim;
+            if (held is not null && held.ClaimedBy != cli.RunnerName)
+            {
+                cli.Say.Complain($"hatch: {key} is held by {held.ClaimedBy} - it was not moved");
+                return 1;
+            }
+
+            var moving = await cli.Board.MoveAsync(key, column.Id, ct);
+            cli.Say.Line($"{moving?.Key ?? key} -> {column.Name}");
+            ConversationTickets.Add(cli.TempDirectory, conversation, moving?.Key ?? key);
+            return 0;
+        }
 
         if (cli.SessionIssue is null)
         {

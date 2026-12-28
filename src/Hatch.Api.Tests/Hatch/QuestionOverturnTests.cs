@@ -141,6 +141,7 @@ public class QuestionOverturnTests
         Assert.IsType<BadRequestObjectResult>((await h.Overturn(closed, notAQuestion, "No")).Result);
 
         Assert.Equal(before, await h.CountsAsync());
+        Assert.Empty(await h.Db.Comments.AsNoTracking().Where(c => c.OverturnedAt != null).ToListAsync());
     }
 
     [Theory]
@@ -209,6 +210,82 @@ public class QuestionOverturnTests
         Assert.Equal("Keep the first store", result.Body);
 
         Assert.Empty((await h.Ballot.GetBallot(null, default)).Value!.Questions);
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task ASettledQuestionNobodyAnswered_IsOverturned_AndFilesTheTask(string level)
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Agents);
+        var question = await h.AskAsync(story, level);
+        question.SettledAt = Now.AddHours(-1);
+        await h.Db.SaveChangesAsync();
+
+        var result = Assert.IsType<OkObjectResult>((await h.Overturn(story, question, "Use the other store")).Result);
+        var overturn = Assert.IsType<QuestionOverturnDto>(result.Value);
+
+        var task = await h.Db.Issues.SingleAsync(i => i.FiledFromId == story.Id);
+        Assert.Equal(overturn.TaskKey, $"AER-{task.Number}");
+        Assert.Contains("Keep the first store", task.Specification);
+        Assert.Contains("Use the other store", task.Specification);
+        Assert.Equal("Use the other store", Assert.Single(overturn.Question.Answers).Body);
+        Assert.Equal(Now, overturn.Question.OverturnedAt);
+        Assert.Equal(Now.AddHours(-1), overturn.Question.SettledAt);
+        h.Db.ChangeTracker.Clear();
+        Assert.Equal(Now, (await h.Db.Comments.SingleAsync(c => c.Id == question.Id)).OverturnedAt);
+        Assert.Empty(await Questions.Open(h.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task ASettleOnTheFallback_IsOverturnedToTheRecommendation_AndTheTaskSaysWhatWasBuiltOn()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Agents);
+        var question = await h.AskAsync(story, QuestionLevels.BuildName);
+        question.Options = Questions.WriteOptions(QuestionSettleWorld.Chore);
+        question.SettledAt = Now.AddHours(-1);
+        question.SettledOn = "skip";
+        await h.Db.SaveChangesAsync();
+
+        Assert.IsType<OkObjectResult>((await h.Overturn(story, question, "by hand")).Result);
+
+        var task = await h.Db.Issues.SingleAsync(i => i.FiledFromId == story.Id);
+        Assert.Contains("The loop decided: skip", task.Specification);
+        Assert.Contains("decided instead: by hand", task.Specification);
+    }
+
+    [Fact]
+    public async Task AnUnsettledBuildQuestionNobodyAnswered_IsStillRefused()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Agents);
+        var question = await h.AskAsync(story, QuestionLevels.BuildName);
+        var before = await h.CountsAsync();
+
+        Assert.IsType<BadRequestObjectResult>((await h.Overturn(story, question, "No")).Result);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task Keep_OnASettledQuestion_IsAPersonsAnswerThroughTheCommentsRoute_AndClearsTheBallot()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Agents);
+        var question = await h.AskAsync(story, QuestionLevels.BuildName);
+        question.SettledAt = Now.AddHours(-1);
+        await h.Db.SaveChangesAsync();
+
+        var before = Assert.Single((await h.Ballot.GetBallot(null, default)).Value!.Questions);
+        Assert.True(before.Question.LookBack);
+
+        var request = new CommentCreateRequest("Keep the first store", EfHatchComment.Answer, question.Id);
+        var kept = Assert.IsType<CommentDto>((await h.Thread.AddComment($"AER-{story.Number}", request, default)).Value);
+
+        Assert.Equal("Keep the first store", kept.Body);
+        Assert.Empty((await h.Ballot.GetBallot(null, default)).Value!.Questions);
+        Assert.Equal(ActorKind.Person, (await h.Db.Comments.SingleAsync(c => c.AnswersId == question.Id)).AuthorKind);
     }
 
     [Fact]

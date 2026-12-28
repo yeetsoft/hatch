@@ -18,7 +18,8 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/pitches")]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class PitchesController(HatchContext db, ICallerIdentity caller, IProjectAccess access, TimeProvider time) : ControllerBase
+public class PitchesController(
+    HatchContext db, ICallerIdentity caller, IProjectAccess access, TimeProvider time, IssueClaims claims) : ControllerBase
 {
     private const int DefaultLimit = 50;
     public const int MaxLimit = 200;
@@ -104,7 +105,9 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
 
         var rows = await ordered.Skip(offset).Take(limit).ToListAsync(ct);
 
-        var links = await PitchLinks.ReadAsync(db, rows.Select(r => r.Id).ToList(), ct);
+        var ids = rows.Select(r => r.Id).ToList();
+        var links = await PitchLinks.ReadAsync(db, ids, ct);
+        var areas = await AreasOfAsync(db, ids, ct);
 
         var pitches = rows
             .Select(r => new PitchDto(
@@ -113,7 +116,8 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
                 r.IssueProjectKey is null ? null : IssueKey.Format(r.IssueProjectKey, r.IssueNumber),
                 r.CreatedAt, r.UpdatedAt,
                 Agents: new PitchAgentsDto(r.Yes, r.YesDesign, r.No),
-                DrewOn: links.For(r.Id).DrewOn, DrawnOnBy: links.For(r.Id).DrawnOnBy))
+                DrewOn: links.For(r.Id).DrewOn, DrawnOnBy: links.For(r.Id).DrawnOnBy,
+                Area: areas.GetValueOrDefault(r.Id)))
             .ToList();
 
         return new PitchesPageDto(pitches, total);
@@ -196,7 +200,7 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             .OrderByDescending(v => v.At).ThenByDescending(v => v.Id)
             .Select(v => new
             {
-                v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At,
+                v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At, v.Started,
                 SameAsProjectKey = v.SameAsIssue == null ? null : v.SameAsIssue.Project!.Key,
                 SameAsNumber = v.SameAsIssue == null ? 0 : v.SameAsIssue.Number,
             })
@@ -205,7 +209,8 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         var verdicts = verdictRows
             .Select(v => new PitchVerdictDto(
                 v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At,
-                v.SameAsProjectKey is null ? null : IssueKey.Format(v.SameAsProjectKey, v.SameAsNumber)))
+                v.SameAsProjectKey is null ? null : IssueKey.Format(v.SameAsProjectKey, v.SameAsNumber),
+                v.Started))
             .ToList();
 
         // Each key's latest call, however many the pitch has had from it.
@@ -218,6 +223,8 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
 
         var canFile = await access.CanApproveAsync(row.ProjectId, ct);
         var links = (await PitchLinks.ReadAsync(db, [id], ct)).For(id);
+        var area = (await AreasOfAsync(db, [id], ct)).GetValueOrDefault(id);
+        var hasLadder = await AreaWrites.HasLadderAsync(db, row.ProjectId, ct);
 
         return new PitchDto(
             row.Id, row.ProjectId, row.ProjectKey, row.Title, row.Body,
@@ -225,7 +232,17 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             row.IssueProjectKey is null ? null : IssueKey.Format(row.IssueProjectKey, row.IssueNumber),
             row.CreatedAt, row.UpdatedAt, verdicts, canFile,
             new PitchAgentsDto(Counted(PitchCalls.Yes), Counted(PitchCalls.YesDesign), Counted(PitchCalls.No)),
-            links.DrewOn, links.DrawnOnBy);
+            links.DrewOn, links.DrawnOnBy, area, hasLadder);
+    }
+
+    /// <summary>The area each of these pitches made, by pitch, for those that made one. One query however many are named.</summary>
+    private static async Task<Dictionary<long, PitchAreaDto>> AreasOfAsync(HatchContext db, List<long> pitchIds, CancellationToken ct)
+    {
+        if (pitchIds.Count == 0) return [];
+
+        return await db.Areas.AsNoTracking()
+            .Where(a => a.PitchId != null && pitchIds.Contains(a.PitchId.Value))
+            .ToDictionaryAsync(a => a.PitchId!.Value, a => new PitchAreaDto(a.Id, a.Name), ct);
     }
 
     [HttpPost]
@@ -305,9 +322,20 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         }
 
         var now = time.GetUtcNow();
+
+        // What the key was working when it filed, so it cannot also give the
+        // call: the newest live claim, should it hold several.
+        long? filedDuringIssueId = sourceKind != PitchSourceKinds.Key ? null : await db.Issues.AsNoTracking()
+            .Where(claims.Live(now))
+            .Where(i => i.ClaimedBy == filedBy)
+            .OrderByDescending(i => i.ClaimedAt).ThenByDescending(i => i.Id)
+            .Select(i => (long?)i.Id)
+            .FirstOrDefaultAsync(ct);
+
         var pitch = new EfHatchPitch
         {
             ProjectId = project.Id,
+            FiledDuringIssueId = filedDuringIssueId,
             Title = title,
             Body = body,
             SourceKind = sourceKind,

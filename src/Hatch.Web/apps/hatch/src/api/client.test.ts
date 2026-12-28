@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Issue, Runner, Status } from '../types';
 import {
+  getBoardCards,
+  getBoardTrimmed,
   addCapability,
   addPitch,
   addPitchVerdict,
@@ -27,6 +29,7 @@ import {
   getChatWorkspaces,
   replaceChatToken,
   setChatAppToken,
+  setChatFilingColumn,
   removeChatAppToken,
   getActivity,
   getAllRunners,
@@ -885,20 +888,66 @@ describe('searchIssues', () => {
   };
 
   it('sends no query string with no filter set', async () => {
-    expect(await urlOf({})).toBe('/api/issues');
+    expect(await urlOf({})).toBe('/api/issues?limit=500&offset=0');
   });
 
   it('sends one projectId, as a single value', async () => {
-    expect(await urlOf({ projectId: 3 })).toBe('/api/issues?projectId=3');
+    expect(await urlOf({ projectId: 3 })).toBe('/api/issues?projectId=3&limit=500&offset=0');
   });
 
   it('repeats projectId once per id, given a list', async () => {
-    expect(await urlOf({ projectId: [3, 5] })).toBe('/api/issues?projectId=3&projectId=5');
+    expect(await urlOf({ projectId: [3, 5] })).toBe('/api/issues?projectId=3&projectId=5&limit=500&offset=0');
   });
 
   it('treats an empty or null projectId as none', async () => {
-    expect(await urlOf({ projectId: [] })).toBe('/api/issues');
-    expect(await urlOf({ projectId: null })).toBe('/api/issues');
+    expect(await urlOf({ projectId: [] })).toBe('/api/issues?limit=500&offset=0');
+    expect(await urlOf({ projectId: null })).toBe('/api/issues?limit=500&offset=0');
+  });
+
+  const cardsOf = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ key: `AER-${i + 1}` }));
+
+  it('reads every page of a filter that matches more than one, in order', async () => {
+    const all = cardsOf(1200);
+    const fetchMock = vi.fn(async (path: string) => {
+      const query = new URL(path, 'http://x').searchParams;
+      const limit = Number(query.get('limit'));
+      const offset = Number(query.get('offset'));
+      return new Response(JSON.stringify(all.slice(offset, offset + limit)), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const found = await searchIssues({ ancestorKey: 'AER-9' });
+
+    expect(found.map((c) => c.key)).toEqual(all.map((c) => c.key));
+    expect(fetchMock.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      '/api/issues?ancestorKey=AER-9&limit=500&offset=0',
+      '/api/issues?ancestorKey=AER-9&limit=500&offset=500',
+      '/api/issues?ancestorKey=AER-9&limit=500&offset=1000',
+    ]);
+  });
+
+  it('ends on an empty page when the matches fill whole pages', async () => {
+    const all = cardsOf(1000);
+    const fetchMock = vi.fn(async (path: string) => {
+      const offset = Number(new URL(path, 'http://x').searchParams.get('offset'));
+      return new Response(JSON.stringify(all.slice(offset, offset + 500)), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await searchIssues({})).toHaveLength(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops after one repeated page from a server that ignores the paging', async () => {
+    const everything = cardsOf(600);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(everything), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const found = await searchIssues({ ancestorKey: 'AER-9' });
+
+    expect(found.map((c) => c.key)).toEqual(everything.map((c) => c.key));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -1118,6 +1167,25 @@ describe('chat page calls', () => {
     );
   });
 
+  it('setChatFilingColumn PUTs the column, or null to clear it, to the workspace filing-column route', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(workspace), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(setChatFilingColumn(4, 7)).resolves.toEqual(workspace);
+    await expect(setChatFilingColumn(4, null)).resolves.toEqual(workspace);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/chat/workspaces/4/filing-column',
+      expect.objectContaining({ method: 'PUT', body: '{"statusId":7}' }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/chat/workspaces/4/filing-column',
+      expect.objectContaining({ method: 'PUT', body: '{"statusId":null}' }),
+    );
+  });
+
   it('setChatAppToken PUTs the token to the workspace app-token route', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(workspace), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -1232,6 +1300,20 @@ describe('my Slack links', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/me/chat/links/9',
       expect.objectContaining({ method: 'PUT', body: '{"stuckTickets":false}' }),
+    );
+  });
+
+  it('PUTs the Slack conversations runner by name, and an empty name to clear it', async () => {
+    const fetchMock = stub({ id: 9 });
+    await setChatLinkSwitches(9, { assistantRunner: 'Nimbus' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/me/chat/links/9',
+      expect.objectContaining({ method: 'PUT', body: '{"assistantRunner":"Nimbus"}' }),
+    );
+    await setChatLinkSwitches(9, { assistantRunner: '' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/me/chat/links/9',
+      expect.objectContaining({ method: 'PUT', body: '{"assistantRunner":""}' }),
     );
   });
 });
@@ -1459,5 +1541,63 @@ describe('pitch calls', () => {
       expect.objectContaining({ method: 'POST', body: '{"call":"no","reason":"not yet"}' }),
     );
     expect(result).toEqual({ id: 4, state: 'turned_down' });
+  });
+});
+
+describe('getBoardCards', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('asks nothing for no keys', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await getBoardCards([])).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends the keys comma-joined', async () => {
+    const fetchMock = vi.fn(async () => new Response('[{"key":"HA-1"}]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await getBoardCards(['HA-1', 'HA-2'])).toEqual([{ key: 'HA-1' }]);
+    expect(fetchMock).toHaveBeenCalledWith('/api/board/cards?keys=HA-1,HA-2', expect.anything());
+  });
+
+  it('reads past the server\'s hundred keys in more than one request', async () => {
+    const fetchMock = vi.fn(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getBoardCards(Array.from({ length: 230 }, (_, i) => `HA-${i + 1}`));
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('getBoardTrimmed', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('limits the Done and the limited columns, naming no full column by default', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getBoardTrimmed();
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/board?terminalCards=30&columnCards=30', expect.anything());
+  });
+
+  it('names the columns pressed whole', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getBoardTrimmed([7, 8]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/board?terminalCards=30&columnCards=30&fullColumns=7,8',
+      expect.anything(),
+    );
   });
 });

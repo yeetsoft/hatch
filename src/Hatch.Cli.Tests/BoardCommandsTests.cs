@@ -783,6 +783,9 @@ public sealed class BoardCommandsTests
     private static ProjectFeedStandingDto Standing(string key, int? floor, string sentence) =>
         new(1, key, floor, 4, floor is null ? "off" : "due", sentence, null, null);
 
+    private static ProjectScreeningStandingDto Screening(string key, int unread, string sentence) =>
+        new(1, key, unread > 0, unread, unread > 0 ? "open" : "off", sentence, null, null);
+
     private static void OneRow(CliHarness h) =>
         h.Wire.Json("GET", "/api/work/queue", new[]
         {
@@ -903,6 +906,90 @@ public sealed class BoardCommandsTests
         await new BoardCommands(h.Cli).QueueAsync([], default);
 
         Assert.Equal("AER-1  [task]  In Progress  -> In Review", h.Said);
+    }
+
+    [Fact]
+    public async Task A_screening_line_prints_between_the_feed_lines_and_the_rows()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("AER", 3, "AER: 3 ideas waiting against a floor of 3.") });
+        h.Wire.Json("GET", "/api/projects/screenings", new[]
+        {
+            Screening("AER", 12, "AER: 12 pitches from outside unread. AER-40 is reading 25."),
+            Screening("HA", 0, "HA: nothing from outside unread."),
+        });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal(
+            """
+            AER: 3 ideas waiting against a floor of 3.
+            AER: 12 pitches from outside unread. AER-40 is reading 25.
+            AER-1  [task]  In Progress  -> In Review
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
+    public async Task A_project_with_nothing_unread_prints_no_screening_line()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/screenings", new[] { Screening("AER", 0, "AER: nothing from outside unread.") });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal("AER-1  [task]  In Progress  -> In Review", h.Said);
+    }
+
+    [Theory]
+    [InlineData("--mine")]
+    [InlineData("AER-1")]
+    public async Task A_narrowed_queue_prints_no_screening_line_and_asks_for_none(string arg)
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/screenings", new[] { Screening("AER", 12, "AER: 12 pitches from outside unread. AER-40 is reading 25.") });
+
+        await new BoardCommands(h.Cli).QueueAsync([arg], default);
+
+        Assert.DoesNotContain("pitches", h.Said);
+        Assert.Equal(0, h.Wire.Count("GET", "/api/projects/screenings"));
+    }
+
+    [Fact]
+    public async Task A_screenings_route_too_old_to_answer_prints_the_rows_only()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        // /api/projects/screenings is left unscripted: the wire answers 404.
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal("AER-1  [task]  In Progress  -> In Review", h.Said);
+    }
+
+    [Fact]
+    public async Task A_screening_line_prints_over_an_empty_queue()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/work/queue", Array.Empty<QueueEntryDto>());
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/screenings", new[] { Screening("AER", 12, "AER: 12 pitches from outside unread. AER-40 is reading 25.") });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal(
+            """
+            AER: 12 pitches from outside unread. AER-40 is reading 25.
+            hatch: nothing on the board is on the dispatcher's path
+            """.ReplaceLineEndings("\n"),
+            h.Said);
     }
 
     [Fact]

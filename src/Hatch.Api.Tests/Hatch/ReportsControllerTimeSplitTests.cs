@@ -40,11 +40,14 @@ public class ReportsControllerTimeSplitTests
         {
             Current = new VisibleProjects(false, new HashSet<int> { ProjectId }),
         }));
+
+        /// <summary>The controller as a later caller of the same database would get it, at <paramref name="now"/>.</summary>
+        public TimeSplitController SplitAt(DateTimeOffset now) => Build(new HatchContext(Options), now);
     }
 
-    private static TimeSplitController Build(HatchContext db)
+    private static TimeSplitController Build(HatchContext db, DateTimeOffset? now = null)
     {
-        var time = new FakeTimeProvider(Now);
+        var time = new FakeTimeProvider(now ?? Now);
         var actors = new StubActorDirectory();
         var auth = new AuthOptions();
         var authOptions = Microsoft.Extensions.Options.Options.Create(auth);
@@ -70,6 +73,8 @@ public class ReportsControllerTimeSplitTests
         {
             new EfHatchStatus { Name = "backlog", SortOrder = 10 },
             new EfHatchStatus { Name = "doing", SortOrder = 30, IsWip = true },
+            // Merges, so the column before it is not one a person closes a ticket from.
+            new EfHatchStatus { Name = "merging", SortOrder = 50, MergesPullRequest = true },
             new EfHatchStatus { Name = "done", SortOrder = 60, IsTerminal = true },
         };
         db.AddRange(project, other);
@@ -323,5 +328,200 @@ public class ReportsControllerTimeSplitTests
 
         Assert.Empty(bugs.Tickets);
         Assert.Single(stories.Tickets);
+    }
+
+    // ---- Week by week ----
+
+    /// <summary>The Monday of the week <see cref="Now"/>, a Saturday, stands in.</summary>
+    private static readonly DateTimeOffset ThisMonday = new(2026, 1, 26, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// A story that entered the section at <paramref name="finishedAt"/> less ten hours and finished then,
+    /// held for <paramref name="heldHours"/> of them.
+    /// </summary>
+    private static async Task<EfHatchIssue> WaitedAsync(Harness h, int projectId, DateTimeOffset finishedAt, int heldHours)
+    {
+        var issue = new EfHatchIssue
+        {
+            ProjectId = projectId,
+            Number = await h.Db.Issues.CountAsync(i => i.ProjectId == projectId) + 1,
+            Type = "story", Title = "work", Description = "", StatusId = h.Status["done"], Rank = 1024,
+            CreatedBy = "ann", CreatedAt = Now.AddDays(-200), UpdatedAt = Now.AddDays(-200),
+        };
+        h.Db.Issues.Add(issue);
+        await h.Db.SaveChangesAsync();
+
+        var entered = finishedAt.AddHours(-10);
+        await MoveAsync(h, issue.Id, "backlog", "doing", entered);
+        if (heldHours > 0)
+        {
+            await EventAsync(h, issue.Id, EfHatchIssueEvent.Held, entered.AddHours(1));
+            await EventAsync(h, issue.Id, EfHatchIssueEvent.Resumed, entered.AddHours(1 + heldHours));
+        }
+
+        await MoveAsync(h, issue.Id, "doing", "done", finishedAt);
+        return issue;
+    }
+
+    private static async Task<IReadOnlyList<WaitWeekDto>> WeeksAsync(TimeSplitController split, params int[] projectIds) =>
+        Value(await split.GetWeeks(projectIds.ToList(), default)).Weeks;
+
+    [Fact]
+    public async Task TwelveWeeks_ComeOldestFirst_FromMondayUtc_WithTheCurrentOneLastAndNotFinished()
+    {
+        var h = await NewAsync();
+
+        var weeks = await WeeksAsync(h.Split);
+
+        Assert.Equal(Enumerable.Range(0, 12).Select(i => ThisMonday.AddDays(7 * (i - 11))), weeks.Select(w => w.From));
+        Assert.All(weeks, w => Assert.Equal(w.From.AddDays(7), w.To));
+        Assert.Equal(Enumerable.Repeat(true, 11).Append(false), weeks.Select(w => w.Finished));
+        Assert.All(weeks, w =>
+        {
+            Assert.Equal(0, w.Tickets);
+            Assert.Equal(0, w.Waited);
+            Assert.Equal(0, w.PersonHours);
+            Assert.Equal(0, w.Share);
+            Assert.False(w.FirstPass);
+        });
+    }
+
+    [Fact]
+    public async Task EachWeek_IsWhatTheTimeSplitAskedForThatWeekSays()
+    {
+        var h = await NewAsync();
+        await WaitedAsync(h, h.ProjectId, ThisMonday.AddDays(-20), heldHours: 3);
+        await WaitedAsync(h, h.OtherProjectId, ThisMonday.AddDays(-19), heldHours: 0);
+        await WaitedAsync(h, h.ProjectId, ThisMonday.AddDays(-7), heldHours: 5); // a Monday's first instant
+        await WaitedAsync(h, h.ProjectId, ThisMonday.AddDays(2), heldHours: 2);
+
+        var weeks = await WeeksAsync(h.Split);
+
+        foreach (var week in weeks)
+        {
+            var report = Value(await h.Split.GetTimeSplit(week.From.ToString("o"), week.To.ToString("o"), null, null, default));
+            var person = report.Board.Reasons.Single(r => r.Reason == TimeSplitReport.Person);
+
+            Assert.Equal(report.Board.Tickets, week.Tickets);
+            Assert.Equal(person.TotalHours, week.PersonHours);
+            Assert.Equal(person.Share, week.Share, 9);
+            Assert.Equal(report.Tickets.Count(t => t.Seconds[TimeSplitReport.Person] > 0), week.Waited);
+        }
+
+        Assert.Equal([2, 0, 1, 1], weeks.TakeLast(4).Select(w => w.Tickets));
+        Assert.Equal([1, 0, 1, 1], weeks.TakeLast(4).Select(w => w.Waited));
+        Assert.Equal([3.0, 0.0, 5.0, 2.0], weeks.TakeLast(4).Select(w => w.PersonHours));
+        Assert.Equal(0.15, weeks[^4].Share, 9);
+    }
+
+    [Fact]
+    public async Task AFinishedWeek_IsKeptForEachProject_AndALateEventDoesNotChangeIt_WhereTheCurrentOneDoes()
+    {
+        var h = await NewAsync();
+        var past = await WaitedAsync(h, h.ProjectId, ThisMonday.AddDays(-5), heldHours: 1);
+        var current = await WaitedAsync(h, h.ProjectId, ThisMonday.AddDays(3), heldHours: 1);
+
+        await WeeksAsync(h.Split);
+
+        // Eleven finished weeks for two projects, zeros among them, and none for the week not over.
+        Assert.Equal(22, await h.Db.WaitWeeks.CountAsync());
+        Assert.False(await h.Db.WaitWeeks.AnyAsync(w => w.WeekStart == ThisMonday));
+
+        foreach (var issue in new[] { past, current })
+        {
+            var finished = issue == past ? ThisMonday.AddDays(-5) : ThisMonday.AddDays(3);
+            await EventAsync(h, issue.Id, EfHatchIssueEvent.Held, finished.AddHours(-4));
+            await EventAsync(h, issue.Id, EfHatchIssueEvent.Resumed, finished.AddHours(-2));
+        }
+
+        var weeks = await WeeksAsync(h.SplitAt(Now));
+
+        Assert.Equal(1, weeks[^2].PersonHours);
+        Assert.Equal(3, weeks[^1].PersonHours);
+    }
+
+    [Fact]
+    public async Task AWeek_IsNotKept_UntilItHasBeenOverAnHour()
+    {
+        var h = await NewAsync();
+        var lastWeek = ThisMonday.AddDays(-7);
+
+        await WeeksAsync(h.SplitAt(ThisMonday.AddMinutes(30)));
+        Assert.False(await h.Db.WaitWeeks.AnyAsync(w => w.WeekStart == lastWeek));
+
+        await WeeksAsync(h.SplitAt(ThisMonday.AddHours(1)));
+        Assert.Equal(2, await h.Db.WaitWeeks.CountAsync(w => w.WeekStart == lastWeek));
+    }
+
+    [Fact]
+    public async Task AKeptWeekOfAnOlderRule_IsWorkedOutAgain()
+    {
+        var h = await NewAsync();
+        await WaitedAsync(h, h.ProjectId, ThisMonday.AddDays(-5), heldHours: 4);
+        h.Db.WaitWeeks.Add(new EfHatchWaitWeek
+        {
+            ProjectId = h.ProjectId, WeekStart = ThisMonday.AddDays(-7), Tickets = 9, PersonSeconds = 360000, SpanSeconds = 360000,
+            Rule = TimeSplitWeeks.Rule - 1,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var weeks = await WeeksAsync(h.SplitAt(Now));
+
+        Assert.Equal(1, weeks[^2].Tickets);
+        Assert.Equal(4, weeks[^2].PersonHours);
+    }
+
+    [Fact]
+    public async Task ANarrowedCallerOrRequest_CountsItsProjectsAlone_AndKeepsOnlyTheirRows()
+    {
+        var h = await NewAsync();
+        await WaitedAsync(h, h.ProjectId, ThisMonday.AddDays(-5), heldHours: 1);
+        await WaitedAsync(h, h.OtherProjectId, ThisMonday.AddDays(-5), heldHours: 7);
+
+        var seeingFirst = await WeeksAsync(h.SplitSeeingFirst());
+
+        Assert.Equal(1, seeingFirst[^2].PersonHours);
+        Assert.Equal([h.ProjectId], await h.Db.WaitWeeks.Select(w => w.ProjectId).Distinct().ToListAsync());
+
+        Assert.Equal(7, (await WeeksAsync(h.SplitAt(Now), h.OtherProjectId))[^2].PersonHours);
+        Assert.Equal(8, (await WeeksAsync(h.SplitAt(Now)))[^2].PersonHours);
+        Assert.All(await WeeksAsync(h.SplitAt(Now), 9999), w => Assert.Equal(0, w.Tickets));
+        Assert.All(await WeeksAsync(h.SplitSeeingNothing()), w => Assert.Equal(0, w.Tickets));
+    }
+
+    [Fact]
+    public async Task TheWeekOfTheFirstPass_IsMarked_ForACallerWhoSeesTheWholeBoard()
+    {
+        var h = await NewAsync();
+        var part = new EfHatchPart { Name = EfHatchPart.Board, FirstPassAt = ThisMonday.AddDays(-13) };
+        h.Db.Parts.Add(part);
+        await h.Db.SaveChangesAsync();
+
+        var weeks = await WeeksAsync(h.Split);
+
+        Assert.Equal([ThisMonday.AddDays(-14)], weeks.Where(w => w.FirstPass).Select(w => w.From));
+        Assert.All(await WeeksAsync(h.SplitSeeingFirst()), w => Assert.False(w.FirstPass));
+    }
+
+    [Fact]
+    public async Task WithNoStampedFirstPass_TheOldestPassStoredIsMarked()
+    {
+        var h = await NewAsync();
+        var part = new EfHatchPart { Name = EfHatchPart.Board };
+        h.Db.Parts.Add(part);
+        await h.Db.SaveChangesAsync();
+        foreach (var at in new[] { ThisMonday.AddDays(1), ThisMonday.AddDays(-20) })
+        {
+            h.Db.PartPasses.Add(new EfHatchPartPass
+            {
+                PartId = part.Id, CreatedAt = at, EndedAt = at, WokeBy = "[]", Head = "", GlanceText = "", NotebookBefore = "[]", Seen = "[]",
+            });
+        }
+
+        await h.Db.SaveChangesAsync();
+
+        var weeks = await WeeksAsync(h.Split);
+
+        Assert.Equal([ThisMonday.AddDays(-21)], weeks.Where(w => w.FirstPass).Select(w => w.From));
     }
 }

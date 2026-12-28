@@ -9,10 +9,23 @@ public sealed class QuestionCommands(Cli cli)
     [
         "usage: hatch ask AER-12 \"the question\" [--option \"Label: what it means\"]...",
         "                                      [--recommend \"Label: what it means\"]",
+        "                                      [--picture <image id or link>]",
+        "                                      [--undo easy|hard] [--chore]",
+        "                                      [--fallback \"Label: what it means\"]",
         "",
         "  A question that is a choice between named things should name them: each",
         "  --option becomes something the operator can press, in the web UI and here.",
         "  --recommend is an option you would take, and there may be one of those.",
+        "  --picture goes straight after the --option, --recommend or --fallback it",
+        "  belongs to and names an image attachment by its id or its /api/images/<id>",
+        "  link. An option takes one picture, and no two options share one.",
+        "",
+        "  With a recommendation, say how hard it is to undo and whether it needs a person:",
+        "  --undo easy is one a person could reverse in one change with nothing outside",
+        "  the repository touched; --undo hard is anything else. --chore says taking the",
+        "  recommendation needs a person to do something. Then --fallback names the one",
+        "  option that goes on without a person; it needs --chore, and is not the",
+        "  recommended one. Leave them out and the question reads as nothing said.",
         "",
         "  One question a call, so each can be answered on its own. Then stop: an",
         "  open question blocks the ticket from being dispatched at all.",
@@ -55,6 +68,11 @@ public sealed class QuestionCommands(Cli cli)
 
         string? key = null, body = null;
         var options = new List<QuestionOptionDto>();
+        string? undo = null;
+        var chore = false;
+        QuestionOptionDto? fallback = null;
+        // Which flag named the option a --picture belongs to: the last one, since it sits straight after it.
+        var last = Last.None;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -62,14 +80,49 @@ public sealed class QuestionCommands(Cli cli)
             {
                 case "--option" when i + 1 < args.Length:
                     options.Add(Option(args[++i], recommended: false));
+                    last = Last.Option;
                     break;
 
                 case "--recommend" when i + 1 < args.Length:
                     options.Add(Option(args[++i], recommended: true));
+                    last = Last.Option;
                     break;
 
-                case "--option" or "--recommend":
-                    return Usage.Refuse(cli.Say, $"{args[i]} needs \"Label: what it means\"", AskUsage);
+                case "--undo" when i + 1 < args.Length:
+                    undo = args[++i].Trim().ToLowerInvariant();
+                    if (!QuestionUndo.IsValid(undo))
+                        return Usage.Refuse(cli.Say, $"\"{args[i]}\" is not a grade of undo - it is easy or hard", AskUsage);
+                    break;
+
+                case "--chore":
+                    chore = true;
+                    break;
+
+                case "--fallback" when i + 1 < args.Length:
+                    if (fallback is not null)
+                        return Usage.Refuse(cli.Say, "ask takes one --fallback - at most one option goes on without a person", AskUsage);
+                    fallback = Option(args[++i], recommended: false) with { GoesOn = true };
+                    last = Last.Fallback;
+                    break;
+
+                case "--picture" when i + 1 < args.Length:
+                    if (last == Last.None)
+                        return Usage.Refuse(cli.Say, "--picture goes straight after the --option, --recommend or --fallback it belongs to", AskUsage);
+                    if ((last == Last.Fallback ? fallback! : options[^1]).Picture is not null)
+                        return Usage.Refuse(cli.Say, "an option takes one --picture", AskUsage);
+                    if (string.IsNullOrWhiteSpace(args[i + 1]))
+                        return Usage.Refuse(cli.Say, "--picture needs an image id or link", AskUsage);
+                    if (last == Last.Fallback) fallback = fallback! with { Picture = args[++i].Trim() };
+                    else options[^1] = options[^1] with { Picture = args[++i].Trim() };
+                    break;
+
+                case "--option" or "--recommend" or "--undo" or "--fallback" or "--picture":
+                    return Usage.Refuse(
+                        cli.Say,
+                        args[i] == "--undo" ? "--undo needs easy or hard"
+                            : args[i] == "--picture" ? "--picture needs an image id or link"
+                            : $"{args[i]} needs \"Label: what it means\"",
+                        AskUsage);
 
                 case var flag when flag.StartsWith('-'):
                     return Usage.Refuse(cli.Say, $"ask does not take {flag}", AskUsage);
@@ -86,7 +139,24 @@ public sealed class QuestionCommands(Cli cli)
         if (key is not { Length: > 0 } || body is not { Length: > 0 })
             return Usage.Refuse(cli.Say, "ask takes one issue and one question", AskUsage);
 
-        var asked = await cli.Board.AskAsync(key, body, options, ct);
+        var recommended = options.FindIndex(o => o.Recommended);
+        if (chore && recommended < 0)
+            return Usage.Refuse(cli.Say, "--chore says the recommendation needs a person, so there has to be a --recommend", AskUsage);
+
+        if (fallback is not null)
+        {
+            if (!chore)
+                return Usage.Refuse(cli.Say, "--fallback goes round a chore - say --chore, or leave the fallback out", AskUsage);
+
+            var recommendedLabel = options[recommended].Label;
+            if (string.Equals(fallback.Label.Trim(), recommendedLabel.Trim(), StringComparison.OrdinalIgnoreCase))
+                return Usage.Refuse(cli.Say, $"the --fallback is the recommended option, \"{recommendedLabel}\" - the one that goes on without a person is another", AskUsage);
+        }
+
+        if (chore) options[recommended] = options[recommended] with { NeedsPerson = true };
+        if (fallback is not null) options.Add(fallback);
+
+        var asked = await cli.Board.AskAsync(key, body, options, ct, undo);
 
         var withOptions = options.Count > 0 ? $" with {options.Count} options" : "";
         cli.Say.Line($"asked question #{asked?.Id} on {key} as {asked?.Author ?? "somebody"}{withOptions}");
@@ -101,6 +171,9 @@ public sealed class QuestionCommands(Cli cli)
             : $"level: {level}");
         return 0;
     }
+
+    /// <summary>Which flag named the option a following <c>--picture</c> belongs to.</summary>
+    private enum Last { None, Option, Fallback }
 
     /// <summary>
     /// One <c>--option "Label: what taking it means"</c>, folded into a record.
@@ -135,7 +208,7 @@ public sealed class QuestionCommands(Cli cli)
 
         cli.Say.Line($"--- {open.Count} open question(s) ---");
         cli.Say.Line("");
-        cli.Say.Lines(Questions.Draw(open));
+        cli.Say.Lines(Questions.Draw(open, cli.Board.Client.Origin));
         cli.Say.Line($"answer them: hatch answer{Named(key, prefix: " ")}");
         return 0;
     }
@@ -206,14 +279,21 @@ public sealed class QuestionCommands(Cli cli)
             foreach (var line in question.Body.ReplaceLineEndings("\n").Split('\n')) cli.Say.Line($"  {line}");
             cli.Say.Line("");
 
+            if (Questions.UndoLine(question.Undo) is { } undoLine)
+            {
+                cli.Say.Line($"  {undoLine}");
+                cli.Say.Line("");
+            }
+
             var options = question.Options ?? [];
             if (options.Count > 0)
             {
                 for (var n = 0; n < options.Count; n++)
                 {
-                    cli.Say.Line($"  [{n + 1}] {options[n].Label}{(options[n].Recommended ? "  (recommended)" : "")}");
-                    if (options[n].Detail is not { Length: > 0 } detail) continue;
-                    foreach (var line in detail.ReplaceLineEndings("\n").Split('\n')) cli.Say.Line($"      {line}");
+                    cli.Say.Line($"  [{n + 1}] {Questions.OptionLine(options[n])}");
+                    if (options[n].Detail is { Length: > 0 } detail)
+                        foreach (var line in detail.ReplaceLineEndings("\n").Split('\n')) cli.Say.Line($"      {line}");
+                    if (Questions.PictureLine(options[n], cli.Board.Client.Origin) is { } picture) cli.Say.Line(picture);
                 }
 
                 cli.Say.Line("");

@@ -53,9 +53,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <summary>
     /// What this machine says about being signed in to its forge - <c>works</c> or <c>fails</c>, with a
     /// reason beside <c>fails</c> - read afresh at each read, as <see cref="Signing"/> is. Null is no
-    /// answer, and then no parameter is sent.
+    /// answer, and then no parameter is sent. <c>Until</c> is the end of a <c>limited</c>, which only the
+    /// beat sends.
     /// </summary>
-    public Func<(string State, string? Why)?> Forge { get; set; } = () => null;
+    public Func<(string State, string? Why, DateTimeOffset? Until)?> Forge { get; set; } = () => null;
 
     /// <summary>
     /// The agent this runner spawns, sent as <c>agent=</c> on every dispatch read
@@ -158,6 +159,19 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         var parts = DeclareParts(checkouts);
         var query = parts.Count == 0 ? "" : $"?{string.Join('&', parts)}";
         return await Client.GetAsync<List<ReviewCheckDto>>($"/api/work/review{query}", ct) ?? [];
+    }
+
+    /// <summary>
+    /// The tickets in a done column, finished lately, whose recorded pull request the board still holds
+    /// as open. Declares the checkouts the way <see cref="ReviewAsync"/> does, and no more. A <c>404</c>
+    /// throws with its status: a board that does not have the route.
+    /// </summary>
+    public async Task<IReadOnlyList<FinishedPullRequestDto>> FinishedPullRequestsAsync(
+        IReadOnlyList<CheckoutEntry> checkouts, CancellationToken ct)
+    {
+        var parts = DeclareParts(checkouts);
+        var query = parts.Count == 0 ? "" : $"?{string.Join('&', parts)}";
+        return await Client.GetAsync<List<FinishedPullRequestDto>>($"/api/work/finished-pull-requests{query}", ct) ?? [];
     }
 
     /// <summary>
@@ -309,6 +323,9 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
 
     /// <summary>Where each project's feed stands - the sentence the project dialog and the feed job's log say too.</summary>
     public Task<List<ProjectFeedStandingDto>?> FeedStandingsAsync(CancellationToken ct) => Client.GetAsync<List<ProjectFeedStandingDto>>("/api/projects/feeds", ct);
+
+    /// <summary>Where each project's screening stands - the sentence the project dialog and the screening job's log say too.</summary>
+    public Task<List<ProjectScreeningStandingDto>?> ScreeningStandingsAsync(CancellationToken ct) => Client.GetAsync<List<ProjectScreeningStandingDto>>("/api/projects/screenings", ct);
 
     /// <summary>
     /// A verdict on one issue's branch in one repository - see
@@ -570,6 +587,24 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     }
 
     /// <summary>
+    /// Declares a ticket whose open pull request changes no files finished with no code - see
+    /// <see cref="PullRequestEmptiedRequest"/>. A <c>409</c> is not a fault, the same as
+    /// <see cref="MergedAsync"/> documents. Any other refusal throws with its status, since a
+    /// <c>404</c> is a board that does not have the route and is told apart from the rest.
+    /// </summary>
+    public async Task<(IssueDto? Issue, string? WalkOn)> EmptiedAsync(
+        string key, PullRequestEmptiedRequest request, CancellationToken ct)
+    {
+        var answer = await Client.Send(HttpMethod.Post, $"/api/work/{key}/emptied", request, ct);
+
+        if (answer.Conflict) return (null, answer.Sentence);
+        if (!answer.Ok) throw new HatchException(Client.Refusal(answer, $"/api/work/{key}/emptied"), answer.Status);
+        if (answer.Body.Trim().Length == 0) return (null, null);
+
+        return (System.Text.Json.JsonSerializer.Deserialize(answer.Body, HatchJson.Default.IssueDto), null);
+    }
+
+    /// <summary>
     /// Asks the board to land a trunk-landing issue in review that it has
     /// judged <see cref="WorkKinds.Land"/>: the route takes no body, re-judges
     /// the row itself, and writes the status move and the ticket's comment. Not
@@ -667,6 +702,9 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     {
         if (Forge() is not { } answer) yield break;
         yield return $"forge={Uri.EscapeDataString(answer.State)}";
+
+        // forgeUntil is deliberately not sent on a read: a dispatch is judged on the word alone, and the
+        // time is the beat's to carry.
         if (answer.State == "fails" && !string.IsNullOrWhiteSpace(answer.Why))
             yield return $"forgeWhy={Uri.EscapeDataString(answer.Why)}";
     }
@@ -709,9 +747,43 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         return await Client.GetAsync<List<QuestionDto>>(path, ct) ?? [];
     }
 
-    public async Task<IReadOnlyList<IssueCardDto>> UnderAsync(string ancestorKey, CancellationToken ct) =>
-        await Client.GetAsync<List<IssueCardDto>>(
-            $"/api/issues?ancestorKey={Uri.EscapeDataString(ancestorKey)}", ct) ?? [];
+    /// <summary>
+    /// How many cards one page of the issue list asks for - the most a listing answers by default.
+    /// A page shorter than this is the last one.
+    /// </summary>
+    internal const int IssuePageSize = 500;
+
+    /// <summary>
+    /// Every card a filter matches: <paramref name="path"/> (a <c>/api/issues?...</c> read with its filter
+    /// already on it) asked a page at a time until a page is short. A Hatch older than the paging ignores
+    /// <c>limit</c> and <c>offset</c> and answers everything every time, so a page that adds no card not seen
+    /// already ends the read too - or it would never end. Cards are kept once by key, which also covers a row
+    /// filed mid-read shifting an offset.
+    /// </summary>
+    private async Task<IReadOnlyList<IssueCardDto>> AllIssuesAsync(string path, CancellationToken ct)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var cards = new List<IssueCardDto>();
+
+        for (var offset = 0; ; offset += IssuePageSize)
+        {
+            var page = await Client.GetAsync<List<IssueCardDto>>(
+                $"{path}&limit={IssuePageSize}&offset={offset}", ct) ?? [];
+
+            var added = 0;
+            foreach (var card in page)
+            {
+                if (!seen.Add(card.Key)) continue;
+                cards.Add(card);
+                added++;
+            }
+
+            if (page.Count < IssuePageSize || added == 0) return cards;
+        }
+    }
+
+    public Task<IReadOnlyList<IssueCardDto>> UnderAsync(string ancestorKey, CancellationToken ct) =>
+        AllIssuesAsync($"/api/issues?ancestorKey={Uri.EscapeDataString(ancestorKey)}", ct);
 
     /// <summary>
     /// Releases a claim a dead loop left, by the token it recorded, as
@@ -728,16 +800,15 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     }
 
     /// <summary>The issues that record <paramref name="url"/> as their pull request, or as their contribution's - at most one, but a list, as the route is.</summary>
-    public async Task<IReadOnlyList<IssueCardDto>> PullRequestRecordedAsync(string url, CancellationToken ct) =>
-        await Client.GetAsync<List<IssueCardDto>>(
-            $"/api/issues?pullRequestUrl={Uri.EscapeDataString(url)}", ct) ?? [];
+    public Task<IReadOnlyList<IssueCardDto>> PullRequestRecordedAsync(string url, CancellationToken ct) =>
+        AllIssuesAsync($"/api/issues?pullRequestUrl={Uri.EscapeDataString(url)}", ct);
 
     /// <summary>The issue in <paramref name="projectId"/> whose contribution already names <paramref name="key"/> on <paramref name="instance"/> as its origin - at most one, but a list, as the route is.</summary>
-    public async Task<IReadOnlyList<IssueCardDto>> OriginRecordedAsync(
+    public Task<IReadOnlyList<IssueCardDto>> OriginRecordedAsync(
         int projectId, string instance, string key, CancellationToken ct) =>
-        await Client.GetAsync<List<IssueCardDto>>(
+        AllIssuesAsync(
             $"/api/issues?projectId={projectId}&originInstance={Uri.EscapeDataString(instance)}"
-            + $"&originKey={Uri.EscapeDataString(key)}", ct) ?? [];
+            + $"&originKey={Uri.EscapeDataString(key)}", ct);
 
     /// <summary>
     /// Records that an issue came from outside - see <see cref="ContributionRequest"/>. A <c>409</c> is not a
@@ -773,10 +844,11 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         Client.PostAsync<IssueDto>("/api/issues", request, ct);
 
     public Task<CommentDto?> AskAsync(
-        string key, string body, IReadOnlyList<QuestionOptionDto> options, CancellationToken ct) =>
+        string key, string body, IReadOnlyList<QuestionOptionDto> options, CancellationToken ct,
+        string? undo = null) =>
         Client.PostAsync<CommentDto>(
             $"/api/issues/{key}/comments",
-            new CommentCreateRequest(body, Kind: "question", Options: options.Count > 0 ? options : null),
+            new CommentCreateRequest(body, Kind: "question", Options: options.Count > 0 ? options : null, Undo: undo),
             ct);
 
     /// <summary>A check session's own verdict on the issue it was looking at - see <see cref="VerdictCreateRequest"/>. The endpoint answers 204, so there is nothing to read back.</summary>
@@ -821,9 +893,18 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public async Task<IReadOnlyList<CommentDto>> CommentsAsync(string key, CancellationToken ct) =>
         await Client.GetAsync<List<CommentDto>>($"/api/issues/{key}/comments", ct) ?? [];
 
-    /// <summary>What has happened to one issue, newest first.</summary>
-    public async Task<IReadOnlyList<IssueEventDto>> EventsAsync(string key, CancellationToken ct) =>
-        await Client.GetAsync<List<IssueEventDto>>($"/api/issues/{key}/events", ct) ?? [];
+    /// <summary>
+    /// What has happened to one issue, newest first - a page of the route's default size.
+    /// With <paramref name="kinds"/>, only the events of those kinds, one <c>kind=</c> each.
+    /// </summary>
+    public async Task<IReadOnlyList<IssueEventDto>> EventsAsync(
+        string key, CancellationToken ct, IReadOnlyList<string>? kinds = null)
+    {
+        var query = kinds is { Count: > 0 }
+            ? "?" + string.Join("&", kinds.Select(k => "kind=" + Uri.EscapeDataString(k)))
+            : "";
+        return await Client.GetAsync<List<IssueEventDto>>($"/api/issues/{key}/events{query}", ct) ?? [];
+    }
 
     /// <summary>Into a column. The board decides the rank; nothing here has an opinion about it.</summary>
     public Task<IssueDto?> MoveAsync(string key, int statusId, CancellationToken ct) =>
@@ -885,9 +966,31 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public async Task<IReadOnlyList<AreaDto>> ProjectAreasAsync(int projectId, CancellationToken ct) =>
         await Client.GetAsync<List<AreaDto>>($"/api/projects/{projectId}/areas", ct) ?? [];
 
+    /// <summary>A new area in a project, last among its siblings; `parentId` puts it under a top-level area.</summary>
+    public Task<AreaDto?> AddAreaAsync(int projectId, AreaCreateRequest request, CancellationToken ct) =>
+        Client.PostAsync<AreaDto>($"/api/projects/{projectId}/areas", request, ct);
+
+    /// <summary>An area's name, its summary, or both; a field left null keeps its value. Never carries a parent.</summary>
+    public Task<AreaDto?> EditAreaAsync(long id, AreaPatchRequest request, CancellationToken ct) =>
+        Client.WriteAsync<AreaDto>(HttpMethod.Patch, $"/api/areas/{id}", request, ct);
+
     /// <summary>Each area's TRL and what stops the next level, for the one project or every one the key can see.</summary>
-    public Task<ReadinessDto?> ReadinessAsync(int? projectId, CancellationToken ct) =>
-        Client.GetAsync<ReadinessDto>($"/api/readiness{(projectId is { } id ? $"?projectId={id}" : "")}", ct);
+    public Task<ReadinessDto?> ReadinessAsync(int? projectId, DateTimeOffset? since, CancellationToken ct)
+    {
+        var query = new List<string>();
+        if (projectId is { } id) query.Add($"projectId={id}");
+        if (since is { } from) query.Add($"since={Uri.EscapeDataString(from.ToString("o", System.Globalization.CultureInfo.InvariantCulture))}");
+
+        return Client.GetAsync<ReadinessDto>($"/api/readiness{(query.Count == 0 ? "" : "?" + string.Join("&", query))}", ct);
+    }
+
+    /// <summary>A project's ladder: the version, the ladder and its YAML, and who last changed it.</summary>
+    public Task<ProjectLadderDto?> LadderAsync(int projectId, CancellationToken ct) =>
+        Client.GetAsync<ProjectLadderDto>($"/api/projects/{projectId}/ladder", ct);
+
+    /// <summary>A project's ladder proposals in one state, or <c>all</c>, oldest first.</summary>
+    public async Task<List<LadderProposalDto>> LadderProposalsAsync(int projectId, string state, CancellationToken ct) =>
+        await Client.GetAsync<List<LadderProposalDto>>($"/api/projects/{projectId}/ladder/proposals?state={Uri.EscapeDataString(state)}", ct) ?? [];
 
     /// <summary>A new loose capability on a project: no ambition, so no position.</summary>
     public Task<CapabilityDto?> AddProjectCapabilityAsync(int projectId, CapabilityCreateRequest request, CancellationToken ct) =>
@@ -896,6 +999,13 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <summary>One or more lines of a capability named by its own id; a field left null keeps its value.</summary>
     public Task<CapabilityDto?> EditCapabilityByIdAsync(long id, CapabilityPatchRequest request, CancellationToken ct) =>
         Client.WriteAsync<CapabilityDto>(HttpMethod.Patch, $"/api/capabilities/{id}", request, ct);
+
+    /// <summary>
+    /// The same edit with a body sent as it stands. A take-out sends <c>areaId</c> and <c>level</c> as null, and the
+    /// client leaves a null out of a typed request, which would send nothing.
+    /// </summary>
+    public Task<CapabilityDto?> EditCapabilityByIdAsync(long id, RawJson body, CancellationToken ct) =>
+        Client.WriteAsync<CapabilityDto>(HttpMethod.Patch, $"/api/capabilities/{id}", body, ct);
 
     /// <summary>Takes a capability away by its own id. The route answers 204, so there is nothing to read back.</summary>
     public Task RemoveCapabilityByIdAsync(long id, CancellationToken ct) =>
@@ -971,6 +1081,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <summary>Declares the issue finished with no code, with the reason; an empty reason clears the declaration.</summary>
     public Task<IssueDto?> SetNoCodeAsync(string key, string reason, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/no-code", new NoCodeRequest(reason), ct);
+
+    /// <summary>Replaces the issue's human note whole; a note with all three parts empty clears it.</summary>
+    public Task<IssueDto?> SetHumanNoteAsync(string key, HumanNoteDto note, CancellationToken ct) =>
+        Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/human-note", note, ct);
 
     /// <summary>Marks the issue a stopgap with the reason and, where given, the issue that fixes the cause; an empty reason clears both.</summary>
     public Task<IssueDto?> SetStopgapAsync(string key, string reason, string? causeKey, CancellationToken ct) =>

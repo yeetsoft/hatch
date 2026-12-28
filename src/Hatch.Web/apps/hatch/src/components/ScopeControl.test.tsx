@@ -86,6 +86,18 @@ describe('ScopeControl', () => {
     expect(rows(html)[0]).toContain('<svg');
   });
 
+  it('keeps the full trigger and drops the cluster where the bar has no room for it', () => {
+    const levelled = [{ ...three[0], priority: 'expedited' }, ...three.slice(1)] as Project[];
+    const drawn = (cluster: boolean) => renderToStaticMarkup(
+      <ScopeControl projects={levelled} keys={[]} onChange={noop} onApply={noop} cluster={cluster} />,
+    );
+    expect(drawn(true)).toContain('hatch-scope-cluster');
+    const without = drawn(false);
+    expect(without).not.toContain('hatch-scope-cluster');
+    expect(trigger(without)).toContain('All projects');
+    expect(trigger(without)).toContain('hatch-scope-control__trigger-glyph--expedite');
+  });
+
   it('lists every project in the panel, scoped or not', () => {
     const html = render(three, ['AER']);
     expect(rows(html)).toHaveLength(3);

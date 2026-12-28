@@ -38,6 +38,7 @@ const node = (over: Partial<BallotNode> = {}): BallotNode => ({
   isTerminal: false,
   children: [],
   questions: [],
+  pictures: [],
   ...over,
 });
 
@@ -243,6 +244,30 @@ describe('BallotTree', () => {
     expect(html).not.toContain('Decided without you');
     expect(html).toContain('>Keep<');
     expect(html).toContain('>Overturn<');
+  });
+
+  it('names what the board settled on as decided without you, and offers the recommendation to overturn with', () => {
+    const options = [
+      { label: 'by hand', detail: null, recommended: true, needsPerson: true },
+      { label: 'skip', detail: null, recommended: false, goesOn: true },
+    ];
+    const html = render([node({ questions: [question({ lookBack: true, level: 'build', settledOn: 'skip', options })] })]);
+
+    expect(html).toContain('<strong>Decided without you</strong>: skip</p>');
+    expect(html).not.toContain('<strong>Decided without you</strong>: by hand');
+    expect(html).toContain('>Keep<');
+  });
+
+  it('says what the board settled in the look-back row', () => {
+    const settledAt = '2026-01-10T11:00:00Z';
+    const options = [{ label: 'skip', detail: null, recommended: true }];
+    const settle = { at: null, option: null, needsPerson: false, why: null, whyText: null, stoppedAt: null, waitMinutes: 30 };
+    const html = render([
+      node({ questions: [question({ lookBack: true, level: 'build', undo: 'easy', settledAt, settledOn: 'skip', settle, options })] }),
+    ]);
+
+    expect(html).toContain('The board went ahead on &quot;skip&quot; at ');
+    expect(html).toContain('after the 30-minute wait for easy questions, at build.');
   });
 
   it('gives each of two questions on one issue its own box', () => {

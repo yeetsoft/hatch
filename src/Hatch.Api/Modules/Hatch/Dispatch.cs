@@ -20,7 +20,7 @@ namespace Hatch.Api.Modules.Hatch;
 public sealed class Dispatch(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
     IAuthService? keys = null, RunnerSessions? sessions = null, Runners? runners = null,
-    ISiteSettingsService? siteSettings = null)
+    ISiteSettingsService? siteSettings = null, TreeShare? treeShare = null, LoadShare? loadShare = null)
 {
     /// <summary>The seconds a stalled issue resumes itself after, as <see cref="IssueClaims"/> reads it.</summary>
     public int StallResumeSeconds => claims.StallResumeSeconds;
@@ -205,8 +205,47 @@ public sealed class Dispatch(
     public Task<ScanLoad> LoadAsync(ScanCaller caller, CancellationToken ct) =>
         ReadLoadAsync(caller, time.GetUtcNow(), ct);
 
+    /// <summary>
+    /// The load for a read that can be a few seconds old (HA-3890): the one in hand when nothing it reads has been
+    /// written, the one being built when a caller is already building it, else a new one, built on the tree
+    /// <see cref="TreeShare"/> holds. Only <c>GET work/queue</c> and <c>GET attention</c> ask for it. Anything that
+    /// acts on a row - a take, a verdict, a hop, <c>work/next</c> - reads <see cref="LoadAsync"/>, which is always new.
+    /// </summary>
+    /// <remarks>
+    /// What depends on who asks is applied here, after the share (<see cref="ForCallerAsync"/>), so one load serves
+    /// every caller and each gets the answer it would get alone.
+    /// </remarks>
+    public async Task<ScanLoad> SharedLoadAsync(ScanCaller caller, CancellationToken ct)
+    {
+        if (treeShare is null || loadShare is null || loadShare.Life <= TimeSpan.Zero) return await LoadAsync(caller, ct);
+
+        var shared = await loadShare.GetAsync(LoadShare.Key, async (_, token) =>
+        {
+            var tree = await treeShare.ReadAsync(db, actors, token);
+            var load = await ReadLoadAsync(caller, time.GetUtcNow(), token, tree.Tree, tree.EndsAt, forCaller: false);
+            return new AnswerShare<ScanLoad>.Built(load, tree.EndsAt);
+        }, ct);
+
+        return await ForCallerAsync(shared, time.GetUtcNow(), ct);
+    }
+
+    /// <summary>
+    /// The two parts of a load that follow the caller's scope, laid over a load that does not: the claim lineage
+    /// (<see cref="HatchContext.CanSeeProject"/> and no statement) and the playbooks of the projects the caller
+    /// sees. The clock is the caller's own. A fresh load goes through here too, so the two cannot drift.
+    /// </summary>
+    private async Task<ScanLoad> ForCallerAsync(ScanLoad load, DateTimeOffset now, CancellationToken ct) =>
+        load with
+        {
+            Now = now,
+            Lineage = await claims.LineageAsync(db, actors, now, ct, load.Tree),
+            Playbooks = load.Playbooks.Where(p => p.ProjectId is not { } projectId || db.CanSeeProject(projectId)).ToList(),
+        };
+
     /// <summary>Reads and records one <see cref="ScanLoad"/>, for <see cref="LoadAsync"/> and the one a plain scan reads for itself.</summary>
-    private async Task<ScanLoad> ReadLoadAsync(ScanCaller caller, DateTimeOffset now, CancellationToken ct)
+    private async Task<ScanLoad> ReadLoadAsync(
+        ScanCaller caller, DateTimeOffset now, CancellationToken ct,
+        PriorityTree? tree = null, DateTimeOffset? goodUntil = null, bool forCaller = true)
     {
         // Pushed so the tree PriorityTree.ForAsync builds inside this read is
         // tagged by this caller - the same tag a scan's own tree carries -
@@ -215,10 +254,10 @@ public sealed class Dispatch(
         var frame = ScanFrame.Push(caller);
         try
         {
-            var load = await ScanLoad.ReadAsync(this, db, actors, claims, now, ct);
+            var load = await ScanLoad.ReadAsync(this, db, actors, claims, now, ct, tree, goodUntil);
             ScanMetrics.LoadFinished(caller);
             ScanTally.Current?.RecordLoad(caller);
-            return load;
+            return forCaller ? await ForCallerAsync(load, now, ct) : load;
         }
         finally
         {
@@ -772,6 +811,9 @@ public sealed class Dispatch(
         // Untracked and without the descriptions: a scan judges by columns and
         // reads a description only for its length, see ScanCandidates.
         var read = await ScanCandidates.ReadAsync(db, query.OrderBy(i => i.Rank).ThenBy(i => i.Id), ct);
+        // A shared load's tree can be a few seconds older than the rows: an issue filed since is not in it, and the
+        // family gate indexes the tree directly. It is left out until the next load holds it.
+        if (load.GoodUntil is not null) read.Issues.RemoveAll(i => !tree.TryGet(i.Id, out _));
         var candidates = read.Issues;
 
         foreach (var project in candidates.Where(i => i.Project is not null).Select(i => i.Project!).DistinctBy(p => p.Id))
@@ -860,7 +902,7 @@ public sealed class Dispatch(
             // A task waiting on its story's pull request has none of its own to
             // merge, so it has no place in the train - and left in, a row with no
             // checks at all would be elected head over a real pull request.
-            var merging = inTrain.Where(i => !family.IsWaiting(i.Id)).ToList();
+            var merging = inTrain.Where(i => !family.IsWaiting(i.Id)).Select(MergesRow.Of).ToList();
             (_, trainSlots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixOutages, fixes, now, ct);
 
             if (keys is not null && runners is not null)
@@ -886,7 +928,7 @@ public sealed class Dispatch(
         // as StalledAt pre-filters which candidates could be mid-round-trip.
         Dictionary<long, int>? sendBackStreaks = implementation is null
             ? null
-            : await SendBackStreak.CountsAsync(db, candidates.Select(i => i.Id).ToList(), implementation.Name, ct);
+            : await SendBackStreak.CountsAsync(db, candidates.Select(i => i.Id).ToList(), implementation.Name, claims.StallResumeLimit, ct);
 
         return new FoldBundle(
             candidates, byColumn, epics, review, merges, verdicts, builds, landed, assignees,
@@ -926,7 +968,7 @@ public sealed class Dispatch(
     private async Task ResolveRepoSourcedOnceAsync(EfHatchProject project, CancellationToken ct)
     {
         if (repoSourced.ContainsKey(project.Id)) return;
-        var (resolved, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (resolved, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
         repoSourced[project.Id] = resolved;
         repoSourcedRows[project.Id] = fileRows;
     }
@@ -1151,7 +1193,7 @@ public sealed class Dispatch(
             foreach (var session in runner.Sessions)
             {
                 if (!IsLiveSession(session, runner.Config, now, liveSince)) continue;
-                peers.Add(new Peer($"session:{session.Id}", runner.Name, session.Where ?? "", await RunnerDeclaration.OfAsync(runner, [session], actors, ct), session.LastSeenAt, session.Pulling));
+                peers.Add(new Peer($"session:{session.Id}", runner.Name, session.Where ?? "", await RunnerDeclaration.OfAsync(runner, [session], actors, ct, now), session.LastSeenAt, session.Pulling));
             }
         }
 
@@ -1176,6 +1218,9 @@ public sealed class Dispatch(
         if (session.Kind != EfHatchRunner.LoopKind || session.State != EfHatchRunner.Running) return false;
         if (session.ExhaustedUntil is { } exhaustedUntil && exhaustedUntil > now) return false;
         if (session.AgentDownUntil is { } agentDownUntil && agentDownUntil > now) return false;
+
+        // A loop stood down for a takeover still beats as running, but a conversation has its machine: it can take no ticket.
+        if (session.HoldingTakeoverId is not null) return false;
 
         var bounds = RunnerSessions.Effective(config, session);
         if (bounds.UntilAt.Value is { } untilAt && untilAt <= now) return false;
@@ -1882,7 +1927,7 @@ public sealed class Dispatch(
     /// by whichever of them is doing the fetching.
     /// </summary>
     private async Task<(Dictionary<long, MergeWork.Judgement> Judged, IReadOnlyDictionary<long, TrainSlot> Slots)> ReadTrainAsync(
-        IReadOnlyList<EfHatchIssue> merging,
+        IReadOnlyList<MergesRow> merging,
         IReadOnlyDictionary<long, (int Level, string? FromKey)> effective,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> verdicts,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchBuildCheck>> builds,
@@ -1936,7 +1981,7 @@ public sealed class Dispatch(
     /// which row <see cref="Blocked"/> happened to be judging at the time.
     /// </remarks>
     public static IReadOnlyDictionary<long, TrainSlot> Train(
-        IReadOnlyList<EfHatchIssue> merging,
+        IReadOnlyList<MergesRow> merging,
         IReadOnlyDictionary<long, MergeWork.Judgement> judged,
         IReadOnlyDictionary<long, (int Level, string? FromKey)> effective,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> verdicts,
@@ -1982,7 +2027,7 @@ public sealed class Dispatch(
     /// the issue's last change of column - an earlier visit's mark is not this one's.
     /// </summary>
     private static bool HoldsMark(
-        EfHatchIssue issue,
+        MergesRow issue,
         MergeWork.Judgement judgement,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> verdicts,
         IReadOnlyDictionary<long, DateTimeOffset> statusChanges)
@@ -2030,7 +2075,7 @@ public sealed class Dispatch(
     /// <param name="FixesTrunk">Whether a failing trunk names this row as its fix.</param>
     /// <param name="PreApproved">Whether the row's effective pre-approval is <see cref="PreApprovalLevels.PreApproved"/>.</param>
     public sealed record TrainRow(
-        EfHatchIssue Issue, TrainSlot Slot, MergeWork.Judgement Judgement, int Level, string? FromKey, bool FixesTrunk, bool PreApproved);
+        MergesRow Issue, TrainSlot Slot, MergeWork.Judgement Judgement, int Level, string? FromKey, bool FixesTrunk, bool PreApproved);
 
     /// <summary>
     /// A task in the merges column that rides its story's pull request: it has no place in the train, and waits on the story.
@@ -2120,12 +2165,9 @@ public sealed class Dispatch(
         var statuses = await OrderedStatusesAsync(ct);
         if (Columns.Merges(statuses) is not { } merges) return TrainWalk.Empty;
 
-        var inTrain = await db.Issues.BoardsOnly().AsNoTracking()
+        var inTrain = await MergesRow.ReadAsync(db.Issues.BoardsOnly().AsNoTracking()
             .Where(i => i.StatusId == merges.Id)
-            .OrderBy(i => i.Rank).ThenBy(i => i.Id)
-            .Include(i => i.Project).ThenInclude(p => p!.Repositories)
-            .Include(i => i.Contribution)
-            .ToListAsync(ct);
+            .OrderBy(i => i.Rank).ThenBy(i => i.Id), ct);
         if (inTrain.Count == 0) return TrainWalk.Empty;
 
         var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
@@ -3168,6 +3210,8 @@ public sealed class Dispatch(
         IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds,
         IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null) =>
         !string.IsNullOrWhiteSpace(issue.PullRequestUrl)
+        // An empty pull request declared as no code has nothing for a check to read.
+        && !NoCode.Declared(issue)
         && Columns.Approves(statuses, from, issue.Project!.CheckApprovesMerge) is { } approved
         // A row waiting on the trunk's fix is not one a passing check carries on:
         // its branch is not green, it is waiting on someone else's. Nor is one marked
@@ -3861,6 +3905,7 @@ public sealed class Dispatch(
         // review self-move the review judge already folds - nothing is handed
         // to any runner on that row, and its own sentence says why.
         var ownContribution = RecordedBranches.OwnPullRequest(issue.PullRequestUrl, issue.Contribution?.PullRequestUrl);
+        var contributionPreApproved = issue.Contribution?.PreApprovedFor is not null;
         var judged = conflicts
             ? ReviewWork.Judge(
                 issue, verdicts, builds, issue.RecordedBranch, gate.EffectivePreApproval(issue.Id).Level,
@@ -3870,10 +3915,10 @@ public sealed class Dispatch(
                     family.Children(issue.Id).Count > 0,
                     Columns.Advance(statuses, from) is { MergesPullRequest: true }),
                 trunks,
-                mayBringCurrent: ReviewWork.MayWorkBranch(issue.Project!.RunnersWorkContributions, ownContribution))
+                mayBringCurrent: ReviewWork.MayWorkBranch(issue.Project!.RunnersWorkContributions, ownContribution, contributionPreApproved))
             : (ReviewWork.Judgement?)null;
         var contributionHeld = judged is { } reviewJudged
-            && ReviewWork.HeldContribution(issue.Project!.RunnersWorkContributions, ownContribution, reviewJudged);
+            && ReviewWork.HeldContribution(issue.Project!.RunnersWorkContributions, ownContribution, reviewJudged, contributionPreApproved);
         var reviewIdle = judged is { Fold: not null } || contributionHeld;
         if (!reviewIdle && TagFold(issue, from, tags ?? TagDeclaration.Unjudged, gate) is { } tagBlock)
             return new Blocking(tagBlock, BlockedKinds.Other) { Stuck = false };
@@ -4219,11 +4264,12 @@ public sealed class Dispatch(
     /// by it (HA-202). Beside the merge arm stands the close arm (HA-472): a
     /// pre-approved issue, or one in a project whose CheckApprovesMerge is on,
     /// in review with no pull request and a column to close to, whose children
-    /// are all done; or a declared issue (<see cref="NoCode"/>) in review with no
-    /// pull request and a column to close to, carried when it is pre-approved
-    /// or its project's NoCodeCloses is on - the merge setting (CheckApprovesMerge)
-    /// alone never carries a childless one, and a declared issue with open
-    /// children still waits for them. The order
+    /// are all done; or a declared issue (<see cref="NoCode"/>) in review with a
+    /// column to close to, carried when it is pre-approved or its project's
+    /// NoCodeCloses is on - the merge setting (CheckApprovesMerge) alone never
+    /// carries a childless one, and a declared issue with open children still
+    /// waits for them. A declared issue has a pull request only where the board
+    /// read it as changing no files (<c>POST work/{key}/emptied</c>). The order
     /// matters only where a board ticks both ExpressSkips and ParentPulls on
     /// the same column and an epic stands exactly in the implementation
     /// column - see HA-113's own decision on the overlap. Never on a move that
@@ -4299,8 +4345,8 @@ public sealed class Dispatch(
 
         if (Columns.AwaitingReview(statuses)?.Id == from.Id
             && Columns.Closes(statuses, from) is not null
-            && ((effectivePreApproval == PreApprovalLevels.PreApproved || issue.Project!.CheckApprovesMerge) && family.Children(issue.Id).Count > 0 || NoCode.Declared(issue) && (effectivePreApproval == PreApprovalLevels.PreApproved || issue.Project!.NoCodeCloses))
-            && issue.PullRequestUrl is not { Length: > 0 }
+            && ((effectivePreApproval == PreApprovalLevels.PreApproved || issue.Project!.CheckApprovesMerge) && family.Children(issue.Id).Count > 0 && issue.PullRequestUrl is not { Length: > 0 }
+                || NoCode.Declared(issue) && (effectivePreApproval == PreApprovalLevels.PreApproved || issue.Project!.NoCodeCloses))
             && (IssueTypeKinds.RunsChildren(issue.Type)
                 ? family.EpicFold(issue.Id, statuses) is null
                 : family.OpenChildren(issue.Id).Count == 0))
@@ -4422,8 +4468,8 @@ public sealed class Dispatch(
     /// folds every move, and empty too for a good copy that simply names
     /// nothing of its own (<c>playbooks: []</c>).
     /// </summary>
-    private async Task<(RepoSourcedPlaybooks? RepoSourced, IReadOnlyList<EfHatchPlaybook> Rows, PlaybookFileReference? File)> ResolveRepoSourcedAsync(
-        EfHatchProject project, CancellationToken ct)
+    private static async Task<(RepoSourcedPlaybooks? RepoSourced, IReadOnlyList<EfHatchPlaybook> Rows, PlaybookFileReference? File)> ResolveRepoSourcedAsync(
+        HatchContext db, EfHatchProject project, CancellationToken ct)
     {
         if (!project.RepoSourced) return (null, [], null);
 
@@ -4568,7 +4614,7 @@ public sealed class Dispatch(
                 continue;
             }
 
-            var (repoSourced, fileRows, file) = await ResolveRepoSourcedAsync(project, ct);
+            var (repoSourced, fileRows, file) = await ResolveRepoSourcedAsync(db, project, ct);
             byProject[id] = (
                 fileRows.Concat(repoSourced is not null ? tableRows.Where(p => p.ProjectId == null) : tableRows).ToList(),
                 file);
@@ -4635,7 +4681,7 @@ public sealed class Dispatch(
 
         var (repoSourced, fileRows, file) = project is null
             ? ((RepoSourcedPlaybooks?)null, (IReadOnlyList<EfHatchPlaybook>)[], (PlaybookFileReference?)null)
-            : await ResolveRepoSourcedAsync(project, ct);
+            : await ResolveRepoSourcedAsync(db, project, ct);
 
         var query = db.Playbooks.AsNoTracking()
             .Include(p => p.FromStatus)
@@ -4660,7 +4706,7 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<List<EfHatchPlaybook>> PlaybooksForAsync(ScanLoad load, EfHatchProject project, CancellationToken ct)
     {
-        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
         return repoSourced is null
             ? load.Playbooks
             : fileRows.Concat(load.Playbooks.Where(p => p.ProjectId == null)).ToList();
@@ -4687,7 +4733,7 @@ public sealed class Dispatch(
             .FirstOrDefaultAsync(p => p.Id == projectId, ct);
         if (project is null) return null;
 
-        var (_, rows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (_, rows, _) = await ResolveRepoSourcedAsync(db, project, ct);
         return rows.FirstOrDefault(r => r.Id == id);
     }
 
@@ -4809,13 +4855,23 @@ public sealed class Dispatch(
     /// Null here reads as "waits for a person to start it" in
     /// <see cref="Blocked"/>. Any other issue keeps <paramref name="matched"/>.
     /// The one rule the scan, a named dispatch and the hop write all apply.
+    /// A draft with <see cref="NothingToShape"/> takes none.
     /// </summary>
     public static EfHatchPlaybook? DraftRow(
         EfHatchPlaybook? matched, List<EfHatchPlaybook> playbooks, EfHatchIssue issue,
         EfHatchStatus from, int to, List<EfHatchStatus> statuses, bool isParent) =>
-        ShapeStands(issue, from, statuses)
-            ? MatchShaping(playbooks, from.Id, to, issue.Type, isParent, issue.ProjectId)
-            : matched;
+        !ShapeStands(issue, from, statuses) ? matched
+        : NothingToShape(issue.CreatedBy, issue.StartedAt) ? null
+        : MatchShaping(playbooks, from.Id, to, issue.Type, isParent, issue.ProjectId);
+
+    /// <summary>
+    /// Whether an ambition is one a climb filed and nobody has started yet. The board files it with its
+    /// capabilities already on it, so no shaping row is aimed at it, even where it stands in the column that
+    /// shapes. That is where a marked one waits once it is designed. Once it has been started it is shaped
+    /// again like any other. Only a climb files an ambition as <see cref="ReflectionCadenceJob.Actor"/>.
+    /// </summary>
+    public static bool NothingToShape(string createdBy, DateTimeOffset? startedAt) =>
+        createdBy == ReflectionCadenceJob.Actor && startedAt is null;
 
     /// <summary>
     /// The row a marked, undesigned issue takes in the design column, where
@@ -4856,6 +4912,7 @@ public sealed class Dispatch(
         List<EfHatchStatus> statuses, bool isParent, CancellationToken ct)
     {
         if (to is null || !ShapeStands(issue, from, statuses)) return (matched, false);
+        if (NothingToShape(issue.CreatedBy, issue.StartedAt)) return (null, false);
         var shapingMatch = await MatchShapingAsync(from.Id, to.Id, issue.Type, isParent, issue.ProjectId, ct);
         return (shapingMatch, shapingMatch?.Playbook is not null);
     }
@@ -4889,6 +4946,37 @@ public sealed class Dispatch(
         playbooks
             .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
                         && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("brainstorm"))
+                        && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// The playbook that would run a screening for this project - the row a
+    /// screening is filed under. The same body as <see cref="MatchBrainstorm"/>
+    /// with the screening type in its place. Null when nothing covers it.
+    /// </summary>
+    public static EfHatchPlaybook? MatchScreening(List<EfHatchPlaybook> playbooks, int projectId) =>
+        playbooks
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
+                        && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("screening"))
+                        && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// The playbook that would run a shaping for this project - the row a
+    /// shaping is filed under. The same body as <see cref="MatchBrainstorm"/>
+    /// with the shaping type in its place. Null when nothing covers it. Not
+    /// <see cref="MatchShapingAsync"/>, which finds the row that shapes an ambition.
+    /// </summary>
+    public static EfHatchPlaybook? MatchAreaShaping(List<EfHatchPlaybook> playbooks, int projectId) =>
+        playbooks
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
+                        && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("shaping"))
                         && (p.ProjectId == null || p.ProjectId == projectId))
             .OrderByDescending(p => p.ProjectId is not null)
             .ThenByDescending(p => p.Specificity)
@@ -4948,12 +5036,52 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<EfHatchStatus?> ShapingColumnAsync(EfHatchProject project, List<EfHatchStatus> statuses, CancellationToken ct)
     {
-        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
 
         var query = db.Playbooks.AsNoTracking().Where(p => p.ShapesAmbition);
         if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
 
         return ShapingColumn(fileRows.Concat(await query.ToListAsync(ct)).ToList(), statuses, project.Id);
+    }
+
+    /// <summary>
+    /// The playbooks <see cref="LadderChecks.Check"/> weighs a ladder's
+    /// coverage against: a repo-sourced project's file rows beside the
+    /// board-wide and the project's own table rows, read as
+    /// <see cref="ShapingColumnAsync"/> reads its own. <paramref name="project"/>
+    /// is loaded with <c>Include(Repositories)</c>, as <see cref="ResolveRepoSourcedAsync"/>
+    /// needs.
+    /// </summary>
+    /// <remarks>
+    /// A file row carries no <see cref="EfHatchPlaybook.FromStatus"/> -
+    /// <see cref="ResolveRepoSourcedAsync"/> builds it without one - but
+    /// <see cref="MatchWeave"/> reads <c>FromStatus.SortOrder</c> to find the
+    /// leftmost column covering an epic, so it is set here from the live
+    /// statuses before the row is handed to a check. No existing caller of
+    /// <see cref="ResolveRepoSourcedAsync"/> combines a file row with
+    /// <see cref="MatchWeave"/> this way.
+    /// </remarks>
+    public Task<List<EfHatchPlaybook>> PlaybooksForLadderAsync(EfHatchProject project, CancellationToken ct) =>
+        PlaybooksForLadderAsync(db, project, ct);
+
+    /// <summary><see cref="PlaybooksForLadderAsync(EfHatchProject, CancellationToken)"/> for a caller holding a context and no dispatcher.</summary>
+    public static async Task<List<EfHatchPlaybook>> PlaybooksForLadderAsync(HatchContext db, EfHatchProject project, CancellationToken ct)
+    {
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
+
+        IQueryable<EfHatchPlaybook> query = db.Playbooks.AsNoTracking().Include(p => p.FromStatus);
+        if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
+
+        var tableRows = await query.ToListAsync(ct);
+        if (fileRows.Count == 0) return tableRows;
+
+        var statuses = await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+        foreach (var row in fileRows)
+        {
+            if (statuses.TryGetValue(row.FromStatusId, out var status)) row.FromStatus = status;
+        }
+
+        return fileRows.Concat(tableRows).ToList();
     }
 
     /// <summary>
@@ -4984,7 +5112,7 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<EfHatchStatus?> DesigningColumnAsync(EfHatchProject project, List<EfHatchStatus> statuses, CancellationToken ct)
     {
-        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(db, project, ct);
 
         var query = db.Playbooks.AsNoTracking().Where(p => p.Designs);
         if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
@@ -5579,6 +5707,11 @@ public sealed class Disclosure
 /// cutoff <see cref="Runners"/> draws; empty where there is no runner store. The
 /// WIP load's runner test judges against it, and never runs a runner's scan.
 /// </param>
+/// <param name="GoodUntil">
+/// Set on a load that was shared (<see cref="LoadShare"/>): the instant it stops being handed out, and so the
+/// latest a reader of it may go on saying what it said. Null on a load read for one caller. A load that is shared
+/// may also lack an issue filed after its tree was built, so a fold drops a candidate its tree does not hold.
+/// </param>
 public sealed record ScanLoad(
     DateTimeOffset Now,
     List<EfHatchStatus> Statuses,
@@ -5591,7 +5724,8 @@ public sealed record ScanLoad(
     IReadOnlyDictionary<Guid, EfHatchRunnerConfig> RunnerConfigsByKeyId,
     TrunkOutageMap FixOutages,
     IReadOnlyList<Runner>? Joined,
-    IReadOnlyList<RunnerDeclaration> Fleet)
+    IReadOnlyList<RunnerDeclaration> Fleet,
+    DateTimeOffset? GoodUntil = null)
 {
     /// <summary>Every issue a trunk names as its fix, from the one read of <see cref="FixOutages"/>.</summary>
     public IReadOnlySet<long> FixIssueIds => FixOutages.FixIssueIds;
@@ -5602,7 +5736,8 @@ public sealed record ScanLoad(
     /// already answer with, so a refused scan never pays for any of it.
     /// </summary>
     public static async Task<ScanLoad> ReadAsync(
-        Dispatch dispatch, HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now, CancellationToken ct)
+        Dispatch dispatch, HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now, CancellationToken ct,
+        PriorityTree? shared = null, DateTimeOffset? goodUntil = null)
     {
         // One instant for the whole pass. A scan in which the clock moved
         // between two rows could fold one card and not its neighbour for a
@@ -5613,13 +5748,12 @@ public sealed record ScanLoad(
         // applies, and a parent is never closed over a child the key cannot
         // see. The issue dispatched is still one the key can see - the
         // candidates come through the filter, in the fold.
-        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        var tree = shared ?? await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
 
         // The tree's own read, not a second query: it already ordered every
         // status by (SortOrder, Id) to build itself.
         var statuses = tree.Statuses;
 
-        var lineage = await claims.LineageAsync(db, actors, now, ct, tree);
         var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
         var family = await FamilyGate.ForAsync(db, actors, statuses, ct, tree);
 
@@ -5638,7 +5772,9 @@ public sealed record ScanLoad(
         // Wip property rather than the static class of the same name.
         var wip = await global::Hatch.Api.Modules.Hatch.Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, tree, family);
         if (wip is not null) await global::Hatch.Api.Modules.Hatch.Wip.ReadDecisionsAsync(db, wip, tree, ct);
-        var playbooks = await db.Playbooks.AsNoTracking()
+        // Every board's and the board-wide rows, whoever asks: the caller's own scope is laid over them
+        // afterwards (Dispatch.ForCallerAsync), so the one read serves every caller of a shared load.
+        var playbooks = await db.Playbooks.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Include(p => p.FromStatus)
             .Include(p => p.ToStatus)
             .ToListAsync(ct);
@@ -5648,7 +5784,8 @@ public sealed record ScanLoad(
         // put these first among their own priority, so they read one answer.
         var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct, tree);
 
-        return new ScanLoad(now, statuses, tree, lineage, gate, family, wip, playbooks, runnerConfigs, fixOutages, joined, fleet);
+        // The lineage follows the caller's scope, so it is laid over afterwards too: see Dispatch.ForCallerAsync.
+        return new ScanLoad(now, statuses, tree, ClaimLineage.Empty, gate, family, wip, playbooks, runnerConfigs, fixOutages, joined, fleet, goodUntil);
     }
 }
 
@@ -5981,6 +6118,179 @@ public sealed class PriorityTree
         return await ForAsync(db, actors, ct, ignoreFilters: true, await VisibleIdsAsync(db, ct), boardsOnly: false);
     }
 
+    /// <summary>
+    /// A tree that answers <see cref="PriorityChain"/> and <see cref="ProjectOf"/> and nothing else, for a
+    /// read that looks back at pauses. It reads every board issue's parent,
+    /// priority and setter, over every project, and who may set a level across
+    /// a project line. It reads no question, claim or omission, so its cost
+    /// does not grow with the history. Every other answer it gives is wrong.
+    /// </summary>
+    internal static async Task<PriorityTree> ForChainsAsync(
+        HatchContext db, IActorDirectory actors, IReadOnlyList<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        ScanTally.Current?.RecordTreeBuild();
+        ScanMetrics.TreeBuilt(ScanFrame.Current?.Caller.Name ?? ScanTally.Current?.Route ?? "unrouted");
+
+        var rows = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Select(i => new { i.Id, i.ParentId, i.Priority, i.ProjectId, i.PrioritySetBy })
+            .ToListAsync(ct);
+
+        return new PriorityTree(
+            rows.ToDictionary(r => r.Id, r => (r.ParentId, "", r.Priority, (int?)null)),
+            projects: rows.ToDictionary(r => r.Id, r => r.ProjectId),
+            setters: rows.ToDictionary(r => r.Id, r => ((Guid?)null, r.PrioritySetBy)),
+            authority: await SetterAuthority.ReadAsync(db, actors, statuses.ToList(), ct));
+    }
+
+    /// <summary>
+    /// The tree one issue's own answer needs: itself, every ancestor above it,
+    /// and its direct children - named only so <see cref="Disclose"/> can tell
+    /// a hidden child from none. One statement a level of the ancestor chain,
+    /// as <see cref="AncestorChains.ForAsync"/> reads, rather than every issue
+    /// on the board - what <see cref="IssueProjection.ToDtoAsync"/> reads
+    /// instead of <see cref="ForReaderAsync"/> for the single-issue case.
+    /// </summary>
+    /// <param name="ownProjectRunnerTags">
+    /// The issue's own project's runner tags column, already read by the
+    /// caller rather than read again here - <see cref="EffectiveRunnerTags"/>
+    /// only ever reads the issue's own project's tags, never an ancestor's.
+    /// </param>
+    /// <param name="childrenInFull">
+    /// Read each direct child with the same columns as the issue and its
+    /// ancestors, and its own children as names only - so every level a child
+    /// card shows, and whether one of its children is beyond the reader's scope,
+    /// is answered as the whole tree would answer it. What the rollup card of
+    /// <see cref="PlanController.GetIssuePlan"/> draws a row per child from.
+    /// Off, the children are names only, as the single-issue read wants.
+    /// </param>
+    public static async Task<PriorityTree> ForFamilyAsync(
+        HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, long issueId,
+        string ownProjectRunnerTags, CancellationToken ct, bool childrenInFull = false)
+    {
+        ScanTally.Current?.RecordTreeBuild();
+        ScanMetrics.TreeBuilt(ScanFrame.Current?.Caller.Name ?? ScanTally.Current?.Route ?? "unrouted");
+
+        var terminal = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToHashSet();
+        var loaded = new Dictionary<long, FamilyRow>();
+        var wanted = new List<long> { issueId };
+
+        while (wanted.Count > 0)
+        {
+            var level = wanted;
+
+            var read = await ReadFamilyRowsAsync(db.Issues.IgnoreQueryFilters().Where(i => level.Contains(i.Id)), terminal, ct);
+
+            foreach (var r in read) loaded[r.Id] = r;
+
+            wanted = read
+                .Where(r => r.ParentId is { } parent && !loaded.ContainsKey(parent))
+                .Select(r => r.ParentId!.Value)
+                .Distinct()
+                .ToList();
+        }
+
+        // Issues named only, so Disclose can tell a hidden one from none: the
+        // children, or - for a caller that draws a card per child, who reads
+        // them in full beside the ancestors - their own children.
+        var named = new List<(long Id, long ParentId, string Key)>();
+        var namedOf = new List<long> { issueId };
+
+        if (childrenInFull)
+        {
+            var kids = await ReadFamilyRowsAsync(db.Issues.IgnoreQueryFilters().Where(i => i.ParentId == issueId), terminal, ct);
+            foreach (var k in kids) loaded[k.Id] = k;
+            namedOf = kids.Select(k => k.Id).ToList();
+        }
+
+        if (namedOf.Count > 0)
+        {
+            var stubs = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.ParentId != null && namedOf.Contains(i.ParentId.Value))
+                .Select(i => new { i.Id, ParentId = i.ParentId!.Value, ProjectKey = i.Project!.Key, i.Number })
+                .ToListAsync(ct);
+            named.AddRange(stubs.Select(c => (c.Id, c.ParentId, IssueKey.Format(c.ProjectKey, c.Number))));
+        }
+
+        // Who may set a level across a project line is only asked when the
+        // ancestor chain crosses one, so a family that stays in one project
+        // reads no more - the same test AncestorChains.ForAsync makes.
+        var authority = loaded.Values.Select(r => r.ProjectId).Distinct().Count() > 1
+            ? await SetterAuthority.ReadAsync(db, actors, statuses, ct)
+            : SetterAuthority.Nobody;
+
+        var omissionRows = await db.RunnerOmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(o => loaded.Keys.Contains(o.IssueId))
+            .Select(o => new { o.IssueId, o.RunnerName, o.Reason, o.By, o.At })
+            .ToListAsync(ct);
+
+        var candidates = loaded.Keys.Concat(named.Select(c => c.Id)).ToHashSet();
+        var visible = db.ScopeUnbounded
+            ? null
+            : (await db.Issues.AsNoTracking().Where(i => candidates.Contains(i.Id)).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
+
+        var rows = loaded.ToDictionary(
+            r => r.Key, r => ((long?)r.Value.ParentId, r.Value.Display, r.Value.Priority, r.Value.PreApproval));
+        foreach (var c in named)
+            rows.TryAdd(c.Id, (c.ParentId, c.Key, null, null));
+
+        var ownTags = (IReadOnlyList<string>)RunnerTagColumn.Read(ownProjectRunnerTags);
+        var noTags = (IReadOnlyList<string>)Array.Empty<string>();
+
+        return new PriorityTree(
+            rows,
+            loaded.ToDictionary(r => r.Key, r => (r.Value.Type, r.Value.OnePr, r.Value.ProjectOnePr, r.Value.StatusId, r.Value.HasPr, r.Value.Terminal)),
+            loaded.ToDictionary(r => r.Key, r => ((IReadOnlyList<string>)RunnerTagColumn.Read(r.Value.RunnerTags), r.Key == issueId ? ownTags : noTags)),
+            loaded.ToDictionary(r => r.Key, r => r.Value.Dangerous),
+            omissionRows
+                .GroupBy(o => o.IssueId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (IReadOnlyList<(string Runner, string? Reason, string By, DateTimeOffset At)>)
+                        g.Select(o => (o.RunnerName, o.Reason, o.By, o.At)).ToList()),
+            localModels: loaded.ToDictionary(r => r.Key, r => r.Value.LocalModel),
+            humanWork: loaded.ToDictionary(r => r.Key, r => r.Value.HumanWork),
+            humanWorkLocal: loaded.Where(r => r.Value.HumanWorkLocal == true).Select(r => r.Key).ToHashSet(),
+            projects: loaded.ToDictionary(r => r.Key, r => r.Value.ProjectId),
+            setters: loaded.ToDictionary(r => r.Key, r => (r.Value.PreApprovalSetBy, r.Value.PrioritySetBy)),
+            authority: authority,
+            visible: visible,
+            startedBy: loaded.ToDictionary(r => r.Key, r => r.Value.StartedBy),
+            statuses: statuses,
+            startedAt: loaded.ToDictionary(r => r.Key, r => r.Value.StartedAt));
+    }
+
+    /// <summary>
+    /// <see cref="ForFamilyAsync"/>'s rows for the issues <paramref name="which"/> names: the
+    /// same columns <see cref="ForAsync"/>'s own read carries, for an ancestor chain
+    /// rather than the whole board. Handed a query already past the filters, so each
+    /// opt-out stays at the call that makes it.
+    /// </summary>
+    private static async Task<List<FamilyRow>> ReadFamilyRowsAsync(
+        IQueryable<EfHatchIssue> which, HashSet<int> terminal, CancellationToken ct) =>
+        (await which.AsNoTracking()
+            .Select(i => new
+            {
+                i.Id, i.ParentId, i.Priority, i.PreApproval, ProjectKey = i.Project!.Key, i.Number,
+                i.Type, i.OnePullRequest, ProjectOnePr = i.Project!.OnePullRequest,
+                i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""),
+                i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy,
+                i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.Dangerous, i.RunnerTags, i.StartedBy, i.StartedAt,
+            })
+            .ToListAsync(ct))
+        .Select(r => new FamilyRow(
+            r.Id, r.ParentId, r.Priority, r.PreApproval, IssueKey.Format(r.ProjectKey, r.Number),
+            r.Type, r.OnePullRequest, r.ProjectOnePr, r.StatusId, r.HasPr, terminal.Contains(r.StatusId),
+            r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy,
+            r.LocalModel, r.HumanWork, r.HumanWorkLocal, r.Dangerous, r.RunnerTags, r.StartedBy, r.StartedAt))
+        .ToList();
+
+    private sealed record FamilyRow(
+        long Id, long? ParentId, int? Priority, int? PreApproval, string Display,
+        string Type, bool? OnePr, bool ProjectOnePr, int StatusId, bool HasPr, bool Terminal,
+        int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy,
+        int LocalModel, bool? HumanWork, bool? HumanWorkLocal, string? Dangerous, string RunnerTags,
+        Guid? StartedBy, DateTimeOffset? StartedAt);
+
     private static async Task<PriorityTree> ForAsync(HatchContext db, IActorDirectory actors, CancellationToken ct, bool ignoreFilters, HashSet<long>? visible, bool boardsOnly)
     {
         // The one funnel every build passes through, scan or not, so it is
@@ -6248,6 +6558,30 @@ public sealed class PriorityTree
         }
 
         return (PriorityLevels.Normal, null);
+    }
+
+    /// <summary>
+    /// The issues whose own priority can decide this one's, nearest first: the
+    /// issue itself, then each ancestor <see cref="Effective"/> would read a
+    /// level from - one in another project only where its level today is
+    /// honoured. Each comes with its own level today, null where it sets none.
+    /// For reading the same walk at an earlier instant - see
+    /// <see cref="PauseHistory"/>.
+    /// </summary>
+    internal IReadOnlyList<(long Id, int? Priority)> PriorityChain(long issueId)
+    {
+        var chain = new List<(long, int?)>();
+        var seen = new HashSet<long>();
+        long? at = issueId;
+
+        while (at is { } id && seen.Add(id))
+        {
+            if (!TryGet(id, out var row)) break;
+            if (HonoursAcross(id, issueId, false)) chain.Add((id, row.Priority));
+            at = row.ParentId;
+        }
+
+        return chain;
     }
 
     /// <summary>
@@ -6519,6 +6853,46 @@ public sealed class PriorityTree
 
         return null;
     }
+
+    /// <summary>
+    /// The ambition this issue stands on or hangs beneath, as
+    /// <see cref="IssueServesController.AmbitionAboveAsync"/> reads it from the database: an
+    /// ambition answers with itself, and the walk ends in null at a row this reader's scope
+    /// hides. False where the walk reaches a row this tree does not hold (a list's issue, which
+    /// a board-only tree leaves out), so the caller can read that one the old way; the id is
+    /// then not an answer.
+    /// </summary>
+    internal bool TryAmbitionAtOrAbove(long issueId, out long? ambitionId)
+    {
+        var seen = new HashSet<long>();
+        long? at = issueId;
+
+        while (at is { } id && seen.Add(id))
+        {
+            if (_visible is not null && !_visible.Contains(id)) { ambitionId = null; return true; }
+
+            if (!_onePr.TryGetValue(id, out var row) || !_rows.TryGetValue(id, out var found))
+            {
+                ambitionId = null;
+                return false;
+            }
+
+            if (row.Type == "ambition") { ambitionId = id; return true; }
+            at = found.ParentId;
+        }
+
+        ambitionId = null;
+        return true;
+    }
+
+    /// <summary>The display key of an issue this tree holds, or null for one it does not.</summary>
+    internal string? KeyOf(long id) => _rows.TryGetValue(id, out var row) ? row.Key : null;
+
+    /// <summary>Whether this issue is neither in a terminal column nor a deferred one. False for an id the tree has none for.</summary>
+    internal bool IsOpen(long id) =>
+        _onePr.TryGetValue(id, out var row)
+        && !row.Terminal
+        && !_statuses.Any(s => s.Id == row.StatusId && s.IsDeferred);
 
     /// <summary>
     /// The strictest open question on this issue or any ancestor: its level, the

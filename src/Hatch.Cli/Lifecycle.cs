@@ -12,7 +12,11 @@ public sealed record UsageLimitInfo(DateTimeOffset ResetAt, bool ResetKnown, str
 /// heartbeat answered with one - everything <see cref="Lifecycle.LeaveAsync"/>
 /// needs to push what it left and write the one comment about it.
 /// </summary>
-public sealed record PreemptionInfo(string EmergencyKey, string EmergencyTitle, string? SessionId);
+public sealed record PreemptionInfo(string EmergencyKey, string EmergencyTitle, string? SessionId)
+{
+    /// <summary>A conversation took the runner (HA-3605), and no emergency ticket did.</summary>
+    public bool ByConversation => string.IsNullOrEmpty(EmergencyKey);
+}
 
 /// <summary>
 /// What a streamed session said on its way out, when it ended because it
@@ -230,18 +234,21 @@ public sealed class Lifecycle(Runtime runtime)
         if (work.Kind != WorkKinds.Advance) return [];
         if (BriefPaths.Extract(Briefs.Text(work.Issue)) is not { Count: > 0 } paths) return [];
 
+        // The brief is the Specification where there is one, so it was set when that was last written.
+        var setBy = Briefs.HasSpecification(work.Issue) ? "respecified" : "redescribed";
+
+        // Newest first, so the first setBy event is on the first page whenever one exists, and
+        // where none does the one created event is.
         IReadOnlyList<IssueEventDto> events;
         try
         {
-            events = await runtime.Board.EventsAsync(work.Issue.Key, ct);
+            events = await runtime.Board.EventsAsync(work.Issue.Key, ct, [setBy, "created"]);
         }
         catch (HatchException)
         {
             return [];
         }
 
-        // The brief is the Specification where there is one, so it was set when that was last written.
-        var setBy = Briefs.HasSpecification(work.Issue) ? "respecified" : "redescribed";
         var set = (events.FirstOrDefault(e => e.Kind == setBy) ?? events.FirstOrDefault(e => e.Kind == "created"))?.At;
         if (set is not { } at) return [];
 
@@ -475,7 +482,9 @@ public sealed class Lifecycle(Runtime runtime)
         PreemptionInfo preempted, Checkouts.Choice chosen, IReadOnlyList<(string Path, LimitPushed Result)> pushed, IReadOnlyList<string> tidyLines)
     {
         var origin = runtime.Board.Client.Origin;
-        var body = $"This runner was preempted by [{preempted.EmergencyKey}]({origin}/issues/{preempted.EmergencyKey}) - {preempted.EmergencyTitle}.";
+        var body = preempted.ByConversation
+            ? "A conversation took the runner."
+            : $"This runner was preempted by [{preempted.EmergencyKey}]({origin}/issues/{preempted.EmergencyKey}) - {preempted.EmergencyTitle}.";
 
         return body + PushedTidyAndResumeBody(chosen, pushed, tidyLines, preempted.SessionId, runtime.Adapter);
     }

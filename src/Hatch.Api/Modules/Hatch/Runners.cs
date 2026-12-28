@@ -492,9 +492,19 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// </remarks>
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> DriversAsync(
         HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
-    {
-        var read = await WalkAsync(db, keys, now, everyone: false, ct);
+        => Drivers(await ElectAsync(db, keys, now, ct));
 
+    /// <summary>
+    /// One walk of the election, to be read by <see cref="Drivers"/> and <see cref="Restarts"/> as often as a caller
+    /// needs. A caller that wants both answers walks once here instead of once for each.
+    /// </summary>
+    public async Task<ElectionRead> ElectAsync(
+        HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
+        => await WalkAsync(db, keys, now, everyone: false, ct);
+
+    /// <summary>What <see cref="DriversAsync"/> answers, worked out from a walk already made. Reads nothing.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Drivers(ElectionRead read)
+    {
         // One key for each name that passed the tests before the project's own
         // (live, a loop, agent up, forge works), so a name on no project maps
         // to an empty list.
@@ -519,9 +529,13 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// </summary>
     public async Task<IReadOnlyList<TrainRestartToldDto>?> RestartsAsync(
         HatchContext db, IAuthService keys, string name, DateTimeOffset now, CancellationToken ct)
+        => Restarts(await ElectAsync(db, keys, now, ct), name);
+
+    /// <summary>What <see cref="RestartsAsync"/> answers, worked out from a walk already made. Reads nothing.</summary>
+    public static IReadOnlyList<TrainRestartToldDto>? Restarts(ElectionRead read, string name)
     {
         var told = new List<TrainRestartToldDto>();
-        foreach (var walk in (await WalkAsync(db, keys, now, everyone: false, ct)).Walks)
+        foreach (var walk in read.Walks)
         {
             var project = walk.Project;
             if (project.TrainRestartSeq <= 0) continue;
@@ -537,14 +551,14 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     }
 
     /// <summary>
-    /// Whether the runner named <paramref name="name"/> drives <paramref name="projectKey"/>,
+    /// The keys of the projects the runner named <paramref name="name"/> drives,
     /// judged by what its newest live session's last heartbeat was told - the
     /// answer the loop acts on - and by the election only where no live
     /// session has been answered yet. The queue's reason for a merge-column
     /// row the train is not acting on.
     /// </summary>
-    public async Task<bool> DrivesAsync(
-        HatchContext db, IAuthService keys, string name, string projectKey, DateTimeOffset now, CancellationToken ct)
+    public async Task<IReadOnlySet<string>> DrivenByAsync(
+        HatchContext db, IAuthService keys, string name, DateTimeOffset now, CancellationToken ct)
     {
         var key = (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => string.Equals(k.Name, name, StringComparison.Ordinal));
         if (key is not null)
@@ -560,11 +574,11 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             {
                 return told.DrivesTold!
                     .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .Contains(projectKey, StringComparer.Ordinal);
+                    .ToHashSet(StringComparer.Ordinal);
             }
         }
 
-        return (await DriversAsync(db, keys, now, ct)).GetValueOrDefault(name, []).Contains(projectKey, StringComparer.Ordinal);
+        return (await DriversAsync(db, keys, now, ct)).GetValueOrDefault(name, []).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -606,10 +620,10 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// <summary>
     /// The seconds each named runner's loop waits between looks at the trains, as <c>GET /api/runners</c> answers it:
     /// the name's own legacy row where that row has one, and otherwise its newest loop session that has one. A name
-    /// with neither has no entry.
+    /// with neither has no entry. A session counts only while it is live: open, and heard from inside the horizon.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, int?>> MergeIntervalsOfAsync(
-        HatchContext db, IAuthService keys, IReadOnlyCollection<string> names, CancellationToken ct)
+        HatchContext db, IAuthService keys, IReadOnlyCollection<string> names, DateTimeOffset now, CancellationToken ct)
     {
         var found = new Dictionary<string, int?>(StringComparer.Ordinal);
         if (names.Count == 0) return found;
@@ -626,8 +640,11 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         var byId = (await keys.ListApiKeysAsync(ct)).Where(k => missing.Contains(k.Name)).ToDictionary(k => k.Id, k => k.Name);
         if (byId.Count == 0) return found;
 
+        // Heard from inside the horizon: a session of a runner that vanished stays open until a read sweeps it, and
+        // a gone loop must not lend its interval to a train it no longer drives.
+        var cutoff = Cutoff(now);
         var sessions = await db.RunnerSessions.AsNoTracking()
-            .Where(s => byId.Keys.Contains(s.ApiKeyId) && s.EndedAt == null && s.Kind == EfHatchRunner.LoopKind && s.MergeIntervalSeconds != null)
+            .Where(s => byId.Keys.Contains(s.ApiKeyId) && s.EndedAt == null && s.LastSeenAt >= cutoff && s.Kind == EfHatchRunner.LoopKind && s.MergeIntervalSeconds != null)
             .OrderByDescending(s => s.LastSeenAt)
             .ThenByDescending(s => s.Id)
             .Select(s => new { s.ApiKeyId, s.MergeIntervalSeconds })
@@ -684,7 +701,8 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
                     r.FailedTest,
                     r.FailedTest == DriverWalk.Heard ? (lastHeard is null ? DriverWalk.NeverHeard : DriverWalk.NotHeard) : r.Cause,
                     r.Bound,
-                    r.Drives);
+                    r.Drives,
+                    r.LimitedUntil);
             }).ToList());
     }
 
@@ -752,21 +770,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             }
         }
 
-        // Who a merge belongs to, per project, for the projects that have an
-        // owner. Left empty with the wall down, where a role means nothing.
-        Dictionary<int, HashSet<Guid>> people = [];
-        if (auth.Value.Enabled)
-        {
-            var members = await db.ProjectMembers.AsNoTracking()
-                .Where(m => m.Role == ProjectMemberRole.Owner || m.Role == ProjectMemberRole.Approver)
-                .Select(m => new { m.ProjectId, m.PersonId, m.Role })
-                .ToListAsync(ct);
-
-            people = members
-                .GroupBy(m => m.ProjectId)
-                .Where(g => g.Any(m => m.Role == ProjectMemberRole.Owner))
-                .ToDictionary(g => g.Key, g => g.Select(m => m.PersonId).ToHashSet());
-        }
+        var people = await MergePeopleAsync(db, ct);
 
         var projects = await db.Projects.AsNoTracking().Include(p => p.Repositories).ToListAsync(ct);
 
@@ -814,7 +818,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     }
 
     /// <summary>What <see cref="WalkAsync"/> read: every project's walk, when each runner was last heard, and a walk of no project.</summary>
-    private sealed record ElectionRead(List<ProjectWalk> Walks, Dictionary<string, DateTimeOffset?> Heard, IReadOnlyList<RunnerWalk> Probe);
+    public sealed record ElectionRead(List<ProjectWalk> Walks, Dictionary<string, DateTimeOffset?> Heard, IReadOnlyList<RunnerWalk> Probe);
 
     private static DriverRow BeatRow(
         string name, string kind, DateTimeOffset firstSeenAt, DateTimeOffset lastSeenAt, string? remotes, bool? standing,
@@ -825,6 +829,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         Retired: retiredAt is not null,
         AgentUp: agentDownUntil is null || agentDownUntil <= now,
         ForgeFails: false,
+        LimitedUntil: null,
         ForPersonId: forPersonId,
         Repos: RepositoryDeclaration.From(remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), standing, null),
         FromSession: false);
@@ -843,9 +848,46 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             // Read whatever the agent's state: a paused agent that says the
             // forge fails still fails.
             ForgeFails: heard && loop && session.Forge == RunnerForge.Fails,
+            // Read through the time, so a limit that has lifted is gone.
+            LimitedUntil: heard && loop && RunnerDeclaration.ForgeAt(session, now) is { State: RunnerForge.Limited, Until: { } until } ? until : null,
             ForPersonId: key.OwnerPersonId,
             Repos: RepositoryDeclaration.From(session.Remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), session.Standing, null),
             FromSession: true);
+    }
+
+    /// <summary>
+    /// Who a merge belongs to, per project, for the projects that have an
+    /// owner: its owners and approvers. Left empty with the wall down, where a
+    /// role means nothing.
+    /// </summary>
+    private async Task<Dictionary<int, HashSet<Guid>>> MergePeopleAsync(HatchContext db, CancellationToken ct)
+    {
+        if (!auth.Value.Enabled) return [];
+
+        var members = await db.ProjectMembers.AsNoTracking()
+            .Where(m => m.Role == ProjectMemberRole.Owner || m.Role == ProjectMemberRole.Approver)
+            .Select(m => new { m.ProjectId, m.PersonId, m.Role })
+            .ToListAsync(ct);
+
+        return members
+            .GroupBy(m => m.ProjectId)
+            .Where(g => g.Any(m => m.Role == ProjectMemberRole.Owner))
+            .ToDictionary(g => g.Key, g => g.Select(m => m.PersonId).ToHashSet());
+    }
+
+    /// <summary>
+    /// Whether <paramref name="person"/> is one the driver election would accept
+    /// for the project: the same rule as its May-merge test, asked of a person
+    /// rather than a runner. With the wall down, or on a project with no owner,
+    /// anyone is; with it up a person must be able to see the project and be an
+    /// owner or an approver of it. No person at all fails on a project that has
+    /// an owner.
+    /// </summary>
+    public async Task<bool> MayDriveAsync(HatchContext db, int projectId, Guid? person, CancellationToken ct)
+    {
+        var people = await MergePeopleAsync(db, ct);
+        var scopes = await OwnerScopesAsync(db, person is null ? [] : [person.Value], ct);
+        return DriverWalk.MergeCause(projectId, person, people, scopes) is null;
     }
 
     /// <summary>

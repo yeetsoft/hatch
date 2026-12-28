@@ -46,10 +46,64 @@
   max-width: none;
 }
 
+/* ---- A holiday look's ornament ----
+
+   Two boxes, both there only in a look: a layer holding the texture under the whole bar, and the free space
+   between the two sides, holding the picture. holiday.css says at what room each look's picture shows.
+
+   The header and the inner box are positioned so that tree order puts the controls over the layer. Neither
+   takes a z-index, and the header takes no overflow: the menus hang out of the bar, and a stacking context
+   here would trap them under the page. With no look the bar is as it was. */
+.hatch-topbar:has(> .hatch-topbar__ornament),
+.hatch-topbar__ornament + .hatch-topbar__inner {
+  position: relative;
+}
+
+.hatch-topbar__ornament {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hatch-topbar__texture {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+}
+
+/* It grows into what `space-between` would have left empty. The margin takes back the one gap a third child
+   adds, so both sides sit where they did. */
+.hatch-topbar__room {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+  position: relative;
+  margin-inline-start: calc(-1 * var(--sp-4));
+  container: hatch-room / inline-size;
+  pointer-events: none;
+}
+
+.hatch-topbar__picture {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  display: none;
+}
+
+@media (forced-colors: active), print {
+  .hatch-topbar__ornament,
+  .hatch-topbar__room {
+    display: none;
+  }
+}
+
 .hatch-topbar__side {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  /* One 8px step between the boxes. With Hatch's 4px, Peck's 12px and the
+     Assistant's 12px insets it makes every space from mark to mark 24px. */
+  gap: var(--sp-2);
   /* Without this a long app name or a wide slot refuses to shrink and pushes
      the theme switch off the end instead of ellipsing. */
   min-width: 0;
@@ -77,34 +131,37 @@
   justify-content: flex-end;
 }
 
+/* The word is for the accessible name only: the logo is the mark. display: none
+   would drop this text from the brand link's accessible-name computation
+   entirely, leaving it named by the logo alone - which is alt="" (TopBar.tsx),
+   deliberately decorative. Visually hidden instead, the same technique
+   ThemeSwitch.css uses for its legend. At every width. */
 .hatch-topbar__name {
-  /* Down from --t-display: at 32px the name alone is two thirds of the bar's
-     new height. The weight is the header's own 800, carried across. */
-  font-size: var(--t-section);
-  font-weight: 800;
-  line-height: var(--lh-tight);
-  white-space: nowrap;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
-/* The logo and the name, one link home. The box is a 36px hit target, a fixed
-   ornament rather than a rung on the spacing ladder: it is sized to be
-   pressable, and retuning --sp-* must not resize it. */
+/* The logo, one link home (the name is visually hidden, above). The box is a
+   36px hit target, a fixed ornament rather than a rung on the spacing ladder:
+   it is sized to be pressable, and retuning --sp-* must not resize it. */
 .hatch-topbar__brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
+  justify-content: center;
   height: 36px;
-  padding-inline: var(--sp-2);
-  /* So the name still ellipses instead of pushing the theme switch away. */
-  min-width: 0;
+  width: 36px;
+  padding-inline: 0;
   border-radius: var(--r-ctl);
   color: inherit;
   text-decoration: none;
-  /* Resting at 0.8, full on hover. */
-  opacity: 0.8;
-  transition: background-color var(--transition), opacity var(--transition);
+  transition: background-color var(--transition);
 }
 
 .hatch-topbar__brand svg {
@@ -113,7 +170,14 @@
 
 .hatch-topbar__brand:hover {
   background-color: var(--on-chrome-wash);
-  opacity: 1;
+}
+
+/* The egg is painted in its own gradient (HatchMark.tsx, gradient="bar"). Under
+   forced colours the system picks the ink, so it falls back to the link's. */
+@media (forced-colors: active) {
+  .hatch-mark--bar {
+    fill: currentColor;
+  }
 }
 
 /* Lit the way an active menu trigger is (Menu.css): the wash and the rule. */
@@ -123,15 +187,11 @@
   background-size: 100% 2px;
   background-position: bottom;
   background-repeat: no-repeat;
-  opacity: 1;
 }
 
 /* --chrome-glow rather than --on-chrome: the link sits on the bar's own
-   ground, and an --on-chrome ring on --on-chrome ink is an invisible one.
-   Resting at opacity: 0.8 is the first thing to fall under 4.5 if light
-   --chrome is ever lightened again (4.12 on the draft's #0066cc). */
+   ground, and an --on-chrome ring on --on-chrome ink is an invisible one. */
 .hatch-topbar__brand:focus-visible {
   outline: 2px solid var(--chrome-glow);
   outline-offset: 2px;
-  opacity: 1;
 }

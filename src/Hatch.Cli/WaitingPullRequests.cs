@@ -50,11 +50,22 @@ public sealed class WaitingPullRequestOpener
 
             var where = Checkouts.ToPoll(issue.Repositories, runtime.Checkouts, runtime.Settings.BaseBranch)
                 .Where(p => waiting.Remote is not { Length: > 0 } remote
+                    // The same repository by the board's own identity, however either side spells origin;
+                    // the raw spelling stays for an unbound standing checkout and a row from an older board.
+                    || (waiting.Canonical is { Length: > 0 } c
+                        && string.Equals(p.Canonical, c, StringComparison.OrdinalIgnoreCase))
                     || string.Equals(p.Remote, remote, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-            // None is another runner's row; two is ambiguous.
-            if (where.Count != 1) continue;
+            // None is another runner's row, said once a run; two is ambiguous.
+            if (where.Count == 0)
+            {
+                if (_told.Add($"{issue.Key}|{waiting.Branch}|{waiting.Sha}|nocheckout"))
+                    complain($"hatch: {issue.Key} - its waiting pull request names {waiting.Remote}, and none of this runner's checkouts is that repository, so it is left to a runner that has one");
+                continue;
+            }
+
+            if (where.Count > 1) continue;
 
             var polled = where[0];
 

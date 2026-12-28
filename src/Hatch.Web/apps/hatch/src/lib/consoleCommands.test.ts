@@ -42,6 +42,7 @@ function env() {
   const queue = { opened: 0 };
   const trains = { opened: 0 };
   const printed = { count: 0 };
+  const asked = { count: 0 };
   const fake: CommandEnv = {
     go: (p) => went.push(p),
     setTheme: (c) => themes.push(c),
@@ -54,8 +55,9 @@ function env() {
     openQueue: () => queue.opened++,
     openTrains: () => trains.opened++,
     print: () => printed.count++,
+    askAssistant: () => asked.count++,
   };
-  return { fake, went, themes, filters, moved, priorities, approvals, steps, filed, queue, trains, printed };
+  return { fake, went, themes, filters, moved, priorities, approvals, steps, filed, queue, trains, printed, asked };
 }
 
 const made = (name: string, over: Partial<Command> = {}): Command => ({
@@ -78,7 +80,8 @@ describe('commandList', () => {
     const list = names(commandList(admin));
     expect(list[0]).toBe('Go to Board');
     expect(list[1]).toBe('Go to Ballot');
-    expect(list[2]).toBe('Go to Search');
+    expect(list[2]).toBe('Go to Assistant');
+    expect(list[3]).toBe('Go to Search');
     expect(list.slice(-8)).toEqual([
       'Go to Settings',
       'New issue',
@@ -94,7 +97,7 @@ describe('commandList', () => {
   it('has a Go to for every row the nav lists, in its order', () => {
     for (const ctx of [admin, person]) {
       const list = commandList(ctx);
-      const goes = list.filter((c) => c.id.startsWith('go:') && c.id !== 'go:/board' && c.id !== 'go:/ballot' && c.id !== 'go:/settings');
+      const goes = list.filter((c) => c.id.startsWith('go:') && c.id !== 'go:/board' && c.id !== 'go:/ballot' && c.id !== 'go:/settings' && c.id !== 'go:/docs');
       expect(goes.map((c) => c.id)).toEqual(navRows(ctx.isAdmin).map((r) => `go:${r.to}`));
       expect(goes.map((c) => c.name)).toEqual(navRows(ctx.isAdmin).map((r) => `Go to ${r.label}`));
     }
@@ -250,12 +253,12 @@ describe('commandRows', () => {
     expect(names(rows)).toEqual([
       'Go to Board',
       'Go to Ballot',
+      'Go to Assistant',
       'Go to Search',
       'Go to Ambitions',
+      'Go to Portfolio',
       'Go to Dreams',
-      'Go to Pitches',
       'Go to Plan',
-      'Go to Reports',
     ]);
   });
 
@@ -308,39 +311,30 @@ describe('filterCommands', () => {
 
   it('offers nothing off the board', () => {
     expect(filterCommands(undefined)).toEqual([]);
-    expect(names(commandList(admin))).not.toContain('Filter → Blocked');
+    expect(names(commandList(admin))).not.toContain('Filter → Needs a person');
   });
 
-  it('offers Blocked and Needs me alone on a one-project board', () => {
-    expect(names(filterCommands(handle().filters))).toEqual(['Filter → Blocked', 'Filter → Needs me']);
+  it('offers Needs a person alone on a one-project board', () => {
+    expect(names(filterCommands(handle().filters))).toEqual(['Filter → Needs a person']);
   });
 
   it('comes after the themes in the global list', () => {
     const list = names(commandList({ ...admin, filters: handle().filters }));
-    expect(list.slice(-4)).toEqual([
-      'Theme → Dark',
-      'Print this page',
-      'Filter → Blocked',
-      'Filter → Needs me',
-    ]);
+    expect(list.slice(-3)).toEqual(['Theme → Dark', 'Print this page', 'Filter → Needs a person']);
   });
 
   it('reads on or off from the filter, not from the last take', () => {
     const off = filterCommands(handle().filters);
-    expect(off.map((c) => c.hint)).toEqual(['off', 'off']);
-    const on = filterCommands(handle({ blocked: true, waiting: true }).filters);
-    expect(on.slice(0, 2).map((c) => c.hint)).toEqual(['on', 'on']);
+    expect(off.map((c) => c.hint)).toEqual(['off']);
+    const on = filterCommands(handle({ needsPerson: true }).filters);
+    expect(on.slice(0, 1).map((c) => c.hint)).toEqual(['on']);
   });
 
   it('hands over the flipped filter, and flips back from the result', () => {
     const { fake, filters: seen } = env();
     const { filters, given } = handle();
-    find(filterCommands(filters), 'Filter → Blocked').run(fake);
-    find(filterCommands(filters), 'Filter → Needs me').run(fake);
-    expect(seen).toEqual([
-      { ...DEFAULT_FILTER, blocked: true },
-      { ...DEFAULT_FILTER, waiting: true },
-    ]);
+    find(filterCommands(filters), 'Filter → Needs a person').run(fake);
+    expect(seen).toEqual([{ ...DEFAULT_FILTER, needsPerson: true }]);
     expect(given).toEqual([]);
 
     for (const flipped of seen.splice(0)) {
@@ -348,19 +342,19 @@ describe('filterCommands', () => {
       const row = filterCommands(back).find((c) => c.hint === 'on')!;
       row.run(fake);
     }
-    expect(seen).toEqual([DEFAULT_FILTER, DEFAULT_FILTER]);
+    expect(seen).toEqual([DEFAULT_FILTER]);
   });
 
   it('offers a row per project when there are several, named as the picker is', () => {
     const rows = filterCommands(handle({}, two).filters);
-    expect(names(rows)).toEqual(['Filter → Blocked', 'Filter → Needs me', 'Filter → HA — Hatch', 'Filter → AER — Aerie']);
-    expect(rows.map((c) => c.id).slice(2)).toEqual(['filter:project:HA', 'filter:project:AER']);
+    expect(names(rows)).toEqual(['Filter → Needs a person', 'Filter → HA — Hatch', 'Filter → AER — Aerie']);
+    expect(rows.map((c) => c.id).slice(1)).toEqual(['filter:project:HA', 'filter:project:AER']);
   });
 
   it('sets the project when its row runs, and reads on for the current one', () => {
     const { fake, filters: seen } = env();
     const rows = filterCommands(handle({ project: 'AER' }, two).filters);
-    expect(rows.slice(2, 4).map((c) => c.hint)).toEqual(['project', 'on']);
+    expect(rows.slice(1, 3).map((c) => c.hint)).toEqual(['project', 'on']);
     find(rows, 'Filter → HA — Hatch').run(fake);
     expect(seen).toEqual([{ ...DEFAULT_FILTER, project: 'HA' }]);
   });
@@ -368,8 +362,7 @@ describe('filterCommands', () => {
   it('offers Clear filters only while a filter is set', () => {
     expect(names(filterCommands(handle().filters))).not.toContain('Clear filters');
     const set: Partial<CardFilter>[] = [
-      { blocked: true },
-      { waiting: true },
+      { needsPerson: true },
       { project: 'HA' },
       { types: [] },
       { query: 'x' },
@@ -381,15 +374,14 @@ describe('filterCommands', () => {
 
   it('returns every field to its default when Clear filters runs', () => {
     const { fake, filters: seen } = env();
-    const { filters } = handle({ blocked: true, waiting: true, project: 'HA', types: [] }, two);
+    const { filters } = handle({ needsPerson: true, project: 'HA', types: [] }, two);
     find(filterCommands(filters), 'Clear filters').run(fake);
     expect(seen).toEqual([DEFAULT_FILTER]);
   });
 
   it('is reached by its words', () => {
-    const all = commandList({ ...admin, filters: handle({ blocked: true }, two).filters });
-    expect(commandRows(all, 'blocked').rows[0].name).toBe('Filter → Blocked');
-    expect(commandRows(all, 'needs me').rows[0].name).toBe('Filter → Needs me');
+    const all = commandList({ ...admin, filters: handle({ needsPerson: true }, two).filters });
+    expect(commandRows(all, 'needs person').rows[0].name).toBe('Filter → Needs a person');
     expect(commandRows(all, 'filter ha').rows[0].name).toBe('Filter → HA — Hatch');
     expect(names(commandRows(all, 'clear').rows)).toEqual(['Clear filters']);
   });
@@ -428,6 +420,25 @@ const viewOf = (over: Partial<IssueView> = {}): IssueView => ({
   ...over,
 });
 const here = (view: IssueView | null): CommandContext => ({ ...person, view });
+
+describe('Ask the Assistant', () => {
+  it('is offered only with an issue in view', () => {
+    expect(names(commandList(here(null)))).not.toContain('Ask the Assistant');
+    expect(names(commandList(here(viewOf())))).toContain('Ask the Assistant');
+  });
+
+  it('closes the console and opens the panel, with no step and no page change', () => {
+    const row = find(commandList(here(viewOf())), 'Ask the Assistant');
+    expect(row.stays).toBeUndefined();
+    expect(row.step).toBeUndefined();
+
+    const { fake, asked, went, steps } = env();
+    row.run(fake);
+    expect(asked.count).toBe(1);
+    expect(went).toEqual([]);
+    expect(steps).toEqual([]);
+  });
+});
 
 describe('the Status commands', () => {
   it('are not offered with no issue in view', () => {

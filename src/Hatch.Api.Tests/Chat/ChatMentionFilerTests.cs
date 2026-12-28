@@ -31,9 +31,9 @@ public class ChatMentionFilerTests
     [InlineData(":beetle: The page will not load", "bug", "The page will not load")]
     [InlineData("🪲 The page will not load", "bug", "The page will not load")]
     [InlineData(":issue-epic: Billing", "epic", "Billing")]
-    [InlineData("The page will not load", "epic", "The page will not load")]
-    [InlineData("A list of runners", "epic", "A list of runners")]
-    public void TheTypeIsTheFirstWord_OrItsEmoji_ElseAnEpic(string text, string type, string title)
+    [InlineData("The page will not load", "story", "The page will not load")]
+    [InlineData("A list of runners", "story", "A list of runners")]
+    public void TheTypeIsTheFirstWord_OrItsEmoji_ElseAStory(string text, string type, string title)
     {
         var read = ChatFilingText.Read(text, ["HA"], "issue-{type}");
 
@@ -45,9 +45,9 @@ public class ChatMentionFilerTests
     [Theory]
     [InlineData("DEMO bug Login fails", "DEMO", "bug")]
     [InlineData("bug demo: Login fails", "DEMO", "bug")]
-    [InlineData("ha: Login fails", "HA", "epic")]
-    [InlineData("HA Login fails", "HA", "epic")]
-    [InlineData("Login fails", null, "epic")]
+    [InlineData("ha: Login fails", "HA", "story")]
+    [InlineData("HA Login fails", "HA", "story")]
+    [InlineData("Login fails", null, "story")]
     public void ARoomWithSeveralProjects_TakesTheKeyFromTheFront_InEitherOrder(string text, string? key, string type)
     {
         var read = ChatFilingText.Read(text, ["DEMO", "HA"], null);
@@ -87,15 +87,15 @@ public class ChatMentionFilerTests
     // ---- reading a request ----
 
     [Theory]
-    [InlineData("new issue to push an empty commit", "epic", "Push an empty commit", false)]
+    [InlineData("new issue to push an empty commit", "story", "Push an empty commit", false)]
     [InlineData("new task post empty commit", "task", "Post empty commit", false)]
-    [InlineData("create a MAP issue for the OP in this thread", "epic", "", false)]
+    [InlineData("create a MAP issue for the OP in this thread", "story", "", false)]
     [InlineData("make a MAP epic for the home page sample buttons", "epic", "The home page sample buttons", false)]
     [InlineData("please file a MAP bug: the export page is blank", "bug", "The export page is blank", false)]
-    [InlineData("YS ticket for the lantern project - mark clashing tiles. ", "epic", "Mark clashing tiles", false)]
+    [InlineData("QZ ticket for the lantern project - mark clashing tiles. ", "story", "Mark clashing tiles", false)]
     [InlineData("new MAP epic my description goes here", "epic", "My description goes here", false)]
-    [InlineData("Add dark mode to the settings page", "epic", "Add dark mode to the settings page", false)]
-    [InlineData("The home page crashes on save", "epic", "The home page crashes on save", false)]
+    [InlineData("Add dark mode to the settings page", "story", "Add dark mode to the settings page", false)]
+    [InlineData("The home page crashes on save", "story", "The home page crashes on save", false)]
     [InlineData("could you open a story about faster search", "story", "Faster search", false)]
     public void ARequest_IsTakenOff_AndTheWorkIsTheTitle(string text, string type, string title, bool guess)
     {
@@ -123,7 +123,7 @@ public class ChatMentionFilerTests
 
         var read = ChatFilingText.Read(text, ["HA", "MAP"], null);
 
-        Assert.Equal("epic", read.Type);
+        Assert.Equal("story", read.Type);
         Assert.Equal("Clean up first run of Lantern", read.Title);
         Assert.False(read.TitleIsGuess);
         Assert.Equal("- remove the time entries posted\n- show larger images\n      - with minimal cropping", read.Description);
@@ -138,6 +138,48 @@ public class ChatMentionFilerTests
 
         Assert.Equal(title, read.Title);
         Assert.Equal(description, read.Description);
+    }
+
+    [Theory]
+    [InlineData("title: Faster search\nIt takes ten seconds.", true)]
+    [InlineData("new MAP task\ntitle is \"Faster search\" and more", true)]
+    [InlineData("Faster search\nIt takes ten seconds.", false)]
+    [InlineData("new task for the OP in this thread\nThe export button does nothing", false)]
+    public void ATitle_IsGiven_OnlyWhereATitleLineSaidIt(string text, bool given)
+    {
+        Assert.Equal(given, ChatFilingText.Read(text, ["HA", "MAP"], null).TitleGiven);
+    }
+
+    [Fact]
+    public void ATitleLine_TooLongForATitle_IsStillGiven()
+    {
+        var read = ChatFilingText.Read("title: " + string.Join(' ', Enumerable.Repeat("word", 80)), ["HA"], null);
+
+        Assert.True(read.TitleGiven);
+    }
+
+    [Fact]
+    public void AGuessedTitle_IsNeverGiven_EvenOnATitleLine()
+    {
+        var read = ChatFilingText.Read("title: the OP in this thread\nThe export is blank", ["HA"], null);
+
+        Assert.Equal("The export is blank", read.Title);
+        Assert.True(read.TitleIsGuess);
+        Assert.False(read.TitleGiven);
+    }
+
+    [Fact]
+    public void AThreadParentsTitleLine_IsGiven_AndItsPlainFirstLineIsNot()
+    {
+        Assert.True(ChatFilingText.Read("ticket this", ["HA"], null, Thread("title: Faster search\nIt is slow")).TitleGiven);
+        Assert.False(ChatFilingText.Read("ticket this", ["HA"], null, Thread("Faster search\nIt is slow")).TitleGiven);
+    }
+
+    [Fact]
+    public void AMentionsOwnTitleLine_IsGiven_WhateverTheThreadSays()
+    {
+        Assert.True(ChatFilingText.Read("title: Faster search", ["HA"], null, Thread("slow things")).TitleGiven);
+        Assert.False(ChatFilingText.Read("Faster search", ["HA"], null, Thread("title: slow things")).TitleGiven);
     }
 
     [Fact]
@@ -189,13 +231,13 @@ public class ChatMentionFilerTests
     [InlineData("file this as a bug\nLogin fails on Safari", "bug", "Login fails on Safari")]
     [InlineData("Login fails on Safari, file it as a bug", "bug", "Login fails on Safari")]
     [InlineData("Faster search - as a story", "story", "Faster search")]
-    [InlineData("Allow saving a draft as a task", "epic", "Allow saving a draft as a task")]
+    [InlineData("Allow saving a draft as a task", "story", "Allow saving a draft as a task")]
     [InlineData("bug report: the export is blank", "bug", "The export is blank")]
     [InlineData("feature request: dark mode", "epic", "Dark mode")]
     [InlineData("a regression: search ignores case", "bug", "Search ignores case")]
     [InlineData("new feature for exporting runs", "epic", "Exporting runs")]
     [InlineData("Idea: a weekly digest", "brainstorm", "A weekly digest")]
-    [InlineData("Feature flags are slow to load", "epic", "Feature flags are slow to load")]
+    [InlineData("Feature flags are slow to load", "story", "Feature flags are slow to load")]
     [InlineData("chore ticket to bump the base image", "task", "Bump the base image")]
     [InlineData("create a bug the export page is blank", "bug", "The export page is blank")]
     [InlineData("create an epic Faster search", "epic", "Faster search")]
@@ -203,7 +245,7 @@ public class ChatMentionFilerTests
     [InlineData("new task for bumping the base image", "task", "Bumping the base image")]
     [InlineData("new story about runner names", "story", "Runner names")]
     [InlineData("new bug - login fails on Safari", "bug", "Login fails on Safari")]
-    [InlineData("Add a feature flag for search", "epic", "Add a feature flag for search")]
+    [InlineData("Add a feature flag for search", "story", "Add a feature flag for search")]
     public void TheTypeIsHeard_InOtherWords(string text, string type, string title)
     {
         var read = ChatFilingText.Read(text, ["HA"], null);
@@ -222,7 +264,7 @@ public class ChatMentionFilerTests
     {
         var read = ChatFilingText.Read(text, ["HA"], null);
 
-        Assert.Equal("epic", read.Type);
+        Assert.Equal("story", read.Type);
         Assert.Equal(text, read.Title);
     }
 
@@ -242,14 +284,14 @@ public class ChatMentionFilerTests
         var read = ChatFilingText.Read(text, ["HA"], null);
 
         Assert.Equal(text, read.Title);
-        Assert.Equal("epic", read.Type);
+        Assert.Equal("story", read.Type);
     }
 
     [Theory]
     [InlineData("make an ha epic for faster search", "HA", "epic", "Faster search")]
-    [InlineData("create a ha issue for faster search", "HA", "epic", "Faster search")]
+    [InlineData("create a ha issue for faster search", "HA", "story", "Faster search")]
     [InlineData("map bug: search ignores case", "MAP", "bug", "Search ignores case")]
-    [InlineData("it crashes when saving", null, "epic", "It crashes when saving")]
+    [InlineData("it crashes when saving", null, "story", "It crashes when saving")]
     public void AKeyInLowerCase_NamesTheProject_OnlyBeforeATypeOrAColon(string text, string? key, string type, string title)
     {
         var read = ChatFilingText.Read(text, ["HA", "MAP", "IT"], null);
@@ -289,7 +331,7 @@ public class ChatMentionFilerTests
     [Theory]
     [InlineData("new bug bounty page", "bug", "Bounty page")]
     [InlineData("new story mode for the game", "story", "Mode for the game")]
-    [InlineData("Open an issue with the vendor about rate limits", "epic", "The vendor about rate limits")]
+    [InlineData("Open an issue with the vendor about rate limits", "story", "The vendor about rate limits")]
     public void ARequestReadLoosely_KeepsTheLineAsWritten_AtTheTopOfTheDescription(string text, string type, string title)
     {
         var read = ChatFilingText.Read(text + "\nMore below.", ["HA"], null);
@@ -371,8 +413,8 @@ public class ChatMentionFilerTests
         new(new ChatThreadMessage("Pat", parent), replies.Select(r => new ChatThreadMessage(r.Author, r.Text)).ToList());
 
     [Theory]
-    [InlineData("create a MAP issue for the OP in this thread", "epic")]
-    [InlineData("ticket this", "epic")]
+    [InlineData("create a MAP issue for the OP in this thread", "story")]
+    [InlineData("ticket this", "story")]
     [InlineData("MAP bug", "bug")]
     [InlineData("file this as a bug", "bug")]
     [InlineData("make this a bug", "bug")]
@@ -495,6 +537,58 @@ public class ChatMentionFilerTests
     }
 
     [Fact]
+    public async Task AFiling_KeepsTheMessageTheTypeAndTheEmojiThatWentOn_ForAPressToSwap()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        var row = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("1.5", "bug", "beetle"), (row.FiledMessageId, row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task AFiling_KeepsTheWorkspacesOwnEmoji_AndTheStandardOneWhereItWasTheFallback()
+    {
+        var own = await NewAsync(typeEmoji: "issue-{type}");
+        await own.Filer.HandleAsync(own.Workspace, Said("story A list of runners"), default);
+        Assert.Equal("issue-story", (await own.Db.ChatFilingReplies.SingleAsync()).ReactedName);
+
+        var fallback = await NewAsync(typeEmoji: "issue-{type}");
+        fallback.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
+        await fallback.Filer.HandleAsync(fallback.Workspace, Said("bug The page will not load"), default);
+        var row = await fallback.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("bug", "beetle"), (row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task AFilingWhereTheEmojiWasRefused_StillKeepsWhatWasTried_SoItIsNotTriedAgain()
+    {
+        var t = await NewAsync(typeEmoji: "issue-{type}");
+        t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.Refused : ChatReactOutcome.Done;
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        var row = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("bug", "issue-bug"), (row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task AFiledAsk_KeepsTheMessageTheTypeAndTheEmojiOnItsOwnRow()
+    {
+        var t = await NewAsync(secondProject: true);
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        var ask = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Null(ask.FiledMessageId);
+
+        var press = new ChatPress("U1", ask.ChannelId, ask.MessageId, "hatch.fix:project:" + t.Ha, null, "https://chat.example.test/reply");
+        Assert.True(await t.Filer.FileFromAskAsync(t.Workspace, press, t.Ha, default));
+
+        var row = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("1.5", "bug", "beetle"), (row.FiledMessageId, row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
     public async Task AStandardEmojiRefused_IsAskedOnce()
     {
         var t = await NewAsync();
@@ -528,7 +622,7 @@ public class ChatMentionFilerTests
         var issue = await t.Db.Issues.SingleAsync();
         Assert.Equal("grace", issue.CreatedBy);
         Assert.Equal("Ask @Linus about it", issue.Title);
-        Assert.Equal("epic", issue.Type);
+        Assert.Equal("story", issue.Type);
     }
 
     [Fact]
@@ -593,14 +687,118 @@ public class ChatMentionFilerTests
     }
 
     [Fact]
-    public async Task AKeyAnywhereInTheMessage_ChoosesTheProject_AndTheChannelIsNotAsked()
+    public async Task AKeyAnywhereInTheMessage_ChoosesTheProject_AndTheChannelIsAskedOnce()
     {
         var t = await NewAsync(secondProject: true);
 
         await t.Filer.HandleAsync(t.Workspace, Said("please file a DEMO bug: the page will not load"), default);
 
         Assert.Equal(t.Demo, (await t.Db.Issues.SingleAsync()).ProjectId);
-        Assert.Empty(t.Provider.ChannelLookups);
+        Assert.Single(t.Provider.ChannelLookups);
+    }
+
+    // ---- the eight real requests ----
+
+    /// <summary>
+    /// The original requests are not kept on HA-3564, so these stand in for them: the first four are
+    /// the rewordings on HA-3566, and the last four come from the first table of
+    /// <see cref="ARequest_IsTakenOff_AndTheWorkIsTheTitle"/>. Every name is made up. Each is filed with
+    /// HA, MAP and RKT bound. A null <paramref name="key"/> means Quacker asks which project, and files
+    /// when HA is pressed.
+    /// </summary>
+    [Theory]
+    [InlineData("new issue to push an empty commit", "all-company", null, null,
+        null, "story", "Push an empty commit", false)]
+    [InlineData("- create a new RKT ticket for “Lantern” project\ntitle - “Clean up first run of Lantern” with these requirements:\n• show larger images",
+        null, null, null,
+        "RKT", "story", "Clean up first run of Lantern", false)]
+    [InlineData("create a MAP issue for the OP in this thread", null, null, "The export page is blank",
+        "MAP", "story", "The export page is blank", false)]
+    [InlineData("QZ ticket for the lantern project - mark clashing tiles. ", "rocket-cannon-club", null, null,
+        "RKT", "story", "Mark clashing tiles", false)]
+    [InlineData("new task post empty commit", null, "HA", null,
+        "HA", "task", "Post empty commit", false)]
+    [InlineData("make a MAP epic for the home page sample buttons", "rocket-cannon-club", null, null,
+        "MAP", "epic", "The home page sample buttons", false)]
+    [InlineData("new MAP epic my description goes here", null, null, null,
+        "MAP", "epic", "My description goes here", false)]
+    [InlineData("please file a MAP bug: the export page is blank", null, null, null,
+        "MAP", "bug", "The export page is blank", false)]
+    public async Task EachRealRequest_IsFiledAsMeant(
+        string text, string? channelName, string? roomCarries, string? threadParent,
+        string? key, string type, string title, bool guess)
+    {
+        var t = await NewAsync(roomCarries: roomCarries);
+        var seed = new ChatOutboxSeed(t.Db, Now);
+        foreach (var (projectKey, name) in new[] { ("MAP", "Mapmaker"), ("RKT", "Rocket Cannon Club") })
+        {
+            var id = await seed.ProjectAsync(projectKey);
+            (await t.Db.Projects.SingleAsync(p => p.Id == id)).Name = name;
+            t.Db.ChatWorkspaceProjects.Add(new EfHatchChatWorkspaceProject { WorkspaceId = t.Workspace, ProjectId = id, CreatedAt = Now });
+        }
+        await t.Db.SaveChangesAsync();
+
+        var mention = Said(text);
+        if (threadParent is not null)
+        {
+            mention = InThread(text);
+            t.Provider.Threads[$"{Channel}:1.1"] = ChatThreadRead.Of(Post("U2", threadParent), []);
+        }
+        if (channelName is not null)
+        {
+            t.Provider.Channels[FakeChatProvider.AcmeToken] = [new ChatChannel("C404", channelName, false, true)];
+            mention = mention with { ChannelId = "C404" };
+        }
+
+        await t.Filer.HandleAsync(t.Workspace, mention, default);
+
+        if (key is null)
+        {
+            Assert.Empty(await t.Db.Issues.ToListAsync());
+            Assert.Equal("Which project is it for?", Assert.Single(t.Provider.ThreadPosts).Content.Title);
+            var ask = await t.Db.ChatFilingReplies.SingleAsync();
+            var press = new ChatPress("U1", ask.ChannelId, ask.MessageId, "hatch.fix:ask:" + t.Ha, null, "https://chat.example.test/reply");
+            Assert.True(await t.Filer.FileFromAskAsync(t.Workspace, press, t.Ha, default));
+        }
+
+        var issue = await t.Db.Issues.Include(i => i.Project).SingleAsync();
+        Assert.Equal(key ?? "HA", issue.Project!.Key);
+        Assert.Equal(type, issue.Type);
+        Assert.Equal(title, issue.Title);
+        Assert.Equal(guess, issue.TitleStandIn);
+    }
+
+    // ---- where the ticket came from ----
+
+    [Theory]
+    [InlineData("C404", "demo-bugs", "demo-bugs")]
+    [InlineData(Channel, "renamed-since", "renamed-since")]
+    [InlineData(Channel, null, Channel)]
+    [InlineData("C404", null, null)]
+    public async Task ATicket_KeepsTheServiceAndTheChannelItWasFiledFrom(string channelId, string? serviceName, string? expected)
+    {
+        var t = await NewAsync(secondProject: true);
+        if (serviceName is not null)
+            t.Provider.Channels[FakeChatProvider.AcmeToken] = [new ChatChannel(channelId, serviceName, false, true)];
+
+        await t.Filer.HandleAsync(t.Workspace, Said("DEMO bug The page will not load") with { ChannelId = channelId }, default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal((await t.Db.ChatWorkspaces.SingleAsync()).Provider, issue.ChatProvider);
+        Assert.Equal(expected, issue.ChatChannelName);
+        Assert.Single(t.Provider.ChannelLookups);
+    }
+
+    [Fact]
+    public async Task AChannelAskedForTheProject_IsNotAskedAgainForTheTicket()
+    {
+        var t = await NewAsync(secondProject: true);
+        t.Provider.Channels[FakeChatProvider.AcmeToken] = [new ChatChannel("C404", "demo-bugs", false, true)];
+
+        await t.Filer.HandleAsync(t.Workspace, Said("The page will not load") with { ChannelId = "C404" }, default);
+
+        Assert.Equal("demo-bugs", (await t.Db.Issues.SingleAsync()).ChatChannelName);
+        Assert.Single(t.Provider.ChannelLookups);
     }
 
     [Fact]
@@ -666,7 +864,7 @@ public class ChatMentionFilerTests
     [InlineData("Fix the MAP spacing", null)]
     [InlineData("like HA-12, the page is blank", null)]
     [InlineData("a map page", null)]
-    [InlineData("YS ticket for the clutch project", null)]
+    [InlineData("QZ ticket for the clutch project", null)]
     public void TheMessage_NamesAProject_ByKeyThenByName(string text, string? key)
     {
         Assert.Equal(key, ChatProjectChoice.Named(text, Bound)?.Key);
@@ -742,6 +940,116 @@ public class ChatMentionFilerTests
         await t.Filer.HandleAsync(t.Workspace, Said("A thing"), default);
 
         Assert.Equal(t.Leftmost, (await t.Db.Issues.SingleAsync()).StatusId);
+    }
+
+    [Fact]
+    public async Task AColumnTheWorkspaceChose_WinsOverTheOneMarkedForFiling()
+    {
+        var t = await NewAsync();
+        (await t.Db.ChatWorkspaces.SingleAsync()).FilingStatusId = t.Leftmost;
+        await t.Db.SaveChangesAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("A thing"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(t.Leftmost, issue.StatusId);
+        Assert.Equal(t.Leftmost, (await t.Db.ChatFiledThreads.SingleAsync()).StatusId);
+    }
+
+    [Fact]
+    public async Task WithNoColumnChosen_TheColumnMarkedForFilingIsUsed()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("A thing"), default);
+
+        Assert.Equal(t.Backlog, (await t.Db.Issues.SingleAsync()).StatusId);
+    }
+
+    [Theory]
+    [InlineData("done")]
+    [InlineData("deferred")]
+    [InlineData("deleted")]
+    public async Task AChosenColumn_ThatCanNoLongerBeOne_FallsBackToTheMarkedColumn(string why)
+    {
+        var t = await NewAsync();
+        var chosen = new EfHatchStatus { Name = "Chosen", SortOrder = 20, IsTerminal = why == "done", IsDeferred = why == "deferred" };
+        t.Db.Statuses.Add(chosen);
+        await t.Db.SaveChangesAsync();
+        (await t.Db.ChatWorkspaces.SingleAsync()).FilingStatusId = chosen.Id;
+        if (why == "deleted") t.Db.Statuses.Remove(chosen);
+        await t.Db.SaveChangesAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("A thing"), default);
+
+        Assert.Equal(t.Backlog, (await t.Db.Issues.SingleAsync()).StatusId);
+    }
+
+    [Fact]
+    public async Task AChosenColumn_IsUsedWhenAnAskIsPressed_AsWellAsOnAMention()
+    {
+        var t = await NewAsync(secondProject: true);
+        (await t.Db.ChatWorkspaces.SingleAsync()).FilingStatusId = t.Leftmost;
+        await t.Db.SaveChangesAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        var ask = await t.Db.ChatFilingReplies.SingleAsync();
+
+        var press = new ChatPress("U1", ask.ChannelId, ask.MessageId, "hatch.fix:project:" + t.Ha, null, "https://chat.example.test/reply");
+        Assert.True(await t.Filer.FileFromAskAsync(t.Workspace, press, t.Ha, default));
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(t.Leftmost, issue.StatusId);
+        Assert.NotNull(issue.ChatProvider);
+        Assert.Equal(Channel, issue.ChatChannelName);
+    }
+
+    [Fact]
+    public async Task APlainMention_IsTitledForRewriting_AndIsNoStandIn()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(TitleLevels.Rewrite, issue.TitleLevel);
+        Assert.False(issue.TitleStandIn);
+    }
+
+    [Fact]
+    public async Task AGuessedTitle_IsRewritable_AndMarkedAsAStandIn()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("new task for the OP in this thread\nThe export button does nothing on Safari"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(TitleLevels.Rewrite, issue.TitleLevel);
+        Assert.True(issue.TitleStandIn);
+    }
+
+    [Fact]
+    public async Task ATitleLine_IsTitledForTidying_AndIsNoStandIn()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("task\ntitle: Faster search"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("Faster search", issue.Title);
+        Assert.Equal(TitleLevels.Tidy, issue.TitleLevel);
+        Assert.False(issue.TitleStandIn);
+    }
+
+    [Fact]
+    public async Task ATitleLine_InTheThreadsFirstMessage_IsTitledForTidying()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(Post("U2", "bug\ntitle: The export page is blank"), []));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("ticket this"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("The export page is blank", issue.Title);
+        Assert.Equal(TitleLevels.Tidy, issue.TitleLevel);
     }
 
     [Fact]
@@ -1193,6 +1501,19 @@ public class ChatMentionFilerTests
         Assert.Equal(2, Assert.Single(t.Provider.ThreadPosts).Content.Actions!.Count);
     }
 
+    [Fact]
+    public async Task APostToTheChannel_IsNoFollowUp_AndTheReplyHandlerDoesNothing()
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug One"), default);
+
+        await t.Filer.HandleAsync(t.Workspace, new ChatMessagePosted("U1", Channel, "1.6", "1.6", "bug Two", [], "channel"), default);
+
+        Assert.Single(await t.Db.Issues.ToListAsync());
+        Assert.Single(t.Provider.ThreadPosts);
+        Assert.Equal("", (await t.Db.Issues.SingleAsync()).Description ?? "");
+    }
+
     // ---- cancel ----
 
     private static ChatMessagePosted Plain(string text, string id = "1.6", string member = "U1") =>
@@ -1264,7 +1585,8 @@ public class ChatMentionFilerTests
         new(member, Channel, "1.5", "1.5", text, members ?? []);
 
     internal static async Task<Theatre> NewAsync(
-        bool secondProject = false, bool agentFiles = true, string? typeEmoji = null, string? roomCarries = null)
+        bool secondProject = false, bool agentFiles = true, string? typeEmoji = null, string? roomCarries = null,
+        string? filingEmoji = null)
     {
         var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var appDb = RosterSeed.NewAppDb();
@@ -1283,6 +1605,7 @@ public class ChatMentionFilerTests
         Assert.True(protector.TrySeal(FakeChatProvider.AcmeToken, SecretStores.ChatWorkspace(row.Provider, row.ExternalId), out var sealedToken));
         row.Token = sealedToken;
         row.TypeEmoji = typeEmoji;
+        row.FilingEmoji = filingEmoji;
 
         var leftmost = new EfHatchStatus { Name = "Ideas", SortOrder = 5 };
         var backlog = new EfHatchStatus { Name = "Backlog", SortOrder = 10, AgentFiles = agentFiles };

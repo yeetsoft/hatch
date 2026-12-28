@@ -197,7 +197,7 @@ public class SchedulerCheckoutTests
             {
                 store.UseProperties = true;
                 store.UseClustering();
-                store.UsePostgres(quartz);
+                store.UseOwnPostgres(quartz);
                 store.UseSystemTextJsonSerializer();
             })
             .BuildScheduler();

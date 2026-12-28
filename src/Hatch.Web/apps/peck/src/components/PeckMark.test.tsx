@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PECK_MARK_EGG, PECK_MARK_TICK } from '@hatch/ui/peckMark';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 
 const maskIds = (markup: string) => [...markup.matchAll(/<mask id="([^"]+)"/g)].map((match) => match[1]);
 

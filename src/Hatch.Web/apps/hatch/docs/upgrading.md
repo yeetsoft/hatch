@@ -49,9 +49,12 @@ A sha tag is a version you chose: it names one build and stays that build.
 serving, it does the following on every start (`Program.cs`), in this order:
 
 1. Applies the core schema's migrations.
-2. Applies the module context's migrations (Hatch's own, in the `hatch`
+2. Adds any column the scheduler's tables are missing, in the `quartz`
+   database, logging `Quartz columns added.` A database that has them all is
+   left alone.
+3. Applies the module context's migrations (Hatch's own, in the `hatch`
    schema), logging `Migrating module context {Context}`.
-3. Applies any pending destructive contract step - a drop or a rename a
+4. Applies any pending destructive contract step - a drop or a rename a
    migration alone cannot wait on. A step is written apart from the
    migrations above it, with an id that sorts by time and a sentence saying
    what it removes. It applies only once every copy still serving carries
@@ -61,7 +64,7 @@ serving, it does the following on every start (`Program.cs`), in this order:
    serving, so every pending step applies at once - there is no override
    flag, because stopping every copy already is one. See [Removing a
    column](#removing-a-column).
-4. Says what the wall needs: whether an Administrator has to be made, and how.
+5. Says what the wall needs: whether an Administrator has to be made, and how.
 
 Then it exits. `api` is gated on it: `compose.yaml` makes `api` depend on
 `migrate` with `condition: service_completed_successfully`, so `api` starts
@@ -191,6 +194,18 @@ docker compose logs migrate
 These lines mean it worked:
 
 - `Migrating module context …`, once.
+- `Quartz columns added.`, only on a run that had columns to add.
+- `Quartz columns not added: {reason} Run
+  src/Hatch.Api/Ef/quartz-columns.sql against the quartz database. …`, a
+  warning. The deploy goes on and the scheduler runs without the columns, as
+  it did before. Run that script from your checkout as a role that owns the
+  tables, or fix what the reason names and run `migrate` again. With the
+  bundled Postgres:
+
+  ```
+  docker compose exec -T db psql -U user -d quartz < src/Hatch.Api/Ef/quartz-columns.sql
+  ```
+
 - `Contract step {id} applied: {what it removes}.`, once per contract step
   this run applied - normal to see none, since most deploys have no pending
   step.

@@ -69,9 +69,22 @@ namespace Hatch.Contracts;
 /// <param name="FeedBrief">What the feed is told to file about - see <see cref="EfHatchProject.FeedBrief"/>.</param>
 /// <param name="FeedDailyLimit">How many feeds a day the project may file - see <see cref="EfHatchProject.FeedDailyLimit"/>.</param>
 /// <param name="DecisionsOwed">How many decisions the project owes right now: a waiting question counts one, and so does a pull request waiting on an approver. Null unless the project has a limit, and filled only by <c>GET /api/projects</c>.</param>
-/// <param name="KeysPickModels">Whether an API key may set an issue's picks here, only where there is none or lower - see <see cref="EfHatchProject.KeysPickModels"/>. Off by default.</param>
+/// <param name="KeysPickModels">Whether an API key may set an issue's picks here, only where there is none or lower - see <see cref="EfHatchProject.KeysPickModels"/>. On by default, and an owner can turn it off.</param>
 /// <param name="KeysPickModelsBy">Who last changed <paramref name="KeysPickModels"/>, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsBy"/>.</param>
 /// <param name="KeysPickModelsAt">When <paramref name="KeysPickModels"/> was last changed, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsAt"/>.</param>
+/// <param name="ScreensPitches">Whether runners may read this project's pitches from outside, giving each a yes or a no with a reason - see <see cref="EfHatchProject.ScreensPitches"/>. On by default.</param>
+/// <param name="QuestionClockEasyMinutes">How many minutes an easy question waits before the board settles it, or null where it never does - see <see cref="EfHatchProject.QuestionClockEasyMinutes"/>.</param>
+/// <param name="QuestionClockHardMinutes">How many minutes a hard question waits before the board settles it, or null where it never does - see <see cref="EfHatchProject.QuestionClockHardMinutes"/>.</param>
+/// <param name="QuestionClockLevel">The level a question settles to, <c>build</c> or <c>merge</c>, or null where both waits are null - see <see cref="EfHatchProject.QuestionClockLevel"/>.</param>
+/// <param name="QuestionClockBy">Who last changed the question clock, a clear included, or null until the first change - see <see cref="EfHatchProject.QuestionClockBy"/>.</param>
+/// <param name="QuestionClockAt">When the question clock was last changed, or null until the first change - see <see cref="EfHatchProject.QuestionClockAt"/>.</param>
+/// <param name="QuestionClockAwayEasyMinutes">How many minutes an easy question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayEasyMinutes"/>.</param>
+/// <param name="QuestionClockAwayHardMinutes">How many minutes a hard question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayHardMinutes"/>.</param>
+/// <param name="ShapingDailyLimit">How many shaping tickets the project may file a day, 1 to 100 - see <see cref="EfHatchProject.ShapingDailyLimit"/>. Five until an owner sets it.</param>
+/// <param name="AreasClimbingAtOnce">How many areas of the project climb at once - see <see cref="EfHatchProject.AreasClimbingAtOnce"/>. 3 by default.</param>
+/// <param name="AgentAllowancePerDay">How many pitches a day an agent's yes may start, 0 to 100 - see <see cref="EfHatchProject.AgentAllowancePerDay"/>. 0, so agents only advise, until an owner sets it.</param>
+/// <param name="AgentAllowanceSetBy">The name of the owner who set <paramref name="AgentAllowancePerDay"/>. Null where nobody has, and where that person no longer owns the project.</param>
+/// <param name="AgentAllowanceHoldsNothing">True where the person who set the allowance no longer owns the project, so it holds nothing until an owner sets it again.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -100,7 +113,16 @@ public record ProjectDto(
     int? DecisionsOwed = null,
     // Contracts cannot see ProjectFeed in Hatch.Api, so its defaults (10 and 1) are written out here.
     int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1,
-    bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null)
+    bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null,
+    bool ScreensPitches = true,
+    int? QuestionClockEasyMinutes = null, int? QuestionClockHardMinutes = null, string? QuestionClockLevel = null,
+    string? QuestionClockBy = null, DateTimeOffset? QuestionClockAt = null,
+    int? QuestionClockAwayEasyMinutes = null, int? QuestionClockAwayHardMinutes = null,
+    int ShapingDailyLimit = ReadinessProjectShapingDto.DefaultDailyLimit,
+    // Written out for the same reason as the feed's defaults: see ProjectClimbs.
+    int AreasClimbingAtOnce = 3,
+    // And ProjectAgentAllowance.DefaultPerDay.
+    int AgentAllowancePerDay = 0, string? AgentAllowanceSetBy = null, bool AgentAllowanceHoldsNothing = false)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -157,7 +179,16 @@ public record ProjectRepositoryWriteRequest(string Remote, string? BaseBranch, b
 /// <summary>One person's role on a project, as every client reads it back.</summary>
 /// <param name="Agent">On a list: the name of the key this member has let in as their agent and that still reaches the list, or null. A board's members never carry one.</param>
 /// <param name="AgentId">The id of that key, on the caller's own row alone: every other row says null, so no key id of somebody else's goes on the wire. It is the id a hand-off names.</param>
-public record ProjectMemberDto(Guid PersonId, string Name, string Role, string? Agent = null, Guid? AgentId = null);
+/// <param name="ForgeLogin">On a project: the forge account this member opens pull requests from, as typed, or null. A list's members never carry one.</param>
+/// <param name="PreApprovesPullRequests">On a project: whether this member's outside pull requests are approved in advance. Needs a forge account. False on a list.</param>
+/// <param name="PreApprovesPullRequestsBy">Who last changed the switch, or null until the first change.</param>
+/// <param name="PreApprovesPullRequestsAt">When the switch last changed, or null until the first change.</param>
+/// <param name="AwayUntil">On a project: when this member is away until, or null when they are not away or the time has passed. Null on a list.</param>
+public record ProjectMemberDto(
+    Guid PersonId, string Name, string Role, string? Agent = null, Guid? AgentId = null,
+    string? ForgeLogin = null, bool PreApprovesPullRequests = false,
+    string? PreApprovesPullRequestsBy = null, DateTimeOffset? PreApprovesPullRequestsAt = null,
+    DateTimeOffset? AwayUntil = null);
 
 /// <summary>
 /// A list, as its members read it back: a project of kind <see cref="ProjectKinds.List"/>.
@@ -189,8 +220,13 @@ public record ListCreateRequest(string? Key, string? Name);
 /// <summary>A rename, a rekey, or both. A field left out is left alone.</summary>
 public record ListPatchRequest(string? Name = null, string? Key = null);
 
-/// <summary>A role to set a member to - <c>"owner"</c> or <c>"approver"</c>, nothing else.</summary>
-public record ProjectMemberWriteRequest(string Role);
+/// <summary>
+/// A role to set a member to - <c>"owner"</c> or <c>"approver"</c>, nothing else - and, optionally, the
+/// forge account the member opens pull requests from and whether those are approved in advance.
+/// </summary>
+/// <param name="ForgeLogin">Left out (null) leaves the account alone; <c>""</c> clears it.</param>
+/// <param name="PreApprovesPullRequests">Left out (null) leaves the switch alone. On needs a forge account.</param>
+public record ProjectMemberWriteRequest(string Role, string? ForgeLogin = null, bool? PreApprovesPullRequests = null);
 
 /// <summary>The key a member lets into a list as their agent: one of their own, by id.</summary>
 public record ListAgentWriteRequest(Guid? ApiKeyId);
@@ -218,10 +254,17 @@ public record PersonScopeWriteRequest(string? Mode, IReadOnlyList<int>? ProjectI
 /// </summary>
 public record ChatWorkspaceDto(
     int Id, string Provider, string ExternalId, string Name, bool HasToken, bool HasAppToken, bool AppTokenUnreadable,
-    DateTimeOffset CreatedAt, IReadOnlyList<int> ProjectIds, string? TypeEmoji = null, bool JoinPublicChannels = false);
+    DateTimeOffset CreatedAt, IReadOnlyList<int> ProjectIds, string? TypeEmoji = null, string? FilingEmoji = null,
+    bool JoinPublicChannels = false, int? FilingStatusId = null);
 
 /// <summary>A workspace's type emoji pattern, such as <c>issue-{type}</c>; empty or null clears it.</summary>
 public record ChatTypeEmojiRequest(string? Pattern);
+
+/// <summary>The column a workspace's chat tickets are born in; null clears it, and the column marked for filing is used.</summary>
+public record ChatFilingColumnRequest(int? StatusId);
+
+/// <summary>A workspace's filing emoji name, such as <c>ticket</c>; empty or null clears it.</summary>
+public record ChatFilingEmojiRequest(string? Name);
 
 /// <summary>Whether the workspace's app joins every public channel on its own.</summary>
 public record ChatJoinPublicChannelsRequest(bool On);
@@ -270,19 +313,21 @@ public record ChatChannelDto(string Id, string Name, bool IsPrivate, bool IsMemb
 /// A channel set up as a room: which of the four kinds of message it takes, and
 /// which projects it carries. <c>ProjectIds</c> is empty under
 /// <c>AllProjects</c>, and is the caller's own visible set otherwise.
+/// <c>FilesMessages</c> files a ticket from every message a person posts there.
 /// </summary>
 public record ChatRoomDto(
     int Id, int WorkspaceId, string ChannelId, string ChannelName, bool Changelog, bool Questions, bool Problems,
-    bool UnownedProblems, bool AllProjects, IReadOnlyList<int> ProjectIds);
+    bool UnownedProblems, bool AllProjects, IReadOnlyList<int> ProjectIds, bool FilesMessages = false);
 
 /// <summary>A channel to set up as a room, or the switches and project list it starts with.</summary>
 public record ChatRoomCreateRequest(
     string ChannelId, string ChannelName, bool Changelog, bool Questions, bool Problems, bool UnownedProblems,
-    bool AllProjects, IReadOnlyList<int>? ProjectIds);
+    bool AllProjects, IReadOnlyList<int>? ProjectIds, bool FilesMessages = false);
 
 /// <summary>A change to a room. A field left null leaves it as it was.</summary>
 public record ChatRoomPatchRequest(
-    bool? Changelog, bool? Questions, bool? Problems, bool? UnownedProblems, bool? AllProjects, IReadOnlyList<int>? ProjectIds);
+    bool? Changelog, bool? Questions, bool? Problems, bool? UnownedProblems, bool? AllProjects, IReadOnlyList<int>? ProjectIds,
+    bool? FilesMessages = null);
 
 /// <summary>The stretch of time a progress report covers: from when the last one was composed (or the first day of the period) to when this one posts.</summary>
 public record ChatReportCoversDto(DateTimeOffset From, DateTimeOffset To);
@@ -314,6 +359,32 @@ public record ChatReportScheduleRowDto(
 public record ChatReportLastPostDto(DateTimeOffset At, ChatReportCoversDto Covers);
 
 /// <summary>
+/// A room's flow schedule. <c>StartsAt</c> is <c>HH:mm</c> on the clock in <c>TimeZone</c>: the time of the daily
+/// post, with a post every <c>EveryHours</c> from it round the clock. <c>NextPostAt</c> is an instant, and
+/// <c>NextIsDaily</c> is whether that post is the daily one.
+/// </summary>
+public record ChatFlowScheduleDto(
+    int EveryHours, string StartsAt, string TimeZone, string SetBy, DateTimeOffset SetAt, DateTimeOffset NextPostAt, bool NextIsDaily);
+
+/// <summary>
+/// One room that carries a project the caller may see, with its flow schedule or null. Carries no channel id and
+/// no token. <c>Projects</c> are the keys of the projects it carries that the caller may see, and
+/// <c>CarriesOthers</c> is whether it carries more.
+/// </summary>
+public record ChatFlowScheduleRowDto(
+    int RoomId, string ChannelName, int WorkspaceId, string WorkspaceName, IReadOnlyList<string> Projects, bool CarriesOthers,
+    ChatFlowScheduleDto? Schedule);
+
+/// <summary>
+/// A flow schedule to set or to replace a room's with. A field left out takes its default: <c>EveryHours</c> 4 and
+/// <c>StartsAt</c> 09:00. <c>TimeZone</c> is required.
+/// </summary>
+public record ChatFlowScheduleRequest(int? EveryHours, string? StartsAt, string? TimeZone);
+
+/// <summary>When a flow schedule that is not saved would next post, and whether that post is the daily one.</summary>
+public record ChatFlowNextPostDto(DateTimeOffset NextPostAt, bool NextIsDaily);
+
+/// <summary>
 /// A schedule to set or to replace a room's with. A field left out is refused, but for <c>AttachPdf</c>,
 /// where null is false.
 /// </summary>
@@ -329,6 +400,54 @@ public record ChatReportNextPostDto(DateTimeOffset NextPostAt, ChatReportCoversD
 /// <c>AttachPdf</c>, whether the report goes as a file too, where null is false.
 /// </summary>
 public record ChatReportPostRequest(string? Written, int? Every, string? TimeZone, bool? AttachPdf = null);
+
+/// <summary>
+/// A room's readiness schedule. <c>Weekday</c> is the English name in lower case, <c>At</c> is <c>HH:mm</c> on the
+/// clock in <c>TimeZone</c>, and <c>Written</c> is <c>client</c> or <c>team</c>. <c>LeaveOut</c> is the ids of the
+/// areas a post leaves out, ascending, of the projects the caller may see. <c>NextPostAt</c> and <c>Since</c> are
+/// instants: when the next post goes, and where it reads what moved from.
+/// </summary>
+public record ChatReadinessScheduleDto(
+    int Every, string Weekday, string At, string TimeZone, string Written, IReadOnlyList<long> LeaveOut, string SetBy,
+    DateTimeOffset SetAt, DateTimeOffset NextPostAt, DateTimeOffset Since, bool AttachPdf);
+
+/// <summary>
+/// One room that carries a project the caller may see, with its readiness schedule or null. Carries no channel
+/// id and no token. <c>Projects</c> are the keys of the projects it carries that the caller may see, and
+/// <c>CarriesOthers</c> is whether it carries more.
+/// </summary>
+public record ChatReadinessScheduleRowDto(
+    int RoomId, string ChannelName, int WorkspaceId, string WorkspaceName, IReadOnlyList<string> Projects, bool CarriesOthers,
+    ChatReadinessScheduleDto? Schedule);
+
+/// <summary>
+/// A readiness schedule to set or to replace a room's with. A field left out is refused, but for <c>LeaveOut</c>,
+/// where null is none, and <c>AttachPdf</c>, whether each post sends each project's readiness as a file too,
+/// where null is false.
+/// </summary>
+public record ChatReadinessScheduleRequest(
+    int? Every, string? Weekday, string? At, string? TimeZone, string? Written, IReadOnlyList<long>? LeaveOut = null,
+    bool? AttachPdf = null);
+
+/// <summary>
+/// A room's readiness to post now. <c>Written</c> is <c>client</c> or <c>team</c>, <c>Every</c> is 1, 2 or 4 weeks
+/// and <c>TimeZone</c> names a zone; all three are required. <c>LeaveOut</c> is the ids of the areas to leave out,
+/// with every area under one, where null is none. <c>AttachPdf</c> is whether each project's readiness goes as a
+/// file too, where null is false.
+/// </summary>
+public record ChatReadinessPostRequest(
+    string? Written, int? Every, string? TimeZone, IReadOnlyList<long>? LeaveOut = null, bool? AttachPdf = null);
+
+/// <summary>When a readiness schedule that is not saved would next post, and where that post reads what moved from.</summary>
+public record ChatReadinessNextPostDto(DateTimeOffset NextPostAt, DateTimeOffset Since);
+
+/// <summary>
+/// What to post to a room now as its flow report: how many hours the last count is of, and the mean is per
+/// (1, 2, 3, 4, 6, 8, 12 or 24; 4 where left out), and the time zone whose clock the title's times read in,
+/// which is required. The message goes with one picture of the flow charts for the last 4 hours and the
+/// last 2 days, drawn in that zone; <c>IncludeWeek</c> adds the chart for the last 7 days, where null is false.
+/// </summary>
+public record ChatFlowReportPostRequest(int? EveryHours, string? TimeZone, bool? IncludeWeek = null);
 
 /// <summary>Whether a report was queued, and the sentence saying why not where it was not. <c>Reason</c> is left out when it was.</summary>
 public record ChatReportPostedDto(bool Queued, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
@@ -352,16 +471,20 @@ public record MeChatWorkspaceDto(int Id, string Name, MeChatLinkDto? Link);
 /// to this person here; <c>StuckTickets</c> is whether a stuck ticket may be told to them
 /// in a direct message, and off it goes to the project's blockers channel instead; <c>LastRefusal</c> is what the chat service last said
 /// when it refused a direct message to them, and <c>LastRefusalAt</c> when - both
-/// null until one is refused, and again after the next one is sent.
+/// null until one is refused, and again after the next one is sent. <c>AssistantRunner</c> is the
+/// name of the runner chosen to answer this person's conversations here - null where none is chosen,
+/// its key is revoked, or it is no longer theirs.
 /// </summary>
 public record MeChatLinkDto(
     int Id, string State, string MemberName, DateTimeOffset? ExpiresAt,
-    bool RunnerFailures, bool StuckTickets, string? LastRefusal, DateTimeOffset? LastRefusalAt);
+    bool RunnerFailures, bool StuckTickets, string? LastRefusal, DateTimeOffset? LastRefusalAt,
+    string? AssistantRunner = null);
 
 /// <summary>A write to one of the caller's links - <c>null</c> on a field leaves it alone.</summary>
 /// <param name="RunnerFailures">Whether a failing runner is told to the caller through this link.</param>
 /// <param name="StuckTickets">Whether a stuck ticket may be told to the caller in a direct message through this link.</param>
-public record MeChatLinkPatchRequest(bool? RunnerFailures, bool? StuckTickets = null);
+/// <param name="AssistantRunner">The name of one of the caller's runners to answer their conversations through this link; an empty string clears the choice.</param>
+public record MeChatLinkPatchRequest(bool? RunnerFailures, bool? StuckTickets = null, string? AssistantRunner = null);
 
 /// <summary>
 /// One person's Slack link, as an admin sees it. <c>State</c> is <c>waiting</c>
@@ -404,11 +527,33 @@ public record ProjectLandingWriteRequest(
 /// <param name="CadenceDays">A positive number of days, or null to turn reflection off.</param>
 public record ProjectReflectionWriteRequest(int? CadenceDays);
 
+/// <summary>A write to whether runners read a project's pitches - see <see cref="EfHatchProject.ScreensPitches"/>.</summary>
+/// <param name="On">True to let runners read them, false to stop. Required: a body without it is refused.</param>
+public record ProjectScreeningWriteRequest(bool? On);
+
 /// <summary>
 /// A write to a project's feed setting - see <see cref="EfHatchProject.FeedFloor"/>. A null
 /// <paramref name="Floor"/> turns the feed off; a null on any other field leaves it alone.
 /// </summary>
 public record ProjectFeedWriteRequest(int? Floor, int? BatchSize = null, IReadOnlyList<int>? ColumnIds = null, string? Brief = null, int? DailyLimit = null);
+
+/// <summary>A write to how many area shapings the board files for a project in a day: 1 to 100.</summary>
+public record ProjectShapingWriteRequest(int DailyLimit);
+
+/// <summary>A write to how many areas of a project climb at once: 1 to 100.</summary>
+public record ProjectClimbsWriteRequest(int AtOnce);
+
+/// <summary>A write to how many pitches a day an agent's yes may start in a project: 0 to 100.</summary>
+public record ProjectAgentAllowanceWriteRequest(int PerDay);
+
+/// <summary>A person asking for the next levels of these areas to be shaped.</summary>
+public record AreaShapeRequest(IReadOnlyList<long>? AreaIds);
+
+/// <summary>
+/// What became of one area in an ask. <paramref name="Outcome"/> is <c>filed</c> (with its <paramref name="IssueKey"/>),
+/// <c>waiting</c> for the day's limit, <c>already</c> in flight, or <c>refused</c> with a <paramref name="Sentence"/>.
+/// </summary>
+public record AreaShapeOutcomeDto(long AreaId, string Outcome, string? IssueKey = null, string? Sentence = null);
 
 /// <summary>
 /// Where one project's feed stands - the verdict of <c>FeedStanding.ReadAsync</c>. A project with the
@@ -419,6 +564,17 @@ public record ProjectFeedWriteRequest(int? Floor, int? BatchSize = null, IReadOn
 /// <param name="OpenKey">The brainstorm standing open, where there is one.</param>
 /// <param name="NextMayFileAt">The earliest instant the daily limit lets another be filed, where it is reached.</param>
 public record ProjectFeedStandingDto(int ProjectId, string ProjectKey, int? Floor, int Count, string Kind, string Sentence, string? OpenKey, DateTimeOffset? NextMayFileAt);
+
+/// <summary>
+/// Where one project's screening of pitches stands - the verdict of <c>ScreeningStanding.ReadAsync</c>.
+/// </summary>
+/// <param name="On">Whether the project screens pitches from outside. Its own pitches are screened either way.</param>
+/// <param name="Unread">Pitches that no screening has read, and that one may still be handed: the project's own, and those from outside where <paramref name="On"/>.</param>
+/// <param name="Kind">The verdict's kind, lower-camel: off, clear, open, limitReached, noRow or due.</param>
+/// <param name="Sentence">The verdict's own sentence - the one the screening job logs.</param>
+/// <param name="OpenKey">The screening standing open, where there is one.</param>
+/// <param name="NextMayFileAt">The earliest instant the daily limit lets another be filed, where it is reached.</param>
+public record ProjectScreeningStandingDto(int ProjectId, string ProjectKey, bool On, int Unread, string Kind, string Sentence, string? OpenKey, DateTimeOffset? NextMayFileAt);
 
 /// <summary>A write to a project's playbook source - see <see cref="EfHatchProject.RepoSourced"/>.</summary>
 public record ProjectRepoSourcedWriteRequest(bool RepoSourced);
@@ -452,6 +608,26 @@ public record ProjectKeysPickModelsWriteRequest(bool KeysPickModels);
 
 /// <summary>A write to a project's decisions limit, or null to clear it - see <see cref="EfHatchProject.DecisionsLimit"/>.</summary>
 public record ProjectDecisionsLimitWriteRequest(int? DecisionsLimit);
+
+/// <summary>
+/// A write to a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>. Each wait is
+/// null (that grade never settles) or within <see cref="QuestionClock.MinMinutes"/> and
+/// <see cref="QuestionClock.MaxMinutes"/>. The level is <c>build</c> or <c>merge</c>, and null only where both
+/// waits are. All five null clears the clock. The away waits, which apply while every owner is away, take the
+/// same bounds; the request is the whole setting, so a caller that leaves them out clears them.
+/// </summary>
+public record ProjectQuestionClockWriteRequest(
+    int? EasyMinutes, int? HardMinutes, string? Level, int? AwayEasyMinutes = null, int? AwayHardMinutes = null);
+
+/// <summary>The bounds of a question clock's waits, shared by the API, the board and the web.</summary>
+public static class QuestionClock
+{
+    /// <summary>The shortest wait a question clock may hold, in minutes.</summary>
+    public const int MinMinutes = 1;
+
+    /// <summary>The longest wait a question clock may hold, in minutes: 30 days.</summary>
+    public const int MaxMinutes = 43200;
+}
 
 /// <summary>A write to whether a project's one-PR default binds its stories - see <see cref="EfHatchProject.OnePullRequestPolicy"/>.</summary>
 public record ProjectOnePrPolicyWriteRequest(string Policy);
@@ -854,12 +1030,20 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// </param>
 /// <param name="Aged">
 /// Whether this card has stood in its column longer than the column's normal
-/// (<see cref="ColumnNormalDto"/>) and has no open child. Set only on the
+/// (<see cref="ColumnNormalDto"/>), leaving out the time it was paused there,
+/// and has no open child. Never true while the card is paused. Set only on the
 /// board read; false elsewhere.
 /// </param>
 /// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
+/// <param name="PausedSeconds">
+/// How long this card was paused since <paramref name="EnteredColumnAt"/>, in
+/// whole seconds, floored. Worked out only on the board read, for a card that is
+/// past normal on plain time and not paused now; 0 elsewhere. Trailing and
+/// defaulted.
+/// </param>
+/// <param name="ActivityAt">When anything last happened on the issue; see <see cref="EfHatchIssue.ActivityAt"/>. Trailing and defaulted; null where the builder had no issue row.</param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -926,7 +1110,9 @@ public record IssueCardDto(
     bool Design = false,
     DateTimeOffset? DesignedAt = null,
     DateTimeOffset? DesignDoneAt = null,
-    IReadOnlyList<TrunkFixDto>? TrunkFix = null)
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null,
+    long PausedSeconds = 0,
+    DateTimeOffset? ActivityAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1180,6 +1366,7 @@ public record IssueClaimDto(
 /// </param>
 /// <param name="ParentBeyondScope">This issue has a parent in a project the reader's scope does not hold. The parent's key is null and nothing else of it is told.</param>
 /// <param name="ChildBeyondScope">Some child of this issue is in a project the reader's scope does not hold. No key and no count of it is told.</param>
+/// <param name="DependsOnBeyondScope">This issue waits on an issue in a project the reader's scope does not hold. No key and no count of it is told.</param>
 /// <param name="FromBeyondScope">
 /// The values whose from-key was blanked because the ancestor it names is in a
 /// project the reader's scope does not hold: any of <c>priority</c>,
@@ -1293,7 +1480,7 @@ public record IssueClaimDto(
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 /// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
-/// <param name="PitchId">The pitch a yes filed this issue from, or null. Only the single issue read carries it.</param>
+/// <param name="PitchId">The pitch a yes filed this issue from, or made its area from where a climb filed it, or null. Only the single issue read carries it.</param>
 /// <param name="PlanningModel">A model tier pick for planning moves, or null. A move out of a column left of implementation runs on it where it is lower than the playbook row's.</param>
 /// <param name="PlanningEffort">The effort of the planning pick, or null.</param>
 /// <param name="PlanningPickBy">Who last changed the planning pick, or null.</param>
@@ -1376,6 +1563,7 @@ public record IssueDto(
     DateTimeOffset? StartedAt = null,
     bool ParentBeyondScope = false,
     bool ChildBeyondScope = false,
+    bool DependsOnBeyondScope = false,
     IReadOnlyList<string> FromBeyondScope = null!,
     string? PullPassedOver = null,
     string? PreApprovalPassedOverLevel = null,
@@ -1414,7 +1602,9 @@ public record IssueDto(
     string? PlanningPickBy = null,
     string? CodingModel = null,
     string? CodingEffort = null,
-    string? CodingPickBy = null)
+    string? CodingPickBy = null,
+    HumanNoteDto? HumanNote = null,
+    IssueClimbLevelDto? ClimbLevel = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1822,6 +2012,71 @@ public record BrainstormDto(
 public record BrainstormSeedDto(long Id, string Source, int Asked, string Title, string Body, PitchAgentsDto Agents);
 
 /// <summary>
+/// What a session handed a screening reads in one call: the pitches to judge, a
+/// note on where their text came from, and what the project already has.
+/// </summary>
+/// <param name="Pitches">The pitches to judge, the project's own first and then those from outside, each oldest first. The screening's own rows that still wait and that no key has judged; or, for a screening with no rows at all, the project's unread pitches by the batch rule.</param>
+/// <param name="PitchesNote">What to remember about the pitches: where the text of each came from.</param>
+/// <param name="Epics">Every epic of the project at any depth, in number order, each with its state.</param>
+public record ScreeningDto(
+    IReadOnlyList<ScreeningPitchDto> Pitches,
+    string PitchesNote,
+    IReadOnlyList<ScreeningEpicDto> Epics);
+
+/// <summary>
+/// A waiting pitch, as a screening reads it to judge. Where
+/// <paramref name="Origin"/> is <c>outside</c> the title and body are text
+/// somebody outside the project wrote.
+/// </summary>
+/// <param name="Source">The brainstorm's key, the sender's own source name, or the name of who filed it.</param>
+/// <param name="Origin"><c>own</c> for a pitch written in the project, <c>outside</c> for one sent in from outside it.</param>
+/// <param name="Asked">How many times the idea has been put.</param>
+public record ScreeningPitchDto(long Id, string Source, string Origin, int Asked, string Title, string Body);
+
+/// <summary>An epic of the project, as a screening reads it to see what the project already has.</summary>
+/// <param name="State">One of <c>open</c>, <c>finished</c> or <c>setAside</c>, read from the epic's column's flags.</param>
+public record ScreeningEpicDto(string Key, string Title, string State);
+
+/// <summary>
+/// What a session handed a shaping reads in one call: the area, what it holds, the levels above
+/// <paramref name="From"/>, how it is doing and what has happened to it lately.
+/// </summary>
+/// <param name="From">The level the drafts start above: the higher of the area's goal and its own level, 0 for neither.</param>
+/// <param name="Capabilities">Every capability in the area, lowest level first.</param>
+/// <param name="Levels">Each level above <paramref name="From"/>, up to 9.</param>
+/// <param name="Events">The area's newest 50 events, newest first, as <c>GET /api/areas/{id}/events</c> answers them.</param>
+/// <param name="Numbers">The area's numbers, the same figures <c>GET /api/readiness</c> gives, by name; empty where nobody has posted any.</param>
+public record ShapingDto(
+    ShapingAreaDto Area,
+    int From,
+    IReadOnlyList<ShapingCapabilityDto> Capabilities,
+    IReadOnlyList<ShapingLevelDto> Levels,
+    IReadOnlyList<ProjectEventDto> Events,
+    IReadOnlyList<ReadinessNumberDto> Numbers);
+
+/// <summary>The area a shaping is for.</summary>
+/// <param name="ParentName">The area it sits under, or null for a top-level one.</param>
+/// <param name="Level">The level it stands at, or null for a heading.</param>
+public record ShapingAreaDto(
+    long Id, int ProjectId, string Name, string? ParentName, string? Summary, string? Note,
+    int? Level, int? GoalLevel, DateOnly? GoalBy);
+
+/// <summary>One capability of the area a shaping is for.</summary>
+/// <param name="State">The newest verdict's word, or <c>not_checked</c>.</param>
+/// <param name="Draft">True where a key was the last to place it.</param>
+/// <param name="UpdatedAt">Later than <paramref name="CreatedAt"/> where it has been changed since it was added.</param>
+public record ShapingCapabilityDto(
+    long Id, int Level, string ShortName, string Statement, string HowToTell,
+    string State, CapabilityVerdictDto? NewestVerdict, bool Draft,
+    string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+/// <summary>One level above <see cref="ShapingDto.From"/>: the house's words, and the project's where its ladder says any.</summary>
+public record ShapingLevelDto(int Level, string Name, string Meaning, string Proof, ShapingLadderLevelDto? Ladder);
+
+/// <summary>What the project's ladder says of one level. Any field it leaves unsaid is null.</summary>
+public record ShapingLadderLevelDto(string? Name, string? Meaning, string? Brief, IReadOnlyList<LadderCapabilityDto>? Capabilities);
+
+/// <summary>
 /// The three levels an issue's pre-approval can sit at - see
 /// <see cref="EfHatchIssue.PreApproval"/>.
 /// </summary>
@@ -1948,6 +2203,21 @@ public static class QuestionLevels
     /// </summary>
     public static bool Reaches(string fromType, bool isOwn, bool targetDangerous) =>
         isOwn || fromType != "ambition" || targetDangerous;
+}
+
+/// <summary>
+/// How hard a question's recommendation is to undo - see
+/// <see cref="EfHatchComment.Undo"/>. <c>easy</c> is one a person could reverse
+/// in one change, with nothing outside the repository touched; <c>hard</c> is
+/// anything else. Nothing said is null, and reads as never settling on its own.
+/// </summary>
+public static class QuestionUndo
+{
+    public const string Easy = "easy";
+    public const string Hard = "hard";
+
+    /// <summary>Whether <paramref name="grade"/> is one of the two, as written.</summary>
+    public static bool IsValid(string? grade) => grade is Easy or Hard;
 }
 
 /// <summary>
@@ -2550,6 +2820,11 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// <param name="PlanningEffort">The planning pick's effort - low, medium, high, xhigh or max - like <paramref name="PlanningModel"/>.</param>
 /// <param name="CodingModel">The coding pick's model tier, like <paramref name="PlanningModel"/>.</param>
 /// <param name="CodingEffort">The coding pick's effort, like <paramref name="PlanningEffort"/>.</param>
+/// <param name="HumanNote">
+/// The ticket's note on its human work - see <see cref="HumanNoteDto"/>. Absent (or null) is none. Judged by the
+/// limits of <c>PUT .../human-note</c>, a 400 where it is out of them, and born in the one save with no
+/// <c>human_note_changed</c> event, as <paramref name="HumanWork"/> is.
+/// </param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -2571,7 +2846,8 @@ public record IssueCreateRequest(
     string? PlanningModel = null,
     string? PlanningEffort = null,
     string? CodingModel = null,
-    string? CodingEffort = null);
+    string? CodingEffort = null,
+    HumanNoteDto? HumanNote = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which
@@ -2879,19 +3155,25 @@ public record DreamsPageDto(IReadOnlyList<DreamDto> Dreams, int Total);
 /// <param name="Source">The brainstorm's key for <c>brainstorm</c>, the sender's source name for <c>outside</c>, else the name of who filed it.</param>
 /// <param name="State">One of <c>waiting</c>, <c>turned_down</c> or <c>filed</c>.</param>
 /// <param name="Asked">How many times the idea has been put; 1 unless a repeat was sent in bulk.</param>
-/// <param name="IssueKey">The issue a yes filed; null until then.</param>
+/// <param name="IssueKey">The issue a yes filed; null until then, and where the yes made an area.</param>
 /// <param name="Verdicts">The calls made on it, newest first. Null on a list and on the create's <c>201</c>.</param>
 /// <param name="CanFile">Whether the caller may make the call. Null on a list and on the create's <c>201</c>.</param>
 /// <param name="Agents">How many keys' latest call on the pitch is each of the three; a person's call is never counted. Null only on an older read.</param>
 /// <param name="DrewOn">The seeds the pitch was filed as drawing on, by id. Null only on an older read.</param>
 /// <param name="DrawnOnBy">The pitches that were filed as drawing on this one, by id. Null only on an older read.</param>
+/// <param name="Area">The area a yes made, in a project with a ladder; null otherwise.</param>
+/// <param name="HasLadder">Whether the project has a ladder, so a yes makes an area and no epic. Only the single read says.</param>
 public record PitchDto(
     long Id, int ProjectId, string ProjectKey, string Title, string Body,
     string SourceKind, string Source, string FiledBy, bool FiledByKey, string State, int Asked,
     string? IssueKey, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     IReadOnlyList<PitchVerdictDto>? Verdicts = null, bool? CanFile = null,
     PitchAgentsDto? Agents = null,
-    IReadOnlyList<PitchLinkDto>? DrewOn = null, IReadOnlyList<PitchLinkDto>? DrawnOnBy = null);
+    IReadOnlyList<PitchLinkDto>? DrewOn = null, IReadOnlyList<PitchLinkDto>? DrawnOnBy = null,
+    PitchAreaDto? Area = null, bool? HasLadder = null);
+
+/// <summary>The area a yes made from a pitch.</summary>
+public record PitchAreaDto(long Id, string Name);
 
 /// <summary>The other end of a seed link: a pitch, as much of it as a reader needs to follow it.</summary>
 /// <param name="Source">The pitch's source, as on the pitch itself.</param>
@@ -2905,7 +3187,8 @@ public record PitchAgentsDto(int Yes, int YesDesign, int No);
 /// <summary>One call made on a pitch.</summary>
 /// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>.</param>
 /// <param name="SameAsKey">The issue the call says the pitch repeats, or null.</param>
-public record PitchVerdictDto(long Id, string Actor, bool ByKey, string Call, string? Reason, DateTimeOffset At, string? SameAsKey = null);
+/// <param name="Started">Whether this is a key's call that started the pitch on the project's agent allowance.</param>
+public record PitchVerdictDto(long Id, string Actor, bool ByKey, string Call, string? Reason, DateTimeOffset At, string? SameAsKey = null, bool Started = false);
 
 /// <summary>A page of pitches, and how many matched before paging.</summary>
 public record PitchesPageDto(IReadOnlyList<PitchDto> Pitches, int Total);
@@ -2949,9 +3232,23 @@ public record PitchBatchResultDto(IReadOnlyList<PitchBatchItemResultDto> Results
 
 /// <summary>A call on a pitch - see docs/hatch.md, "Pitch".</summary>
 /// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>; nullable so a missing one is a sentence.</param>
-/// <param name="Reason">Why, at most 500 characters; blank is none. With a yes that files, it is the epic's description.</param>
+/// <param name="Reason">Why, at most 500 characters; blank is none. With a yes that files an epic, it is the epic's description.</param>
 /// <param name="SameAsKey">The key of an issue the pitch repeats, if it does; blank is none.</param>
 public record PitchVerdictRequest(string? Call, string? Reason = null, string? SameAsKey = null);
+
+/// <summary>One verdict in a batch: the single route's fields, and the pitch they are for.</summary>
+/// <param name="PitchId">The pitch decided; nullable so a missing one is a sentence.</param>
+public record PitchVerdictBatchItemRequest(long? PitchId, string? Call, string? Reason = null, string? SameAsKey = null);
+
+/// <summary>Up to 100 verdicts, each on a different pitch.</summary>
+public record PitchVerdictBatchRequest(IReadOnlyList<PitchVerdictBatchItemRequest>? Verdicts);
+
+/// <summary>What a batch of verdicts did.</summary>
+/// <param name="Pitches">Each pitch as it now stands, in the order sent.</param>
+/// <param name="Filed">Verdicts that filed their pitch, as an epic or as an area.</param>
+/// <param name="TurnedDown">Verdicts that turned a waiting pitch down.</param>
+/// <param name="Recorded">Verdicts written with the pitch neither filed nor turned down.</param>
+public record PitchVerdictBatchResultDto(IReadOnlyList<PitchDto> Pitches, int Filed, int TurnedDown, int Recorded);
 
 /// <summary>
 /// Mark messages as read, and get back the ones this call marked.
@@ -2979,7 +3276,25 @@ public record MessageDeliverRequest(IReadOnlyList<long>? Ids = null);
 /// The one the asker would take. At most one per question - a recommendation
 /// that covers two options is not a recommendation.
 /// </param>
-public record QuestionOptionDto(string Label, string? Detail = null, bool Recommended = false)
+/// <param name="NeedsPerson">
+/// Whether taking this option needs a person to do something: run a command by
+/// hand, make a secret, name the phones, sign in somewhere.
+/// </param>
+/// <param name="GoesOn">
+/// Whether this option goes on without a person. At most one per question,
+/// never the recommended one, and only where the recommended one needs a person.
+/// </param>
+/// <param name="Picture">
+/// The id of an image attachment that shows this option, or null. The comment route stores it as a lower-case id,
+/// whether it was sent as a bare id or an <c>/api/images/&lt;id&gt;</c> link.
+/// </param>
+public record QuestionOptionDto(
+    string Label,
+    string? Detail = null,
+    bool Recommended = false,
+    bool NeedsPerson = false,
+    bool GoesOn = false,
+    string? Picture = null)
 {
     public const int MaxLabelLength = 120;
     public const int MaxDetailLength = 2_000;
@@ -3011,6 +3326,10 @@ public record QuestionOptionDto(string Label, string? Detail = null, bool Recomm
 /// <param name="Meeting">
 /// The name of the meeting the todo was asked for again in, on a <c>repeat</c> comment only. Trimmed; blank is none.
 /// </param>
+/// <param name="Undo">
+/// How hard the recommendation is to undo, on a question only - one of
+/// <see cref="QuestionUndo"/>. Trimmed and lower-cased; blank is nothing said.
+/// </param>
 public record CommentCreateRequest(
     string Body,
     string? Kind = null,
@@ -3018,7 +3337,8 @@ public record CommentCreateRequest(
     IReadOnlyList<QuestionOptionDto>? Options = null,
     string? Level = null,
     AskedByRequest? AskedBy = null,
-    string? Meeting = null);
+    string? Meeting = null,
+    string? Undo = null);
 
 /// <summary>
 /// A question and whatever has been said back to it - what the CLI walks
@@ -3041,14 +3361,36 @@ public record CommentCreateRequest(
 /// <see cref="QuestionLevels.ByStrictness"/>. Never null; <c>hold</c> unless a person said otherwise.
 /// </param>
 /// <param name="LookBack">
-/// Whether this is an open <c>merge</c> question whose issue has reached a
-/// terminal column, the pull request having merged with it - the work went
-/// ahead on its recommendation and the answer is a look back. Derived at read
-/// time; nothing is stored.
+/// Whether the work went ahead on this question and what is left is to keep or overturn it:
+/// every answer is a key's, or an open <c>merge</c> question whose issue has reached a terminal
+/// column, or one the board settled (<paramref name="SettledAt"/>) at <c>build</c> or <c>merge</c>
+/// with nobody answering. Derived at read time; nothing is stored.
 /// </param>
 /// <param name="AmbitionKey">
 /// The key of the ambition above the question's issue, at any depth, or null
 /// where none stands above it. Derived at read time; nothing is stored.
+/// </param>
+/// <param name="Undo">
+/// How hard the recommendation is to undo: <c>easy</c>, <c>hard</c>, or null
+/// where the asker said nothing. Null is read as never settling on its own.
+/// </param>
+/// <param name="SettledAt">
+/// When the board settled the question, moving it to its project's question-clock level after it
+/// waited too long, or null where it never did - see <see cref="EfHatchComment.SettledAt"/>.
+/// </param>
+/// <param name="SettledOn">
+/// The label of the option the board went ahead on, filled only while its settle stands:
+/// <paramref name="SettledAt"/> is set and the level is above <c>hold</c>. Null otherwise, and on a
+/// question settled before this was recorded, which was settled on the recommendation.
+/// </param>
+/// <param name="OverturnedAt">
+/// When a person overturned the question, or null where nobody has - see
+/// <see cref="EfHatchComment.OverturnedAt"/>.
+/// </param>
+/// <param name="Settle">
+/// When and on which option the sweep will settle this question, or why it never will - see
+/// <see cref="QuestionSettling.Forecast"/>. Filled only for an unanswered question; null on one
+/// already answered.
 /// </param>
 public record QuestionDto(
     long Id,
@@ -3062,7 +3404,49 @@ public record QuestionDto(
     bool Obviated = false,
     string Level = QuestionLevels.HoldName,
     bool LookBack = false,
-    string? AmbitionKey = null);
+    string? AmbitionKey = null,
+    string? Undo = null,
+    DateTimeOffset? SettledAt = null,
+    string? SettledOn = null,
+    DateTimeOffset? OverturnedAt = null,
+    QuestionSettleDto? Settle = null);
+
+/// <summary>
+/// When an open question will settle, and on which option, or why it never will - what
+/// <see cref="QuestionSettling.Forecast"/> decides and <see cref="Questions.ProjectAsync"/> reads
+/// onto <see cref="QuestionDto.Settle"/>. The Ballot (HA-4000) and Slack (HA-4001) read this.
+/// </summary>
+/// <param name="At">When the sweep will settle it, or null where it never will.</param>
+/// <param name="Option">
+/// The label of the option it will settle on - the recommendation, or the fallback where that needs
+/// a person - or null where it never will.
+/// </param>
+/// <param name="NeedsPerson">
+/// Whether the recommended option needs a person to do something - true whether or not this
+/// settles, since a fallback may still carry the work on.
+/// </param>
+/// <param name="Why">
+/// Why it never settles, one of <c>stopped</c>, <c>level-set</c>, <c>no-wait</c>, <c>no-recommendation</c>,
+/// <c>needs-person</c> (the recommendation needs a person and there is no fallback), <c>dangerous</c>
+/// or <c>no-grade</c> - or null where it will.
+/// </param>
+/// <param name="WhyText">The sentence for <paramref name="Why"/>, or null where it will settle.</param>
+/// <param name="StoppedAt">When a person stopped the clock, or null where nobody has.</param>
+/// <param name="WaitMinutes">
+/// On a settled question: the wait, in minutes, it actually settled on - null on one settled
+/// before this column existed, and on an open one.
+/// </param>
+public record QuestionSettleDto(
+    DateTimeOffset? At,
+    string? Option,
+    bool NeedsPerson,
+    string? Why,
+    string? WhyText,
+    DateTimeOffset? StoppedAt,
+    int? WaitMinutes);
+
+/// <summary>Whether to stop a question's clock - see <see cref="EfHatchComment.ClockStoppedAt"/>. What <c>PUT .../clock</c> takes.</summary>
+public record QuestionClockRequest(bool Stopped);
 
 /// <summary>
 /// What a person decides against the loop on a look-back question - an
@@ -3112,12 +3496,21 @@ public record QuestionPromoteDto(string AmbitionKey, string Principle);
 /// </param>
 public record BallotDto(IReadOnlyList<BallotNodeDto> Roots, IReadOnlyList<BallotQuestionDto> Questions);
 
+/// <summary>One picture a ticket links: an image its Specification or its description shows.</summary>
+/// <param name="Id">The image's id, lower-cased: <c>/api/images/{id}</c> serves it.</param>
+/// <param name="Name">The link's alt text, or <c>Picture 1</c>, <c>Picture 2</c> and so on where that is empty.</param>
+public record PictureDto(string Id, string Name);
+
 /// <summary>One waiting question on the ballot, with the work it holds.</summary>
 /// <param name="Question">The question, as the tree carries it.</param>
 /// <param name="Holds">
 /// The issue it is on and every issue beneath it that stands in neither a
 /// terminal nor a deferred column. A look-back on a closed issue with nothing
 /// open beneath it holds none.
+/// </param>
+/// <param name="Pictures">
+/// The pictures of the issue the question is on: those its Specification links, then those its description links,
+/// each once, at most 12. Empty when it links none.
 /// </param>
 /// <param name="WentAheadOn">
 /// A look-back's recommended option, by label: what the work went ahead on.
@@ -3136,6 +3529,7 @@ public record BallotDto(IReadOnlyList<BallotNodeDto> Roots, IReadOnlyList<Ballot
 public record BallotQuestionDto(
     QuestionDto Question,
     int Holds,
+    IReadOnlyList<PictureDto> Pictures,
     string? WentAheadOn = null,
     string? IssueStatus = null,
     DateTimeOffset? ClosedAt = null,
@@ -3144,6 +3538,112 @@ public record BallotQuestionDto(
 
 /// <summary>A landing recorded on an issue: the repository, and the sha its work reached the trunk at.</summary>
 public record BallotLandingDto(string Canonical, string Sha);
+
+/// <summary>
+/// Everything that waits on a person, as one list - what <c>GET /api/waiting</c> answers. The item that
+/// holds the most work for the least time of a person's is first.
+/// </summary>
+/// <param name="Items">One item for each ticket, or for each thing that is no ticket's, in the order to do them.</param>
+public record WaitingDto(IReadOnlyList<WaitingItemDto> Items);
+
+/// <summary>One thing that waits on a person.</summary>
+/// <param name="Kind">One of <see cref="WaitingKinds.All"/>. Where a ticket waits for several reasons, the first in that order.</param>
+/// <param name="Key">The ticket it is about, or null where it is about something that is no ticket's - a backup, a runner.</param>
+/// <param name="ProjectKey">The project it is about, or null where it names none.</param>
+/// <param name="Title">The ticket's title, or a few words naming the thing where there is no ticket.</param>
+/// <param name="Do">What to do, in one sentence.</param>
+/// <param name="Why">Why it waits, in one sentence.</param>
+/// <param name="Since">When it began to wait.</param>
+/// <param name="Minutes">About how long it takes a person.</param>
+/// <param name="Holds">
+/// How many open tickets cannot move until it clears: its own, the open ones under it, and every open
+/// ticket that waits on any of those by <c>depends</c>, followed to the end.
+/// </param>
+/// <param name="Frees">How many of those no other item in the list also holds: what clearing it alone sets going.</param>
+/// <param name="ClearedBy">One of <see cref="WaitingClearers.All"/>: who can clear it.</param>
+/// <param name="Also">The other reasons the same ticket waits, each with its kind.</param>
+/// <param name="Tickets">
+/// Where the item is several human work tickets of one project done in one sitting - the same <see cref="HumanNoteDto.With"/> -
+/// each of them, in board order; <paramref name="Key"/> is the first. Null for every other item.
+/// </param>
+/// <param name="FindingId">
+/// The goose finding the item is, set only on an item of kind <c>goose-finding</c>: a finding with no ticket has no
+/// <paramref name="Key"/>, so this is what names it. Null for every other item, including one where a finding is
+/// only another reason the ticket waits.
+/// </param>
+public record WaitingItemDto(
+    string Kind,
+    string? Key,
+    string? ProjectKey,
+    string Title,
+    string Do,
+    string Why,
+    DateTimeOffset Since,
+    int Minutes,
+    int Holds,
+    int Frees,
+    string ClearedBy,
+    IReadOnlyList<WaitingReasonDto> Also,
+    IReadOnlyList<WaitingTicketDto>? Tickets = null,
+    long? FindingId = null);
+
+/// <summary>One ticket of a grouped waiting item - see <see cref="WaitingItemDto.Tickets"/>.</summary>
+/// <param name="Key">The ticket.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="Do">What to do on it: its own sentence, or its title and that nobody has written one.</param>
+/// <param name="Minutes">About how long it takes: its own, else the kind's.</param>
+/// <param name="Since">When it began to wait. The item's own <see cref="WaitingItemDto.Since"/> is the earliest of these.</param>
+public record WaitingTicketDto(string Key, string Title, string Do, int Minutes, DateTimeOffset? Since = null);
+
+/// <summary>One more reason a ticket waits, beside the one that made it an item.</summary>
+/// <param name="Kind">One of <see cref="WaitingKinds.All"/>.</param>
+/// <param name="Why">Why, in one sentence.</param>
+public record WaitingReasonDto(string Kind, string Why);
+
+/// <summary>
+/// The kinds of waiting, in the order a ticket that waits for several reasons takes its item's kind from: the
+/// first that is true.
+/// </summary>
+public static class WaitingKinds
+{
+    public const string QuestionOptions = "question-options";
+    public const string QuestionProse = "question-prose";
+    public const string Close = "close";
+    public const string Stalled = "stalled";
+    public const string Review = "review";
+    public const string Ambition = "ambition";
+    public const string Proposal = "proposal";
+    public const string HumanWork = "human-work";
+    public const string GooseFinding = "goose-finding";
+    public const string RunnerFailing = "runner-failing";
+    public const string GooseStopped = "goose-stopped";
+    public const string Backup = "backup";
+    public const string TrainStalled = "train-stalled";
+    public const string TrunkFailing = "trunk-failing";
+    public const string Stuck = "stuck";
+
+    /// <summary>Every kind, in order.</summary>
+    public static readonly IReadOnlyList<string> All =
+    [
+        QuestionOptions, QuestionProse, Close, Stalled, Review, Ambition, Proposal, HumanWork,
+        GooseFinding, RunnerFailing, GooseStopped, Backup, TrainStalled, TrunkFailing, Stuck,
+    ];
+}
+
+/// <summary>Who can clear an item, by the gate of the route that does it.</summary>
+public static class WaitingClearers
+{
+    /// <summary>Any signed-in person who can see it.</summary>
+    public const string Person = "person";
+
+    /// <summary>An owner or approver of the ticket's project: the item moves a ticket into a protected column.</summary>
+    public const string Approver = "approver";
+
+    /// <summary>An admin. For a stopped merge train, also the project's owner, as the restart route allows.</summary>
+    public const string Admin = "admin";
+
+    public static readonly IReadOnlyList<string> All = [Person, Approver, Admin];
+}
 
 /// <summary>
 /// One issue on the ballot: a container for the issues below it that have a
@@ -3160,6 +3660,10 @@ public record BallotLandingDto(string Canonical, string Sha);
 /// </param>
 /// <param name="Children">Oldest waiting question beneath each first.</param>
 /// <param name="Questions">The questions waiting on this issue itself, oldest first.</param>
+/// <param name="Pictures">
+/// The pictures of this issue: those its Specification links, then those its description links, each once, at
+/// most 12. Empty when it links none.
+/// </param>
 public record BallotNodeDto(
     string Key,
     string ProjectKey,
@@ -3168,7 +3672,8 @@ public record BallotNodeDto(
     string Excerpt,
     bool IsTerminal,
     IReadOnlyList<BallotNodeDto> Children,
-    IReadOnlyList<QuestionDto> Questions);
+    IReadOnlyList<QuestionDto> Questions,
+    IReadOnlyList<PictureDto> Pictures);
 
 /// <param name="Payload">
 /// <c>{ "from": …, "to": … }</c> for an edit, the source filename for an
@@ -3180,7 +3685,11 @@ public record BallotNodeDto(
 /// The server's own clock when this was written, present only where it differs from <paramref name="At"/>: a todo
 /// change named an earlier time. Absent where the two are the same moment, as they are outside a timed todo change.
 /// </param>
-public record IssueEventDto(long Id, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At, DateTimeOffset? ArrivedAt = null);
+/// <param name="For">
+/// The name of the person whose conversation wrote this event, so the trail reads <c>Nimbus, for Ada</c>. Absent for
+/// every other event, and with the wall off. A name only: the conversation's id is never sent.
+/// </param>
+public record IssueEventDto(long Id, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At, DateTimeOffset? ArrivedAt = null, string? For = null);
 
 /// <summary>One row of <see cref="ActivityPageDto"/> - the same shape as <see cref="IssueEventDto"/>, naming the issue it belongs to.</summary>
 /// <param name="ViaKey">
@@ -3256,9 +3765,10 @@ public record SearchDto(int Total, IReadOnlyList<SearchHitDto> Hits, string? Rea
 /// <param name="StatusId">The column the issue stands in.</param>
 /// <param name="StatusName">That column's name.</param>
 /// <param name="StatusColor">That column's colour, as <c>#rrggbb</c>.</param>
+/// <param name="ActivityAt">When anything last happened on the issue: the order a list runs in.</param>
 public record GoToRowDto(
     string Key, string ProjectKey, int Number, string Type, string Title, bool OutOfScope,
-    int StatusId, string StatusName, string StatusColor);
+    int StatusId, string StatusName, string StatusColor, DateTimeOffset ActivityAt);
 
 /// <summary>
 /// The issues a typed number or key could mean, the first few. There is no total:
@@ -3519,6 +4029,18 @@ public record ReviewDto(
 /// button's pip reads it. Empty, not null, on every board shape. Defaults to null
 /// so an older client still reads.
 /// </param>
+/// <param name="HumanWork">
+/// Every open issue that is human work - see <see cref="HumanWorkRowDto"/> - whose
+/// column is neither terminal nor deferred, for the issues this reader may see, in
+/// board order: column, then rank, then id. A <c>local</c> issue is not listed.
+/// Adds to no count. Empty, not null, on every board shape. Defaults to null so an
+/// older client still reads.
+/// </param>
+/// <param name="Part">
+/// The board's part - see <see cref="PartStateDto"/> - for an admin whose scope is not
+/// narrowed, and null for everybody else. Adds to no count here: the page does. Defaults
+/// to null so an older client still reads.
+/// </param>
 public record AttentionDto(
     IReadOnlyList<ReviewDto> Reviews,
     int InReviewWithoutPullRequest,
@@ -3545,7 +4067,9 @@ public record AttentionDto(
     AttentionGooseDto? Goose = null,
     IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null,
     IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null,
-    IReadOnlyList<string>? StandingTrains = null);
+    IReadOnlyList<string>? StandingTrains = null,
+    IReadOnlyList<HumanWorkRowDto>? HumanWork = null,
+    PartStateDto? Part = null);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see
@@ -3736,6 +4260,17 @@ public record WaitingOnARunnerDto(string Key, string Title, string Type, string 
 public record ProjectLineHeldDto(string Key, string Title, string Type, string ProjectKey, string Sentence);
 
 /// <summary>
+/// An open issue that is human work - see <see cref="AttentionDto.HumanWork"/>.
+/// </summary>
+/// <param name="From">
+/// The key of the ancestor the value was inherited from, or null when it is the
+/// issue's own. Null too where that ancestor is outside the reader's scope: it is
+/// never named.
+/// </param>
+/// <param name="Note">What the ticket says about doing it, or null where nobody has written a note.</param>
+public record HumanWorkRowDto(string Key, string Title, string Type, string? From, HumanNoteDto? Note = null);
+
+/// <summary>
 /// A project whose merge train passed its driver over - see
 /// <see cref="AttentionDto.TrainStalled"/>.
 /// </summary>
@@ -3823,10 +4358,28 @@ public record RunnerCapacityDto(string ProjectKey, int Steps, IReadOnlyList<stri
 /// deferred - in board order. Null where the read worked none out.
 /// </param>
 /// <param name="At">The server's instant the board was read at, so a client ages a card against the same clock the server did.</param>
+/// <param name="TerminalCounts">
+/// Present only where the read asked for a limit (<c>terminalCards</c>), and then one entry for every terminal
+/// column of every project that has a card there: how many cards the column holds inside the horizon, which is
+/// what showing all of it draws. Null, and not written, where no limit was asked.
+/// </param>
+/// <param name="TrimmedStories">
+/// Present only where the read asked for a limit: an epic's key to the number of its stories left out of
+/// <see cref="Issues"/> and <see cref="PastHorizon"/> by that limit. An epic with none left out has no entry.
+/// Null, and not written, where no limit was asked.
+/// </param>
+/// <param name="ColumnCounts">
+/// Present only where the read asked for <c>columnCards</c>, and then one entry for every limited column (not
+/// terminal, not deferred, not WIP, not named in <c>fullColumns</c>) of every project that has a card there: how
+/// many cards it holds in all, counted before the cut. Null, and not written, where it was not asked.
+/// </param>
 public record BoardDto(
     IReadOnlyList<StatusDto> Statuses, IReadOnlyList<IssueCardDto> Issues, WipDto? Wip = null,
     int? DoneHorizonHours = null, IReadOnlyList<IssueCardDto>? PastHorizon = null,
-    IReadOnlyList<ColumnNormalDto>? Normals = null, DateTimeOffset? At = null);
+    IReadOnlyList<ColumnNormalDto>? Normals = null, DateTimeOffset? At = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? TerminalCounts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? TrimmedStories = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? ColumnCounts = null);
 
 /// <summary>
 /// How long a card normally stands in one column: the ninetieth percentile of
@@ -3835,6 +4388,15 @@ public record BoardDto(
 /// <param name="StatusId">The column.</param>
 /// <param name="Seconds">The normal, in seconds, or null where the column has fewer than ten stays to go on.</param>
 public record ColumnNormalDto(int StatusId, long? Seconds);
+
+/// <summary>
+/// How many cards one terminal column holds for one project, inside the done horizon. Sent with a limited board
+/// read, so a client that was handed only the newest cards can still say how many the column holds in all.
+/// </summary>
+/// <param name="StatusId">The terminal column.</param>
+/// <param name="ProjectKey">The project the cards belong to.</param>
+/// <param name="Count">The cards the column holds for that project, inside the horizon.</param>
+public record TerminalCountDto(int StatusId, string ProjectKey, int Count);
 
 /// <summary>
 /// How full the WIP section is right now, the shape <c>GET /board</c> carries
@@ -4568,8 +5130,10 @@ public record WaitingPullRequestRequest(
 /// <param name="Runner">The name that wrote it, a person's or an API key's.</param>
 /// <param name="Why">Why it could not be opened where it was written.</param>
 /// <param name="At">When it was last written or replaced.</param>
+/// <param name="Canonical">The board's identity for <paramref name="Remote"/>, folded as every remote is; null where none is stored or it does not fold.</param>
 public record WaitingPullRequestDto(
-    string Title, string Body, string Branch, string Sha, string? Remote, string Runner, string Why, DateTimeOffset At);
+    string Title, string Body, string Branch, string Sha, string? Remote, string Runner, string Why, DateTimeOffset At,
+    string? Canonical = null);
 
 /// <summary>
 /// The record that an issue came from outside, as stored - see
@@ -4586,6 +5150,7 @@ public record WaitingPullRequestDto(
 /// <param name="OriginKey">The issue's key on that Hatch.</param>
 /// <param name="EnvelopeVersion">The version of the envelope the pull request carried, where one was read.</param>
 /// <param name="EnvelopeNote">Why an envelope could not be read, where it could not.</param>
+/// <param name="PreApprovedFor">The name of the project member the issue was pre-approved for when the record was written, because their pull request came in under their forge login with their switch on. Null where nobody was.</param>
 public record ContributionDto(
     string? PullRequestUrl,
     string? HeadBranch,
@@ -4597,7 +5162,8 @@ public record ContributionDto(
     string? OriginProjectKey = null,
     string? OriginKey = null,
     int? EnvelopeVersion = null,
-    string? EnvelopeNote = null);
+    string? EnvelopeNote = null,
+    string? PreApprovedFor = null);
 
 /// <summary>
 /// A runner's record that an issue came from outside - see
@@ -4683,6 +5249,39 @@ public record QuestionLevelRequest(string Level);
 /// <c>"inherit"</c> - see <see cref="EfHatchIssue.HumanWork"/>.
 /// </summary>
 public record HumanWorkRequest(string Value);
+
+/// <summary>
+/// A ticket's note on its human work, what a person looking at the waiting list reads before they start. Each part
+/// is optional. It is information and not permission: it changes nothing about who works the ticket. It is the body
+/// of <c>PUT .../human-note</c>, which replaces the whole note - all three parts blank clears it - and what
+/// <see cref="IssueDto.HumanNote"/> answers, null where there is none.
+/// </summary>
+/// <param name="Do">What to do, in one or two sentences. Trimmed, with runs of space and newlines made one space.</param>
+/// <param name="Minutes">About how long it takes a person, a whole number from <see cref="MinMinutes"/> to <see cref="MaxMinutes"/>.</param>
+/// <param name="With">
+/// What it is done with: tickets of one project that carry the same words, in any case, are done in one sitting
+/// and are one item of the waiting list.
+/// </param>
+public record HumanNoteDto(string? Do, int? Minutes, string? With)
+{
+    /// <summary>The longest <see cref="Do"/>, after trimming.</summary>
+    public const int MaxDo = 300;
+
+    /// <summary>The longest <see cref="With"/>, after trimming.</summary>
+    public const int MaxWith = 60;
+
+    public const int MinMinutes = 1;
+    public const int MaxMinutes = 480;
+}
+
+/// <summary>
+/// The area and level a climb filed an issue for - see <see cref="IssueDto.ClimbLevel"/>. Read from the climb's
+/// record each time; nothing is copied onto the issue.
+/// </summary>
+/// <param name="AreaName">The area's name as it reads now.</param>
+/// <param name="Level">The level the issue was filed for, 1 to 9.</param>
+/// <param name="LevelName">The project ladder's name for the level, else the house's.</param>
+public record IssueClimbLevelDto(long AreaId, string AreaName, int Level, string LevelName);
 
 /// <summary>
 /// The sentence an increment leaves behind it, saying why it left this ticket
@@ -5045,7 +5644,8 @@ public record PersonVisitDto(string Page, DateTimeOffset VisitedAt);
 /// <param name="Name">An optional short name: one line, at most 60 characters once trimmed. Left out or blank, the capability has none.</param>
 /// <remarks>
 /// <c>AreaId</c> and <c>Level</c> place it in an area of its project, and go together: both set, or both
-/// left out. A person's call: a key that sends either is refused.
+/// left out. A key's placement is refused at or below its area's goal, and is a draft: it never lifts the
+/// area's level while it does not hold. A person is never refused.
 /// </remarks>
 public record CapabilityCreateRequest(string Statement, string HowToTell, int? Position = null, string? Name = null)
 {
@@ -5069,7 +5669,8 @@ public record CapabilityCreateRequest(string Statement, string HowToTell, int? P
 /// <remarks>
 /// <c>AreaId</c> and <c>Level</c> place it, move it between levels or areas, or - both <c>null</c> - take
 /// it out of its area. Left out, the placement is left alone; sent, the two are set together or both
-/// <c>null</c>. A person's call: a key that sends either is refused.
+/// <c>null</c>. A key is refused where a level it touches - the row's now, or the one asked for - is at or below
+/// its area's goal; a person is never refused. A key's placement is a draft, and a person's clears that.
 /// </remarks>
 public record CapabilityPatchRequest(string? Statement = null, string? HowToTell = null, string? Name = null)
 {
@@ -5096,12 +5697,20 @@ public record CapabilityPatchRequest(string? Statement = null, string? HowToTell
 /// <param name="ParentId">The area this one sits under, or null at the top level. An area goes one level deep.</param>
 /// <param name="Position">1 to n among the areas that share a parent.</param>
 /// <param name="FullName">The name, with the area above it first where there is one: <c>Alerts › Email alerts</c>.</param>
-/// <param name="GoalLevel">The level aimed at, or null. Nothing writes it yet.</param>
-/// <param name="GoalBy">The day the goal is for, or null. Nothing writes it yet.</param>
+/// <param name="GoalLevel">The level aimed at, or null. A person writes it with <c>PUT /api/areas/{id}/goal</c>.</param>
+/// <param name="GoalBy">The day the goal is for, or null.</param>
 /// <param name="CapabilitiesByLevel">Nine counts, index 0 being level 1. Each area counts only its own capabilities.</param>
+/// <param name="Note">A person's line on where the area stands, at most 300 characters, or null.</param>
+/// <param name="NoteBy">Who last saved the note, or null with <paramref name="Note"/>.</param>
+/// <param name="NoteAt">When the note was last saved, even with the same text, or null with <paramref name="Note"/>.</param>
+/// <param name="PitchId">The pitch a yes made the area from, or null.</param>
 public record AreaDto(
     long Id, int ProjectId, long? ParentId, int Position, string Name, string FullName, string? Summary,
-    int? GoalLevel, DateOnly? GoalBy, int[] CapabilitiesByLevel, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    int? GoalLevel, DateOnly? GoalBy, int[] CapabilitiesByLevel, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, long? PitchId = null);
+
+/// <summary>Sets an area's note: one or two sentences, trimmed, 1 to 300 characters.</summary>
+public record AreaNoteRequest(string Text);
 
 /// <summary>Adds an area: a name of one line, at most 60 characters, and a summary of at most 300.</summary>
 /// <param name="ParentId">Put it under this area of the project. Left out, it is top level.</param>
@@ -5129,6 +5738,67 @@ public record AreaPatchRequest(string? Name = null, string? Summary = null)
 /// <summary>Puts the areas that share a parent in a new order: every one of them, once. <c>ParentId</c> null is the top level.</summary>
 public record AreaOrderRequest(long? ParentId, IReadOnlyList<long> Ids);
 
+/// <summary>
+/// Sets an area's goal: a level above the one it stands at, and optionally the day it is for. The body is the whole
+/// goal, so a <c>By</c> left out clears the date.
+/// </summary>
+/// <param name="Level">1 to 9, and above the area's level now.</param>
+/// <param name="By">The day the goal is for, or null for none. A day already past is accepted.</param>
+public record AreaGoalRequest(int Level, DateOnly? By = null);
+
+/// <summary>
+/// Sets, raises or clears the goal of many areas in one call. Each area follows the rules of one goal.
+/// </summary>
+/// <param name="AreaIds">The areas, at most 500. A repeated id counts once.</param>
+/// <param name="Level">1 to 9, and above each area's level now. Null, or left out, clears the goal of each.</param>
+/// <param name="By">The day the goals are for, or null for none. Only with a level.</param>
+public record AreaGoalsRequest(IReadOnlyList<long>? AreaIds, int? Level, DateOnly? By = null);
+
+/// <summary>
+/// What a batch of goals did, shaped like <see cref="IssueBulkResultDto"/>.
+/// </summary>
+/// <param name="Changed">The areas whose goal moved.</param>
+/// <param name="Unchanged">The areas that already had that goal, or had none to clear.</param>
+/// <param name="Failures">The areas refused, each with the sentence one goal would answer.</param>
+public record AreaGoalsResultDto(
+    IReadOnlyList<long> Changed,
+    IReadOnlyList<long> Unchanged,
+    IReadOnlyList<AreaGoalFailureDto> Failures);
+
+public record AreaGoalFailureDto(long AreaId, string Reason);
+
+// ---- Numbers on an area ----
+
+/// <summary>Posts one number: the area, name and day are in the path.</summary>
+/// <param name="Value">A JSON number. Read as sent, so a wrong one is refused in Hatch's own words.</param>
+public record AreaNumberRequest(JsonElement Value);
+
+/// <summary>One number as stored: one per area, name and day.</summary>
+/// <param name="PostedBy">The person or key that posted it last.</param>
+public record AreaNumberDto(long AreaId, string Name, DateOnly Day, decimal Value, string PostedBy, DateTimeOffset PostedAt);
+
+/// <summary>One entry of a batch. It names its area by <c>AreaId</c> or by <c>Area</c>, its name, one of the two.</summary>
+/// <param name="Area">The area's name, matched whatever its case.</param>
+/// <param name="Day"><c>YYYY-MM-DD</c>. Read as text, so a wrong one is refused with its position.</param>
+/// <param name="Value">A JSON number.</param>
+public record AreaNumberEntry(long? AreaId, string? Area, string? Name, string? Day, JsonElement Value);
+
+/// <summary>Posts up to 1,000 numbers on a project's areas, all or none.</summary>
+public record AreaNumberBatchRequest(IReadOnlyList<AreaNumberEntry?>? Numbers);
+
+/// <summary>What a batch wrote.</summary>
+public record AreaNumberBatchDto(int Added, int Replaced);
+
+/// <summary>What removing a name took: how many values went, across every area of the project.</summary>
+public record AreaNumbersRemovedDto(int Removed);
+
+/// <summary>Why one entry of a batch was refused.</summary>
+/// <param name="Position">The entry's place in the batch, from 1.</param>
+public record AreaNumberRefusalDto(int Position, string Sentence);
+
+/// <summary>The <c>400</c> for a batch with a bad entry: every bad one, in order. Nothing was written.</summary>
+public record AreaNumbersRefusedDto(IReadOnlyList<AreaNumberRefusalDto> Refused);
+
 /// <summary>One level of the readiness scale: its number, name, stage, what it means for software and what proves it.</summary>
 /// <param name="Level">0 to 9. Level 0, <c>Not yet at level 1</c>, is where an area stands with nothing holding; no capability is written at it.</param>
 public record ReadinessLevelDto(int Level, string Name, string Stage, string Meaning, string Proof);
@@ -5141,35 +5811,333 @@ public record ReadinessStageDto(string Name, int From, int To, string Summary);
 /// answers it. Evidence only: a level is read from the capabilities' newest verdicts and stored nowhere.
 /// </summary>
 /// <param name="ReadAt">The instant the read was taken, before any row was read.</param>
+/// <param name="Since">The instant each area's <c>levelThen</c> is read at: the <c>since</c> sent, else the person's stored last visit to the page, else seven days before <paramref name="ReadAt"/>.</param>
+/// <param name="Basis"><c>given</c> when a <c>since</c> was sent, <c>visit</c> when it is the stored last visit, <c>week</c> when there was nothing to go on.</param>
 /// <param name="Levels">The scale: levels 0 to 9.</param>
 /// <param name="Stages">The four stages and the levels each covers.</param>
 /// <param name="Projects">Each project in the caller's scope, by key.</param>
+/// <param name="LevelCostDays">The window, in days before <paramref name="ReadAt"/>, that each project's <c>levelCosts</c> covers. Present on <c>GET /api/readiness</c> only.</param>
 public record ReadinessDto(
-    DateTimeOffset ReadAt, IReadOnlyList<ReadinessLevelDto> Levels, IReadOnlyList<ReadinessStageDto> Stages,
-    IReadOnlyList<ReadinessProjectDto> Projects);
+    DateTimeOffset ReadAt, DateTimeOffset Since, string Basis, IReadOnlyList<ReadinessLevelDto> Levels, IReadOnlyList<ReadinessStageDto> Stages,
+    IReadOnlyList<ReadinessProjectDto> Projects,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? LevelCostDays = null);
 
 /// <summary>One project's areas, each top-level area followed by those under it.</summary>
-public record ReadinessProjectDto(int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas);
+/// <param name="Ladder">The project's ladder, or null where it has none or a cleared one.</param>
+/// <param name="Shaping">The project's shaping pace. The read always sets it.</param>
+/// <param name="Proposals">
+/// In a project with a ladder, its waiting pitches: its own first, then those from outside; within each the agents' pick
+/// first, then the older. At most 200. Absent from the JSON where the project has no ladder, and from a read that asked
+/// for none (the readiness file and the Slack post).
+/// </param>
+/// <param name="ProposalsMore">How many waiting pitches <paramref name="Proposals"/> leaves out; absent wherever it is.</param>
+/// <param name="Cost">What the work of every area of the project has cost, an issue two areas count counted once. Present on <c>GET /api/readiness</c> only.</param>
+/// <param name="LevelCosts">What each level usually costs here, levels ascending: the median over the areas that reached it in the last 90 days. A level no area counts toward has no entry. Present on <c>GET /api/readiness</c> only.</param>
+public record ReadinessProjectDto(
+    int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas, ReadinessLadderDto? Ladder = null,
+    ReadinessProjectShapingDto? Shaping = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessProposalDto>? Proposals = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ProposalsMore = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessUsualCostDto>? LevelCosts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessAllowanceDto? Allowance = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessStartedPitchDto>? StartedByAgents = null);
+
+/// <summary>What reaching one level usually costs in a project.</summary>
+/// <param name="Level">The level.</param>
+/// <param name="MedianUsd">The median, in US dollars, of what the areas that reached the level in the window spent on work filed at it. The mean of the middle two where there is an even number.</param>
+/// <param name="Areas">How many areas the median was taken over.</param>
+public record ReadinessUsualCostDto(int Level, decimal MedianUsd, int Areas);
+
+/// <summary>
+/// What work has cost: the summed price of every session on it, and how many sessions had no price. Worked out on each
+/// read and stored nowhere; only <c>GET /api/readiness</c> asks for it.
+/// </summary>
+/// <param name="SpentUsd">The sum of every priced session's cost, in US dollars.</param>
+/// <param name="UnpricedSessions">The sessions with no price, which add nothing to <paramref name="SpentUsd"/>.</param>
+public record ReadinessCostDto(decimal SpentUsd, int UnpricedSessions);
+
+/// <summary>What one area's work has cost, in total and at each level.</summary>
+/// <param name="SpentUsd">The sum of every priced session's cost, in US dollars.</param>
+/// <param name="UnpricedSessions">The sessions with no price, which add nothing to <paramref name="SpentUsd"/>.</param>
+/// <param name="ByLevel">
+/// The same two figures split by level, levels ascending and then the part with no level. The entries add up to the two
+/// totals. A level with no session has no entry.
+/// </param>
+public record ReadinessAreaCostDto(decimal SpentUsd, int UnpricedSessions, IReadOnlyList<ReadinessLevelCostDto> ByLevel);
+
+/// <summary>The part of an area's cost at one level.</summary>
+/// <param name="Level">
+/// The level a climb filed the nearest issue at, itself or above, for this area; null where no climb filed one.
+/// </param>
+/// <param name="SpentUsd">The sum of every priced session's cost, in US dollars.</param>
+/// <param name="UnpricedSessions">The sessions with no price, which add nothing to <paramref name="SpentUsd"/>.</param>
+public record ReadinessLevelCostDto(int? Level, decimal SpentUsd, int UnpricedSessions);
+
+/// <summary>One waiting pitch as the readiness read carries it. Never its body.</summary>
+/// <param name="SourceKind">One of <c>brainstorm</c>, <c>person</c>, <c>key</c> or <c>outside</c>.</param>
+/// <param name="Source">
+/// The brainstorm's key for <c>brainstorm</c>, the sender's source name for <c>outside</c>, else the name of who filed it,
+/// or <c>a person</c> where that name is an email.
+/// </param>
+/// <param name="Asked">How many times the idea has been put.</param>
+/// <param name="CreatedAt">When it was filed.</param>
+/// <param name="Agents">How many keys' latest call on it is each of the three.</param>
+/// <param name="Level">1 for a pitch from outside, 2 for one from a brainstorm, a person or a key.</param>
+/// <param name="LevelName">That level's name in the project's ladder.</param>
+public record ReadinessProposalDto(
+    long Id, string Title, string SourceKind, string Source, int Asked, DateTimeOffset CreatedAt, PitchAgentsDto Agents,
+    int Level, string LevelName);
+
+/// <summary>
+/// How many pitches a day agents may start in a project with a ladder, and how many they started in the last 24 hours.
+/// <paramref name="SetBy"/> is the owner who set it, or <c>a person</c> where the name is an email.
+/// <paramref name="HoldsNothing"/> says whoever set it is no longer an owner, so a key's yes starts nothing.
+/// </summary>
+public record ReadinessAllowanceDto(int PerDay, int StartedInDay, string? SetBy = null, bool HoldsNothing = false);
+
+/// <summary>
+/// One pitch a key's yes started on the allowance. The reason is the key's own text, to be shown as plain text. The area
+/// is the one the pitch was filed as, and both its fields are null once that area is removed.
+/// </summary>
+public record ReadinessStartedPitchDto(
+    long PitchId, string Title, string Key, string Call, string? Reason, DateTimeOffset At, long? AreaId = null, string? AreaName = null);
+
+/// <summary>How fast a project's shaping asks are filed, and how many wait.</summary>
+/// <param name="DailyLimit">The most shaping tickets the board files for the project in a day.</param>
+/// <param name="Waiting">The asks with no ticket yet.</param>
+/// <param name="NextMayFileAt">Where asks wait and the day's limit is filed, the earliest instant another may be filed; else null.</param>
+/// <param name="FiledInDay">The shaping tickets the board filed for the project in the last 24 hours, which the limit counts.</param>
+public record ReadinessProjectShapingDto(int DailyLimit, int Waiting, DateTimeOffset? NextMayFileAt, int FiledInDay = 0)
+{
+    /// <summary>The daily limit of a project whose owner has not set one.</summary>
+    public const int DefaultDailyLimit = 5;
+}
+
+/// <summary>Where an area's shaping stands.</summary>
+/// <param name="State"><c>waiting</c> while the ask has no ticket, <c>under_way</c> while its ticket is left of review.</param>
+/// <param name="Place">For a waiting ask, its place in the project's filing order, 1 first; else null.</param>
+/// <param name="IssueKey">The ticket, for one under way; else null.</param>
+/// <param name="AskedBy">The name of who asked, or <c>a person</c> where the name is an email.</param>
+/// <param name="AskedAt">When they asked.</param>
+public record ReadinessShapingDto(string State, int? Place, string? IssueKey, string AskedBy, DateTimeOffset AskedAt);
+
+/// <summary>
+/// Where an area's climb to its goal stands. Only an area of a project with a ladder carries one, and a heading never does.
+/// </summary>
+/// <param name="State"><c>climbing</c> while a level is being worked, <c>waiting</c> while the climb waits, <c>at_rest</c> where nothing is climbing.</param>
+/// <param name="Open">True where the area has a climb that has not ended.</param>
+/// <param name="Level">For a climbing area, the level being worked; else null.</param>
+/// <param name="IssueKey">For a climbing area, the open issue filed for <paramref name="Level"/>; null where none is.</param>
+/// <param name="WorkKeys">For a climbing area with no issue filed for an <c>ambition</c> level because work for it is already on the board, the keys of that work; else null.</param>
+/// <param name="Place">For a climb waiting its turn, its place in the project's line, 1 first; else null.</param>
+/// <param name="Reason">For a climb waiting for any other reason, the sentence saying why; else null.</param>
+/// <param name="LeftOpen">For an area at rest whose last climb ended by lowering or clearing its goal, that climb's issues still open, by level then number; else null.</param>
+public record ReadinessClimbDto(
+    string State, bool Open = false, int? Level = null, string? IssueKey = null, IReadOnlyList<string>? WorkKeys = null,
+    int? Place = null, string? Reason = null, IReadOnlyList<string>? LeftOpen = null);
+
+/// <summary>A project's ladder as the readiness read carries it: its words, without its briefs and standard capabilities.</summary>
+/// <param name="Version">The ladder's version, as <c>GET /api/projects/{id}/ladder</c> answers it.</param>
+/// <param name="Stages">The four stages, in order.</param>
+/// <param name="Levels">Levels 1 to 9, in order.</param>
+public record ReadinessLadderDto(int Version, IReadOnlyList<ReadinessLadderStageDto> Stages, IReadOnlyList<ReadinessLadderLevelDto> Levels);
+
+/// <summary>One stage as a project names it.</summary>
+/// <param name="Stage">The house word, such as <c>Concept</c>.</param>
+/// <param name="Name">The ladder's word for it, or the house word where the ladder is blank.</param>
+public record ReadinessLadderStageDto(string Stage, string Name);
+
+/// <summary>One level as a project's ladder says it, the house words standing where the ladder is blank.</summary>
+/// <param name="Level">1 to 9.</param>
+/// <param name="Name">The ladder's name for the level, or the house name.</param>
+/// <param name="Meaning">The ladder's meaning for the level, or the house meaning.</param>
+/// <param name="NameFromLadder">True where <paramref name="Name"/> is the ladder's.</param>
+/// <param name="MeaningFromLadder">True where <paramref name="Meaning"/> is the ladder's.</param>
+/// <param name="Files">What reaching for the level files: <c>none</c>, <c>epic</c> or <c>ambition</c>.</param>
+/// <param name="Design">True where work towards the level is designed first.</param>
+/// <param name="PreApproved">True where work towards the level is approved in advance.</param>
+public record ReadinessLadderLevelDto(
+    int Level, string Name, string Meaning, bool NameFromLadder, bool MeaningFromLadder, string Files, bool Design, bool PreApproved);
 
 /// <summary>
 /// One area read on its own: nothing rolls up from the areas under it. <paramref name="Level"/> and its two
 /// words are null for a heading - an area with areas under it and no capability of its own.
 /// </summary>
 /// <param name="Level">0 to 9, or null for a heading.</param>
-/// <param name="LevelName">The level's name, or null with <paramref name="Level"/>.</param>
-/// <param name="LevelStage">The level's stage, or null with <paramref name="Level"/>.</param>
+/// <param name="LevelName">The level's name, the project's ladder's where it names the level, or null with <paramref name="Level"/>.</param>
+/// <param name="LevelStage">The level's stage in the house words, or null with <paramref name="Level"/>.</param>
 /// <param name="Stops">What stops the next level, or null where nothing does: a heading, an area at 9, or one with nothing written above its level.</param>
 /// <param name="Capabilities">The area's own capabilities, by level then id.</param>
+/// <param name="LevelThen">The level the area stood at on <c>Since</c>, from its level history; null for a heading.</param>
+/// <param name="MovedAt">When the level last changed, where that is after <c>Since</c> and the level then differs from the level now; null where it did not move, or went up and back, or for a heading.</param>
+/// <param name="Note">A person's line on where the area stands, or null. A heading may carry one; the page and the CLI do not draw it.</param>
+/// <param name="NoteBy">Who last saved the note.</param>
+/// <param name="NoteAt">When the note was last saved.</param>
+/// <param name="NoteStale">True where the note was saved before the area's level last changed.</param>
+/// <param name="Goal">The person's goal for the area and the gap to it, or null where there is none and for a heading.</param>
+/// <param name="Numbers">The latest value of each name posted on the area, by name; empty where it has none. A heading may carry some.</param>
+/// <param name="StageName">The level's stage as the project's ladder names it, else as <paramref name="LevelStage"/>; null for a heading.</param>
+/// <param name="Climb">Where the area's climb stands; absent for a heading and in a project with no ladder.</param>
+/// <param name="Cost">What the area's own work has cost: every issue a climb filed for it and every epic serving one of its capabilities, each with everything beneath it, counted once. Nothing rolls up from an area under it. Split by level in <c>byLevel</c>. Present on <c>GET /api/readiness</c> only, a heading's too.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
-    ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities);
+    ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities,
+    int? LevelThen = null, DateTimeOffset? MovedAt = null, ReadinessGoalDto? Goal = null,
+    string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false,
+    IReadOnlyList<ReadinessNumberDto>? Numbers = null, string? StageName = null, ReadinessShapingDto? Shaping = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessClimbDto? Climb = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessAreaCostDto? Cost = null);
+
+/// <summary>
+/// A page of <c>GET /api/readiness/areas</c>: one row for each area of the projects in scope that the narrowing leaves, and
+/// the waiting pitches of those projects beside them, whether or not the project has a ladder.
+/// </summary>
+/// <param name="ReadAt">The instant the read was taken.</param>
+/// <param name="Total">Every row the narrowing matches, not only this page.</param>
+/// <param name="Rows">This page of area rows, in the order asked.</param>
+/// <param name="Proposals">Every waiting pitch of the projects in scope, as a row of the same shape: by project key, then in the order the page lists them. A pitch of a project with no ladder has no level and no level name. No narrowing of the area rows and no page touches it.</param>
+/// <param name="Projects">Each project with an area row on this page or a row in <paramref name="Proposals"/>, by key.</param>
+public record ReadinessAreaListDto(
+    DateTimeOffset ReadAt, int Total, IReadOnlyList<ReadinessRowDto> Rows, IReadOnlyList<ReadinessRowDto> Proposals,
+    IReadOnlyList<ReadinessAreaProjectDto> Projects);
+
+/// <summary>
+/// What a bulk change needs to know of one project on the areas list. A project with no ladder carries
+/// <paramref name="Id"/> and <paramref name="Key"/> alone.
+/// </summary>
+/// <param name="Id">The project.</param>
+/// <param name="Key">The project's key, as a row's <c>projectKey</c> names it.</param>
+/// <param name="AreasClimbingAtOnce">The project's setting: how many of its areas may climb at once.</param>
+/// <param name="AreasClimbing">How many of its areas are in climb state <c>climbing</c>, whatever the filter, search or page. It may exceed <paramref name="AreasClimbingAtOnce"/>.</param>
+/// <param name="LevelCosts">What each level usually costs here, as <c>GET /api/readiness</c> answers it; empty where no level has a figure.</param>
+/// <param name="LevelCostDays">The window, in days before the read, that <paramref name="LevelCosts"/> covers.</param>
+public record ReadinessAreaProjectDto(
+    int Id, string Key,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? AreasClimbingAtOnce,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? AreasClimbing,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessUsualCostDto>? LevelCosts,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? LevelCostDays);
+
+/// <summary>
+/// <c>GET /api/readiness/areas/{id}</c>: everything one product area's page draws. The area and its project are as
+/// <c>GET /api/readiness</c> reads them.
+/// </summary>
+/// <param name="ReadAt">The instant the read was taken.</param>
+/// <param name="Levels">The nine levels of the readiness scale.</param>
+/// <param name="Stages">The four stages the levels fall in.</param>
+/// <param name="Area">The area asked for. It is one of <paramref name="Project"/>'s areas too.</param>
+/// <param name="Project">The area's project, with its ladder and every one of its areas, not only this one: the page's presses read the areas beside and under it.</param>
+/// <param name="Path">The names of the areas above this one, top first; empty for a top-level area.</param>
+/// <param name="Pitch">The pitch the area was made from; left out where it was made from none, or the pitch is not there.</param>
+public record ReadinessAreaPageDto(
+    DateTimeOffset ReadAt, IReadOnlyList<ReadinessLevelDto> Levels, IReadOnlyList<ReadinessStageDto> Stages,
+    ReadinessAreaDto Area, ReadinessProjectDto Project, IReadOnlyList<string> Path,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PitchDto? Pitch = null);
+
+/// <summary>
+/// One row of the areas list: what a row of the page draws, and nothing more. A null field is left out of the JSON. A proposal
+/// row carries only its kind, pitch id, project, title as <paramref name="Name"/>, level, level name and <paramref name="Proposal"/>;
+/// the level and its name are left out where the project has no ladder.
+/// </summary>
+/// <param name="Kind"><c>area</c> or <c>proposal</c>.</param>
+/// <param name="Id">The area's id, or the pitch's.</param>
+/// <param name="ProjectKey">The project's key.</param>
+/// <param name="ParentId">The area above this one, or null for a top-level area.</param>
+/// <param name="Path">The names of the areas above this one, top first; empty for a top-level area.</param>
+/// <param name="Heading">True for an area with areas under it and nothing of its own: it has no level. False for any other area.</param>
+/// <param name="Level">0 to 9, or null for a heading.</param>
+/// <param name="LevelName">The level's name in the project's ladder, or the house name.</param>
+/// <param name="StageName">The level's stage as the project's ladder names it.</param>
+/// <param name="WaitsOn">Set where the area waits on a person; see <see cref="ReadinessWaitsOnDto"/>.</param>
+/// <param name="StartedByAgent">The newest pitch a key's yes started in the last seven days that was filed as this area.</param>
+/// <param name="Numbers">The latest value of each name posted on the area, each beside its values 7 and 28 days before.</param>
+/// <param name="Cost">What the area's own work has cost so far.</param>
+/// <param name="MovedAt">When the level last changed, from the area's level history; null for a heading, and for an area whose level was never recorded.</param>
+/// <param name="Drafts">The drafted capabilities the area holds, counted at each level, lowest first; left out where it holds none.</param>
+public record ReadinessRowDto(
+    string Kind, long Id, string ProjectKey, long? ParentId, string Name,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Path = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? Heading = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Level = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? LevelName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? StageName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessRowGoalDto? Goal = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessClimbDto? Climb = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessShapingDto? Shaping = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessWaitsOnDto? WaitsOn = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessRowStartDto? StartedByAgent = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessNumberDto>? Numbers = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessCostDto? Cost = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? MovedAt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReadinessRowProposalDto? Proposal = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadinessRowDraftDto>? Drafts = null);
+
+/// <summary>How many of an area's capabilities a session drafted and nobody has kept or edited yet, at one level. A row carries one for each level with any.</summary>
+/// <param name="Level">The level the drafts are written at, 0 to 9.</param>
+/// <param name="Count">How many drafts are at that level.</param>
+public record ReadinessRowDraftDto(int Level, int Count);
+
+/// <summary>The goal an area row shows: the level, in the ladder's words, and whether it is met or past its day.</summary>
+/// <param name="By">The day the goal is for, or null.</param>
+public record ReadinessRowGoalDto(int Level, string LevelName, DateOnly? By, bool Met, bool PastDate);
+
+/// <summary>Who an area waits on, and why in a sentence.</summary>
+/// <param name="Who">Always <c>person</c>.</param>
+public record ReadinessWaitsOnDto(string Who, string Why);
+
+/// <summary>A pitch a key's yes started on the allowance, as a row shows it.</summary>
+/// <param name="Reason">What the key said when it said yes, or null where it said nothing; left out of the JSON when null.</param>
+public record ReadinessRowStartDto(
+    long PitchId, string Title, string Key, string Call, DateTimeOffset At,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
+
+/// <summary>What a proposal row says of its pitch.</summary>
+/// <param name="SourceKind">As <see cref="ReadinessProposalDto"/>'s.</param>
+/// <param name="Source">As <see cref="ReadinessProposalDto"/>'s.</param>
+/// <param name="Asked">How many times the idea has been put.</param>
+/// <param name="CreatedAt">When it was filed.</param>
+/// <param name="Agents">How many keys' latest call on it is each of the three.</param>
+public record ReadinessRowProposalDto(string SourceKind, string Source, int Asked, DateTimeOffset CreatedAt, PitchAgentsDto Agents);
+
+/// <summary>One name's latest value on an area, beside what it read a week and four weeks before that day.</summary>
+/// <param name="Day">The latest day the area has a value for the name.</param>
+/// <param name="SevenDaysBefore">The value on exactly the day 7 before <paramref name="Day"/>, or null where there is none.</param>
+/// <param name="TwentyEightDaysBefore">The value on exactly the day 28 before <paramref name="Day"/>, or null where there is none.</param>
+public record ReadinessNumberDto(string Name, DateOnly Day, decimal Value, decimal? SevenDaysBefore, decimal? TwentyEightDaysBefore);
+
+/// <summary>An area's goal, and how far the area is from it on the day of the read.</summary>
+/// <param name="Level">The level aimed at, 1 to 9.</param>
+/// <param name="LevelName">The goal level's name, the project's ladder's where it names the level.</param>
+/// <param name="By">The day the goal is for, or null.</param>
+/// <param name="Met">True where the area's level is at or above the goal.</param>
+/// <param name="PastDate">True where the goal is not met and <c>By</c> is before the read's UTC day. The day itself is not past.</param>
+/// <param name="NothingWritten">True where the area has no capability at the goal's level or above, so the goal cannot be met as things are written.</param>
+/// <param name="Gap">The area's own capabilities that do not hold, above its level and up to the goal, by level then id.</param>
+/// <param name="Board">The ambition the goal is on the board as: of those driving capabilities in the gap, the one driving most, ties to the lowest number. Null where none drives any.</param>
+public record ReadinessGoalDto(
+    int Level, string LevelName, DateOnly? By, bool Met, bool PastDate, bool NothingWritten, IReadOnlyList<ReadinessGapDto> Gap,
+    ReadinessGoalBoardDto? Board = null);
+
+/// <summary>The ambition a goal is on the board as: its key, its title and its stage (the word <c>AmbitionStage</c> gives).</summary>
+public record ReadinessGoalBoardDto(string Key, string Title, string Stage);
+
+/// <summary>What putting a goal's gap on the board filed: the ambition's key and title, and the capabilities it took on, in the order it took them.</summary>
+public record AreaSlotDto(string Key, string Title, IReadOnlyList<long> CarriedIds);
+
+/// <summary>A capability between an area's level and its goal that does not hold.</summary>
+/// <param name="State">The newest verdict's word, or <c>not_checked</c>.</param>
+/// <param name="Stage">The word <c>CapabilityStage</c> gives: delivered, not_started, planned, building or in_review.</param>
+/// <param name="Covered">True where an ambition drives it or an open epic serves it: there is work behind it. False is what putting the gap on the board takes on.</param>
+public record ReadinessGapDto(long CapabilityId, string ShortName, int Level, string State, string Stage, bool Covered = false);
 
 /// <summary>What stops an area reaching the next level: the level it is stopped at (its own plus one), and the capabilities at or below it that do not hold.</summary>
 public record ReadinessStopDto(int Level, string LevelName, IReadOnlyList<ReadinessBlockerDto> Blockers);
 
 /// <summary>A capability that does not hold, and its state: <c>does_not_hold</c>, <c>cannot_tell</c> or <c>not_checked</c>.</summary>
-public record ReadinessBlockerDto(long CapabilityId, string ShortName, string State);
+/// <param name="Draft">As <see cref="ReadinessCapabilityDto"/>'s.</param>
+public record ReadinessBlockerDto(long CapabilityId, string ShortName, string State, bool Draft = false);
 
 /// <summary>An epic that serves a capability.</summary>
 public record ReadinessServedByDto(string Key, string Title);
@@ -5182,10 +6150,12 @@ public record ReadinessServedByDto(string Key, string Title);
 /// <param name="WaitsOnPerson">True where the capability does not hold, an open epic serves it, and every open epic serving it waits on a person: a hold-level question, a dangerous flag with an open question, or a hold.</param>
 /// <param name="StoppedHoldingAt">The instant of the first verdict after its newest holding one; null where it holds, or never held.</param>
 /// <param name="AmbitionKey">The ambition that drives it, or null for a loose capability.</param>
+/// <param name="Name">The short name as written, or null where none was written and <c>ShortName</c> is the start of the statement.</param>
+/// <param name="Draft">True where a key was the last to place it, it sits above its area's goal or in an area with no goal, and it does not hold: nobody has agreed to it yet. Worked out on each read.</param>
 public record ReadinessCapabilityDto(
     long Id, string ShortName, string Statement, string HowToTell, int Level, string State, string Stage, bool WaitsOnPerson,
     CapabilityVerdictDto? NewestVerdict, DateTimeOffset? StoppedHoldingAt,
-    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy);
+    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy, string? Name = null, bool Draft = false);
 
 /// <summary>Puts an ambition's capabilities in a new order: every id, once, in the wanted order.</summary>
 public record CapabilityOrderRequest(IReadOnlyList<long> Ids);
@@ -5533,6 +6503,20 @@ public record DreamRemandResultDto(
 /// Where the playbook's model and effort came from. Null on a hop, where no
 /// playbook matched, and on an older board's answer.
 /// </param>
+/// <param name="ChatOrigin">
+/// Where in chat the ticket was filed from. Null on a ticket filed any other way,
+/// on a hop, and on an older board's answer.
+/// </param>
+/// <param name="KeysPickModels">
+/// Whether the issue's project lets an API key set an issue's picks, so the prompt
+/// can tell a session to make one or to send none. Null on an older board's answer,
+/// and the prompt then says nothing.
+/// </param>
+/// <param name="Climb">
+/// The area and level a climb filed the issue for, with what the level means and
+/// its brief as the project's ladder reads when the answer is built. Null on a
+/// hop, on an issue no climb filed, and on an older board's answer.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -5578,7 +6562,10 @@ public record WorkDto(
     IReadOnlyList<WorkFileDto>? Files = null,
     IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null,
     WorkModelChoiceDto? ModelChoice = null,
-    IReadOnlyList<WorkServedCapabilityDto>? Serving = null);
+    IReadOnlyList<WorkServedCapabilityDto>? Serving = null,
+    WorkChatOriginDto? ChatOrigin = null,
+    bool? KeysPickModels = null,
+    WorkClimbLevelDto? Climb = null);
 
 /// <summary>
 /// One capability an epic serves, for the session that verifies the epic: asked
@@ -5647,6 +6634,25 @@ public record WorkChangeDto(
 /// </summary>
 /// <param name="Dreams">The dreams <c>GET /api/issues/{key}/dreams</c> lists.</param>
 public record WorkShapingDto(IReadOnlyList<WorkDreamDto> Dreams);
+
+/// <summary>
+/// Where in chat a ticket was filed from. Its description is a message somebody
+/// posted, with its thread, rather than a written request.
+/// </summary>
+/// <param name="Provider">The chat service, as the workspace names it.</param>
+/// <param name="ChannelName">The channel's name when the ticket was filed, or null where it could not be named.</param>
+public record WorkChatOriginDto(string Provider, string? ChannelName);
+
+/// <summary>
+/// The area and level a climb filed the dispatched issue for, with what the level
+/// means on the project's ladder. See <see cref="WorkDto.Climb"/>.
+/// </summary>
+/// <param name="AreaName">The area's name as it reads now.</param>
+/// <param name="Level">The level the issue was filed for, 1 to 9.</param>
+/// <param name="LevelName">The ladder's name for the level, else the house's.</param>
+/// <param name="Meaning">The ladder's meaning for the level, else the house's.</param>
+/// <param name="Brief">The ladder's brief for the level, or null where it has none.</param>
+public record WorkClimbLevelDto(long AreaId, string AreaName, int Level, string LevelName, string Meaning, string? Brief);
 
 /// <summary>
 /// What a person changed since the issue was last broken down: each text as it
@@ -6082,6 +7088,23 @@ public record ReviewCheckDto(
     bool BringCurrent = false,
     bool ApproveHop = false);
 
+/// <summary>
+/// A finished ticket whose recorded pull request the board still holds as open: what a runner needs to
+/// look the pull request up in the open-pull-request list it already reads, and to close it where it
+/// changes no files.
+/// </summary>
+/// <param name="Key">The ticket's key.</param>
+/// <param name="ProjectKey">The ticket's project, since the driven set a heartbeat carries is project keys.</param>
+/// <param name="Repositories">The project's bound repositories, with which of them the caller holds a checkout of.</param>
+/// <param name="PullRequestUrl">The pull request recorded on the ticket.</param>
+/// <param name="Branch">The head branch of the recorded pull request, or null before a runner has read it.</param>
+public record FinishedPullRequestDto(
+    string Key,
+    string ProjectKey,
+    IReadOnlyList<WorkRepositoryDto> Repositories,
+    string PullRequestUrl,
+    string? Branch = null);
+
 /// <summary>The kind of work an issue in the merges column is, and why it is not work where it is not - see <see cref="Hatch.Api.Modules.Hatch.MergeWork.Judgement"/>.</summary>
 /// <param name="IsHead">
 /// Whether this row is the one the merges column's train is acting on next.
@@ -6411,8 +7434,13 @@ public record BoardHealthCellDto(string State, string? Why, DateTimeOffset? Unti
 /// <param name="Name">The column's name, as the board spells it.</param>
 /// <param name="Entered">How many times an issue entered the column in the window.</param>
 /// <param name="Left">How many times an issue left the column in the window.</param>
-/// <param name="Dwelled">How many stretches in the column ended in the window and so have a dwell.</param>
-/// <param name="MedianDwellSeconds">The median of those dwells; null when there are none.</param>
+/// <param name="Dwelled">
+/// How many stretches in the column ended in the window and have a dwell: every one of them
+/// but those paused from entry to exit, so it is never more than <paramref name="Left"/>.
+/// </param>
+/// <param name="MedianDwellSeconds">
+/// The median of those dwells, each a stretch's length less the time it was paused; null when there are none.
+/// </param>
 /// <param name="P90DwellSeconds">The ninetieth percentile of those dwells; null when there are none.</param>
 /// <param name="Standing">How many issues stand in the column at the window's end.</param>
 public record FlowColumnDto(
@@ -6468,6 +7496,40 @@ public record FlowDto(
     IReadOnlyList<FlowColumnDto> Columns,
     FlowWindowDto Window,
     int Unresolved);
+
+/// <summary>How many increments and epics shipped in one period, or in the whole range.</summary>
+/// <param name="Increments">Issues with no children of their own that shipped.</param>
+/// <param name="Epics">Issues of type epic that shipped, whatever their children.</param>
+public record VelocityCountsDto(int Increments, int Epics);
+
+/// <summary>The same two counts, divided by the range's length in periods and left unrounded.</summary>
+/// <param name="Increments">Increments shipped per period.</param>
+/// <param name="Epics">Epics shipped per period.</param>
+public record VelocityMeanDto(double Increments, double Epics);
+
+/// <summary>One period of the velocity read, half-open: <c>[Start, End)</c>.</summary>
+/// <param name="Start">The period's start; the range's start in the first, which may be short.</param>
+/// <param name="End">The period's end; the range's end in the last.</param>
+/// <param name="Increments">Increments that shipped in the period.</param>
+/// <param name="Epics">Epics that shipped in the period.</param>
+public record VelocityBucketDto(DateTimeOffset Start, DateTimeOffset End, int Increments, int Epics);
+
+/// <summary>
+/// How many increments and epics shipped in each period of a range. No member names an issue.
+/// </summary>
+/// <param name="From">The start of the range, clamped forward to the first issue's creation and never past <see cref="To"/>.</param>
+/// <param name="To">The end of the range, as resolved.</param>
+/// <param name="BucketMinutes">The length of one period, in minutes.</param>
+/// <param name="Buckets">The periods, oldest first. The last ends at <see cref="To"/>.</param>
+/// <param name="Totals">The counts over the whole range.</param>
+/// <param name="MeanPerBucket">Each total over the range's length in periods; a fraction where the first period is short.</param>
+public record VelocityDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int BucketMinutes,
+    IReadOnlyList<VelocityBucketDto> Buckets,
+    VelocityCountsDto Totals,
+    VelocityMeanDto MeanPerBucket);
 
 /// <summary>An issue and how many of its sessions errored having spent nothing.</summary>
 /// <param name="Key">The issue's display key, as <c>HA-12</c>.</param>
@@ -6554,6 +7616,8 @@ public record DecisionsOwedStepDto(
 /// <param name="Asked">Questions asked in the window.</param>
 /// <param name="Answered">Questions a person or key first answered in the window.</param>
 /// <param name="Lapsed">Questions the board let lapse in the window; a lapse is no answer.</param>
+/// <param name="Settled">Questions the board settled in the window, letting the work go ahead on them.</param>
+/// <param name="Overturned">Of those, the ones a person has overturned, at any time up to this read.</param>
 /// <param name="MedianWaitSeconds">Median of asked-to-answered for the answered, in whole seconds; null when none.</param>
 /// <param name="P90WaitSeconds">The same at the 90th percentile; null when none.</param>
 /// <param name="AnsweredBy">Who wrote those answers, with counts.</param>
@@ -6563,6 +7627,8 @@ public record DecisionsOwedWindowDto(
     int Asked,
     int Answered,
     int Lapsed,
+    int Settled,
+    int Overturned,
     long? MedianWaitSeconds,
     long? P90WaitSeconds,
     IReadOnlyList<DecisionActorDto> AnsweredBy,
@@ -6639,6 +7705,25 @@ public record TimeSplitReasonDto(string Reason, double TotalHours, double Share,
 /// <param name="Tickets">How many finished tickets the row counts.</param>
 /// <param name="Reasons">One entry per reason, in the order the first to hold wins.</param>
 public record TimeSplitRowDto(int? ProjectId, string? Key, int Tickets, IReadOnlyList<TimeSplitReasonDto> Reasons);
+
+/// <summary>
+/// One week of the hours work waited on a person: the tickets finished in it.
+/// </summary>
+/// <param name="From">The Monday 00:00 UTC the week began on.</param>
+/// <param name="To">The next Monday 00:00 UTC, not part of the week.</param>
+/// <param name="Finished">False for the week that is not over, whose figures are so far.</param>
+/// <param name="PersonHours">The hours the week's tickets waited on a person, to two places.</param>
+/// <param name="Tickets">How many tickets finished in the week.</param>
+/// <param name="Waited">How many of them waited on a person at all.</param>
+/// <param name="Share">The fraction of those tickets' time that was waiting on a person, between zero and one.</param>
+/// <param name="FirstPass">Whether the board's part made its first pass in this week. Always false for a caller who does not see the whole board.</param>
+public record WaitWeekDto(
+    DateTimeOffset From, DateTimeOffset To, bool Finished, double PersonHours, int Tickets, int Waited, double Share,
+    bool FirstPass);
+
+/// <summary>The last twelve weeks, oldest first, the current one last.</summary>
+/// <param name="Weeks">One entry a week, a week with nothing finished among them.</param>
+public record WaitWeeksDto(IReadOnlyList<WaitWeekDto> Weeks);
 
 /// <summary>One finished ticket and how its time divided.</summary>
 /// <param name="Key">The ticket's display key, such as <c>AER-12</c>.</param>
@@ -7523,6 +8608,15 @@ public record BroughtCurrentRequest(string Trunk, string TrunkSha, string Runner
 /// <param name="Url">The pull request the runner read, compared against the one recorded on the issue.</param>
 /// <param name="Runner">The checkout that read it - <c>host:/path/to/checkout</c>, as <see cref="ClaimRequest.Runner"/> is. Not validated or persisted; it rides the body for shape parity with the requests that do use it.</param>
 public record PullRequestPushbackRequest(string Url, string Runner);
+
+/// <summary>
+/// A runner reporting that the issue's open pull request changes no files, so
+/// there is nothing to review or merge.
+/// </summary>
+/// <param name="Url">The pull request the runner read, compared against the one recorded on the issue.</param>
+/// <param name="HeadSha">The pull request's head as the runner read it. Must be the one the issue's own merge check read for the branch.</param>
+/// <param name="Runner">The checkout that read it - <c>host:/path/to/checkout</c>, as <see cref="ClaimRequest.Runner"/> is. Not validated or persisted.</param>
+public record PullRequestEmptiedRequest(string Url, string HeadSha, string Runner);
 
 /// <summary>One stored verdict: the issue's branch against one repository's trunk.</summary>
 /// <param name="Remote">The remote as the runner spelled it.</param>
@@ -8471,15 +9565,22 @@ public static class RunnerForge
     /// <summary>The forge refused the runner's sign-in.</summary>
     public const string Fails = "fails";
 
-    /// <summary>The two words the board keeps; anything else is stored as no answer.</summary>
-    public static readonly string[] Words = [Works, Fails];
+    /// <summary>
+    /// The forge answered, and said the runner's account is rate limited until
+    /// a time. The sign-in itself is not refused.
+    /// </summary>
+    public const string Limited = "limited";
+
+    /// <summary>The words the board keeps; anything else is stored as no answer.</summary>
+    public static readonly string[] Words = [Works, Fails, Limited];
 
     /// <summary>The longest <see cref="RunnerHeartbeatRequest.ForgeWhy"/> the board keeps.</summary>
     public const int MaxWhyLength = 200;
 
     /// <summary>
-    /// The worst of several answers: <see cref="Fails"/> before <see cref="Works"/>,
-    /// with the reason of the first one that fails. A word that is not one of
+    /// The worst of several answers: <see cref="Fails"/>, then <see cref="Limited"/>,
+    /// then <see cref="Works"/>. Only a failure carries a reason: that of the first
+    /// one that fails. A word that is not one of
     /// <see cref="Words"/> counts as no answer; null when none of them said.
     /// </summary>
     public static (string State, string? Why)? Worst(IEnumerable<(string? State, string? Why)> answers)
@@ -8491,7 +9592,10 @@ public static class RunnerForge
                 continue;
             if (state == Fails)
                 return (Fails, why);
-            worst ??= (Works, null);
+            if (state == Limited)
+                worst = (Limited, null);
+            else
+                worst ??= (Works, null);
         }
         return worst;
     }
@@ -8788,10 +9892,17 @@ public record RunnerOrderDto(string Kind, string? Key, string? By, DateTimeOffse
 /// Null where it never said.
 /// </param>
 /// <param name="ForgeWhy">What the forge said, where <paramref name="Forge"/> is <c>fails</c> - one line of at most 200 characters, keys masked. Null otherwise.</param>
+/// <param name="ForgeUntil">Where <paramref name="Forge"/> is <c>limited</c>: the latest time any of its live loops says the forge lifts the limit. Null otherwise.</param>
 /// <param name="Failures">
 /// What this runner cannot do right now: its open failure rows at a checkout it
 /// is being heard from at, newest began first. Empty for a runner gone quiet,
 /// and for one that never failed.
+/// </param>
+/// <param name="ConversationsOff">The owner switched conversations off for this runner.</param>
+/// <param name="CanSwitchConversations">The caller may switch them: the runner is theirs and its key is live.</param>
+/// <param name="TakenOver">
+/// Who holds this runner's machine through a conversation, while a takeover is open and held; null
+/// otherwise, and for one only asked for.
 /// </param>
 public record RunnerDto(
     string Name,
@@ -8873,7 +9984,11 @@ public record RunnerDto(
     string? ForgeWhy = null,
     IReadOnlyList<RunnerFailureDto> Failures = null!,
     IReadOnlyList<RunnerActedOnDto>? ActedOn = null,
-    IReadOnlyList<TrainRestartToldDto>? Restarts = null)
+    IReadOnlyList<TrainRestartToldDto>? Restarts = null,
+    bool ConversationsOff = false,
+    bool CanSwitchConversations = false,
+    RunnerTakenOverDto? TakenOver = null,
+    DateTimeOffset? ForgeUntil = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter.
@@ -8887,6 +10002,21 @@ public record RunnerDto(
     public IReadOnlyList<string> Hold { get; init; } = Hold ?? [];
     public IReadOnlyList<RunnerFailureDto> Failures { get; init; } = Failures ?? [];
 }
+
+/// <summary>A conversation holding a runner's machine, as the runners read tells it (HA-3606).</summary>
+/// <param name="By">The name of the person whose conversation holds it; <c>someone</c> where it has none.</param>
+/// <param name="Since">When the machine was taken: the moment every loop on it had stood down.</param>
+/// <param name="State"><c>held</c>, or <c>returning</c> once it has been given back and the loops are putting their trees right.</param>
+/// <param name="CanGiveBack">The caller may give it back: the runner's owner or an admin, never a key.</param>
+/// <param name="ConversationId">The conversation, for its own person only; null for everyone else.</param>
+/// <param name="ConversationTitle">The conversation's title, for its own person only; null for everyone else.</param>
+public record RunnerTakenOverDto(
+    string By,
+    DateTimeOffset Since,
+    string State,
+    bool CanGiveBack,
+    Guid? ConversationId,
+    string? ConversationTitle);
 
 /// <summary>
 /// One stretch of a runner's record: the state it was in, from when to when.
@@ -8919,6 +10049,11 @@ public record RunnerStateStretchDto(
 /// <see cref="RunnerForge.Words"/>, as its last beat said. Null where it never said.
 /// </param>
 /// <param name="ForgeWhy">What the forge said, where <paramref name="Forge"/> is <c>fails</c> - one line of at most 200 characters, keys masked. Null otherwise.</param>
+/// <param name="ForgeUntil">Where <paramref name="Forge"/> is <c>limited</c>: when the forge lifts the limit, as the last beat said. Null otherwise.</param>
+/// <param name="Conversations">Whether this session can hold a conversation, as its last beat said. Null where it never said.</param>
+/// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false. Null otherwise.</param>
+/// <param name="Passes">Whether this session can take a pass of the board's part, as its last beat said. Null where it never said.</param>
+/// <param name="PassesWhy">Why it cannot, where <paramref name="Passes"/> is false. Null otherwise.</param>
 public record RunnerSessionDto(
     int Id,
     string? Where,
@@ -8982,7 +10117,12 @@ public record RunnerSessionDto(
     int? LauncherVersion = null,
     int? MergeIntervalSeconds = null,
     string? Forge = null,
-    string? ForgeWhy = null)
+    string? ForgeWhy = null,
+    bool? Conversations = null,
+    string? ConversationsWhy = null,
+    bool? Passes = null,
+    string? PassesWhy = null,
+    DateTimeOffset? ForgeUntil = null)
 {
     public IReadOnlyList<string> Remotes { get; init; } = Remotes ?? [];
     public IReadOnlyList<string> Projects { get; init; } = Projects ?? [];
@@ -9240,6 +10380,10 @@ public enum RunnerBoardDrift
 /// What the forge said, where <paramref name="Forge"/> is <c>fails</c> - the first line,
 /// scrubbed of keys and cut to 200 characters. Read only with that word.
 /// </param>
+/// <param name="ForgeUntil">
+/// Where <paramref name="Forge"/> is <c>limited</c>: when the forge lifts the limit.
+/// A limit with no time, or one already past, is stored as no answer. Read only with that word.
+/// </param>
 /// <param name="Install">
 /// The dependency id this beat checked - e.g. <c>dotnet</c>. Present with
 /// <paramref name="InstallWhy"/> null or empty means this beat found the tool
@@ -9252,6 +10396,18 @@ public enum RunnerBoardDrift
 /// every loop beat. Absent (an older CLI, or any <c>once</c> beat) leaves the
 /// stored value alone.
 /// </param>
+/// <param name="Conversations">
+/// Whether this session can hold a conversation (HA-3601). Absent leaves a stored answer alone.
+/// </param>
+/// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false: one line of at most 200 characters.</param>
+/// <param name="Takeovers">
+/// Whether this session's loop can stand down for a takeover (HA-3605), whether or not it holds
+/// conversations. Absent leaves a stored answer alone.
+/// </param>
+/// <param name="Passes">
+/// Whether this session can take a pass of the board's part (HA-4005). Absent leaves a stored answer alone.
+/// </param>
+/// <param name="PassesWhy">Why it cannot, where <paramref name="Passes"/> is false: one line of at most 200 characters.</param>
 public record RunnerHeartbeatRequest(
     string? Kind = null,
     string? Line = null,
@@ -9315,7 +10471,13 @@ public record RunnerHeartbeatRequest(
     string? Install = null,
     string? InstallWhy = null,
     int? MergeIntervalSeconds = null,
-    string? ExhaustedWindow = null);
+    string? ExhaustedWindow = null,
+    bool? Conversations = null,
+    string? ConversationsWhy = null,
+    bool? Takeovers = null,
+    bool? Passes = null,
+    string? PassesWhy = null,
+    DateTimeOffset? ForgeUntil = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's
@@ -9387,6 +10549,10 @@ public record RunnerUsageWindowDto(
 /// launcher for this build at the top of its next pass, and one told something
 /// else holds for ten minutes first; a loop with no launcher only reads it.
 /// </param>
+/// <param name="Part">
+/// True where the calling key is the runner of the board's part; null for every
+/// other caller and while the part is off. Never false.
+/// </param>
 public record RunnerInstructionDto(
     string State,
     string? Under,
@@ -9404,7 +10570,8 @@ public record RunnerInstructionDto(
     IReadOnlyList<string>? RefusedModels = null,
     IReadOnlyList<string>? Hold = null,
     RunnerBoardBuildDto? BoardBuild = null,
-    IReadOnlyList<TrainRestartToldDto>? Restarts = null);
+    IReadOnlyList<TrainRestartToldDto>? Restarts = null,
+    bool? Part = null);
 
 /// <summary>
 /// A restart of a project's merge train that a loop holding a checkout has not yet said it heard.
@@ -9504,6 +10671,9 @@ public record RunnerPatchRequest(
 /// </summary>
 public record RunnerRefusedModelsWriteRequest(IReadOnlyList<string>? Models);
 
+/// <summary>The body of <c>PUT /runners/{name}/conversations</c>. <paramref name="On"/> is required.</summary>
+public record RunnerConversationsRequest(bool? On);
+
 /// <summary>
 /// Sets one session's state, by its id - <see cref="RunnerPatchRequest"/>'s
 /// own <c>State</c>, narrowed to the one session a session control route
@@ -9582,9 +10752,28 @@ public record CredentialDto(string ProtectedToken);
 /// there is no row. Absent from a server that predates it, which a client
 /// reads as on.
 /// </param>
+/// <param name="AwayUntil">
+/// When the caller is away until - a key reads its owner's. Null when they are
+/// not away, and once the time has passed.
+/// </param>
 public record MeDto(
     string Kind, string Name, string? Role, bool Configured, bool CanSignOut, bool CanSignIn,
-    string? Owner = null, MeScopeDto? Scope = null, string Home = "board", bool Clock = true);
+    string? Owner = null, MeScopeDto? Scope = null, string Home = "board", bool Clock = true,
+    DateTimeOffset? AwayUntil = null);
+
+/// <summary>The body of <c>PUT /api/me/away</c>.</summary>
+/// <param name="Until">
+/// The instant the caller is away until: after now, and no more than
+/// <see cref="PersonAway.MaxDays"/> days ahead. Anything else, or nothing, is a 400.
+/// </param>
+public record PutAwayRequest(DateTimeOffset? Until);
+
+/// <summary>The bounds of an away time, shared by the API and the web.</summary>
+public static class PersonAway
+{
+    /// <summary>The furthest ahead a person may say they are away until, in days.</summary>
+    public const int MaxDays = 60;
+}
 
 /// <summary>The body of <c>PUT /api/me/clock</c>.</summary>
 /// <param name="On">
@@ -9772,6 +10961,34 @@ public record WorkSessionEntryPatchRequest(string? Text, DateTimeOffset? At);
 /// </param>
 public record PutHomeRequest(string? Home);
 
+/// <summary>One saved view of the Steer list.</summary>
+/// <param name="Id">The view's own id.</param>
+/// <param name="Name">What the person calls it.</param>
+/// <param name="Query">
+/// The narrowing and order it holds, as the query string of <c>GET /api/readiness/areas</c> with no leading <c>?</c>,
+/// normalised. Empty narrows nothing and keeps the default order.
+/// </param>
+public record ReadinessViewDto(Guid Id, string Name, string Query);
+
+/// <summary>What every route under <c>/api/me/readiness-views</c> answers: the caller's own views.</summary>
+/// <param name="Views">In the order they were saved.</param>
+/// <param name="Opens">The view the list opens with, <c>saved:&lt;id&gt;</c> or <c>built:&lt;slug&gt;</c>, or null for none.</param>
+public record ReadinessViewListDto(IReadOnlyList<ReadinessViewDto> Views, string? Opens);
+
+/// <summary>The body of <c>POST /api/me/readiness-views</c>.</summary>
+/// <param name="Name">Trimmed, 1 to 60 characters, unique for the person in any case.</param>
+/// <param name="Query">The list's own query string. Absent or empty narrows nothing.</param>
+public record PostReadinessViewRequest(string? Name, string? Query);
+
+/// <summary>The body of <c>PATCH /api/me/readiness-views/{id}</c>. It names one of the two or both.</summary>
+/// <param name="Name">The new name. Absent (or null) leaves it.</param>
+/// <param name="Query">The new query string. Absent (or null) leaves it; empty clears it.</param>
+public record PatchReadinessViewRequest(string? Name, string? Query);
+
+/// <summary>The body of <c>PUT /api/me/readiness-views/opens</c>.</summary>
+/// <param name="Open"><c>saved:&lt;id&gt;</c>, <c>built:&lt;slug&gt;</c>, or null for none.</param>
+public record PutReadinessViewOpensRequest(string? Open);
+
 /// <summary>
 /// The caller's own scope, as <c>GET /api/me</c> reports it.
 /// </summary>
@@ -9860,3 +11077,346 @@ public record GooseFindingDto(
 public record GooseActionDto(
     string Kind, DateTimeOffset At, string State, string Line, string? Runner, string? Where, DateTimeOffset? EndedAt,
     string? IssueKey, string? IssueTitle, IReadOnlyList<string>? Runners, string? Answer, string? AnsweredBy);
+
+// ---- Conversations (HA-3601) ----
+
+/// <summary>Starts a conversation on a runner the caller owns.</summary>
+/// <param name="Runner">The runner's name, as the Runners page spells it.</param>
+public record ConversationStartRequest(string? Runner = null);
+
+/// <summary>A conversation that was just started.</summary>
+public record ConversationStartedDto(Guid Id);
+
+/// <summary>What a person sends: one message, which becomes a turn.</summary>
+/// <param name="Text">What the person typed.</param>
+/// <param name="Subject">The key of the issue the person has in view. Used only on a conversation's first message: it is added to what the runner is handed, never to the transcript.</param>
+public record ConversationMessageRequest(string? Text = null, string? Subject = null);
+
+/// <summary>One line of a transcript. <paramref name="Id"/> is the cursor a reader passes as <c>after</c>.</summary>
+/// <param name="Kind">
+/// <c>user</c>, <c>activity</c>, <c>text</c>, <c>error</c>, <c>stopped</c>, <c>cut</c>, <c>offer</c>,
+/// <c>takeover</c> or <c>returned</c>.
+/// </param>
+/// <param name="TurnId">The turn the line belongs to; empty on a <c>takeover</c> or <c>returned</c> line.</param>
+public record ConversationEventDto(long Id, Guid TurnId, string Kind, string Body, DateTimeOffset At);
+
+/// <summary>
+/// One change a turn made to the board, read from the board's own record of it, never from what the agent said.
+/// </summary>
+/// <param name="TurnId">The turn that was open when it happened; null where none was.</param>
+/// <param name="Verb"><c>Filed</c>, <c>Commented on</c>, <c>Asked a question on</c>, <c>Wrote the Specification of</c> or <c>Moved</c>.</param>
+/// <param name="IssueKey">The ticket's key, as the board spells it.</param>
+/// <param name="Type">The ticket's type, as it is today.</param>
+/// <param name="Title">The ticket's title, as it is today.</param>
+public record ConversationReceiptDto(long Id, Guid? TurnId, string Verb, string IssueKey, string Type, string Title, DateTimeOffset At);
+
+/// <summary>A conversation, and its transcript where the read asks for it.</summary>
+/// <param name="State"><c>idle</c> with no turn open, <c>queued</c> while a turn waits for a runner, <c>running</c> while a runner has it.</param>
+/// <param name="StopRequested">A person asked the open turn to stop and the runner has not yet ended it.</param>
+/// <param name="Tokens">Tokens spent over every ended turn.</param>
+/// <param name="Cost">What every ended turn cost.</param>
+/// <param name="Events">The transcript, oldest first. Null on the list.</param>
+/// <param name="Title">What the person calls it; the first message's start until they rename it. Empty before a first message.</param>
+/// <param name="RunnerState"><c>idle</c> where a live session of the runner can take a turn, <c>working</c> where every one is busy on a ticket, <c>off</c> where none offers conversations.</param>
+/// <param name="RunnerClaimKey">The ticket a working runner is on; null otherwise.</param>
+/// <param name="Machine">The machine the conversation lives on; null until a turn is taken.</param>
+/// <param name="Agent">The agent a live session of the runner runs; null where unknown.</param>
+/// <param name="Unseen">A turn has finished since the person last looked.</param>
+/// <param name="RunnerFacts">The runner as this conversation sees it; null where no key answers to it.</param>
+/// <param name="CutOff">A runner took the open turn and has gone: no answer is coming.</param>
+/// <param name="Takeover">This conversation's open takeover of the runner's machine; null where it has none.</param>
+/// <param name="HostClaimKey">
+/// The ticket longest held on the machine a takeover would take from its loop; null where it holds none.
+/// </param>
+/// <param name="HostClaimedAt">When that ticket was claimed.</param>
+public record ConversationDto(
+    Guid Id,
+    string Runner,
+    string State,
+    bool StopRequested,
+    long Tokens,
+    decimal Cost,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<ConversationEventDto>? Events = null,
+    string Title = "",
+    string RunnerState = "off",
+    string? RunnerClaimKey = null,
+    string? Machine = null,
+    string? Agent = null,
+    bool Unseen = false,
+    ConversationRunnerDto? RunnerFacts = null,
+    bool CutOff = false,
+    ConversationTakeoverDto? Takeover = null,
+    string? HostClaimKey = null,
+    DateTimeOffset? HostClaimedAt = null);
+
+/// <summary>A conversation's open takeover of its runner's machine.</summary>
+/// <param name="State">
+/// <c>asked</c> while a loop there has yet to stand down, <c>held</c> once every one has,
+/// <c>returning</c> while it is being given back.
+/// </param>
+/// <param name="When"><c>after</c> the ticket the loop holds, or <c>now</c>.</param>
+/// <param name="HeldAt">When every loop had stood down; null before that.</param>
+public record ConversationTakeoverDto(string State, string When, DateTimeOffset AskedAt, DateTimeOffset? HeldAt);
+
+/// <summary>Asks to take over the machine a conversation runs on.</summary>
+/// <param name="When"><c>after</c> the ticket the loop holds, or <c>now</c>.</param>
+public record ConversationTakeoverRequest(string? When = null);
+
+/// <summary>A takeover as the loop it stands down reads it.</summary>
+/// <param name="State"><c>asked</c>, <c>held</c> or <c>returning</c>.</param>
+/// <param name="When"><c>after</c> or <c>now</c>.</param>
+public record RunnerTakeoverDto(Guid Id, Guid ConversationId, string State, string When);
+
+/// <summary>A loop saying it has stood down.</summary>
+/// <param name="Where">The machine and checkout it runs from.</param>
+public record ConversationTakeoverStandingRequest(string? Where = null);
+
+/// <summary>A loop saying it has gone back to its own work.</summary>
+/// <param name="Where">The machine and checkout it runs from.</param>
+/// <param name="Report">What it left and where, for the transcript.</param>
+public record ConversationTakeoverReturnedRequest(string? Where = null, string? Report = null);
+
+/// <summary>A new name for a conversation.</summary>
+public record ConversationRenameRequest(string? Title = null);
+
+/// <summary>How many of the caller's conversations have an answer they have not seen.</summary>
+public record ConversationUnseenDto(int Count, IReadOnlyList<string>? Holding = null);
+
+/// <summary>A runner the caller can start a conversation on.</summary>
+/// <param name="State"><c>idle</c>, <c>working</c> or <c>off</c>.</param>
+/// <param name="Where">The machine of a live session; null where none is live.</param>
+/// <param name="Agent">The agent that session runs.</param>
+/// <param name="ClaimKey">The ticket a working runner is on.</param>
+/// <param name="Why">Why a runner that is off does not offer conversations.</param>
+/// <param name="LastSeenAt">When a loop of the runner was last heard from, at the conversation's machine where it has one.</param>
+/// <param name="Live">A session is answering.</param>
+/// <param name="Paused">Every session offering conversations is paused.</param>
+/// <param name="ExhaustedUntil">The earliest time usage is back, where every offering session is out of it; else null.</param>
+/// <param name="AgentDownKind"><c>signed-out</c> or <c>not-starting</c>, where every offering session's agent is down; else null.</param>
+/// <param name="Revoked">The runner's key is revoked.</param>
+public record ConversationRunnerDto(
+    string Name, string State, string? Where, string? Agent, string? ClaimKey, string? Why,
+    DateTimeOffset? LastSeenAt = null, bool Live = false, bool Paused = false,
+    DateTimeOffset? ExhaustedUntil = null, string? AgentDownKind = null, bool Revoked = false);
+
+/// <summary>The turn a runner was handed.</summary>
+/// <param name="AgentSessionId">The agent's own session id from an earlier turn, to resume; null on the first.</param>
+/// <param name="Writes">This conversation holds the runner's machine, so the turn may change the checkout.</param>
+public record ConversationTurnDto(Guid TurnId, Guid ConversationId, string Prompt, string? AgentSessionId, bool Writes = false);
+
+/// <summary>One piece of an answer.</summary>
+/// <param name="Kind"><c>activity</c>, <c>text</c> or <c>error</c>.</param>
+public record ConversationPieceDto(string? Kind = null, string? Body = null);
+
+/// <summary>A runner posting what the agent has done so far.</summary>
+/// <param name="AgentSessionId">The agent's session id, kept where the conversation has none yet.</param>
+public record ConversationPiecesRequest(string? AgentSessionId = null, IReadOnlyList<ConversationPieceDto>? Pieces = null);
+
+/// <summary>What a runner is told after each post.</summary>
+/// <param name="Stop">A person asked this turn to stop; end it with outcome <c>stopped</c>.</param>
+public record ConversationPiecesResponse(bool Stop);
+
+/// <summary>A runner ending its turn.</summary>
+/// <param name="Outcome"><c>done</c>, <c>failed</c> or <c>stopped</c>.</param>
+/// <param name="Tokens">Tokens this turn spent.</param>
+/// <param name="Cost">What this turn cost.</param>
+/// <param name="AgentSessionId">The agent's session id, kept where the conversation has none yet.</param>
+/// <param name="Error">One line to put in the transcript, if the turn went wrong.</param>
+public record ConversationEndRequest(
+    string? Outcome = null, long Tokens = 0, decimal Cost = 0, string? AgentSessionId = null, string? Error = null);
+
+// ---- The board's part ----
+
+/// <summary>The board's part and how it is set. No row reads as the defaults, off.</summary>
+/// <param name="Name">The part's name; today only <c>board</c>.</param>
+/// <param name="Runner">The name of the runner's key that works it, or null when it is off.</param>
+/// <param name="GlanceModel">The model for the cheap look.</param>
+/// <param name="LookModel">The model for the closer look.</param>
+/// <param name="GapMinutes">The least time between two passes, in minutes.</param>
+/// <param name="PassesPerDay">The most passes in a day.</param>
+/// <param name="AskedAt">When a person asked for a look that no pass has taken yet, or null.</param>
+/// <param name="AskedBy">Who asked.</param>
+/// <param name="LastPass">The newest pass that has ended, or null.</param>
+/// <param name="OpenPass">The pass that has not ended, or null.</param>
+/// <param name="LastLookAt">When the part last looked at the board, whether or not it made a pass; null before the first.</param>
+/// <param name="RunnerTakes">Whether the part's runner takes passes; null while the part is off.</param>
+/// <param name="State">Whether the part is on and whether it has stopped - see <see cref="PartStateDto"/>. Defaults to null so an older client still reads.</param>
+public record PartDto(
+    string Name, string? Runner, string? GlanceModel, string? LookModel, int GapMinutes, int PassesPerDay,
+    DateTimeOffset? AskedAt, string? AskedBy,
+    PartPassRowDto? LastPass = null, PartPassRowDto? OpenPass = null, DateTimeOffset? LastLookAt = null,
+    PartStateDto? State = null,
+    PartRunnerDto? RunnerTakes = null);
+
+/// <summary>Whether the part's runner takes passes, read from its live sessions.</summary>
+/// <param name="State">
+/// <c>takes</c> where a live session can, <c>cannot</c> where none can and one says why,
+/// <c>too-old</c> where its live sessions never said, or <c>away</c> where it has none.
+/// </param>
+/// <param name="Why">Why it cannot, set only for <c>cannot</c>.</param>
+public record PartRunnerDto(string State, string? Why = null);
+
+/// <summary>
+/// The board's judgement of its part, made in one place: on, or stopped, and why.
+/// A part that is off is not stopped.
+/// </summary>
+/// <param name="On">Whether a runner is named. False for no part row, or no runner.</param>
+/// <param name="Stopped">Whether the part is on and has stopped: its runner is gone, its job has stopped looking, or no runner finishes the passes made.</param>
+/// <param name="Why">A sentence saying why it has stopped, or null when it has not.</param>
+/// <param name="LastLookAt">When the part last looked at the board, whether or not it made a pass; null before the first.</param>
+/// <param name="LastPassAt">When the newest pass was made; null before the first.</param>
+public record PartStateDto(bool On, bool Stopped, string? Why, DateTimeOffset? LastLookAt, DateTimeOffset? LastPassAt);
+
+/// <summary>A full replace of the part's settings. A null number is its default; a null runner is off.</summary>
+/// <param name="Runner">The name of a live key, or null.</param>
+/// <param name="GlanceModel">Needed with <paramref name="LookModel"/> whenever there is a runner.</param>
+/// <param name="LookModel">Needed with <paramref name="GlanceModel"/> whenever there is a runner.</param>
+/// <param name="GapMinutes">1 to 1440, or null for 15.</param>
+/// <param name="PassesPerDay">1 to 1000, or null for 48.</param>
+public record PartWriteRequest(
+    string? Runner = null, string? GlanceModel = null, string? LookModel = null, int? GapMinutes = null, int? PassesPerDay = null);
+
+/// <summary>One thing the part is watching.</summary>
+/// <param name="Id">The thread's id.</param>
+/// <param name="Ticket">The ticket's key, or null when it is a free-standing thing.</param>
+/// <param name="Thing">The thing, or null when it is a ticket.</param>
+/// <param name="Watching">What the part is watching.</param>
+/// <param name="Expects">What it expects to happen.</param>
+/// <param name="LookAt">When it will look again.</param>
+/// <param name="CorrectedBy">The person who last changed what it says, or null.</param>
+/// <param name="CorrectedAt">When they did.</param>
+/// <param name="ClosedAt">When the part closed it, or null while it is open.</param>
+public record PartThreadDto(
+    long Id, string? Ticket, string? Thing, string Watching, string Expects, DateTimeOffset LookAt,
+    string? CorrectedBy, DateTimeOffset? CorrectedAt, DateTimeOffset? ClosedAt);
+
+/// <summary>A person's correction to a thread. A field left out is left as it is.</summary>
+public record PartThreadPatchRequest(string? Watching = null, string? Expects = null, DateTimeOffset? LookAt = null);
+
+/// <summary>One reason a pass was made.</summary>
+/// <param name="Kind"><c>change</c>, <c>time</c> or <c>person</c>.</param>
+/// <param name="Sentence">What woke it, in a few words.</param>
+public record PartWakeDto(string Kind, string Sentence);
+
+/// <summary>One pass, without its texts.</summary>
+/// <param name="Id">The pass's id.</param>
+/// <param name="CreatedAt">When it was made.</param>
+/// <param name="WokeBy">Why it was made.</param>
+/// <param name="Stage"><c>glance</c>, or <c>look</c> once the glance asked for a closer one.</param>
+/// <param name="TakenAt">When a runner took the current stage.</param>
+/// <param name="EndedAt">When it ended, or null while it is open.</param>
+/// <param name="Outcome"><c>done</c>, <c>refused</c>, <c>failed</c> or <c>lost</c>; null while it is open.</param>
+/// <param name="Why">Why it did not end <c>done</c>.</param>
+/// <param name="GlanceModel">The model the glance was meant for.</param>
+/// <param name="GlanceTokens">Tokens the glance spent.</param>
+/// <param name="GlanceCost">What the glance cost.</param>
+/// <param name="LookModel">The model the longer look was meant for.</param>
+/// <param name="LookTokens">Tokens the longer look spent.</param>
+/// <param name="LookCost">What the longer look cost.</param>
+public record PartPassRowDto(
+    long Id, DateTimeOffset CreatedAt, IReadOnlyList<PartWakeDto> WokeBy, string Stage,
+    DateTimeOffset? TakenAt, DateTimeOffset? EndedAt, string? Outcome, string? Why,
+    string? GlanceModel, long GlanceTokens, decimal GlanceCost, string? LookModel, long LookTokens, decimal LookCost);
+
+/// <summary>One pass with everything it holds, its texts exactly as stored.</summary>
+/// <param name="Pass">What the lists show of it.</param>
+/// <param name="Head">The glance's text without the notebook.</param>
+/// <param name="GlanceText">The glance's whole text.</param>
+/// <param name="GlanceAnswer">The glance's answer as it came.</param>
+/// <param name="LookText">The longer look's text.</param>
+/// <param name="LookAnswer">The longer look's answer as it came.</param>
+/// <param name="NotebookBefore">The open threads the pass was given, as JSON.</param>
+/// <param name="NotebookAfter">The open threads once its answer was applied, as JSON.</param>
+/// <param name="Say">What it had to say.</param>
+/// <param name="Proposals">What it proposed.</param>
+/// <param name="Read">The tickets it asked to read in full.</param>
+/// <param name="Seen">The ids of the items on the waiting list when it was made.</param>
+/// <param name="SeenEventId">The newest issue event when it was made.</param>
+public record PartPassDetailDto(
+    PartPassRowDto Pass, string Head, string GlanceText, string? GlanceAnswer, string? LookText, string? LookAnswer,
+    string NotebookBefore, string? NotebookAfter, string? Say, string? Proposals, string? Read,
+    IReadOnlyList<string> Seen, long SeenEventId);
+
+/// <summary>A pass as the part's runner is handed it.</summary>
+/// <param name="Id">The pass's id.</param>
+/// <param name="Stage"><c>glance</c> or <c>look</c>.</param>
+/// <param name="Model">The model to give the text to.</param>
+/// <param name="Text">What to give it, whole.</param>
+public record PartPassDto(long Id, string Stage, string? Model, string Text);
+
+/// <summary>A runner ending a pass's current stage.</summary>
+/// <param name="Stage">The stage it was handed.</param>
+/// <param name="Outcome"><c>answered</c>, <c>failed</c> or <c>lost</c>.</param>
+/// <param name="Answer">What the model said, as it said it; needed with <c>answered</c>.</param>
+/// <param name="Error">Why it failed or was lost.</param>
+/// <param name="Tokens">Tokens the stage spent.</param>
+/// <param name="Cost">What the stage cost, in dollars.</param>
+public record PartPassEndRequest(
+    string? Stage, string? Outcome, string? Answer = null, string? Error = null, long Tokens = 0, decimal Cost = 0);
+
+/// <summary>How a pass stands once an end has been taken.</summary>
+/// <param name="Outcome"><c>done</c>, <c>refused</c>, <c>failed</c> or <c>lost</c>; null while it is open.</param>
+/// <param name="Why">Why it did not end <c>done</c>.</param>
+/// <param name="LongerLook">Whether a longer look is now to be taken or is being taken.</param>
+public record PartPassEndDto(string? Outcome, string? Why, bool LongerLook);
+
+/// <summary>A run of looks that made no pass.</summary>
+/// <param name="Id">The row's id.</param>
+/// <param name="FirstAt">The first look of the run.</param>
+/// <param name="LastAt">The last one.</param>
+/// <param name="Looks">How many there were.</param>
+public record PartLookDto(long Id, DateTimeOffset FirstAt, DateTimeOffset LastAt, int Looks);
+
+/// <summary>What the part did with one kind of action in the last 30 days.</summary>
+/// <param name="Pressed">Proposals a person pressed <c>Do</c> on.</param>
+/// <param name="Refused">Proposals a person answered <c>No</c> to.</param>
+/// <param name="RanOut">Proposals that ended unpressed: after three days, already as asked, or the ticket had moved on.</param>
+/// <param name="DoneAlone">Actions the part took by itself, at a level that lets it.</param>
+/// <param name="Undone">Actions a person put back.</param>
+public record PartActionCountsDto(int Pressed, int Refused, int RanOut, int DoneAlone, int Undone);
+
+/// <summary>One kind of action the part may propose, and how far it may go on its own.</summary>
+/// <param name="Kind">The name a pass proposes it by, for example <c>set-human-work</c>.</param>
+/// <param name="Words">What the button says.</param>
+/// <param name="Undoable">Whether a person can put it back in one press. An action that cannot be undone stays at <c>propose</c>.</param>
+/// <param name="Level"><c>say</c>, <c>propose</c>, <c>do-and-report</c> or <c>do</c>. A kind with no level set reads <c>propose</c>.</param>
+/// <param name="SetBy">The admin who set the level, or null where none has.</param>
+/// <param name="SetAt">When they did.</param>
+/// <param name="Last30Days">What came of it in the last 30 days.</param>
+public record PartActionDto(
+    string Kind, string Words, bool Undoable, string Level, string? SetBy, DateTimeOffset? SetAt, PartActionCountsDto Last30Days);
+
+/// <summary>The level an admin sets for one kind of action.</summary>
+/// <param name="Level"><c>say</c>, <c>propose</c>, <c>do-and-report</c> or <c>do</c>.</param>
+public record PartLevelRequest(string? Level);
+
+/// <summary>One thing the part proposed that a person could do.</summary>
+/// <param name="Id">The proposal's id.</param>
+/// <param name="Kind">The kind of action.</param>
+/// <param name="Words">What the button says.</param>
+/// <param name="Ticket">The ticket's key, or null for a proposal about a project, a runner or a finding.</param>
+/// <param name="Title">The ticket's title, or empty where there is no ticket: the sentence says what it is about.</param>
+/// <param name="Sentence">What it would do, starting with the thing to do.</param>
+/// <param name="Reason">Why the part proposed it.</param>
+/// <param name="ForPerson">The person it is meant for, or null where it is for anybody who may do it.</param>
+/// <param name="State"><c>open</c>, <c>pressed</c>, <c>declined</c>, <c>expired</c>, <c>stale</c>, <c>done-alone</c> or <c>undone</c>.</param>
+/// <param name="CreatedAt">When it was proposed.</param>
+/// <param name="ExpiresAt">When an open one runs out.</param>
+/// <param name="EndedAt">When it left <c>open</c>.</param>
+/// <param name="EndedBy">Who pressed it, refused it or put it back.</param>
+/// <param name="EndedWhy">Why it ended, where a person did not end it.</param>
+public record PartProposalDto(
+    long Id, string Kind, string Words, string? Ticket, string Title, string Sentence, string Reason, Guid? ForPerson, string State,
+    DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? EndedAt, string? EndedBy, string? EndedWhy);
+
+/// <summary>A person's answer to a proposal.</summary>
+/// <param name="Choice"><c>do</c> or <c>no</c>.</param>
+public record PartProposalPressRequest(string? Choice);
+
+/// <summary>How a proposal stands after a press.</summary>
+/// <param name="Done">Whether this press did what was proposed.</param>
+/// <param name="Why">Why it did nothing, or what a refusal means.</param>
+/// <param name="Proposal">The proposal as it now stands.</param>
+public record PartProposalPressDto(bool Done, string? Why, PartProposalDto Proposal);

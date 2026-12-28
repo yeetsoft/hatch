@@ -26,6 +26,8 @@ export interface ConsoleHost {
   /** A row was taken. The console has closed and does not give focus back: the
       host is about to put it on the card. */
   onTake: (card: IssueCard) => void;
+  /** Close the card's peek, as its own Close does. */
+  closePeek: () => void;
   /** Open the work queue modal the board owns. */
   openQueue: () => void;
   /** Open the merge trains dialog the board owns. */
@@ -58,9 +60,23 @@ export function useNewIssue(): () => void {
   return held.newIssue;
 }
 
+/** The issue in view right now: the page's own, else the board's own
+    last-looked-at card. Null anywhere else, or with nothing looked at. On its
+    own context, not ConsoleContext, so only what reads it - the Assistant
+    panel - renders again when it changes. AssistantPanel and ConsoleProvider
+    are always mounted together (App.tsx), so a plain default of null, with no
+    throw, covers every real case. */
+export const IssueInViewContext = createContext<string | null>(null);
+
+/** What the Assistant panel's empty box reads to offer a question about the
+    issue in view. */
+export function useIssueInView(): string | null {
+  return useContext(IssueInViewContext);
+}
+
 /**
  * Be the console's host while this page is on screen. `host` is null while the
- * page has no board to offer. The latest `onTake`, `onFiled`, `openQueue`, `openTrains` and
+ * page has no board to offer. The latest `onTake`, `onFiled`, `closePeek`, `openQueue`, `openTrains` and
  * `filters.onChange` are the ones called, so a page may pass new functions every
  * render without re-offering its cards.
  */
@@ -75,11 +91,14 @@ export function useConsoleHost(host: ConsoleHost | null): void {
   const openQueue = host?.openQueue ?? null;
   const trains = useRef<ConsoleHost['openTrains'] | null>(null);
   const openTrains = host?.openTrains ?? null;
+  const peek = useRef<ConsoleHost['closePeek'] | null>(null);
+  const closePeek = host?.closePeek ?? null;
   useEffect(() => {
     take.current = onTake;
     queue.current = openQueue;
     trains.current = openTrains;
-  }, [onTake, openQueue, openTrains]);
+    peek.current = closePeek;
+  }, [onTake, openQueue, openTrains, closePeek]);
 
   const file = useRef<ConsoleHost['onFiled'] | null>(null);
   const onFiled = host?.onFiled ?? null;
@@ -112,6 +131,7 @@ export function useConsoleHost(host: ConsoleHost | null): void {
       paused,
       onTake: (card) => take.current?.(card),
       onFiled: (created) => file.current?.(created) ?? Promise.resolve(),
+      closePeek: () => peek.current?.(),
       openQueue: () => queue.current?.(),
       openTrains: () => trains.current?.(),
       filters: { filter, projects, onChange: (next) => change.current?.(next) },

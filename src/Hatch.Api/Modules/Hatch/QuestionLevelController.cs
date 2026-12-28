@@ -23,6 +23,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// the question, and this only loosens what that same person could end by
 /// answering.</para>
 ///
+/// <para>A person's change is theirs over the board's: it clears
+/// <see cref="EfHatchComment.SettledAt"/> and <see cref="EfHatchComment.SettledOn"/> and stamps <see cref="EfHatchComment.PersonLevelAt"/>, so the question
+/// stops reading as a look back and the settling sweep never settles it again.</para>
+///
 /// <para>Reading is open: every question route carries the level in
 /// <see cref="QuestionDto"/>.</para>
 /// </remarks>
@@ -90,17 +94,29 @@ public class QuestionLevelController(
             });
 
             row.Level = to;
+            row.SettledAt = null;
+            row.SettledOn = null;
+            row.PersonLevelAt = time.GetUtcNow();
+
+            // The message is written from the saved row, so the change saves twice: together or not at all.
+            await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
 
             if (chatOutbox is not null && links is not null)
             {
-                var content = QuestionChatContent.Build(links, id, key, issue.Title, row.Body, Questions.ReadOptions(row.Options), to);
+                // Saved first, so the note reads the question at its new level.
+                await db.SaveChangesAsync(ct);
+
+                var content = QuestionChatContent.Build(
+                    links, id, key, issue.Title, row.Body, Questions.ReadOptions(row.Options), to,
+                    settle: await QuestionSettleNotes.ReadAsync(db, time.GetUtcNow(), id, ct));
                 await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{id}", issue.ProjectId, content, ct);
             }
 
             await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
         }
 
-        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct))[0];
+        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
     }
 
     /// <summary>

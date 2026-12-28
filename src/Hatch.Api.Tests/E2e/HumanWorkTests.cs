@@ -13,7 +13,7 @@ namespace Hatch.Api.Tests.E2e;
 /// the real host and the built bundle - the same shape <see cref="LocalModelTests"/>
 /// is. An epic is set to human and a story under it is left alone, so the
 /// epic's pill reads Human as its own and the story's reads Human as
-/// inherited. Pressing the story's pill opens three steps, and pressing Agent
+/// inherited. Pressing the story's pill opens four steps, and pressing Agent
 /// makes the real PUT and repaints the pill and the Details card, opting the
 /// story back out from under its human epic; the board then marks only the
 /// epic's card.
@@ -78,10 +78,10 @@ public class HumanWorkTests(ITestOutputHelper output)
             Assert.Contains($"Human (inherited from {epic})", await DetailsAsync(harness, deadline));
             await harness.ScreenshotAsync(deadline, $"{name}-2-story");
 
-            // 3. Opened, the band is three steps, the own value (inherit) marked and disabled.
+            // 3. Opened, the band is four steps, the own value (inherit) marked and disabled.
             await harness.ClickAsync(deadline, Pill);
             await harness.WaitForVisibleAsync(deadline, ".hatch-humanwork-band");
-            Assert.Equal(3, await harness.EvaluateAsync<int>(deadline, "counting steps", "() => document.querySelectorAll('.hatch-humanwork-step').length"));
+            Assert.Equal(4, await harness.EvaluateAsync<int>(deadline, "counting steps", "() => document.querySelectorAll('.hatch-humanwork-step').length"));
             Assert.Equal(1, await harness.EvaluateAsync<int>(deadline, "counting disabled steps", "() => document.querySelectorAll('.hatch-humanwork-step:disabled').length"));
             var here = await harness.EvaluateAsync<string>(deadline, "reading the own step", "() => document.querySelector('.hatch-humanwork-step.here').textContent");
             Assert.Equal("Inherit", here);

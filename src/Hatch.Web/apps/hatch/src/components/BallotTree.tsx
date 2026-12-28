@@ -4,7 +4,7 @@ import { LookBackPresses } from './LookBackPresses';
 import { Asked } from './OpenQuestions';
 import { TypeBadge } from './TypeBadge';
 import { questionEmptyWords } from '../lib/attention';
-import { keepOption, programAnswer } from '../lib/ballotCards';
+import { keepOption, programAnswer, settledWords } from '../lib/ballotCards';
 import { appHref } from '../lib/basename';
 import { renderMarkdown } from '../lib/markdown';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -109,6 +109,7 @@ function BallotBranch({
               key={q.id}
               issueKey={q.issueKey}
               question={fromQuestion(q)}
+              pictures={node.pictures}
               onAnswered={onAnswered}
               onLeveled={onAnswered}
               after={q.lookBack && <LookBackAfter question={q} onAnswered={onAnswered} />}
@@ -139,7 +140,7 @@ function BallotBranch({
     then Keep and Overturn. */
 function LookBackAfter({ question, onAnswered }: { question: Question; onAnswered: () => void }) {
   const program = programAnswer(question.answers);
-  const wentAheadOn = program?.first ?? keepOption(question.options);
+  const wentAheadOn = program?.first ?? question.settledOn ?? keepOption(question.options);
 
   return (
     <>
@@ -165,6 +166,7 @@ function LookBackAfter({ question, onAnswered }: { question: Question; onAnswere
             {wentAheadOn !== null && <>: {wentAheadOn}</>}
           </p>
         )}
+        {settledWords(question) && <p className="text-muted">{settledWords(question)}</p>}
       </div>
       <LookBackPresses
         issueKey={question.issueKey}

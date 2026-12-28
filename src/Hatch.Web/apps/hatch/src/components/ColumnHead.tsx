@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { LockIcon } from '@hatch/ui';
+import { ColumnMark, LockIcon, type FlowRole } from '@hatch/ui';
 import { StatusDot } from './StatusPill';
 import { doneHorizonPhrase } from '../lib/doneHorizon';
 import { statusPath } from '../lib/search';
@@ -14,7 +14,8 @@ const LOCK_REASON = 'Only an owner or approver may move work in here';
 
 /**
  * The row every column head draws, whether it is `Column`'s `<header>` or
- * `PhoneColumn`'s `<summary>`: the dot, the name, the count, the lock mark
+ * `PhoneColumn`'s `<summary>`: the dot (on a winter holiday, the flow icon
+ * `flow` names, where it names one), the name, the count, the lock mark
  * where the column is protected, and the asking badge. Pulled out so it can
  * be tested with `renderToStaticMarkup` alone - `Column` and `PhoneColumn`
  * both sit inside dnd-kit's tree, and apps/hatch's vitest has no jsdom.
@@ -24,17 +25,20 @@ export function ColumnHead({
   count,
   asking,
   doneHorizonHours,
+  flow,
 }: {
   status: Status;
   count: number;
   asking: number;
   doneHorizonHours: number | null;
+  /** The column's part in the flow, where it has one: the look's icon stands where the dot does. */
+  flow?: FlowRole;
 }) {
   const askingWords = `${asking} card${asking === 1 ? '' : 's'} waiting on an answer`;
 
   return (
     <>
-      <StatusDot status={status} />
+      {flow ? <ColumnMark role={flow} fallback={<StatusDot status={status} />} /> : <StatusDot status={status} />}
       {status.runnerTags.length > 0 ? (
         <span className="hatch-column-title">
           <span className="hatch-column-name">{status.name}</span>

@@ -34,7 +34,7 @@ public static class ModuleRegistration
         services.AddDbContext<TContext>(o =>
         {
             ConfigureModule(o, DatabaseConnections.From(configuration).Hatch, schema, quietCommandErrors);
-            o.AddInterceptors(StatementCounter.Instance);
+            o.AddInterceptors(StatementCounter.Instance, ConnectionTimer.Instance);
             o.AddInterceptors(BoardVersion.Instance.Interceptors);
         });
 

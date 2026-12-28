@@ -33,6 +33,7 @@ export function cardOf(state: DemoState, issue: Issue): IssueCard {
     dueAt: issue.dueAt,
     openQuestions: openQuestionsOf(state.questions, issue.key).length,
     enteredColumnAt: enteredColumnAt(state, issue),
+    activityAt: issue.updatedAt,
     aged: false,
     assignee: issue.assignee,
     contribution: issue.contribution,

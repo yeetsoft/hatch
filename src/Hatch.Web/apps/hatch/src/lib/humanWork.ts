@@ -55,6 +55,9 @@ export function humanWorkValue(name: HumanWork): HumanWorkValue {
     (`human`) or somebody working it outside the runners (`local`). */
 export const keepsRunnersOff = (work: HumanWork): boolean => work === 'human' || work === 'local';
 
+/** Whether a card is a person's own work, for its background. `local` is not human work here. */
+export const isHumanWork = (work: HumanWork): boolean => work === 'human';
+
 /** The Details card's text: the effective word, and the ancestor it came from
     when it is inherited. */
 export function humanWorkFact(effective: HumanWork, from: string | null): string {

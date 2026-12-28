@@ -14,12 +14,12 @@ export type OnePullRequestPolicy = 'optional' | 'enforced';
 /** How much a project matters to the loop. See ProjectPriorities (Hatch.Contracts). */
 export type ProjectPriority = 'paused' | 'low' | 'normal' | 'expedited';
 
-export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'story' | 'task' | 'bug';
+export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'screening' | 'shaping' | 'story' | 'task' | 'bug';
 
-/** The seven types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
-    server has a seventh, the todo, which is added to a list and is never filed, retyped or
+/** The nine types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
+    server has a tenth, the todo, which is added to a list and is never filed, retyped or
     picked on the board - so it is in no type here, and no picker offers it. */
-export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task', 'bug'];
+export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug'];
 
 /** The types that run their children at once, and so carry a stories-at-once
     limit - mirrors IssueTypeKinds.RunsChildren. */
@@ -31,6 +31,8 @@ export const RUNS_CHILDREN: IssueType[] = ['ambition', 'epic', 'reflection'];
 export const LEGAL_PARENT_TYPES: Record<IssueType, IssueType[]> = {
   ambition: [],
   brainstorm: [],
+  screening: [],
+  shaping: [],
   epic: ['epic', 'reflection', 'ambition'],
   reflection: ['epic'],
   story: ['epic', 'reflection'],
@@ -85,11 +87,29 @@ export interface Project {
   members: ProjectMember[];
   canApprove: boolean;
   canAdminister: boolean;
+  /** What the project is. Absent from a server that predates it, which reads as a board. See ProjectDto.Kind. */
+  kind?: 'board' | 'list';
   landing: 'pull-request' | 'trunk';
   checksRequired: boolean;
   /** Whether the merge train brings a branch current with the trunk before merging it. Absent from a
       server that predates it, which reads as on. See ProjectDto.UpdateBeforeMerge. */
   updateBeforeMerge?: boolean;
+  /** Whether runners may read this project's pitches from outside. Absent from a server that predates it,
+      which reads as on. See ProjectDto.ScreensPitches. */
+  screensPitches?: boolean;
+  /** How many shaping tickets this project may file a day, 1 to 100. Absent from a server that
+      predates it, which reads as 5. See ProjectDto.ShapingDailyLimit. */
+  shapingDailyLimit?: number;
+  /** How many of this project's areas climb at once, 1 to 100. Absent from a server that predates it,
+      which reads as 3. See ProjectDto.AreasClimbingAtOnce. */
+  areasClimbingAtOnce?: number;
+  /** How many pitches a day an agent's yes may start, 0 to 100. Absent from a server that predates it,
+      which reads as 0. See ProjectDto.AgentAllowancePerDay. */
+  agentAllowancePerDay?: number;
+  /** The name of the owner who set it, or null where nobody has or that person no longer owns the project. */
+  agentAllowanceSetBy?: string | null;
+  /** True where whoever set the allowance no longer owns the project, so it holds nothing until an owner sets it again. */
+  agentAllowanceHoldsNothing?: boolean;
   /** How many decisions this project may owe a person at once, or null for no limit. Absent from a
       server that predates it. See ProjectDto.DecisionsLimit. */
   decisionsLimit?: number | null;
@@ -99,6 +119,20 @@ export interface Project {
   decisionsLimitAt?: string | null;
   /** How many decisions the project owes right now. Null unless it has a limit; only the project list fills it. See ProjectDto.DecisionsOwed. */
   decisionsOwed?: number | null;
+  /** How many minutes an easy question waits before the board settles it, or null where it never does. See ProjectDto.QuestionClockEasyMinutes. */
+  questionClockEasyMinutes?: number | null;
+  /** How many minutes a hard question waits before the board settles it, or null where it never does. See ProjectDto.QuestionClockHardMinutes. */
+  questionClockHardMinutes?: number | null;
+  /** How many minutes an easy question waits while every owner is away, or null where the usual wait applies. See ProjectDto.QuestionClockAwayEasyMinutes. */
+  questionClockAwayEasyMinutes?: number | null;
+  /** How many minutes a hard question waits while every owner is away, or null where the usual wait applies. See ProjectDto.QuestionClockAwayHardMinutes. */
+  questionClockAwayHardMinutes?: number | null;
+  /** The level a question settles to, 'build' or 'merge', or null where both waits are null. See ProjectDto.QuestionClockLevel. */
+  questionClockLevel?: 'build' | 'merge' | null;
+  /** Who last changed the question clock, a clear included, or null until the first write. See ProjectDto.QuestionClockBy. */
+  questionClockBy?: string | null;
+  /** When the question clock was last changed, or null until the first write. See ProjectDto.QuestionClockAt. */
+  questionClockAt?: string | null;
   /** The project's default for whether a story's tasks share the story's branch
       and one pull request. See ProjectDto.OnePullRequest. */
   onePullRequest: boolean;
@@ -182,7 +216,7 @@ export interface Project {
   allowsUnsignedCommitsBy: string | null;
   /** When allowsUnsignedCommits was last changed on this project, or null until the first write. */
   allowsUnsignedCommitsAt: string | null;
-  /** Whether an API key may set an issue's picks here, only where there is none or lower. Off until an owner says otherwise. */
+  /** Whether an API key may set an issue's picks here, only where there is none or lower. On by default, and an owner can turn it off. */
   keysPickModels: boolean;
   /** Who last changed keysPickModels, or null until the first write. */
   keysPickModelsBy: string | null;
@@ -200,6 +234,62 @@ export interface Project {
   priorityBy: string | null;
   /** When priority was last changed on this project, or null until the first write. See ProjectDto.PriorityAt. */
   priorityAt: string | null;
+}
+
+/** One standard capability a ladder level asks for. Mirrors LadderCapabilityDto. */
+export interface LadderCapability {
+  name?: string | null;
+  statement: string;
+  howToTell?: string | null;
+}
+
+/** What a project's ladder says of one level; every field may be absent. Mirrors LadderLevelDto. */
+export interface LadderLevel {
+  name?: string | null;
+  meaning?: string | null;
+  /** none, epic or ambition; absent means none. */
+  files?: string | null;
+  design?: boolean | null;
+  preApproved?: boolean | null;
+  brief?: string | null;
+  capabilities?: LadderCapability[] | null;
+}
+
+/** A whole ladder as a proposal carries it: the stage names and levels 1 to 9 by number. Mirrors LadderDto. */
+export interface LadderDocument {
+  stages: Record<string, string>;
+  levels: Record<string, LadderLevel>;
+}
+
+/** A project's ladder as GET and PUT /api/projects/{id}/ladder answer it. Mirrors ProjectLadderDto.
+    `version` is 0 where none was ever written; `yaml` is empty then, and after a clear. */
+export interface ProjectLadder {
+  version: number;
+  stages: Record<string, string>;
+  levels: Record<string, LadderLevel>;
+  yaml: string;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+/** One proposal to change a project's ladder. Mirrors LadderProposalDto, less the fields the screen does not draw. */
+export interface LadderProposal {
+  id: number;
+  projectId: number;
+  reason: string;
+  issueKey: string | null;
+  issueTitle: string | null;
+  author: string;
+  state: string;
+  createdAt: string;
+  basedOnVersion: number;
+  /** True while the proposal is pending and the ladder has moved on from the version it was based on. */
+  outOfDate: boolean;
+  /** The whole ladder the proposal would write. */
+  proposed: LadderDocument;
+  proposedYaml: string;
+  /** The ladder it was proposed against; null where there was none. */
+  before: LadderDocument | null;
 }
 
 /** One git remote bound to a project, as the server reads it back. */
@@ -221,6 +311,16 @@ export interface ProjectMember {
   agent?: string | null;
   /** The id of that key, on your own row alone; every other row says null. It is the id a hand-off names. */
   agentId?: string | null;
+  /** On a project: the forge account the member opens pull requests from, as typed, or null. A list's members never carry one. */
+  forgeLogin?: string | null;
+  /** On a project: whether the member's outside pull requests are approved in advance. Needs a forge account. */
+  preApprovesPullRequests?: boolean;
+  /** Who last changed that switch, or null until the first change. */
+  preApprovesPullRequestsBy?: string | null;
+  /** When that switch last changed, or null until the first change. */
+  preApprovesPullRequestsAt?: string | null;
+  /** On a project: when the member is away until, an ISO time, or null when they are not away or the time has passed. */
+  awayUntil?: string | null;
 }
 
 /** One entry in the ordered list a PUT replaces the whole set with - the first is the primary. */
@@ -398,6 +498,11 @@ export interface IssueCard {
   /** The server's verdict: it has sat in this column longer than is normal for
       it. Absent reads as not aged. */
   aged?: boolean;
+  /** Seconds it was paused since it entered the column, which its age leaves
+      out. The server works it out only for a card that may be aged. */
+  pausedSeconds?: number;
+  /** When anything last happened on the issue, ISO 8601, or absent. */
+  activityAt?: string | null;
   /** Who owns this card, or null for nobody - which is most of the board, and
       why the card draws no element at all rather than an empty chip. */
   assignee: Assignee | null;
@@ -983,6 +1088,12 @@ export interface Issue {
   codingEffort: string | null;
   /** Who last changed the coding pick, or null. */
   codingPickBy: string | null;
+  /** What to do, how long it takes and what it is done with, or null where nobody wrote a note. Information and not
+      permission - see IssueDto.HumanNote. */
+  humanNote?: HumanNote | null;
+  /** The area and level a climb filed this issue for, or null for any other issue. Only the single read and the writes
+      that answer with it carry it. */
+  climbLevel?: { areaId: number; areaName: string; level: number; levelName: string } | null;
   /** Who owns it, or null for nobody. Readable by anybody a dispatch reaches
       and writable only by a person, through its own route - see
       AssigneeController. */
@@ -1038,6 +1149,8 @@ export interface Issue {
   parentBeyondScope?: boolean;
   /** See IssueCard.childBeyondScope and IssueDto.ChildBeyondScope. */
   childBeyondScope?: boolean;
+  /** See IssueDto.DependsOnBeyondScope. */
+  dependsOnBeyondScope?: boolean;
   /** See IssueCard.fromBeyondScope and IssueDto.FromBeyondScope. */
   fromBeyondScope?: string[];
   /** The local-model level in effect - see IssueCard.localModel and
@@ -1202,6 +1315,12 @@ export interface QuestionOption {
   detail: string | null;
   /** The one the asker would take. At most one per question. */
   recommended: boolean;
+  /** Taking it needs a person to do something. Absent on a question asked before this was said. */
+  needsPerson?: boolean;
+  /** It goes on without a person. At most one per question, never the recommended one. */
+  goesOn?: boolean;
+  /** The id of an image attachment that shows this option. Absent or null where it has none. */
+  picture?: string | null;
 }
 
 export interface Comment {
@@ -1257,6 +1376,40 @@ export interface Question {
   /** The key of the ambition above this question's issue, at any depth, or
       null where none stands above it. */
   ambitionKey?: string | null;
+  /** How hard the recommendation is to undo: `easy`, `hard`, or null where the
+      asker said nothing. */
+  undo?: 'easy' | 'hard' | null;
+  /** When the board settled this question after it waited too long, or null
+      where it never did. A settled question with no answer is a look back. */
+  settledAt?: string | null;
+  /** The option the board went ahead on, only while its settle stands: the
+      recommended one, or where that needed a person, the one that does not. */
+  settledOn?: string | null;
+  /** When a person overturned this question, or null where nobody has. */
+  overturnedAt?: string | null;
+  /** When an open question will settle, and on what, or why it never will; on a
+      settled one, the wait it settled on. Absent on an answered question. */
+  settle?: QuestionSettle | null;
+}
+
+/** The forecast of a question's clock. Mirrors QuestionSettleDto. */
+export interface QuestionSettle {
+  /** When the sweep will settle it, or null where it never will. */
+  at: string | null;
+  /** The option it will settle on, or null where it never will. */
+  option: string | null;
+  /** The recommended option needs a person to do something. */
+  needsPerson: boolean;
+  /** Why it never settles: `stopped`, `level-set`, `no-wait`,
+      `no-recommendation`, `needs-person`, `dangerous` or `no-grade`. */
+  why: string | null;
+  /** The sentence for `why`. */
+  whyText: string | null;
+  /** When a person stopped the clock, or null where nobody has. */
+  stoppedAt: string | null;
+  /** On a settled question, the wait in minutes it settled on; null where it
+      settled before that was recorded. */
+  waitMinutes: number | null;
 }
 
 /** What overturning a look-back question answers with: the question, now
@@ -1286,6 +1439,15 @@ export interface BallotNode {
   isTerminal: boolean;
   children: BallotNode[];
   questions: Question[];
+  /** This issue's pictures. Empty where it links none. */
+  pictures: Picture[];
+}
+
+/** One picture a ticket links: `/api/images/{id}` serves it. */
+export interface Picture {
+  id: string;
+  /** The link's alt text, or `Picture N` where that is empty. */
+  name: string;
 }
 
 /** Every question waiting on a person, under the topmost issue of each chain. */
@@ -1608,13 +1770,15 @@ export interface AmbitionChangeLine {
   count: number | null;
 }
 
+/** Where the instant a read ran from came from: `given` when a `since` was sent, `visit` when it is the stored last
+    visit, `week` when there was nothing to go on and `since` is seven days ago. */
+export type ChangeBasis = 'given' | 'visit' | 'week';
+
 /** What changed under the reader's ambitions since an instant, newest first. */
 export interface AmbitionChanges {
   /** The instant the lines run from, inclusive. */
   since: string;
-  /** `given` when a `since` was sent, `visit` when it is the stored last visit,
-      `week` when there was nothing to go on and `since` is seven days ago. */
-  basis: 'given' | 'visit' | 'week';
+  basis: ChangeBasis;
   /** How many more lines there were than the read answers. */
   omitted: number;
   lines: AmbitionChangeLine[];
@@ -1637,6 +1801,8 @@ export interface BallotQuestion {
   question: Question;
   /** The issue and every issue beneath it outside a terminal or deferred column. */
   holds: number;
+  /** The pictures of the issue the question is on. Empty where it links none. */
+  pictures: Picture[];
   /** The recommended option's label: what the work went ahead on. */
   wentAheadOn: string | null;
   issueStatus: string | null;
@@ -1673,11 +1839,13 @@ export type IssueEventKind =
   | 'priority_changed'
   | 'express_changed'
   | 'pre_approval_changed'
+  | 'design_changed'
   | 'local_model_changed'
   | 'title_level_changed'
   | 'texts_split'
   | 'texts_put_back'
   | 'question_level_changed'
+  | 'question_clock_stopped'
   | 'principle_promoted'
   | 'one_pr_changed'
   | 'runner_tags_changed'
@@ -1685,6 +1853,7 @@ export type IssueEventKind =
   | 'runner_omitted'
   | 'runner_omission_lifted'
   | 'release_note_changed'
+  | 'human_note_changed'
   | 'wip_limit_changed'
   | 'dependency_added'
   | 'dependency_removed'
@@ -1720,6 +1889,13 @@ export type IssueEventKind =
   | 'answered'
   | 'imported';
 
+/** A ticket's note on its human work. Mirrors HumanNoteDto. */
+export interface HumanNote {
+  do: string | null;
+  minutes: number | null;
+  with: string | null;
+}
+
 export interface IssueEvent {
   id: number;
   actor: string;
@@ -1729,6 +1905,8 @@ export interface IssueEvent {
   at: string;
   /** The server's own clock when this was written, present only where a timed todo change made it differ from `at`. */
   arrivedAt?: string;
+  /** The person whose conversation wrote this, by name, so the trail reads "Nimbus, for Ada". Absent for every other event. */
+  for?: string;
 }
 
 /** One row of the event trail read across every issue - the same shape as
@@ -1915,6 +2093,29 @@ export interface Board {
   /** The server's own clock at the read. A card's time in its column is worked
       out against this, so a skewed browser clock cannot disagree with `aged`. */
   at?: string;
+  /** How many cards each terminal column holds inside the horizon, one entry
+      for every terminal column of every project that has a card there. Sent
+      only for a limited read (`?terminalCards=`), so a client handed the
+      newest cards alone can still say how many the column holds in all.
+      Undefined on a whole-board read. */
+  terminalCounts?: TerminalCount[];
+  /** How many cards each limited column (not terminal, not deferred, not WIP,
+      not pressed with "Show all") holds, one entry for every such column of
+      every project that has a card there, counted before the cut. Sent only
+      where `columnCards` was asked; undefined otherwise. */
+  columnCounts?: TerminalCount[];
+  /** An epic's key to the number of its stories the limit left out of `issues`
+      and `pastHorizon`; an epic with none left out has no entry. Sent only
+      for a limited read. */
+  trimmedStories?: Record<string, number>;
+}
+
+/** One terminal column's card count for one project, as `Board.terminalCounts`
+    carries it. */
+export interface TerminalCount {
+  statusId: number;
+  projectKey: string;
+  count: number;
 }
 
 export interface ColumnNormal {
@@ -2059,6 +2260,31 @@ export interface ProjectDecisionsLimitWriteRequest {
   decisionsLimit: number | null;
 }
 
+/** A write to a project's shaping daily limit, 1 to 100. See ProjectShapingWriteRequest (Hatch.Contracts). */
+export interface ProjectShapingWriteRequest {
+  dailyLimit: number;
+}
+
+/** A write to how many of a project's areas climb at once, 1 to 100. See ProjectClimbsWriteRequest (Hatch.Contracts). */
+export interface ProjectClimbsWriteRequest {
+  atOnce: number;
+}
+
+/** A write to how many pitches a day an agent's yes may start, 0 to 100. See ProjectAgentAllowanceWriteRequest (Hatch.Contracts). */
+export interface ProjectAgentAllowanceWriteRequest {
+  perDay: number;
+}
+
+/** A write to a project's question clock; all three null clears it. See ProjectQuestionClockWriteRequest (Hatch.Contracts). */
+export interface ProjectQuestionClockWriteRequest {
+  easyMinutes: number | null;
+  hardMinutes: number | null;
+  level: 'build' | 'merge' | null;
+  /** The away pair; the write is the whole setting, so leaving these out clears them. */
+  awayEasyMinutes?: number | null;
+  awayHardMinutes?: number | null;
+}
+
 /** A write to the one-pull-request policy. See ProjectOnePrPolicyWriteRequest (Hatch.Contracts). */
 export interface ProjectOnePrPolicyWriteRequest {
   policy: OnePullRequestPolicy;
@@ -2094,6 +2320,20 @@ export interface ProjectFeedStanding {
   nextMayFileAt: string | null;
 }
 
+/** Where one project's screening stands: the verdict sentence, and what it was made from. See ProjectScreeningStandingDto (Hatch.Contracts). */
+export interface ProjectScreeningStanding {
+  projectId: number;
+  projectKey: string;
+  /** Whether runners read pitches from outside. */
+  on: boolean;
+  /** Pitches a screening may still be handed: the project's own, and those from outside while `on`. */
+  unread: number;
+  kind: 'off' | 'clear' | 'open' | 'limitReached' | 'noRow' | 'due';
+  sentence: string;
+  openKey: string | null;
+  nextMayFileAt: string | null;
+}
+
 /** A write to a project's feed; a null floor turns it off and ignores the rest. See ProjectFeedWriteRequest (Hatch.Contracts). */
 export interface ProjectFeedWriteRequest {
   floor: number | null;
@@ -2101,6 +2341,11 @@ export interface ProjectFeedWriteRequest {
   columnIds?: number[];
   brief?: string;
   dailyLimit?: number;
+}
+
+/** A write to whether runners read a project's pitches. See ProjectScreeningWriteRequest (Hatch.Contracts). */
+export interface ProjectScreeningWriteRequest {
+  on: boolean;
 }
 
 /** A write to which runners may be handed a project's work. See ProjectRunnerTagsWriteRequest (Hatch.Contracts). */
@@ -2320,6 +2565,8 @@ export interface GoToRowDto {
   statusName: string;
   /** The column's colour, as #rrggbb. */
   statusColor: string;
+  /** When anything last happened on the issue, ISO 8601: the order the server lists rows in. */
+  activityAt: string;
 }
 
 /** The server's answer to a go-to query - mirrors GoToDto. There is no total:
@@ -2411,6 +2658,9 @@ export interface CapabilityCreateRequest {
   howToTell: string;
   /** Optional short name; left out or blank, the capability has none. */
   name?: string;
+  /** Places it in an area; set with `level`. A person's call: a key that sends either is refused. */
+  areaId?: number | null;
+  level?: number | null;
 }
 
 /** What PATCH .../capabilities/{id} takes to edit one - either line, or both.
@@ -2420,6 +2670,9 @@ export interface CapabilityPatchRequest {
   howToTell?: string;
   /** Left out, the name is left alone; `""` clears it. */
   name?: string;
+  /** Sent, the two go together: both set places or moves it, both null takes it out of its area. */
+  areaId?: number | null;
+  level?: number | null;
 }
 
 /** The order PUT .../capabilities/order writes: every capability id, once,
@@ -2582,6 +2835,8 @@ export interface PitchVerdict {
   at: string;
   /** The issue the call says the pitch repeats, or null. */
   sameAsKey: string | null;
+  /** Whether this is a key's call that started the pitch on the project's agent allowance; absent on an older server. */
+  started?: boolean;
 }
 
 /** How many keys' latest call on a pitch is each of the three. A person's call is never counted. Mirrors PitchAgentsDto. */
@@ -2605,6 +2860,12 @@ export interface PitchLink {
 }
 
 /** An idea put to a project for a yes or a no. Mirrors PitchDto. */
+/** The area a yes made from a pitch. Mirrors PitchAreaDto. */
+export interface PitchArea {
+  id: number;
+  name: string;
+}
+
 export interface Pitch {
   id: number;
   projectId: number;
@@ -2619,8 +2880,12 @@ export interface Pitch {
   state: PitchState;
   /** How many times the idea has been put; 1 unless a repeat was sent in bulk. */
   asked: number;
-  /** The issue a yes filed; null until then. */
+  /** The issue a yes filed; null until then, and where the yes made an area. */
   issueKey: string | null;
+  /** The area a yes made, in a project with a ladder. */
+  area?: PitchArea | null;
+  /** Whether the project has a ladder, so a yes makes an area. Only the single read says. */
+  hasLadder?: boolean | null;
   createdAt: string;
   updatedAt: string;
   /** Newest first. Null on a list and on the create's 201. */
@@ -3341,6 +3606,10 @@ export interface DecisionsOwedWindow {
   asked: number;
   answered: number;
   lapsed: number;
+  /** Questions the board settled in the window. */
+  settled: number;
+  /** Of the settled, the ones a person has overturned, at any time up to the read. */
+  overturned: number;
   /** Null when no question was answered: a wait with nothing behind it. */
   medianWaitSeconds: number | null;
   p90WaitSeconds: number | null;
@@ -3726,6 +3995,12 @@ export interface ProjectLineHeld {
   sentence: string;
 }
 
+/** An open issue a person does themselves: its human-work level is human,
+    set on it or inherited from an ancestor. `from` names the ancestor it is
+    inherited from, and is null when the issue carries the level itself.
+    Mirrors HumanWorkRowDto. */
+export interface HumanWorkRow { key: string; title: string; type: string; from: string | null }
+
 /** One project whose clear implementation steps no live runner, or only one, can take, with the reasons the rest cannot. Mirrors RunnerCapacityDto. */
 export interface RunnerCapacity { projectKey: string; steps: number; keys: string[]; takers: string[]; reasons: RunnerReason[] }
 
@@ -3852,6 +4127,226 @@ export interface GooseAction {
   answeredBy: string | null;
 }
 
+/** What the board judges of its part: on, or stopped, and why. Mirrors PartStateDto. */
+export interface PartState {
+  on: boolean;
+  stopped: boolean;
+  /** A sentence saying why it has stopped, or null. */
+  why: string | null;
+  lastLookAt: string | null;
+  lastPassAt: string | null;
+}
+
+/** One reason a pass was made. Mirrors PartWakeDto. */
+export interface PartWake {
+  /** `change`, `time` or `person`. */
+  kind: string;
+  sentence: string;
+}
+
+/** One pass, without its texts. Mirrors PartPassRowDto. */
+export interface PartPassRow {
+  id: number;
+  createdAt: string;
+  wokeBy: PartWake[];
+  /** `glance`, or `look` once the glance asked for a closer one. */
+  stage: string;
+  takenAt: string | null;
+  endedAt: string | null;
+  /** `done`, `refused`, `failed` or `lost`; null while it is open. */
+  outcome: string | null;
+  why: string | null;
+  glanceModel: string | null;
+  glanceTokens: number;
+  glanceCost: number;
+  lookModel: string | null;
+  lookTokens: number;
+  lookCost: number;
+}
+
+/** One pass with everything it holds, its texts as stored. Mirrors PartPassDetailDto. */
+export interface PartPassDetail {
+  pass: PartPassRow;
+  head: string;
+  glanceText: string;
+  glanceAnswer: string | null;
+  lookText: string | null;
+  lookAnswer: string | null;
+  /** JSON: the open threads the pass was given. May be empty or malformed. */
+  notebookBefore: string;
+  notebookAfter: string | null;
+  /** JSON: `[{ text, ticket? }]`. */
+  say: string | null;
+  /** JSON: `[{ kind, ticket, reason }]`. */
+  proposals: string | null;
+  /** JSON: `[KEY]`. */
+  read: string | null;
+  seen: string[];
+  seenEventId: number;
+}
+
+/** The board's part and how it is set. Mirrors PartDto. */
+export interface Part {
+  name: string;
+  runner: string | null;
+  glanceModel: string | null;
+  lookModel: string | null;
+  gapMinutes: number;
+  passesPerDay: number;
+  askedAt: string | null;
+  askedBy: string | null;
+  lastPass: PartPassRow | null;
+  openPass: PartPassRow | null;
+  lastLookAt: string | null;
+  state: PartState | null;
+  /** Null while the part is off. */
+  runnerTakes?: PartRunner | null;
+}
+
+/** What came of one kind of action in the last 30 days. Mirrors PartActionCountsDto. */
+export interface PartActionCounts {
+  pressed: number;
+  refused: number;
+  ranOut: number;
+  doneAlone: number;
+  undone: number;
+}
+
+/** The four levels, least to most: `say`, `propose`, `do-and-report`, `do`. */
+export type PartLevel = 'say' | 'propose' | 'do-and-report' | 'do';
+
+/** One kind of action the part may propose, and how far it may go alone. Mirrors PartActionDto. */
+export interface PartAction {
+  kind: string;
+  /** What the button says. */
+  words: string;
+  /** Whether a person can put it back in one press. */
+  undoable: boolean;
+  level: PartLevel;
+  setBy: string | null;
+  setAt: string | null;
+  last30Days: PartActionCounts;
+}
+
+/** One thing the part proposed that a person could do. Mirrors PartProposalDto. */
+export interface PartProposal {
+  id: number;
+  kind: string;
+  words: string;
+  /** The ticket's key, or `null` for a proposal about a project, a runner or a finding: the sentence says what it is about. */
+  ticket: string | null;
+  title: string;
+  sentence: string;
+  reason: string;
+  forPerson: string | null;
+  /** `open`, `pressed`, `declined`, `expired`, `stale`, `done-alone` or `undone`. */
+  state: string;
+  createdAt: string;
+  expiresAt: string | null;
+  endedAt: string | null;
+  endedBy: string | null;
+  endedWhy: string | null;
+}
+
+/** How a proposal stands after a press or an undo. A `403` or `409` carries it as the error's body. Mirrors PartProposalPressDto. */
+export interface PartProposalPress {
+  done: boolean;
+  why: string | null;
+  proposal: PartProposal;
+}
+
+/** One thing the part is watching. Mirrors PartThreadDto. */
+export interface PartThread {
+  id: number;
+  ticket: string | null;
+  thing: string | null;
+  watching: string;
+  expects: string;
+  lookAt: string;
+  correctedBy: string | null;
+  correctedAt: string | null;
+  closedAt: string | null;
+}
+
+/** A person's correction to a thread. A field left out is left as it is. Mirrors PartThreadPatchRequest. */
+export interface PartThreadPatchRequest {
+  watching?: string;
+  expects?: string;
+  /** An ISO instant, after now and within the server's limit. */
+  lookAt?: string;
+}
+
+/** The part's settings, replaced whole. Mirrors PartWriteRequest; null names no runner or model, or the default. */
+export interface PartWriteRequest {
+  runner: string | null;
+  glanceModel: string | null;
+  lookModel: string | null;
+  gapMinutes: number | null;
+  passesPerDay: number | null;
+}
+
+/** A run of looks that made no pass. Mirrors PartLookDto. */
+export interface PartLook {
+  id: number;
+  firstAt: string;
+  lastAt: string;
+  looks: number;
+}
+
+/** One thing that waits on a person. Mirrors WaitingItemDto. */
+export interface WaitingItem {
+  kind: string;
+  key: string | null;
+  projectKey: string | null;
+  title: string;
+  do: string;
+  why: string;
+  since: string;
+  minutes: number;
+  holds: number;
+  frees: number;
+  clearedBy: string;
+  also: { kind: string; why: string }[];
+  /** The goose finding a goose-finding item is, which has no ticket to name it; null for every other item. */
+  findingId: number | null;
+  /** Where the item is several tickets done in one sitting, each of them; `key` is the first. */
+  tickets?: WaitingTicket[] | null;
+}
+
+/** One ticket of a grouped waiting item. Mirrors WaitingTicketDto. */
+export interface WaitingTicket {
+  key: string;
+  title: string;
+  do: string;
+  minutes: number;
+  /** When it began to wait; absent from a server that predates it. */
+  since?: string | null;
+}
+
+/** One week of the hours work waited on a person. Mirrors WaitWeekDto. */
+export interface WaitWeek {
+  /** The Monday 00:00 UTC the week began on. */
+  from: string;
+  /** The next Monday 00:00 UTC, not part of the week. */
+  to: string;
+  /** False for the week that is not over, whose figures are so far. */
+  finished: boolean;
+  personHours: number;
+  /** How many tickets finished in the week. */
+  tickets: number;
+  /** How many of them waited on a person at all. */
+  waited: number;
+  /** Between zero and one. */
+  share: number;
+  /** Whether the board's part made its first pass in this week. */
+  firstPass: boolean;
+}
+
+/** The last twelve weeks, oldest first, the current one last. Mirrors WaitWeeksDto. */
+export interface WaitWeeks {
+  weeks: WaitWeek[];
+}
+
 /** The goose's own state. Mirrors AttentionGooseDto. */
 export interface AttentionGoose {
   /** When the newest run's last sweep ran, or null when no run is stored. */
@@ -3972,6 +4467,10 @@ export interface Attention {
       issue or moves it. Lights the control and draws no pill. Absent from a
       board that predates it. */
   heldAtProjectLine?: ProjectLineHeld[];
+  /** The open issues a person does themselves, and where each level is
+      inherited from. Lights the control and draws no pill. Absent from a
+      board that predates it. */
+  humanWork?: HumanWorkRow[];
   /** The projects whose clear implementation steps no live runner, or only
       one, can take, and why the rest cannot: a person's to fix, every time.
       Absent from a board that predates it. */
@@ -4007,6 +4506,9 @@ export interface Attention {
   /** The goose's own state: when it last swept, and whether it has stopped.
       Absent from a board that predates it. */
   goose?: AttentionGoose;
+  /** The board's part, for an admin whose scope is not narrowed. Absent for
+      everybody else and from a board that predates it. */
+  part?: PartState | null;
 }
 
 /** One runner out of usage, for the top of the attention panel. */
@@ -4064,7 +4566,9 @@ export interface Me {
   scope?: MeScope;
   /** The caller's chosen home screen - a key reads its owner's. Absent from a
       server that predates it, which reads as `board`. Mirrors MeDto.Home. */
-  home?: 'board' | 'ambitions';
+  home?: 'board' | 'ambitions' | 'readiness';
+  /** When the caller is away until, an ISO time, or null when they are not away or the time has passed. Mirrors MeDto.AwayUntil. */
+  awayUntil?: string | null;
 }
 
 /** Whether Peck, the app at `/peck/`, is on. Mirrors what `GET /api/peck` answers. */
@@ -4604,6 +5108,144 @@ export type RunnerKind = 'loop' | 'once';
 /** What the board has asked a runner to do. Mirrors RunnerStates. */
 export type RunnerState = 'running' | 'paused' | 'stopping';
 
+// ---- Conversations ----
+
+/** `idle` with no turn open, `queued` while a turn waits for a runner, `running`
+    while a runner has it. */
+export type ConversationState = 'idle' | 'queued' | 'running';
+
+/** A runner as a conversation sees it: `idle` can take a turn now, `working` is
+    on a ticket, `off` offers no conversations. */
+export type ConversationRunnerState = 'idle' | 'working' | 'off';
+
+/** `user` is the person's text, `text` a fragment of the answer, `activity` one
+    thing the agent did, `cut` that the runner stopped answering. A turn that
+    finishes normally writes no line to say so.
+
+    The last three are no part of any turn: `offer` says the open turn would
+    like the runner's machine, `takeover` that the machine was taken, and
+    `returned` that it was given back. */
+export type ConversationEventKind =
+  | 'user'
+  | 'activity'
+  | 'text'
+  | 'error'
+  | 'stopped'
+  | 'cut'
+  | 'offer'
+  | 'takeover'
+  | 'returned';
+
+/** One line of a transcript. Mirrors ConversationEventDto. `id` is the cursor a
+    reader passes as `after`. */
+export interface ConversationEvent {
+  id: number;
+  turnId: string;
+  kind: ConversationEventKind;
+  body: string;
+  at: string;
+}
+
+/** One change a turn made to the board, read from the board's own record of it.
+    Mirrors ConversationReceiptDto. `turnId` is null where no turn was open. */
+export interface ConversationReceipt {
+  id: number;
+  turnId: string | null;
+  verb: string;
+  issueKey: string;
+  type: string;
+  title: string;
+  at: string;
+}
+
+/** A conversation's open takeover of its runner's machine. Mirrors ConversationTakeoverDto. */
+export interface ConversationTakeover {
+  /** `asked` while a loop there has yet to stand down, `held` once every one
+      has, `returning` while it is being given back. */
+  state: 'asked' | 'held' | 'returning';
+  /** After the ticket the loop holds, or at once. */
+  when: 'after' | 'now';
+  askedAt: string;
+  /** When every loop had stood down; null before that. */
+  heldAt: string | null;
+}
+
+/** Mirrors ConversationDto. */
+export interface Conversation {
+  id: string;
+  /** The runner's name; empty where it is gone. */
+  runner: string;
+  state: ConversationState;
+  stopRequested: boolean;
+  /** Spent over every ended turn. */
+  tokens: number;
+  cost: number;
+  createdAt: string;
+  updatedAt: string;
+  /** Oldest first. Null on the list. */
+  events: ConversationEvent[] | null;
+  /** Empty before a first message. */
+  title: string;
+  runnerState: ConversationRunnerState;
+  /** The ticket a working runner is on. */
+  runnerClaimKey: string | null;
+  /** The machine the conversation lives on; null until a turn is taken. */
+  machine: string | null;
+  agent: string | null;
+  /** A turn has finished since the person last looked. */
+  unseen: boolean;
+  /** The runner as this conversation sees it; null on the list, and where no key answers to it. */
+  runnerFacts: ConversationRunner | null;
+  /** The open turn's runner has gone quiet, before any `cut` line is written. */
+  cutOff: boolean;
+  /** This conversation's open takeover; null where it has none. */
+  takeover: ConversationTakeover | null;
+  /** The ticket longest held on the machine a takeover would take from its loop; null where it holds none. */
+  hostClaimKey: string | null;
+  /** When that ticket was claimed. */
+  hostClaimedAt: string | null;
+}
+
+/** A runner the caller can start a conversation on. Mirrors ConversationRunnerDto. */
+export interface ConversationRunner {
+  name: string;
+  state: ConversationRunnerState;
+  where: string | null;
+  agent: string | null;
+  claimKey: string | null;
+  /** Why an `off` runner offers no conversations. */
+  why: string | null;
+  /** When a loop of the runner was last heard from. */
+  lastSeenAt: string | null;
+  /** A session is answering. */
+  live: boolean;
+  /** Every session offering conversations is paused. */
+  paused: boolean;
+  /** The earliest time usage is back, where every offering session is out of it. */
+  exhaustedUntil: string | null;
+  /** `signed-out` or `not-starting`, where every offering session's agent is down. */
+  agentDownKind: string | null;
+  /** The runner's key is revoked. */
+  revoked: boolean;
+}
+
+/** A conversation holding a runner: its loop takes no ticket until it is given
+    back. Mirrors RunnerTakenOverDto.
+
+    `state` is `held` while the conversation has it and `returning` while the
+    loop is putting its tree right after a give-back. `by` is `someone` where
+    nobody is named. The conversation's id and title are null for everyone but
+    that conversation's own person. */
+export interface RunnerTakenOver {
+  by: string;
+  since: string;
+  state: 'held' | 'returning';
+  /** Whether the caller may give it back: its owner or an admin, never a key. */
+  canGiveBack: boolean;
+  conversationId: string | null;
+  conversationTitle: string | null;
+}
+
 /** One runner: a `go-to-work` or `work` process that has spoken to this Hatch
     lately. Mirrors RunnerDto.
 
@@ -4708,6 +5350,12 @@ export interface Runner {
   for: string | null;
   /** Whether this caller's PATCH would succeed - judged the same way the server's own gate judges it. */
   canControl: boolean;
+  /** The owner has turned conversations off on this runner. Mirrors RunnerDto.ConversationsOff. */
+  conversationsOff?: boolean;
+  /** Whether the caller may flip that switch: the owner alone, an admin included. */
+  canSwitchConversations?: boolean;
+  /** A conversation holds this runner, or null/absent when none does. */
+  takenOver?: RunnerTakenOver | null;
   /** Whether this row is the caller's own - the wall off, or the caller being its owner. Mirrors RunnerDto.Yours; not canControl, which an admin also has on others' rows. */
   yours: boolean;
   /** The increments this loop has run, as it last reported them - a fact about the process, never operator-set. Mirrors RunnerDto.Runs; null until a beat carries it. */
@@ -4791,12 +5439,15 @@ export interface Runner {
       masked. Mirrors RunnerDto.SigningWhy. */
   signingWhy?: string | null;
   /** Whether this runner is signed in to its forge, the worst over the checkouts it serves:
-      `fails` before `works`. Absent or null where it never said; a word this build does
-      not know reads as no answer. Mirrors RunnerDto.Forge. */
-  forge?: 'works' | 'fails' | null;
+      `fails` before `limited` before `works`. Absent or null where it never said; a word this
+      build does not know reads as no answer. Mirrors RunnerDto.Forge. */
+  forge?: 'works' | 'fails' | 'limited' | null;
   /** What gh said, where `forge` is `fails` - one line of at most 200 characters. Mirrors
       RunnerDto.ForgeWhy. */
   forgeWhy?: string | null;
+  /** Until when the forge's rate limit holds, an ISO time, where `forge` is `limited`. Set only
+      beside `limited`; the board drops a time that has passed. Mirrors RunnerDto.ForgeUntil. */
+  forgeUntil?: string | null;
   /** What this runner cannot do now, one row per kind per checkout it is heard from at.
       Absent from a board that predates it; read as none. Mirrors RunnerDto.Failures. */
   failures?: RunnerFailure[];
@@ -4822,6 +5473,14 @@ export interface RunnerFailure {
 export interface RunnerFailures {
   current: RunnerFailure[];
   earlier: RunnerFailure[];
+}
+
+/** Whether the part's runner takes passes. Mirrors PartRunnerDto. */
+export interface PartRunner {
+  /** takes, cannot, too-old or away. */
+  state: string;
+  /** Why it cannot, set only for cannot. */
+  why?: string | null;
 }
 
 /** One session beneath a runner: one `go-to-work` loop, so two checkouts
@@ -4863,6 +5522,12 @@ export interface RunnerSession {
   usageReadAt?: string | null;
   usageSource?: string | null;
   usageProbeOff?: string | null;
+  /** Whether this session can hold a conversation, and why not where false. Mirrors RunnerSessionDto.Conversations. */
+  conversations?: boolean | null;
+  conversationsWhy?: string | null;
+  /** Whether this session can take a pass, and why not where false. Null: it never said. Mirrors RunnerSessionDto.Passes and PassesWhy. */
+  passes?: boolean | null;
+  passesWhy?: string | null;
   projects?: string[];
   refusesDangerous?: boolean | null;
   orderKind?: string | null;
@@ -5020,6 +5685,11 @@ export interface ChatWorkspace {
       `issue-{type}` for custom emoji `:issue-task:` and the rest. Null or absent means the standard
       emoji and the type in words. */
   typeEmoji?: string | null;
+  /** The column its chat tickets are born in. Null or absent means the column marked for filing. */
+  filingStatusId?: number | null;
+  /** The emoji that files a ticket from a message: adding it as a reaction files the message's text.
+      Null or absent means no emoji files one. */
+  filingEmoji?: string | null;
   /** Whether the app joins every public channel on its own. Absent means it does not. */
   joinPublicChannels?: boolean;
 }
@@ -5041,6 +5711,9 @@ export interface MeChatLink {
   lastRefusal: string | null;
   /** When `lastRefusal` happened, or null alongside it. Mirrors MeChatLinkDto.LastRefusalAt. */
   lastRefusalAt: string | null;
+  /** The name of the runner chosen to answer this person's Slack conversations here, or null where none
+      is chosen, its key is revoked or it is no longer theirs. Mirrors MeChatLinkDto.AssistantRunner. */
+  assistantRunner: string | null;
 }
 
 /** A workspace the caller may see, and their link in it. Mirrors MeChatWorkspaceDto. */
@@ -5125,6 +5798,8 @@ export interface ChatRoom {
   unownedProblems: boolean;
   allProjects: boolean;
   projectIds: number[];
+  /** Every message a person posts in the channel files a ticket. */
+  filesMessages: boolean;
 }
 
 /** A room to create. Mirrors ChatRoomCreateRequest. */
@@ -5137,6 +5812,7 @@ export interface ChatRoomCreate {
   unownedProblems: boolean;
   allProjects: boolean;
   projectIds?: number[];
+  filesMessages?: boolean;
 }
 
 /** A change to a room; a field left out stays as it was. Mirrors ChatRoomPatchRequest. */
@@ -5147,6 +5823,7 @@ export interface ChatRoomPatch {
   unownedProblems?: boolean;
   allProjects?: boolean;
   projectIds?: number[];
+  filesMessages?: boolean;
 }
 
 /** Whether a test message was delivered, and the sentence if not. A refusal is
@@ -5220,6 +5897,92 @@ export interface ChatReportScheduleBody {
 export interface ChatReportPosted {
   queued: boolean;
   reason?: string;
+}
+
+/** A room's flow schedule: a post every `everyHours` from `startsAt` round the clock, the one at
+    `startsAt` being the daily one. Mirrors ChatFlowScheduleDto. */
+export interface ChatFlowSchedule {
+  everyHours: number;
+  /** `HH:mm` on the clock in `timeZone`. */
+  startsAt: string;
+  timeZone: string;
+  setBy: string;
+  setAt: string;
+  nextPostAt: string;
+  nextIsDaily: boolean;
+}
+
+/** A room that carries a project the caller may see, with its flow schedule or null.
+    Mirrors ChatFlowScheduleRowDto. */
+export interface ChatFlowScheduleRow {
+  roomId: number;
+  channelName: string;
+  workspaceId: number;
+  workspaceName: string;
+  projects: string[];
+  carriesOthers: boolean;
+  schedule: ChatFlowSchedule | null;
+}
+
+/** When a flow schedule that is not saved would next post. Mirrors ChatFlowNextPostDto. */
+export interface ChatFlowNextPost {
+  nextPostAt: string;
+  nextIsDaily: boolean;
+}
+
+/** The fields of a flow schedule a person sets. Mirrors ChatFlowScheduleRequest. */
+export interface ChatFlowScheduleBody {
+  everyHours: number;
+  startsAt: string;
+  timeZone: string;
+}
+
+/** A room's readiness schedule: a post every `every` weeks on `weekday` at `at`, leaving out the areas in
+    `leaveOut`. Mirrors ChatReadinessScheduleDto. */
+export interface ChatReadinessSchedule {
+  every: number;
+  weekday: string;
+  /** `HH:mm` on the clock in `timeZone`. */
+  at: string;
+  timeZone: string;
+  written: 'client' | 'team';
+  /** The ids of the areas a post leaves out, ascending. */
+  leaveOut: number[];
+  attachPdf: boolean;
+  setBy: string;
+  setAt: string;
+  nextPostAt: string;
+  /** Where the next post reads what moved from. */
+  since: string;
+}
+
+/** A room that carries a project the caller may see, with its readiness schedule or null.
+    Mirrors ChatReadinessScheduleRowDto. */
+export interface ChatReadinessScheduleRow {
+  roomId: number;
+  channelName: string;
+  workspaceId: number;
+  workspaceName: string;
+  projects: string[];
+  carriesOthers: boolean;
+  schedule: ChatReadinessSchedule | null;
+}
+
+/** When a readiness schedule that is not saved would next post. Mirrors ChatReadinessNextPostDto. */
+export interface ChatReadinessNextPost {
+  nextPostAt: string;
+  since: string;
+}
+
+/** The fields of a readiness schedule a person sets. Mirrors ChatReadinessScheduleRequest. */
+export interface ChatReadinessScheduleBody {
+  every: number;
+  weekday: string;
+  at: string;
+  timeZone: string;
+  written: 'client' | 'team';
+  leaveOut: number[];
+  attachPdf: boolean;
 }
 
 /** The app manifest to create the chat app from. Mirrors ChatManifestDto. */
@@ -5544,4 +6307,541 @@ export interface TrainsRead {
   bounds: TrainBounds;
   /** The tests a runner is asked, in the order each runner's `checks` answers them. */
   tests: TrainTest[];
+}
+
+// ---- Readiness ----
+
+/** The verdict word a capability stands at. Not `CapabilityState`: that is the Ambitions page's four-state dot. */
+export type ReadinessVerdict = 'holds' | 'does_not_hold' | 'cannot_tell' | 'not_checked';
+
+/** One level of the scale. Mirrors ReadinessLevelDto; level 0 is where nothing holds. */
+export interface ReadinessLevel {
+  level: number;
+  name: string;
+  stage: string;
+  meaning: string;
+  proof: string;
+}
+
+/** Mirrors ReadinessStageDto. */
+export interface ReadinessStage {
+  name: string;
+  from: number;
+  to: number;
+  summary: string;
+}
+
+/** A capability that does not hold. Mirrors ReadinessBlockerDto. */
+export interface ReadinessBlocker {
+  capabilityId: number;
+  shortName: string;
+  state: Exclude<ReadinessVerdict, 'holds'>;
+  draft: boolean;
+}
+
+/** What stops an area reaching the next level. Mirrors ReadinessStopDto. */
+export interface ReadinessStop {
+  level: number;
+  levelName: string;
+  blockers: ReadinessBlocker[];
+}
+
+/** An epic that serves a capability. Mirrors ReadinessServedByDto. */
+export interface ReadinessServedBy {
+  key: string;
+  title: string;
+}
+
+/** One capability as the readiness read shows it. Mirrors ReadinessCapabilityDto. */
+export interface ReadinessCapability {
+  id: number;
+  shortName: string;
+  /** The short name as written; null where `shortName` is the start of the statement. */
+  name: string | null;
+  statement: string;
+  howToTell: string;
+  level: number;
+  state: ReadinessVerdict;
+  /** delivered, not_started, planned, building or in_review. */
+  stage: string;
+  waitsOnPerson: boolean;
+  newestVerdict: CapabilityVerdict | null;
+  /** Where it held once and no longer does; null where it holds, or never held. */
+  stoppedHoldingAt: string | null;
+  ambitionKey: string | null;
+  ambitionTitle: string | null;
+  servedBy: ReadinessServedBy[];
+  /** A key placed it, it sits above its area's goal or in an area with none, and it does not hold. */
+  draft: boolean;
+}
+
+/** One stage as a project names it; `stage` is the house word. Mirrors ReadinessLadderStageDto. */
+export interface ReadinessLadderStage {
+  stage: string;
+  name: string;
+}
+
+/** One level as a project's ladder says it, the house words standing where it is blank. Mirrors ReadinessLadderLevelDto. */
+export interface ReadinessLadderLevel {
+  level: number;
+  name: string;
+  meaning: string;
+  nameFromLadder: boolean;
+  meaningFromLadder: boolean;
+  /** none, epic or ambition. */
+  files: string;
+  design: boolean;
+  preApproved: boolean;
+}
+
+/** A project's ladder as the readiness read carries it: all four stages and levels 1 to 9. Mirrors ReadinessLadderDto. */
+export interface ReadinessLadder {
+  version: number;
+  stages: ReadinessLadderStage[];
+  levels: ReadinessLadderLevel[];
+}
+
+/** One area, read on its own. Level and its words are null for a heading. Mirrors ReadinessAreaDto. */
+export interface ReadinessArea {
+  id: number;
+  projectId: number;
+  parentId: number | null;
+  name: string;
+  summary: string | null;
+  level: number | null;
+  levelName: string | null;
+  levelStage: string | null;
+  /** The stage as the project's ladder names it, else `levelStage`; null for a heading. */
+  stageName?: string | null;
+  stops: ReadinessStop | null;
+  capabilities: ReadinessCapability[];
+  /** The level the area stood at on `since`; null for a heading. */
+  levelThen: number | null;
+  /** When the level last changed, where that is after `since` and differs from now; null where it did not move. */
+  movedAt: string | null;
+  /** The level a person set as this area's aim, and the gap to it; null with none, and always for a heading. */
+  goal?: ReadinessGoal | null;
+  /** A person's line on where the area stands, or null. A heading may carry one; the page does not draw it. */
+  note: string | null;
+  noteBy: string | null;
+  noteAt: string | null;
+  /** True where the note was saved before the area's level last changed. */
+  noteStale: boolean;
+  /** Where a shaping of the area stands, or null with none waiting or under way. An open area's detail says it. */
+  shaping?: ReadinessShaping | null;
+  /** Where the area's climb to its goal stands; absent for a heading and in a project with no ladder. */
+  climb?: ReadinessClimb | null;
+  /** The latest value of each name posted on the area, by name; empty where it has none. */
+  numbers?: ReadinessNumber[];
+  /** What the area's own work has cost, by level. Only the reads that ask for it carry it. */
+  cost?: ReadinessAreaCost | null;
+}
+
+/** What one area's work has cost, in total and at each level. Mirrors ReadinessAreaCostDto. */
+export interface ReadinessAreaCost {
+  spentUsd: number;
+  unpricedSessions: number;
+  /** Levels ascending, then the part no climb filed a level for. A level with no session has no entry. */
+  byLevel: ReadinessLevelCost[];
+}
+
+/** The part of an area's cost at one level. Mirrors ReadinessLevelCostDto. */
+export interface ReadinessLevelCost {
+  level: number | null;
+  spentUsd: number;
+  unpricedSessions: number;
+}
+
+/** Everything one area's page draws. Mirrors ReadinessAreaPageDto. */
+export interface ReadinessAreaPage {
+  readAt: string;
+  levels: ReadinessLevel[];
+  stages: ReadinessStage[];
+  area: ReadinessArea;
+  /** The area's project, with every one of its areas: the page's presses read the areas beside and under it. */
+  project: ReadinessProject;
+  /** The names of the areas above this one, top first. */
+  path: string[];
+  /** The pitch the area was made from; left out where there is none. */
+  pitch?: Pitch | null;
+}
+
+/** One number as stored: one per area, name and day. Mirrors AreaNumberDto. */
+export interface AreaNumber {
+  areaId: number;
+  name: string;
+  /** `YYYY-MM-DD`. */
+  day: string;
+  value: number;
+  postedBy: string;
+  postedAt: string;
+}
+
+/** Where an area's climb stands. `open` is true where the area has a climb that has not ended. A climbing one has the
+    `level` being worked, with its `issueKey` or the `workKeys` already on the board; a waiting one its `place` in line or
+    the `reason`; one at rest may name the tickets the last climb `leftOpen`. Mirrors ReadinessClimbDto. */
+export interface ReadinessClimb {
+  state: 'climbing' | 'waiting' | 'at_rest';
+  open: boolean;
+  level: number | null;
+  issueKey: string | null;
+  workKeys: string[] | null;
+  place: number | null;
+  reason: string | null;
+  leftOpen: string[] | null;
+}
+
+/** An ask for an area's next levels. `waiting` has its `place` in the project's filing order, 1 first; `under_way`
+    has its ticket's `issueKey`. Mirrors ReadinessShapingDto. */
+export interface ReadinessShaping {
+  state: 'waiting' | 'under_way';
+  place: number | null;
+  issueKey: string | null;
+  /** The name of who asked, or `a person` where the name is an email. */
+  askedBy: string;
+  askedAt: string;
+}
+
+/** How fast a project's shaping asks are filed and how many wait. `nextMayFileAt` is set only where asks wait and
+    the day's limit is filed. Mirrors ReadinessProjectShapingDto. */
+export interface ReadinessProjectShaping {
+  dailyLimit: number;
+  waiting: number;
+  nextMayFileAt: string | null;
+  /** The shaping tickets the board filed in the last 24 hours, which the limit counts. */
+  filedInDay: number;
+}
+
+/** What became of one area asked for: `filed` has its `issueKey`; `waiting`, `already` and `refused` have the
+    server's `sentence`. Mirrors AreaShapeOutcomeDto. */
+export interface AreaShapeOutcome {
+  areaId: number;
+  outcome: 'filed' | 'waiting' | 'already' | 'refused';
+  issueKey?: string | null;
+  sentence?: string | null;
+}
+
+/** One capability between an area's level and its goal that does not hold yet. Mirrors ReadinessGapDto. */
+export interface ReadinessGap {
+  capabilityId: number;
+  shortName: string;
+  level: number;
+  state: ReadinessVerdict;
+  /** delivered, not_started, planned, building or in_review. */
+  stage: string;
+  /** True where an ambition drives it or an open epic serves it. False is what putting the gap on the board takes on. */
+  covered?: boolean;
+}
+
+/** An area's goal. `by` is a `YYYY-MM-DD` day or null; `met` once the area stands at or above the goal's level;
+    `pastDate` where the day has gone by with the goal unmet; `nothingWritten` where no capability is written at the
+    goal's level or above, so no verdict could ever meet it. Mirrors ReadinessGoalDto. */
+export interface ReadinessGoal {
+  level: number;
+  levelName: string;
+  by: string | null;
+  met: boolean;
+  pastDate: boolean;
+  nothingWritten: boolean;
+  gap: ReadinessGap[];
+  /** The ambition the goal is on the board as: the one driving most of the gap, ties to the lowest number. Null where none. */
+  board?: { key: string; title: string; stage: string } | null;
+}
+
+/** What `POST /api/areas/{id}/goal/slot` answers: the ambition filed and the capability ids it took on. Mirrors AreaSlotDto. */
+export interface AreaSlot {
+  key: string;
+  title: string;
+  carriedIds: number[];
+}
+
+/** What sets an area's goal: a level above the area's own, and the day it is wanted by or null. */
+export interface AreaGoalRequest {
+  level: number;
+  by: string | null;
+}
+
+/** What PUT /api/areas/goals takes: one level and one day for every area named. A null `level` clears. Mirrors
+    AreaGoalsRequest. */
+export interface AreaGoalsRequest {
+  areaIds: number[];
+  level: number | null;
+  by: string | null;
+}
+
+/** What a batch of goals did: the areas whose goal moved, the areas that already stood so, and the areas refused, each
+    with the sentence one goal would answer. Mirrors AreaGoalsResultDto. */
+export interface AreaGoalsResult {
+  changed: number[];
+  unchanged: number[];
+  failures: { areaId: number; reason: string }[];
+}
+
+/** One call on one pitch, in a batch. Mirrors PitchVerdictBatchItemRequest. */
+export interface PitchVerdictBatchItem {
+  pitchId: number;
+  call: 'yes' | 'yes_design' | 'no';
+}
+
+/** What POST /api/pitches/verdicts/batch answers where every verdict went through. Mirrors PitchVerdictBatchResultDto. */
+export interface PitchVerdictBatchResult {
+  pitches: Pitch[];
+  filed: number;
+  turnedDown: number;
+  recorded: number;
+}
+
+/** One project's areas, each top-level area followed by those under it. Mirrors ReadinessProjectDto. */
+export interface ReadinessProject {
+  id: number;
+  key: string;
+  name: string;
+  areas: ReadinessArea[];
+  /** The project's ladder; null where it has none or a cleared one. */
+  ladder?: ReadinessLadder | null;
+  /** The project's shaping pace. */
+  shaping?: ReadinessProjectShaping | null;
+  /** The waiting pitches of a project with a ladder: its own first, then those from outside, at most 200. Absent without a ladder. */
+  proposals?: ReadinessProposal[] | null;
+  /** How many waiting pitches `proposals` leaves out. */
+  proposalsMore?: number | null;
+  /** How much of the agent allowance is used, in a project with a ladder. Absent without one. */
+  allowance?: ReadinessAllowance | null;
+  /** The pitches a key started on the allowance in the last seven days, newest first. Absent without a ladder. */
+  startedByAgents?: ReadinessStartedPitch[] | null;
+}
+
+/** How many pitches a day agents may start in a project, and how many they started. Mirrors ReadinessAllowanceDto. */
+export interface ReadinessAllowance {
+  perDay: number;
+  startedInDay: number;
+  /** The owner who set it, or `a person` where that is an email. Null where nobody who is still an owner did. */
+  setBy?: string | null;
+  /** Whoever set it is no longer an owner, so a key's yes starts nothing. */
+  holdsNothing: boolean;
+}
+
+/** One pitch a key's yes started. Mirrors ReadinessStartedPitchDto. */
+export interface ReadinessStartedPitch {
+  pitchId: number;
+  title: string;
+  /** The API key's name. */
+  key: string;
+  call: 'yes' | 'yes_design';
+  /** The key's own words: plain text, never markdown. */
+  reason?: string | null;
+  at: string;
+  /** The area the pitch was filed as; absent once that area is removed. */
+  areaId?: number | null;
+  areaName?: string | null;
+}
+
+/** One waiting pitch as the readiness read carries it, without its body. Mirrors ReadinessProposalDto. */
+export interface ReadinessProposal {
+  id: number;
+  title: string;
+  sourceKind: PitchSourceKind;
+  /** The brainstorm's key for a brainstorm, the sender's source name for outside, else who filed it, or `a person` where that is an email. */
+  source: string;
+  /** How many times the idea has been put. */
+  asked: number;
+  createdAt: string;
+  agents: PitchAgents;
+  /** 1 from outside, else 2. */
+  level: number;
+  levelName: string;
+}
+
+/** One thing that happened to an area or a capability of its project, as `GET /api/areas/{id}/events`
+    answers it, newest first. Mirrors ProjectEventDto. */
+export interface ProjectEvent {
+  id: number;
+  projectId: number;
+  areaId: number | null;
+  capabilityId: number | null;
+  actor: string;
+  kind: string;
+  payload: { from?: unknown; to?: unknown; [key: string]: unknown } | null;
+  at: string;
+}
+
+/** One area as the area routes answer it. Mirrors AreaDto. */
+export interface Area {
+  id: number;
+  projectId: number;
+  /** The area it sits under, or null at the top level. An area goes one level deep. */
+  parentId: number | null;
+  /** 1 to n among the areas that share a parent. */
+  position: number;
+  name: string;
+  /** The name with the area above it first: `Alerts › Email alerts`. */
+  fullName: string;
+  summary: string | null;
+  goalLevel: number | null;
+  goalBy: string | null;
+  /** Nine counts, index 0 being level 1. */
+  capabilitiesByLevel: number[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  note: string | null;
+  noteBy: string | null;
+  noteAt: string | null;
+}
+
+/** What POST /api/projects/{id}/areas takes. Left out, `parentId` is the top level and the area goes last. Mirrors
+    AreaCreateRequest. */
+export interface AreaCreateRequest {
+  /** One line, at most 60 characters. */
+  name: string;
+  /** At most 300 characters. */
+  summary?: string;
+  parentId?: number;
+}
+
+/** What PATCH /api/areas/{id} takes: a field left out is left alone, a blank `summary` clears it. `parentId` must be
+    sent as an explicit `null` for the top level - the server tells sent from left out. Mirrors AreaPatchRequest. */
+export interface AreaPatchRequest {
+  name?: string;
+  summary?: string;
+  parentId?: number | null;
+}
+
+/** What PUT /api/projects/{id}/areas/order takes: every area under one parent, once, in the order wanted. Mirrors
+    AreaOrderRequest. */
+export interface AreaOrderRequest {
+  parentId: number | null;
+  ids: number[];
+}
+
+/** One name's latest value on an area, beside what it read 7 and 28 days before that day. Mirrors ReadinessNumberDto. */
+export interface ReadinessNumber {
+  name: string;
+  day: string;
+  value: number;
+  sevenDaysBefore?: number | null;
+  twentyEightDaysBefore?: number | null;
+}
+
+/** The goal a row of the areas list shows. Mirrors ReadinessRowGoalDto. */
+export interface ReadinessRowGoal {
+  level: number;
+  levelName: string;
+  by?: string | null;
+  met: boolean;
+  pastDate: boolean;
+}
+
+/** What an area's work has cost so far. Mirrors ReadinessCostDto. */
+export interface ReadinessRowCost {
+  spentUsd: number;
+  unpricedSessions: number;
+}
+
+/** The newest pitch a key's yes started in the last seven days that was filed as an area. Mirrors ReadinessRowStartDto. */
+export interface ReadinessRowStart {
+  pitchId: number;
+  title: string;
+  key: string;
+  call: 'yes' | 'yes_design';
+  at: string;
+  /** What the key said when it said yes; left out where it said nothing. */
+  reason?: string;
+}
+
+/** One row of the areas list: what a row draws and nothing more. A null field is left out of the JSON. Mirrors
+    ReadinessRowDto; `ReadinessRow` is the chart's component. */
+export interface ReadinessAreaRow {
+  kind: 'area' | 'proposal';
+  id: number;
+  projectKey: string;
+  parentId?: number | null;
+  name: string;
+  /** The names of the areas above, top first. */
+  path?: string[];
+  heading?: boolean;
+  level?: number;
+  levelName?: string;
+  stageName?: string;
+  goal?: ReadinessRowGoal;
+  climb?: ReadinessClimb;
+  shaping?: ReadinessShaping;
+  /** Set where the area waits on a person. */
+  waitsOn?: { who: 'person'; why: string };
+  startedByAgent?: ReadinessRowStart;
+  numbers?: ReadinessNumber[];
+  cost?: ReadinessRowCost;
+  movedAt?: string;
+  /** What a proposal row says of its pitch; an area row has none. Mirrors ReadinessRowProposalDto. */
+  proposal?: {
+    sourceKind: PitchSourceKind;
+    source: string;
+    asked: number;
+    createdAt: string;
+    agents: PitchAgents;
+  };
+  /** The drafted capabilities the area holds, counted at each level, lowest first; left out where it holds none. */
+  drafts?: ReadinessRowDraft[];
+}
+
+/** How many drafts an area holds at one level. Mirrors ReadinessRowDraftDto. */
+export interface ReadinessRowDraft {
+  level: number;
+  count: number;
+}
+
+/** A person's own saved view of the Steer list: its name and the query string it holds. Mirrors ReadinessViewDto.
+    `ReadinessView` is the chart's page. */
+export interface SavedReadinessView {
+  id: string;
+  name: string;
+  query: string;
+}
+
+/** What every route under `/api/me/readiness-views` answers. Mirrors ReadinessViewListDto. */
+export interface SavedReadinessViews {
+  /** In the order they were saved. */
+  views: SavedReadinessView[];
+  /** The view the list opens with, `saved:<id>` or `built:<slug>`; null or left out for none. */
+  opens?: string | null;
+}
+
+/** A page of `GET /api/readiness/areas`. Mirrors ReadinessAreaListDto. */
+export interface ReadinessAreaList {
+  readAt: string;
+  /** Every row the narrowing matches, not only this page. */
+  total: number;
+  rows: ReadinessAreaRow[];
+  proposals: ReadinessAreaRow[];
+  /** Each project with a row on this page or a proposal, by key. */
+  projects?: ReadinessAreaProject[];
+}
+
+/** What reaching one level usually costs in a project. Mirrors ReadinessUsualCostDto. */
+export interface ReadinessUsualCost {
+  level: number;
+  medianUsd: number;
+  areas: number;
+}
+
+/** One project of the areas list. A project with no ladder has `id` and `key` alone. Mirrors
+    ReadinessAreaProjectDto. */
+export interface ReadinessAreaProject {
+  id: number;
+  key: string;
+  areasClimbingAtOnce?: number;
+  areasClimbing?: number;
+  levelCosts?: ReadinessUsualCost[];
+  levelCostDays?: number;
+}
+
+/** `GET /api/readiness`. Mirrors ReadinessDto. */
+export interface ReadinessRead {
+  readAt: string;
+  /** The instant each area's `levelThen` is read at. */
+  since: string;
+  basis: ChangeBasis;
+  levels: ReadinessLevel[];
+  stages: ReadinessStage[];
+  projects: ReadinessProject[];
 }

@@ -58,7 +58,7 @@ public class DropHomeAutomationTablesTests
         {
             // The database as the last release left it: everything up to, and
             // not including, the migration under test.
-            await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(hatch).Options))
+            await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(hatch, CoreMigrations.Pin).Options))
             {
                 var ids = db.GetService<IMigrationsAssembly>().Migrations.Keys.Order().ToList();
                 var drop = ids.Single(id => id.EndsWith("_" + DropMigration, StringComparison.Ordinal));

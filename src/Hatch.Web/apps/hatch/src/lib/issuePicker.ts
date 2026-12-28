@@ -1,14 +1,11 @@
-/* The parent picker's order and its matching.
+/* The picker's matching, and the order of keys.
 
-   Everything in the picker that has an argument in it, in one module with no
+   Everything in the picker that has an argument in it is in a module with no
    React in it, because `apps/hatch` has vitest and no DOM: the rule goes in
    `lib/` and is tested, and the layout and the keyboard are looked at in a
    browser. What is left in the component is state and event wiring.
 
-   The order is by key rather than by whatever order the board handed the cards
-   over in. BoardController sorts by (StatusId, Rank, Id) so the client can
-   slice one list into columns, which from inside a picker reads as arbitrary
-   and re-shuffles itself whenever a card is dragged. */
+   The order a picker lists its rows in is lib/pickerOrder.ts. */
 
 import type { IssueCard } from '../types';
 
@@ -125,19 +122,4 @@ export function matchesText(text: string, query: string): boolean {
 
   const lower = text.toLowerCase();
   return terms.every((term) => lower.includes(term));
-}
-
-/**
- * The rows to draw: the candidates the query matches, in key order.
- *
- * Sorts the array `filter` already copied - it must not mutate what it was
- * handed, because `board.issues` is state other things on the page are drawing
- * from. Filtering before sorting is also the cheaper order.
- *
- * `home` is `compareIssueKeys`' third argument: the project listed first.
- */
-export function pickerRows(cards: IssueCard[], query: string, home?: string): IssueCard[] {
-  return cards
-    .filter((card) => matchesPickerQuery(card, query))
-    .sort((a, b) => compareIssueKeys(a.key, b.key, home));
 }

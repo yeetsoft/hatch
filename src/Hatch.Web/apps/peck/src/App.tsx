@@ -6,13 +6,14 @@ import { AvatarButton } from './components/AvatarButton';
 import { ClockedInBar } from './components/ClockedInBar';
 import { ClockInButton } from './components/ClockInButton';
 import { FocusScreen } from './components/FocusScreen';
+import { HatchEntry } from './components/HatchEntry';
 import { ListScreen } from './components/ListScreen';
 import { LongStretchSheet } from './components/LongStretchSheet';
 import { MeetingReview } from './components/MeetingReview';
 import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
 import { NoteScreen } from './components/NoteScreen';
-import { PeckMark } from './components/PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { ReportScreen } from './components/ReportScreen';
 import { SessionEndedCard } from './components/SessionEndedCard';
 import { SortScreen } from './components/SortScreen';
@@ -198,6 +199,7 @@ function Routes() {
     <>
       <header className="peck-masthead">
         <PeckMark className="peck-mark" size={28} />
+        <HatchEntry />
         <h1>Peck</h1>
         {marker === 'none' && !stranger && me.kind === 'named' && <AvatarButton name={me.name} />}
       </header>

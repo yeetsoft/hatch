@@ -27,6 +27,12 @@ public class ReportsController(
     /// <summary>The range when a caller names neither bound, on this report alone: the changelog feed's own fourteen days.</summary>
     private static readonly TimeSpan DefaultChangelogRange = TimeSpan.FromDays(14);
 
+    /// <summary>The length of one period on the velocity read when a caller names none: four hours.</summary>
+    private const int DefaultVelocityBucketMinutes = 240;
+
+    /// <summary>The longest period the velocity read takes: one week.</summary>
+    private const int MaxVelocityBucketMinutes = 7 * 24 * 60;
+
     /// <summary>The range when a caller names neither bound, on the rework report alone: one week, against the week before.</summary>
     private static readonly TimeSpan DefaultReworkRange = TimeSpan.FromDays(7);
 
@@ -237,25 +243,63 @@ public class ReportsController(
             if (unknown.Count > 0) return BadRequest($"there is no project {string.Join(", ", unknown)}");
         }
 
-        var (statuses, rows) = await LoadBoardAsync(ct);
+        var (_, charts) = await CumulativeFlowRead.ReadAsync(
+            db, [(start, end)], now, keys.ToHashSet(), ct);
 
-        // From where the timeline would start. The fold clamps by the scoped
-        // issues' first creation, which is never earlier than this one, so the
-        // read reaches back far enough; the raw start is what the fold is given.
-        var readFrom = RangeBounds.ClampStart(start, end, rows.Count > 0 ? rows.Min(r => r.CreatedAt) : null);
-        var changes = await LoadTrailAsync(readFrom, end, keys.Count > 0 ? keys.ToHashSet() : null, ct);
+        return charts[0];
+    }
 
-        var result = CumulativeFlowReport.Fold(
-            rows, changes, statuses, start, end, now, keys.Count > 0 ? keys.ToHashSet() : null);
+    /// <summary>
+    /// How many increments and epics shipped in each period of a range, with the totals and
+    /// the mean per period. Shipped is an issue's <c>ClosedAt</c> falling in the period; an
+    /// increment has no children of its own; an epic is of type epic, whatever its children.
+    /// Counts only; nothing in the answer names an issue.
+    /// </summary>
+    /// <param name="from">The start of the range; ninety days before <paramref name="to"/> when absent. Clamped forward to the first issue's creation.</param>
+    /// <param name="to">The end of the range; now when absent.</param>
+    /// <param name="project">Narrows every count to these projects' issues, repeatable; every project the caller may see when absent or empty.</param>
+    /// <param name="bucketMinutes">The length of one period, 1 to 10080; 240 when absent.</param>
+    /// <remarks>
+    /// The closed issues, then which of them have a child (<see cref="VelocityRead"/>).
+    /// A range needing more than <see cref="WorkLogController.MaxBuckets"/> periods is refused.
+    /// </remarks>
+    [HttpGet("velocity")]
+    public async Task<ActionResult<VelocityDto>> GetVelocity(
+        [FromQuery] string? from, [FromQuery] string? to,
+        [FromQuery] List<string>? project, [FromQuery] int? bucketMinutes, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
 
-        return new CumulativeFlowDto(
-            result.From,
-            result.To,
-            result.StepMinutes,
-            result.Columns,
-            result.Projects,
-            result.Points.Select(p => new CumulativeFlowPointDto(p.At, p.Counts, p.ProjectCounts)).ToList(),
-            result.Unresolved);
+        if (RangeBounds.Resolve(from, to, now, DefaultRange, out var start, out var end) is { } refusal)
+            return BadRequest(refusal);
+
+        var minutes = bucketMinutes ?? DefaultVelocityBucketMinutes;
+        if (minutes is < 1 or > MaxVelocityBucketMinutes)
+            return BadRequest($"bucketMinutes is 1 to {MaxVelocityBucketMinutes} - not {minutes}");
+
+        var keys = WorkController.ProjectKeys(project);
+        if (keys.Count > 0)
+        {
+            var known = await db.Projects.BoardsOnly().Select(p => p.Key).ToListAsync(ct);
+            var unknown = keys.Where(k => !known.Contains(k)).ToList();
+            if (unknown.Count > 0) return BadRequest($"there is no project {string.Join(", ", unknown)}");
+        }
+
+        // The scoped board issues' first creation, as the cumulative flow clamps by.
+        var scoped = db.Issues.AsNoTracking().BoardsOnly();
+        if (keys.Count > 0) scoped = scoped.Where(i => keys.Contains(i.Project!.Key));
+        var first = await scoped.MinAsync(i => (DateTimeOffset?)i.CreatedAt, ct);
+        start = RangeBounds.ClampStart(start, end, first);
+
+        var periods = VelocityRead.PeriodCount(start, end, TimeSpan.FromMinutes(minutes));
+        if (periods > WorkLogController.MaxBuckets)
+            return BadRequest(
+                $"{periods} buckets is more than the {WorkLogController.MaxBuckets} this answers in " +
+                "- ask for a shorter range or a longer bucketMinutes");
+
+        var shipped = await VelocityRead.ReadAsync(db, start, end, keys, ct);
+
+        return VelocityRead.Fold(shipped, start, end, minutes);
     }
 
     /// <summary>
@@ -281,7 +325,8 @@ public class ReportsController(
     /// may have begun earlier than that cut shows is read back to where it began.
     /// Questions come from the bounded form of <see cref="QuestionTrail.ReadAsync"/>.
     /// Dropped claims, sessions and session errors are counted by the database
-    /// and no row comes back for one.
+    /// and no row comes back for one. A stay's dwell leaves out the time it was
+    /// paused.
     /// </remarks>
     [HttpGet("flow")]
     public async Task<ActionResult<FlowDto>> GetFlow(
@@ -303,7 +348,7 @@ public class ReportsController(
         DateTimeOffset? first = rows.Count > 0 ? rows.Min(r => r.CreatedAt) : null;
         start = RangeBounds.ClampStart(start, end, first);
 
-        var result = await FlowRead.ReadAsync(db, rows, statuses, start, end, ids, type, ct);
+        var result = await FlowRead.ReadAsync(db, rows, statuses, start, end, ids, type, actors, ct);
 
         // Decoration only: the fold answers non-deferred board columns, every
         // one of which is in the board just loaded.
@@ -437,6 +482,7 @@ public class ReportsController(
             row.Steps.Select(s => new DecisionsOwedStepDto(s.Start, s.End, s.Questions, s.PullRequests, s.OldestWaitSeconds)).ToList(),
             new DecisionsOwedWindowDto(
                 row.Window.Asked, row.Window.Answered, row.Window.Lapsed,
+                row.Window.Settled, row.Window.Overturned,
                 row.Window.MedianWaitSeconds, row.Window.P90WaitSeconds,
                 row.Window.AnsweredBy.Select(a => new DecisionActorDto(a.Name, a.Kind, a.Count)).ToList(),
                 row.Window.Approved,
@@ -1273,42 +1319,11 @@ public class ReportsController(
     /// from every move there is.
     /// </summary>
     /// <param name="scope">Project keys to read the moves of; every project when null.</param>
-    private async Task<List<TimelineReport.Change>> LoadTrailAsync(
+    private Task<List<TimelineReport.Change>> LoadTrailAsync(
         DateTimeOffset since, DateTimeOffset until, HashSet<string>? scope, CancellationToken ct) =>
-        (await BoardHealthTrail.ReadAsync(
-                db, [EfHatchIssueEvent.StatusChanged], since, scope, null, ct, until: until))
-            .Select(e => TimelineReport.ParseChange(e.IssueId, e.Id, e.At, e.Payload))
-            .OfType<TimelineReport.Change>()
-            .ToList();
+        CumulativeFlowRead.LoadTrailAsync(db, since, until, scope, ct);
 
     /// <summary>The board's statuses in board order, and every issue as the folds want it.</summary>
-    private async Task<(List<EfHatchStatus> Statuses, List<TimelineReport.Row> Rows)> LoadBoardAsync(CancellationToken ct)
-    {
-        var statuses = await db.Statuses.AsNoTracking()
-            .OrderBy(s => s.SortOrder)
-            .ThenBy(s => s.Id)
-            .ToListAsync(ct);
-
-        var rows = (await db.Issues.AsNoTracking()
-                .Select(i => new
-                {
-                    i.Id,
-                    i.ParentId,
-                    i.ProjectId,
-                    ProjectKey = i.Project!.Key,
-                    i.Number,
-                    i.Type,
-                    i.StatusId,
-                    i.Rank,
-                    i.CreatedAt,
-                    i.CreatedBy,
-                })
-                .ToListAsync(ct))
-            .Select(i => new TimelineReport.Row(
-                i.Id, i.ParentId, i.ProjectId, i.ProjectKey, i.Number, i.Type,
-                i.StatusId, i.Rank, i.CreatedAt, i.CreatedBy))
-            .ToList();
-
-        return (statuses, rows);
-    }
+    private Task<(List<EfHatchStatus> Statuses, List<TimelineReport.Row> Rows)> LoadBoardAsync(CancellationToken ct) =>
+        CumulativeFlowRead.LoadBoardAsync(db, ct);
 }

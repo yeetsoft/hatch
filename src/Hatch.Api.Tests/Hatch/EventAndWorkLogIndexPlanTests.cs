@@ -157,14 +157,18 @@ public class EventAndWorkLogIndexPlanTests
 
         var many = await PlanProbe.CaptureAsync(
             seeded.ConnectionString,
-            async db => await SendBackStreak.CountsAsync(db, [seeded.AmbitionId, seeded.AmbitionId + 1], "doing", default),
+            async db => await SendBackStreak.CountsAsync(db, [seeded.AmbitionId, seeded.AmbitionId + 1], "doing", 3, default),
             sql => sql.Contains("IssueEvents"));
         Assert.Contains("\"Kind\" = 'status_changed'", many.Sql);
-        Assert.Contains("IX_IssueEvents_", await PlanProbe.ExplainAsync(seeded.ConnectionString, many));
+        // One probe of the index for each issue, and no numbering of the whole trail.
+        Assert.Contains("LATERAL", many.Sql);
+        var plan = await PlanProbe.ExplainAsync(seeded.ConnectionString, many);
+        Assert.Contains("IX_IssueEvents_IssueId_Kind_At", plan);
+        Assert.DoesNotContain("WindowAgg", PlanProbe.NodeTypes(plan));
 
         var single = await PlanProbe.CaptureAsync(
             seeded.ConnectionString,
-            async db => await SendBackStreak.ForIssueAsync(db, seeded.AmbitionId, "doing", default),
+            async db => await SendBackStreak.ForIssueAsync(db, seeded.AmbitionId, "doing", 3, default),
             sql => sql.Contains("IssueEvents"));
         Assert.Contains("\"Kind\" = 'status_changed'", single.Sql);
         Assert.Contains("IX_IssueEvents_", await PlanProbe.ExplainAsync(seeded.ConnectionString, single));

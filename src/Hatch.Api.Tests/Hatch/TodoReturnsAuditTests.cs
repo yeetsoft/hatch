@@ -21,6 +21,8 @@ public class TodoReturnsAuditTests
     {
         ["WorkController.PushbackWork"] =
             "It carries an issue left, from the merge column back to review. Nothing lands, so no todo has anything to hear.",
+        ["WorkController.EmptiedWork"] =
+            "It carries an issue left, from the merge column back to review. Nothing lands, so no todo has anything to hear.",
         ["ImportController.AddAsync"] =
             "It makes new rows from a plan, and a todo cannot wait on a ticket that did not exist a moment ago.",
         ["TodosController.PutTodoState"] =
@@ -70,7 +72,7 @@ public class TodoReturnsAuditTests
 
         foreach (var known in new[]
                  {
-                     "IssuesController.StageEditAsync", "IssuesController.MoveIssue", "WorkController.HopWork", "WorkController.VerdictWork",
+                     "IssuesController.StageEditAsync", "IssueMoves.MoveAsync", "WorkController.HopWork", "WorkController.VerdictWork",
                      "WorkController.MergeOnceAsync", "WorkController.LandedWork", "StatusesController.PatchStatus",
                      "IssueRemandController.Remand", "IssueChangeDecisionController.PostDecision",
                  })

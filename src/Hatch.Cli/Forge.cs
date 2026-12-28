@@ -40,11 +40,12 @@ public sealed record ForgeAnswer(BuildRead? Read, string? Why);
 /// <param name="Title">Its title. Null where it was not read.</param>
 /// <param name="Body">Its description, verbatim. Null where it was not read; empty where it has none.</param>
 /// <param name="CreatedAt">When it was opened. Null where it was not read.</param>
+/// <param name="ChangedFiles">How many files it changes. Null where it was not read, which is not the same as 0.</param>
 public sealed record PullRequestAnswer(
     string? State, string? Why, string? HeadSha = null, long? Number = null, string? MergeState = null,
     string? ReviewDecision = null, string? Base = null, string? BaseSha = null,
     string? HeadBranch = null, string? AuthorLogin = null, bool? IsCrossRepository = null,
-    string? Title = null, string? Body = null, DateTimeOffset? CreatedAt = null);
+    string? Title = null, string? Body = null, DateTimeOffset? CreatedAt = null, int? ChangedFiles = null);
 
 /// <summary>
 /// What a forge answered about how a pull request's author relates to its repository:
@@ -68,6 +69,11 @@ public sealed record PullRequestListAnswer(IReadOnlyDictionary<string, PullReque
         Open is not null && Open.TryGetValue(url.TrimEnd('/'), out var hit) ? hit : null;
 }
 
+/// <summary>What a forge answered about closing a pull request: whether it took, or why it did not.</summary>
+/// <param name="Closed">True where the pull request was closed.</param>
+/// <param name="Why">One line, for a sentence. Null where <paramref name="Closed"/> is true.</param>
+public sealed record CloseAnswer(bool Closed, string? Why);
+
 /// <summary>What a forge answered about a merge attempt: whether it took, or why it did not.</summary>
 /// <param name="Merged">True where the merge went through.</param>
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Merged"/> is true.</param>
@@ -82,6 +88,11 @@ public sealed record PullRequestBodyAnswer(string? Body, string? Why);
 /// <param name="Edited">True where the body was written.</param>
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Edited"/> is true.</param>
 public sealed record BodyEditAnswer(bool Edited, string? Why);
+
+/// <summary>What a forge answered about commenting on a pull request: whether it took, or why it did not.</summary>
+/// <param name="Commented">True where the comment was posted.</param>
+/// <param name="Why">One line, for a sentence. Null where <paramref name="Commented"/> is true.</param>
+public sealed record CommentAnswer(bool Commented, string? Why);
 
 /// <summary>What a forge answered about opening a pull request: where it is, or why it could not be opened.</summary>
 /// <param name="Url">The pull request's address - the new one, or the one that already stood on the branch. Null where none was opened.</param>
@@ -194,11 +205,17 @@ public interface IForge
     /// <summary>Merges the pull request at <paramref name="url"/>, provided its head is still <paramref name="sha"/>.</summary>
     Task<MergeAnswer> MergeAsync(string url, string sha, CancellationToken ct);
 
+    /// <summary>Closes the pull request at <paramref name="url"/> without merging it. Its branch is left where it is.</summary>
+    Task<CloseAnswer> CloseAsync(string url, CancellationToken ct);
+
     /// <summary>The body of the pull request at <paramref name="url"/>, or why it could not be read. An empty body is a body.</summary>
     Task<PullRequestBodyAnswer> ReadBodyAsync(string url, CancellationToken ct);
 
     /// <summary>Replaces the body of the pull request at <paramref name="url"/> with <paramref name="body"/>.</summary>
     Task<BodyEditAnswer> EditBodyAsync(string url, string body, CancellationToken ct);
+
+    /// <summary>Posts <paramref name="body"/> as a comment on the pull request at <paramref name="url"/>.</summary>
+    Task<CommentAnswer> CommentAsync(string url, string body, CancellationToken ct);
 
     /// <summary>
     /// Opens a pull request from <paramref name="head"/> into <paramref name="trunk"/>. A branch that
@@ -260,7 +277,8 @@ public interface IForge
 public sealed partial class GhForge(
     string path, string? canonical,
     Func<string, IReadOnlyDictionary<string, string>, IReadOnlyList<string>, CancellationToken, Task<GhForge.Ran>>? run = null,
-    Func<string, TimeSpan, CancellationToken, Task<GhForge.Ran>>? gitCheck = null)
+    Func<string, TimeSpan, CancellationToken, Task<GhForge.Ran>>? gitCheck = null,
+    ForgeLimit? limits = null, TimeProvider? clock = null, Action<string>? say = null)
     : IForge
 {
     /// <summary>What a process said. <c>-1</c> with nothing on stderr is a binary that is not there.</summary>
@@ -284,6 +302,27 @@ public sealed partial class GhForge(
     /// </summary>
     private readonly Func<string, TimeSpan, CancellationToken, Task<Ran>> _gitCheck = gitCheck ?? AskGit;
 
+    /// <summary>
+    /// Which hosts are held for a used-up rate limit. Where none is given, the real <c>gh</c> reads the user's
+    /// own file, and a fake <c>run</c> gets a store of its own that touches no file - so a test over a fake
+    /// never reads a hold a developer's machine set.
+    /// </summary>
+    private readonly ForgeLimit _limits = limits ?? (run is null ? new ForgeLimit() : ForgeLimit.InMemory());
+
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    /// <summary>Where a new hold is said, once. Null says nothing.</summary>
+    private readonly Action<string>? _say = say;
+
+    /// <summary>How long a host is held where <c>gh api rate_limit</c> could not be read.</summary>
+    public static readonly TimeSpan UnreadHold = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long a host is held where <c>rate_limit</c> shows no allowance at 0, as for a secondary limit.</summary>
+    public static readonly TimeSpan SecondaryHold = TimeSpan.FromMinutes(1);
+
+    /// <summary>The host this forge's calls go to, read once: <see cref="Checkouts.Origin"/> runs git.</summary>
+    private readonly Lazy<string?> _host = new(() => HostFor(canonical, path));
+
     public async Task<ForgeAnswer> ReadAsync(string sha, CancellationToken ct)
     {
         // A local path has no host, and nothing to ask a forge about.
@@ -292,14 +331,14 @@ public sealed partial class GhForge(
 
         var hostArgs = HostArgs();
 
-        var runs = await _run(path, Env(), [
+        var runs = await RunAsync([
             "api", "--paginate", .. hostArgs,
             $"repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100",
             "--jq", ".check_runs[] | {id,name,status,conclusion,url:.html_url,suite:.check_suite.id,app:.app.id,started:.started_at}",
         ], ct);
         if (runs.Code != 0) return new ForgeAnswer(null, Why(runs));
 
-        var statuses = await _run(path, Env(), [
+        var statuses = await RunAsync([
             "api", "--paginate", .. hostArgs,
             $"repos/{{owner}}/{{repo}}/commits/{sha}/status?per_page=100",
             "--jq", ".statuses[] | {context,state,url:.target_url}",
@@ -308,7 +347,7 @@ public sealed partial class GhForge(
 
         // Which workflow each check suite belongs to. Only a refinement: a forge
         // that refuses it still gives a verdict, counting every failed run.
-        var flows = await _run(path, Env(), [
+        var flows = await RunAsync([
             "api", "--paginate", .. hostArgs,
             $"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100",
             "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id}",
@@ -334,7 +373,7 @@ public sealed partial class GhForge(
         // The url names the host, the owner and the number, so gh resolves the
         // repository from it without --hostname - unlike gh api, which ignores
         // the host in GH_REPO and always needs it.
-        var ran = await _run(path, Env(), ["pr", "view", url, "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid"], ct);
+        var ran = await RunAsync(["pr", "view", url, "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,changedFiles,isCrossRepository"], ct);
         if (ran.Code != 0) return new PullRequestAnswer(null, Why(ran));
 
         try
@@ -358,10 +397,10 @@ public sealed partial class GhForge(
         if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
             return new PullRequestListAnswer(null, "its repository is a local path, so there is no forge to read pull requests from");
 
-        var ran = await _run(path, Env(), [
+        var ran = await RunAsync([
             "pr", "list", "--state", "open", "--limit", OpenPullRequestLimit.ToString(),
             "--json", "url,state,headRefOid,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,"
-                + "headRefName,author,isCrossRepository,title,body,createdAt",
+                + "headRefName,author,isCrossRepository,title,body,createdAt,changedFiles",
         ], ct);
         if (ran.Code != 0) return new PullRequestListAnswer(null, Why(ran));
 
@@ -396,7 +435,7 @@ public sealed partial class GhForge(
         if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
             return new AssociationAnswer(null, "its repository is a local path, so there is no forge to read an author from");
 
-        var ran = await _run(path, Env(), [
+        var ran = await RunAsync([
             "api", .. HostArgs(), $"repos/{{owner}}/{{repo}}/pulls/{number}", "--jq", ".author_association",
         ], ct);
         if (ran.Code != 0) return new AssociationAnswer(null, Why(ran));
@@ -426,12 +465,14 @@ public sealed partial class GhForge(
                 ? at
                 : (DateTimeOffset?)null;
 
+        var changedFiles = pr.TryGetProperty("changedFiles", out var f) && f.TryGetInt32(out var count) ? count : (int?)null;
+
         return new PullRequestAnswer(
             ClassifyState(Text(pr, "state")), null, Text(pr, "headRefOid"), number,
             ClassifyMergeState(Text(pr, "mergeStateStatus"), isDraft),
             ClassifyReviewDecision(Text(pr, "reviewDecision")),
             Text(pr, "baseRefName"), Text(pr, "baseRefOid"),
-            Text(pr, "headRefName"), login, isCross, Text(pr, "title"), Text(pr, "body"), createdAt);
+            Text(pr, "headRefName"), login, isCross, Text(pr, "title"), Text(pr, "body"), createdAt, changedFiles);
     }
 
     public async Task<MergeAnswer> MergeAsync(string url, string sha, CancellationToken ct)
@@ -440,8 +481,19 @@ public sealed partial class GhForge(
         if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
             return new MergeAnswer(false, "its repository is a local path, so there is no forge to merge a pull request on");
 
-        var ran = await _run(path, Env(), ["pr", "merge", url, "--merge", "--admin", "--match-head-commit", sha], ct);
+        var ran = await RunAsync(["pr", "merge", url, "--merge", "--admin", "--match-head-commit", sha], ct);
         return ran.Code == 0 ? new MergeAnswer(true, null) : new MergeAnswer(false, Why(ran));
+    }
+
+    public async Task<CloseAnswer> CloseAsync(string url, CancellationToken ct)
+    {
+        // A local path has no host, and nothing to ask a forge about.
+        if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
+            return new CloseAnswer(false, "its repository is a local path, so there is no forge to close a pull request on");
+
+        // No --delete-branch: the branch is kept.
+        var ran = await RunAsync(["pr", "close", url], ct);
+        return ran.Code == 0 ? new CloseAnswer(true, null) : new CloseAnswer(false, Why(ran));
     }
 
     public async Task<PullRequestBodyAnswer> ReadBodyAsync(string url, CancellationToken ct)
@@ -450,7 +502,7 @@ public sealed partial class GhForge(
         if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
             return new PullRequestBodyAnswer(null, "its repository is a local path, so there is no forge to read a pull request's body from");
 
-        var ran = await _run(path, Env(), ["pr", "view", url, "--json", "body"], ct);
+        var ran = await RunAsync(["pr", "view", url, "--json", "body"], ct);
         if (ran.Code != 0) return new PullRequestBodyAnswer(null, Why(ran));
 
         try
@@ -480,12 +532,36 @@ public sealed partial class GhForge(
         try
         {
             await File.WriteAllTextAsync(file, body, new UTF8Encoding(false), ct);
-            var ran = await _run(path, Env(), ["pr", "edit", url, "--body-file", file], ct);
+            var ran = await RunAsync(["pr", "edit", url, "--body-file", file], ct);
             return ran.Code == 0 ? new BodyEditAnswer(true, null) : new BodyEditAnswer(false, Why(ran));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return new BodyEditAnswer(false, e.Message);
+        }
+        finally
+        {
+            try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary><c>gh pr comment --body-file</c> from a temporary file, for the reason <see cref="EditBodyAsync"/> has.</summary>
+    public async Task<CommentAnswer> CommentAsync(string url, string body, CancellationToken ct)
+    {
+        // A local path has no host, and nothing to ask a forge about.
+        if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
+            return new CommentAnswer(false, "its repository is a local path, so there is no forge to comment on a pull request on");
+
+        var file = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(file, body, new UTF8Encoding(false), ct);
+            var ran = await RunAsync(["pr", "comment", url, "--body-file", file], ct);
+            return ran.Code == 0 ? new CommentAnswer(true, null) : new CommentAnswer(false, Why(ran));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new CommentAnswer(false, e.Message);
         }
         finally
         {
@@ -509,7 +585,7 @@ public sealed partial class GhForge(
         try
         {
             await File.WriteAllTextAsync(file, body, new UTF8Encoding(false), ct);
-            var ran = await _run(path, Env(), [
+            var ran = await RunAsync([
                 "pr", "create", "--head", head, "--base", trunk, "--title", title, "--body-file", file,
             ], ct);
 
@@ -558,7 +634,7 @@ public sealed partial class GhForge(
         if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
             return new UpdateAnswer(null, "its repository is a local path, so there is no forge to update a pull request's branch on");
 
-        var ran = await _run(path, Env(), [
+        var ran = await RunAsync([
             "api", "--method", "PUT", .. HostArgs(),
             $"repos/{{owner}}/{{repo}}/pulls/{number}/update-branch",
             "-f", $"expected_head_sha={sha}",
@@ -580,7 +656,7 @@ public sealed partial class GhForge(
         if (check.JobId is not { } job)
             return new RerunAnswer(null, "it is a commit status, which has no job to re-run");
 
-        var ran = await _run(path, Env(), ["run", "rerun", "--job", job.ToString()], ct);
+        var ran = await RunAsync(["run", "rerun", "--job", job.ToString()], ct);
         return ran.Code == 0 ? new RerunAnswer(RerunOutcomes.Reran, null) : new RerunAnswer(null, Why(ran));
     }
 
@@ -589,7 +665,7 @@ public sealed partial class GhForge(
         // A local path has no host, and nothing to ask a forge about.
         if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.'))) return null;
 
-        var ran = await _run(path, Env(), ["browse", "--no-browser", filePath, "-b", trunk], ct);
+        var ran = await RunAsync(["browse", "--no-browser", filePath, "-b", trunk], ct);
         return ran.Code == 0 && ran.Out.Trim() is { Length: > 0 } url ? url : null;
     }
 
@@ -618,13 +694,16 @@ public sealed partial class GhForge(
         Ran ran;
         try
         {
-            ran = await _run(path, Env(), ["auth", "status", "--active", .. HostArgs()], ending.Token);
+            ran = await RunAsync(["auth", "status", "--active", .. HostArgs()], ending.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             // Ran out of its own time while the caller still wants an answer: weather.
             return new ForgeSignInAnswer(null, null);
         }
+
+        // A used-up allowance says nothing about the sign-in: no answer, so the old one stands, with the reason to read.
+        if (ran.Code != 0 && ForgeLimit.IsHold(ran.Err)) return new ForgeSignInAnswer(null, ran.Err);
 
         if (ran.Code == 0) return await CheckGitAsync(limit, started, ct);
         if (ran.Code == -1 && ran.Err.Length == 0) return new ForgeSignInAnswer(ForgeSignInStates.Fails, Why(ran));
@@ -736,12 +815,138 @@ public sealed partial class GhForge(
         // is not an Actions job answers with a failure, which is the answer.
         if (check.JobId is not { } job) return null;
 
-        var ran = await _run(path, Env(), ["run", "view", "--job", job.ToString(), "--log-failed"], ct);
+        var ran = await RunAsync(["run", "view", "--job", job.ToString(), "--log-failed"], ct);
         return ran.Code == 0 ? Excerpt(ran.Out) : null;
+    }
+
+    /// <summary>
+    /// The host the calls go to: the canonical's first segment, as <see cref="HostArgs"/> reads it, or - where
+    /// the board gave none, as <c>hatch pr</c> builds its forge - the host of the checkout's origin. Null for a
+    /// local path, or where neither names one, and then nothing is held.
+    /// </summary>
+    private static string? HostFor(string? canonical, string path)
+    {
+        if (canonical is { } c)
+        {
+            if (c.StartsWith('/') || c.StartsWith('.')) return null;
+            if (c.Split('/')[0] is { Length: > 0 } first) return first;
+        }
+
+        return HostOf(Checkouts.Origin(path));
+    }
+
+    /// <summary>The host of a remote written <c>user@host:path</c> or <c>scheme://[user@]host[:port]/path</c>. Null for a local path.</summary>
+    internal static string? HostOf(string? remote)
+    {
+        if (remote?.Trim() is not { Length: > 0 } r) return null;
+
+        string authority;
+        if (r.IndexOf("://", StringComparison.Ordinal) is var scheme and >= 0)
+        {
+            var rest = r[(scheme + 3)..];
+            authority = rest.Contains('/') ? rest[..rest.IndexOf('/')] : rest;
+            authority = authority[(authority.LastIndexOf('@') + 1)..];
+            if (authority.StartsWith('['))
+                authority = authority.Contains(']') ? authority[..(authority.IndexOf(']') + 1)] : authority;
+            else if (authority.IndexOf(':') is var port and >= 0)
+                authority = authority[..port];
+        }
+        else
+        {
+            // user@host:path - and a colon after a slash is a path, not a host.
+            var colon = r.IndexOf(':');
+            if (colon <= 0 || r[..colon].Contains('/') || r[..colon].Contains('\\')) return null;
+            authority = r[..colon];
+            authority = authority[(authority.LastIndexOf('@') + 1)..];
+
+            // A drive letter, not a host.
+            if (authority.Length == 1) return null;
+        }
+
+        return authority.Length > 0 ? authority : null;
     }
 
     private string[] HostArgs() =>
         canonical is { } c && c.Split('/')[0] is { Length: > 0 } host ? ["--hostname", host] : [];
+
+    /// <summary>
+    /// <c>gh</c> with the rate limit watched. A held host runs nothing and answers at once with the reason.
+    /// A call that fails with a rate-limit answer starts a hold, and is answered with that reason as well, so
+    /// what is told on the first refusal is what is told on the rest. Only a failed call counts: a log that
+    /// prints the words is not a refusal.
+    /// </summary>
+    private async Task<Ran> RunAsync(IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var host = _host.Value;
+        if (host is null) return await _run(path, Env(), args, ct);
+
+        if (_limits.Until(host, _clock.GetUtcNow()) is { } held)
+            return new Ran(1, "", ForgeLimit.Reason(held));
+
+        var ran = await _run(path, Env(), args, ct);
+        if (ran.Code == 0 || !RateLimited(ran)) return ran;
+
+        return await HoldAsync(host, ct) is { } until ? new Ran(1, "", ForgeLimit.Reason(until)) : ran;
+    }
+
+    /// <summary>Whether what <c>gh</c> printed is GitHub refusing for want of allowance. <c>gh api</c> writes the message to stderr; a <c>--jq</c> call can print the body to stdout.</summary>
+    private static bool RateLimited(Ran ran) =>
+        RateLimitWords.Any(w => ran.Err.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || ran.Out.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly string[] RateLimitWords =
+        ["API rate limit exceeded", "API rate limit already exceeded", "secondary rate limit", "HTTP 429"];
+
+    /// <summary>
+    /// Holds <paramref name="host"/> until its allowance returns and says so once, returning when. The read
+    /// (<c>gh api rate_limit</c>, which costs nothing against the limit) goes straight to <c>gh</c>, never
+    /// through the gate, or a held host could not read its own reset. Until the latest <c>reset</c> among
+    /// the resources at 0; one minute where none is, as for a secondary limit; five where it cannot be read.
+    /// Null where the allowance is already back, and nothing is held.
+    /// </summary>
+    private async Task<DateTimeOffset?> HoldAsync(string host, CancellationToken ct)
+    {
+        var now = _clock.GetUtcNow();
+        var until = now + UnreadHold;
+        try
+        {
+            var read = await _run(path, Env(), ["api", "rate_limit", "--hostname", host], ct);
+            if (read.Code == 0) until = ResetOf(read.Out, now);
+        }
+        catch (JsonException) { }
+        catch (InvalidOperationException) { }
+        catch (FormatException) { }
+
+        if (until <= now) return null;
+
+        if (_limits.Hold(host, until, now))
+            _say?.Invoke($"hatch: {host} - GitHub's rate limit for this account is used up; no call goes there until {until.UtcDateTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)} UTC");
+
+        return until;
+    }
+
+    /// <summary>The latest <c>reset</c> among the <c>resources</c> whose <c>remaining</c> is 0, or a minute on where none is.</summary>
+    private static DateTimeOffset ResetOf(string json, DateTimeOffset now)
+    {
+        using var doc = JsonDocument.Parse(json);
+        DateTimeOffset? latest = null;
+        if (doc.RootElement.TryGetProperty("resources", out var resources) && resources.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var resource in resources.EnumerateObject())
+            {
+                if (resource.Value.ValueKind == JsonValueKind.Object
+                    && resource.Value.TryGetProperty("remaining", out var remaining) && remaining.ValueKind == JsonValueKind.Number
+                    && remaining.GetInt64() == 0
+                    && resource.Value.TryGetProperty("reset", out var reset) && reset.ValueKind == JsonValueKind.Number)
+                {
+                    var at = DateTimeOffset.FromUnixTimeSeconds(reset.GetInt64());
+                    if (latest is null || at > latest) latest = at;
+                }
+            }
+        }
+
+        return latest ?? now + SecondaryHold;
+    }
 
     private IReadOnlyDictionary<string, string> Env()
     {

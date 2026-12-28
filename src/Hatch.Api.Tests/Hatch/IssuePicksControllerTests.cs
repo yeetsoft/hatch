@@ -286,6 +286,7 @@ public class IssuePicksControllerTests
     public async Task AnApiKey_IsRefused_AndChangesNothing()
     {
         var h = await NewAsync();
+        await h.TurnKeysPickOffAsync();
         var issue = await h.FileAsync();
         var picks = Writing(h.Db, ApiKey(), browser: true, h.Time);
 
@@ -299,6 +300,7 @@ public class IssuePicksControllerTests
     public async Task AKeylessRunner_IsRefused_AndChangesNothing()
     {
         var h = await NewAsync();
+        await h.TurnKeysPickOffAsync();
         var issue = await h.FileAsync();
         var caller = new StubCallerIdentity { Local = new Actor(ActorKind.Key, Guid.NewGuid(), "a-runner") };
         var picks = Writing(h.Db, caller, browser: true, h.Time);
@@ -313,7 +315,6 @@ public class IssuePicksControllerTests
     public async Task APersonWithNoSecFetchMode_IsRefused_AndChangesNothing()
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         var issue = await h.FileAsync();
         var picks = Writing(h.Db, new StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } }, browser: false, h.Time);
 
@@ -327,7 +328,6 @@ public class IssuePicksControllerTests
     public async Task APerson_RaisesAndClears_WithTheSettingOn()
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         var issue = await h.FileAsync();
         await h.SetAsync(issue.Key, new IssuePicksRequest("haiku", "low", null, null));
 
@@ -345,7 +345,6 @@ public class IssuePicksControllerTests
     public async Task AKey_SetsAPickWhereThereIsNone()
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         var issue = await h.FileAsync();
 
         var patched = await h.KeySetAsync(issue.Key, new IssuePicksRequest("opus", "max", "sonnet", "low"));
@@ -365,7 +364,6 @@ public class IssuePicksControllerTests
     public async Task AKey_LowersAPick()
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         var issue = await h.FileAsync();
         await h.SetAsync(issue.Key, new IssuePicksRequest("opus", "max", null, null));
 
@@ -380,7 +378,6 @@ public class IssuePicksControllerTests
     public async Task AKey_SendingTheHeldValue_WritesNothing()
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         var issue = await h.FileAsync();
         await h.SetAsync(issue.Key, new IssuePicksRequest("opus", "high", null, null));
         var before = await h.ReadAsync(issue.Key);
@@ -407,7 +404,6 @@ public class IssuePicksControllerTests
         string? planningModel, string? planningEffort, string? codingModel, string? codingEffort, string named)
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         var issue = await h.FileAsync();
         await h.SetAsync(issue.Key, new IssuePicksRequest("sonnet", "medium", "sonnet", "medium"));
         var before = await h.ReadAsync(issue.Key);
@@ -437,7 +433,6 @@ public class IssuePicksControllerTests
     public async Task AKeysBadValue_Is400_AndWritesNothing_EvenWithAGoodFieldBesideIt(string? model, string? effort)
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         var issue = await h.FileAsync();
         var picks = Writing(h.Db, ApiKey(), browser: false, h.Time);
 
@@ -469,6 +464,7 @@ public class IssuePicksControllerTests
     public async Task AKeysFiling_IsRefusedWhereTheSettingIsOff_AndFilesNothing()
     {
         var h = await NewAsync();
+        await h.TurnKeysPickOffAsync();
         h.BecomeKey();
 
         var result = await h.Issues.CreateIssue(h.Filing("haiku", null, null, null), default);
@@ -481,7 +477,6 @@ public class IssuePicksControllerTests
     public async Task AKeysFiling_WithTheSettingOn_SavesThePicks()
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         h.BecomeKey();
 
         var filed = Created(await h.Issues.CreateIssue(h.Filing(null, null, "opus", "low"), default));
@@ -501,7 +496,6 @@ public class IssuePicksControllerTests
     public async Task AKeysBadFiling_IsRefused_AndFilesNothing(string model, string? effort, int status)
     {
         var h = await NewAsync();
-        await h.LetKeysPickAsync();
         h.BecomeKey();
 
         var result = await h.Issues.CreateIssue(h.Filing(model, effort, "haiku", null), default);
@@ -514,6 +508,7 @@ public class IssuePicksControllerTests
     public async Task AKeysFiling_WithNoPick_NeedsNoSetting()
     {
         var h = await NewAsync();
+        await h.TurnKeysPickOffAsync();
         h.BecomeKey();
 
         var filed = await h.FileAsync();
@@ -561,9 +556,9 @@ public class IssuePicksControllerTests
                 PlanningModel: planningModel, PlanningEffort: planningEffort,
                 CodingModel: codingModel, CodingEffort: codingEffort);
 
-        public async Task LetKeysPickAsync()
+        public async Task TurnKeysPickOffAsync()
         {
-            (await Db.Projects.SingleAsync()).KeysPickModels = true;
+            (await Db.Projects.SingleAsync()).KeysPickModels = false;
             await Db.SaveChangesAsync();
         }
 

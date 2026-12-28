@@ -155,6 +155,22 @@ public class WorkControllerTests
         Assert.False(work.AllowsUnsignedCommits);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Work_SaysWhetherTheProjectLetsAKeyPickModels(bool keysPickModels)
+    {
+        var h = await NewAsync();
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.KeysPickModels = keysPickModels;
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("story", "a story", h.InProgress);
+
+        var work = Value(await h.Work.GetWork(Key(issue), null, default));
+
+        Assert.Equal(keysPickModels, work.KeysPickModels);
+    }
+
     // ---- Picking ----
 
     [Fact]
@@ -1400,6 +1416,134 @@ public class WorkControllerTests
 
         Assert.True(work.Hop);
         Assert.Null(work.Files);
+    }
+
+    // ---- Where in chat a ticket was filed from ----
+
+    [Theory]
+    [InlineData("demo-bugs")]
+    [InlineData(null)]
+    public async Task Work_ATicketFiledFromChat_CarriesItsOrigin(string? channel)
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+        story.ChatProvider = "slack";
+        story.ChatChannelName = channel;
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        Assert.Equal(new WorkChatOriginDto("slack", channel), work.ChatOrigin);
+    }
+
+    [Fact]
+    public async Task Work_ATicketFiledAnyOtherWay_CarriesNoChatOrigin()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(story), null, default)).ChatOrigin);
+    }
+
+    [Fact]
+    public async Task Work_AHop_CarriesNoChatOrigin()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var task = await h.FileAsync("task", "planned by its story", h.Todo, parentId: story.Id);
+        task.ChatProvider = "slack";
+        await h.Db.SaveChangesAsync();
+        await h.TickParentPullsAsync(h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.True(work.Hop);
+        Assert.Null(work.ChatOrigin);
+    }
+
+    // ---- The area and level a climb filed a ticket for ----
+
+    [Fact]
+    public async Task Work_ClimbLevel_ATicketAClimbFiled_CarriesItsAreaLevelAndBrief()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+        var area = await FiledByAClimbAsync(h, story);
+        h.Db.ProjectLadders.Add(new EfHatchProjectLadder
+        {
+            ProjectId = story.ProjectId, Stages = "{}",
+            Levels = JsonSerializer.Serialize(
+                new Dictionary<string, LadderLevelDto> { ["2"] = new(Name: "Proved", Meaning: "It is shown.", Brief: "  # Show it\nSend one.\n") },
+                LadderWrites.Json),
+            Version = 1, UpdatedAt = Now, UpdatedBy = "a person",
+        });
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        Assert.Equal(new WorkClimbLevelDto(area, "Alerts", 2, "Proved", "It is shown.", "# Show it\nSend one."), work.Climb);
+        Assert.Equal(new IssueClimbLevelDto(area, "Alerts", 2, "Proved"), work.Issue.ClimbLevel);
+    }
+
+    [Fact]
+    public async Task Work_ClimbLevel_WithNoLadder_IsTheHousesWordsAndNoBrief()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+        var area = await FiledByAClimbAsync(h, story);
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        var house = ReadinessScale.Levels[2];
+        Assert.Equal(new WorkClimbLevelDto(area, "Alerts", 2, house.Name, house.Meaning, null), work.Climb);
+    }
+
+    [Fact]
+    public async Task Work_ClimbLevel_AnOrdinaryTicket_CarriesNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(story), null, default)).Climb);
+    }
+
+    [Fact]
+    public async Task Work_ClimbLevel_AHop_CarriesNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var task = await h.FileAsync("task", "planned by its story", h.Todo, parentId: story.Id);
+        await FiledByAClimbAsync(h, task);
+        await h.TickParentPullsAsync(h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.True(work.Hop);
+        Assert.Null(work.Climb);
+    }
+
+    /// <summary>Records that a climb filed <paramref name="issue"/> for level 2 of a new area, and answers the area's id.</summary>
+    private static async Task<long> FiledByAClimbAsync(Harness h, EfHatchIssue issue)
+    {
+        var area = new EfHatchArea
+        {
+            ProjectId = issue.ProjectId, Position = 1, Name = "Alerts", GoalLevel = 4,
+            CreatedBy = "a person", CreatedAt = Now, UpdatedAt = Now,
+        };
+        h.Db.Areas.Add(area);
+        await h.Db.SaveChangesAsync();
+
+        var climb = new EfHatchAreaClimb
+        {
+            Id = Guid.CreateVersion7(), ProjectId = issue.ProjectId, AreaId = area.Id, RaisedByName = "a person", StartedAt = Now,
+        };
+        h.Db.AreaClimbs.Add(climb);
+        h.Db.AreaClimbIssues.Add(new EfHatchAreaClimbIssue
+        {
+            ClimbId = climb.Id, IssueId = issue.Id, ProjectId = issue.ProjectId, AreaId = area.Id, Level = 2, FiledAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+        return area.Id;
     }
 
     [Fact]
@@ -3088,11 +3232,23 @@ public class WorkControllerTests
         var expected = SendBackStreak.Count(whole, "in progress");
         Assert.Equal(2, expected);
 
-        Assert.Equal(expected, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", default));
+        Assert.Equal(expected, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", 3, default));
 
-        var counts = await SendBackStreak.CountsAsync(h.Db, [issue.Id, other.Id], "in progress", default);
+        var counts = await SendBackStreak.CountsAsync(h.Db, [issue.Id, other.Id], "in progress", 3, default);
         Assert.Equal(expected, counts[issue.Id]);
         Assert.False(counts.ContainsKey(other.Id));
+    }
+
+    /// <summary>A streak longer than the limit plus one reads as the limit plus one: the reads stop there.</summary>
+    [Fact]
+    public async Task SendBackStreak_PastTheLimit_ReadsAsOnePastIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "bounced far more often than the limit", h.InProgress);
+        await RoundTripsAsync(h, issue, Now, 6);
+
+        Assert.Equal(3, await SendBackStreak.ForIssueAsync(h.Db, issue.Id, "in progress", 2, default));
+        Assert.Equal(3, (await SendBackStreak.CountsAsync(h.Db, [issue.Id], "in progress", 2, default))[issue.Id]);
     }
 
     // ---- Refusals ----
@@ -3142,6 +3298,22 @@ public class WorkControllerTests
         Assert.Equal(WorkKinds.Advance, work.Kind);
         Assert.Equal("review", work.ToStatus!.Name);
         Assert.True(work.AsksReleaseNote);
+    }
+
+    [Fact]
+    public async Task AsksReleaseNote_IsFalseForAScreening_ButTrueForABrainstorm()
+    {
+        var h = await NewAsync();
+        var screening = await h.FileAsync("screening", "a look, no parent", h.InProgress);
+        var brainstorm = await h.FileAsync("brainstorm", "an idea, no parent", h.InProgress);
+
+        var looked = Value(await h.Work.GetWork(Key(screening), null, default));
+        var idea = Value(await h.Work.GetWork(Key(brainstorm), null, default));
+
+        Assert.Equal(WorkKinds.Advance, looked.Kind);
+        Assert.False(looked.AsksReleaseNote);
+        Assert.Equal(WorkKinds.Advance, idea.Kind);
+        Assert.True(idea.AsksReleaseNote);
     }
 
     [Fact]
@@ -7654,10 +7826,10 @@ public class WorkControllerTests
         Assert.Equal(new Dictionary<string, int> { ["queue"] = 4 }, probe.Tally.ByCaller.ToDictionary(p => p.Key, p => p.Value));
 
         // Trees built inside those scans are tagged queue. The controller builds
-        // one of its own outside any scan, so it carries the route - here the
-        // probe's stand-in, "test".
-        Assert.True(probe.TreeBuilds["queue"] > 0);
-        Assert.Equal(new[] { "queue", "test" }, probe.TreeBuilds.Keys.Order());
+        // none of its own since HA-3890: the rows' projection reads the load's, so
+        // the one tree is the load's, tagged queue.
+        Assert.Equal(1, probe.TreeBuilds["queue"]);
+        Assert.Equal(new[] { "queue" }, probe.TreeBuilds.Keys.Order());
     }
 
     [Fact]
@@ -10527,6 +10699,66 @@ public class WorkControllerTests
         Assert.Empty(await h.Db.Comments.Where(c => c.IssueId == issue.Id).ToListAsync());
     }
 
+    /// <summary>
+    /// An issue in review, filed the way the outside filer files one: through the contribution route, by
+    /// the loop's key, for a pull request opened under the forge login of a member whose switch is
+    /// <paramref name="optedIn"/>. Merged-clean and green, so the only thing deciding the hop is whether
+    /// the filing pre-approved it.
+    /// </summary>
+    private static async Task<(EfHatchStatus Approved, EfHatchIssue Issue)> FiledByAMemberAsync(Harness h, bool optedIn)
+    {
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+
+        var person = h.Actors.AddPerson("Octavia");
+        h.Db.ProjectMembers.Add(new EfHatchProjectMember
+        {
+            ProjectId = h.ProjectId, PersonId = person.Id, Role = ProjectMemberRole.Member,
+            ForgeLogin = "octo-cat", PreApprovesPullRequests = optedIn, CreatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var issue = await h.FileAsync("story", "filed from outside", h.Review);
+        var contributions = new IssueContributionController(
+            h.Db, h.Actors, TestClaims.With(), h.Caller,
+            new Runners(Options.Create(new HatchOptions()), Options.Create(new global::Hatch.Api.Services.Auth.AuthOptions()), new StubHatchRevision()),
+            h.Time);
+        Value(await contributions.PutIssueContribution(
+            Key(issue),
+            new ContributionRequest("https://example.com/pr/1", "topic", "Octo-Cat", "FIRST_TIME_CONTRIBUTOR", null, null, null, null, null),
+            default));
+
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+
+        return (approved, issue);
+    }
+
+    [Fact]
+    public async Task Hop_CarriesAnOptedInMembersFiledPullRequest_ToTheMergeColumn()
+    {
+        var h = await NewAsync();
+        var (approved, issue) = await FiledByAMemberAsync(h, optedIn: true);
+
+        var moved = Value(await h.Work.HopWork(Key(issue), null, null, null, default));
+
+        Assert.Equal(approved.Id, moved.StatusId);
+        Assert.Equal(PreApprovalLevels.PreApprovedName, moved.PreApproval);
+        Assert.Equal("Octavia", moved.Contribution!.PreApprovedFor);
+    }
+
+    [Fact]
+    public async Task Hop_LeavesAFiledPullRequest_WhereTheMembersSwitchIsOff()
+    {
+        var h = await NewAsync();
+        var (_, issue) = await FiledByAMemberAsync(h, optedIn: false);
+
+        var result = await h.Work.HopWork(Key(issue), null, null, null, default);
+
+        Assert.Equal(StatusCodes.Status409Conflict, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Equal(h.Review, (await h.Db.Issues.AsNoTracking().FirstAsync(i => i.Id == issue.Id)).StatusId);
+    }
+
     [Fact]
     public async Task Hop_OnAnIssueThatIsNotAHop_Is409AndWritesNothing()
     {
@@ -11900,6 +12132,85 @@ public class WorkControllerTests
         Assert.Equal($"1 unanswered question at build on {Key(issue)} - it is built, and a person answers before it merges", entry.Blocked);
         Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
         Assert.False(entry.Hop);
+    }
+
+    /// <summary>
+    /// A question at hold with a recommendation, asked two hours ago, then settled by the sweep to the project's
+    /// <paramref name="level"/> - the board's own path to a level, not a row written by hand.
+    /// </summary>
+    private static async Task<EfHatchComment> SettledByTheSweepAsync(
+        Harness h, EfHatchIssue issue, string level, IReadOnlyList<QuestionOptionDto>? options = null)
+    {
+        var question = await h.AskAsync(issue, "per-node or global?");
+        question.CreatedAt = Now.AddHours(-2);
+        question.Undo = QuestionUndo.Easy;
+        question.Options = Questions.WriteOptions(options ?? RecommendedOption);
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.QuestionClockEasyMinutes = 60;
+        project.QuestionClockLevel = level;
+        await h.Db.SaveChangesAsync();
+
+        await new QuestionSettleJob(h.Db, h.Time, NullLogger<QuestionSettleJob>.Instance).RunAsync(default);
+
+        Assert.Equal(level, (await h.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == question.Id)).Level);
+        return question;
+    }
+
+    [Fact]
+    public async Task Question_SettledToBuildByTheSweep_DispatchesAStoryInToDo_WhereItHeldAtHold()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "waiting a while", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        var asked = await h.AskAsync(issue, "per-node or global?");
+        Assert.NotNull(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+        h.Db.Comments.Remove(asked);
+        await h.Db.SaveChangesAsync();
+
+        await SettledByTheSweepAsync(h, issue, QuestionLevels.BuildName);
+
+        Assert.Null(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task Question_SettledOnTheFallbackByTheSweep_IsCarriedInBuildPastWithIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "waiting a while", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await SettledByTheSweepAsync(h, issue, QuestionLevels.BuildName, QuestionSettleWorld.Chore);
+
+        var work = Value(await h.Work.GetWork(Key(issue), null, default));
+
+        Assert.Equal("skip", Assert.Single(work.BuildPast!).SettledOn);
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName, true)]
+    [InlineData(QuestionLevels.MergeName, false)]
+    public async Task Question_SettledByTheSweep_HoldsTheApproveHopAtBuild_AndFreesItAtMerge(string level, bool held)
+    {
+        var h = await NewAsync();
+        await AddApprovedAsync(h);
+        var issue = await ReadyToMergeAsync(h);
+        await SettledByTheSweepAsync(h, issue, level);
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+
+        if (held)
+        {
+            Assert.Equal($"1 unanswered question at build on {Key(issue)} - it is built, and a person answers before it merges", entry.Blocked);
+            Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+            Assert.False(entry.Hop);
+        }
+        else
+        {
+            Assert.Null(entry.Blocked);
+            Assert.True(entry.Hop);
+            Assert.Equal(HopKinds.Approve, entry.HopKind);
+        }
     }
 
     [Fact]
@@ -14729,6 +15040,31 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task Trunk_AnEndedOutage_ForAPreApprovedContributionRunnersDoNotWork_IsMarked()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "a pre-approved contribution", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/9");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = "https://example.com/o/r/pull/9", HeadBranch = "feature/thing",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+            PreApprovedFor = Guid.NewGuid(),
+        });
+        await h.Db.SaveChangesAsync();
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await EndedOutageAsync(h);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.NotEqual(ReviewWork.ContributionHeld, entry.Blocked);
+        Assert.StartsWith(BringCurrentSentence, entry.Blocked);
+        Assert.True(Value(await h.Work.GetReview(null, true, default)).Single(r => r.Key == Key(issue)).BringCurrent);
+    }
+
+    [Fact]
     public async Task Trunk_AnEndedOutage_ForAReplacementPullRequest_IsMarked()
     {
         var h = await NewAsync();
@@ -16782,6 +17118,69 @@ public class WorkControllerTests
         Assert.Empty((await h.Db.Issues.Include(i => i.Events).FirstAsync(i => i.Id == issue.Id)).Events);
     }
 
+    /// <summary>
+    /// Every runner reports every merge it sees, and a refusal the row and the
+    /// columns answer alone must not pay for the claim lineage, which reads the
+    /// whole board.
+    /// </summary>
+    [Fact]
+    public async Task MergedWork_ARefusalTheRowAnswers_BuildsNoTree()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a different merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+
+        using var scope = ScanTally.Begin("POST /api/work/{key}/merged");
+        var result = await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/2", "somewhere:/checkouts/one"), default);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(0, scope.Tally.TreeBuilds);
+    }
+
+    /// <summary>The claim is still asked, last, once the row's own guards pass.</summary>
+    [Fact]
+    public async Task MergedWork_AClaimedIssue_IsStillRefusedOnTheLineage()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "being worked right now", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        await h.ClaimAsync(issue);
+
+        using var scope = ScanTally.Begin("POST /api/work/{key}/merged");
+        var result = await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.True(scope.Tally.TreeBuilds > 0, "the claim lineage was never read");
+    }
+
+    /// <summary>
+    /// A merge lands a gap below the bottom of the terminal column, whatever
+    /// else that column holds, and reading where the bottom is tracks none of
+    /// the cards already there.
+    /// </summary>
+    [Fact]
+    public async Task MergedWork_LandsAtTheBottomOfDone_WithoutTrackingWhatIsAlreadyThere()
+    {
+        var h = await NewAsync();
+        var closed = new List<EfHatchIssue>();
+        for (var i = 0; i < 3; i++) closed.Add(await h.FileAsync("task", $"closed long ago {i}", h.Done));
+        var issue = await h.FileAsync("task", "waiting on its merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        var bottom = await h.Db.Issues.AsNoTracking().Where(i => i.StatusId == h.Done).MaxAsync(i => i.Rank);
+        h.Db.ChangeTracker.Clear();
+
+        Value(await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default));
+
+        var tracked = h.Db.ChangeTracker.Entries<EfHatchIssue>().Select(e => e.Entity.Id).ToHashSet();
+        Assert.DoesNotContain(closed, c => tracked.Contains(c.Id));
+        var landed = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        Assert.Equal(h.Done, landed.StatusId);
+        Assert.Equal(bottom + RankService.Gap, landed.Rank);
+    }
+
     [Fact]
     public async Task MergedWork_Is404ForAKeyThatDoesNotParse()
     {
@@ -17170,6 +17569,504 @@ public class WorkControllerTests
 
         Assert.IsType<NotFoundResult>((await h.Work.PushbackWork(
             "AER-404", new PullRequestPushbackRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default)).Result);
+    }
+
+    // ---- Emptied: a runner reporting that the pull request changes no files ----
+
+    private const string EmptyPr = "https://example.com/o/r/pull/1868";
+    private const string EmptyRemote = "https://example.com/o/r";
+    private const string SecondRemote = "https://example.com/o/second";
+    private const string EmptyReason =
+        "pull request #1868 changes no files: everything on aer-1-thing is already in main";
+
+    private static readonly string EmptyHead = new('b', 40);
+
+    /// <summary>
+    /// A <c>none</c> check on one remote. <see cref="Harness.VerdictAsync"/>
+    /// names no branch for <c>none</c>, so the branch a runner read is set on
+    /// the row here.
+    /// </summary>
+    private static async Task NoneCheckAsync(
+        Harness h, EfHatchIssue issue, string remote = EmptyRemote, string? branch = "aer-1-thing")
+    {
+        await h.VerdictAsync(issue, MergeVerdicts.None, remote);
+        var (canonical, _) = RemoteIdentity.Canonical(remote);
+        var row = await h.Db.MergeChecks.SingleAsync(m => m.IssueId == issue.Id && m.Canonical == canonical);
+        row.Branch = branch;
+        row.BranchSha = branch is null ? null : EmptyHead;
+        await h.Db.SaveChangesAsync();
+    }
+
+    /// <summary>A ticket with an empty pull request and everything the board needs to agree: one bound repository, checked.</summary>
+    private static async Task<EfHatchIssue> EmptyRowAsync(
+        Harness h, int? statusId = null, string type = "task", long? parentId = null)
+    {
+        await h.BindRepositoryAsync(EmptyRemote);
+        var issue = await h.FileAsync(type, "its pull request changes nothing", statusId ?? h.Review, parentId: parentId);
+        await h.SetPullRequestAsync(issue, EmptyPr);
+        await NoneCheckAsync(h, issue);
+        return issue;
+    }
+
+    private static Task<ActionResult<IssueDto>> EmptiedAsync(
+        Harness h, EfHatchIssue issue, string url = EmptyPr, string? headSha = null) =>
+        h.Work.EmptiedWork(
+            Key(issue), new PullRequestEmptiedRequest(url, headSha ?? EmptyHead, "somewhere:/checkouts/one"), default);
+
+    private static async Task<string> AssertEmptiedRefusedAsync(
+        Harness h, EfHatchIssue issue, string url = EmptyPr, string? headSha = null)
+    {
+        var before = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        var events = await h.Db.IssueEvents.CountAsync(e => e.IssueId == issue.Id);
+        var comments = await h.Db.Comments.CountAsync(c => c.IssueId == issue.Id);
+
+        var result = await EmptiedAsync(h, issue, url, headSha);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        var row = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        Assert.Null(row.NoCode);
+        Assert.Null(row.NoCodeAt);
+        Assert.Equal(before.StatusId, row.StatusId);
+        Assert.Equal(before.UpdatedAt, row.UpdatedAt);
+        Assert.Equal(events, await h.Db.IssueEvents.CountAsync(e => e.IssueId == issue.Id));
+        Assert.Equal(comments, await h.Db.Comments.CountAsync(c => c.IssueId == issue.Id));
+        return Assert.IsType<string>(conflict.Value);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_FromReview_DeclaresNoCodeAndKeepsThePullRequest()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+
+        var answer = Value(await EmptiedAsync(h, issue));
+
+        Assert.Equal(EmptyReason, answer.NoCode);
+        Assert.Equal(EmptyPr, answer.PullRequestUrl);
+        Assert.Equal(h.Review, answer.StatusId);
+
+        var row = await h.Db.Issues.Include(i => i.Events).AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        Assert.Equal(EmptyReason, row.NoCode);
+        Assert.Equal(h.Time.GetUtcNow(), row.NoCodeAt);
+        Assert.Equal(h.Time.GetUtcNow(), row.UpdatedAt);
+        Assert.Equal(EmptyPr, row.PullRequestUrl);
+
+        var e = Assert.Single(row.Events);
+        Assert.Equal(EfHatchIssueEvent.NoCodeChanged, e.Kind);
+        Assert.Equal("hatch-loop", e.Actor);
+        var payload = JsonDocument.Parse(e.Payload!).RootElement;
+        Assert.Equal(JsonValueKind.Null, payload.GetProperty("from").ValueKind);
+        Assert.Equal(EmptyReason, payload.GetProperty("to").GetString());
+        Assert.Equal(EmptyPr, payload.GetProperty("pullRequest").GetString());
+
+        Assert.Empty(await h.Db.Comments.Where(c => c.IssueId == issue.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task EmptiedWork_FromTheMergeColumn_GoesBackToReviewAndIsDeclaredThere()
+    {
+        var h = await NewAsync();
+        var approved = await AddMergeColumnAsync(h);
+        var already = await h.FileAsync("task", "already up for review", h.Review, rank: 1024);
+        var issue = await EmptyRowAsync(h, approved);
+        await RecuseAndOmitAsync(h, issue);
+
+        var answer = Value(await EmptiedAsync(h, issue));
+
+        Assert.Equal(h.Review, answer.StatusId);
+        Assert.Equal(EmptyReason, answer.NoCode);
+
+        var row = await h.Db.Issues.Include(i => i.Events).AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        Assert.Equal(h.Review, row.StatusId);
+        Assert.True(row.Rank > already.Rank);
+        Assert.Null(row.ClosedAt);
+
+        var moved = Assert.Single(row.Events, e => e.Kind == EfHatchIssueEvent.StatusChanged);
+        var payload = JsonDocument.Parse(moved.Payload!).RootElement;
+        Assert.True(payload.GetProperty("emptied").GetBoolean());
+        Assert.False(payload.TryGetProperty("pushback", out _));
+        AssertColumns(moved, approved, h.Review);
+        Assert.Single(row.Events, e => e.Kind == EfHatchIssueEvent.NoCodeChanged);
+
+        Assert.Empty(await h.Db.Comments.Where(c => c.IssueId == issue.Id).ToListAsync());
+        await AssertRecusalEndedAsync(h, issue, h.Review);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_ASecondCall_AnswersAndWritesNothing()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        Value(await EmptiedAsync(h, issue));
+        var first = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+
+        var answer = Value(await EmptiedAsync(h, issue));
+
+        Assert.Equal(EmptyReason, answer.NoCode);
+        var row = await h.Db.Issues.Include(i => i.Events).AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        Assert.Equal(first.NoCodeAt, row.NoCodeAt);
+        Assert.Equal(first.UpdatedAt, row.UpdatedAt);
+        Assert.Single(row.Events);
+    }
+
+    /// <summary>A second bound repository the issue never touched: its check reads none and names no branch.</summary>
+    [Fact]
+    public async Task EmptiedWork_ASecondRepositoryWithNoBranch_Passes()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.BindRepositoryAsync(SecondRemote);
+        await NoneCheckAsync(h, issue, SecondRemote, branch: null);
+
+        Assert.Equal(EmptyReason, Value(await EmptiedAsync(h, issue)).NoCode);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_ACheckOnARepositoryNoLongerBound_IsNotCounted()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.VerdictAsync(issue, MergeVerdicts.Conflicted, SecondRemote);
+
+        Assert.Equal(EmptyReason, Value(await EmptiedAsync(h, issue)).NoCode);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_TrimsTheUrlAndTheSha()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+
+        Assert.Equal(EmptyReason, Value(await EmptiedAsync(h, issue, $" {EmptyPr} ", $" {EmptyHead} ")).NoCode);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_ALongBranchIsCutSoTheReasonFits()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(EmptyRemote);
+        var issue = await h.FileAsync("task", "a long branch", h.Review);
+        await h.SetPullRequestAsync(issue, EmptyPr);
+        await NoneCheckAsync(h, issue, branch: "aer-1-" + new string('x', 190));
+
+        var reason = Value(await EmptiedAsync(h, issue)).NoCode!;
+
+        Assert.Equal(NoCodeRequest.MaxLength, reason.Length);
+        Assert.StartsWith("pull request #1868 changes no files: everything on aer-1-x", reason, StringComparison.Ordinal);
+        Assert.EndsWith("x\u2026 is already in main", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_AUrlEndingInNoNumber_SaysThePullRequest()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/latest");
+
+        var answer = Value(await EmptiedAsync(h, issue, "https://example.com/o/r/pull/latest"));
+
+        Assert.Equal("the pull request changes no files: everything on aer-1-thing is already in main", answer.NoCode);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAColumnThatIsNeitherReviewNorMerge()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h, h.InProgress);
+
+        Assert.Equal(
+            "\"in progress\" is neither the review column nor the merge column - an empty pull request only matters there",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesWhenTheBoardHasNoReviewColumn()
+    {
+        var h = await NewAsync();
+        foreach (var id in new[] { h.Inbox, h.Todo, h.InProgress, h.Review, h.Done })
+            (await h.Db.Statuses.SingleAsync(s => s.Id == id)).IsDeferred = true;
+        var issue = await EmptyRowAsync(h, await AddMergeColumnAsync(h));
+
+        Assert.Equal(
+            "there is no review column on this board, so there is nowhere for this to finish",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAProjectThatLandsOnTheTrunk()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.SetLandingAsync(Landings.Trunk);
+
+        Assert.Equal(
+            "this project lands on the trunk, so there is no pull request to read as empty",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesWhenNoPullRequestIsRecorded()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "nothing recorded", h.Review);
+
+        Assert.Equal(
+            "no pull request is recorded on this issue, so there is nothing to read as empty",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAUrlThatIsNotTheRecordedOne()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+
+        Assert.Equal(
+            "\"https://example.com/o/r/pull/2\" is not the pull request recorded on this issue",
+            await AssertEmptiedRefusedAsync(h, issue, "https://example.com/o/r/pull/2"));
+    }
+
+    [Theory]
+    [InlineData(EmptyPr)]
+    [InlineData("https://EXAMPLE.com/o/r/pull/1868/")]
+    public async Task EmptiedWork_RefusesAContributionsOwnPullRequest(string contributed)
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = contributed, HeadBranch = "ar-77-something",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(
+            "this pull request came in as a contribution, so a person decides what an empty one means",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesWhenABoundRepositoryIsUnchecked()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.BindRepositoryAsync(SecondRemote);
+        var (canonical, _) = RemoteIdentity.Canonical(SecondRemote);
+
+        Assert.Equal(
+            $"no runner has checked {canonical} for this issue's branch yet",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Theory]
+    [InlineData(MergeVerdicts.Clean)]
+    [InlineData(MergeVerdicts.Conflicted)]
+    [InlineData(MergeVerdicts.Ambiguous)]
+    public async Task EmptiedWork_RefusesWhenACountedCheckIsNotNone(string verdict)
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.BindRepositoryAsync(SecondRemote);
+        await h.VerdictAsync(issue, verdict, SecondRemote);
+        var (canonical, _) = RemoteIdentity.Canonical(SecondRemote);
+
+        Assert.Equal(
+            $"the merge check on {canonical} reads {verdict}, so the branch is not already in the trunk",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesWhenNoCheckNamesABranch()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(EmptyRemote);
+        var issue = await h.FileAsync("task", "never pushed", h.Review);
+        await h.SetPullRequestAsync(issue, EmptyPr);
+        await NoneCheckAsync(h, issue, branch: null);
+
+        Assert.Equal(
+            "no merge check names a branch, so there is nothing to show the work is already in the trunk",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesWhenTwoChecksNameABranch()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.BindRepositoryAsync(SecondRemote);
+        await NoneCheckAsync(h, issue, SecondRemote);
+
+        Assert.Equal(
+            "2 repositories have a branch for this issue, and one of them may hold code that merged elsewhere",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAHeadTheMergeCheckDidNotRead()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        var other = new string('c', 40);
+
+        Assert.Equal(
+            $"\"{other}\" is not where the merge check read aer-1-thing - read it again",
+            await AssertEmptiedRefusedAsync(h, issue, headSha: other));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesOpenChildren_AndAllowsDoneOnes()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h, type: "story");
+        var child = await h.FileAsync("task", "still open", h.Todo, parentId: issue.Id);
+
+        Assert.Equal(
+            "this issue has children that are not done, so it has not finished",
+            await AssertEmptiedRefusedAsync(h, issue));
+
+        child.StatusId = h.Done;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(EmptyReason, Value(await EmptiedAsync(h, issue)).NoCode);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAClaimedIssue()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.ClaimAsync(issue);
+
+        await AssertEmptiedRefusedAsync(h, issue);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAHeldIssue()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.HoldAsync(issue);
+
+        Assert.StartsWith("held - ", await AssertEmptiedRefusedAsync(h, issue), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAStalledIssue()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.StallAsync(issue, h.Time.GetUtcNow());
+
+        Assert.StartsWith("stalled ", await AssertEmptiedRefusedAsync(h, issue), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAPausedProject()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused);
+
+        Assert.Equal(
+            "project AER is paused - a person set it aside",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesAPausedIssue()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.PauseAsync(issue);
+
+        Assert.Equal("this issue is paused - a person set it aside", await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Fact]
+    public async Task EmptiedWork_RefusesHumanWork()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        await h.HumanWorkAsync(issue, true);
+
+        Assert.Equal(
+            "this issue is human work, so a person says when it is finished",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmptiedWork_RefusesAnOpenQuestion_OwnOrInherited(bool onTheParent)
+    {
+        var h = await NewAsync();
+        var parent = await h.FileAsync("story", "the parent", h.InProgress);
+        var issue = await EmptyRowAsync(h, parentId: parent.Id);
+        await h.AskAsync(onTheParent ? parent : issue, "which way?");
+
+        Assert.Equal(
+            "a question on this issue or above it is still open",
+            await AssertEmptiedRefusedAsync(h, issue));
+    }
+
+    [Theory]
+    [InlineData("nonsense")]
+    [InlineData("AER-404")]
+    public async Task EmptiedWork_Is404ForAnUnknownKey(string key)
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Work.EmptiedWork(
+            key, new PullRequestEmptiedRequest(EmptyPr, EmptyHead, "somewhere:/checkouts/one"), default)).Result);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task HopWork_OnAnEmptiedRow_ClosesIt_PreApprovedOrUnderNoCodeCloses(bool preApproved, bool noCodeCloses)
+    {
+        var h = await NewAsync();
+        await h.SetNoCodeClosesAsync(noCodeCloses);
+        var issue = await EmptyRowAsync(h);
+        if (preApproved) await h.PreApprovedAsync(issue);
+        Value(await EmptiedAsync(h, issue));
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+        Assert.True(entry.Hop);
+        Assert.Equal(HopKinds.Close, entry.HopKind);
+
+        Value(await h.Work.HopWork(Key(issue), null, null, null, default));
+
+        var row = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        Assert.Equal(h.Done, row.StatusId);
+        Assert.Equal(EmptyPr, row.PullRequestUrl);
+        Assert.Equal(EmptyReason, row.NoCode);
+    }
+
+    /// <summary>
+    /// Neither pre-approved nor under NoCodeCloses, in a project where a
+    /// passing check approves the merge: a person's, with no hop and no check
+    /// session for the pull request still recorded.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnEmptiedRow_NeitherPreApprovedNorUnderNoCodeCloses_WaitsForAPerson(bool checkApprovesMerge)
+    {
+        var h = await NewAsync();
+        await ReviewCheckAsync(h);
+        await AddApprovedColumnAsync(h);
+        await h.SetCheckApprovesMergeAsync(checkApprovesMerge);
+        var issue = await EmptyRowAsync(h);
+        Value(await EmptiedAsync(h, issue));
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+
+        Assert.False(entry.Hop);
+        Assert.Equal(NoCode.Sentence, entry.Blocked);
     }
 
     // ---- Landed: carrying a trunk-landing issue judged "land" from review to the terminal column ----
@@ -17617,7 +18514,7 @@ public class WorkControllerTests
             Key(issue), new PullRequestClosedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default);
 
         Assert.Equal(
-            "\"in progress\" does not merge the pull request - a closed pull request only matters to the merge column",
+            "\"in progress\" neither merges the pull request nor finishes the ticket - a closed pull request only matters to the merge column and the done columns",
             Assert.IsType<ConflictObjectResult>(result.Result).Value);
     }
 
@@ -17672,6 +18569,138 @@ public class WorkControllerTests
 
         Assert.IsType<NotFoundResult>((await h.Work.ClosedWork(
             "AER-404", new PullRequestClosedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default)).Result);
+    }
+
+    // ---- Closed on a finished ticket, and the finished tickets' open pull requests ----
+
+    private const string FinishedPr = "https://example.com/o/r/pull/1";
+
+    /// <summary>A ticket in the done column, closed <paramref name="ago"/> before now, recording <paramref name="url"/>.</summary>
+    private static async Task<EfHatchIssue> FinishedTicketAsync(
+        Harness h, string title = "finished", string? url = FinishedPr, TimeSpan? ago = null, string? branch = null)
+    {
+        var issue = await h.FileAsync("task", title, h.Done);
+        issue.ClosedAt = Now - (ago ?? TimeSpan.FromDays(1));
+        issue.PullRequestUrl = url;
+        issue.PullRequestHeadBranch = branch;
+        await h.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    [Fact]
+    public async Task ClosedWork_OnAFinishedTicket_StampsOnceAndLeavesItsColumn()
+    {
+        var h = await NewAsync();
+        var issue = await FinishedTicketAsync(h);
+        var request = new PullRequestClosedRequest(FinishedPr, "somewhere:/checkouts/one");
+
+        var result = Value(await h.Work.ClosedWork(Key(issue), request, default));
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        await h.Work.ClosedWork(Key(issue), request, default);
+
+        var row = await h.Db.Issues.Include(i => i.Events).FirstAsync(i => i.Id == issue.Id);
+        Assert.Equal(Now, row.PullRequestClosedAt);
+        Assert.Equal(h.Done, row.StatusId);
+        Assert.Equal(h.Done, result.StatusId);
+        Assert.Equal(EfHatchIssueEvent.PullRequestClosed, Assert.Single(row.Events).Kind);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_ListsAFinishedTicketsOpenPullRequestWithItsBranch()
+    {
+        var h = await NewAsync();
+        var issue = await FinishedTicketAsync(h, branch: "topic");
+
+        var row = Assert.Single(Value(await h.Work.GetFinishedPullRequests(null, true, default)));
+
+        Assert.Equal((Key(issue), FinishedPr, "topic"), (row.Key, row.PullRequestUrl, row.Branch));
+        Assert.Equal(Key(issue)[..Key(issue).IndexOf('-')], row.ProjectKey);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_AnswersNothingForACallerThatDeclaresNothing()
+    {
+        var h = await NewAsync();
+        await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(null, null, default)));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_ListsNewestFirst()
+    {
+        var h = await NewAsync();
+        var older = await FinishedTicketAsync(h, "older", "https://example.com/o/r/pull/1", TimeSpan.FromDays(10));
+        var newer = await FinishedTicketAsync(h, "newer", "https://example.com/o/r/pull/2", TimeSpan.FromDays(2));
+
+        var rows = Value(await h.Work.GetFinishedPullRequests(null, true, default));
+
+        Assert.Equal([Key(newer), Key(older)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsWhatIsNotACandidate()
+    {
+        var h = await NewAsync();
+        var kept = await FinishedTicketAsync(h, "kept", "https://example.com/o/r/pull/1");
+        await FinishedTicketAsync(h, "too old", "https://example.com/o/r/pull/2", TimeSpan.FromDays(31));
+        await FinishedTicketAsync(h, "no pull request", null);
+
+        var marked = await FinishedTicketAsync(h, "already closed", "https://example.com/o/r/pull/3");
+        marked.PullRequestClosedAt = Now;
+
+        var contributed = await FinishedTicketAsync(h, "a contribution's own", "https://example.com/o/r/pull/4");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = contributed.Id, OriginInstance = "elsewhere", OriginKey = "EL-1", PullRequestUrl = "https://example.com/o/r/pull/4/",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+
+        await FinishedTicketAsync(h, "sharing with a ticket in review", "https://example.com/o/r/pull/5");
+        var reviewing = await h.FileAsync("task", "still in review", h.Review);
+        reviewing.PullRequestUrl = "https://example.com/o/r/pull/5";
+
+        var unfinished = await h.FileAsync("task", "in progress", h.InProgress);
+        unfinished.PullRequestUrl = "https://example.com/o/r/pull/6";
+        await h.Db.SaveChangesAsync();
+
+        var rows = Value(await h.Work.GetFinishedPullRequests(null, true, default));
+
+        Assert.Equal([Key(kept)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_KeepsATicketWhoseUrlIsSharedOnlyWithAnotherFinishedOne()
+    {
+        var h = await NewAsync();
+        await FinishedTicketAsync(h, "one", FinishedPr);
+        await FinishedTicketAsync(h, "two", FinishedPr);
+
+        Assert.Equal(2, Value(await h.Work.GetFinishedPullRequests(null, true, default)).Count);
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsATrunkProject()
+    {
+        var h = await NewAsync();
+        await h.SetLandingAsync(Landings.Trunk);
+        await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(null, true, default)));
+    }
+
+    [Fact]
+    public async Task FinishedPullRequests_OmitsAProjectWhoseCheckoutTheCallerLacks()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var issue = await FinishedTicketAsync(h);
+
+        Assert.Empty(Value(await h.Work.GetFinishedPullRequests(["https://example.com/other/repo"], false, default)));
+
+        var row = Assert.Single(Value(await h.Work.GetFinishedPullRequests(["https://example.com/o/r"], false, default)));
+        Assert.Equal(Key(issue), row.Key);
+        Assert.Equal("example.com/o/r", Assert.Single(row.Repositories).Canonical);
     }
 
     // ---- Verdict apply ----

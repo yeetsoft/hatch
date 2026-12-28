@@ -152,6 +152,39 @@ public class SlackAccountsPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, $"{Row}:has-text(\"Acme\")");
             Assert.Equal(2, await CountAsync(harness, deadline, $"{Row}:has-text(\"Acme\") input:checked"));
 
+            // One runner makes no menu; two make one, on the linked row only. Chosen, it is saved and survives a
+            // reload, and Ask me each time clears it.
+            await deadline.BoundAsync("minting Nimbus", () => PostAsync(http, "/api/runners", new { name = "Nimbus" }));
+            await harness.GoToAsync(deadline, "/settings");
+            await harness.WaitForVisibleAsync(deadline, $"{Row}:has-text(\"Acme\")");
+            Assert.Equal(0, await CountAsync(harness, deadline, RunnerMenu("Acme")));
+            await deadline.BoundAsync("minting Cirrus", () => PostAsync(http, "/api/runners", new { name = "Cirrus" }));
+            await harness.GoToAsync(deadline, "/settings");
+            await harness.WaitForVisibleAsync(deadline, RunnerMenu("Acme"));
+            Assert.Equal(0, await CountAsync(harness, deadline, RunnerMenu("Globex")));
+            Assert.Equal(3, await CountAsync(harness, deadline, RunnerMenu("Acme") + " option"));
+            Assert.Equal("", await RunnerChoiceAsync(harness, deadline));
+            Assert.Contains("Ask me each time", await TextAsync(harness, deadline, RunnerMenu("Acme")));
+            Assert.Contains("Cirrus (off)", await TextAsync(harness, deadline, RunnerMenu("Acme")));
+            await AssertFitsAsync(harness, deadline, profile);
+
+            await SetRunnerAsync(harness, deadline, "Cirrus");
+            await harness.GoToAsync(deadline, "/settings");
+            await harness.WaitForVisibleAsync(deadline, RunnerMenu("Acme"));
+            Assert.Equal("Cirrus", await RunnerChoiceAsync(harness, deadline));
+            // The switches beside it are as they were left.
+            Assert.Equal(2, await CountAsync(harness, deadline, $"{Row}:has-text(\"Acme\") input:checked"));
+            await harness.EvaluateAsync<bool>(
+                deadline, "scrolling the Slack accounts section into view",
+                "() => { document.querySelector('.hatch-slack-accounts')?.scrollIntoView({ block: 'center' }); return true; }");
+            await AssertFitsAsync(harness, deadline, profile);
+            output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "settings-slack-runner"));
+
+            await SetRunnerAsync(harness, deadline, "");
+            await harness.GoToAsync(deadline, "/settings");
+            await harness.WaitForVisibleAsync(deadline, RunnerMenu("Acme"));
+            Assert.Equal("", await RunnerChoiceAsync(harness, deadline));
+
             // A refusal on file is shown under the row, with Slack's own sentence.
             await SeedRefusalAsync(harness.Services, "Acme", "channel_not_found");
             await harness.GoToAsync(deadline, "/settings");
@@ -262,6 +295,27 @@ public class SlackAccountsPageTests(ITestOutputHelper output)
             "const i = box && box.querySelector('input[type=checkbox]'); " +
             "return !!i && i.checked === w && !i.disabled; }",
             new object[] { workspaceName, label, wanted });
+    }
+
+    /// <summary>The select that picks the runner for Slack conversations on the named workspace's row.</summary>
+    private static string RunnerMenu(string workspaceName) =>
+        $"{Row}:has-text(\"{workspaceName}\") label:has-text(\"Runner for Slack conversations\") select";
+
+    /// <summary>The value Acme's runner menu stands on: the runner's name, or an empty string for Ask me each time.</summary>
+    private static Task<string> RunnerChoiceAsync(E2eHarness harness, Deadline deadline) =>
+        deadline.BoundAsync("reading the runner menu", () => harness.Page!.Locator(RunnerMenu("Acme")).First.InputValueAsync());
+
+    /// <summary>Chooses in Acme's runner menu, and waits for the menu to stand on it and be enabled again: a saved change.</summary>
+    private static async Task SetRunnerAsync(E2eHarness harness, Deadline deadline, string value)
+    {
+        await harness.SelectOptionAsync(deadline, RunnerMenu("Acme"), value);
+        await harness.WaitForFunctionAsync(
+            deadline, $"waiting for Acme's runner menu to hold {(value.Length == 0 ? "Ask me each time" : value)}",
+            "(v) => { const rows = [...document.querySelectorAll('.hatch-slack-account')]; " +
+            "const row = rows.find(x => x.textContent.includes('Acme')); " +
+            "const s = row && row.querySelector('select'); " +
+            "return !!s && s.value === v && !s.disabled; }",
+            value);
     }
 
     /// <summary>Sets a workspace's Slack link's last refusal, as a real refusal would leave it.</summary>

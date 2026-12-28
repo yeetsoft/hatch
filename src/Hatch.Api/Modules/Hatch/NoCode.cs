@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Hatch.Api.Ef;
+using Hatch.Contracts;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -94,6 +95,57 @@ public static class NoCode
             Actor = actor,
             Kind = EfHatchIssueEvent.NoCodeChanged,
             Payload = JsonSerializer.Serialize(new { from, to = (string?)null, standing = standing.Name }),
+            At = now,
+        };
+    }
+
+    /// <summary>
+    /// Why a ticket whose pull request changes no files needed no code, in at
+    /// most <see cref="NoCodeRequest.MaxLength"/> characters: a long branch
+    /// name is cut short, so the sentence still ends on the trunk.
+    /// </summary>
+    public static string EmptiedReason(string url, string branch, string trunk)
+    {
+        var last = url.TrimEnd('/').Split('/')[^1];
+        var named = last.Length > 0 && last.All(char.IsAsciiDigit) ? $"pull request #{last}" : "the pull request";
+        string Say(string name) => $"{named} changes no files: everything on {name} is already in {trunk}";
+
+        var reason = Say(branch);
+        if (reason.Length <= NoCodeRequest.MaxLength) return reason;
+
+        reason = Say(Cut(branch, branch.Length - (reason.Length - NoCodeRequest.MaxLength)));
+
+        // A trunk name long enough to overrun on its own is cut with the rest.
+        return reason.Length <= NoCodeRequest.MaxLength ? reason : Cut(reason, NoCodeRequest.MaxLength);
+    }
+
+    /// <summary>At most <paramref name="length"/> characters, the last of them an ellipsis, never splitting a surrogate pair.</summary>
+    private static string Cut(string text, int length)
+    {
+        var keep = Math.Max(length - 1, 0);
+        if (keep > 0 && char.IsHighSurrogate(text[keep - 1])) keep--;
+        return text[..keep] + "\u2026";
+    }
+
+    /// <summary>
+    /// Declares the issue finished with no code on the board's own reading of
+    /// an empty pull request, and returns the event to add. The pull request
+    /// stays recorded. The one declaration made beside a pull request:
+    /// <see cref="IssueNoCodeController"/> refuses one.
+    /// </summary>
+    public static EfHatchIssueEvent Declare(
+        EfHatchIssue issue, string reason, string pullRequest, string actor, DateTimeOffset now)
+    {
+        var from = issue.NoCode;
+        issue.NoCode = reason;
+        issue.NoCodeAt = now;
+        issue.UpdatedAt = now;
+
+        return new EfHatchIssueEvent
+        {
+            Actor = actor,
+            Kind = EfHatchIssueEvent.NoCodeChanged,
+            Payload = JsonSerializer.Serialize(new { from, to = reason, pullRequest }),
             At = now,
         };
     }

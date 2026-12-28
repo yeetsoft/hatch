@@ -667,6 +667,9 @@ public class IssueClaimController(
         Guid? keyId = null;
         if (callerKey is { } key)
         {
+            // No bound on LastSeenAt, on purpose: a session the runner left open and a read has not swept yet
+            // is still this one, and the write below is what brings it back. Bounded, a stale-but-open row
+            // would never be touched, and ReviveAsync only finds ended rows.
             sessions = await db.RunnerSessions
                 .Where(s => s.ApiKeyId == key.Id && s.Where == claim.Runner && s.EndedAt == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.LastSeenAt, now), ct);

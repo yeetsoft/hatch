@@ -117,7 +117,8 @@ public class QuestionPressReplyContentTests
 
     [Theory]
     [InlineData(PressCase.Answered)]
+    [InlineData(PressCase.ClockStopped)]
     [InlineData(PressCase.Ignored)]
-    public void APressThatAnsweredOrWasNotOurs_NeedsNoReply(PressCase which) =>
+    public void APressThatDidItsWorkOrWasNotOurs_NeedsNoReply(PressCase which) =>
         Assert.Null(QuestionPressReplyContent.Build(On(), new PressOutcome(which, "HA-1", 7)));
 }

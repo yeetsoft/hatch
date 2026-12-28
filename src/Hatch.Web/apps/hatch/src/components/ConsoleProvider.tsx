@@ -8,7 +8,8 @@ import { consoleSource } from '../lib/consoleSource';
 import { filingSource } from '../lib/filingSource';
 import { focusedIssueKey, issueInView } from '../lib/issueInView';
 import { closeSlot, openAnother, openFirst, slotOrder } from '../lib/newIssueSlots';
-import { BOARD, HOME } from '../lib/nav';
+import { ASK_ABOUT } from '../lib/assistantPanel';
+import { ASSISTANT_ROW, BOARD, HOME } from '../lib/nav';
 import { OPEN_QUEUE, OPEN_TRAINS, scopedPath } from '../lib/scope';
 import {
   currentPlatform,
@@ -19,8 +20,10 @@ import {
   isPrintShortcut,
   isTypingTarget,
 } from '../lib/shortcuts';
-import { ConsoleContext } from '../lib/useConsole';
+import { ConsoleContext, IssueInViewContext } from '../lib/useConsole';
 import type { ConsoleControl, ConsoleHost, HeldMoves } from '../lib/useConsole';
+import { useAssistantPanel } from '../lib/useAssistantPanel';
+import { matchesWidePanel } from '../lib/viewport';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useMe } from '../lib/useMe';
 import { useCanAddDialog } from '../lib/useCanAddDialog';
@@ -93,6 +96,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { isAdmin } = useMe();
   const { setChoice } = useTheme();
+  const assistantPanel = useAssistantPanel();
   const scope = useScope();
   const [open, setOpen] = useState(false);
   /** How the console was opened: what the prompt starts with (`?` on help, else
@@ -104,8 +108,33 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   // The columns from the same read, for the dialog's "Starts in" off the board.
   const [filingStatuses, setFilingStatuses] = useState<Status[]>([]);
   const [moves, setMoves] = useState<HeldMoves | null>(null);
+  /** `moves` as of now, for what is called outside a render. */
+  const held = useRef<HeldMoves | null>(null);
+  useEffect(() => {
+    held.current = moves;
+  }, [moves]);
   /** The card that had keyboard focus as `/` was pressed, before the prompt took it. */
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  /** The board card last looked at - focused, or peeked - surviving both a
+      peek's close and a click (the bar entry's own) stealing focus away from a
+      card: "who had it last" is not "who has it now". Feeds the Assistant
+      panel's issueInView, not the console's own focusedKey above, which is
+      captured once as `/` opens it and is a different thing. */
+  const [stickyBoardKey, setStickyBoardKey] = useState<string | null>(null);
+  // Mounted unconditionally - independent of whether the console is open.
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const key = focusedIssueKey(e.target as Element | null);
+      if (key !== null) setStickyBoardKey(key);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, []);
+  // A peek's card becomes the sticky one the moment it opens; closing it
+  // (`peekedKey` back to null) leaves the sticky value alone.
+  useEffect(() => {
+    if (moves?.peekedKey) setStickyBoardKey(moves.peekedKey);
+  }, [moves?.peekedKey]);
   /** The New issue dialogs that are open, by slot, in the order they were opened. */
   const [slots, setSlots] = useState<number[]>([]);
   const filing = slots.length > 0;
@@ -118,11 +147,20 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
      render again when the host does. */
   const filer = useRef<() => void>(() => {});
   const control = useMemo<ConsoleControl>(
-    () => ({ setHost: setHostState, setMoves, newIssue: () => filer.current() }),
+    () => ({
+      setHost: setHostState,
+      setMoves,
+      newIssue: () => filer.current(),
+    }),
     [],
   );
   const paused = host?.paused ?? false;
   const hosted = host !== null;
+  // Leaving the board (the only ConsoleHost) drops the memory of what was last
+  // looked at; a later visit starts clean.
+  useEffect(() => {
+    if (!hosted) setStickyBoardKey(null);
+  }, [hosted]);
 
   /* The host as of now, for a filing that finishes after the page has changed. */
   const hostRef = useRef<ConsoleHost | null>(null);
@@ -231,10 +269,6 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
   /* The question after a move: the same hook the pages use, over the registered
      page's own reload and bookkeeping through wrappers that never change. */
-  const held = useRef<HeldMoves | null>(null);
-  useEffect(() => {
-    held.current = moves;
-  }, [moves]);
   const reload = useCallback(() => held.current?.reload() ?? Promise.resolve(), []);
   const closed = useCallback((offer: CloseOffer, changed: string[]) => held.current?.onClosed(offer, changed), []);
   const closing = useCloseSubtree(reload, closed);
@@ -262,6 +296,11 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     };
   }, [viewKey, cards, statuses, moves]);
 
+  /* What the Assistant panel offers to ask about: an issue page's own key
+     always wins, matching viewKey's own precedence above; off the board and
+     off an issue page there is nothing to be sticky about, so it is null. */
+  const liveViewKey = moves?.pageKey ?? (hosted ? stickyBoardKey : null);
+
   const onMove = async (key: string, statusId: number): Promise<MoveOutcome> => {
     if (!held.current) return 'moved';
     let offered = false;
@@ -278,6 +317,18 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     if (change.kind === 'priority') await setPriority(key, change.level);
     else await setPreApproval(key, change.level);
     await held.current?.reload();
+  };
+
+  // Ask the Assistant: the peek goes, the docked panel opens on a new
+  // conversation about the card in view, and the page stays where it is. In a
+  // window too narrow to dock it, the Assistant page opens instead and offers
+  // to ask about the card.
+  const onAskAssistant = () => {
+    setOpen(false);
+    host?.closePeek();
+    const key = view?.card.key ?? null;
+    if (matchesWidePanel()) assistantPanel.openFor(key);
+    else navigate(scopedPath(ASSISTANT_ROW.to, scope.keys), key === null ? undefined : { state: { [ASK_ABOUT]: key } });
   };
 
   const onTake = (card: IssueCard) => {
@@ -335,7 +386,10 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   // What a command that closes the console runs against. The prompt has already
   // given focus back, so a theme change leaves the person where they were; a
   // page change then takes them away from it.
-  const env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'openTrains' | 'print'> = {
+  const env: Pick<
+    CommandEnv,
+    'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'openTrains' | 'print' | 'askAssistant'
+  > = {
     print: () => setPrinting(true),
     go: (path) => navigate(scopedPath(path, scope.keys)),
     setTheme: setChoice,
@@ -352,6 +406,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         : navigate(scopedPath(BOARD, scope.keys), { replace: pathname === HOME || pathname === BOARD, state: { [OPEN_TRAINS]: true } }),
     changeFilter: (next) => host?.filters.onChange(next),
     newIssue: fileNew,
+    askAssistant: onAskAssistant,
   };
 
   // Each dialog's filing, the same whichever of them filed it: the host's own step first - the board
@@ -368,55 +423,57 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
   return (
     <ConsoleContext.Provider value={control}>
-      {children}
-      {open && (
-        <OmniBar
-          initialQuery={opened.query}
-          openedByPrint={opened.byPrint}
-          cards={cards}
-          statuses={statuses}
-          visibleKeys={host ? host.visibleKeys : null}
-          scopeKeys={scope.keys}
-          projects={scope.projects}
-          allProjects={scope.allProjects}
-          scopeIds={scope.ids}
-          onTake={onTake}
-          onTakeKey={onTakeKey}
-          onSearch={onSearch}
-          commandContext={commandContext}
-          env={env}
-          closing={closing}
-          onMove={onMove}
-          onSet={onSet}
-          onClose={close}
-        />
-      )}
-      <ModalRow
-        open={filing}
-        onScrimClick={slots.length === 1 ? () => setSlots(closeSlot(slots, slots[0])) : undefined}
-        after={
-          canAdd ? (
-            <Button className="hatch-newissue-another" onClick={() => setSlots(openAnother)}>
-              Another new issue
-            </Button>
-          ) : null
-        }
-      >
-        {slotOrder(slots).map((slot) => (
-          <NewIssueDialog
-            key={slot}
-            open={slots.includes(slot)}
-            projects={feed.projects}
-            candidates={feed.candidates}
-            statuses={feed.statuses}
-            defaultProjectKey={feed.defaultProjectKey}
-            directory={directory}
-            onClose={() => setSlots((open) => closeSlot(open, slot))}
+      <IssueInViewContext.Provider value={liveViewKey}>
+        {children}
+        {open && (
+          <OmniBar
+            initialQuery={opened.query}
+            openedByPrint={opened.byPrint}
+            cards={cards}
+            statuses={statuses}
+            visibleKeys={host ? host.visibleKeys : null}
             scopeKeys={scope.keys}
-            onCreated={onCreated}
+            projects={scope.projects}
+            allProjects={scope.allProjects}
+            scopeIds={scope.ids}
+            onTake={onTake}
+            onTakeKey={onTakeKey}
+            onSearch={onSearch}
+            commandContext={commandContext}
+            env={env}
+            closing={closing}
+            onMove={onMove}
+            onSet={onSet}
+            onClose={close}
           />
-        ))}
-      </ModalRow>
+        )}
+        <ModalRow
+          open={filing}
+          onScrimClick={slots.length === 1 ? () => setSlots(closeSlot(slots, slots[0])) : undefined}
+          after={
+            canAdd ? (
+              <Button className="hatch-newissue-another" onClick={() => setSlots(openAnother)}>
+                Another new issue
+              </Button>
+            ) : null
+          }
+        >
+          {slotOrder(slots).map((slot) => (
+            <NewIssueDialog
+              key={slot}
+              open={slots.includes(slot)}
+              projects={feed.projects}
+              candidates={feed.candidates}
+              statuses={feed.statuses}
+              defaultProjectKey={feed.defaultProjectKey}
+              directory={directory}
+              onClose={() => setSlots((open) => closeSlot(open, slot))}
+              scopeKeys={scope.keys}
+              onCreated={onCreated}
+            />
+          ))}
+        </ModalRow>
+      </IssueInViewContext.Provider>
     </ConsoleContext.Provider>
   );
 }

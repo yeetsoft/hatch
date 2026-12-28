@@ -40,7 +40,7 @@ public static class ChangelogFiles
         if (projectIds.Count == 0) return null;
 
         var rows = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-            .Where(i => i.ParentId == null && i.Status!.IsTerminal && i.ClosedAt != null && projectIds.Contains(i.ProjectId)
+            .Where(i => i.ParentId == null && !EfHatchIssue.LeftOutOfChangelog.Contains(i.Type) && i.Status!.IsTerminal && i.ClosedAt != null && projectIds.Contains(i.ProjectId)
                         && !db.ChangelogTasks.Any(t => t.IssueId == i.Id))
             .Select(i => new
             {

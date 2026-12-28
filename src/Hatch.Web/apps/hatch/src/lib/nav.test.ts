@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import appSource from '../App.tsx?raw';
-import { BOARD, HOME, HOME_LABEL, NAV, PECK_ROW, PHONE_ONLY, activeGroup, homeAddress, homeLabel, isHomeCurrent, navFor, navRows } from './nav';
+import redirectSource from './readinessRedirect.tsx?raw';
+import { ASSISTANT_ROW, BOARD, HOME, HOME_LABEL, NAV, DOCS_ROW, PECK_ROW, activeGroup, homeAddress, homeLabel, isHomeCurrent, menuLit, navFor, navRows } from './nav';
 import type { NavEntry } from './nav';
 
 // Excluded on purpose: /issues/:key is reached from a card, and
@@ -9,8 +10,8 @@ import type { NavEntry } from './nav';
 // /reports/wip and /reports/time-split from the Reports index, and
 // /changelog from the docs Reference section, never the nav;
 // /docs/* is the same page as /docs, for any path under it; / is the logo's and /docs the
-// settings menu's and the phone list's (below), neither a bar entry; /board is the board's own
-// address, which the bar offers only as a stand-in for Ambitions (navFor's home argument), never as a
+// settings menu's, neither a bar entry; /board is the board's own
+// address, which Track offers only as a stand-in for Ambitions or Readiness (navFor's home argument), never as a
 // NAV row; /settings and * (the
 // unknown-route fallback) are not pages a menu lists. :name is /runners'
 // nested detail route - the regex below captures a nested <Route>'s path
@@ -18,7 +19,8 @@ import type { NavEntry } from './nav';
 // /ballot is reached from the attention panel, the Ambitions strip and the console, never the nav.
 // /design/:slug is reached from the gallery's own rail, and /design itself
 // only redirects to its first slug - neither is a bar entry; /design alone
-// (below, in NAV) is the row that opens it.
+// (below, in NAV) is the row that opens it. /assistant and one conversation of it have no bar entry yet:
+// HA-3684 adds it.
 const EXCLUDED_ROUTES = new Set([
   '/',
   '/board',
@@ -35,10 +37,21 @@ const EXCLUDED_ROUTES = new Set([
   '/reports/time-split',
   '/changelog',
   '/bulk',
+  // The old Readiness address redirects to /portfolio, so it is no row of its own.
+  '/readiness',
+  // The old Pitches address redirects to /portfolio's proposals.
+  '/pitches',
   '/ballot',
   '/docs/*',
   '/settings',
   '/design/:slug',
+  // A project's ladder is one project's setting, reached from its dialog, not from the bar.
+  '/projects/:id/ladder',
+  '/assistant',
+  '/assistant/:id',
+  // One area's page, reached from its open detail on Portfolio.
+  '/readiness/products/:id',
+  '/readiness/products/:id/next-levels',
   ':name',
   '*',
 ]);
@@ -78,6 +91,12 @@ describe('NAV', () => {
     expect(appSource).not.toContain('BulkPage');
   });
 
+  it('redirects /readiness to /portfolio, keeping the query and hash and replacing the entry', () => {
+    expect(appSource).toContain('<Route path="/portfolio" element={<ReadinessPage />} />');
+    expect(appSource).toContain('<Route path="/readiness" element={<ReadinessRedirect />} />');
+    expect(redirectSource).toContain("<Navigate to={{ pathname: '/portfolio', search, hash }} replace />");
+  });
+
   it('redirects /changelog to the report, replacing the entry, with the old page gone', () => {
     expect(appSource).toContain('<Route path="/changelog" element={<Navigate to="/reports/changelog" replace />} />');
     expect(appSource).not.toContain('ChangelogPage');
@@ -85,13 +104,19 @@ describe('NAV', () => {
 });
 
 describe('the bar', () => {
-  it('shows Search, Ambitions, Track, Agents and Manage and nothing else, for anybody', () => {
+  it('shows Search, Track, Agents and Manage and nothing else, for anybody', () => {
     for (const isAdmin of [false, true]) {
-      expect(navFor(isAdmin).map((entry) => entry.label)).toEqual(['Search', 'Ambitions', 'Track', 'Agents', 'Manage']);
+      expect(navFor(isAdmin).map((entry) => entry.label)).toEqual(['Search', 'Track', 'Agents', 'Manage']);
     }
   });
 
-  it('has no Ballot entry in the bar or the phone rows, for anybody', () => {
+  it('has no top-level link to Ambitions or Readiness: both are rows of Track', () => {
+    const links = NAV.flatMap((entry) => (entry.kind === 'link' ? [entry.to] : []));
+    expect(links).not.toContain('/ambitions');
+    expect(links).not.toContain('/portfolio');
+  });
+
+  it('has no Ballot entry in the bar or the menu rows, for anybody', () => {
     for (const isAdmin of [false, true]) {
       const tos = navFor(isAdmin).flatMap((entry) => (entry.kind === 'link' ? [entry.to] : entry.rows.map((row) => row.to)));
       expect(tos).not.toContain('/ballot');
@@ -119,12 +144,13 @@ describe('the bar', () => {
     expect(homeLabel('board')).toBe('Board');
     expect(homeLabel(undefined)).toBe('Board');
     expect(homeLabel('ambitions')).toBe('Ambitions');
+    expect(homeLabel('readiness')).toBe('Portfolio');
   });
 
-  it('puts Dreams, Pitches, Plan, Reports and History under Track, in that order', () => {
+  it('puts Ambitions, Readiness, Dreams, Plan, Reports and History under Track, in that order', () => {
     const track = NAV.find((entry) => entry.kind === 'group' && entry.label === 'Track');
     if (!track || track.kind !== 'group') throw new Error('Track not found');
-    expect(track.rows.map((row) => row.to)).toEqual(['/dreams', '/pitches', '/plan', '/reports', '/history']);
+    expect(track.rows.map((row) => row.to)).toEqual(['/ambitions', '/portfolio', '/dreams', '/plan', '/reports', '/history']);
   });
 
   it('no longer lists History under Manage', () => {
@@ -148,28 +174,58 @@ describe('the board has its own address', () => {
     }
   });
 
-  it('puts Board where Ambitions was for a person who chose Ambitions', () => {
+  function trackRows(entries: NavEntry[]) {
+    const track = entries.find((entry) => entry.kind === 'group' && entry.label === 'Track');
+    if (!track || track.kind !== 'group') throw new Error('Track not found');
+    return track.rows;
+  }
+
+  it('puts Board in Track where Ambitions was for a person who chose Ambitions', () => {
     for (const isAdmin of [false, true]) {
       const bar = navFor(isAdmin, 'ambitions');
-      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Board', 'Track', 'Agents', 'Manage']);
-      expect(bar[1]).toEqual({ kind: 'link', to: '/board', label: 'Board' });
+      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Track', 'Agents', 'Manage']);
+      const rows = trackRows(bar);
+      expect(rows.slice(0, 3).map((row) => row.label)).toEqual(['Board', 'Portfolio', 'Dreams']);
+      expect(rows[0]).toEqual({ to: '/board', label: 'Board' });
     }
   });
 
-  it('lists /board and not /ambitions in the phone rows for that person, with Docs still last', () => {
+  it('puts Board in Track where Portfolio was for a person who chose Portfolio', () => {
+    for (const isAdmin of [false, true]) {
+      const bar = navFor(isAdmin, 'readiness');
+      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Track', 'Agents', 'Manage']);
+      const rows = trackRows(bar);
+      expect(rows.slice(0, 3).map((row) => row.label)).toEqual(['Ambitions', 'Board', 'Dreams']);
+      expect(rows[1]).toEqual({ to: '/board', label: 'Board' });
+    }
+  });
+
+  it('lists /board and not /portfolio in the menu rows for that person', () => {
+    for (const isAdmin of [false, true]) {
+      const rows = navRows(isAdmin, 'readiness');
+      const tos = rows.map((row) => row.to);
+      expect(tos).toContain('/board');
+      expect(tos).toContain('/ambitions');
+      expect(tos).not.toContain('/portfolio');
+      expect(tos.indexOf('/board')).toBe(3);
+      expect(rows).toHaveLength(navRows(isAdmin).length);
+    }
+  });
+
+  it('lists /board and not /ambitions in the menu rows for that person', () => {
     for (const isAdmin of [false, true]) {
       const rows = navRows(isAdmin, 'ambitions');
       const tos = rows.map((row) => row.to);
       expect(tos).toContain('/board');
       expect(tos).not.toContain('/ambitions');
-      expect(tos.indexOf('/board')).toBe(1);
-      expect(rows[rows.length - 1].to).toBe('/docs');
+      expect(tos.indexOf('/board')).toBe(2);
       expect(rows).toHaveLength(navRows(isAdmin).length);
     }
   });
 
   it('names the home page for the chosen home screen', () => {
     expect(homeAddress('ambitions')).toBe('/ambitions');
+    expect(homeAddress('readiness')).toBe('/portfolio');
     expect(homeAddress('board')).toBe('/board');
     expect(homeAddress(undefined)).toBe('/board');
   });
@@ -183,15 +239,45 @@ describe('the board has its own address', () => {
     expect(isHomeCurrent('/ambitions', 'ambitions')).toBe(true);
     expect(isHomeCurrent('/board', 'ambitions')).toBe(false);
     expect(isHomeCurrent('/plan', 'ambitions')).toBe(false);
+    expect(isHomeCurrent('/', 'readiness')).toBe(true);
+    expect(isHomeCurrent('/portfolio', 'readiness')).toBe(true);
+    expect(isHomeCurrent('/ambitions', 'readiness')).toBe(false);
   });
 });
 
-describe('Docs on the phone', () => {
-  it('is the last row of the phone list, with no group label, for anybody', () => {
-    expect(PHONE_ONLY).toEqual([{ to: '/docs', label: 'Docs' }]);
+describe('Docs', () => {
+  it('is the gear\'s row, in neither NAV nor the menu rows, for anybody', () => {
+    expect(DOCS_ROW).toEqual({ to: '/docs', label: 'Docs' });
     for (const isAdmin of [false, true]) {
-      const rows = navRows(isAdmin);
-      expect(rows[rows.length - 1]).toEqual({ to: '/docs', label: 'Docs', end: undefined, groupLabel: null });
+      for (const peck of [false, true]) {
+        expect(navRows(isAdmin, undefined, peck).map((row) => row.to)).not.toContain(DOCS_ROW.to);
+      }
+    }
+  });
+});
+
+describe('menuLit', () => {
+  it('is lit on a group page at either width', () => {
+    for (const phone of [false, true]) {
+      expect(menuLit('/plan', undefined, phone)).toBe(true);
+      expect(menuLit('/runners/x', undefined, phone)).toBe(true);
+      expect(menuLit('/projects', undefined, phone)).toBe(true);
+    }
+  });
+
+  it('is lit on Search and the Assistant only on a phone, whose menu lists them', () => {
+    for (const path of ['/search', '/assistant', '/assistant/abc', '/Search']) {
+      expect(menuLit(path, undefined, true)).toBe(true);
+      expect(menuLit(path, undefined, false)).toBe(false);
+    }
+  });
+
+  it('is dark on the home page and on a page it does not list', () => {
+    for (const phone of [false, true]) {
+      for (const path of ['/', '/docs', '/settings', '/issues/HA-1', '/searching']) {
+        expect(menuLit(path, undefined, phone)).toBe(false);
+      }
+      expect(menuLit('/ambitions', 'ambitions', phone)).toBe(false);
     }
   });
 });
@@ -207,17 +293,47 @@ describe('activeGroup', () => {
     expect(activeGroup('/users')?.label).toBe('Manage');
   });
 
-  it('finds Track from Dreams, Pitches, Plan, Reports, History and a report under it', () => {
-    for (const path of ['/dreams', '/pitches', '/plan', '/reports', '/reports/timeline', '/history']) {
+  it('finds Track from Dreams, Plan, Reports, History and a report under it', () => {
+    for (const path of ['/dreams', '/plan', '/reports', '/reports/timeline', '/history']) {
       expect(activeGroup(path)?.label).toBe('Track');
     }
+  });
+
+  it('finds Track from Ambitions, Readiness and every address under them', () => {
+    for (const path of ['/ambitions', '/ambitions/x', '/Ambitions/x', '/portfolio', '/portfolio/x']) {
+      expect(activeGroup(path)?.label).toBe('Track');
+    }
+  });
+
+  it('finds Track from a product\u2019s page, which Portfolio opens', () => {
+    expect(activeGroup('/readiness/products/7')?.label).toBe('Track');
+    expect(activeGroup('/readiness/products/7', 'readiness')?.label).toBe('Track');
+  });
+
+  it('leaves Track dark on the home page, where the logo is lit', () => {
+    expect(activeGroup('/ambitions', 'ambitions')).toBeNull();
+    expect(activeGroup('/portfolio', 'readiness')).toBeNull();
+    expect(activeGroup('/board', 'board')).toBeNull();
+    expect(activeGroup('/', 'ambitions')).toBeNull();
+  });
+
+  it('lights Track on the other page and on the home page sub-pages, and on the board when it stands in', () => {
+    expect(activeGroup('/ambitions/x', 'ambitions')?.label).toBe('Track');
+    expect(activeGroup('/portfolio', 'ambitions')?.label).toBe('Track');
+    expect(activeGroup('/board', 'ambitions')?.label).toBe('Track');
+    expect(activeGroup('/board', 'readiness')?.label).toBe('Track');
+    expect(activeGroup('/ambitions', 'readiness')?.label).toBe('Track');
+  });
+
+  it('does not light Track on the board for a person with no home chosen', () => {
+    expect(activeGroup('/board')).toBeNull();
+    expect(activeGroup('/board', undefined)).toBeNull();
   });
 
   it('is null for the board, a top-level link and a page with no group', () => {
     expect(activeGroup('/')).toBeNull();
     expect(activeGroup('/search')).toBeNull();
     expect(activeGroup('/ballot')).toBeNull();
-    expect(activeGroup('/ambitions')).toBeNull();
     expect(activeGroup('/issues/HA-1')).toBeNull();
     expect(activeGroup('/docs')).toBeNull();
     expect(activeGroup('/docs/x')).toBeNull();
@@ -265,13 +381,14 @@ describe('navRows', () => {
     return entries.reduce((sum, entry) => sum + (entry.kind === 'link' ? 1 : entry.rows.length), 0);
   }
 
-  it('puts Search and Ambitions first, both with no group label, then Track under its heading', () => {
-    const rows = navRows(false).slice(0, 7);
+  it('puts Assistant and Search first, with no group label, then Track under its heading, Ambitions and Readiness first', () => {
+    const rows = navRows(false).slice(0, 8);
     expect(rows).toEqual([
+      { to: '/assistant', label: 'Assistant', end: undefined, groupLabel: null },
       { to: '/search', label: 'Search', end: undefined, groupLabel: null },
-      { to: '/ambitions', label: 'Ambitions', end: undefined, groupLabel: null },
+      { to: '/ambitions', label: 'Ambitions', groupLabel: 'Track' },
+      { to: '/portfolio', label: 'Portfolio', groupLabel: 'Track' },
       { to: '/dreams', label: 'Dreams', groupLabel: 'Track' },
-      { to: '/pitches', label: 'Pitches', groupLabel: 'Track' },
       { to: '/plan', label: 'Plan', groupLabel: 'Track' },
       { to: '/reports', label: 'Reports', groupLabel: 'Track' },
       { to: '/history', label: 'History', groupLabel: 'Track' },
@@ -293,9 +410,27 @@ describe('navRows', () => {
     expect(tos(navRows(true))).toContain('/users');
   });
 
-  it('flattens to exactly one row per link and per group row plus the phone-only ones, with none dropped or duplicated', () => {
-    expect(navRows(false)).toHaveLength(flatLength(navFor(false)) + PHONE_ONLY.length);
-    expect(navRows(true)).toHaveLength(flatLength(navFor(true)) + PHONE_ONLY.length);
+  it('flattens to exactly one row per link and per group row plus the Assistant, with none dropped or duplicated', () => {
+    expect(navRows(false)).toHaveLength(1 + flatLength(navFor(false)));
+    expect(navRows(true)).toHaveLength(1 + flatLength(navFor(true)));
+  });
+});
+
+describe('the Assistant', () => {
+  it('is the first menu row, whatever the role, home or Peck', () => {
+    for (const isAdmin of [false, true]) {
+      for (const home of [undefined, 'ambitions', 'readiness'] as const) {
+        for (const peck of [false, true]) {
+          expect(navRows(isAdmin, home, peck)[0]).toEqual({ ...ASSISTANT_ROW, end: undefined, groupLabel: null });
+        }
+      }
+    }
+  });
+
+  it('is left out of navFor, since the bar draws it itself, last', () => {
+    for (const isAdmin of [false, true]) {
+      expect(navFor(isAdmin, undefined).map((entry) => entry.label)).not.toContain(ASSISTANT_ROW.label);
+    }
   });
 });
 
@@ -304,25 +439,24 @@ describe('the Peck link', () => {
     expect(PECK_ROW).toEqual({ to: '/peck/', label: 'Peck' });
     const tos = NAV.flatMap((entry) => (entry.kind === 'link' ? [entry.to] : entry.rows.map((row) => row.to)));
     expect(tos).not.toContain(PECK_ROW.to);
-    expect(PHONE_ONLY.map((row) => row.to)).not.toContain(PECK_ROW.to);
   });
 
-  it('is the last entry of the bar, after Manage, only with peck on', () => {
+  it('is no entry of navFor: the bar draws it as the Peck mark, ahead of the nav', () => {
     for (const isAdmin of [false, true]) {
-      const on = navFor(isAdmin, undefined, true);
-      expect(on[on.length - 1]).toEqual({ kind: 'link', ...PECK_ROW });
-      expect(on.slice(0, -1)).toEqual(navFor(isAdmin));
-      expect(navFor(isAdmin, undefined, false)).toEqual(navFor(isAdmin));
-      expect(navFor(isAdmin).map((entry) => (entry.kind === 'link' ? entry.to : entry.label))).not.toContain(PECK_ROW.to);
+      for (const home of [undefined, 'ambitions', 'readiness'] as const) {
+        const entries = navFor(isAdmin, home);
+        expect(entries.map((entry) => (entry.kind === 'link' ? entry.to : entry.label))).not.toContain(PECK_ROW.to);
+        expect(entries[entries.length - 1].label).toBe('Manage');
+      }
     }
   });
 
-  it('is on the phone list just before Docs, with no group label, only with peck on', () => {
+  it('is on the menu rows right after Search, with no group label, only with peck on', () => {
     for (const isAdmin of [false, true]) {
       const rows = navRows(isAdmin, undefined, true);
-      expect(rows.slice(-2)).toEqual([
+      expect(rows.slice(1, 3)).toEqual([
+        { to: '/search', label: 'Search', end: undefined, groupLabel: null },
         { to: '/peck/', label: 'Peck', end: undefined, groupLabel: null },
-        { to: '/docs', label: 'Docs', end: undefined, groupLabel: null },
       ]);
       expect(rows).toHaveLength(navRows(isAdmin).length + 1);
       expect(navRows(isAdmin).map((row) => row.to)).not.toContain(PECK_ROW.to);

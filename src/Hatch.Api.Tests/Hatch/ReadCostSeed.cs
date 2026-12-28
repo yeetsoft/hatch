@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Runtime.CompilerServices;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
@@ -17,8 +18,9 @@ namespace Hatch.Api.Tests.Hatch;
 /// window costs the same at both sizes; a read that is not, grows. That
 /// difference is the whole instrument.</para>
 ///
-/// <para>Shared by the report read test and, by design, the dispatch read test,
-/// so the two pin their reads against the same board.</para>
+/// <para>Shared by the report read test and, by design, the dispatch read test
+/// and the idle runner's minute (<see cref="IdleRunnerMinuteTests"/>), so they
+/// pin their reads against the same board.</para>
 /// </summary>
 internal static class ReadCostSeed
 {
@@ -32,9 +34,13 @@ internal static class ReadCostSeed
     /// <param name="OldRunnerStates">State rows before the window, for each of the seeded runners.</param>
     /// <param name="OldVerdicts">Verdicts, and the <c>capability_judged</c> events beside them, before the window, for each capability of the ambition <see cref="AddAmbitionAsync"/> adds.</param>
     /// <param name="Areas">Areas the ambition's capabilities are placed in, for the readiness read: one in the small size, twenty in the large. No capability row is added; the same three are spread over them.</param>
+    /// <param name="NumberDays">Days of numbers on each of those areas, for each of <see cref="NumberNames"/> names, ending on <c>now</c>'s day.</param>
     public sealed record Size(
         string Name, int PairsPerIssue, int OldSessions, int OldComments,
-        int OldLevels = 1, int OldRecords = 1, int OldRunnerStates = 2, int OldVerdicts = 3, int Areas = 1);
+        int OldLevels = 1, int OldRecords = 1, int OldRunnerStates = 2, int OldVerdicts = 3, int Areas = 1, int NumberDays = 30);
+
+    /// <summary>Names a number is posted under on each area <see cref="AddAmbitionAsync"/> adds.</summary>
+    public const int NumberNames = 3;
 
     /// <summary>
     /// 440 moves, 200 sessions and 100 comments from before the window: each
@@ -48,7 +54,13 @@ internal static class ReadCostSeed
     /// the moves, and six times the rest.
     /// </summary>
     public static readonly Size Large = new("large", PairsPerIssue: 5, OldSessions: 1200, OldComments: 600,
-        OldLevels: 5, OldRecords: 5, OldRunnerStates: 500, OldVerdicts: 15, Areas: 20);
+        OldLevels: 5, OldRecords: 5, OldRunnerStates: 500, OldVerdicts: 15, Areas: 20, NumberDays: 400);
+
+    /// <summary>
+    /// Small's history with a thousand areas, for the one read that must send the same statements for one area, twenty and a
+    /// thousand (HA-3951). Only <c>Areas</c> differs from <see cref="Small"/>.
+    /// </summary>
+    public static readonly Size Thousand = new("thousand", PairsPerIssue: 0, OldSessions: 200, OldComments: 100, Areas: 1000);
 
     // ---- What is the same at both sizes ----
 
@@ -124,6 +136,7 @@ internal static class ReadCostSeed
     public static async Task<(string ConnectionString, Board Board)> SeedAsync(
         Size size, DateTimeOffset now, int issues = Issues,
         Func<HatchContext, Board, IReadOnlyList<EfHatchIssue>, Task>? extend = null,
+        string? connectionString = null,
         [CallerFilePath] string owner = "")
     {
         var total = issues;
@@ -131,7 +144,9 @@ internal static class ReadCostSeed
         var stories = total * 3 / 20;
         var bugs = total / 10;
 
-        var connectionString = await HatchDatabase.PrepareAsync(owner);
+        // Given one, the database is somebody else's to have emptied (a host runs over it), and
+        // the seed writes into it as it stands.
+        connectionString ??= await HatchDatabase.PrepareAsync(owner);
 
         await using var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
@@ -142,7 +157,12 @@ internal static class ReadCostSeed
 
         var windowStart = now.AddDays(-WindowDays);
 
-        var a = new EfHatchProject { Key = KeyA, Name = "Alpha", CreatedAt = now.AddDays(-120) };
+        // An agent allowance with a setter (HA-3945), set here and not by a later update, which would leave a dead row
+        // every other read counts. The setter has no member row: the owner check sends its statements all the same.
+        var a = new EfHatchProject
+        {
+            Key = KeyA, Name = "Alpha", CreatedAt = now.AddDays(-120), AgentAllowancePerDay = 5, AgentAllowanceSetBy = Guid.CreateVersion7(),
+        };
         var b = new EfHatchProject { Key = KeyB, Name = "Beta", CreatedAt = now.AddDays(-120) };
         var inbox = new EfHatchStatus { Name = "inbox", SortOrder = 10 };
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
@@ -458,8 +478,20 @@ internal static class ReadCostSeed
         }
     }
 
+    /// <summary>
+    /// <paramref name="count"/> top-level areas of one project, <c>area 1</c> on, in that order. Shared with the browser
+    /// test that scrolls a list of a thousand.
+    /// </summary>
+    public static List<EfHatchArea> AreaRows(int projectId, int count, string actor, DateTimeOffset at) =>
+        Enumerable.Range(1, count)
+            .Select(n => new EfHatchArea { ProjectId = projectId, Position = n, Name = $"area {n}", CreatedBy = actor, CreatedAt = at, UpdatedAt = at })
+            .ToList();
+
     /// <summary>Capabilities on the ambition <see cref="AddAmbitionAsync" /> adds.</summary>
     public const int AmbitionCapabilities = 3;
+
+    /// <summary>The issues <see cref="AddAmbitionAsync" /> puts sessions on: two epics and a story, each a counted issue of some area (HA-3929).</summary>
+    public const int CostCountedIssues = 3;
 
     /// <summary>
     /// One ambition under the first project, for the read of what changed under it. Passed to
@@ -492,14 +524,92 @@ internal static class ReadCostSeed
         db.Issues.AddRange(firstEpic, secondEpic);
         await db.SaveChangesAsync();
 
-        // The areas the capabilities are placed in, each at a level of its own, for the readiness read.
-        var areas = Enumerable.Range(1, size.Areas)
-            .Select(n => new EfHatchArea
+        // A story under the first epic, and sessions on the epics and the story, one without a price, for what an area
+        // has cost (HA-3929): the two epics are what a climb filed or a capability serves, so the read joins them.
+        var story = Issue("story", "a story under the first epic", board.Doing, firstEpic.Id, windowStart.AddDays(3));
+        db.Issues.Add(story);
+        await db.SaveChangesAsync();
+        var sessions = 0;
+        void Spend(EfHatchIssue issue, decimal? usd)
+        {
+            var at = windowStart.AddDays(5).AddHours(sessions);
+            db.WorkLog.Add(new EfHatchWorkLogEntry
             {
-                ProjectId = board.ProjectA, Position = n, Name = $"area {n}", CreatedBy = Actor, CreatedAt = now.AddDays(-110), UpdatedAt = now.AddDays(-110),
+                IssueId = issue.Id, SessionId = $"cost-{++sessions}", StartedAt = at, EndedAt = at.AddMinutes(20),
+                DurationMs = 1_200_000, Title = "a priced session", Turns = 10, InputTokens = 1000, OutputTokens = 200,
+                CostUsd = usd, CreatedAt = at.AddMinutes(20),
+            });
+        }
+
+        Spend(firstEpic, 1.5m);
+        Spend(firstEpic, 0.75m);
+        Spend(story, 2m);
+        Spend(story, 0.25m);
+        Spend(secondEpic, 3m);
+        Spend(secondEpic, null);
+        await db.SaveChangesAsync();
+
+        // The areas the capabilities are placed in, each at a level of its own, for the readiness read.
+        var areas = AreaRows(board.ProjectA, size.Areas, Actor, now.AddDays(-110));
+        db.Areas.AddRange(areas);
+        await db.SaveChangesAsync();
+
+        // An ask waiting on each area, for the readiness read's shaping state (HA-4063).
+        db.AreaShapings.AddRange(areas.Select(area =>
+            new EfHatchAreaShaping { ProjectId = board.ProjectA, AreaId = area.Id, RequestedBy = Actor, RequestedAt = now.AddDays(-1) }));
+        await db.SaveChangesAsync();
+
+        // A waiting pitch for each area, each with one key's call, for the readiness read's proposals (HA-3941).
+        var pitches = areas
+            .Select(area => new EfHatchPitch
+            {
+                ProjectId = board.ProjectA, Title = $"pitch for {area.Name}", Body = "not read", SourceKind = PitchSourceKinds.Person,
+                Source = Actor, FiledBy = Actor, State = PitchStates.Waiting, CreatedAt = now.AddDays(-1), UpdatedAt = now.AddDays(-1),
             })
             .ToList();
-        db.Areas.AddRange(areas);
+        db.Pitches.AddRange(pitches);
+        await db.SaveChangesAsync();
+        db.PitchVerdicts.AddRange(pitches.Select(pitch =>
+            new EfHatchPitchVerdict { PitchId = pitch.Id, Actor = "builder", ByKey = true, Call = PitchCalls.Yes, At = now.AddDays(-1) }));
+        await db.SaveChangesAsync();
+
+        // A pitch a key's yes started for each area (HA-3945), on the allowance the first project was born with.
+        var started = areas
+            .Select(area => new EfHatchPitch
+            {
+                ProjectId = board.ProjectA, Title = $"started {area.Name}", Body = "not read", SourceKind = PitchSourceKinds.Person,
+                Source = Actor, FiledBy = Actor, State = PitchStates.Filed, CreatedAt = now.AddDays(-2), UpdatedAt = now.AddDays(-1),
+            })
+            .ToList();
+        db.Pitches.AddRange(started);
+        await db.SaveChangesAsync();
+        db.PitchVerdicts.AddRange(started.Select(pitch => new EfHatchPitchVerdict
+        {
+            PitchId = pitch.Id, Actor = "builder", ByKey = true, Call = PitchCalls.Yes, At = now.AddDays(-1), Started = true,
+        }));
+        await db.SaveChangesAsync();
+
+        // Each area's level history: level 0 long ago, and a rise inside the week (HA-3617).
+        foreach (var area in areas)
+        {
+            db.AreaLevels.AddRange(
+                new EfHatchAreaLevel { ProjectId = board.ProjectA, AreaId = area.Id, Level = 0, At = now.AddDays(-110), Cause = AreaLevelCause.Added },
+                new EfHatchAreaLevel { ProjectId = board.ProjectA, AreaId = area.Id, Level = 2, At = now.AddDays(-2), Cause = AreaLevelCause.Verdict });
+        }
+
+        await db.SaveChangesAsync();
+
+        // A value a day for each name on each area. Thirty days still holds the values 7 and 28 before the latest.
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        db.AreaNumbers.AddRange(
+            from area in areas
+            from name in Enumerable.Range(1, NumberNames)
+            from day in Enumerable.Range(0, size.NumberDays)
+            select new EfHatchAreaNumber
+            {
+                ProjectId = board.ProjectA, AreaId = area.Id, Name = $"number-{name}", Day = today.AddDays(-day), Value = day,
+                PostedBy = Actor, PostedAt = now,
+            });
         await db.SaveChangesAsync();
 
         var capabilities = Enumerable.Range(1, AmbitionCapabilities)
@@ -517,6 +627,37 @@ internal static class ReadCostSeed
             new EfHatchCapabilityLink { CapabilityId = capabilities[0].Id, IssueId = firstEpic.Id, Actor = Actor, At = windowStart.AddDays(3) },
             new EfHatchCapabilityLink { CapabilityId = capabilities[1].Id, IssueId = firstEpic.Id, Actor = Actor, At = windowStart.AddDays(3) },
             new EfHatchCapabilityLink { CapabilityId = capabilities[2].Id, IssueId = secondEpic.Id, Actor = Actor, At = windowStart.AddDays(4) });
+
+        // A ladder on the project, and on each area a goal and an open climb, one of them with its epic filed (HA-3919):
+        // the readiness read judges every climb. The filed issue is one already seeded, so no other read gains a row.
+        db.ProjectLadders.Add(new EfHatchProjectLadder
+        {
+            ProjectId = board.ProjectA, Stages = "{}", Version = 1, UpdatedAt = now.AddDays(-110), UpdatedBy = Actor,
+            Levels = JsonSerializer.Serialize(
+                Enumerable.Range(2, 4).ToDictionary(
+                    level => level.ToString(CultureInfo.InvariantCulture),
+                    level => new LadderLevelDto(Files: LadderFiles.Epic, Capabilities: [new LadderCapabilityDto(null, $"standard {level}", null)])),
+                LadderWrites.Json),
+        });
+        foreach (var area in areas) area.GoalLevel = 5;
+        var climbs = areas
+            .Select(area => new EfHatchAreaClimb
+            {
+                Id = Guid.CreateVersion7(), ProjectId = board.ProjectA, AreaId = area.Id, RaisedByName = Actor, StartedAt = now.AddDays(-2),
+            })
+            .ToList();
+        db.AreaClimbs.AddRange(climbs);
+        await db.SaveChangesAsync();
+        db.AreaClimbIssues.Add(new EfHatchAreaClimbIssue
+        {
+            ClimbId = climbs[0].Id, IssueId = firstEpic.Id, ProjectId = board.ProjectA, AreaId = areas[0].Id, Level = 3, FiledAt = now.AddDays(-2),
+        });
+        // The second epic is filed for a second area, one the first epic also serves, so the cost read joins both ways.
+        if (areas.Count > 1)
+            db.AreaClimbIssues.Add(new EfHatchAreaClimbIssue
+            {
+                ClimbId = climbs[1].Id, IssueId = secondEpic.Id, ProjectId = board.ProjectA, AreaId = areas[1].Id, Level = 3, FiledAt = now.AddDays(-2),
+            });
 
         // A verdict and the event the route writes beside it.
         void Judge(EfHatchCapability capability, string verdict, DateTimeOffset at)

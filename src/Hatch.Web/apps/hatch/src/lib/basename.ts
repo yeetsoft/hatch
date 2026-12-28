@@ -49,6 +49,8 @@ export const APP_ROUTE_ROOTS = [
   'ballot',
   'plan',
   'ambitions',
+  'portfolio',
+  'readiness',
   'dreams',
   'pitches',
   'reports',
@@ -59,8 +61,10 @@ export const APP_ROUTE_ROOTS = [
   'statuses',
   'playbooks',
   'design',
+  'holidays',
   'runners',
   'goose',
+  'staiff',
   'changelog',
   'history',
   'issues',
@@ -69,6 +73,7 @@ export const APP_ROUTE_ROOTS = [
   'settings',
   'users',
   'chat',
+  'assistant',
   'docs',
 ] as const;
 

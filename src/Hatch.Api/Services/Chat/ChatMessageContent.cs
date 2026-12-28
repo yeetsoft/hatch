@@ -79,6 +79,19 @@ public enum ChatReactOutcome
     Refused,
 }
 
+/// <summary>What a service said to cards drawn under the links in a message somebody else posted.</summary>
+public enum ChatUnfurlOutcome
+{
+    /// <summary>The cards were drawn, or there were none to draw.</summary>
+    Drawn,
+
+    /// <summary>The service would not draw them because it never told the app about these links, as for another app's message. Slack's <c>cannot_unfurl_url</c>.</summary>
+    NotShared,
+
+    /// <summary>Any other refusal, a throttle or a failed call included.</summary>
+    Refused,
+}
+
 /// <summary>A label and where it goes. A null <paramref name="Url"/> is shown as the label alone.</summary>
 public sealed record ChatLink(string Label, string? Url);
 

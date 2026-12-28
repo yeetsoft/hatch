@@ -96,7 +96,12 @@ public interface IChatProvider
     /// no token. Never throws, and never puts the address in a log line or in what
     /// it returns. A reply that cannot be sent is dropped: the caller does not retry.
     /// </summary>
-    Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct);
+    /// <remarks>
+    /// With <paramref name="replaceOriginal"/> the reply takes the place of the message the press was
+    /// made on, instead of standing beside it.
+    /// </remarks>
+    Task<ChatSendResult> ReplyAsync(
+        string replyUrl, ChatMessageContent content, CancellationToken ct, bool replaceOriginal = false);
 
     /// <summary>
     /// Opens the service's live connection with an app-level token and listens
@@ -123,13 +128,50 @@ public interface IChatProvider
 
     /// <summary>
     /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, CancellationToken)"/>,
-    /// with <paramref name="messaged"/> called, and returning at once, for each reply a person posts in a
-    /// thread that does not mention the app. A service that cannot hear replies listens for the rest alone.
+    /// with <paramref name="messaged"/> called, and returning at once, for each message a person posts that
+    /// does not mention the app: a reply in a thread, a message posted to a channel, or a direct message
+    /// (in a group one, only a post that does mention it). A service that cannot hear them listens for
+    /// the rest alone.
     /// </summary>
     Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
         Action<ChatMessagePosted> messaged, CancellationToken ct) =>
         ListenAsync(appToken, opened, pressed, mentioned, ct);
+
+    /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, CancellationToken)"/>,
+    /// with <paramref name="reacted"/> called, and returning at once, each time somebody adds a
+    /// reaction to a message, and with <paramref name="channelChanged"/> called when a public channel is
+    /// opened or the app is removed from or added to a channel. A service that cannot hear either listens
+    /// for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, channelChanged, ct);
+
+    /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, Action{ChatReactionAdded}, Action{ChatChannelEvent}, CancellationToken)"/>,
+    /// with <paramref name="commanded"/> called, and returning at once, each time somebody types the
+    /// app's slash command. A service with no such command listens for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        Action<ChatCommand> commanded, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, ct);
+
+    /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, Action{ChatReactionAdded}, Action{ChatChannelEvent}, Action{ChatCommand}, CancellationToken)"/>,
+    /// with <paramref name="linked"/> called, and returning at once, each time somebody pastes a link to
+    /// a ticket on this install into a message. A service that draws no cards listens for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        Action<ChatCommand> commanded, Action<ChatLinkShared> linked, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, commanded, ct);
 
     /// <summary>
     /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, CancellationToken)"/>,
@@ -167,6 +209,26 @@ public interface IChatProvider
         Task.FromResult(ChatReactOutcome.Done);
 
     /// <summary>
+    /// Takes a reaction, by its emoji name, off a message, where the token's own app put it: a service
+    /// only takes off the caller's own, so somebody else's by the same name stays. Not there is done.
+    /// Answers as <see cref="ReactAsync"/> does and never throws.
+    /// </summary>
+    Task<ChatReactOutcome> UnreactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        Task.FromResult(ChatReactOutcome.Done);
+
+    /// <summary>
+    /// Draws a card under each address in a message somebody else posted, keyed by the address as the
+    /// service sent it. Never throws; a refusal is logged. Returns <see cref="ChatUnfurlOutcome.Drawn"/>
+    /// when they are drawn (an empty map sends nothing and is drawn), <see cref="ChatUnfurlOutcome.NotShared"/>
+    /// when the service never told the app of these links, and <see cref="ChatUnfurlOutcome.Refused"/> for
+    /// any other refusal. The card is a snapshot: it is not updated afterwards. A service that cannot draw
+    /// cards refuses.
+    /// </summary>
+    Task<ChatUnfurlOutcome> UnfurlAsync(
+        string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct) =>
+        Task.FromResult(ChatUnfurlOutcome.Refused);
+
+    /// <summary>
     /// The member with this id, or a null member when there is none. Fail-soft like
     /// <see cref="CheckTokenAsync"/>.
     /// </summary>
@@ -189,6 +251,16 @@ public interface IChatProvider
     Task<ChatThreadRead> ReadThreadAsync(
         string token, string channelId, string threadId, string beforeMessageId, string? appMemberId, CancellationToken ct) =>
         Task.FromResult(ChatThreadRead.Of(null, []));
+
+    /// <summary>
+    /// One message, by its own id: who wrote it, what it says, the thread it belongs to (its own id
+    /// where it starts none), and the names of its own reactions, whoever added them. Text is plain,
+    /// as <see cref="ChatMention.Text"/> is, with <paramref name="appMemberId"/>'s mentions taken out.
+    /// Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatMessageRead> ReadMessageAsync(
+        string token, string channelId, string messageId, string? appMemberId, CancellationToken ct) =>
+        Task.FromResult(ChatMessageRead.Refused("this chat service cannot read one message"));
 
     /// <summary>
     /// The address a person follows to a message, or null when there is none. Fail-soft like
@@ -218,9 +290,13 @@ public interface IChatProvider
 /// <param name="Text">What it says, the app's mention taken out.</param>
 /// <param name="Members">The members the text mentions, by id.</param>
 /// <param name="AppMemberId">The app's own member id, or null where the service did not say.</param>
+/// <param name="Type">
+/// The board type the filing takes whatever the words say, or null to read it from them. A reaction with
+/// the workspace's emoji for a type sets it. It is stored with an ask, so a press files the same type.
+/// </param>
 public record ChatMention(
     string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members,
-    string? AppMemberId = null)
+    string? AppMemberId = null, string? Type = null)
 {
     /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
     public override string ToString() =>
@@ -228,17 +304,23 @@ public record ChatMention(
 }
 
 /// <summary>
-/// One reply in a thread that does not mention the app, as the service reported it, in plain text
-/// as a <see cref="ChatMention"/>'s is.
+/// One message that does not mention the app, as the service reported it, in plain text as a
+/// <see cref="ChatMention"/>'s is: a reply in a thread, a message posted to a channel, or a direct message.
+/// A group direct message's post is here only where it does mention the app.
 /// </summary>
-/// <param name="MemberId">Who wrote the reply.</param>
+/// <param name="MemberId">Who wrote it.</param>
 /// <param name="ChannelId">The channel it is in.</param>
-/// <param name="MessageId">The service's id for the reply.</param>
-/// <param name="ThreadId">The thread it replies in: the id of the message that started it.</param>
+/// <param name="MessageId">The service's id for the message.</param>
+/// <param name="ThreadId">
+/// The thread it replies in: the id of the message that started it. A message posted to the channel
+/// itself has its own <paramref name="MessageId"/> here.
+/// </param>
 /// <param name="Text">What it says.</param>
 /// <param name="Members">The members the text mentions, by id.</param>
+/// <param name="ChannelType">The service's word for the kind of conversation, where it sent one.</param>
 public record ChatMessagePosted(
-    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members)
+    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members,
+    string? ChannelType = null)
 {
     /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
     public override string ToString() =>
@@ -254,6 +336,39 @@ public record ChatThreadRead(ChatThreadPost? Parent, IReadOnlyList<ChatThreadPos
     public static ChatThreadRead Of(ChatThreadPost? parent, IReadOnlyList<ChatThreadPost> replies) => new(parent, replies, null);
 
     public static ChatThreadRead Refused(string sentence) => new(null, [], sentence);
+}
+
+/// <summary>
+/// A reaction added to a message, as the service reported it: the app's own reactions, and one added
+/// to the app's own message, are left out before this is raised. A skin tone is cut, so <c>+1</c> is
+/// the name whether or not one was picked.
+/// </summary>
+/// <param name="MemberId">Who added the reaction.</param>
+/// <param name="ChannelId">The channel the message is in.</param>
+/// <param name="MessageId">The service's id for the message it was added to.</param>
+/// <param name="Name">The emoji's name, with no colons and no skin tone.</param>
+public record ChatReactionAdded(string MemberId, string ChannelId, string MessageId, string Name);
+
+/// <summary>
+/// One message, read by its own id, in plain text as <see cref="ChatMention.Text"/> is.
+/// <see cref="Refusal"/> is a plain sentence where it could not be read.
+/// </summary>
+/// <param name="AuthorId">Who wrote it, or empty where no member did.</param>
+/// <param name="Text">What it says.</param>
+/// <param name="Members">The members the text mentions, by id.</param>
+/// <param name="Files">The files posted with it.</param>
+/// <param name="ThreadId">The thread it belongs to: its own id where it starts none.</param>
+/// <param name="Reactions">The names of its own reactions, with no colons, whoever added them.</param>
+public record ChatMessageRead(
+    string? AuthorId, string? Text, IReadOnlyList<string> Members, IReadOnlyList<ChatThreadFile> Files,
+    string? ThreadId, IReadOnlyList<string> Reactions, string? Refusal)
+{
+    public static ChatMessageRead Of(
+        string authorId, string text, IReadOnlyList<string> members, IReadOnlyList<ChatThreadFile> files,
+        string threadId, IReadOnlyList<string> reactions) =>
+        new(authorId, text, members, files, threadId, reactions, null);
+
+    public static ChatMessageRead Refused(string sentence) => new(null, null, [], [], null, [], sentence);
 }
 
 /// <summary>One message of a thread, in plain text as <see cref="ChatMention.Text"/> is.</summary>
@@ -296,6 +411,36 @@ public record ChatPress(string MemberId, string ChannelId, string MessageId, str
 {
     public override string ToString() =>
         $"ChatPress {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ActionId = {ActionId}, Value = {Value} }}";
+}
+
+/// <summary>
+/// One slash command, as the service reported it: what a person typed after the command's name. It
+/// belongs to no message and no thread, and its answer is seen by the person alone, at
+/// <see cref="ReplyUrl"/>. <see cref="Text"/> is somebody's words and <see cref="ReplyUrl"/> is a
+/// credential, so <see cref="ToString"/> leaves both out.
+/// </summary>
+/// <param name="MemberId">The service's id for the person who typed it.</param>
+/// <param name="ChannelId">The channel they typed it in.</param>
+/// <param name="Text">What they typed after the command's name; empty where nothing.</param>
+/// <param name="ReplyUrl">Where to answer, for them alone. Never log it.</param>
+public record ChatCommand(string MemberId, string ChannelId, string Text, string ReplyUrl)
+{
+    public override string ToString() => $"ChatCommand {{ MemberId = {MemberId}, ChannelId = {ChannelId} }}";
+}
+
+/// <summary>
+/// Links to tickets on this install pasted into one message, as the service reported them. Only the
+/// addresses that name a ticket are kept, each as it was sent, since a card is drawn under that exact
+/// address. No one's words are held.
+/// </summary>
+/// <param name="ChannelId">The channel the message is in.</param>
+/// <param name="MessageId">The message the links are in.</param>
+/// <param name="Urls">The addresses, as sent.</param>
+/// <param name="ThreadId">The thread a reply to the message would go in: its <c>thread_ts</c>, or its own id outside a thread. Null where the service did not say.</param>
+/// <param name="ByApp">True where another app posted the message, and the links were read from it.</param>
+public record ChatLinkShared(string ChannelId, string MessageId, IReadOnlyList<string> Urls, string? ThreadId = null, bool ByApp = false)
+{
+    public override string ToString() => $"ChatLinkShared {{ ChannelId = {ChannelId}, MessageId = {MessageId}, Urls = {Urls.Count}, ByApp = {ByApp} }}";
 }
 
 /// <summary>How a listen ended, in the terms the caller acts on.</summary>

@@ -19,7 +19,17 @@ public static class MergedGate
     /// <param name="requestUrl">The pull request the merge names.</param>
     /// <param name="claimHolder">Asked last: who holds the issue's claim, or null.</param>
     public static string? Refusal(
-        List<EfHatchStatus> statuses, EfHatchStatus from, string? recordedUrl, string? requestUrl, Func<string?> claimHolder)
+        List<EfHatchStatus> statuses, EfHatchStatus from, string? recordedUrl, string? requestUrl, Func<string?> claimHolder) =>
+        RowRefusal(statuses, from, recordedUrl, requestUrl) ?? claimHolder();
+
+    /// <summary>
+    /// Every refusal <see cref="Refusal"/> makes before it asks about a claim:
+    /// the ones the row and the columns answer alone. The route asks these
+    /// first, so a merge refused on them never pays for the claim lineage,
+    /// which reads the whole board.
+    /// </summary>
+    public static string? RowRefusal(
+        List<EfHatchStatus> statuses, EfHatchStatus from, string? recordedUrl, string? requestUrl)
     {
         if (Columns.AwaitingReview(statuses)?.Id != from.Id && !from.MergesPullRequest)
         {
@@ -38,6 +48,6 @@ public static class MergedGate
         if (Columns.Closes(statuses, from) is null)
             return $"there is no column after \"{from.Name}\", so there is nowhere for this to go";
 
-        return claimHolder();
+        return null;
     }
 }

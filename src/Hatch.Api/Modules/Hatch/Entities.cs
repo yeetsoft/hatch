@@ -2,8 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Hatch.Api.Common;
 using Microsoft.EntityFrameworkCore;
-using NpgsqlTypes;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -494,11 +494,11 @@ public class EfHatchProject
 
     /// <summary>
     /// Whether an API key may set an issue's picks in this project, and then
-    /// only where there is none or lower than the one held. Off by default.
-    /// The rule is <see cref="PickWrites"/>. Written only by
-    /// <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// only where there is none or lower than the one held. On by default, and
+    /// an owner can turn it off. The rule is <see cref="PickWrites"/>. Written
+    /// only by <see cref="ProjectsController.PutKeysPickModels"/>.
     /// </summary>
-    public bool KeysPickModels { get; set; }
+    public bool KeysPickModels { get; set; } = true;
 
     /// <summary>
     /// Who last changed <see cref="KeysPickModels"/>, as a name rather than a
@@ -513,6 +513,15 @@ public class EfHatchProject
     /// change. Written only by <see cref="ProjectsController.PutKeysPickModels"/>.
     /// </summary>
     public DateTimeOffset? KeysPickModelsAt { get; set; }
+
+    /// <summary>
+    /// Whether runners may read this project's pitches from outside, giving each
+    /// a yes or a no with a reason. On for every project, existing or new; a
+    /// person still decides. Changed only by an owner, through
+    /// <see cref="ProjectsController.PutScreening"/>. The job that obeys it reads
+    /// this column. No who-and-when columns: the log line names who changed it.
+    /// </summary>
+    public bool ScreensPitches { get; set; } = true;
 
     /// <summary>
     /// How many decisions this project may owe a person at once, or null for no
@@ -536,6 +545,55 @@ public class EfHatchProject
     /// change. Written only by <see cref="ProjectsController.PutDecisionsLimit"/>.
     /// </summary>
     public DateTimeOffset? DecisionsLimitAt { get; set; }
+
+    /// <summary>
+    /// How many minutes an easy question may wait for a person before the board
+    /// settles it, or null where an easy question is never settled. Between
+    /// <c>QuestionClock.MinMinutes</c> and <c>QuestionClock.MaxMinutes</c>. Nothing
+    /// acts on it yet. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockEasyMinutes { get; set; }
+
+    /// <summary>
+    /// How many minutes a hard question may wait for a person before the board
+    /// settles it, or null where a hard question is never settled. Same bounds as
+    /// <see cref="QuestionClockEasyMinutes"/>. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockHardMinutes { get; set; }
+
+    /// <summary>
+    /// How many minutes an easy question may wait while every owner of the project
+    /// is away, or null to use <see cref="QuestionClockEasyMinutes"/> then too. Same
+    /// bounds. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockAwayEasyMinutes { get; set; }
+
+    /// <summary>
+    /// The same for a hard question, beside <see cref="QuestionClockHardMinutes"/>.
+    /// Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public int? QuestionClockAwayHardMinutes { get; set; }
+
+    /// <summary>
+    /// The level a question settles to when its wait runs out: <c>build</c> or
+    /// <c>merge</c> (see <c>QuestionLevels</c>). Null only where both waits are
+    /// null. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    [MaxLength(16)]
+    public string? QuestionClockLevel { get; set; }
+
+    /// <summary>
+    /// Who last changed the question clock, a clear included, as a name rather
+    /// than a foreign key. Null until the first change. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? QuestionClockBy { get; set; }
+
+    /// <summary>
+    /// When the question clock was last changed. Null until the first change.
+    /// Written only by <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    public DateTimeOffset? QuestionClockAt { get; set; }
 
     /// <summary>
     /// The lowest number of open tickets this project wants waiting in the
@@ -567,6 +625,34 @@ public class EfHatchProject
     /// How many feeds this project may file in a day. Written only by <see cref="ProjectsController.PutFeed"/>.
     /// </summary>
     public int FeedDailyLimit { get; set; } = ProjectFeed.DefaultDailyLimit;
+
+    /// <summary>
+    /// How many area shapings the board files for this project in a day. Written only by
+    /// <see cref="ProjectsController.PutShaping"/>; read by <see cref="ShapingJob"/>.
+    /// </summary>
+    public int ShapingDailyLimit { get; set; } = ProjectShaping.DefaultDailyLimit;
+
+    /// <summary>
+    /// How many areas of this project climb at once. Written only by
+    /// <see cref="ProjectsController.PutClimbs"/>; read by <see cref="ClimbStanding"/>.
+    /// </summary>
+    public int AreasClimbingAtOnce { get; set; } = ProjectClimbs.DefaultAtOnce;
+
+    /// <summary>
+    /// How many pitches a day an agent's yes may start in this project; 0 means agents only advise.
+    /// Written only by <see cref="ProjectsController.PutAgentAllowance"/>;
+    /// spent by <see cref="PitchVerdictsController"/>.
+    /// </summary>
+    public int AgentAllowancePerDay { get; set; } = ProjectAgentAllowance.DefaultPerDay;
+
+    /// <summary>
+    /// The person who last changed <see cref="AgentAllowancePerDay"/>, or null until the first change.
+    /// A person id and not a name, unlike the other <c>*By</c> columns: a start is on that owner's
+    /// authority, so whether they still own the project is asked each time it is read. A bare
+    /// <see cref="Guid"/> and not a foreign key, as <see cref="EfHatchProjectMember.PersonId"/> is.
+    /// Written only by <see cref="ProjectsController.PutAgentAllowance"/>.
+    /// </summary>
+    public Guid? AgentAllowanceSetBy { get; set; }
 
     /// <summary>
     /// Whether this project binds the tracker's own repository - the project a
@@ -752,6 +838,33 @@ public class EfHatchProjectMember
 
     [MaxLength(20)]
     public required string Role { get; set; }
+
+    /// <summary>
+    /// The forge account this member's pull requests come from, as typed and trimmed, or null.
+    /// A member's outside pull requests are known by this account. No two members of one project
+    /// hold the same account, compared ignoring case: <see cref="ProjectsController.PutMember"/>
+    /// checks it, and a unique index on the project and the lower-cased account backs it.
+    /// </summary>
+    [MaxLength(ContributionRequest.MaxAuthorLoginLength)]
+    public string? ForgeLogin { get; set; }
+
+    /// <summary>
+    /// Whether this member's outside pull requests are approved in advance. Needs a
+    /// <see cref="ForgeLogin"/>. <see cref="IssueContributionController"/> reads it: a pull
+    /// request filed under that account is pre-approved for this member.
+    /// </summary>
+    public bool PreApprovesPullRequests { get; set; }
+
+    /// <summary>
+    /// Who last changed <see cref="PreApprovesPullRequests"/>, as a name rather than a foreign
+    /// key - the same shape as <see cref="EfHatchProject.RunnersWorkContributionsBy"/>. Null until
+    /// the first change.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? PreApprovesPullRequestsBy { get; set; }
+
+    /// <summary>When <see cref="PreApprovesPullRequests"/> was last changed. Null until the first change.</summary>
+    public DateTimeOffset? PreApprovesPullRequestsAt { get; set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
 }
@@ -956,16 +1069,17 @@ public class EfHatchPersonScopeProject
     public EfHatchProject? Project { get; set; }
 }
 
-/// <summary>The two home screens a person can choose, and nothing else.</summary>
+/// <summary>The home screens a person can choose, and nothing else.</summary>
 public static class PersonHomeValue
 {
     public const string Board = "board";
     public const string Ambitions = "ambitions";
+    public const string Readiness = "readiness";
 
     /// <summary>What a person with no row, or a row nobody recognises, gets.</summary>
     public const string Default = Board;
 
-    public static bool IsKnown(string? home) => home is Board or Ambitions;
+    public static bool IsKnown(string? home) => home is Board or Ambitions or Readiness;
 }
 
 /// <summary>
@@ -991,6 +1105,61 @@ public class EfHatchPersonHome
 }
 
 /// <summary>
+/// One view of the Steer list a person saved: a name, and the list's own query string. A row each, so two tabs saving
+/// at once do not overwrite each other.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonReadinessViews")]
+[Index(nameof(PersonId), nameof(NameKey), IsUnique = true)]
+public class EfHatchPersonReadinessView
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid Id { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    [MaxLength(ReadinessViewQuery.MostName)]
+    public required string Name { get; set; }
+
+    /// <summary><see cref="Name"/> lower-cased, so the database holds a name unique for the person in any case.</summary>
+    [MaxLength(ReadinessViewQuery.MostName)]
+    public required string NameKey { get; set; }
+
+    /// <summary>Normalised by <see cref="ReadinessViewQuery.Normalise"/>. Empty narrows nothing.</summary>
+    [MaxLength(ReadinessViewQuery.MostQuery)]
+    public required string Query { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// The view one person's Steer list opens with. A person with no row has chosen none.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonReadinessOpens")]
+public class EfHatchPersonReadinessOpens
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    /// <summary><c>saved:&lt;id&gt;</c> or <c>built:&lt;slug&gt;</c>.</summary>
+    [MaxLength(46)]
+    public required string Open { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
 /// Whether one person's Peck clock is on. A person with no row has it on, which is
 /// what makes the table safe to add to an installation that has people already.
 /// </summary>
@@ -1008,6 +1177,69 @@ public class EfHatchPersonClock
     public required bool ClockOn { get; set; }
 
     public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Until when one person is away. A person with no row is present, which is what
+/// makes the table safe to add to an installation that has people already. A time
+/// that has passed means the same as no row: away is read against now, never
+/// stored as a state.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonAways")]
+public class EfHatchPersonAway
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    public required DateTimeOffset Until { get; set; }
+
+    public required DateTimeOffset SetAt { get; set; }
+
+    /// <summary>
+    /// When this stretch of being away began, or null for a row made before this column existed - a
+    /// stretch <see cref="AwayReturnJob"/> never tells of, since it has no window to read. Kept while the
+    /// row is still away (<see cref="MeAwayController.PutAway"/> extends the same stretch); set to now where
+    /// it was not.
+    /// </summary>
+    public DateTimeOffset? SpellStartedAt { get; set; }
+
+    /// <summary>
+    /// When <see cref="AwayReturnJob"/> last told, or stamped with nothing to tell, about the stretch that ended
+    /// at <see cref="Until"/>. Null while the person is still away, or while this stretch has not been told yet.
+    /// Cleared on every <see cref="MeAwayController.PutAway"/>, so an extended or a fresh stretch is told again.
+    /// </summary>
+    public DateTimeOffset? ReturnToldAt { get; set; }
+}
+
+/// <summary>
+/// One decision listed on the "one message on return" <see cref="AwayReturnJob"/> sends - see
+/// docs/hatch-in-slack.md, "While you are away". Written when the message is queued, so a later press of
+/// <em>Keep all</em> answers exactly the decisions that were shown, however the Ballot has moved on since.
+/// Unique on <see cref="Subject"/> and <see cref="QuestionId"/>, so a second run for the same message never
+/// doubles a row.
+/// </summary>
+[Table("AwayReturnDecisions")]
+public class EfHatchAwayReturnDecision
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The person the message was sent to.</summary>
+    public required Guid PersonId { get; set; }
+
+    /// <summary>The return message's own subject - see <see cref="AwayReturnJob.SubjectOf"/>.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    public required long QuestionId { get; set; }
+
+    /// <summary>When <em>Keep all</em> answered this one, or null while it is still open to a press.</summary>
+    public DateTimeOffset? KeptAt { get; set; }
 }
 
 /// <summary>
@@ -1138,6 +1370,8 @@ public static class PersonVisitPage
 {
     public const string Ambitions = "ambitions";
 
+    public const string Readiness = "readiness";
+
     public const int MaxLength = 32;
 }
 
@@ -1206,6 +1440,96 @@ public class EfHatchProjectLogo
     /// new upload immediately.
     /// </summary>
     public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// One project's ladder: its stages and levels, each as the JSON text a
+/// <see cref="global::Hatch.Contracts.LadderDto"/> serialises to. One row per
+/// project, keyed the way <see cref="EfHatchProjectLogo"/> is.
+/// </summary>
+[Table("ProjectLadders")]
+public class EfHatchProjectLadder
+{
+    /// <summary>Both the primary key and the foreign key - one ladder per project, enforced by the schema.</summary>
+    [Key]
+    public int ProjectId { get; set; }
+
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>jsonb; a <see cref="global::Hatch.Contracts.LadderDto.Stages"/> dictionary, serialised.</summary>
+    public required string Stages { get; set; }
+
+    /// <summary>jsonb; a <see cref="global::Hatch.Contracts.LadderDto.Levels"/> dictionary, serialised.</summary>
+    public required string Levels { get; set; }
+
+    /// <summary>
+    /// Rises by one on every write. A concurrency token: a write naming a
+    /// version that is no longer current loses its <c>SaveChanges</c> to
+    /// <c>DbUpdateConcurrencyException</c> rather than a race, the same way
+    /// <see cref="EfHatchProject.NextIssueNumber"/> protects the issue mint.
+    /// </summary>
+    [ConcurrencyCheck]
+    public required int Version { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>Who last wrote it, kept as text so it still reads after the person or key is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string UpdatedBy { get; set; }
+}
+
+/// <summary>
+/// A request to change one project's ladder, filed by a session that may not write it and waiting for an owner
+/// to decide. It holds the whole ladder proposed and the one it was based on, so a later page can say what was
+/// asked for after the ladder has moved on, and it outlives the ticket that prompted it (<see cref="IssueId"/>
+/// goes null with the ticket).
+/// </summary>
+[Table("LadderProposals")]
+[Index(nameof(ProjectId), nameof(State), nameof(CreatedAt))]
+public class EfHatchLadderProposal
+{
+    public const int MaxStateLength = EfHatchPlaybookProposal.MaxStateLength;
+
+    public const string Pending = EfHatchPlaybookProposal.Pending;
+    public const string Approved = EfHatchPlaybookProposal.Approved;
+    public const string Rejected = EfHatchPlaybookProposal.Rejected;
+
+    public static readonly string[] States = EfHatchPlaybookProposal.States;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public required string Reason { get; set; }
+
+    /// <summary>The ticket the session was working, or null once it is deleted - the proposal stays.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string Author { get; set; }
+
+    [MaxLength(MaxStateLength)]
+    public required string State { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Null while <see cref="State"/> is <see cref="Pending"/>.</summary>
+    public DateTimeOffset? DecidedAt { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DecidedBy { get; set; }
+
+    /// <summary>jsonb; the whole ladder proposed, a <see cref="global::Hatch.Contracts.LadderDto"/> serialised, normalised.</summary>
+    public required string Proposed { get; set; }
+
+    /// <summary>jsonb; the ladder it was based on, or null for none.</summary>
+    public string? Before { get; set; }
+
+    /// <summary>The ladder's version the proposer read, 0 for none. The proposal is out of date once the ladder is at another.</summary>
+    public required int BasedOnVersion { get; set; }
 }
 
 /// <summary>
@@ -1646,7 +1970,18 @@ public class EfHatchIssue
     /// report's filter - it is this set that is meant. Declared before
     /// <see cref="Types"/>, which is built from it.
     /// </summary>
-    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "story", "task", "bug"];
+    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "screening", "shaping", "story", "task", "bug"];
+
+    /// <summary>
+    /// The types a changelog leaves out: they ship nothing, so closing one is
+    /// no news. Every place that lists, announces or files for a changelog asks
+    /// this one rule. In a query use <c>!LeftOutOfChangelog.Contains(i.Type)</c>,
+    /// which translates to SQL; <see cref="InChangelog"/> is for a loaded row.
+    /// </summary>
+    public static readonly string[] LeftOutOfChangelog = ["screening", "shaping"];
+
+    /// <summary>Whether a changelog lists an issue of this type.</summary>
+    public static bool InChangelog(string? type) => type is null || !LeftOutOfChangelog.Contains(type);
 
     /// <summary>The type of an issue that lives on a list and never on a board.</summary>
     public const string Todo = "todo";
@@ -1670,6 +2005,10 @@ public class EfHatchIssue
             ["ambition"] = [],
             // A brainstorm files epics by filedFromKey, never as children: it hangs under nothing, and no type lists it.
             ["brainstorm"] = [],
+            // A screening reads pitches from outside and files nothing under itself: it hangs under nothing, and no type lists it.
+            ["screening"] = [],
+            // A shaping drafts an area's next levels and files nothing under itself: it hangs under nothing, and no type lists it.
+            ["shaping"] = [],
             ["epic"] = ["epic", "reflection", "ambition"],
             ["reflection"] = ["epic"],
             ["story"] = ["epic", "reflection"],
@@ -1778,7 +2117,7 @@ public class EfHatchIssue
 
     /// <summary>
     /// Titles this issue once had and no longer does, oldest first, one per
-    /// line - see <see cref="Retitle"/>. Weighted B in <see cref="SearchVector"/>
+    /// line - see <see cref="Retitle"/>. Weighted B in <see cref="EfHatchIssueSearch.SearchVector"/>
     /// beside <see cref="Description"/>, so a search for words from a title
     /// this issue used to have still finds it. Never holds the current
     /// <see cref="Title"/>, and never the same title twice.
@@ -1786,24 +2125,12 @@ public class EfHatchIssue
     public string PreviousTitles { get; set; } = "";
 
     /// <summary>
-    /// <see cref="Title"/> weighted A, <see cref="Description"/>,
-    /// <see cref="PreviousTitles"/> and <see cref="Specification"/> all weighted B - see
-    /// <see cref="SearchQuery"/>. Never assigned in code: Postgres computes
-    /// it from the columns above the moment any of them is written.
+    /// The search vectors, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>i.Search!.SearchVector</c>;
+    /// a whole load never selects them. Never assigned in code: it exists so a
+    /// query can name the vectors, and EF drops the join for a table split.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
-
-    /// <summary>
-    /// <see cref="Title"/> alone, unweighted - the go-to lookup's title search
-    /// (<see cref="GoToController"/>). A weight check against
-    /// <see cref="SearchVector"/> reads every candidate row from the table to
-    /// recheck the weight, which is fast for most words but not for one whose
-    /// matches are not spread evenly through the id order the lookup sorts by;
-    /// this column's own GIN index never needs the recheck. Never assigned in
-    /// code: Postgres computes it from <see cref="Title"/> the moment it is
-    /// written.
-    /// </summary>
-    public NpgsqlTsVector TitleVector { get; private set; } = null!;
+    public EfHatchIssueSearch? Search { get; private set; }
 
     /// <summary>
     /// The epic above this story, or the story above this task. Nullable and
@@ -2270,6 +2597,28 @@ public class EfHatchIssue
     public bool TitleStandIn { get; set; }
 
     /// <summary>
+    /// The chat service this issue was filed from, as the workspace names it, or
+    /// null where it was filed any other way. Its brief says the description is a
+    /// chat message rather than a written request.
+    /// </summary>
+    /// <remarks>
+    /// Set only at filing, by <see cref="ChatMentionFiler"/>. Null on every row
+    /// filed before the column existed.
+    /// </remarks>
+    [MaxLength(EfHatchChatWorkspace.MaxProviderLength)]
+    public string? ChatProvider { get; set; }
+
+    /// <summary>
+    /// The name of the channel it was filed from, as it read then. Null wherever
+    /// <see cref="ChatProvider"/> is, and where neither the service nor the room
+    /// could name the channel.
+    /// </summary>
+    [MaxLength(MaxChatChannelNameLength)]
+    public string? ChatChannelName { get; set; }
+
+    public const int MaxChatChannelNameLength = 200;
+
+    /// <summary>
     /// Why the upgrade left this issue's description whole - one of the words in
     /// <see cref="Hatch.Contracts.LeftWholeReasons"/> - or null. Null on every
     /// issue filed so far and on every issue any path files.
@@ -2354,6 +2703,28 @@ public class EfHatchIssue
     /// only by <c>HumanWorkWrites.Stage</c>, which keeps the two in step.
     /// </summary>
     public bool? HumanWorkLocal { get; set; }
+
+    /// <summary>
+    /// What to do, on a ticket a person will do: one or two sentences, trimmed, up to
+    /// <see cref="HumanNoteDto.MaxDo"/> characters. Null where nobody wrote it. One of three
+    /// parts of the human note, written together by <c>HumanNoteWrites</c>. Information and not
+    /// permission: it changes nothing about who works the ticket, and the ticket keeps it when it
+    /// stops being human work.
+    /// </summary>
+    public string? HumanNoteDo { get; set; }
+
+    /// <summary>
+    /// About how long it takes a person, in minutes, <see cref="HumanNoteDto.MinMinutes"/> to
+    /// <see cref="HumanNoteDto.MaxMinutes"/>, or null where nobody said. Part of the human note.
+    /// </summary>
+    public int? HumanNoteMinutes { get; set; }
+
+    /// <summary>
+    /// What the ticket is done with, up to <see cref="HumanNoteDto.MaxWith"/> characters, or null:
+    /// tickets of one project with the same words, in any case, are done in one sitting. Part of
+    /// the human note.
+    /// </summary>
+    public string? HumanNoteWith { get; set; }
 
     /// <summary>
     /// The sentence or two the changelog shows for this issue when it is
@@ -2713,6 +3084,13 @@ public class EfHatchIssue
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>
+    /// When anything last happened on the issue: the greatest of its creation, its last change to <see cref="UpdatedAt"/>
+    /// and the time of its last event. Never moves backward. Kept by <see cref="HatchContext"/>'s save, so no writer sets it;
+    /// the go-to lookup lists issues by it, newest first. A claim's heartbeat writes neither a time nor an event, and leaves it.
+    /// </summary>
+    public DateTimeOffset ActivityAt { get; set; }
+
     public ICollection<EfHatchComment> Comments { get; set; } = [];
     public ICollection<EfHatchIssueEvent> Events { get; set; } = [];
     public ICollection<EfHatchMergeCheck> MergeChecks { get; set; } = [];
@@ -2846,10 +3224,11 @@ public class EfHatchComment
     public required string Body { get; set; }
 
     /// <summary>
-    /// <see cref="Body"/> weighted C - see <see cref="SearchQuery"/>. Never
-    /// assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchCommentSearch? Search { get; private set; }
 
     /// <summary>
     /// <see cref="Note"/>, <see cref="Question"/> or <see cref="Answer"/>.
@@ -2955,6 +3334,67 @@ public class EfHatchComment
     [MaxLength(MaxLevelLength)]
     public string? Level { get; set; }
 
+    public const int MaxUndoLength = 8;
+
+    /// <summary>
+    /// How hard the question's recommendation is to undo: one of
+    /// <see cref="QuestionUndo"/>. Null on every non-question, on every question
+    /// asked before the column existed, and on one whose asker said nothing -
+    /// all of which read as nothing said. Set by whoever asks, never after.
+    /// </summary>
+    [MaxLength(MaxUndoLength)]
+    public string? Undo { get; set; }
+
+    /// <summary>
+    /// When the board settled this question - moved it to its project's question-clock level because
+    /// it waited past the project's time with nobody answering - or null where it never did. Written
+    /// once, by <see cref="QuestionSettleJob"/>, together with <see cref="Level"/> and one
+    /// <see cref="EfHatchIssueEvent.QuestionLevelChanged"/> event. A question with this set and no answer
+    /// reads as a look back at <c>build</c> and <c>merge</c>: the board decided, and a person may keep or
+    /// overturn it. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? SettledAt { get; set; }
+
+    /// <summary>
+    /// The label of the option the board settled this question on: the recommended one, or where
+    /// that needs a person, the one that goes on without one. Written with <see cref="SettledAt"/> and
+    /// cleared with it. Null on every non-question, on one whose settle does not stand, and on one settled
+    /// before the column existed - those were settled on the recommendation.
+    /// </summary>
+    [MaxLength(QuestionOptionDto.MaxLabelLength)]
+    public string? SettledOn { get; set; }
+
+    /// <summary>
+    /// When a person last changed this question's level, or null where none has. Written by
+    /// <see cref="QuestionLevelController"/> only, together with a clear of <see cref="SettledAt"/>: a level a
+    /// person set is theirs, so the board's settling no longer stands, and <see cref="QuestionSettleJob"/>
+    /// never settles a question that has this. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? PersonLevelAt { get; set; }
+
+    /// <summary>
+    /// When a person stopped this question's clock - see
+    /// <see cref="QuestionClockController"/> and <see cref="QuestionClockStop"/>. Null while
+    /// running. A stopped clock never settles (<see cref="QuestionSettling.Forecast"/>) and is
+    /// never restarted - the only way past it is an answer. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? ClockStoppedAt { get; set; }
+
+    /// <summary>
+    /// The wait, in minutes, the question actually settled on - the clock grade's wait at the
+    /// moment <see cref="QuestionSettleJob"/> settled it. Null on everything not settled, and on
+    /// a question settled before this column existed.
+    /// </summary>
+    public int? SettledWaitMinutes { get; set; }
+
+    /// <summary>
+    /// When a person overturned this question, or null where nobody has. Written by
+    /// <see cref="QuestionOverturnController"/> in the same save as the overturning answer, since
+    /// that answer reads like any other and nothing else says the two apart. Read by the decisions
+    /// report. Null on every non-question.
+    /// </summary>
+    public DateTimeOffset? OverturnedAt { get; set; }
+
     /// <summary>
     /// When a <see cref="Message"/> was put in front of a session, or null while
     /// it has not been. Written once, by a conditional <c>UPDATE</c> whose
@@ -2972,6 +3412,238 @@ public class EfHatchComment
     public string? DeliveredTo { get; set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// A talk between a person and an agent on a runner the person owns (HA-3601). The board only stores
+/// it and serves it: the person's messages become turns, a runner's key takes each turn and posts the
+/// answer back in pieces.
+/// </summary>
+/// <remarks>
+/// <see cref="ApiKeyId"/> is the runner's key, with no foreign key, as <see cref="EfHatchRunnerSession.ApiKeyId"/>
+/// has none: a key lives in another store. <see cref="PersonId"/> is null only where the wall is off.
+/// </remarks>
+[Table("Conversations")]
+[Index(nameof(PersonId), nameof(CreatedAt))]
+public class EfHatchConversation
+{
+    public Guid Id { get; set; }
+
+    /// <summary>Who started it; null where the wall is off, which makes it everyone's.</summary>
+    public Guid? PersonId { get; set; }
+
+    /// <summary>The key of the runner it runs on.</summary>
+    public required Guid ApiKeyId { get; set; }
+
+    /// <summary>The agent's own session id, which the runner reports so the next turn can resume it. Null until a turn says.</summary>
+    [MaxLength(EfHatchConversationTurn.MaxAgentSessionIdLength)]
+    public string? AgentSessionId { get; set; }
+
+    /// <summary>The machine that took the first turn, and so every later one: an agent session lives on one disk. Null until a turn is taken.</summary>
+    [MaxLength(EfHatchConversationTurn.MaxMachineLength)]
+    public string? Machine { get; set; }
+
+    /// <summary>Tokens spent over every ended turn.</summary>
+    public long Tokens { get; set; }
+
+    /// <summary>What every ended turn cost.</summary>
+    public decimal Cost { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>What the person calls it. Set from the first message, or by a rename; null until either.</summary>
+    [MaxLength(MaxTitleLength)]
+    public string? Title { get; set; }
+
+    /// <summary>When the person last marked it seen; null if never. A finished turn after it (or after <see cref="CreatedAt"/>) is unseen.</summary>
+    public DateTimeOffset? SeenAt { get; set; }
+
+    public const int MaxTitleLength = 120;
+}
+
+/// <summary>
+/// One message of a conversation, and the runner's answer to it. At most one is open
+/// (<see cref="Queued"/> or <see cref="Claimed"/>) per conversation, which a filtered unique index holds.
+/// </summary>
+[Table("ConversationTurns")]
+public class EfHatchConversationTurn
+{
+    public const int MaxPromptLength = 100_000;
+    public const int MaxAgentSessionIdLength = 200;
+    public const int MaxMachineLength = 200;
+    public const int MaxStateLength = 8;
+    public const int MaxOutcomeLength = 8;
+
+    /// <summary>Waiting for a runner to take it.</summary>
+    public const string Queued = "queued";
+
+    /// <summary>A runner has it.</summary>
+    public const string Claimed = "claimed";
+
+    /// <summary>Finished, one way or another; see <see cref="Outcome"/>.</summary>
+    public const string Ended = "ended";
+
+    public const string Done = "done";
+    public const string Failed = "failed";
+    public const string Stopped = "stopped";
+
+    public static readonly string[] Outcomes = [Done, Failed, Stopped];
+
+    public Guid Id { get; set; }
+
+    public required Guid ConversationId { get; set; }
+
+    public EfHatchConversation? Conversation { get; set; }
+
+    [MaxLength(MaxPromptLength)]
+    public required string Prompt { get; set; }
+
+    [MaxLength(MaxStateLength)]
+    public string State { get; set; } = Queued;
+
+    /// <summary>How it ended; null until it has.</summary>
+    [MaxLength(MaxOutcomeLength)]
+    public string? Outcome { get; set; }
+
+    /// <summary>A person asked it to stop; the runner learns on its next post.</summary>
+    public bool StopRequested { get; set; }
+
+    public long Tokens { get; set; }
+
+    public decimal Cost { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>
+    /// When a runner took it; null while it is queued. With the newest line, its last sign of
+    /// life: a turn that waited in the queue has an old line.
+    /// </summary>
+    public DateTimeOffset? ClaimedAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+}
+
+/// <summary>One line of a transcript. The <see cref="Id"/> is the cursor a reader asks "after" of.</summary>
+[Table("ConversationEvents")]
+[Index(nameof(ConversationId), nameof(Id))]
+public class EfHatchConversationEvent
+{
+    public const int MaxBodyLength = 100_000;
+    public const int MaxKindLength = 8;
+
+    /// <summary>What the person said.</summary>
+    public const string User = "user";
+
+    /// <summary>What the agent was doing: a tool it ran, a file it read.</summary>
+    public const string Activity = "activity";
+
+    /// <summary>What the agent said.</summary>
+    public const string Text = "text";
+
+    /// <summary>Something that went wrong.</summary>
+    public const string Error = "error";
+
+    /// <summary>A turn was stopped.</summary>
+    public const string Stopped = "stopped";
+
+    /// <summary>The agent offered to take over from the runner's loop; on the open turn.</summary>
+    public const string Offer = "offer";
+
+    /// <summary>The runner's loop stood down for this conversation. Belongs to no turn.</summary>
+    public const string Takeover = "takeover";
+
+    /// <summary>A takeover ended and the runner went back to its loop. Belongs to no turn.</summary>
+    public const string Returned = "returned";
+
+    /// <summary>A turn was cut off: the runner that had it stopped answering. The board's own line, never a runner's piece.</summary>
+    public const string Cut = "cut";
+
+    public static readonly string[] PieceKinds = [Activity, Text, Error];
+
+    public long Id { get; set; }
+
+    public required Guid ConversationId { get; set; }
+
+    public required Guid TurnId { get; set; }
+
+    [MaxLength(MaxKindLength)]
+    public required string Kind { get; set; }
+
+    [MaxLength(MaxBodyLength)]
+    public required string Body { get; set; }
+
+    public required DateTimeOffset At { get; set; }
+}
+
+/// <summary>
+/// A conversation taking a runner's machine from its loop (HA-3605): asked for, held once every loop
+/// there has stood down, and ended. The row is kept after it ends.
+/// </summary>
+/// <remarks>
+/// <see cref="EndingAt"/> is set where a held takeover is being given back and <see cref="EndedAt"/>
+/// once no loop holds it. The rules that move it on are <see cref="RunnerTakeovers"/>'.
+/// </remarks>
+[Table("RunnerTakeovers")]
+[Index(nameof(ConversationId))]
+public class EfHatchRunnerTakeover
+{
+    /// <summary>Asked to wait for the ticket the loop holds.</summary>
+    public const string After = "after";
+
+    /// <summary>Asked to set that ticket aside.</summary>
+    public const string Now = "now";
+
+    /// <summary>A person or the agent called it off before every loop stood down.</summary>
+    public const string Cancelled = "cancelled";
+
+    /// <summary>A person or the agent gave it back.</summary>
+    public const string Given = "given";
+
+    /// <summary>Nothing was said for <see cref="RunnerTakeovers.Quiet"/>.</summary>
+    public const string Quiet = "quiet";
+
+    /// <summary>The conversation's machine stopped answering.</summary>
+    public const string Gone = "gone";
+
+    public const int MaxWordLength = 16;
+    public const int MaxClaimKeyLength = 32;
+
+    public required Guid Id { get; set; }
+
+    /// <summary>The runner's key. A bare <see cref="Guid"/>, as <see cref="EfHatchRunnerSession.ApiKeyId"/> is.</summary>
+    public required Guid ApiKeyId { get; set; }
+
+    public required Guid ConversationId { get; set; }
+
+    public EfHatchConversation? Conversation { get; set; }
+
+    /// <summary>The machine taken, as <see cref="EfHatchRunner.Host"/>; empty where its session named none.</summary>
+    [MaxLength(EfHatchRunner.MaxHostLength)]
+    public required string Host { get; set; }
+
+    /// <summary><see cref="After"/> or <see cref="Now"/>.</summary>
+    [MaxLength(MaxWordLength)]
+    public required string When { get; set; }
+
+    /// <summary>The oldest ticket the machine's loops held when it was asked; null where they held none.</summary>
+    [MaxLength(MaxClaimKeyLength)]
+    public string? AskedKey { get; set; }
+
+    public required DateTimeOffset AskedAt { get; set; }
+
+    /// <summary>When every live loop on the machine had stood down.</summary>
+    public DateTimeOffset? HeldAt { get; set; }
+
+    /// <summary>When giving it back began.</summary>
+    public DateTimeOffset? EndingAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary><see cref="Cancelled"/>, <see cref="Given"/>, <see cref="Quiet"/> or <see cref="Gone"/>; null while it has not begun to end.</summary>
+    [MaxLength(MaxWordLength)]
+    public string? EndWhy { get; set; }
 }
 
 /// <summary>
@@ -2997,10 +3669,11 @@ public class EfHatchDream
     public EfHatchProject? Project { get; set; }
 
     /// <summary>
-    /// <see cref="Body"/> weighted A - see <see cref="SearchQuery"/>. Never
-    /// assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchDreamSearch? Search { get; private set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
@@ -3090,6 +3763,12 @@ public static class PitchBatchLimits
     public const int MinAsked = 1;
     public const int MaxAsked = 1_000_000;
     public const string SourcePattern = "^[a-z0-9-]{1,40}$";
+}
+
+/// <summary>The cap on a batch of verdicts sent to <c>POST /api/pitches/verdicts/batch</c>.</summary>
+public static class PitchVerdictBatchLimits
+{
+    public const int MaxBatchSize = 100;
 }
 
 /// <summary>The cap on the seeds one pitch names it drew on.</summary>
@@ -3182,6 +3861,13 @@ public class EfHatchPitch
     public long? IssueId { get; set; }
     public EfHatchIssue? Issue { get; set; }
 
+    /// <summary>
+    /// For <c>key</c> only: the issue whose claim the key held when it filed,
+    /// or null. That key may give no call on the pitch while it holds the claim.
+    /// </summary>
+    public long? FiledDuringIssueId { get; set; }
+    public EfHatchIssue? FiledDuringIssue { get; set; }
+
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
 }
@@ -3215,6 +3901,12 @@ public class EfHatchPitchVerdict
     public EfHatchIssue? SameAsIssue { get; set; }
 
     public required DateTimeOffset At { get; set; }
+
+    /// <summary>
+    /// A key's call that started the pitch on the project's agent allowance. These are what
+    /// <see cref="EfHatchProject.AgentAllowancePerDay"/> counts. Never set on a person's call.
+    /// </summary>
+    public bool Started { get; set; }
 }
 
 /// <summary>
@@ -3229,6 +3921,57 @@ public class EfHatchPitchSeed
 
     public required long SeedId { get; set; }
     public EfHatchPitch? Seed { get; set; }
+}
+
+/// <summary>
+/// One pitch handed to one screening: a row the job writes when it files the
+/// screening, naming the pitches that screening is to judge. A screening with no
+/// row at all is one a person filed by hand, and is given the project's unread
+/// pitches instead. A row never changes a pitch's own state.
+/// </summary>
+[Table("ScreeningPitches")]
+public class EfHatchScreeningPitch
+{
+    public required long IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    public required long PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
+}
+
+/// <summary>
+/// One time an area's shaping was asked for: which area, who asked and when, and the
+/// <c>shaping</c> ticket filed for it once there is one. A session on that ticket reads
+/// its area from this row, so a shaping with no row names no area. The row goes when its
+/// area or its ticket goes.
+/// </summary>
+[Table("AreaShapings")]
+public class EfHatchAreaShaping
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public required long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string RequestedBy { get; set; }
+
+    public required DateTimeOffset RequestedAt { get; set; }
+
+    /// <summary>The ticket, or null until one is filed.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>
+    /// When the ticket was filed, or null with <see cref="IssueId"/>. A concurrency token: a second
+    /// filing of one row fails its <c>UPDATE ... WHERE FiledAt IS NULL</c>, and its ticket rolls back with it.
+    /// </summary>
+    [ConcurrencyCheck]
+    public DateTimeOffset? FiledAt { get; set; }
 }
 
 /// <summary>
@@ -3433,6 +4176,14 @@ public class EfHatchContribution
 
     [MaxLength(MaxEnvelopeNoteLength)]
     public string? EnvelopeNote { get; set; }
+
+    /// <summary>
+    /// The person the issue was pre-approved for when this record was written:
+    /// the project member whose forge login opened the pull request and whose
+    /// switch was on. Null where nobody was. Stored as an id, like
+    /// <see cref="EfHatchIssue.PreApprovalSetBy"/>, and read back as a name.
+    /// </summary>
+    public Guid? PreApprovedFor { get; set; }
 }
 
 /// <summary>
@@ -3967,6 +4718,9 @@ public class EfHatchArea
 
     public const int MaxSummaryLength = 300;
 
+    /// <summary>A note is a line or two, as long as a summary.</summary>
+    public const int MaxNoteLength = 300;
+
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 
@@ -3985,11 +4739,26 @@ public class EfHatchArea
     [MaxLength(MaxSummaryLength)]
     public string? Summary { get; set; }
 
-    /// <summary>The level the area is aimed at, 1 to 9. Nothing writes it yet.</summary>
+    /// <summary>A person's line on where the area stands, the one thing the page cannot work out from capabilities.</summary>
+    [MaxLength(MaxNoteLength)]
+    public string? Note { get; set; }
+
+    /// <summary>Who wrote <see cref="Note"/>, restamped by every save.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? NoteBy { get; set; }
+
+    /// <summary>When <see cref="Note"/> was last saved, even with the same text.</summary>
+    public DateTimeOffset? NoteAt { get; set; }
+
+    /// <summary>The level the area is aimed at, 1 to 9. A person writes it; see <c>AreaWrites.SetGoalAsync</c>.</summary>
     public int? GoalLevel { get; set; }
 
-    /// <summary>The day the goal is for. Nothing writes it yet.</summary>
+    /// <summary>The day the goal is for, or null.</summary>
     public DateOnly? GoalBy { get; set; }
+
+    /// <summary>The pitch a yes made this area from, or null. At most one area per pitch.</summary>
+    public long? PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
 
     [MaxLength(Common.PersonName.MaxChars)]
     public required string CreatedBy { get; set; }
@@ -3997,6 +4766,195 @@ public class EfHatchArea
     public required DateTimeOffset CreatedAt { get; set; }
 
     public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>Why a row of <see cref="EfHatchAreaLevel"/> was written.</summary>
+public static class AreaLevelCause
+{
+    /// <summary>The area was added, at level 0.</summary>
+    public const string Added = "added";
+
+    /// <summary>A verdict changed the level.</summary>
+    public const string Verdict = "verdict";
+
+    /// <summary>A capability was put in the area, taken out of it, or moved between areas, and the level moved.</summary>
+    public const string Placed = "placed";
+
+    /// <summary>A capability in the area was deleted, or taken out of it, and the level moved.</summary>
+    public const string Removed = "removed";
+
+    /// <summary>The area became, or stopped being, a heading: no other cause is true then.</summary>
+    public const string Regrouped = "regrouped";
+
+    /// <summary>The upgrade's first row for an area that existed before the ledger did.</summary>
+    public const string Recorded = "recorded";
+
+    public const int MaxLength = 16;
+}
+
+/// <summary>
+/// One change of an area's level: the level it stood at from <see cref="At"/>. Written by
+/// <see cref="AreaLevelLedger"/> only where the level read now differs from the newest row, so a
+/// verdict that leaves the level alone writes none. A heading has no level and no row until it has one.
+/// </summary>
+/// <remarks>
+/// <see cref="CapabilityId"/> is a plain id, as on <see cref="EfHatchProjectEvent"/>: a removed
+/// capability's trail stays. The rows go with their area.
+/// </remarks>
+[Table("AreaLevels")]
+public class EfHatchAreaLevel
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    /// <summary>The level from <see cref="At"/>, 0 to 9.</summary>
+    public required int Level { get; set; }
+
+    public required DateTimeOffset At { get; set; }
+
+    /// <summary>One of <see cref="AreaLevelCause"/>.</summary>
+    [MaxLength(AreaLevelCause.MaxLength)]
+    public required string Cause { get; set; }
+
+    /// <summary>The capability whose verdict, placement or removal did it, where one did.</summary>
+    public long? CapabilityId { get; set; }
+}
+
+/// <summary>
+/// One climb of an area: the stretch from a goal being set on it to that goal being met, lowered or cleared.
+/// Written by <c>AreaWrites.SetGoalAsync</c> and <c>ClearGoalAsync</c> in the same save as the goal. At most one is
+/// open (<see cref="EndedAt"/> null) per area: the database holds that. The rows go with their area.
+/// </summary>
+[Table("AreaClimbs")]
+public class EfHatchAreaClimb
+{
+    public const int MaxWaitingLength = 300;
+
+    /// <summary>The reasons a climb ends: <see cref="EndedWhy"/>.</summary>
+    public const string Cleared = "cleared";
+    public const string Lowered = "lowered";
+    public const string Met = "met";
+    public const string NoLadder = "no_ladder";
+    public const string Heading = "heading";
+    public const string NothingLeft = "nothing_left";
+    public const string Restarted = "restarted";
+
+    /// <summary>Made in code, so the <c>climb_started</c> event can carry it in the save that writes the row.</summary>
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid Id { get; set; }
+
+    public required int ProjectId { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    /// <summary>
+    /// The person who raised the goal, where one did. Null for a key. Where <see cref="AllowanceKey"/> is set, the
+    /// owner whose agent allowance it was raised on.
+    /// </summary>
+    public Guid? RaisedBy { get; set; }
+
+    /// <summary>Their name, kept as text so it still reads after the person is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string RaisedByName { get; set; }
+
+    /// <summary>
+    /// The key whose yes on a pitch raised the goal on <see cref="RaisedBy"/>'s allowance, or null where a person
+    /// raised it.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? AllowanceKey { get; set; }
+
+    public required DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>When the job placed the climb's levels; null until it does.</summary>
+    public DateTimeOffset? PlacedAt { get; set; }
+
+    /// <summary>When the climb ended; null while it is open.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>
+    /// One of <see cref="Cleared"/>, <see cref="Lowered"/>, <see cref="Met"/>, <see cref="NoLadder"/>,
+    /// <see cref="Heading"/>, <see cref="NothingLeft"/>, <see cref="Restarted"/>; null while open.
+    /// </summary>
+    [MaxLength(16)]
+    public string? EndedWhy { get; set; }
+
+    /// <summary>The sentence saying why the climb waits, as <see cref="ClimbVerdict"/> words it; null while it does not.</summary>
+    [MaxLength(MaxWaitingLength)]
+    public string? Waiting { get; set; }
+
+    /// <summary>Which wait it is: one of <see cref="ClimbWait"/>'s constants; null while it does not wait.</summary>
+    [MaxLength(16)]
+    public string? WaitingWhy { get; set; }
+}
+
+/// <summary>
+/// One issue filed for one level of a climb. One row per climb and level. Written by the job that files the climb.
+/// </summary>
+[Table("AreaClimbIssues")]
+public class EfHatchAreaClimbIssue
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public Guid ClimbId { get; set; }
+    public EfHatchAreaClimb? Climb { get; set; }
+
+    public required long IssueId { get; set; }
+
+    public required int ProjectId { get; set; }
+
+    public required long AreaId { get; set; }
+
+    /// <summary>The level the issue is for, 1 to 9.</summary>
+    public required int Level { get; set; }
+
+    public required DateTimeOffset FiledAt { get; set; }
+}
+
+/// <summary>
+/// One number posted on an area: what <see cref="Name"/> read on <see cref="Day"/> - see
+/// <see cref="AreaNumberWrites"/>. One row per area, name and day, so posting it again replaces
+/// it. Whoever holds the number posts it; Hatch never fetches one.
+/// </summary>
+[Table("AreaNumbers")]
+public class EfHatchAreaNumber
+{
+    public const int MaxNameLength = 40;
+
+    /// <summary>How many different names one project holds, counted over every row it holds.</summary>
+    public const int MaxNames = 10;
+
+    /// <summary>How many days before today, in UTC, a number may be for.</summary>
+    public const int KeepDays = 400;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The area's project, kept here so a project's names are counted without a join.</summary>
+    public required int ProjectId { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    [MaxLength(MaxNameLength)]
+    public required string Name { get; set; }
+
+    public required DateOnly Day { get; set; }
+
+    public required decimal Value { get; set; }
+
+    /// <summary>The actor's name: a person's or a key's.</summary>
+    [MaxLength(PersonName.MaxChars)]
+    public required string PostedBy { get; set; }
+
+    public required DateTimeOffset PostedAt { get; set; }
 }
 
 /// <summary>
@@ -4066,6 +5024,13 @@ public class EfHatchCapability
     /// <summary>The readiness level it is written at, 1 to 9: see <see cref="ReadinessScale"/>. Null exactly where <see cref="AreaId"/> is.</summary>
     public int? Level { get; set; }
 
+    /// <summary>
+    /// True where a key was the last to place the capability: its area and level are a draft, which
+    /// never lifts its area while it does not hold. A person's placement clears it; editing the words
+    /// does not. A row from before the column reads false, a person's.
+    /// </summary>
+    public bool PlacedByKey { get; set; }
+
     [MaxLength(MaxStatementLength)]
     public required string Statement { get; set; }
 
@@ -4081,9 +5046,10 @@ public class EfHatchCapability
 }
 
 /// <summary>
-/// One thing that happened to a capability, kept on its project so it reads
+/// One thing that happened to a capability or an area, kept on its project so it reads
 /// whether or not an ambition drives the capability, and after the capability
-/// or the ambition is gone. See docs/hatch.md, "ProjectEvents".
+/// or the ambition is gone; and, for <see cref="PriorityChanged"/> and <see cref="LadderChanged"/>, one thing that
+/// happened to the project's own level or ladder, or to the numbers it holds. See docs/hatch.md, "ProjectEvents".
 /// </summary>
 /// <remarks>
 /// <see cref="CapabilityId"/> and <see cref="AreaId"/> carry no foreign key: a
@@ -4107,6 +5073,61 @@ public class EfHatchProjectEvent
     public const string AreaRenamed = "area_renamed";
     public const string AreaMoved = "area_moved";
     public const string AreaRemoved = "area_removed";
+    public const string GoalSet = "goal_set";
+    public const string GoalCleared = "goal_cleared";
+
+    /// <summary>A goal opened a climb on the area: <c>{ climbId, goal, raisedBy }</c>.</summary>
+    public const string ClimbStarted = "climb_started";
+
+    /// <summary>A climb ended: <c>{ climbId, why }</c>, <c>why</c> one of <see cref="EfHatchAreaClimb.EndedWhy"/>'s.</summary>
+    public const string ClimbEnded = "climb_ended";
+
+    /// <summary>A climb's level was filed as an issue: <c>{ climbId, level, issueKey }</c>. Written by the job.</summary>
+    public const string LevelFiled = "level_filed";
+
+    /// <summary>A climb began to wait, or its reason changed: <c>{ climbId, level, why, reason }</c>. Written by the job.</summary>
+    public const string ClimbWaiting = "climb_waiting";
+
+    /// <summary>A person asked for the area's next levels to be shaped: <c>{ shapingId, by }</c>.</summary>
+    public const string ShapingAsked = "shaping_asked";
+
+    /// <summary>The board filed the shaping ticket: <c>{ shapingId, issueKey, askedBy }</c>. Written by the job or the ask.</summary>
+    public const string ShapingFiled = "shaping_filed";
+
+    /// <summary>A waiting ask went without a ticket: <c>{ shapingId, why }</c>, <c>why</c> one of <c>person</c>, <c>nothing_left</c>.</summary>
+    public const string ShapingWithdrawn = "shaping_withdrawn";
+
+    public const string GoalSlotted = "goal_slotted";
+    public const string NoteSet = "note_set";
+    public const string NoteCleared = "note_cleared";
+
+    /// <summary>
+    /// The project's own level changed: <c>{ from, to, since }</c>, <c>since</c> being when the level it
+    /// replaced was set (null where it never was). It names no area and no capability, so neither history reads it.
+    /// </summary>
+    public const string PriorityChanged = "priority_changed";
+
+    /// <summary>
+    /// The project's ladder changed: <c>{ before, after, version, proposalId, proposalAuthor }</c>, <c>before</c> and
+    /// <c>after</c> the whole ladder or null where there was none. It names no area and no capability, so neither
+    /// history reads it.
+    /// </summary>
+    public const string LadderChanged = "ladder_changed";
+
+    /// <summary>
+    /// A name's values were removed from the project: <c>{ name, removed }</c>, <c>removed</c> the count that went.
+    /// Written only where at least one value went. It names no area and no capability, so neither history reads it.
+    /// </summary>
+    public const string NumbersRemoved = "numbers_removed";
+
+    /// <summary>
+    /// The project's agent allowance changed: <c>{ from, to }</c>, pitches a day. The actor is the owner who
+    /// set it. It names no area and no capability, so neither history reads it.
+    /// </summary>
+    public const string AgentAllowanceChanged = "agent_allowance_changed";
+
+    /// <summary>Not stored: <c>GET /api/areas/{id}/events</c> draws one from each row of the area's level history.</summary>
+    public const string LevelChanged = "level_changed";
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
@@ -4507,6 +5528,12 @@ public class EfHatchIssueEvent
     public const string QuestionLevelChanged = "question_level_changed";
 
     /// <summary>
+    /// A person stopped a question's clock - see <see cref="EfHatchComment.ClockStoppedAt"/>
+    /// and <see cref="QuestionClockStop"/>. The payload is <c>{ questionId }</c>.
+    /// </summary>
+    public const string QuestionClockStopped = "question_clock_stopped";
+
+    /// <summary>
     /// `POST /issues/{key}/questions/{id}/promote` turned an answered
     /// question's answer into a bullet under the ambition's
     /// <c>## Principles</c> heading. Written on the ambition, beside the
@@ -4606,10 +5633,34 @@ public class EfHatchIssueEvent
     public const string PlaybookProposalRejected = "playbook_proposal_rejected";
 
     /// <summary>
+    /// A session proposed a change to a project's ladder - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId, project, reason }</c>, <c>project</c> being its key.
+    /// </summary>
+    public const string LadderProposed = "ladder_proposed";
+
+    /// <summary>
+    /// An owner approved a pending ladder proposal naming this issue - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId }</c>.
+    /// </summary>
+    public const string LadderProposalApproved = "ladder_proposal_approved";
+
+    /// <summary>
+    /// An owner rejected a pending ladder proposal naming this issue - see <see cref="EfHatchLadderProposal"/>.
+    /// The payload is <c>{ proposalId }</c>.
+    /// </summary>
+    public const string LadderProposalRejected = "ladder_proposal_rejected";
+
+    /// <summary>
     /// An issue's release note changed - see <see cref="EfHatchIssue.ReleaseNote"/>.
     /// The payload is <c>{ from, to }</c>, either side null.
     /// </summary>
     public const string ReleaseNoteChanged = "release_note_changed";
+
+    /// <summary>
+    /// An issue's human note changed - see <see cref="EfHatchIssue.HumanNoteDo"/>. The payload is
+    /// <c>{ from, to }</c>, each a note (<c>{ do, minutes, with }</c>) or null.
+    /// </summary>
+    public const string HumanNoteChanged = "human_note_changed";
 
     /// <summary>An increment left this ticket where it found it - see <see cref="EfHatchIssue.StalledAt"/>.</summary>
     public const string Stalled = "stalled";
@@ -4981,6 +6032,16 @@ public class EfHatchIssueEvent
     /// written outside a timed todo change.
     /// </summary>
     public DateTimeOffset? ArrivedAt { get; set; }
+
+    /// <summary>
+    /// The conversation whose turn wrote this event, kept only where that conversation's runner key is the key that made the
+    /// call (see <see cref="ConversationStamps"/>). Null for every other write. No foreign key, as
+    /// <see cref="EfHatchConversation.ApiKeyId"/> has none. Never sent to a client: <see cref="ForPersonId"/> is what is shown.
+    /// </summary>
+    public Guid? ConversationId { get; set; }
+
+    /// <summary>The person the conversation belongs to, copied when the event was written; null with the wall off, or with no conversation.</summary>
+    public Guid? ForPersonId { get; set; }
 }
 
 /// <summary>
@@ -5007,7 +6068,11 @@ public class EfHatchIssueEvent
 [Index(nameof(FromStatusId), nameof(ToStatusId), nameof(Types), nameof(Shape), nameof(ProjectId), IsUnique = true)]
 public class EfHatchPlaybook
 {
-    public const int MaxTypesLength = 60;
+    /// <summary>
+    /// Room for any set of the types a row can name short of all of them, which
+    /// is stored empty: eight of the nine come to 64 characters.
+    /// </summary>
+    public const int MaxTypesLength = 80;
     public const int MaxModelLength = 60;
     public const int MaxEffortLength = 10;
     public const int MaxShapeLength = 10;
@@ -5657,10 +6722,11 @@ public class EfHatchWorkLogEntry
     public string? Summary { get; set; }
 
     /// <summary>
-    /// <see cref="Title"/> and <see cref="Summary"/>, both weighted D - see
-    /// <see cref="SearchQuery"/>. Never assigned in code.
+    /// The search vector, on a split entity over this same row. Read only
+    /// inside a search predicate or rank, as <c>x.Search!.SearchVector</c>;
+    /// a whole load never selects it. Never assigned in code.
     /// </summary>
-    public NpgsqlTsVector SearchVector { get; private set; } = null!;
+    public EfHatchWorkLogSearch? Search { get; private set; }
 
     /// <summary>
     /// Whether the session said what it did. Set by the server from
@@ -5908,7 +6974,7 @@ public class EfHatchRunner
     /// <summary>Room for what git said where signing fails: one line, on the terms <see cref="MaxAgentDownLineLength"/> has.</summary>
     public const int MaxSigningWhyLength = RunnerSigning.MaxWhyLength;
 
-    /// <summary>Room for <see cref="RunnerForge.Works"/> and <see cref="RunnerForge.Fails"/>, both five characters; the same eight signing has.</summary>
+    /// <summary>Room for <see cref="RunnerForge.Works"/>, <see cref="RunnerForge.Fails"/> and <see cref="RunnerForge.Limited"/>, the longest being <c>limited</c> at seven; the same eight signing has.</summary>
     public const int MaxForgeLength = 8;
 
     /// <summary>Room for what the forge said where its sign-in fails: one line, on the terms <see cref="MaxSigningWhyLength"/> has.</summary>
@@ -6404,6 +7470,12 @@ public class EfHatchRunnerConfig
     /// </summary>
     public bool Preferred { get; set; }
 
+    /// <summary>
+    /// The runner's owner switched conversations off for it: it takes no new
+    /// message and is handed no turn. Only the owner writes it, never a key.
+    /// </summary>
+    public bool ConversationsOff { get; set; }
+
     /// <summary>The epic to stay inside, or null for the whole board, as <see cref="EfHatchRunner.Under"/>.</summary>
     [MaxLength(EfHatchRunner.MaxUnderLength)]
     public string? Under { get; set; }
@@ -6628,6 +7700,30 @@ public class EfHatchRunnerSession
     [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
     public string? SigningWhy { get; set; }
 
+    /// <summary>Whether this session can hold a conversation (HA-3601). Null where it never said.</summary>
+    public bool? Conversations { get; set; }
+
+    /// <summary>Why it cannot, where <see cref="Conversations"/> is false; null otherwise.</summary>
+    [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
+    public string? ConversationsWhy { get; set; }
+
+    /// <summary>Whether this session can take a pass of the board's part (HA-4005). Null where it never said.</summary>
+    public bool? Passes { get; set; }
+
+    /// <summary>Why it cannot, where <see cref="Passes"/> is false; null otherwise.</summary>
+    [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
+    public string? PassesWhy { get; set; }
+
+    /// <summary>
+    /// The takeover this session's loop has stood down for (<see cref="EfHatchRunnerTakeover"/>); null
+    /// where it has not. No foreign key: deleting a conversation leaves it naming nothing, which the
+    /// loop learns on its next poll.
+    /// </summary>
+    public Guid? HoldingTakeoverId { get; set; }
+
+    /// <summary>Whether this session's loop can stand down for a takeover. Null where it never said.</summary>
+    public bool? Takeovers { get; set; }
+
     /// <summary>
     /// Whether this session's loop can sign in to its forge, one of <see cref="RunnerForge.Words"/>,
     /// as its last beat said. Null where it never said, or said a word the board does not know.
@@ -6638,6 +7734,13 @@ public class EfHatchRunnerSession
     /// <summary>What the forge said, where <see cref="Forge"/> is <c>fails</c>; null otherwise.</summary>
     [MaxLength(EfHatchRunner.MaxForgeWhyLength)]
     public string? ForgeWhy { get; set; }
+
+    /// <summary>
+    /// When the forge lifts the limit, where <see cref="Forge"/> is <c>limited</c>; null otherwise.
+    /// A loop that stops beating keeps its row, so a time in the past means no limit: read it
+    /// through <see cref="RunnerDeclaration.ForgeAt"/>.
+    /// </summary>
+    public DateTimeOffset? ForgeUntil { get; set; }
 
     /// <summary>
     /// The project keys this session's last heartbeat was answered with as the
@@ -7038,6 +8141,22 @@ public class EfHatchChatWorkspace
     [MaxLength(Services.Chat.ChatTypeEmoji.MaxPatternLength)]
     public string? TypeEmoji { get; set; }
 
+    /// <summary>
+    /// The column this workspace's chat tickets are born in. Null means the column marked for filing,
+    /// and then the leftmost. Never a deferred or a done column: the route refuses one, and the filer
+    /// passes over one that was changed since.
+    /// </summary>
+    public int? FilingStatusId { get; set; }
+    public const int MaxFilingEmojiLength = 100;
+
+    /// <summary>
+    /// The emoji name that files a ticket from a message: adding it, with no colons, as a reaction
+    /// files the message's text as a ticket. Null means no emoji files one. See
+    /// <see cref="Services.Chat.ChatTypeEmoji.Normalize"/> for how it is kept.
+    /// </summary>
+    [MaxLength(MaxFilingEmojiLength)]
+    public string? FilingEmoji { get; set; }
+
     /// <summary>Whether the app joins every public channel on its own. See <see cref="ChatChannelJoiner"/>.</summary>
     public bool JoinPublicChannels { get; set; }
 
@@ -7129,6 +8248,9 @@ public class EfHatchChatRoom
     /// </summary>
     public bool AllProjects { get; set; } = true;
 
+    /// <summary>True files a ticket from every message a person posts in the channel, with no mention.</summary>
+    public bool FilesMessages { get; set; }
+
     /// <summary>When sends to this channel began failing while the workspace's others work, or null.</summary>
     public DateTimeOffset? SendFailingSince { get; set; }
 
@@ -7191,6 +8313,43 @@ public class EfHatchChatRoomReportSchedule
 }
 
 /// <summary>
+/// When a room's flow report posts. At most one per room, enforced by the schema; removing the room removes
+/// it, in the database. Names no project, so it carries no query filter, as the report schedule carries none.
+/// </summary>
+/// <remarks>
+/// The zone is stored by name, because an offset is wrong the day the clocks change. The posts fall every
+/// <see cref="EveryHours"/> from <see cref="StartsAt"/>, and the one at <see cref="StartsAt"/> is the daily one.
+/// </remarks>
+[Table("ChatRoomFlowSchedules")]
+public class EfHatchChatRoomFlowSchedule
+{
+    /// <summary>Both the primary key and the foreign key - one schedule per room, enforced by the schema.</summary>
+    [Key]
+    public int RoomId { get; set; }
+
+    public EfHatchChatRoom? Room { get; set; }
+
+    /// <summary>Hours between posts: 1, 2, 3, 4, 6, 8, 12 or 24 (a check constraint).</summary>
+    public int EveryHours { get; set; }
+
+    /// <summary>The time of day of the daily post, on the clock in <see cref="TimeZone"/>, to the minute.</summary>
+    public TimeOnly StartsAt { get; set; }
+
+    /// <summary>The zone's name, as the host knows it: <c>Europe/Berlin</c>.</summary>
+    [MaxLength(EfHatchChatRoomReportSchedule.MaxTimeZoneLength)]
+    public required string TimeZone { get; set; }
+
+    /// <summary>The name of the person who last saved it, kept as text so it still reads after the person is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string SetBy { get; set; }
+
+    public DateTimeOffset SetAt { get; set; }
+
+    /// <summary>The instant the next flow report posts, in UTC. Worked out afresh each time the schedule is saved.</summary>
+    public DateTimeOffset NextPostAt { get; set; }
+}
+
+/// <summary>
 /// One scheduled progress report, remembered: the room it went to, its message's subject, and the period it
 /// covered. The message row says whether the post was sent but not the period, so the next post reads
 /// both. Removing the room removes the row, in the database. Names no project, so it carries no query filter.
@@ -7218,6 +8377,101 @@ public class EfHatchChatRoomReportPost
 
     /// <summary>The instant the post was composed, in UTC. Where the next one picks up.</summary>
     public DateTimeOffset CoversTo { get; set; }
+}
+
+/// <summary>
+/// When a room's readiness posts. At most one per room, enforced by the schema; removing the room removes it,
+/// in the database. Names no project, so it carries no query filter, as the progress report schedule carries none.
+/// </summary>
+/// <remarks>
+/// The zone is stored by name, because an offset is wrong the day the clocks change. The areas a post leaves
+/// out are <see cref="EfHatchChatRoomReadinessArea"/> rows. Nothing here holds a channel id or a token.
+/// </remarks>
+[Table("ChatRoomReadinessSchedules")]
+public class EfHatchChatRoomReadinessSchedule
+{
+    /// <summary>Both the primary key and the foreign key - one schedule per room, enforced by the schema.</summary>
+    [Key]
+    public int RoomId { get; set; }
+
+    public EfHatchChatRoom? Room { get; set; }
+
+    /// <summary>Weeks between posts: 1, 2 or 4 (a check constraint).</summary>
+    public int Every { get; set; }
+
+    public DayOfWeek Weekday { get; set; }
+
+    /// <summary>The time of day on the clock in <see cref="TimeZone"/>, to the minute.</summary>
+    public TimeOnly At { get; set; }
+
+    /// <summary>The zone's name, as the host knows it: <c>Europe/Berlin</c>.</summary>
+    [MaxLength(EfHatchChatRoomReportSchedule.MaxTimeZoneLength)]
+    public required string TimeZone { get; set; }
+
+    /// <summary>Who the post is written for: <c>client</c> or <c>team</c>.</summary>
+    [MaxLength(EfHatchChatRoomReportSchedule.MaxWrittenForLength)]
+    public required string WrittenFor { get; set; }
+
+    /// <summary>Whether each post sends its project's readiness as a PDF under its message.</summary>
+    public bool AttachPdf { get; set; }
+
+    /// <summary>The name of the person who last saved it, kept as text so it still reads after the person is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string SetBy { get; set; }
+
+    public DateTimeOffset SetAt { get; set; }
+
+    /// <summary>The instant the next post goes, in UTC. Worked out afresh each time the schedule is saved.</summary>
+    public DateTimeOffset NextPostAt { get; set; }
+}
+
+/// <summary>
+/// An area a room's readiness schedule leaves out: one row per room and area. Removing the room or the area
+/// removes the row, in the database, and an area added later is in the next post. Carries the area's query
+/// filter, so a caller reads, and replaces, only the areas of projects they may see.
+/// </summary>
+[Table("ChatRoomReadinessAreas")]
+public class EfHatchChatRoomReadinessArea
+{
+    public int RoomId { get; set; }
+    public EfHatchChatRoom? Room { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+}
+
+/// <summary>
+/// One project's readiness message in a scheduled post, remembered: the room it went to, the project, the
+/// message's subject, the instant it read what moved from, and the instant it was composed. A post is a
+/// slot, the rows of a room that share one <see cref="ComposedAt"/>. Removing the room removes the row, in
+/// the database. Holds ids and instants only, so it carries no query filter: a slot is a fact about the room.
+/// </summary>
+/// <remarks>
+/// The room's last post is the latest slot whose every message was sent. A slot with a message dropped, or
+/// still waiting, is not the last: the next one reads from the one before it.
+/// </remarks>
+[Table("ChatRoomReadinessPosts")]
+[Index(nameof(RoomId), nameof(ComposedAt))]
+public class EfHatchChatRoomReadinessPost
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+
+    public int RoomId { get; set; }
+    public EfHatchChatRoom? Room { get; set; }
+
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The subject of the <c>readiness</c> message the post queued, unique to the room, the project and the slot.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    /// <summary>The instant the post read what moved from, in UTC.</summary>
+    public DateTimeOffset ReadSince { get; set; }
+
+    /// <summary>The instant the post was composed, in UTC. Where the next one picks up.</summary>
+    public DateTimeOffset ComposedAt { get; set; }
 }
 
 /// <summary>
@@ -7268,6 +8522,31 @@ public class EfHatchChatSubject
     public required string Subject { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// A direct message the board did not send because its person was away: one row for each person and
+/// subject, written by <see cref="ChatOutbox.HoldAsync"/>.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason <see cref="EfHatchPersonAway.PersonId"/>
+/// is one. The row names no project, so it has no query filter: a reader that shows what the subject names
+/// decides there whether the person may see it.
+/// </remarks>
+[Table("ChatHeldMessages")]
+[Index(nameof(PersonId), nameof(Subject), IsUnique = true)]
+public class EfHatchChatHeldMessage
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>The subject the message would have been remembered under - see <see cref="EfHatchChatSubject.Subject"/>.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    public DateTimeOffset HeldAt { get; set; }
 }
 
 /// <summary>
@@ -7357,6 +8636,330 @@ public class EfHatchChatFilingReply
 
     /// <summary>Whether the thread the mention was in could not be read: the reply says so.</summary>
     public bool ThreadUnread { get; set; }
+
+    /// <summary>
+    /// What the reply last showed (<see cref="Services.Chat.ChatFiledReply.Signature"/>), which
+    /// <see cref="ChatFiledReplySyncJob"/> compares with the ticket. Null until it is first known.
+    /// </summary>
+    public string? Shown { get; set; }
+
+    /// <summary>The id of the message the ticket was filed from, which carries the type's emoji. Null where it was not kept: an older ticket, or a command's.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? FiledMessageId { get; set; }
+
+    /// <summary>The type whose emoji the app last tried to put on <see cref="FiledMessageId"/>, whether the service took it or not.</summary>
+    [MaxLength(EfHatchIssue.MaxTypeLength)]
+    public string? ReactedType { get; set; }
+
+    /// <summary>The exact emoji name the app last tried, since a fallback or a later change of pattern means the type alone does not say. Null where none went on.</summary>
+    [MaxLength(128)]
+    public string? ReactedName { get; set; }
+
+    /// <summary>
+    /// Who ran the command whose private answer this is, by the service's own id: only they may press its
+    /// buttons. Null for a reply in a thread.
+    /// </summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? MemberId { get; set; }
+
+    /// <summary>
+    /// When the reply was made. For a command's private answer, when it was sent: an ask that is answered
+    /// takes the time of the answer, and its buttons stop working <see cref="ChatMentionFiler.AskLifetime"/> after it.
+    /// </summary>
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// A chat thread that carries on a conversation: what <see cref="ChatConversationRelayJob"/> posts the
+/// conversation's answers into. Ids alone, bar the words a question asking which runner holds until it
+/// is answered.
+/// </summary>
+[Table("ChatConversations")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), nameof(ThreadId), IsUnique = true)]
+public class EfHatchChatConversation
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ChannelId { get; set; }
+
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ThreadId { get; set; }
+
+    /// <summary>The member who started it, by the service's own id.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string MemberId { get; set; }
+
+    /// <summary>
+    /// The conversation the thread carries on. Null while the row is only a claim on the thread: a start
+    /// in flight, or a question asking which runner (<see cref="PendingSince"/> is set then).
+    /// </summary>
+    public Guid? ConversationId { get; set; }
+
+    public EfHatchConversation? Conversation { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>What the question asking which runner will send once one is chosen. Null where nothing is pending.</summary>
+    [MaxLength(MaxPendingTextLength)]
+    public string? PendingText { get; set; }
+
+    /// <summary>When the question asking which runner was posted, or null where none is waiting.</summary>
+    public DateTimeOffset? PendingSince { get; set; }
+
+    public const int MaxPendingTextLength = 4000;
+}
+
+/// <summary>
+/// A run in a direct message thread: a person said how long they have, and Hatch gives out what waits on
+/// them one item at a time until the time is up. Ids and counts alone - no message's text. One row for each
+/// thread, so a message the service sends twice starts one run.
+/// </summary>
+[Table("ChatWaitingRuns")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), nameof(ThreadId), IsUnique = true)]
+[Index(nameof(LinkId), nameof(EndedAt))]
+public class EfHatchChatWaitingRun
+{
+    /// <summary>A run that ended because the time given was used.</summary>
+    public const string TimeUp = "time-up";
+
+    /// <summary>A run that ended because nothing left fits the time that remains, or can be finished from here.</summary>
+    public const string NothingFits = "nothing-fits";
+
+    /// <summary>A run that ended because nothing waits on the person.</summary>
+    public const string Empty = "empty";
+
+    /// <summary>A run that ended because the person said stop.</summary>
+    public const string Stopped = "stopped";
+
+    /// <summary>A run that ended because the person started another.</summary>
+    public const string Replaced = "replaced";
+
+    /// <summary>A run that ended because the workspace has no app-level token, so a button could not be pressed.</summary>
+    public const string NoButtons = "no-buttons";
+
+    /// <summary>A run that ended because its message could not be posted.</summary>
+    public const string NotPosted = "not-posted";
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    /// <summary>The confirmed link the run was started from, and whose person every press acts as.</summary>
+    public int LinkId { get; set; }
+    public EfHatchChatLink? Link { get; set; }
+
+    /// <summary>The person the link is for at the start. A bare id, as the link's own is.</summary>
+    public Guid PersonId { get; set; }
+
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ChannelId { get; set; }
+
+    /// <summary>The thread the run lives in: the message that said how long.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ThreadId { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>
+    /// When the time given is up. Judged when an item would be given out, never by a sweep. It moves later by the time
+    /// a person waited on their runner after asking about an item, added when the conversation is let go.
+    /// </summary>
+    public DateTimeOffset EndsAt { get; set; }
+
+    /// <summary>When the run ended, or null while it is open.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>One of the constants above, once it has ended.</summary>
+    [MaxLength(16)]
+    public string? EndedBecause { get; set; }
+
+    /// <summary>How many items were finished.</summary>
+    public int DoneCount { get; set; }
+
+    /// <summary>How many tickets the finished items freed, by what each said when it was given out.</summary>
+    public int FreedCount { get; set; }
+
+    public List<EfHatchChatWaitingRunItem> Items { get; set; } = [];
+}
+
+/// <summary>
+/// One message of a run: what was given out, which message carries its buttons, and how it ended. The row is
+/// the proof a button is Hatch's, and its id is in every button's action id.
+/// </summary>
+[Table("ChatWaitingRunItems")]
+[Index(nameof(RunId))]
+public class EfHatchChatWaitingRunItem
+{
+    public const string Sent = "sent";
+    public const string Done = "done";
+    public const string Passed = "passed";
+    public const string Cleared = "cleared";
+
+    /// <summary>How long the buttons of an item work, from <see cref="SentAt"/>.</summary>
+    public static readonly TimeSpan Life = TimeSpan.FromDays(1);
+
+    public const int MaxKindLength = 32;
+    public const int MaxIssueKeyLength = 32;
+    public const int MaxBasisLength = 64;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long RunId { get; set; }
+    public EfHatchChatWaitingRun? Run { get; set; }
+
+    /// <summary>One of <c>WaitingKinds.All</c>.</summary>
+    [MaxLength(MaxKindLength)]
+    public required string Kind { get; set; }
+
+    /// <summary>The ticket it is about, or null where it is about something that is no ticket's.</summary>
+    [MaxLength(MaxIssueKeyLength)]
+    public string? IssueKey { get; set; }
+
+    /// <summary>About how long it takes a person, as the list said when it was given out.</summary>
+    public int Minutes { get; set; }
+
+    /// <summary>How many tickets it freed, as the list said when it was given out.</summary>
+    public int Frees { get; set; }
+
+    /// <summary>The service's id for the message that carries it. Null until the post is made.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? MessageId { get; set; }
+
+    /// <summary>One of <see cref="Sent"/>, <see cref="Done"/>, <see cref="Passed"/> and <see cref="Cleared"/>.</summary>
+    [MaxLength(8)]
+    public required string State { get; set; }
+
+    /// <summary>What the item was about when it was given out - a question's id - so the next one of its ticket is another.</summary>
+    [MaxLength(MaxBasisLength)]
+    public string? Basis { get; set; }
+
+    public DateTimeOffset SentAt { get; set; }
+
+    public DateTimeOffset? FinishedAt { get; set; }
+
+    /// <summary>When its buttons stop working.</summary>
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>
+    /// The words of the person's last reply in the run's thread, offered to be sent as their answer or comment, whole.
+    /// Null until a reply is offered, and null again once it is sent: that is how the button works once.
+    /// </summary>
+    [MaxLength(EfHatchComment.MaxBodyLength)]
+    public string? OfferText { get; set; }
+
+    /// <summary>The service's id for the message that offers <see cref="OfferText"/>; the button on it carries this item's id.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? OfferMessageId { get; set; }
+
+    /// <summary>The words of the item's message as it was sent, kept so a person can ask about it later. Null for an item sent before this was kept.</summary>
+    [MaxLength(MaxToldLength)]
+    public string? Told { get; set; }
+
+    /// <summary>The most of an item's words kept: <c>ChatConversationRouter.Told</c> caps at 2000 and adds an ellipsis.</summary>
+    public const int MaxToldLength = 2048;
+
+    /// <summary>The service's id for the last reply that was taken, so the same reply sent twice is offered once.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? ReplyMessageId { get; set; }
+}
+
+/// <summary>
+/// One turn's answer in a chat thread: the messages that carry it and what they last showed. No
+/// message's text is stored here.
+/// </summary>
+/// <remarks>
+/// A turn sent from the chat thread gets its row before the turn exists, with <see cref="SourceMessageId"/>
+/// set and <see cref="TurnId"/> null; <see cref="ChatConversationRelayJob"/> gives it the turn. A turn with
+/// no such row waiting was sent on the Hatch page.
+/// </remarks>
+[Table("ChatConversationAnswers")]
+[Index(nameof(TurnId), IsUnique = true)]
+public class EfHatchChatConversationAnswer
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long ChatConversationId { get; set; }
+
+    public EfHatchChatConversation? ChatConversation { get; set; }
+
+    /// <summary>The turn answered; null until the job has bound a row made for a chat message.</summary>
+    public Guid? TurnId { get; set; }
+
+    /// <summary>The chat message the turn was sent from, or null for one sent on the Hatch page.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? SourceMessageId { get; set; }
+
+    /// <summary>The ids of the thread messages that carry the answer, in order, as a JSON list.</summary>
+    public string MessageIds { get; set; } = "[]";
+
+    /// <summary>The newest of the turn's lines that what is shown takes in.</summary>
+    public long CursorEventId { get; set; }
+
+    /// <summary>A hash of what each of <see cref="MessageIds"/> last showed. Null until something is posted.</summary>
+    public string? Shown { get; set; }
+
+    /// <summary>When a message was last posted or edited.</summary>
+    public DateTimeOffset? EditedAt { get; set; }
+
+    /// <summary>Nothing more will be said: the turn ended and the last edit went, or the thread was refused.</summary>
+    public bool Closed { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// The one message in a chat thread that offers a takeover of the conversation's runner, then says
+/// where the takeover stands (HA-3608). Made when the agent's offer line first shows, or when a takeover
+/// opens with no message to follow it; the relay edits it as the takeover moves, whoever moved it.
+/// </summary>
+/// <remarks>No words are stored: what it says is built from the takeover each time, and
+/// <see cref="Shown"/> is only a hash of what was last sent.</remarks>
+[Table("ChatTakeoverMessages")]
+public class EfHatchChatTakeoverMessage
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long ChatConversationId { get; set; }
+
+    public EfHatchChatConversation? ChatConversation { get; set; }
+
+    /// <summary>The offer line this answers; null where the takeover was started on the page with no offer standing.</summary>
+    public long? OfferEventId { get; set; }
+
+    /// <summary>The takeover this message follows, bound once one exists. No foreign key: a takeover is a runner's, and this row only reads it.</summary>
+    public Guid? TakeoverId { get; set; }
+
+    /// <summary>The thread message, once it is posted.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? MessageId { get; set; }
+
+    /// <summary>A hash of what the message last showed.</summary>
+    [MaxLength(64)]
+    public string? Shown { get; set; }
+
+    /// <summary>When the message was last posted or edited.</summary>
+    public DateTimeOffset? EditedAt { get; set; }
+
+    /// <summary>Nothing more will be said: the takeover ended and the last edit went, or the offer was put off.</summary>
+    public bool Closed { get; set; }
+
+    /// <summary>"Not now" was pressed on the offer.</summary>
+    public bool Dismissed { get; set; }
+
+    /// <summary>The chat member who last pressed a button on it, by the service's own id.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? PressedBy { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 }
@@ -7471,10 +9074,18 @@ public class EfHatchChatMessage
 
     [MaxLength(MaxRefusalLength)]
     public string? LastRefusal { get; set; }
+
+    /// <summary>
+    /// The message this one is a reply to, on the same link, or null for a top-level message. It is posted in the
+    /// parent's thread, and waits until the parent has been sent. Set on the first queueing only; it goes null if
+    /// the parent's row is deleted.
+    /// </summary>
+    public long? ParentId { get; set; }
 }
 
 /// <summary>
-/// The file that goes under one queued message: the progress report as a PDF.
+/// The file that goes under one queued message: the progress report as a PDF,
+/// or one project's readiness as one.
 /// Made once, when the message is queued, so a retry sends the same bytes. A row
 /// of its own, so the message table and the reads of it carry no bytes.
 /// </summary>
@@ -7486,8 +9097,8 @@ public class EfHatchChatMessage
 /// bytes and the sentence saying why.</para>
 ///
 /// <para>It goes with its message. It names no project, so it has no query
-/// filter: only a report has one, and a report's message names no project
-/// either.</para>
+/// filter, though a readiness post's message names one: only the sender and the
+/// counts for a workspace read it.</para>
 /// </remarks>
 [Table("ChatMessageFiles")]
 public class EfHatchChatMessageFile
@@ -7606,6 +9217,9 @@ public class EfHatchChatLink
 
     /// <summary>The person the link is for. A bare id, not a foreign key.</summary>
     public Guid PersonId { get; set; }
+
+    /// <summary>The key of the runner that answers this person's conversations here, or null to ask each time. A bare id, as <see cref="PersonId"/> is.</summary>
+    public Guid? AssistantRunnerKeyId { get; set; }
 
     /// <summary>The service's own id for the member - a Slack user id.</summary>
     [MaxLength(MaxMemberIdLength)]
@@ -7765,4 +9379,391 @@ public class EfHatchContractStep
     /// <summary>The commit the build that applied it was made from, or null for a build from source.</summary>
     [MaxLength(MaxRevisionLength)]
     public string? Revision { get; set; }
+}
+
+/// <summary>
+/// The board's part: the one standing helper that looks at the board on a
+/// clock and keeps a small notebook of what it is watching - see
+/// <see cref="EfHatchPartThread"/>. One row per part, named; today only
+/// <c>board</c>. No row reads as the defaults, off.
+/// </summary>
+/// <remarks>
+/// Belongs to no project and has no foreign key into one, so it carries no
+/// query filter. The routes that read it answer 404 to a caller whose scope is
+/// not everything, which is what keeps a bounded caller out.
+/// </remarks>
+[Table("Parts")]
+[Index(nameof(Name), IsUnique = true)]
+public class EfHatchPart
+{
+    public const int MaxNameLength = 40;
+    public const int MaxModelLength = 100;
+
+    public const int DefaultGapMinutes = 15;
+    public const int DefaultPassesPerDay = 48;
+    public const int MinGapMinutes = 1;
+    public const int MaxGapMinutes = 1440;
+    public const int MinPassesPerDay = 1;
+    public const int MaxPassesPerDay = 1000;
+
+    /// <summary>The one part there is.</summary>
+    public const string Board = "board";
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    [MaxLength(MaxNameLength)]
+    public required string Name { get; set; }
+
+    /// <summary>The runner's key, by id. Null is off. No foreign key: keys live in the core schema, which a module does not point across.</summary>
+    public Guid? ApiKeyId { get; set; }
+
+    /// <summary>When the part was last switched on for its current runner: set when the runner changes from none or another to one, kept while the same runner is saved again, cleared when there is none. Null reads as no floor: a part already on before this column.</summary>
+    public DateTimeOffset? OnSince { get; set; }
+
+    /// <summary>The model for the cheap look at the board.</summary>
+    [MaxLength(MaxModelLength)]
+    public string? GlanceModel { get; set; }
+
+    /// <summary>The model for the closer look.</summary>
+    [MaxLength(MaxModelLength)]
+    public string? LookModel { get; set; }
+
+    /// <summary>The least time between two passes, in minutes.</summary>
+    public int GapMinutes { get; set; } = DefaultGapMinutes;
+
+    /// <summary>The most passes in a day.</summary>
+    public int PassesPerDay { get; set; } = DefaultPassesPerDay;
+
+    /// <summary>When a person asked for a look, or null. The next pass made takes the ask and clears it.</summary>
+    public DateTimeOffset? AskedAt { get; set; }
+
+    /// <summary>The person who asked.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? AskedBy { get; set; }
+
+    /// <summary>When the part made its first pass. Kept here because old passes are cleared; null until there is one.</summary>
+    public DateTimeOffset? FirstPassAt { get; set; }
+}
+
+/// <summary>
+/// One project's finished week: what the tickets finished in it had waited on a
+/// person, as the time split read said once the week was over. A week runs from
+/// Monday 00:00 UTC to the next. A row is not worked out again unless
+/// <see cref="Rule"/> is behind <see cref="TimeSplitWeeks.Rule"/>, so a settings
+/// change does not rewrite the past.
+/// </summary>
+[Table("WaitWeeks")]
+public class EfHatchWaitWeek
+{
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    public DateTimeOffset WeekStart { get; set; }
+
+    /// <summary>The finished tickets the week counts.</summary>
+    public int Tickets { get; set; }
+
+    /// <summary>How many of them waited on a person at all.</summary>
+    public int Waited { get; set; }
+
+    /// <summary>The seconds they waited on a person, summed.</summary>
+    public long PersonSeconds { get; set; }
+
+    /// <summary>The seconds of their spans, summed: what the share is of.</summary>
+    public long SpanSeconds { get; set; }
+
+    /// <summary>The <see cref="TimeSplitWeeks.Rule"/> the figures were worked out by.</summary>
+    public int Rule { get; set; }
+}
+
+/// <summary>
+/// One thing the part is watching: a ticket or a free-standing thing, what it
+/// is watching for, what it expects, and when to look again. Bounded: see
+/// <see cref="PartNotebook"/>. A person can correct and delete one; the part
+/// cannot undo that.
+/// </summary>
+/// <remarks>
+/// Exactly one of <see cref="IssueId"/> and <see cref="Thing"/> is set. The
+/// query filter reads a ticket's thread by the ticket's project, as a dream's
+/// thread is, and lets a thread with no ticket through.
+/// </remarks>
+[Table("PartThreads")]
+[Index(nameof(PartId), nameof(ClosedAt), nameof(LookAt))]
+[Index(nameof(IssueId))]
+public class EfHatchPartThread
+{
+    public const int MaxThingLength = 200;
+    public const int MaxExpectsLength = 500;
+    public const int MaxWatchingLength = 500;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long PartId { get; set; }
+    public EfHatchPart? Part { get; set; }
+
+    /// <summary>The board ticket this is about, or null when it is a free-standing <see cref="Thing"/>.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    [MaxLength(MaxThingLength)]
+    public string? Thing { get; set; }
+
+    [MaxLength(MaxWatchingLength)]
+    public required string Watching { get; set; }
+
+    [MaxLength(MaxExpectsLength)]
+    public required string Expects { get; set; }
+
+    public DateTimeOffset LookAt { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The person who last changed what it says, or null while it is the part's own words.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? CorrectedBy { get; set; }
+    public DateTimeOffset? CorrectedAt { get; set; }
+
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>A soft delete: the row stays so the part is kept from opening the same thread again at once.</summary>
+    public DateTimeOffset? DeletedAt { get; set; }
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DeletedBy { get; set; }
+}
+
+/// <summary>
+/// One time the part was due to think: what woke it, the text a model is
+/// given, what it answered and how it ended. <see cref="PartJob"/> makes one; a
+/// runner takes it and ends it. A part has at most one open at a time.
+/// </summary>
+/// <remarks>
+/// The texts are stored whole, as text rather than jsonb, so each reads back
+/// exactly as it was given. No query filter, as <see cref="EfHatchPart"/> has
+/// none: a pass holds what was seen in every project.
+/// </remarks>
+[Table("PartPasses")]
+[Index(nameof(PartId), nameof(CreatedAt))]
+public class EfHatchPartPass
+{
+    public const int MaxStageLength = 8;
+    public const int MaxOutcomeLength = 8;
+
+    public const string Glance = "glance";
+    public const string Look = "look";
+
+    public const string Done = "done";
+    public const string Refused = "refused";
+    public const string Failed = "failed";
+    public const string Lost = "lost";
+
+    /// <summary>How long after it was made a pass nobody finished is ended as <see cref="Lost"/>.</summary>
+    public static readonly TimeSpan Deadline = TimeSpan.FromMinutes(15);
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long PartId { get; set; }
+    public EfHatchPart? Part { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Why it was made, as a list of <c>{kind, sentence}</c> (<see cref="PartWake"/>).</summary>
+    [Column(TypeName = "jsonb")]
+    public string WokeBy { get; set; } = "[]";
+
+    /// <summary><see cref="Glance"/>, then <see cref="Look"/> where the glance asked for a closer one.</summary>
+    [MaxLength(MaxStageLength)]
+    public string Stage { get; set; } = Glance;
+
+    /// <summary>When a runner took the current stage.</summary>
+    public DateTimeOffset? TakenAt { get; set; }
+
+    /// <summary>When it ended, or null while it is open.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary><see cref="Done"/>, <see cref="Refused"/>, <see cref="Failed"/> or <see cref="Lost"/>; null while open.</summary>
+    [MaxLength(MaxOutcomeLength)]
+    public string? Outcome { get; set; }
+
+    /// <summary>Why it did not end <see cref="Done"/>.</summary>
+    public string? Why { get; set; }
+
+    /// <summary>The glance's text without the notebook, kept apart so the longer look can draw the notebook again.</summary>
+    public required string Head { get; set; }
+
+    public required string GlanceText { get; set; }
+    public string? GlanceAnswer { get; set; }
+    [MaxLength(EfHatchPart.MaxModelLength)]
+    public string? GlanceModel { get; set; }
+    public long GlanceTokens { get; set; }
+    public decimal GlanceCost { get; set; }
+
+    public string? LookText { get; set; }
+    public string? LookAnswer { get; set; }
+    [MaxLength(EfHatchPart.MaxModelLength)]
+    public string? LookModel { get; set; }
+    public long LookTokens { get; set; }
+    public decimal LookCost { get; set; }
+
+    /// <summary>The open threads as the pass was given them.</summary>
+    public required string NotebookBefore { get; set; }
+
+    /// <summary>The open threads once its answer was applied.</summary>
+    public string? NotebookAfter { get; set; }
+
+    public string? Say { get; set; }
+    public string? Proposals { get; set; }
+    public string? Read { get; set; }
+
+    /// <summary>The ids of the items on the waiting list when it was made, sorted.</summary>
+    [Column(TypeName = "jsonb")]
+    public string Seen { get; set; } = "[]";
+
+    /// <summary>The largest issue event's id when it was made, or 0 where there was none.</summary>
+    public long SeenEventId { get; set; }
+}
+
+/// <summary>
+/// A run of looks at the board that made no pass, folded into one row. A new
+/// row starts after a pass is made. See <see cref="PartJob"/>.
+/// </summary>
+[Table("PartLooks")]
+[Index(nameof(PartId), nameof(LastAt))]
+public class EfHatchPartLook
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long PartId { get; set; }
+    public EfHatchPart? Part { get; set; }
+
+    public DateTimeOffset FirstAt { get; set; }
+    public DateTimeOffset LastAt { get; set; }
+
+    /// <summary>How many looks the row stands for.</summary>
+    public int Looks { get; set; }
+}
+
+/// <summary>
+/// How far the part may go on its own with one kind of action: <c>say</c>, <c>propose</c>,
+/// <c>do-and-report</c> or <c>do</c>. Only an admin sets it. A kind with no row reads as
+/// <c>propose</c>. See <see cref="PartActions"/>.
+/// </summary>
+[Table("PartLevels")]
+[Index(nameof(Kind), IsUnique = true)]
+public class EfHatchPartLevel
+{
+    public const int MaxKindLength = 40;
+    public const int MaxLevelLength = 16;
+
+    public const string Say = "say";
+    public const string Propose = "propose";
+    public const string DoAndReport = "do-and-report";
+    public const string Do = "do";
+
+    /// <summary>The levels, from the least the part does to the most.</summary>
+    public static readonly IReadOnlyList<string> All = [Say, Propose, DoAndReport, Do];
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    [MaxLength(MaxKindLength)]
+    public required string Kind { get; set; }
+
+    [MaxLength(MaxLevelLength)]
+    public required string Level { get; set; }
+
+    /// <summary>The admin's name when they set it, kept as written.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string SetBy { get; set; }
+
+    /// <summary>The admin, by id, or null where the local person set it. No foreign key: people live in the core schema.</summary>
+    public Guid? SetById { get; set; }
+
+    public DateTimeOffset SetAt { get; set; }
+}
+
+/// <summary>
+/// One thing a pass proposed that a person could do - or, at a level that lets it, did. It ends in
+/// exactly one stored state, and a press is the one conditional <c>UPDATE</c> that leaves
+/// <see cref="Open"/>. See <see cref="PartProposals"/>.
+/// </summary>
+/// <remarks>
+/// Goes with its ticket, and reads by the ticket's project as a thread does. <see cref="PassId"/> is
+/// not a foreign key: a pass is pruned with the passes' own age, and a proposal outlives it.
+/// </remarks>
+[Table("PartProposals")]
+[Index(nameof(State), nameof(CreatedAt))]
+[Index(nameof(IssueId), nameof(Kind))]
+[Index(nameof(PassId))]
+public class EfHatchPartProposal
+{
+    public const int MaxStateLength = 16;
+
+    public const string Open = "open";
+    public const string Pressed = "pressed";
+    public const string Declined = "declined";
+    public const string Expired = "expired";
+    public const string Stale = "stale";
+    public const string DoneAlone = "done-alone";
+    public const string Undone = "undone";
+
+    /// <summary>How long an open proposal waits for an answer.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromDays(3);
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The pass that proposed it.</summary>
+    public long PassId { get; set; }
+
+    [MaxLength(EfHatchPartLevel.MaxKindLength)]
+    public required string Kind { get; set; }
+
+    /// <summary>The ticket it is about, or null for a kind whose subject is a project, a runner or a finding: see <see cref="Subject"/>.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>What a proposal with no ticket is about, as the answer named it: <c>project:KEY</c>, <c>finding:ID</c> or <c>runner:NAME:SESSIONID</c>. Null where it has a ticket.</summary>
+    public string? Subject { get; set; }
+
+    /// <summary>The part's own words for why.</summary>
+    public required string Reason { get; set; }
+
+    /// <summary>The person it was meant for, or null where it is for anybody who may do it.</summary>
+    public Guid? ForPersonId { get; set; }
+
+    [MaxLength(MaxStateLength)]
+    public string State { get; set; } = Open;
+
+    /// <summary>The ticket's column when it was proposed. A press after the ticket moved does nothing.</summary>
+    public long StatusIdAtProposal { get; set; }
+
+    /// <summary>The kind's arguments as the pass gave them, a JSON object; empty where the kind takes none.</summary>
+    [Column(TypeName = "jsonb")]
+    public string Args { get; set; } = "{}";
+
+    /// <summary>What the action needs to tell whether it still fits and to put it back, as JSON: for human work, the value the ticket held.</summary>
+    [Column(TypeName = "jsonb")]
+    public string Basis { get; set; } = "{}";
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>Who ended it: a person's name, or the part's own for an end it came to by itself.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? EndedBy { get; set; }
+
+    public string? EndedWhy { get; set; }
+
+    /// <summary>The admin whose level let the part act alone, or the person who pressed, by id.</summary>
+    public Guid? ActedForId { get; set; }
+
+    /// <summary>The level the part acted at: null on a proposal, and on rows made before this was kept.</summary>
+    [MaxLength(EfHatchPartLevel.MaxLevelLength)]
+    public string? ActedAtLevel { get; set; }
 }

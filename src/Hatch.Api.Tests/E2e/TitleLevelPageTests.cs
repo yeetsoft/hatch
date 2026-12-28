@@ -127,6 +127,8 @@ public class TitleLevelPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("waiting for the pill", () => p.Locator("button.hatch-titlelevel-pill").WaitForAsync());
             await deadline.BoundAsync("opening the history", () => p.Locator("summary.hatch-section-title", new() { HasTextString = "History" }).ClickAsync());
             var historyBadges = p.Locator(".hatch-event", new() { HasTextString = "title level" });
+            // The history is read when it is first opened, so its rows come a moment after the summary does.
+            await deadline.BoundAsync("waiting for a title level row", () => historyBadges.First.WaitForAsync());
             Assert.True(await deadline.BoundAsync("counting the title level rows", () => historyBadges.CountAsync()) > 0, "the history has no `title level` row");
             var history = await deadline.BoundAsync("reading the history", () => p.Locator(".hatch-events").InnerTextAsync());
             Assert.DoesNotContain("title level changed", history);

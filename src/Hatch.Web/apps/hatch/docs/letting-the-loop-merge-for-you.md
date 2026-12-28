@@ -90,6 +90,8 @@ on the two together. [The merge train](review-pull-requests-and-the-merge-train#
 says what that costs. A forge rule requiring up-to-date branches refuses those
 merges unless the runner's account may bypass it, as in the third shape above.
 
+A pull request that changes no files is not merged. The project's driver finishes its ticket with no code, then closes the pull request and keeps the branch ([the merge train](review-pull-requests-and-the-merge-train#the-merge-train)).
+
 A ticket that finishes with no code has no pull request to merge. Beside **A
 passing check approves the merge**, an owner can turn on **A no-code
 declaration closes the ticket** on **Manage → Projects**, edit - it carries a
@@ -108,6 +110,16 @@ A fourth flag, **Files contributions**, sits beside it on **Manage →
 Projects** and decides whether a project's outside pull requests are filed as
 contributions on the board. Only an owner can change it, and it is off by
 default, so outside pull requests are left alone until an owner opts in.
+
+A member can opt their own outside pull requests in. An owner records the
+member's forge account and turns on their pre-approval switch ([people, roles
+and keys](people-roles-and-keys)); from then on a pull request opened under that
+account is filed pre-approved for them, so once it is in review, green and
+current the loop merges it with nobody reading the diff first. It needs the
+filing runner's key to belong to an owner or approver of the project (or the
+project to have no owner, or the wall to be down), and a ticket that has a level
+of its own is left alone. Turn the switch off and the next pull request is filed
+as any other and waits for a person.
 
 **4. `HATCH_GH_TOKEN`.** The same `.env` beside `compose.yaml` as *Putting a
 front door on it*, above it on this page. Compose turns it into `GH_TOKEN`

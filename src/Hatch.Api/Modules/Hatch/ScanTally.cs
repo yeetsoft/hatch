@@ -3,7 +3,11 @@ using System.Diagnostics.Metrics;
 using System.Globalization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Collections;
+using System.Collections.ObjectModel;
+using System.Data;
 using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -59,6 +63,9 @@ public sealed class ScanTally
     private readonly SortedDictionary<string, int> loadsByCaller = new(StringComparer.Ordinal);
     private readonly long began = Stopwatch.GetTimestamp();
     private long statements;
+    private long dbTicks;
+    private long connectionWaitTicks;
+    private long rowsRead;
     private int scans;
     private int loads;
     private int treeBuilds;
@@ -74,6 +81,25 @@ public sealed class ScanTally
 
     /// <summary>Every command sent in the request, whether a scan sent it or not.</summary>
     public long Statements => Interlocked.Read(ref statements);
+
+    /// <summary>
+    /// Ticks (<see cref="Stopwatch.Frequency"/> a second) every command spent in
+    /// the database: from sent until its reader was disposed, so rows read after
+    /// the first byte count. A sum over every command, so statements that ran at
+    /// once can add up to more than the request took.
+    /// </summary>
+    public long DbTicks => Interlocked.Read(ref dbTicks);
+
+    /// <summary>Ticks every connection open took: a wait for a free pooled connection, or the opening of a new one.</summary>
+    public long ConnectionWaitTicks => Interlocked.Read(ref connectionWaitTicks);
+
+    /// <summary>
+    /// Rows read from the database through Hatch's own contexts, counted as each
+    /// <c>Read</c> returns a row. Live: a row is on the tally the moment it is
+    /// read, while its reader is still open, so a request that dies part-way
+    /// shows what it read before it stopped.
+    /// </summary>
+    public long RowsRead => Interlocked.Read(ref rowsRead);
 
     public int Scans { get { lock (gate) return scans; } }
 
@@ -101,6 +127,14 @@ public sealed class ScanTally
     }
 
     internal void CountStatement() => Interlocked.Increment(ref statements);
+
+    internal void AddDb(long ticks) => Interlocked.Add(ref dbTicks, ticks);
+
+    internal void CountRow() => Interlocked.Increment(ref rowsRead);
+
+    internal void AddRows(long rows) => Interlocked.Add(ref rowsRead, rows);
+
+    internal void AddConnectionWait(long ticks) => Interlocked.Add(ref connectionWaitTicks, ticks);
 
     internal void RecordScan(ScanCaller caller, bool outermost, long elapsedTicks)
     {
@@ -203,7 +237,9 @@ internal sealed class ScanFrame
 
 /// <summary>
 /// What an exporter reads: <c>dotnet-counters monitor --counters Hatch.Dispatch</c>,
-/// or any OpenTelemetry meter listener. Nothing here exports anything.
+/// or any OpenTelemetry meter listener. Nothing here exports anything by itself;
+/// <see cref="Hatch.Api.Common.MetricsExport"/> sends it to a collector when
+/// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set.
 /// </summary>
 public static class ScanMetrics
 {
@@ -261,6 +297,81 @@ public sealed class StatementCounter : DbCommandInterceptor
         ScanFrame.Current?.CountStatement();
     }
 
+    // EF reports a TimeSpan; the tally keeps Stopwatch ticks, as the request
+    // table does, so convert once.
+    private static void AddDb(TimeSpan duration) =>
+        ScanTally.Current?.AddDb(ToStopwatchTicks(duration));
+
+    internal static long ToStopwatchTicks(TimeSpan duration) =>
+        (long)(duration.Ticks * ((double)Stopwatch.Frequency / TimeSpan.TicksPerSecond));
+
+    public override DbDataReader ReaderExecuted(
+        DbCommand command, CommandExecutedEventData eventData, DbDataReader result)
+    {
+        AddDb(eventData.Duration);
+        return Counting(eventData, result);
+    }
+
+    public override ValueTask<DbDataReader> ReaderExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+    {
+        AddDb(eventData.Duration);
+        return ValueTask.FromResult(Counting(eventData, result));
+    }
+
+    // The wrapper is handed the tally now, not asked for it on each read: a
+    // read on another async flow still lands on the request that sent the command.
+    // A save is left alone: the Npgsql provider casts the reader it is given to
+    // NpgsqlDataReader to read back generated values, and a wrapper breaks that.
+    // Rows read back by a save are not counted.
+    private static DbDataReader Counting(CommandExecutedEventData eventData, DbDataReader result) =>
+        eventData.CommandSource != CommandSource.SaveChanges && ScanTally.Current is { } tally
+            ? new RowCountingReader(result, tally)
+            : result;
+
+    public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result)
+    {
+        AddDb(eventData.Duration);
+        return result;
+    }
+
+    public override ValueTask<int> NonQueryExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+    {
+        AddDb(eventData.Duration);
+        return ValueTask.FromResult(result);
+    }
+
+    public override object? ScalarExecuted(DbCommand command, CommandExecutedEventData eventData, object? result)
+    {
+        AddDb(eventData.Duration);
+        return result;
+    }
+
+    public override ValueTask<object?> ScalarExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, object? result, CancellationToken cancellationToken = default)
+    {
+        AddDb(eventData.Duration);
+        return ValueTask.FromResult(result);
+    }
+
+    public override void CommandFailed(DbCommand command, CommandErrorEventData eventData) =>
+        AddDb(eventData.Duration);
+
+    public override Task CommandFailedAsync(
+        DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        AddDb(eventData.Duration);
+        return Task.CompletedTask;
+    }
+
+    public override InterceptionResult DataReaderDisposing(
+        DbCommand command, DataReaderDisposingEventData eventData, InterceptionResult result)
+    {
+        AddDb(eventData.Duration);
+        return result;
+    }
+
     public override InterceptionResult<DbDataReader> ReaderExecuting(
         DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
     {
@@ -301,6 +412,209 @@ public sealed class StatementCounter : DbCommandInterceptor
     {
         Count();
         return ValueTask.FromResult(result);
+    }
+}
+
+/// <summary>
+/// A reader that adds one to its <see cref="ScanTally"/> for each row
+/// <c>Read</c> returns, and forwards everything else to the reader it wraps. The
+/// count is made as the rows are read and not when the reader closes, because a
+/// request that is cancelled or throws part-way may never close it before the
+/// request table is written.
+/// </summary>
+internal sealed class RowCountingReader(DbDataReader inner, ScanTally tally) : DbDataReader, IDbColumnSchemaGenerator
+{
+    /// <summary>The driver's own reader, for a test to look through the wrapper.</summary>
+    public DbDataReader Inner { get; } = inner;
+
+    public override bool Read()
+    {
+        var row = Inner.Read();
+        if (row) tally.CountRow();
+        return row;
+    }
+
+    public override async Task<bool> ReadAsync(CancellationToken cancellationToken)
+    {
+        var row = await Inner.ReadAsync(cancellationToken);
+        if (row) tally.CountRow();
+        return row;
+    }
+
+    public override object this[int ordinal] => Inner[ordinal];
+
+    public override object this[string name] => Inner[name];
+
+    public override int Depth => Inner.Depth;
+
+    public override int FieldCount => Inner.FieldCount;
+
+    public override bool HasRows => Inner.HasRows;
+
+    public override bool IsClosed => Inner.IsClosed;
+
+    public override int RecordsAffected => Inner.RecordsAffected;
+
+    public override int VisibleFieldCount => Inner.VisibleFieldCount;
+
+    public override bool GetBoolean(int ordinal) => Inner.GetBoolean(ordinal);
+
+    public override byte GetByte(int ordinal) => Inner.GetByte(ordinal);
+
+    public override long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length) =>
+        Inner.GetBytes(ordinal, dataOffset, buffer, bufferOffset, length);
+
+    public override char GetChar(int ordinal) => Inner.GetChar(ordinal);
+
+    public override long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length) =>
+        Inner.GetChars(ordinal, dataOffset, buffer, bufferOffset, length);
+
+    public override string GetDataTypeName(int ordinal) => Inner.GetDataTypeName(ordinal);
+
+    public override DateTime GetDateTime(int ordinal) => Inner.GetDateTime(ordinal);
+
+    public override decimal GetDecimal(int ordinal) => Inner.GetDecimal(ordinal);
+
+    public override double GetDouble(int ordinal) => Inner.GetDouble(ordinal);
+
+    public override IEnumerator GetEnumerator() => ((IEnumerable)Inner).GetEnumerator();
+
+    [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)]
+    public override Type GetFieldType(int ordinal) => Inner.GetFieldType(ordinal);
+
+    public override T GetFieldValue<T>(int ordinal) => Inner.GetFieldValue<T>(ordinal);
+
+    public override Task<T> GetFieldValueAsync<T>(int ordinal, CancellationToken cancellationToken) =>
+        Inner.GetFieldValueAsync<T>(ordinal, cancellationToken);
+
+    public override float GetFloat(int ordinal) => Inner.GetFloat(ordinal);
+
+    public override Guid GetGuid(int ordinal) => Inner.GetGuid(ordinal);
+
+    public override short GetInt16(int ordinal) => Inner.GetInt16(ordinal);
+
+    public override int GetInt32(int ordinal) => Inner.GetInt32(ordinal);
+
+    public override long GetInt64(int ordinal) => Inner.GetInt64(ordinal);
+
+    public override string GetName(int ordinal) => Inner.GetName(ordinal);
+
+    public override int GetOrdinal(string name) => Inner.GetOrdinal(name);
+
+    public override Type GetProviderSpecificFieldType(int ordinal) => Inner.GetProviderSpecificFieldType(ordinal);
+
+    public override object GetProviderSpecificValue(int ordinal) => Inner.GetProviderSpecificValue(ordinal);
+
+    public override int GetProviderSpecificValues(object[] values) => Inner.GetProviderSpecificValues(values);
+
+    public override DataTable? GetSchemaTable() => Inner.GetSchemaTable();
+
+    public override Stream GetStream(int ordinal) => Inner.GetStream(ordinal);
+
+    public override string GetString(int ordinal) => Inner.GetString(ordinal);
+
+    public override TextReader GetTextReader(int ordinal) => Inner.GetTextReader(ordinal);
+
+    public override object GetValue(int ordinal) => Inner.GetValue(ordinal);
+
+    public override int GetValues(object[] values) => Inner.GetValues(values);
+
+    public override bool IsDBNull(int ordinal) => Inner.IsDBNull(ordinal);
+
+    public override Task<bool> IsDBNullAsync(int ordinal, CancellationToken cancellationToken) =>
+        Inner.IsDBNullAsync(ordinal, cancellationToken);
+
+    public override bool NextResult() => Inner.NextResult();
+
+    public override Task<bool> NextResultAsync(CancellationToken cancellationToken) =>
+        Inner.NextResultAsync(cancellationToken);
+
+    public override void Close() => Inner.Close();
+
+    public override Task CloseAsync() => Inner.CloseAsync();
+
+    public override ValueTask DisposeAsync() => Inner.DisposeAsync();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) Inner.Dispose();
+        base.Dispose(disposing);
+    }
+
+    /// <summary>EF's raw SQL path asks for the column schema; hand it on when the driver's reader has one.</summary>
+    public ReadOnlyCollection<DbColumn> GetColumnSchema() =>
+        Inner is IDbColumnSchemaGenerator generator
+            ? generator.GetColumnSchema()
+            : throw new NotSupportedException("The reader this one wraps does not describe its columns.");
+}
+
+/// <summary>
+/// Adds up how long each connection open takes while a <see cref="ScanTally"/>
+/// is begun. An open that waits for a free pooled connection spends that wait
+/// inside the open, so it is counted here; so is the opening of a new physical
+/// connection. It only times: nothing it is handed is changed. With no tally
+/// current it does nothing.
+/// </summary>
+public sealed class ConnectionTimer : DbConnectionInterceptor
+{
+    private static long waiting;
+
+    public static ConnectionTimer Instance { get; } = new();
+
+    /// <summary>
+    /// The opens in progress now, through EF, across every request: each is
+    /// either holding for a free pooled connection or opening a new one, and
+    /// a quick one is counted for the instant it takes. Connections Quartz
+    /// opens on its own are not seen here. With the pool full, this is the
+    /// number of callers held for a connection.
+    /// </summary>
+    public static long Waiting => Interlocked.Read(ref waiting);
+
+    private static void Add(TimeSpan duration) =>
+        ScanTally.Current?.AddConnectionWait(StatementCounter.ToStopwatchTicks(duration));
+
+    // The count is moved before Add, so a throw out of Add cannot leak one.
+    public override InterceptionResult ConnectionOpening(
+        DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
+    {
+        Interlocked.Increment(ref waiting);
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+        DbConnection connection, ConnectionEventData eventData, InterceptionResult result,
+        CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref waiting);
+        return ValueTask.FromResult(result);
+    }
+
+    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+    {
+        Interlocked.Decrement(ref waiting);
+        Add(eventData.Duration);
+    }
+
+    public override Task ConnectionOpenedAsync(
+        DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Decrement(ref waiting);
+        Add(eventData.Duration);
+        return Task.CompletedTask;
+    }
+
+    public override void ConnectionFailed(DbConnection connection, ConnectionErrorEventData eventData)
+    {
+        Interlocked.Decrement(ref waiting);
+        Add(eventData.Duration);
+    }
+
+    public override Task ConnectionFailedAsync(
+        DbConnection connection, ConnectionErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Decrement(ref waiting);
+        Add(eventData.Duration);
+        return Task.CompletedTask;
     }
 }
 

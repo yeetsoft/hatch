@@ -153,6 +153,10 @@ services:
       Database__QuartzPoolSize: "${HATCH_DB_QUARTZ_POOL_SIZE:-}"
       Database__CommandTimeoutSeconds: "${HATCH_DB_COMMAND_TIMEOUT:-}"
       Database__PoolWaitSeconds: "${HATCH_DB_POOL_WAIT:-}"
+      # Empty means no metrics are sent. Set to a collector's address, with its
+      # scheme, to push the API's meters over OTLP - see the Docs page
+      # "Troubleshooting", under "A busy database".
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${HATCH_OTLP_ENDPOINT:-}"
     ports:
       - "${HATCH_PORT:-8080}:8080"
     restart: unless-stopped

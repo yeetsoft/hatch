@@ -23,7 +23,17 @@ public sealed record ThreadPoolFigures(int Threads, long Queued);
 /// idle as the driver's own meter reports them - null until the driver has
 /// opened that pool in this process.
 /// </summary>
-public sealed record PoolFigures(int Size, long? InUse, long? Idle);
+/// <param name="Waiting">
+/// Callers held for a connection now, from <see cref="ConnectionTimer.Waiting"/>.
+/// Only the Hatch pool is counted: Quartz opens its own connections and reads 0.
+/// </param>
+public sealed record PoolFigures(int Size, long? InUse, long? Idle, long Waiting = 0);
+
+/// <summary>Where <see cref="PressureLogCheck"/> gets the process's figures, so a test can feed them.</summary>
+public interface IProcessPressure
+{
+    PressureReading Read();
+}
 
 /// <summary>Everything <see cref="ProcessPressure.Read"/> answers, read at one moment.</summary>
 public sealed record PressureReading(
@@ -45,7 +55,7 @@ public sealed class ProcessPressure(
     ControlGroupReader controlGroup,
     DatabaseConnections connections,
     PoolExhaustedCount exhausted,
-    TimeProvider time)
+    TimeProvider time) : IProcessPressure
 {
     /// <summary>The meter Npgsql reports its pools on.</summary>
     internal const string NpgsqlMeter = "Npgsql";
@@ -74,8 +84,8 @@ public sealed class ProcessPressure(
                 GC.CollectionCount(GC.MaxGeneration),
                 GCSettings.IsServerGC),
             new ThreadPoolFigures(ThreadPool.ThreadCount, ThreadPool.PendingWorkItemCount),
-            Pool(connections.Hatch, pools),
-            Pool(connections.Quartz, pools),
+            Pool(connections.Hatch, pools, ConnectionTimer.Waiting),
+            Pool(connections.Quartz, pools, 0),
             exhausted.Value);
     }
 
@@ -85,7 +95,7 @@ public sealed class ProcessPressure(
     /// normalized through the driver's own builder on both sides so a spelling
     /// of a keyword cannot keep the two apart.
     /// </summary>
-    private static PoolFigures? Pool(string? connectionString, IReadOnlyDictionary<string, (long Used, long Idle)> pools)
+    private static PoolFigures? Pool(string? connectionString, IReadOnlyDictionary<string, (long Used, long Idle)> pools, long waiting)
     {
         if (string.IsNullOrWhiteSpace(connectionString)) return null;
 
@@ -93,8 +103,8 @@ public sealed class ProcessPressure(
         var size = builder.MaxPoolSize;
 
         return pools.TryGetValue(PoolName(connectionString), out var counts)
-            ? new PoolFigures(size, counts.Used, counts.Idle)
-            : new PoolFigures(size, null, null);
+            ? new PoolFigures(size, counts.Used, counts.Idle, waiting)
+            : new PoolFigures(size, null, null, waiting);
     }
 
     private static string PoolName(string connectionString)

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { addComment, overturnQuestion, promoteQuestion } from '../api/client';
 import { QuestionOptions } from './OpenQuestions';
+import { otherOptions } from '../lib/ballotCards';
 import { message } from '../lib/errors';
 import type { QuestionOption } from '../types';
 
@@ -22,6 +23,7 @@ export function LookBackPresses({
   wentAheadOn,
   ambitionKey,
   onDone,
+  onOpenOverturn,
 }: {
   issueKey: string;
   questionId: number;
@@ -34,6 +36,8 @@ export function LookBackPresses({
   ambitionKey?: string | null;
   /** Keep landed, or the person pressed Next after an overturn or a promotion. */
   onDone: () => void;
+  /** The first Overturn press, which is when the other options are drawn. */
+  onOpenOverturn?: () => void;
 }) {
   const [overturning, setOverturning] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -49,8 +53,7 @@ export function LookBackPresses({
   // answer is not retried, and the checkbox is not offered again.
   const [answered, setAnswered] = useState(false);
 
-  // What overturning can say instead: everything but the option that was taken.
-  const others = (options ?? []).filter((o) => o.label !== wentAheadOn);
+  const others = otherOptions(options, wentAheadOn);
   // Derived, as in Asked: the pressed option is the one the box says exactly.
   const answer = body.trim() || chosen;
 
@@ -153,7 +156,13 @@ export function LookBackPresses({
           Keep
         </Button>
         {!overturning && (
-          <Button disabled={saving} onClick={() => setOverturning(true)}>
+          <Button
+            disabled={saving}
+            onClick={() => {
+              setOverturning(true);
+              onOpenOverturn?.();
+            }}
+          >
             Overturn
           </Button>
         )}

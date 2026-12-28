@@ -67,6 +67,9 @@ public static class Ballot
             .GroupBy(r => r.ParentId!.Value)
             .ToDictionary(g => g.Key, g => g.Select(r => r.Id).ToList());
 
+        // From the two texts the rows above already carry, so pictures cost no statement.
+        var pictures = rows.Values.ToDictionary(r => r.Id, r => TicketPictures.Of(r.Specification, r.Description));
+
         // Ordering only, never on the wire: the question that has waited
         // longest anywhere beneath a node decides where the node sits.
         var oldest = new Dictionary<long, (DateTimeOffset At, long Id)>();
@@ -95,14 +98,15 @@ public static class Ballot
             Excerpt(IssueTexts.Chosen(row.Description, row.Specification)),
             row.IsTerminal,
             Ordered(childrenByParent.GetValueOrDefault(row.Id, [])).Select(id => Node(rows[id])).ToList(),
-            questionsByIssue.GetValueOrDefault(row.Id, []));
+            questionsByIssue.GetValueOrDefault(row.Id, []),
+            pictures[row.Id]);
 
         IEnumerable<long> Ordered(IEnumerable<long> ids) => ids.OrderBy(OldestBeneath);
 
         var roots = Ordered(rows.Values.Where(r => r.ParentId is null).Select(r => r.Id));
         return new BallotDto(
             roots.Select(id => Node(rows[id])).ToList(),
-            await OrderedAsync(db, questions, idByKey, ct));
+            await OrderedAsync(db, questions, idByKey, pictures, ct));
     }
 
     /// <summary>
@@ -111,66 +115,17 @@ public static class Ballot
     /// Look-backs follow, oldest first - the work already went ahead on them.
     /// </summary>
     private static async Task<List<BallotQuestionDto>> OrderedAsync(
-        HatchContext db, List<QuestionDto> questions, Dictionary<string, long> idByKey, CancellationToken ct)
+        HatchContext db, List<QuestionDto> questions, Dictionary<string, long> idByKey,
+        Dictionary<long, IReadOnlyList<PictureDto>> pictures, CancellationToken ct)
     {
-        var closed = await db.Statuses.AsNoTracking()
-            .Where(s => s.IsTerminal || s.IsDeferred)
-            .Select(s => s.Id)
-            .ToListAsync(ct);
-
-        // One fold of the tracker, not a reload per question.
-        var tree = await Rollup.LoadAsync(db, ct);
-        var below = questions
+        // What a question holds is WaitingGraph's answer, read once for the house: the same code the
+        // waiting list counts by, so the two cannot disagree. It follows `depends` and reads past the
+        // reader's scope, so a count can include tickets the reader cannot see - as a number, never a name.
+        var graph = await WaitingGraph.LoadAsync(db, ct);
+        var holds = questions
             .Select(q => idByKey[q.IssueKey])
             .Distinct()
-            .ToDictionary(id => id, id => tree.DescendantIds(id));
-
-        // One projection of every issue, not just the ones below a question: a
-        // dangerous flag reaches past the ambition it is asked on and up to the
-        // root the same way PriorityTree.EffectiveDangerous reads it, so the
-        // walk needs every parent on the way, not only the ones already named.
-        var all = await db.Issues.AsNoTracking()
-            .Select(i => new { i.Id, i.ParentId, i.Type, i.Dangerous, i.StatusId })
-            .ToListAsync(ct);
-        var byId = all.ToDictionary(i => i.Id);
-
-        bool Open(long id) => byId.TryGetValue(id, out var row) && !closed.Contains(row.StatusId);
-
-        var dangerousCache = new Dictionary<long, bool>();
-        bool EffectivelyDangerous(long id)
-        {
-            if (dangerousCache.TryGetValue(id, out var known)) return known;
-
-            var seen = new HashSet<long>();
-            long? at = id;
-            var result = false;
-
-            while (at is { } cur && seen.Add(cur) && byId.TryGetValue(cur, out var row))
-            {
-                if (!string.IsNullOrEmpty(row.Dangerous)) { result = true; break; }
-                at = row.ParentId;
-            }
-
-            return dangerousCache[id] = result;
-        }
-
-        // A question on an ambition holds the ambition itself, not the work
-        // beneath it - QuestionLevels.Reaches - unless a descendant is flagged
-        // dangerous, in which case it is still held, the same as any other hold
-        // on dangerous work. A question on anything else counts as it always has.
-        int HoldsFor(long questionId)
-        {
-            var fromType = byId.TryGetValue(questionId, out var row) ? row.Type : "";
-            var count = Open(questionId) ? 1 : 0;
-
-            foreach (var id in below[questionId])
-                if (Open(id) && QuestionLevels.Reaches(fromType, false, EffectivelyDangerous(id)))
-                    count++;
-
-            return count;
-        }
-
-        var holds = below.Keys.ToDictionary(id => id, HoldsFor);
+            .ToDictionary(id => id, id => graph.Held(id, question: true).Count);
 
         var lookBackIds = questions.Where(q => q.LookBack).Select(q => idByKey[q.IssueKey]).Distinct().ToList();
         var standing = await LookBackStandingAsync(db, lookBackIds, ct);
@@ -178,12 +133,13 @@ public static class Ballot
         BallotQuestionDto Entry(QuestionDto q)
         {
             var id = idByKey[q.IssueKey];
-            if (!q.LookBack) return new BallotQuestionDto(q, holds[id]);
+            if (!q.LookBack) return new BallotQuestionDto(q, holds[id], pictures[id]);
 
             var (status, closedAt, merged, landings) = standing[id];
             return new BallotQuestionDto(
                 q,
                 holds[id],
+                pictures[id],
                 Questions.WentAheadOn(q),
                 status,
                 closedAt,
@@ -250,8 +206,11 @@ public static class Ballot
         return !doc.RootElement.TryGetProperty("with", out _);
     }
 
-    /// <summary>Whether a status change's payload carries <c>merged: true</c>. A payload that will not parse says no.</summary>
-    private static bool MarkedMerged(string? payload)
+    /// <summary>
+    /// Whether a status change's payload carries <c>merged: true</c>. A payload that will not parse says no.
+    /// Internal: <see cref="AwayReturnReader"/> reuses it, so the two cannot come to call different changes a merge.
+    /// </summary>
+    internal static bool MarkedMerged(string? payload)
     {
         if (string.IsNullOrWhiteSpace(payload)) return false;
 

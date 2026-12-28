@@ -524,6 +524,54 @@ public class ChatOutboxTests
         Assert.Equal("https://hatch.test/goose", links.Goose());
     }
 
+    // ---- A reply to a message of the same link ----
+
+    [Fact]
+    public async Task AReply_IsQueuedUnderItsParent_OnTheFirstCallOnly()
+    {
+        var h = NewHarness();
+        var workspace = await h.Seed.WorkspaceAsync("TACME");
+        var link = await h.Seed.LinkAsync(workspace, Guid.NewGuid());
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "ticket:1", [link], Content("Stuck"), default);
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "ticket:2", [link], Content("Stuck too"), default);
+        await h.Db.SaveChangesAsync();
+        var first = await h.Db.ChatMessages.SingleAsync(m => m.Subject == "ticket:1");
+        var second = await h.Db.ChatMessages.SingleAsync(m => m.Subject == "ticket:2");
+
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:1", [link], Content("Do it"), default, first.Id);
+        await h.Db.SaveChangesAsync();
+        Assert.Equal(first.Id, (await h.Db.ChatMessages.SingleAsync(m => m.Subject == "proposal:1")).ParentId);
+
+        // A later call is a change: the words move, the place does not.
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:1", [], Content("Done"), default, second.Id);
+        await h.Db.SaveChangesAsync();
+
+        var reply = await h.Db.ChatMessages.SingleAsync(m => m.Subject == "proposal:1");
+        Assert.Equal((first.Id, 2), (reply.ParentId, reply.Revision));
+        Assert.Null(first.ParentId);
+    }
+
+    [Fact]
+    public async Task AReplyToAMessageOnAnotherLink_OrNoMessage_Throws_AndLeavesNoSubject()
+    {
+        var h = NewHarness();
+        var workspace = await h.Seed.WorkspaceAsync("TACME");
+        var ann = await h.Seed.LinkAsync(workspace, Guid.NewGuid(), "U1");
+        var bob = await h.Seed.LinkAsync(workspace, Guid.NewGuid(), "U2");
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "ticket:1", [ann], Content("Stuck"), default);
+        await h.Db.SaveChangesAsync();
+        var parent = await h.Db.ChatMessages.SingleAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:1", [bob], Content("Do it"), default, parent.Id));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:2", [ann], Content("Do it"), default, parent.Id + 100));
+
+        await h.Db.SaveChangesAsync();
+        Assert.Equal(["ticket:1"], await h.Db.ChatSubjects.Select(s => s.Subject).ToListAsync());
+        Assert.Single(h.Db.ChatMessages);
+    }
+
     internal static readonly DateTimeOffset Now = new(2026, 11, 23, 12, 0, 0, TimeSpan.Zero);
 
     internal static ChatMessageContent Content(string title) => new(title, null, [], []);

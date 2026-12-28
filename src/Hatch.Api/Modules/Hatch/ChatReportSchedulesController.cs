@@ -36,10 +36,10 @@ public partial class ChatReportSchedulesController(
     HatchContext db, ICallerIdentity caller, TimeProvider time, ChatOutbox outbox, ReportPoster poster, ReportPdf pdfs,
     ILogger<ChatReportSchedulesController> logger) : ControllerBase
 {
-    private static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    internal static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
     [GeneratedRegex(@"^([01]\d|2[0-3]):[0-5]\d$")]
-    private static partial Regex ClockTime();
+    internal static partial Regex ClockTime();
 
     /// <summary>
     /// A row for each room that carries a project the caller may see, with its
@@ -222,12 +222,12 @@ public partial class ChatReportSchedulesController(
         return new ChatReportPostedDto(true);
     }
 
-    private const string WrittenRefusal = "written must be client or team";
+    internal const string WrittenRefusal = "written must be client or team";
 
-    private static string? EveryRefusal(int? every) => every is (1 or 2 or 4) ? null : "every must be 1, 2 or 4 weeks";
+    internal static string? EveryRefusal(int? every) => every is (1 or 2 or 4) ? null : "every must be 1, 2 or 4 weeks";
 
     /// <summary>The zone a name is, with the name as it was sent, or the sentence saying why it is not one.</summary>
-    private static (TimeZoneInfo? Zone, string? Name, string? Refusal) ZoneOf(string? timeZone)
+    internal static (TimeZoneInfo? Zone, string? Name, string? Refusal) ZoneOf(string? timeZone)
     {
         var name = timeZone?.Trim();
         if (string.IsNullOrEmpty(name)) return (null, null, "timeZone must name a time zone, such as Europe/Berlin");
@@ -244,14 +244,14 @@ public partial class ChatReportSchedulesController(
     }
 
     /// <summary>What was asked for, once it has been checked.</summary>
-    private sealed record Asked(ReportScheduleSpec Spec, string ZoneName, string WrittenFor);
+    internal sealed record Asked(ReportScheduleSpec Spec, string ZoneName, string WrittenFor);
 
     /// <summary>
     /// Checks the fields in the order the schedule reads, and says what is wrong
     /// with the first that fails, in a sentence. The preview has no
     /// <c>written</c> to check, and says so with <paramref name="withWrittenFor"/>.
     /// </summary>
-    private static (Asked? Asked, string? Refusal) Validate(
+    internal static (Asked? Asked, string? Refusal) Validate(
         int? every, string? weekday, string? at, string? timeZone, string? writtenFor, bool withWrittenFor)
     {
         if (EveryRefusal(every) is { } everyRefusal) return (null, everyRefusal);
@@ -292,28 +292,13 @@ public partial class ChatReportSchedulesController(
     private sealed record Row(ChatReportScheduleRowDto Dto, IReadOnlyList<int> ProjectIds);
 
     /// <summary>
-    /// The rows for every room, or for one, in workspace then room order, oldest
-    /// first. A room carries its workspace's bound projects under
-    /// <c>AllProjects</c> and its chosen ones otherwise; both reads pass the
-    /// caller's scope, so what is left is what the caller may see, and a room
-    /// with none left is not a row. Whether it carries others is the same read
-    /// with the scope set aside, and only that comparison leaves this method.
+    /// The rows for every room the caller sees, or for one, in workspace then room order, oldest first.
+    /// <see cref="ChatRoomCarriage"/> says which rooms and what each carries; this adds the schedule and the last post.
     /// </summary>
     private async Task<List<Row>> RowsAsync(int? roomId, CancellationToken ct)
     {
-        var rooms = await db.ChatRooms.AsNoTracking()
-            .Where(r => roomId == null || r.Id == roomId)
-            .Join(db.ChatWorkspaces.AsNoTracking(), r => r.WorkspaceId, w => w.Id, (r, w) => new { Room = r, WorkspaceName = w.Name })
-            .OrderBy(x => x.Room.WorkspaceId).ThenBy(x => x.Room.CreatedAt).ThenBy(x => x.Room.Id)
-            .ToListAsync(ct);
+        var rooms = await ChatRoomCarriage.ReadAsync(db, roomId, ct);
         if (rooms.Count == 0) return [];
-
-        var keys = await db.Projects.AsNoTracking().Select(p => new { p.Id, p.Key }).ToDictionaryAsync(p => p.Id, p => p.Key, ct);
-
-        var seenBound = await BoundAsync(db.ChatWorkspaceProjects.AsNoTracking(), ct);
-        var allBound = await BoundAsync(db.ChatWorkspaceProjects.AsNoTracking().IgnoreQueryFilters(), ct);
-        var seenChosen = await ChosenAsync(db.ChatRoomProjects.AsNoTracking(), ct);
-        var allChosen = await ChosenAsync(db.ChatRoomProjects.AsNoTracking().IgnoreQueryFilters(), ct);
 
         var ids = rooms.Select(x => x.Room.Id).ToList();
         var schedules = await db.ChatRoomReportSchedules.AsNoTracking().Where(s => ids.Contains(s.RoomId)).ToDictionaryAsync(s => s.RoomId, ct);
@@ -323,31 +308,17 @@ public partial class ChatReportSchedulesController(
         foreach (var x in rooms)
         {
             var r = x.Room;
-            var seen = r.AllProjects ? seenBound.GetValueOrDefault(r.WorkspaceId, []) : seenChosen.GetValueOrDefault(r.Id, []);
-            var all = r.AllProjects ? allBound.GetValueOrDefault(r.WorkspaceId, []) : allChosen.GetValueOrDefault(r.Id, []);
-
-            var visible = seen.Where(keys.ContainsKey).Order().ToList();
-            if (visible.Count == 0) continue;
-
             var hasLast = lasts.TryGetValue(r.Id, out var last);
             var dto = new ChatReportScheduleRowDto(
-                r.Id, r.Name, r.WorkspaceId, x.WorkspaceName, visible.Select(p => keys[p]).ToList(), all.Count > visible.Count,
+                r.Id, r.Name, r.WorkspaceId, x.WorkspaceName, x.ProjectKeys, x.CarriesOthers,
                 r.Changelog, r.Questions, r.Problems, schedules.TryGetValue(r.Id, out var s) ? ScheduleDto(s, hasLast ? last.To : null) : null,
                 hasLast ? new ChatReportLastPostDto(last.To, new ChatReportCoversDto(last.From, last.To)) : null);
 
-            result.Add(new Row(dto, visible));
+            result.Add(new Row(dto, x.ProjectIds));
         }
 
         return result;
     }
-
-    private static async Task<Dictionary<int, List<int>>> BoundAsync(IQueryable<EfHatchChatWorkspaceProject> query, CancellationToken ct) =>
-        (await query.Select(p => new { p.WorkspaceId, p.ProjectId }).ToListAsync(ct))
-            .GroupBy(p => p.WorkspaceId).ToDictionary(g => g.Key, g => g.Select(p => p.ProjectId).ToList());
-
-    private static async Task<Dictionary<int, List<int>>> ChosenAsync(IQueryable<EfHatchChatRoomProject> query, CancellationToken ct) =>
-        (await query.Select(p => new { p.RoomId, p.ProjectId }).ToListAsync(ct))
-            .GroupBy(p => p.RoomId).ToDictionary(g => g.Key, g => g.Select(p => p.ProjectId).ToList());
 
     private static ChatReportScheduleDto ScheduleDto(EfHatchChatRoomReportSchedule s, DateTimeOffset? lastComposed)
     {

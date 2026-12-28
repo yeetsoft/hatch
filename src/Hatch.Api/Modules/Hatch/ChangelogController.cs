@@ -36,7 +36,7 @@ public class ChangelogController(HatchContext db, TimeProvider time, IOptions<Ha
         var ids = (projectId ?? []).Distinct().ToList();
 
         var closed = db.Issues.AsNoTracking()
-            .Where(i => i.ParentId == null && i.Status!.IsTerminal && i.ClosedAt != null);
+            .Where(i => i.ParentId == null && !EfHatchIssue.LeftOutOfChangelog.Contains(i.Type) && i.Status!.IsTerminal && i.ClosedAt != null);
 
         if (ids.Count > 0) closed = closed.Where(i => ids.Contains(i.ProjectId));
 

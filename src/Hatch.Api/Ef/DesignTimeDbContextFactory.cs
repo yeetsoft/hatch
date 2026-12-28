@@ -14,7 +14,7 @@ public class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
     public AppDbContext CreateDbContext(string[] args)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql("Host=localhost;Database=hatch;Username=user;Password=password")
+            .UseNpgsql("Host=localhost;Database=hatch;Username=user;Password=password", CoreMigrations.Pin)
             .Options;
         return new AppDbContext(options);
     }

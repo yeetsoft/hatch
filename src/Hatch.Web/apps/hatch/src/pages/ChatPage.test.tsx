@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
-import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
+import { Children, type ReactElement, type ReactNode } from 'react';
+import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, ManifestMergeView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, TypeEmojiHint, WorkspaceCard, deliveryIsQuiet, draftIsDirty } from './ChatPage';
+import { mergeSlackManifest } from '../lib/slackManifest';
+import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -27,10 +29,22 @@ const PROJECTS = [project(1, 'AER', 'Aerie'), project(2, 'BEE', 'Hive')];
 const FELLOWSHIP = workspace(1, 'Fellowship');
 const noop = () => {};
 
-const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDelivery[] = []) =>
+const status = (id: number, name: string, sortOrder: number, over: Partial<Status> = {}): Status =>
+  ({ id, name, sortOrder, isTerminal: false, isDeferred: false, ...over }) as Status;
+// Out of order on purpose: the choice is read in column order.
+const STATUSES = [
+  status(3, 'Doing', 2),
+  status(1, 'Backlog', 0),
+  status(2, 'Ready', 1),
+  status(4, 'Shipped', 3, { isTerminal: true }),
+  status(5, 'Parked', 4, { isDeferred: true }),
+];
+
+/** One workspace's card, drawn alone. */
+const card = (w: ChatWorkspace, busy = false, delivery?: ChatWorkspaceDelivery) =>
   renderToStaticMarkup(
-    <WorkspaceTable
-      workspaces={rows}
+    <WorkspaceCard
+      workspace={w}
       projects={PROJECTS}
       delivery={delivery}
       now={NOW}
@@ -40,10 +54,23 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onSetAppToken={async () => {}}
       onRemoveAppToken={noop}
       onSetTypeEmoji={async () => {}}
+      statuses={STATUSES}
+      onSetFilingColumn={async () => {}}
+      onSetFilingEmoji={async () => {}}
       onSetJoinPublicChannels={async () => {}}
       onRemove={noop}
     />,
   );
+
+/** The card's group titles, in the order drawn. */
+const groups = (html: string) => [...html.matchAll(/<h3 class="hatch-chat-group__title">([^<]*)<\/h3>/g)].map((m) => m[1]);
+/** The text of a group: from its title to the next one, or the foot. */
+const group = (html: string, title: string) => {
+  const from = html.indexOf(`>${title}</h3>`);
+  const rest = html.slice(from + 1);
+  const next = rest.search(/hatch-chat-group__title|hatch-chat-workspace__foot/);
+  return rest.slice(0, next);
+};
 
 const withAppToken = (over: Partial<ChatWorkspace>): ChatWorkspace => ({ ...workspace(1, 'Fellowship'), ...over });
 const cell = (w: ChatWorkspace, busy = false) =>
@@ -52,28 +79,122 @@ const cell = (w: ChatWorkspace, busy = false) =>
 const typeEmoji = (w: ChatWorkspace, busy = false) =>
   renderToStaticMarkup(<TypeEmojiCell workspace={w} busy={busy} onSet={async () => {}} />);
 
+describe('the draft rule', () => {
+  it('is dirty only once the box was typed in and its trimmed text differs', () => {
+    expect(draftIsDirty(null, 'ticket')).toBe(false);
+    expect(draftIsDirty('ticket', 'ticket')).toBe(false);
+    expect(draftIsDirty(' ticket ', 'ticket')).toBe(false);
+    expect(draftIsDirty('', 'ticket')).toBe(true);
+    expect(draftIsDirty('bug', '')).toBe(true);
+  });
+});
+
+describe('what the settings say at rest', () => {
+  it('draws neither Saved nor Not saved on any of the four cells', () => {
+    const w = { ...FELLOWSHIP, typeEmoji: 'issue-{type}', filingEmoji: 'ticket' };
+    for (const html of [typeEmoji(w), filingEmoji(w), filingColumn(w), joinChannels(w)]) {
+      expect(html).not.toContain('Saved');
+      expect(html).not.toContain('Not saved');
+    }
+  });
+
+  it('puts Save after the box in the same form on both emoji cells, which carry the row class', () => {
+    for (const html of [typeEmoji(FELLOWSHIP), filingEmoji(FELLOWSHIP)]) {
+      const form = html.slice(html.indexOf('<form'), html.indexOf('</form>'));
+      expect(form).toContain('hatch-chat-replace--row');
+      expect(form.indexOf('<input')).toBeGreaterThan(-1);
+      expect(form.indexOf('>Save<')).toBeGreaterThan(form.indexOf('<input'));
+    }
+  });
+});
+
 describe('the type emoji cell', () => {
   it('says the standard emoji and the type are used where no pattern is set, with an issue-{type} hint', () => {
+    const hint = renderToStaticMarkup(<TypeEmojiHint saved="" />);
+    expect(hint).toContain('Standard emoji, with the type');
+    expect(hint).not.toContain('files a');
     const html = typeEmoji(FELLOWSHIP);
-    expect(html).toContain('Standard emoji, with the type');
     expect(html).toContain('placeholder="issue-{type}"');
     expect(html).toContain('aria-label="Type emoji for Fellowship"');
   });
 
   it('shows the saved pattern, and how a task reads with it', () => {
-    const html = typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' });
-    expect(html).toContain('value="issue-{type}"');
-    expect(html).toContain('Posts read shipped :issue-task:');
+    expect(typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' })).toContain('value="issue-{type}"');
+    const hint = renderToStaticMarkup(<TypeEmojiHint saved="issue-{type}" />);
+    expect(hint).toContain('Posts read shipped :issue-task:');
+    expect(hint).toContain('Reacting with :issue-bug: files a bug');
   });
 
   it('keeps Save off until the box differs from what is saved', () => {
     expect(typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' })).toMatch(/<button[^>]*disabled[^>]*>Save<\/button>/);
   });
 
-  it('is a column of the workspace table', () => {
-    const html = table([FELLOWSHIP]);
-    expect(html).toContain('<th>Type emoji and channels</th>');
-    expect(html).toContain('Standard emoji, with the type');
+  it('is under Type emoji in the Messages group of the card, its state as the hint', () => {
+    const html = group(card(FELLOWSHIP), 'Messages');
+    expect(html).toContain('Type emoji</span>');
+    expect(html).toContain('aria-label="Type emoji for Fellowship"');
+    expect(html).toContain('<span class="hatch-field__hint"><span class="hatch-chat-typeemoji__state">Standard emoji, with the type');
+  });
+});
+
+const filingColumn = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<FilingColumnCell workspace={w} statuses={STATUSES} busy={busy} onSet={async () => {}} />);
+
+describe('the ticket column cell', () => {
+  it('offers the column marked for filing first, and chooses it where nothing is saved', () => {
+    const html = filingColumn(FELLOWSHIP);
+    expect(html).toContain('aria-label="Ticket column for Fellowship"');
+    expect(html).toMatch(/<option value="" selected="">The column marked for filing<\/option>/);
+  });
+
+  it('lists the columns in order, and leaves out a done and a deferred one', () => {
+    const html = filingColumn(FELLOWSHIP);
+    expect(html.indexOf('Backlog')).toBeLessThan(html.indexOf('Ready'));
+    expect(html.indexOf('Ready')).toBeLessThan(html.indexOf('Doing'));
+    expect(html).not.toContain('Shipped');
+    expect(html).not.toContain('Parked');
+  });
+
+  it('selects the saved column', () => {
+    expect(filingColumn({ ...FELLOWSHIP, filingStatusId: 2 })).toMatch(/<option value="2" selected="">Ready<\/option>/);
+  });
+});
+
+const filingEmoji = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<FilingEmojiCell workspace={w} busy={busy} onSet={async () => {}} />);
+
+describe('the filing emoji cell', () => {
+  it('says Off while no emoji is set, with a ticket hint', () => {
+    const html = filingEmoji(FELLOWSHIP);
+    expect(html).toContain('>Off<');
+    expect(html).toContain('placeholder="ticket"');
+    expect(html).toContain('aria-label="Filing emoji for Fellowship"');
+  });
+
+  it('shows the saved name as its value', () => {
+    const html = filingEmoji({ ...FELLOWSHIP, filingEmoji: 'ticket' });
+    expect(html).toContain('value="ticket"');
+    expect(html).toContain('>:ticket:<');
+    expect(html).not.toContain('files a ticket');
+  });
+
+  it('keeps Save off until the box differs from what is saved', () => {
+    expect(filingEmoji({ ...FELLOWSHIP, filingEmoji: 'ticket' })).toMatch(/<button[^>]*disabled[^>]*>Save<\/button>/);
+  });
+
+  it('is drawn in the Filing group of the card, with its hint', () => {
+    const html = group(card(FELLOWSHIP), 'Filing');
+    expect(html).toContain('Filing emoji</span>');
+    expect(html).toContain('aria-label="Filing emoji for Fellowship"');
+    expect(html).toContain('Reacting with it on a message files a ticket');
+    expect(html).toContain('Ticket column</span>');
+    expect(html).toContain('aria-label="Ticket column for Fellowship"');
+    expect(html).toContain('Where a ticket filed from chat starts');
+    expect(html).toContain('>Off<');
+  });
+
+  it('reads :ticket: in the card once an emoji is saved', () => {
+    expect(group(card({ ...FELLOWSHIP, filingEmoji: 'ticket' }), 'Filing')).toContain('>:ticket:<');
   });
 });
 
@@ -100,51 +221,90 @@ describe('the public channels cell', () => {
     expect(html).toContain('An older app needs new events in its manifest');
   });
 
-  it('is drawn in the type emoji cell of the workspace table', () => {
-    const html = table([FELLOWSHIP]);
-    const cellHtml = html.slice(html.indexOf('hatch-chat-typeemoji-cell'), html.indexOf('hatch-chat-projects-cell'));
-    expect(cellHtml).toContain('Join every public channel');
+  it('is drawn in the Filing group of the card', () => {
+    expect(group(card(FELLOWSHIP), 'Filing')).toContain('Join every public channel');
   });
 });
 
-describe('the workspace table', () => {
-  it('shows each workspace by name, with the word Token set and when it was connected', () => {
-    const html = table([FELLOWSHIP, workspace(2, 'Youth')]);
-    expect(html).toContain('Fellowship');
-    expect(html).toContain('Youth');
-    expect(html.match(/Token set/g)).toHaveLength(2);
-    expect(html).toContain('<th>Connected</th>');
+describe('the workspace card', () => {
+  it('is headed by the workspace name, and is a section named for it', () => {
+    const html = card(FELLOWSHIP);
+    expect(html).toContain('<section class="hatch-chat-workspace" aria-label="Fellowship">');
+    expect(html).toMatch(/<h2 class="hatch-section-title hatch-chat-workspace__name">Fellowship<\/h2>/);
+    expect(html).not.toContain('<table');
+    expect(html).not.toContain('<th>');
+    expect(html).not.toContain('Emoji, channels and ticket column');
+  });
+
+  it('has one headed group each for Connection, Messages, Filing and Projects, in that order', () => {
+    expect(groups(card(FELLOWSHIP))).toEqual(['Connection', 'Messages', 'Filing', 'Projects']);
+  });
+
+  it('puts Remove at the foot, after the groups', () => {
+    const html = card(FELLOWSHIP);
+    const foot = html.indexOf('hatch-chat-workspace__foot');
+    expect(foot).toBeGreaterThan(html.indexOf('>Projects</h3>'));
+    expect(html.slice(foot)).toContain('>Remove<');
+    expect(html.match(/>Remove</g)).toHaveLength(1);
+  });
+
+  it('shows Token set with a Replace token form under the Bot token label, and when it was connected', () => {
+    const html = group(card(FELLOWSHIP), 'Connection');
+    expect(html).toContain('Bot token</span>');
+    expect(html).toContain('Token set');
+    expect(html).toContain('Hatch never shows it again');
+    expect(html).toContain('Replace token');
+    expect(html).toContain('Connected</span>');
+    expect(html).toContain('1 hour ago');
+  });
+
+  it('says no token where the server holds none', () => {
+    expect(group(card(workspace(3, 'Bare', false)), 'Connection')).toContain('No token');
   });
 
   it('never draws anything token-shaped', () => {
-    const html = table([FELLOWSHIP]);
+    const html = card(FELLOWSHIP);
     expect(html).not.toMatch(/xoxb-/);
     expect(html).not.toMatch(/xox[a-z]-/);
   });
 
-  it('says no token where the server holds none', () => {
-    expect(table([workspace(3, 'Bare', false)])).toContain('No token');
+  it('gives each workspace its own card, named for it', () => {
+    const html = [FELLOWSHIP, workspace(2, 'Youth')].map((w) => card(w));
+    expect(html[0]).toContain('aria-label="Fellowship"');
+    expect(html[0]).not.toContain('Youth');
+    expect(html[1]).toContain('aria-label="New token for Youth"');
+    expect(html[1]).not.toContain('Fellowship');
   });
 
-  it('has a Replace token and a Remove for every row', () => {
-    const html = table([FELLOWSHIP, workspace(2, 'Youth')]);
-    expect(html.match(/Replace token/g)).toHaveLength(2);
-    expect(html.match(/>Remove</g)).toHaveLength(2);
-  });
-
-  it('has a Projects column that lists every project to bind, ticked where bound', () => {
-    const html = table([{ ...FELLOWSHIP, projectIds: [2] }]);
-    expect(html).toContain('<th>Projects</th>');
-    expect(html).toContain('aria-label="Projects bound to Fellowship"');
-    expect(html).toContain('Aerie');
-    expect(html).toContain('Hive');
+  it('lists every project to bind in its Projects group, ticked where bound', () => {
+    const html = card({ ...FELLOWSHIP, projectIds: [2] });
+    const projects = group(html, 'Projects');
+    expect(projects).toContain('aria-label="Projects bound to Fellowship"');
+    expect(projects).toContain('Aerie');
+    expect(projects).toContain('Hive');
     // The two projects, and the public channels tick.
     expect(html.match(/type="checkbox"/g)).toHaveLength(3);
     expect(html.match(/checked=""/g)).toHaveLength(1);
   });
 
-  it('disables the row controls while a write is in flight', () => {
-    expect(table([FELLOWSHIP], true).match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(2);
+  it('gives every setting a label, and a hint that stays out of the control name', () => {
+    const html = card(FELLOWSHIP);
+    for (const label of ['Bot token', 'App token', 'Connected', 'Type emoji', 'Sending', 'Filing emoji', 'Ticket column']) {
+      expect(html).toContain(`<span class="hatch-field__label">${label}</span>`);
+    }
+    expect(html).not.toContain('<label class="hatch-field__control">');
+    for (const hint of [
+      'Hatch never shows it again',
+      'Messages waiting, dropped, and what Slack last said',
+      'Reacting with it on a message files a ticket',
+      'Where a ticket filed from chat starts',
+    ]) {
+      expect(html).toContain(hint);
+    }
+  });
+
+  it('disables the controls while a write is in flight', () => {
+    expect(card(FELLOWSHIP, true).match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -152,11 +312,11 @@ describe('the app token cell', () => {
   const SET = withAppToken({ hasAppToken: true });
   const UNREADABLE = withAppToken({ hasAppToken: true, appTokenUnreadable: true });
 
-  it('is a column of the table, in its own cell', () => {
-    const html = table([SET]);
-    expect(html).toContain('<th>App token</th>');
-    expect(html).toContain('class="hatch-chat-apptoken-cell"');
-    expect(html.match(/<td[ >]/g)).toHaveLength(8);
+  it('is under App token in the Connection group of the card', () => {
+    const html = group(card(SET), 'Connection');
+    expect(html).toContain('App token</span>');
+    expect(html).toContain('aria-label="App-level token for Fellowship"');
+    expect(html).toContain('Lets Hatch hear button presses in Slack');
   });
 
   it('says App token set where one is held', () => {
@@ -202,7 +362,8 @@ describe('the app token cell', () => {
 
   it('never draws anything shaped like an app-level token', () => {
     for (const w of [withAppToken({}), SET, UNREADABLE]) expect(cell(w)).not.toContain('xapp-');
-    expect(table([SET, UNREADABLE])).not.toContain('xapp-');
+    expect(card(SET)).not.toContain('xapp-');
+    expect(card(UNREADABLE)).not.toContain('xapp-');
   });
 
   it('disables its buttons while a write is in flight, and the Set button while the box is blank', () => {
@@ -249,12 +410,21 @@ describe('what is waiting to be sent', () => {
     expect(html).not.toContain('Slack said');
   });
 
-  it('is a cell in the workspace row, not a row of its own', () => {
-    const html = table([FELLOWSHIP, workspace(2, 'Youth')], false, [delivery({ waiting: 4 })]);
-    expect(html).toContain('<th>Sending</th>');
-    expect(html.match(/<tr>/g)).toHaveLength(3);
+  it('is under Sending in the Messages group of the card', () => {
+    const html = group(card(FELLOWSHIP, false, delivery({ waiting: 4 })), 'Messages');
+    expect(html).toContain('Sending</span>');
     expect(html).toContain('4 waiting');
-    expect(html.match(/Token set/g)).toHaveLength(2);
+    expect(html).not.toContain('Nothing waiting');
+  });
+
+  it('says Nothing waiting where it would draw nothing, with and without an entry', () => {
+    expect(group(card(FELLOWSHIP), 'Messages')).toContain('Nothing waiting');
+    expect(group(card(FELLOWSHIP, false, delivery({})), 'Messages')).toContain('Nothing waiting');
+    expect(deliveryIsQuiet(undefined)).toBe(true);
+    expect(deliveryIsQuiet(delivery({}))).toBe(true);
+    expect(deliveryIsQuiet(delivery({ lastSaid: '  ' }))).toBe(true);
+    expect(deliveryIsQuiet(delivery({ dropped: 1 }))).toBe(false);
+    expect(deliveryIsQuiet(delivery({ lastSaid: 'ratelimited' }))).toBe(false);
   });
 
   it('says messages carry no link, and names HATCH_PUBLIC_URL', () => {
@@ -320,12 +490,21 @@ describe('whether Hatch is listening', () => {
     expect(html).toContain('Not listening yet');
   });
 
-  it('is drawn inside the app token cell of the table', () => {
-    const html = table([HELD], false, [delivery({ listeningSince: '2026-03-01T11:57:00Z' })]);
-    const cellHtml = html.slice(html.indexOf('hatch-chat-apptoken-cell'), html.indexOf('hatch-chat-projects-cell'));
-    expect(cellHtml).toContain('hatch-chat-listen');
-    expect(cellHtml).toContain('opened 3 minutes ago');
-    expect(html.match(/<td[ >]/g)).toHaveLength(8);
+  it('is drawn under Listening in the Connection group of the card', () => {
+    const html = group(card(HELD, false, delivery({ listeningSince: '2026-03-01T11:57:00Z' })), 'Connection');
+    expect(html).toContain('Listening</span>');
+    expect(html).toContain('hatch-chat-listen');
+    expect(html).toContain('opened 3 minutes ago');
+  });
+
+  it('is left off the card where no app token is held', () => {
+    const html = card(withAppToken({}), false, delivery({ listeningSince: '2026-03-01T11:57:00Z' }));
+    expect(html).not.toContain('hatch-chat-listen');
+    expect(html).not.toContain('<span class="hatch-field__label">Listening</span>');
+  });
+
+  it('is drawn for an unreadable token too', () => {
+    expect(card(UNREADABLE)).toContain('<span class="hatch-field__label">Listening</span>');
   });
 });
 
@@ -438,5 +617,100 @@ describe('what is new in the manifest', () => {
 
   it('says it is asking while the answer has not come', () => {
     expect(view({})).toContain('Asking what the app has');
+  });
+
+  it('shows the box after the lines, in every state', () => {
+    const html = renderToStaticMarkup(
+      <ManifestChangesView name="Fellowship" additions={[]} failure={null}>
+        <div className="hatch-chat-merge">the box</div>
+      </ManifestChangesView>,
+    );
+    expect(html.indexOf('There is nothing to add.')).toBeLessThan(html.indexOf('the box'));
+  });
+});
+
+describe('merging a pasted manifest', () => {
+  const VALID = '{"display_information":{"name":"Quacker"},"settings":{"event_subscriptions":{"bot_events":[]}}}';
+  const HATCHS = '{"display_information":{"name":"Hatch"},"settings":{"event_subscriptions":{"bot_events":["app_mention"]}}}';
+
+  it('shows the merged manifest, its label, and the copy button, with a list of what changed', () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => {} } });
+    try {
+      const outcome = mergeSlackManifest(VALID, HATCHS);
+      const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+      expect(html).toMatch(/<pre[^>]*aria-label="Merged manifest for Fellowship"[^>]*>/);
+      expect(html).toContain('Copy merged manifest');
+      expect(html).toMatch(/<code>settings\.event_subscriptions\.bot_events<\/code>/);
+      expect(html).toContain('added');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('gives each row its own key where several items are added to one list', () => {
+    const pasted = '{"display_information":{"name":"Quacker"},"oauth_config":{"scopes":{"bot":[]}}}';
+    const hatchs = '{"display_information":{"name":"Hatch"},"oauth_config":{"scopes":{"bot":["chat:write","im:history"]}}}';
+    const outcome = mergeSlackManifest(pasted, hatchs);
+    expect(outcome.status).toBe('merged');
+    if (outcome.status !== 'merged') return;
+    expect(outcome.changes.filter((c) => c.path === 'oauth_config.scopes.bot')).toHaveLength(2);
+
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => {} } });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+      expect(html.match(/<li>/g)).toHaveLength(2);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+      vi.unstubAllGlobals();
+    }
+
+    // The server renderer does not warn about a repeated key; only the client
+    // reconciler does, and no test here renders on the client. So read the keys
+    // off the element tree itself. The view has no hooks, so calling it is legal.
+    const tree = ManifestMergeView({ name: 'Fellowship', outcome }) as ReactElement<{ children: ReactNode }>;
+    const children = Children.toArray(tree.props.children) as ReactElement<{ children: ReactNode }>[];
+    const list = children.find((child) => child.type === 'ul');
+    expect(list).toBeDefined();
+    const keys = (list!.props.children as ReactElement[]).map((li) => li.key);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('shows a switched change where Hatch\'s own value must win', () => {
+    const outcome = mergeSlackManifest(
+      '{"display_information":{"name":"Quacker"},"settings":{"socket_mode_enabled":false}}',
+      '{"display_information":{"name":"Hatch"},"settings":{"socket_mode_enabled":true}}',
+    );
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('switched');
+  });
+
+  it('says there is nothing to add, and shows no merged manifest, where nothing is missing', () => {
+    const outcome = mergeSlackManifest(HATCHS, HATCHS);
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('This manifest has everything Hatch needs. There is nothing to add.');
+    expect(html).not.toContain('<pre');
+    expect(html).not.toContain('Copy merged manifest');
+  });
+
+  it('shows the function\'s own refusal where the pasted text is not JSON', () => {
+    const outcome = mergeSlackManifest('nope', '{}');
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('That is not JSON');
+    expect(html).not.toContain('<pre');
+  });
+
+  it('shows the refusal where the pasted text is JSON but not a manifest', () => {
+    const outcome = mergeSlackManifest('{}', '{}');
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('That is JSON, but not a Slack app manifest.');
+  });
+
+  it("shows the refusal where Hatch's own manifest has not loaded", () => {
+    const outcome = mergeSlackManifest(VALID, '');
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('own manifest has not loaded, so there is nothing to merge with.');
   });
 });

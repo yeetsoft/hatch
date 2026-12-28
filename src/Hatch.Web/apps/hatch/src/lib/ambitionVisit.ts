@@ -1,15 +1,16 @@
-import type { AmbitionChanges } from '../types';
+import type { ChangeBasis } from '../types';
 
-/* The rules of looking at the Ambitions page: which instant a read asks from,
-   and when the visit is recorded. Plain functions, so they are tested without a
-   DOM; AmbitionsPage only wires them to a ref and an effect. */
+/* The rules of looking at a page that says what changed, Ambitions and
+   Readiness: which instant a read asks from, and when the visit is recorded.
+   Plain functions, so they are tested without a DOM; the pages only wire them
+   to a ref and an effect. */
+
+/** What a read says of the instant it ran from. */
+export type Looked = { since: string; basis: ChangeBasis };
 
 /** What the first drawn read of this mount ran from, kept so every later read
     asks from the same instant, whatever visit has been recorded since. */
-export interface HeldVisit {
-  since: string;
-  basis: AmbitionChanges['basis'];
-}
+export type HeldVisit = Looked;
 
 /** The `since` to send: none before a read has been held, which leaves the
     server to find it. */
@@ -26,19 +27,19 @@ export function shouldRecord({
   recorded,
 }: {
   current: boolean;
-  changes: AmbitionChanges | null;
+  changes: Looked | null;
   recorded: boolean;
 }): boolean {
   return current && changes !== null && !recorded;
 }
 
 /** What to keep after a draw: the first read's instant and basis, never a later one's. */
-export function holdFirstRead(held: HeldVisit | null, changes: AmbitionChanges): HeldVisit {
+export function holdFirstRead(held: HeldVisit | null, changes: Looked): HeldVisit {
   return held ?? { since: changes.since, basis: changes.basis };
 }
 
 /** The basis to draw. A later read sends the held `since` and so comes back
     `given`; the held basis is shown instead, so a first-visit note survives. */
-export function shownBasis(held: HeldVisit | null, changes: AmbitionChanges): AmbitionChanges['basis'] {
+export function shownBasis(held: HeldVisit | null, changes: Looked): ChangeBasis {
   return held?.basis ?? changes.basis;
 }

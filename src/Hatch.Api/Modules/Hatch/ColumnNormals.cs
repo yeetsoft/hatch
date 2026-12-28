@@ -5,7 +5,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// How long a card normally stands in each active column: the ninetieth
 /// percentile of the stays that ended over the last thirty days, across every
-/// project, counting only issues with no children at all.
+/// project, counting only issues with no children at all. Time an issue was
+/// paused is left out of its stay.
 ///
 /// The percentile is not written a second time here. <see cref="FlowReport.Fold"/>
 /// already answers it per column (<c>Dwelled</c> and <c>P90DwellSeconds</c>:
@@ -16,7 +17,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// A class rather than a static because it keeps its last answer: a board is
 /// refetched after every action. The read is every issue and, for the issues
 /// with no children, the status changes the thirty days need
-/// (<see cref="FlowRead.MovesAsync"/>), not the whole trail. Like
+/// (<see cref="FlowRead.MovesAsync"/>) and the priority changes their stays can
+/// be read against (<see cref="PauseTrail.BetweenAsync"/>), not the whole trail. Like
 /// <see cref="DoneHorizon"/>, it takes the instant it is judging against and
 /// never reads a clock.
 /// </summary>
@@ -37,12 +39,14 @@ public sealed class ColumnNormals
     /// <summary>
     /// Whether a card that entered <paramref name="statusId"/> at <paramref name="enteredAt"/>
     /// has stood past that column's normal at <paramref name="now"/>: the column has a
-    /// normal, and the time in it is strictly greater. The board's aged flag and the
-    /// board health's past-normal count both read this, so neither can disagree.
+    /// normal, and the time in it, less <paramref name="paused"/>, is strictly greater.
+    /// The board's aged flag, which leaves paused time out, and the board health's
+    /// past-normal count both read this.
     /// </summary>
     public static bool PastNormal(
-        IReadOnlyDictionary<int, long> normalOf, int statusId, DateTimeOffset enteredAt, DateTimeOffset now) =>
-        normalOf.TryGetValue(statusId, out var seconds) && (now - enteredAt).TotalSeconds > seconds;
+        IReadOnlyDictionary<int, long> normalOf, int statusId, DateTimeOffset enteredAt, DateTimeOffset now,
+        TimeSpan paused = default) =>
+        normalOf.TryGetValue(statusId, out var seconds) && (now - enteredAt - paused).TotalSeconds > seconds;
 
     /// <summary>Under half the column's normal.</summary>
     public const string Healthy = "healthy";
@@ -62,14 +66,16 @@ public sealed class ColumnNormals
     /// normal: <see cref="NoNormal"/>. <see cref="PastNormal"/> is true:
     /// <see cref="PastNormalBand"/>. Under half the normal: <see cref="Healthy"/>;
     /// otherwise <see cref="Aging"/>. The seconds are never rounded, so exactly half
-    /// and exactly the normal are both aging.
+    /// and exactly the normal are both aging. <paramref name="paused"/> is time the card
+    /// was paused in the column, left out of its age.
     /// </summary>
     public static string AgeBand(
-        IReadOnlyDictionary<int, long> normalOf, int statusId, DateTimeOffset enteredAt, DateTimeOffset read)
+        IReadOnlyDictionary<int, long> normalOf, int statusId, DateTimeOffset enteredAt, DateTimeOffset read,
+        TimeSpan paused = default)
     {
         if (!normalOf.TryGetValue(statusId, out var normal)) return NoNormal;
-        if (PastNormal(normalOf, statusId, enteredAt, read)) return PastNormalBand;
-        return (read - enteredAt).TotalSeconds * 2 < normal ? Healthy : Aging;
+        if (PastNormal(normalOf, statusId, enteredAt, read, paused)) return PastNormalBand;
+        return (read - enteredAt - paused).TotalSeconds * 2 < normal ? Healthy : Aging;
     }
 
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -84,13 +90,14 @@ public sealed class ColumnNormals
     /// </summary>
     public static IReadOnlyList<Normal> Fold(
         IReadOnlyList<TimelineReport.Row> rows, IReadOnlyList<FlowReport.Event> events,
-        IReadOnlyList<EfHatchStatus> statuses, DateTimeOffset now)
+        IReadOnlyList<EfHatchStatus> statuses, DateTimeOffset now,
+        Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>? pausedBetween = null)
     {
         // A parent's own stay is its children's work over again, and says nothing
         // about how long a piece of work normally waits.
         var kept = Leaves(rows);
 
-        var flow = FlowReport.Fold(kept, events, [], [], statuses, now - Window, now, null, null);
+        var flow = FlowReport.Fold(kept, events, [], [], statuses, now - Window, now, null, null, pausedBetween);
         var byColumn = flow.Columns.ToDictionary(c => c.StatusId);
 
         var active = TimelineReport.IndexOf(statuses).Active;
@@ -110,13 +117,17 @@ public sealed class ColumnNormals
     /// otherwise a fresh read. Concurrent callers wait for one read. Nothing is
     /// kept if the read throws or is cancelled.
     /// </summary>
+    /// <param name="tree">
+    /// Every project's tree, for the ancestors whose pause reaches a leaf. Both
+    /// callers already hold one. Only a fresh read uses it.
+    /// </param>
     /// <param name="rows">
     /// Every project's rows when the caller already holds them (a health poll reads
     /// them off its priority tree, see <see cref="BoardHealthTrail.RowsFrom"/>); read
     /// here from <c>Issues</c> when null. Only a fresh read uses them.
     /// </param>
     public async Task<IReadOnlyList<Normal>> ForAsync(
-        HatchContext db, List<EfHatchStatus> statuses, DateTimeOffset now, CancellationToken ct,
+        HatchContext db, List<EfHatchStatus> statuses, DateTimeOffset now, PriorityTree tree, CancellationToken ct,
         IReadOnlyList<TimelineReport.Row>? rows = null)
     {
         var fingerprint = Fingerprint(statuses);
@@ -131,7 +142,9 @@ public sealed class ColumnNormals
             var leaves = Leaves(rows);
             var moves = await FlowRead.MovesAsync(
                 db, leaves, statuses, now - Window, now, leaves.Select(r => r.Id).ToList(), true, ct);
-            var answer = Fold(rows, moves, statuses, now);
+            var needs = FlowReport.PauseNeeds(leaves, moves, statuses, now - Window, now, null, null);
+            var paused = await PauseTrail.BetweenAsync(db, tree, needs, ct);
+            var answer = Fold(rows, moves, statuses, now, paused);
 
             _answer = answer;
             _madeAt = now;

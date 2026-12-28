@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -847,6 +848,90 @@ public class MeChatControllerTests
         Assert.Null(new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = "" })).LinkBack("secret"));
     }
 
+    // ---- The runner that answers a link's conversations ----
+
+    [Fact]
+    public async Task ARunnerIsChosenByName_KeptByKey_AndClearedWithAnEmptyName()
+    {
+        var h = New();
+        var alpha = await h.RunnerAsync("alpha", h.AdaId);
+        await h.RunnerAsync("beta", h.AdaId);
+        var link = await h.ConfirmedLinkAsync(h.AdaId);
+        Assert.Null(Assert.Single(Value(await h.Ada.Get(default)).Workspaces).Link!.AssistantRunner);
+
+        var chosen = Value(await h.Ada.PutLink(link, new MeChatLinkPatchRequest(null, null, "alpha"), default));
+
+        Assert.Equal("alpha", chosen.AssistantRunner);
+        Assert.Equal(alpha, (await h.Db.ChatLinks.SingleAsync()).AssistantRunnerKeyId);
+        Assert.Equal("alpha", Assert.Single(Value(await h.Ada.Get(default)).Workspaces).Link!.AssistantRunner);
+        Assert.Contains(h.Logs.Messages, m => m.Contains("set to runner alpha"));
+
+        // A write that leaves it out leaves it chosen.
+        Assert.Equal("alpha", Value(await h.Ada.PutLink(link, new MeChatLinkPatchRequest(false), default)).AssistantRunner);
+
+        var cleared = Value(await h.Ada.PutLink(link, new MeChatLinkPatchRequest(null, null, ""), default));
+        Assert.Null(cleared.AssistantRunner);
+        Assert.Null((await h.Db.ChatLinks.SingleAsync()).AssistantRunnerKeyId);
+    }
+
+    [Fact]
+    public async Task ANameThatIsNotTheirs_IsRefused_AndAnotherPersonsLinkIsNotFound()
+    {
+        var h = New();
+        await h.RunnerAsync("alpha", h.AdaId);
+        var bobs = await h.RunnerAsync("bobs", h.BobId);
+        var revoked = await h.RunnerAsync("revoked", h.AdaId);
+        await h.RevokeRunnerAsync(revoked);
+        var link = await h.ConfirmedLinkAsync(h.AdaId);
+
+        foreach (var name in new[] { "bobs", "revoked", "no-such-runner" })
+        {
+            var refused = Assert.IsType<BadRequestObjectResult>((await h.Ada.PutLink(link, new MeChatLinkPatchRequest(null, null, name), default)).Result);
+            Assert.Equal(MeChatController.NotYourRunner, refused.Value);
+        }
+        Assert.Null((await h.Db.ChatLinks.SingleAsync()).AssistantRunnerKeyId);
+
+        Assert.IsType<NotFoundResult>((await h.Bob.PutLink(link, new MeChatLinkPatchRequest(null, null, "bobs"), default)).Result);
+        Assert.Null((await h.Db.ChatLinks.SingleAsync()).AssistantRunnerKeyId);
+        Assert.NotEqual(Guid.Empty, bobs);
+    }
+
+    [Fact]
+    public async Task ARunnerThatIsRevokedOrNoLongerTheirs_ReadsAsNotChosen_AndARenameKeepsTheChoice()
+    {
+        var h = New();
+        var alpha = await h.RunnerAsync("alpha", h.AdaId);
+        var link = await h.ConfirmedLinkAsync(h.AdaId);
+        await h.Ada.PutLink(link, new MeChatLinkPatchRequest(null, null, "alpha"), default);
+
+        await h.RenameRunnerAsync(alpha, "alpha-two");
+        Assert.Equal("alpha-two", Assert.Single(Value(await h.Ada.Get(default)).Workspaces).Link!.AssistantRunner);
+
+        await h.GiveRunnerAsync(alpha, h.BobId);
+        Assert.Null(Assert.Single(Value(await h.Ada.Get(default)).Workspaces).Link!.AssistantRunner);
+
+        await h.GiveRunnerAsync(alpha, h.AdaId);
+        Assert.Equal("alpha-two", Assert.Single(Value(await h.Ada.Get(default)).Workspaces).Link!.AssistantRunner);
+
+        await h.RevokeRunnerAsync(alpha);
+        Assert.Null(Assert.Single(Value(await h.Ada.Get(default)).Workspaces).Link!.AssistantRunner);
+        Assert.Equal(alpha, (await h.Db.ChatLinks.SingleAsync()).AssistantRunnerKeyId);
+    }
+
+    [Fact]
+    public async Task AWaitingLink_TakesNoRunner()
+    {
+        var h = New();
+        await h.RunnerAsync("alpha", h.AdaId);
+        var acme = await h.WorkspaceAsync("TACME", "Acme");
+        h.Db.ChatLinks.Add(WaitingLink(acme, h.AdaId));
+        await h.Db.SaveChangesAsync();
+        var waiting = await h.Db.ChatLinks.SingleAsync();
+
+        Assert.IsType<ConflictObjectResult>((await h.Ada.PutLink(waiting.Id, new MeChatLinkPatchRequest(null, null, "alpha"), default)).Result);
+        Assert.Null((await h.Db.ChatLinks.SingleAsync()).AssistantRunnerKeyId);
+    }
+
     // ---- Harness ----
 
     private static EfHatchChatLink WaitingLink(int workspaceId, Guid personId) => new()
@@ -873,10 +958,13 @@ public class MeChatControllerTests
         private readonly AppDbContext appDb =
             new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
+        private readonly IOptions<AuthOptions> authOptions = Options.Create(new AuthOptions { Enabled = true });
         private readonly SecretProtector protector = new(new SecretCipher(RandomNumberGenerator.GetBytes(32), null));
         private readonly ChatLinks links;
         private readonly bool program;
         private readonly bool nobody;
+        private readonly AuthService keys;
+        private readonly Runners rule;
 
         public Harness(string publicUrl, bool program, bool nobody)
         {
@@ -885,6 +973,8 @@ public class MeChatControllerTests
             links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = publicUrl }));
             Db = new HatchContext(options);
             Time = new FakeTimeProvider(Now);
+            keys = new AuthService(appDb, authOptions, Time, NullLogger<AuthService>.Instance);
+            rule = new Runners(Options.Create(new HatchOptions()), authOptions, new StubHatchRevision());
             Logs = new CapturedLogs();
             // Both are people, as a real caller is: a link whose person is not in the
             // table counts for nothing.
@@ -905,6 +995,39 @@ public class MeChatControllerTests
         public MeChatController Ada { get; }
         public MeChatController Bob { get; }
 
+        /// <summary>A runner key, owned by <paramref name="owner"/>, with no session: it can be chosen, not talked to.</summary>
+        public async Task<Guid> RunnerAsync(string name, Guid? owner) =>
+            (await keys.CreateApiKeyAsync(name, owner, default))!.Key.Id;
+
+        public Task RevokeRunnerAsync(Guid keyId) => keys.RevokeApiKeyAsync(keyId, default);
+
+        public Task GiveRunnerAsync(Guid keyId, Guid? owner) => keys.SetApiKeyOwnerAsync(keyId, owner, default);
+
+        /// <summary>
+        /// The key's name changed under it, as a rename would; the key stays. Nothing renames a key yet, so the
+        /// row is written directly, and the key store's per-request list is read afresh by writing its owner again.
+        /// </summary>
+        public async Task RenameRunnerAsync(Guid keyId, string name)
+        {
+            var key = await appDb.ApiKeys.SingleAsync(k => k.Id == keyId);
+            key.Name = name;
+            await appDb.SaveChangesAsync();
+            await keys.SetApiKeyOwnerAsync(keyId, key.OwnerPersonId, default);
+        }
+
+        /// <summary>A confirmed link for <paramref name="personId"/> in a new workspace.</summary>
+        public async Task<int> ConfirmedLinkAsync(Guid personId)
+        {
+            var workspace = await WorkspaceAsync("T" + Guid.NewGuid().ToString("N")[..6], "Acme");
+            var row = WaitingLink(workspace, personId);
+            row.ConfirmedAt = Now;
+            row.SecretHash = null;
+            row.SecretExpiresAt = null;
+            Db.ChatLinks.Add(row);
+            await Db.SaveChangesAsync();
+            return row.Id;
+        }
+
         /// <summary>Removes a person the way <c>PeopleController</c> does: their row goes, and nothing here follows.</summary>
         public async Task RemovePersonAsync(Guid id)
         {
@@ -924,7 +1047,8 @@ public class MeChatControllerTests
 
             return new MeChatController(
                 db, appDb, Provider, new MeScopeTests.StubCaller(null, key is null ? person : null, key), actors,
-                new MeScopeTests.FixedScope(visible), protector, links, RosterSeed.For(db, appDb), Time,
+                new MeScopeTests.FixedScope(visible), protector, links, RosterSeed.For(db, appDb),
+                new ConversationService(db, authOptions, keys, new RunnerSessions(rule), Time, rule, TestClaims.With()), Time,
                 new LoggerFactory([Logs]).CreateLogger<MeChatController>())
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },

@@ -111,11 +111,25 @@ public sealed class Tally
     public int Restarts { get; }
 
     /// <summary>
+    /// Guards the handful of members a conversation turn, running on its own
+    /// task, reads or writes beside a pass - <see cref="ExhaustedUntil"/> and
+    /// what <see cref="Spend"/> touches. Everything else on this type is the
+    /// pass thread's alone, as it always was.
+    /// </summary>
+    private readonly Lock _gate = new();
+
+    private DateTimeOffset? _exhaustedUntil;
+
+    /// <summary>
     /// The last increment ran out of Claude usage, and this is when it expects
     /// to reset - null on an ordinary night, and cleared the moment an
     /// increment finishes without hitting one.
     /// </summary>
-    public DateTimeOffset? ExhaustedUntil { get; private set; }
+    public DateTimeOffset? ExhaustedUntil
+    {
+        get { lock (_gate) return _exhaustedUntil; }
+        private set { lock (_gate) _exhaustedUntil = value; }
+    }
 
     /// <summary>Whether <see cref="ExhaustedUntil"/> came from the session, or is the one-hour backstop.</summary>
     public bool ExhaustedKnown { get; private set; } = true;
@@ -621,27 +635,37 @@ public sealed class Tally
     /// <summary>The money and tokens of one session, added to the night's account.</summary>
     private void Spend(decimal? cost, bool unpriced, long? tokens)
     {
-        if (cost is { } spent) Spent += spent;
-        if (unpriced) Unpriced++;
-
-        // Before the usage-limit return in Record: those tokens were spent.
-        var now = _clock.GetUtcNow();
-        if (tokens is { } count)
+        lock (_gate)
         {
-            Tokens += count;
-            _window.Add(new TokenEntry(now, count));
-            _window.RemoveAll(e => !Live(e, now));
+            if (cost is { } spent) Spent += spent;
+            if (unpriced) Unpriced++;
+
+            // Before the usage-limit return in Record: those tokens were spent.
+            var now = _clock.GetUtcNow();
+            if (tokens is { } count)
+            {
+                Tokens += count;
+                _window.Add(new TokenEntry(now, count));
+                _window.RemoveAll(e => !Live(e, now));
+            }
+            else Unreported++;
+
+            // The local counters and window are this slot's cumulative total, carried
+            // and new, so the ledger is a mirror of them for the siblings to read.
+            if (SetDir is not null) RunnerSet.WriteLedger(SetDir, Slot ?? 1, Runs, Spent, Tokens, _window);
+
+            // Kept whether or not a cap is set, so the peak is reported on every night.
+            // After the ledger write, so in a set it is the combined hour this entry joined.
+            if (tokens is not null) PeakHour = Math.Max(PeakHour, WindowTotal(now));
         }
-        else Unreported++;
-
-        // The local counters and window are this slot's cumulative total, carried
-        // and new, so the ledger is a mirror of them for the siblings to read.
-        if (SetDir is not null) RunnerSet.WriteLedger(SetDir, Slot ?? 1, Runs, Spent, Tokens, _window);
-
-        // Kept whether or not a cap is set, so the peak is reported on every night.
-        // After the ledger write, so in a set it is the combined hour this entry joined.
-        if (tokens is not null) PeakHour = Math.Max(PeakHour, WindowTotal(now));
     }
+
+    /// <summary>
+    /// A conversation turn's own cost and tokens, added to the night's account
+    /// the same way an increment's are - but never bumping <see cref="Runs"/>,
+    /// since a turn is not one and <c>--max-runs</c> does not count it.
+    /// </summary>
+    public void RecordTurn(decimal? cost, long? tokens) => Spend(cost, unpriced: cost is null, tokens);
 
     /// <summary>
     /// A ticket the runner let go without spawning, because it cannot sign and
@@ -994,7 +1018,7 @@ internal sealed class Printed
 /// cheaper, and a session that has been running for six hours is one whose
 /// earliest decisions nobody can audit.
 /// </remarks>
-public sealed class GoToWorkCommand(Runtime runtime)
+public sealed partial class GoToWorkCommand(Runtime runtime)
 {
     /// <summary>The session this loop's own beats are answered from, once one has been; see <see cref="EndSessionAsync"/>.</summary>
     private int? _sessionId;
@@ -1018,6 +1042,28 @@ public sealed class GoToWorkCommand(Runtime runtime)
 
     /// <summary>Whether the last beat is older than <see cref="BeatEvery"/>, or none was sent.</summary>
     private bool BeatIsStale() => lastBeatAt is not { } at || runtime.Clock.GetUtcNow() - at >= BeatEvery;
+
+    /// <summary>--no-conversations, read by <see cref="BeatAsync"/> so the flag need not be threaded through every call site that already carries <c>once</c>.</summary>
+    private bool _noConversations;
+
+    /// <summary>
+    /// One turn at a time, while this incarnation is up - null where
+    /// <see cref="_noConversations"/> is set or this agent cannot converse.
+    /// </summary>
+    private ConversationListener? _listener;
+
+    private Task? _listening;
+    private CancellationTokenSource? _listenerCts;
+
+    /// <summary>
+    /// One pass at a time, while this incarnation is up - made whether or not
+    /// the board has named this runner for the part yet, and started only
+    /// once it has (HA-4008). Null under <c>--once</c>, which shares the
+    /// loop's own row and is gone before a pass could ever be taken.
+    /// </summary>
+    private PassListener? _passListener;
+
+    private Task? _passListening;
 
     /// <summary>
     /// What the runner exits with to ask the supervisor in <c>scripts/hatch.sh</c>
@@ -1056,6 +1102,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
         "                        [--until <HH:MM>]",
         "                        [--stop-file <path>] [--no-keys]",
         "                        [--restart-after <minutes> | --no-restart] [--abort-merge]",
+        "                        [--no-conversations]",
         "                        [--repo <path>]... [--workspace <dir>] [--runners <n>]",
         "",
         "  `work` in a circle: the next actionable issue, one increment, ask again -",
@@ -1081,7 +1128,8 @@ public sealed class GoToWorkCommand(Runtime runtime)
         "  --quiet            no per-increment stream, only what each one ended as",
         "  --interval         seconds to wait when there was nothing to do (default 60)",
         "  --merge-interval   seconds between the merge train's own checks of what is",
-        "                     in review (default 5)",
+        "                     in review (default 5; at least 30 while this runner",
+        "                     drives no project)",
         "  --repo <path>      also serve this checkout, repeatable - the whole list for",
         "                     this run, beside the standing checkout if there is one;",
         "                     HATCH_REPOS is not consulted when this is given",
@@ -1133,6 +1181,9 @@ public sealed class GoToWorkCommand(Runtime runtime)
         "                    loop's or not, and carry on - uncommitted edits in that",
         "                    merge are discarded",
         "",
+        "  --no-conversations  never hold a conversation on this machine - the board",
+        "                      reads why on this runner's heartbeat",
+        "",
         "  Exits 0 when the run ended; 1 on a refusal, which includes a workspace",
         "  that cannot be reset; 75 asking whatever stands over it to run it again;",
         "  130 on an interrupt.",
@@ -1155,6 +1206,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
         var mine = false;
         var restartAfter = RestartAfterMinutes;
         var noRestart = false;
+        var noConversations = false;
         var abortMerge = false;
         int? maxRuns = null;
         decimal? maxSpend = null;
@@ -1253,6 +1305,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
 
                     break;
                 case "--no-restart": noRestart = true; break;
+                case "--no-conversations": noConversations = true; break;
                 case "--abort-merge": abortMerge = true; break;
                 // Recognised so it is not refused as an unknown flag - Program.cs
                 // already acted on it, before this command was ever constructed.
@@ -1543,8 +1596,19 @@ public sealed class GoToWorkCommand(Runtime runtime)
 
             try
             {
-                restarting = await LoopAsync(under, quiet, mine, once, abortMerge, interval, mergeInterval, tally, restart, ct);
+                restarting = await LoopAsync(under, quiet, mine, once, abortMerge, interval, mergeInterval, tally, restart, noConversations, ct);
                 refused |= tally.Fatal;
+
+                // Every restart waits here, once, however the loop came to ask
+                // for it: an open turn or pass is let finish and none is taken
+                // afterwards. A queued longer look is left for the loop that
+                // comes back, so passes cannot hold a restart off. A stop ends
+                // the wait, and the finally below ends what is still open.
+                if (restarting)
+                {
+                    _passListener?.StopAsking();
+                    await WaitForConversationAsync(ct);
+                }
 
                 // A stop that landed as the loop asked to come back ends the
                 // night: a supervisor that restarted it would start a loop
@@ -1586,6 +1650,32 @@ public sealed class GoToWorkCommand(Runtime runtime)
             }
             finally
             {
+                // A restart has already let its open turn or pass finish, above;
+                // this is for every other way out, where one may still be open -
+                // cancelling kills it, and its own ending logic reads the
+                // cancellation as "the loop stopped".
+                if (_listenerCts is { } listenerCts)
+                {
+                    await listenerCts.CancelAsync();
+                    var ending = new List<Task>();
+                    if (_listening is { } listening) ending.Add(listening);
+                    if (_passListening is { } passListening) ending.Add(passListening);
+                    if (ending.Count > 0)
+                    {
+                        try
+                        {
+                            await Task.WhenAll(ending).WaitAsync(TimeSpan.FromSeconds(30));
+                        }
+                        catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+                        {
+                        }
+                    }
+                }
+
+                // A machine a conversation held is given back on every way out - Ctrl-C and a stop
+                // included - after the turn it was running has ended, so nothing writes to a tree being put right.
+                await GiveBackHeldAsync();
+
                 // A restart is the middle of a night and not the end of one: the
                 // tally goes into the state file for whoever comes back, and is
                 // printed once, by whichever incarnation is the last.
@@ -1755,7 +1845,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
     /// <summary>Answers whether the loop is asking to come back as a newer version of itself.</summary>
     private async Task<bool> LoopAsync(
         string? under, bool quiet, bool mine, bool once, bool abortMerge, int interval, int mergeInterval, Tally tally,
-        Restarts restart, CancellationToken ct)
+        Restarts restart, bool noConversations, CancellationToken ct)
     {
         var idle = new SaidOnce();
         var busy = new SaidOnce();
@@ -1796,6 +1886,29 @@ public sealed class GoToWorkCommand(Runtime runtime)
             tally.StopWhy = $"there is no {runtime.Adapter.Id} CLI to spawn";
             return false;
         }
+
+        // One read held on the board for as long as this incarnation is up -
+        // running or paused - taking turns nobody else is asked to wait for.
+        // Never inside a pass: a conversation is nobody's claim. Never under
+        // --once either: that run shares the loop's own row and is gone
+        // before a turn could ever be taken.
+        _noConversations = noConversations;
+        _listenerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var gate = new PassGate();
+        var canConverse = !once && !noConversations && runtime.Adapter.CanConverse(out _);
+        _listener = canConverse ? new ConversationListener(runtime, runtime.Conversations(), tally, gate, _listenerCts.Token) : null;
+        _listening = _listener?.RunAsync() ?? Task.CompletedTask;
+
+        // Made now, whether or not the board has named this runner for the
+        // part yet - started only once a beat below says so (HA-4008).
+        // --no-conversations does not stop a pass; --once does, the same
+        // reason conversations above has none.
+        _passListener = once ? null : new PassListener(runtime, runtime.Passes(), tally, gate, _listenerCts.Token);
+        _passListening = null;
+
+        // Beside the listener and not inside it: a loop that holds no conversations (--no-conversations)
+        // still stands down for one on its machine's behalf.
+        await StartTakeoverWatchAsync(once, _listenerCts.Token);
 
         // What this loop last did out loud, carried to the board by the next
         // heartbeat so the Runners page reads like the terminal does. A holder
@@ -1946,6 +2059,16 @@ public sealed class GoToWorkCommand(Runtime runtime)
 
         while (!ct.IsCancellationRequested)
         {
+            // First, before the profile, the build, an order, the age or a pause: while a conversation holds
+            // this machine none of them is reached, and nothing is claimed.
+            switch (await TakeoverStepAsync(
+                line, under, mine, tally, once, interval, seconds => NapAsync(seconds, tally, ct),
+                () => SayStoppedAsync(line, under, mine, tally, once, ct), ct))
+            {
+                case Takeover.Held: continue;
+                case Takeover.Stop: return false;
+            }
+
             if (ProfileMoved(once, restart, tally, ref unusable) is { } moved) return moved;
 
             var forced = workedSinceProbe;
@@ -1987,6 +2110,16 @@ public sealed class GoToWorkCommand(Runtime runtime)
             // page is a cap this pass is judged against rather than the next
             // one.
             if (told is not null) under = Fold(told, tally, under);
+
+            // A beat the board did not answer says nothing about the part:
+            // the listener is left exactly as it is. Only an answered
+            // instruction says to start or to stop asking (HA-4008).
+            if (told is not null && _passListener is not null)
+            {
+                if (told.Part is true) _passListening ??= _passListener.RunAsync();
+                else _passListener.StopAsking();
+            }
+
             if (told?.For is { Length: > 0 } named) forName = named;
             if (told is not null) runtime.Readout.SetDrives(told.Drives ?? []);
             runtime.Readout.Hear(told?.Restarts);
@@ -2064,6 +2197,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 if (ordered == Pass.Worked && tally.ExhaustedUntil is null) workedSinceProbe = true;
                 if (ordered == Pass.Fatal) return false;
                 if (ordered == Pass.Restarting) return true;
+
                 continue;
             }
 
@@ -2421,6 +2555,29 @@ public sealed class GoToWorkCommand(Runtime runtime)
     }
 
     /// <summary>
+    /// Waits for an open conversation turn or pass to end before a restart is
+    /// taken - never cancelling it, since a restart is a reason to wait and
+    /// not a reason to kill what is in flight. Called once, from where the
+    /// loop hands a restart back. Returns at once where there is no listener,
+    /// or <paramref name="ct"/> ends the wait instead.
+    /// </summary>
+    private async Task WaitForConversationAsync(CancellationToken ct)
+    {
+        while (_listener is { Busy: true } || _passListener is { Busy: true })
+        {
+            if (ct.IsCancellationRequested) return;
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(500), runtime.Clock, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
     /// The ten-minute check a wait runs on its own clock: make the loop's own
     /// checkout current and answer whether its source changed, which is a
     /// restart. Shared by the usage wait and the throttle wait, since both
@@ -2510,6 +2667,26 @@ public sealed class GoToWorkCommand(Runtime runtime)
     {
         var usage = runtime.Readout.Snapshot();
 
+        // Null on a once beat, the same reason Exhausted and AgentDown are:
+        // a once run shares the loop's row, and a once beat starts no
+        // listener of its own to answer for.
+        bool? conversations = null;
+        string? conversationsWhy = null;
+        bool? passes = null;
+        string? passesWhy = null;
+        if (!once)
+        {
+            var cannotConverse = "";
+            conversations = !_noConversations && runtime.Adapter.CanConverse(out cannotConverse);
+            conversationsWhy = _noConversations
+                ? "switched off on this machine (--no-conversations)"
+                : conversations is true ? null : cannotConverse;
+
+            var cannotPass = "";
+            passes = runtime.Adapter.CanTakePass(out cannotPass);
+            passesWhy = passes is true ? null : cannotPass;
+        }
+
         // Inert outside a checkout that actually holds this source - an
         // operator running `hatch` against their own unrelated project has
         // none of it to compare against.
@@ -2595,8 +2772,16 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 SigningWhy: signing?.Why,
                 Forge: forge?.State,
                 ForgeWhy: forge?.State == RunnerForge.Fails ? forge?.Why : null,
+                ForgeUntil: forge?.State == RunnerForge.Limited ? forge?.Until : null,
                 Install: install?.Id,
-                InstallWhy: install?.Why));
+                InstallWhy: install?.Why,
+                Conversations: conversations,
+                ConversationsWhy: conversationsWhy,
+                Passes: passes,
+                PassesWhy: passesWhy,
+                // True on every beat of a loop, whether or not it holds conversations: it means "can stand
+                // down", and one loop on a machine that cannot blocks every takeover there.
+                Takeovers: once ? null : true));
 
         lastBeatAt = runtime.Clock.GetUtcNow();
         var beat = await runtime.Runners().BeatAsync(request, ct);
@@ -3041,6 +3226,11 @@ public sealed class GoToWorkCommand(Runtime runtime)
             work = picked.Work!;
             chosen = picked.Chosen!;
 
+            // Where a takeover asked for now reaches it: the ticket is put down, not waited on. A press that
+            // came between the board read and this take is answered here, since its watcher found no claim then.
+            Volatile.Write(ref _passClaim, claim);
+            PutDownForTakeover();
+
             // An increment is about to run, so what the pass walked past on the
             // way to it is context rather than noise.
             var foldedCount = picked.Queue.Count(q => q.Blocked is not null);
@@ -3451,6 +3641,8 @@ public sealed class GoToWorkCommand(Runtime runtime)
             // its own checkout, and a key unlocked in between is signing again.
             runtime.Unsigned.Clear();
 
+            Volatile.Write(ref _passClaim, null);
+
             // The lease covers the bookkeeping too, and this is the door every
             // path out of a pass goes through.
             if (claim is not null) await claim.ReleaseAsync(releaseOutcome, releaseReason, releaseSessionId, releaseFailure);
@@ -3549,7 +3741,9 @@ public sealed class GoToWorkCommand(Runtime runtime)
         // stop is still told apart from a wake below. Only the idle nap opts
         // in: a pause is left by p alone, and an exhausted runner has nothing
         // to gain from asking again early.
-        using var woken = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // A change in the takeover wakes it too, and the one that came between the top of the turn and here.
+        using var woken = CancellationTokenSource.CreateLinkedTokenSource(ct, Volatile.Read(ref _takeoverMoved).Token);
+        if (Conversations.Mark(Volatile.Read(ref _takeover)) != _takeoverSeenAtTop) return !ct.IsCancellationRequested;
         void OnCheck()
         {
             // Press raises this after its lock is released, so the nap may have

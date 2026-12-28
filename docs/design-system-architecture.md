@@ -93,7 +93,7 @@ is the whole vocabulary. It states values and paints nothing.
 | Ground | `--bg`, `--card`, `--ink`, `--muted`, `--line`, `--line-strong` | `--line-strong` is a line that has to carry weight: a pressed secondary button, a divider read against `--card` rather than `--bg` |
 | Accents | `--primary`, `--danger`, `--success`, `--warn`, each with a `-bg` wash and a `-ink` | Four meanings, not four colors. `--warn` is amber rather than orange so it is not mistaken for `--danger` at a glance down a column |
 | On-accent | `--on-accent`, `--on-accent-wash` | Ink laid *on* an accent fill. It flips with the theme: the dark accents are light blues and corals, and white on them is a ~2.2:1 label nobody can read |
-| Chrome | `--chrome`, `--chrome-end`, `--on-chrome`, `--on-chrome-wash`, `--chrome-glow` | The bar's own ground: dark in dark mode, where the accents are light, so its ink is light in *both* themes. `--on-accent` stays the ink of an accent fill, including a tone chip that happens to sit on the bar |
+| Chrome | `--chrome`, `--chrome-end`, `--on-chrome`, `--on-chrome-wash`, `--chrome-glow`, `--fill-from`, `--fill-to` | The bar's own ground: dark in dark mode, where the accents are light, so its ink is light in *both* themes. `--on-accent` stays the ink of an accent fill, including a tone chip that happens to sit on the bar. `--fill-from` and `--fill-to` carry the same hexes as `--chrome` and `--chrome-end`, for page elements painted as the bar is: a holiday look moves the bar and leaves them |
 | Usage ramp | `--ramp-low`, `--ramp-mid`, `--ramp-high`, each with an `--on-ramp-*` ink | The budget battery and the usage bars: low/mid/high, the bands `apps/hatch/src/lib/utilization.ts` draws from. Authored per theme like the flow-viz tokens - dark lifts the red, since today's `--danger` is 2.8:1 on the dark `--card` |
 | Series | `--series-1` … `--series-8`, plus `--on-series` | The categorical ramp, fixed order, CVD-validated. Not a ramp to improvise on. `--on-series` is the band label, fixed white on `:root` alone, like `--console*` |
 | Letterbox | `--letterbox` | Black in both themes — it is the absence of picture, not a surface |
@@ -203,6 +203,13 @@ in DOM calls with the class names the component declares
 [`components/themePickerIcons.ts`](../src/Hatch.Web/packages/ui/src/components/themePickerIcons.ts),
 and drives the store through `storePalette` and `applyPalette`. Tune, after the dice,
 opens `<PaletteConfigurator>`; the standalone bar draws no Tune, since it would bring React and the Modal onto a page that is not a Vite app.
+
+**Holidays in the gear.** One line after the palette's: a `Holidays` switch, a note
+at the line's far end, and **Take it off** while a look is being tried. Every word
+comes from `holidayLine()` in `theme/holiday/store.ts`, so `<HolidaysLine>` and the
+standalone bar's `holidaysLine()` draw the same thing; a press goes through
+`setHolidaysOn` or `endTrying`, and `watchHolidayLine` redraws every bar on the page.
+The line is `contain: inline-size`, so a long note wraps instead of widening the panel.
 
 Everything that reads the palette is told when it changes: `useTheme()` carries
 `palette`, `lastSeed` and `setPalette` beside `choice`, and the consumers that read computed
@@ -449,8 +456,9 @@ and the PWA icon set from it, and `brandAssets.test.ts` refuses a drift
 between them. The bar is painted from the chrome tokens, not from
 `--primary`: its own ground diverges from the accent fill the buttons use.
 `<HatchMark>` also takes a `gradient` prop, off by default, that paints the
-egg from `--primary` to `--chrome-end` instead of `currentColor` - the one
-coloured egg licensed inside an app document, the auth app's sign-in page.
+egg from `--primary` to `--fill-to` instead of `currentColor` - the one
+coloured egg licensed inside an app document, the auth app's sign-in page, and
+one a holiday look does not dress.
 The favicons and icon set stay literal, since they are SVG files fetched
 outside any document, where no token is in scope.
 
@@ -627,8 +635,9 @@ this is a checklist rather than an estimate.
    and `MapFallbackToFile("/apps/<app>/{*path:nonfile}", …)` for an app with a
    client-side router.
 4. **`.github/workflows/ci.yml`** — the `app:` matrix.
-5. **`Makefile`** — the `test-web` app list. The apps are named one at a time
-   rather than run with `--workspaces` so the `==>` line says which one is
+5. **`Makefile`** — add the app to `WEB_APPS`, the list `test-web` runs.
+   `make test-web WEB_APP=<app>` runs one of them. The apps run one at a time
+   rather than with `--workspaces` so the `==>` line says which one is
    building when something fails.
 
 Inside the app's own folder: `package.json` (name, the standard

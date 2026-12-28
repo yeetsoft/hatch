@@ -198,7 +198,8 @@ public sealed class GoToWorkPollTests
         using var h = new Harness();
         OneTicket(h);
         InReview(h, pullRequestUrl: PrUrl);
-        h.Wire.Json("POST", Beat, new RunnerInstructionDto("paused", null, null, null, null));
+        // It drives a project: a loop told it drives nothing waits at least 30 seconds between looks.
+        h.Wire.Json("POST", Beat, new RunnerInstructionDto("paused", null, null, null, null, Drives: ["AER"]));
 
         using var interrupting = new CancellationTokenSource();
         var running = new GoToWorkCommand(h.Runtime)
@@ -354,7 +355,8 @@ public sealed class GoToWorkPollTests
 
         // Two from the poll, one per increment as the fake clock's own advance
         // re-opens its gate each time, plus one from the merge train's own
-        // independent first tick.
-        Assert.Equal(3, h.Wire.To("GET", Review).Count);
+        // first tick - and the train now waits on this same clock, which advances
+        // itself, so it may have looked again any number of times.
+        Assert.True(h.Wire.To("GET", Review).Count >= 3);
     }
 }

@@ -21,7 +21,7 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/issues")]
 public class IssueContributionController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, ICallerIdentity caller,
-    TimeProvider time) : ControllerBase
+    Runners runners, TimeProvider time) : ControllerBase
 {
     /// <summary>
     /// Record that the issue came from outside. Write-once: a write whose pull
@@ -32,6 +32,18 @@ public class IssueContributionController(
     /// different one. Where the issue has no pull request of its own, the
     /// record's becomes it, in the same write.
     /// </summary>
+    /// <remarks>
+    /// The one place the server sets a pre-approval level for a key's write,
+    /// and it does so on a project member's authority, not the key's. A new
+    /// record that carries a pull request URL, on an issue whose own level is
+    /// inherit, whose <c>authorLogin</c> is (ignoring case) the forge login of
+    /// a member whose <c>PreApprovesPullRequests</c> switch is on, leaves the
+    /// issue <c>preapproved</c>, set by that member - but only when the key's
+    /// owner is one the driver election would accept for the project
+    /// (<see cref="Runners.MayDriveAsync"/>). Otherwise the record is written
+    /// as before, nothing is pre-approved, and the ticket says why in a
+    /// comment. A mirrored ancestor has no pull request and never matches.
+    /// </remarks>
     [HttpPut("{key}/contribution")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<ActionResult<IssueDto>> PutIssueContribution(string key, ContributionRequest request, CancellationToken ct)
@@ -89,11 +101,15 @@ public class IssueContributionController(
         };
         issue.Contribution = record;
 
+        var preApprovedFor = read.PullRequestUrl is not null && issue.PreApproval is null
+            ? await PreApproveAsync(issue, record, read.AuthorLogin, actor, now, ct)
+            : null;
+
         issue.Events.Add(new EfHatchIssueEvent
         {
             Actor = actor,
             Kind = EfHatchIssueEvent.ContributionFiled,
-            Payload = JsonSerializer.Serialize(IssueEventPayload.ContributionFiled(record)),
+            Payload = JsonSerializer.Serialize(IssueEventPayload.ContributionFiled(record, preApprovedFor)),
             At = now,
         });
 
@@ -134,6 +150,65 @@ public class IssueContributionController(
         }
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
+    }
+
+    /// <summary>
+    /// Pre-approve the issue for the opted-in member whose forge login opened
+    /// the pull request, where the key's owner may drive the project. Stages
+    /// the level, the record's person, the level-change event and, where the
+    /// key fails the check, the comment saying so; the caller saves them with
+    /// the record. Returns the member's name when the issue was pre-approved,
+    /// else null.
+    /// </summary>
+    private async Task<string?> PreApproveAsync(
+        EfHatchIssue issue, EfHatchContribution record, string authorLogin, string actor, DateTimeOffset now, CancellationToken ct)
+    {
+        var login = authorLogin.ToLowerInvariant();
+        // The project's few opted-in members, compared in memory: the same
+        // answer on every provider, with no case rule left to the database.
+        var optedIn = await db.ProjectMembers.AsNoTracking()
+            .Where(m => m.ProjectId == issue.ProjectId && m.PreApprovesPullRequests && m.ForgeLogin != null)
+            .ToListAsync(ct);
+        var matched = optedIn.FirstOrDefault(m => m.ForgeLogin!.ToLowerInvariant() == login);
+        if (matched is null) return null;
+
+        var person = (await caller.ApiKeyAsync(ct))?.OwnerPersonId ?? await caller.PersonIdAsync(ct);
+        if (!await runners.MayDriveAsync(db, issue.ProjectId, person, ct))
+        {
+            db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issue.Id,
+                Author = actor,
+                Body = $"Not pre-approved: {authorLogin} has chosen to have their pull requests pre-approved, "
+                    + "but the key that filed this one does not belong to an owner or approver who could drive this project. "
+                    + "The pull request waits for review like any other.",
+                Kind = EfHatchComment.Note,
+                CreatedAt = now,
+            });
+            return null;
+        }
+
+        var name = (await actors.ResolveAsync(ActorKind.Person, matched.PersonId, ct))?.Name;
+
+        issue.PreApproval = PreApprovalLevels.PreApproved;
+        issue.PreApprovalSetBy = matched.PersonId;
+        record.PreApprovedFor = matched.PersonId;
+
+        issue.Events.Add(new EfHatchIssueEvent
+        {
+            Actor = actor,
+            Kind = EfHatchIssueEvent.PreApprovalChanged,
+            Payload = JsonSerializer.Serialize(new
+            {
+                from = PreApprovalLevels.InheritName,
+                to = PreApprovalLevels.PreApprovedName,
+                member = name,
+                via = "contribution",
+            }),
+            At = now,
+        });
+
+        return name;
     }
 
     /// <summary>The request after the checks and the tidying a write needs.</summary>

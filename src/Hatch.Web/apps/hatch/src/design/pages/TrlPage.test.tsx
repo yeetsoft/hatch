@@ -28,9 +28,22 @@ describe('TrlPage', () => {
   it('draws a bar in each stage and an empty one', () => {
     const bars = html.split('class="hatch-trl-bar"').slice(1);
 
-    expect(bars).toHaveLength(5);
+    expect(bars).toHaveLength(8);
     ['concept', 'prototype', 'beta', 'live'].forEach((stage, i) => expect(bars[i]).toContain(`__cell--${stage}`));
-    expect(bars[4].split('</section>')[0]).not.toContain('__cell--');
+    expect(bars[4]).not.toContain('__cell--');
+  });
+
+  it('draws a bar with its goal ahead, past its day and met', () => {
+    const bars = html.split('class="hatch-trl-bar"').slice(1);
+    const [ahead, past, met] = bars.slice(5);
+
+    expect(ahead.match(/hatch-trl-bar__cell--gap/g)).toHaveLength(2);
+    expect(ahead).toContain('hatch-trl-bar__cell--goal"');
+    expect(ahead).not.toContain('--goal-past');
+    expect(past).toContain('hatch-trl-bar__cell--goal hatch-trl-bar__cell--goal-past');
+    expect(met).toContain('hatch-trl-bar__cell--goal hatch-trl-bar__cell--goal-met');
+    expect(met).not.toContain('--gap');
+    expect(html).toContain('goal 7 by 30 June');
   });
 
   it('draws the five dots, small and numbered, each with its words', () => {

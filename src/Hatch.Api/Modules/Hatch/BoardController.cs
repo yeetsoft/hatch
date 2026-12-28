@@ -14,6 +14,14 @@ namespace Hatch.Api.Modules.Hatch;
 /// screen the operator lives on (docs/hatch.md, "Goals") and it is refetched
 /// after every action - two round trips per drag would be felt, and a board
 /// assembled from separate reads can show a card in two columns at once.
+/// The board is still one request when it is limited: <c>terminalCards</c> trims each terminal
+/// column, and the past-horizon list per terminal column, to its newest cards, and the answer then
+/// says how many each column holds in all and how many stories each epic lost. A read that asks
+/// for no limit is answered exactly as it always was. <c>columnCards</c> does the same for the
+/// queued columns (not terminal, not deferred, not WIP): each is cut to its first cards in the order
+/// the board draws it, a read that asks for it sends no card from a deferred column, and the answer
+/// says how many each cut column holds in all (<c>columnCounts</c>). A story on an epic, in a project
+/// that draws stories on epics, is never left out. <c>fullColumns</c> names status ids no limit touches.
 ///
 /// This is also where the WIP meter is read: <see cref="Wip.LoadAsync"/> runs
 /// against the same status list and the same instant the cards are drawn
@@ -24,7 +32,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class BoardController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time, DoneHorizon horizon,
-    ColumnNormals? normals = null, Dispatch? dispatch = null) : ControllerBase
+    ColumnNormals? normals = null, Dispatch? dispatch = null, TreeShare? treeShare = null) : ControllerBase
 {
     /// <summary>
     /// One row, shared by <see cref="GetBoard"/>'s two card queries - the board
@@ -64,7 +72,9 @@ public class BoardController(
         string? NoCode,
         ClaimSnapshot Claim,
         string CreatedBy,
-        DateTimeOffset CreatedAt);
+        DateTimeOffset CreatedAt,
+        bool StoryOnEpic,
+        DateTimeOffset ActivityAt);
 
     /// <summary>
     /// The projection itself, as an expression tree so it translates to SQL -
@@ -106,7 +116,9 @@ public class BoardController(
             i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
             i.ClaimQuietLimitSeconds, i.ClaimMaxRunSeconds),
         i.CreatedBy,
-        i.CreatedAt);
+        i.CreatedAt,
+        i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic",
+        i.ActivityAt);
 
     /// <summary>
     /// The WIP section as the board draws it, with what each project that has a
@@ -141,8 +153,21 @@ public class BoardController(
     }
 
     [HttpGet]
-    public async Task<ActionResult<BoardDto>> GetBoard(CancellationToken ct)
+    public async Task<ActionResult<BoardDto>> GetBoard(
+        CancellationToken ct, [FromQuery] int? terminalCards = null,
+        [FromQuery] int? columnCards = null, [FromQuery] string? fullColumns = null)
     {
+        if (terminalCards is < 1) return BadRequest($"terminalCards is 1 or more - not {terminalCards}");
+        if (columnCards is < 1) return BadRequest($"columnCards is 1 or more - not {columnCards}");
+
+        var fullIds = new HashSet<int>();
+        foreach (var piece in (fullColumns ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!int.TryParse(piece, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var fullId))
+                return BadRequest($"fullColumns is a comma list of status ids - not '{piece}'");
+            fullIds.Add(fullId);
+        }
+
         var statuses = await db.Statuses.AsNoTracking()
             .OrderBy(s => s.SortOrder)
             .ThenBy(s => s.Id)
@@ -158,6 +183,11 @@ public class BoardController(
         var now = time.GetUtcNow();
 
         var terminalStatusIds = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToHashSet();
+        // A limited column is one nothing else already speaks for: not terminal (terminalCards),
+        // not deferred (never drawn) and not WIP (always whole). Named by what the status says.
+        var deferredIds = statuses.Where(s => s.IsDeferred && !s.IsTerminal).Select(s => s.Id).ToHashSet();
+        var limitedIds = statuses.Where(s => !s.IsTerminal && !s.IsDeferred && !s.IsWip && !fullIds.Contains(s.Id))
+            .Select(s => s.Id).ToHashSet();
         var cutoff = horizon.Cutoff(now);
 
         // Ordered by (StatusId, effective priority desc, Rank, Id) so the client can
@@ -183,20 +213,57 @@ public class BoardController(
             issuesQuery = issuesQuery.Where(i =>
                 !terminalStatusIds.Contains(i.StatusId) || i.ClosedAt == null || i.ClosedAt >= notBefore);
 
-        var issues = await issuesQuery
-            .OrderBy(i => i.StatusId)
-            .ThenBy(i => i.Rank)
-            .ThenBy(i => i.Id)
-            .Select(Row)
-            .ToListAsync(ct);
+        // Newest closed first, and a card with no closing time counts as the oldest: Postgres
+        // sorts NULL first on a descending sort, so the boolean comes first.
+        static IQueryable<EfHatchIssue> Newest(IQueryable<EfHatchIssue> q) => q
+            .OrderByDescending(i => i.ClosedAt != null)
+            .ThenByDescending(i => i.ClosedAt)
+            .ThenByDescending(i => i.Id);
+
+        // A read that asks for columnCards draws no deferred column, unless it names the column in
+        // fullColumns - or the card is a story its epic draws as a dot. Added only then, so the
+        // other reads send the same statement they always did.
+        var queued = issuesQuery;
+        if (columnCards is not null && deferredIds.Count > 0)
+        {
+            var dropped = deferredIds.Where(id => !fullIds.Contains(id)).ToList();
+            queued = queued.Where(i => !dropped.Contains(i.StatusId)
+                || (i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic"));
+        }
+
+        List<CardRow> issues;
+        if (terminalCards is not { } limit)
+        {
+            issues = await queued
+                .OrderBy(i => i.StatusId)
+                .ThenBy(i => i.Rank)
+                .ThenBy(i => i.Id)
+                .Select(Row)
+                .ToListAsync(ct);
+        }
+        else
+        {
+            issues = await queued
+                .Where(i => !terminalStatusIds.Contains(i.StatusId))
+                .Select(Row)
+                .ToListAsync(ct);
+            foreach (var terminalId in terminalStatusIds.Order())
+            {
+                var id = terminalId;
+                var newest = Newest(issuesQuery.Where(i => i.StatusId == id));
+                issues.AddRange(await (fullIds.Contains(id) ? newest : newest.Take(limit))
+                    .Select(Row)
+                    .ToListAsync(ct));
+            }
+        }
 
         // The exact complement of the horizon filter above: a story closed
         // before the cutoff, in a terminal column, whose parent epic is still
         // on the board and not itself dropped by the horizon or sitting in a
         // deferred column. One query for the whole board, run only where the
         // horizon is on - with it off there is nothing for it to find.
-        var pastRows = cutoff is { } pastNotBefore
-            ? await db.Issues.AsNoTracking()
+        IQueryable<EfHatchIssue>? pastQuery = cutoff is { } pastNotBefore
+            ? db.Issues.AsNoTracking()
                 .Where(i => i.Type == "story"
                     && terminalStatusIds.Contains(i.StatusId)
                     && i.ClosedAt != null && i.ClosedAt < pastNotBefore
@@ -204,14 +271,88 @@ public class BoardController(
                     && !i.Parent.Status!.IsDeferred
                     && (!terminalStatusIds.Contains(i.Parent.StatusId)
                         || i.Parent.ClosedAt == null || i.Parent.ClosedAt >= pastNotBefore))
-                .OrderBy(i => i.StatusId)
-                .ThenBy(i => i.Rank)
-                .ThenBy(i => i.Id)
-                .Select(Row)
-                .ToListAsync(ct)
-            : [];
+            : null;
 
-        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+        List<CardRow> pastRows = [];
+        if (pastQuery is not null)
+        {
+            if (terminalCards is not { } pastLimit)
+            {
+                pastRows = await pastQuery
+                    .OrderBy(i => i.StatusId)
+                    .ThenBy(i => i.Rank)
+                    .ThenBy(i => i.Id)
+                    .Select(Row)
+                    .ToListAsync(ct);
+            }
+            else
+            {
+                foreach (var terminalId in terminalStatusIds.Order())
+                {
+                    var id = terminalId;
+                    var newest = Newest(pastQuery.Where(i => i.StatusId == id));
+                    pastRows.AddRange(await (fullIds.Contains(id) ? newest : newest.Take(pastLimit))
+                        .Select(Row)
+                        .ToListAsync(ct));
+                }
+            }
+        }
+
+        // Only for a limited read: how many cards each terminal column holds in all, and how many
+        // stories each epic lost. Both are grouped in SQL, so the cards that were cut never come back.
+        List<TerminalCountDto>? terminalCounts = null;
+        Dictionary<string, int>? trimmedStories = null;
+        if (terminalCards is not null)
+        {
+            var counted = await issuesQuery
+                .Where(i => terminalStatusIds.Contains(i.StatusId))
+                .GroupBy(i => new { i.StatusId, ProjectKey = i.Project!.Key })
+                .Select(g => new { g.Key.StatusId, g.Key.ProjectKey, Count = g.Count() })
+                .ToListAsync(ct);
+            terminalCounts = counted
+                .OrderBy(c => c.StatusId)
+                .ThenBy(c => c.ProjectKey, StringComparer.Ordinal)
+                .Select(c => new TerminalCountDto(c.StatusId, c.ProjectKey, c.Count))
+                .ToList();
+
+            var keptIds = issues.Concat(pastRows)
+                .Where(r => terminalStatusIds.Contains(r.StatusId))
+                .Select(r => r.Id)
+                .ToList();
+
+            var storiesInTerminal = issuesQuery
+                .Where(i => i.Type == "story" && terminalStatusIds.Contains(i.StatusId)
+                    && i.ParentId != null && i.Parent!.Type == "epic" && !keptIds.Contains(i.Id));
+            var lost = (await storiesInTerminal
+                .GroupBy(i => i.ParentId!.Value)
+                .Select(g => new { ParentId = g.Key, Count = g.Count() })
+                .ToListAsync(ct)).ToDictionary(g => g.ParentId, g => g.Count);
+            if (pastQuery is not null)
+                foreach (var g in await pastQuery
+                    .Where(i => !keptIds.Contains(i.Id))
+                    .GroupBy(i => i.ParentId!.Value)
+                    .Select(g => new { ParentId = g.Key, Count = g.Count() })
+                    .ToListAsync(ct))
+                    lost[g.ParentId] = lost.GetValueOrDefault(g.ParentId) + g.Count;
+
+            trimmedStories = [];
+            if (lost.Count > 0)
+            {
+                var parentIds = lost.Keys.ToList();
+                var parents = await db.Issues.AsNoTracking()
+                    .Where(i => parentIds.Contains(i.Id))
+                    .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
+                    .ToListAsync(ct);
+                foreach (var p in parents)
+                    trimmedStories[IssueKey.Format(p.ProjectKey, p.Number)] = lost[p.Id];
+            }
+        }
+
+        // The tree the attention panel, the health strip and the queue read too, kept for a few seconds (HA-3890), with this
+        // reader's scope laid over it. Each card's own row, rank, column and claim are read fresh above, not from it.
+        var priorities = treeShare is null
+            ? await PriorityTree.ForReaderAsync(db, actors, ct)
+            : await treeShare.ForReaderAsync(db, actors, ct);
 
         // The trunks each card is fixing, read once for the whole board and
         // before the sort: the issue a failing trunk names goes first among
@@ -229,6 +370,32 @@ public class BoardController(
         issues = Sort(issues);
         var past = Sort(pastRows);
 
+        // Only for a read that asks for columnCards: how many cards each limited column holds per
+        // project, counted from the rows already read - before the cut, so the whole is told - and
+        // then each limited column cut to its first cards in the order it is drawn. A story its epic
+        // draws as a dot is counted but never cut, and does not use up the limit.
+        List<TerminalCountDto>? columnCounts = null;
+        if (columnCards is { } columnLimit)
+        {
+            columnCounts = issues
+                .Where(r => limitedIds.Contains(r.StatusId))
+                .GroupBy(r => (r.StatusId, r.ProjectKey))
+                .Select(g => new TerminalCountDto(g.Key.StatusId, g.Key.ProjectKey, g.Count()))
+                .OrderBy(c => c.StatusId)
+                .ThenBy(c => c.ProjectKey, StringComparer.Ordinal)
+                .ToList();
+
+            var kept = new Dictionary<int, int>();
+            issues = issues.Where(r =>
+            {
+                if (!limitedIds.Contains(r.StatusId) || r.StoryOnEpic) return true;
+                var n = kept.GetValueOrDefault(r.StatusId);
+                if (n >= columnLimit) return false;
+                kept[r.StatusId] = n + 1;
+                return true;
+            }).ToList();
+        }
+
         // Two more queries for the whole board, however many cards it holds:
         // the directory is memoized per request, so this is not a lookup a card.
         // An id whose person has been deleted or whose key has been revoked
@@ -241,19 +408,26 @@ public class BoardController(
         // The live fleet, once: parked work is judged against what the runners
         // declare, never by running a scan. None where there is no dispatcher.
         var fleet = dispatch is null ? [] : await dispatch.LiveFleetAsync(ct);
-        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, priorities);
+
+        // What the board asks of the family is whether a card is a leaf, and that is the tree's own
+        // structure, which the tree above already holds: no statement, whatever the board holds.
+        // The full gate would build a second tree and read the changelog tasks and the work log.
+        var family = await FamilyGate.ForAsync(db, actors, statuses, ct, priorities, structureOnly: true);
+        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, priorities, family);
         // The count is the house's; the list names only the cards this reader may see.
         var visibleCards = issues.ToDictionary(i => i.Id, i => (IssueKey.Format(i.ProjectKey, i.Number), i.Title));
         var wipDto = await WipWithDecisionsAsync(wip, priorities, visibleCards, ct);
 
         var contributions = await IssueContributions.ForIssuesAsync(
-            db, issues.Concat(past).Select(i => i.Id).ToList(), ct);
+            db, actors, issues.Concat(past).Select(i => i.Id).ToList(), ct);
 
         // When each card last changed column: its newest status change. A rank
         // move writes no such event, so it changes nothing. One grouped read for
-        // the whole board; a card with no move entered at its creation.
+        // the cards on the board, by id, so it reads their moves and not the
+        // house's; a card with no move entered at its creation.
+        var onBoard = issues.Concat(past).Select(i => i.Id).ToList();
         var moved = await db.IssueEvents.AsNoTracking()
-            .Where(e => e.Kind == EfHatchIssueEvent.StatusChanged)
+            .Where(e => e.Kind == EfHatchIssueEvent.StatusChanged && onBoard.Contains(e.IssueId))
             .GroupBy(e => e.IssueId)
             .Select(g => new { g.Key, At = g.Max(e => e.At) })
             .ToDictionaryAsync(g => g.Key, g => g.At, ct);
@@ -262,16 +436,33 @@ public class BoardController(
 
         // The normals, over every project and at most once in five minutes. A
         // card is a candidate for aged when its column has a normal and it has
-        // stood there strictly longer. Only then is the family read, which
-        // re-reads every issue, so a quiet board pays nothing for it.
-        IReadOnlyList<ColumnNormals.Normal> table = normals is null ? [] : await normals.ForAsync(db, statuses, now, ct);
+        // stood there strictly longer.
+        IReadOnlyList<ColumnNormals.Normal> table = normals is null ? [] : await normals.ForAsync(db, statuses, now, priorities, ct);
         var normalOf = table.Where(n => n.Seconds is not null).ToDictionary(n => n.StatusId, n => n.Seconds!.Value);
 
         bool Candidate(CardRow i) => ColumnNormals.PastNormal(normalOf, i.StatusId, EnteredAt(i), now);
 
-        var gate = issues.Concat(past).Any(Candidate)
-            ? await FamilyGate.ForAsync(db, actors, statuses, ct)
-            : null;
+        var candidates = issues.Concat(past).Where(Candidate).ToList();
+
+        // A card in a paused project is paused too, as the dispatcher reads it.
+        bool PausedNow(CardRow i) =>
+            priorities.Effective(i.Id).Level == PriorityLevels.Paused
+            || priorities.ProjectLevel(i.Id) == ProjectPriorities.Paused;
+
+        // A paused card shows no age, and one that was paused leaves that time
+        // out of it. Leaving time out only makes a card younger, so the trail is
+        // read for the candidates alone, and not for one that is paused now.
+        var unpaused = candidates.Where(i => !PausedNow(i)).Select(i => i.Id).ToHashSet();
+        var pauses = await PauseTrail.ForAsync(db, priorities, unpaused, ct);
+
+        var pausedFor = new Dictionary<long, TimeSpan>();
+        foreach (var i in candidates)
+            if (unpaused.Contains(i.Id))
+                pausedFor[i.Id] = pauses.Between(i.Id, EnteredAt(i), now);
+
+        bool PastNormalUnpaused(CardRow i) =>
+            !PausedNow(i)
+            && ColumnNormals.PastNormal(normalOf, i.StatusId, EnteredAt(i), now, pausedFor.GetValueOrDefault(i.Id));
 
         IssueCardDto Card(CardRow i)
         {
@@ -337,10 +528,12 @@ public class BoardController(
                 FromBeyondScope: disclosed.FromBeyondScope,
                 ProjectPriority: priorities.ProjectLevel(i.Id),
                 EnteredColumnAt: EnteredAt(i),
-                Aged: gate is not null && Candidate(i) && gate.IsLeaf(i.Id, i.Type, statuses),
+                Aged: PastNormalUnpaused(i) && family.IsLeaf(i.Id, i.Type, statuses),
                 Design: i.Design,
                 DesignedAt: i.DesignedAt,
-                DesignDoneAt: i.DesignDoneAt);
+                DesignDoneAt: i.DesignDoneAt,
+                PausedSeconds: (long)pausedFor.GetValueOrDefault(i.Id).TotalSeconds,
+                ActivityAt: i.ActivityAt);
         }
 
         var cards = issues.Select(Card).ToList();
@@ -348,6 +541,51 @@ public class BoardController(
 
         return new BoardDto(
             statusDtos, cards, wipDto, horizon.Hours > 0 ? horizon.Hours : (int?)null, pastCards,
-            Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now);
+            Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now,
+            TerminalCounts: terminalCounts, TrimmedStories: trimmedStories, ColumnCounts: columnCounts);
+    }
+
+    /// <summary>
+    /// How many keys <see cref="GetCards"/> answers for at a time. Far past what
+    /// a page drawing a handful of named issues ever asks for, and low enough
+    /// that a request built by a loop somewhere cannot turn into a read nobody
+    /// is watching.
+    /// </summary>
+    private const int MaxKeys = 100;
+
+    /// <summary>
+    /// The card for each of a comma-joined list of issue keys, in no particular
+    /// order - what an issue page draws for a dependency, a filed-from issue, an
+    /// origin ancestor or a capability's served-by epic, without reading the
+    /// whole board. A key that does not parse, does not exist, or sits outside
+    /// the caller's scope is left out rather than refused.
+    /// </summary>
+    [HttpGet("cards")]
+    public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> GetCards([FromQuery] string? keys, CancellationToken ct)
+    {
+        var entries = (keys ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (entries.Length > MaxKeys) return BadRequest($"That is {entries.Length} keys - {MaxKeys} at a time is the limit.");
+
+        var parsed = new List<(string ProjectKey, int Number)>();
+        foreach (var entry in entries)
+            if (IssueKey.TryParse(entry, out var projectKey, out var number)) parsed.Add((projectKey, number));
+        if (parsed.Count == 0) return new List<IssueCardDto>();
+
+        var byProject = parsed.GroupBy(p => p.ProjectKey).ToList();
+        var projectKeys = byProject.Select(g => g.Key).ToList();
+        var projectIds = await db.Projects.AsNoTracking()
+            .Where(p => projectKeys.Contains(p.Key)).ToDictionaryAsync(p => p.Key, p => p.Id, ct);
+
+        IQueryable<EfHatchIssue>? query = null;
+        foreach (var group in byProject)
+        {
+            if (!projectIds.TryGetValue(group.Key, out var projectId)) continue;
+            var numbers = group.Select(g => g.Number).ToList();
+            var branch = db.Issues.AsNoTracking().Where(i => i.ProjectId == projectId && numbers.Contains(i.Number));
+            query = query is null ? branch : query.Concat(branch);
+        }
+        if (query is null) return new List<IssueCardDto>();
+
+        return await IssueCardProjection.ForAsync(db, actors, claims, time, query, ct);
     }
 }

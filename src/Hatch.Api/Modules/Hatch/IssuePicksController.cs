@@ -16,9 +16,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// Its own controller for one verb, like <see cref="IssuePlaybookController"/>,
 /// because it carries no class-level key attribute. Unlike that route it
 /// accepts a key, on a narrower rule than a
-/// person's: the project's owner has to have turned
-/// <see cref="EfHatchProject.KeysPickModels"/> on, and a key may then only set a
-/// pick where there is none or lower one (<see cref="PickWrites"/>). A caller
+/// person's: the project's <see cref="EfHatchProject.KeysPickModels"/> has to be
+/// on - it is by default, and an owner can turn it off - and a key may then only
+/// set a pick where there is none or lower one (<see cref="PickWrites"/>). A caller
 /// with no key that is not a browser is refused, as on the override route, or a
 /// keyless script could raise a pick.
 /// </remarks>

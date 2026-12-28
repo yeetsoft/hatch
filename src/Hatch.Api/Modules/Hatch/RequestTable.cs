@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipelines;
+using Hatch.Api.Common;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
@@ -20,7 +21,21 @@ public sealed record RequestRow(
     long Bytes,
     long Errors5xx,
     long Scans,
-    long Loads);
+    long Loads,
+    double DbMs,
+    double ConnectionWaitMs,
+    long Rows,
+    long Errors4xx);
+
+/// <summary>One line of <see cref="RequestTable.KeySnapshot"/>: an API key's name, and what the requests it sent have cost.</summary>
+public sealed record KeyRow(
+    string Key,
+    long Count,
+    double TotalMs,
+    long Statements,
+    long Rows,
+    long Errors4xx,
+    long Errors5xx);
 
 /// <summary>
 /// Where the time goes, by route (HA-3215): for each method and route pattern,
@@ -49,6 +64,15 @@ public sealed class RequestTable
     /// <summary>The label a request counts under once the table is full.</summary>
     public const string OtherRoute = "other";
 
+    /// <summary>The most distinct key names the by-key table holds; past it, requests count under <see cref="OtherKey"/>.</summary>
+    public const int MaxKeys = 256;
+
+    /// <summary>The label for a request nothing read a key for, and for every browser request.</summary>
+    public const string NoKey = "no key";
+
+    /// <summary>The label a request counts under once the by-key table is full.</summary>
+    public const string OtherKey = "other";
+
     /// <summary>The method a request counts under when it is not a standard verb.</summary>
     public const string OtherMethod = "OTHER";
 
@@ -56,16 +80,19 @@ public sealed class RequestTable
     private static readonly double[] Edges = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
 
     private readonly ConcurrentDictionary<(string Method, string Route), Row> rows = new();
+    private readonly ConcurrentDictionary<string, KeyTally> keys = new();
     private readonly int maxRows;
+    private readonly int maxKeys;
 
     public RequestTable(TimeProvider time) : this(time, DefaultMaxRows)
     {
     }
 
-    internal RequestTable(TimeProvider time, int maxRows)
+    internal RequestTable(TimeProvider time, int maxRows, int maxKeys = MaxKeys)
     {
         StartedAt = time.GetUtcNow();
         this.maxRows = maxRows;
+        this.maxKeys = maxKeys;
     }
 
     /// <summary>When this process began counting.</summary>
@@ -77,6 +104,9 @@ public sealed class RequestTable
     /// <summary>How many keys the table holds now.</summary>
     public int RowCount => rows.Count;
 
+    /// <summary>How many key names the by-key table holds now.</summary>
+    public int KeyCount => keys.Count;
+
     /// <summary>
     /// The threshold for the slow-request line. Zero turns the line off, as
     /// <see cref="GooseSettings.TrainReadyBound"/>'s zero does for its check;
@@ -85,12 +115,42 @@ public sealed class RequestTable
     public static int SlowBound(HatchOptions options) =>
         options.SlowRequestMs >= 0 ? options.SlowRequestMs : new HatchOptions().SlowRequestMs;
 
-    /// <summary>Adds one finished request.</summary>
-    public void Record(string method, string route, long elapsedTicks, int status, long statements, long bytes, long scans, long loads)
+    /// <summary>
+    /// Adds one finished request. <paramref name="dbTicks"/> and
+    /// <paramref name="connectionWaitTicks"/> are the request's
+    /// <see cref="ScanTally.DbTicks"/> and <see cref="ScanTally.ConnectionWaitTicks"/>,
+    /// and <paramref name="rows"/> its <see cref="ScanTally.RowsRead"/>: each 0
+    /// for a request that touched no database.
+    /// </summary>
+    public void Record(
+        string method, string route, long elapsedTicks, int status, long statements, long bytes, long scans, long loads,
+        long dbTicks = 0, long connectionWaitTicks = 0, long rows = 0, string? key = null)
     {
         var row = RowFor(Method(method), route);
-        row.Add(elapsedTicks, status, statements, bytes, scans, loads);
+        row.Add(elapsedTicks, status, statements, bytes, scans, loads, dbTicks, connectionWaitTicks, rows);
+
+        KeyFor(KeyLabel(key)).Add(elapsedTicks, status, statements, rows);
     }
+
+    /// <summary>
+    /// The name a request counts under: the key's own, or <see cref="NoKey"/> for a
+    /// request with none. Only ever a key's name, never its secret, prefix or owner.
+    /// </summary>
+    public static string KeyLabel(string? key) => string.IsNullOrEmpty(key) ? NoKey : key;
+
+    /// <summary>Every key name, the largest total time first, at most <paramref name="top"/> of them.</summary>
+    public IReadOnlyList<KeyRow> KeySnapshot(int? top = null)
+    {
+        var all = keys
+            .Select(p => p.Value.Read(p.Key))
+            .OrderByDescending(r => r.TotalMs)
+            .ThenBy(r => r.Key, StringComparer.Ordinal);
+
+        return top is { } n ? [.. all.Take(n)] : [.. all];
+    }
+
+    /// <summary>The requests made per key name so far, for a line that reports the difference between two looks.</summary>
+    internal Dictionary<string, long> KeyCounts() => keys.ToDictionary(p => p.Key, p => p.Value.Count);
 
     /// <summary>Every row, the largest total time first, at most <paramref name="top"/> of them.</summary>
     public IReadOnlyList<RequestRow> Snapshot(int? top = null)
@@ -123,6 +183,48 @@ public sealed class RequestTable
         return rows.GetOrAdd((method, route), _ => new Row());
     }
 
+    private KeyTally KeyFor(string key)
+    {
+        if (keys.TryGetValue(key, out var found)) return found;
+
+        // As with the routes: the cap is on the names a client can make, and the
+        // two labels the table makes itself are let in however full it is.
+        if (key != NoKey && keys.Count >= maxKeys) return keys.GetOrAdd(OtherKey, _ => new KeyTally());
+
+        return keys.GetOrAdd(key, _ => new KeyTally());
+    }
+
+    private sealed class KeyTally
+    {
+        private long count;
+        private long ticks;
+        private long statements;
+        private long rowsRead;
+        private long errors4xx;
+        private long errors5xx;
+
+        public long Count => Interlocked.Read(ref count);
+
+        public void Add(long elapsedTicks, int status, long statementCount, long rowCount)
+        {
+            Interlocked.Increment(ref count);
+            Interlocked.Add(ref ticks, elapsedTicks);
+            Interlocked.Add(ref statements, statementCount);
+            Interlocked.Add(ref rowsRead, rowCount);
+            if (status >= 500) Interlocked.Increment(ref errors5xx);
+            else if (status is >= 400 and < 500) Interlocked.Increment(ref errors4xx);
+        }
+
+        public KeyRow Read(string key) => new(
+            key,
+            Interlocked.Read(ref count),
+            Round(Ms(Interlocked.Read(ref ticks))),
+            Interlocked.Read(ref statements),
+            Interlocked.Read(ref rowsRead),
+            Interlocked.Read(ref errors4xx),
+            Interlocked.Read(ref errors5xx));
+    }
+
     private sealed class Row
     {
         private readonly long[] buckets = new long[Edges.Length + 1];
@@ -134,16 +236,26 @@ public sealed class RequestTable
         private long errors;
         private long scans;
         private long loads;
+        private long dbTicks;
+        private long connectionWaitTicks;
+        private long rowsRead;
+        private long errors4xx;
 
-        public void Add(long elapsedTicks, int status, long statementCount, long byteCount, long scanCount, long loadCount)
+        public void Add(
+            long elapsedTicks, int status, long statementCount, long byteCount, long scanCount, long loadCount,
+            long dbTickCount, long connectionWaitTickCount, long rowCount)
         {
             Interlocked.Increment(ref count);
+            Interlocked.Add(ref dbTicks, dbTickCount);
+            Interlocked.Add(ref connectionWaitTicks, connectionWaitTickCount);
             Interlocked.Add(ref ticks, elapsedTicks);
             Interlocked.Add(ref statements, statementCount);
             Interlocked.Add(ref bytes, byteCount);
             Interlocked.Add(ref scans, scanCount);
             Interlocked.Add(ref loads, loadCount);
+            Interlocked.Add(ref rowsRead, rowCount);
             if (status >= 500) Interlocked.Increment(ref errors);
+            else if (status is >= 400 and < 500) Interlocked.Increment(ref errors4xx);
 
             Interlocked.Increment(ref buckets[BucketOf(Stopwatch.GetElapsedTime(0, elapsedTicks).TotalMilliseconds)]);
 
@@ -173,7 +285,11 @@ public sealed class RequestTable
                 Interlocked.Read(ref bytes),
                 Interlocked.Read(ref errors),
                 Interlocked.Read(ref scans),
-                Interlocked.Read(ref loads));
+                Interlocked.Read(ref loads),
+                Round(Ms(Interlocked.Read(ref dbTicks))),
+                Round(Ms(Interlocked.Read(ref connectionWaitTicks))),
+                Interlocked.Read(ref rowsRead),
+                Interlocked.Read(ref errors4xx));
         }
     }
 
@@ -214,7 +330,8 @@ public sealed class RequestTable
 /// <summary>
 /// Adds each request to the <see cref="RequestTable"/> under its method and
 /// route pattern, and writes one Information line for a request slower than
-/// <see cref="HatchOptions.SlowRequestMs"/>. Placed straight after
+/// <see cref="HatchOptions.SlowRequestMs"/>. It also lists the request in
+/// <see cref="RequestsInFlight"/> while it runs. Placed straight after
 /// <see cref="ScanTallyMiddleware"/>, so the tally it reads is still current.
 /// A 503 the pool-exhausted middleware answers runs ahead of both and is not
 /// counted.
@@ -222,6 +339,7 @@ public sealed class RequestTable
 public sealed class RequestTableMiddleware(
     RequestDelegate next,
     RequestTable table,
+    RequestsInFlight inFlight,
     IOptions<HatchOptions> options,
     ILogger<RequestTableMiddleware> logger)
 {
@@ -231,6 +349,21 @@ public sealed class RequestTableMiddleware(
         var original = context.Features.Get<IHttpResponseBodyFeature>();
         var counter = original is null ? null : new CountingBodyFeature(original);
         if (counter is not null) context.Features.Set<IHttpResponseBodyFeature>(counter);
+
+        // Listed before the delegate and taken off first thing after it, so the
+        // watch sees a request that never ends. The route is the tally's, read
+        // at the start, and never the path.
+        // The wall has not run yet, so the key is not known: the holder is shared
+        // with the entry and read later, by this middleware and by the watch.
+        // Nothing here reads a key or the database; a request nothing reads a
+        // key for counts under no key.
+        var key = context.KeyNameHolder();
+        var running = inFlight.Add(
+            RequestTable.Method(context.Request.Method),
+            ScanTally.Current?.Route ?? RequestTable.Unrouted,
+            ScanTally.Current,
+            context.GetEndpoint()?.Metadata.GetMetadata<HeldOpenAttribute>()?.Allowance ?? TimeSpan.Zero,
+            key);
 
         var failed = false;
         try
@@ -243,6 +376,8 @@ public sealed class RequestTableMiddleware(
         }
         finally
         {
+            inFlight.Remove(running);
+
             if (counter is not null) context.Features.Set(original);
 
             var elapsed = Stopwatch.GetTimestamp() - started;
@@ -251,14 +386,30 @@ public sealed class RequestTableMiddleware(
             var statements = tally?.Statements ?? 0;
             var bytes = counter?.Bytes ?? 0;
 
+            var dbTicks = tally?.DbTicks ?? 0;
+            var connectionWaitTicks = tally?.ConnectionWaitTicks ?? 0;
+
+            var rows = tally?.RowsRead ?? 0;
+
+            // A request that threw is a 500 whatever the response said so far;
+            // a client that went away keeps the status it had.
+            var status = failed ? 500 : context.Response.StatusCode;
+            var keyName = RequestTable.KeyLabel(key.Name);
+
             table.Record(
-                context.Request.Method, route, elapsed, failed ? 500 : context.Response.StatusCode,
-                statements, bytes, tally?.Scans ?? 0, tally?.Loads ?? 0);
+                context.Request.Method, route, elapsed, status,
+                statements, bytes, tally?.Scans ?? 0, tally?.Loads ?? 0, dbTicks, connectionWaitTicks, rows,
+                keyName);
 
             var bound = RequestTable.SlowBound(options.Value);
             var ms = Stopwatch.GetElapsedTime(0, elapsed).TotalMilliseconds;
             if (bound > 0 && ms > bound)
-                logger.LogInformation("Slow request {Route}: {Ms} ms, {Statements} statements, {Bytes} bytes", route, (long)ms, statements, bytes);
+                logger.LogInformation(
+                    "Slow request {Route}: {Status}, {Ms} ms, {Statements} statements, {Rows} rows, {Bytes} bytes, {DbMs} ms in the database, {ConnectionWaitMs} ms waiting for a connection, key {Key}",
+                    route, status, (long)ms, statements, rows, bytes,
+                    (long)Stopwatch.GetElapsedTime(0, dbTicks).TotalMilliseconds,
+                    (long)Stopwatch.GetElapsedTime(0, connectionWaitTicks).TotalMilliseconds,
+                    keyName);
         }
     }
 

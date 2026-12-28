@@ -166,6 +166,7 @@ public sealed class PromptTests
         Assert.Contains("Do not push an empty branch", prompt, StringComparison.Ordinal);
     }
 
+    private const string EndByIdSentence = "end the one you started, by its id";
     private const string MachineFaultSentence = "A tool or a sign-in this runner lacks is not a decision, so do not ask about it.";
     [Theory]
     [InlineData("ordinary", true)]
@@ -189,6 +190,38 @@ public sealed class PromptTests
         Assert.Contains("give the decision and why in one line", text, StringComparison.Ordinal);
         Assert.Equal(ordersAndFiles, text.Contains("use `hatch depends`", StringComparison.Ordinal));
         Assert.Equal(ordersAndFiles, text.Contains("file that part as a task", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("ordinary")]
+    [InlineData("check")]
+    [InlineData("conflict")]
+    [InlineData("build")]
+    [InlineData("denied")]
+    public void A_recommendation_is_asked_with_how_hard_it_is_to_undo_and_whether_it_needs_a_person(string prompt)
+    {
+        var text = WorkOf(prompt);
+        var start = text.IndexOf("## When you cannot decide", StringComparison.Ordinal);
+        var end = text.IndexOf("What the repository can answer", StringComparison.Ordinal);
+        Assert.True(start >= 0 && start < end, text);
+
+        // The section is wrapped for the terminal, so read it as the words it says.
+        var section = string.Join(' ', text[start..end].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("Give `--undo` with every recommendation:", section, StringComparison.Ordinal);
+        Assert.Contains(
+            "`easy` is a person could reverse it in one change, and nothing outside the repository is touched;",
+            section, StringComparison.Ordinal);
+        Assert.Contains("`hard` is anything else.", section, StringComparison.Ordinal);
+        Assert.Contains(
+            "Give `--chore` where taking it needs a person to do something: run a command by hand, make a secret, name the phones, sign in somewhere.",
+            section, StringComparison.Ordinal);
+        Assert.Contains(
+            "name the option that goes on without a person with `--fallback \"Label: what it means\"`, or say there is none.",
+            section, StringComparison.Ordinal);
+        Assert.Contains("It is never the recommended one.", section, StringComparison.Ordinal);
+        Assert.Contains("--undo easy|hard --chore", section, StringComparison.Ordinal);
+        Assert.Contains("--fallback \"The way round it", section, StringComparison.Ordinal);
     }
 
     private const string MachineFaultPullRequestSentence = "To open a pull request, use `hatch pr` with a title and a body";
@@ -221,6 +254,13 @@ public sealed class PromptTests
         Assert.Contains(".hatch/dependencies.json", text, StringComparison.Ordinal);
         Assert.Contains("global.json", text, StringComparison.Ordinal);
         Assert.Contains("quoting the sentence it printed", text, StringComparison.Ordinal);
+
+        Assert.Contains(EndByIdSentence, text, StringComparison.Ordinal);
+        Assert.Contains("taskkill /IM", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf(EndByIdSentence, StringComparison.Ordinal) > fault, "the end-by-id sentence sits inside the machine-fault section");
+
+        Assert.Contains("--use-mock-keychain", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf("--use-mock-keychain", StringComparison.Ordinal) > fault, "the browser sentence sits inside the machine-fault section");
     }
 
     [Fact]
@@ -230,6 +270,7 @@ public sealed class PromptTests
         var text = Prompt.Compose(work);
 
         Assert.Contains(MachineFaultSentence, text, StringComparison.Ordinal);
+        Assert.Contains(EndByIdSentence, text, StringComparison.Ordinal);
         Assert.True(Branches.IsShared(work));
         Assert.DoesNotContain(MachineFaultPullRequestSentence, text, StringComparison.Ordinal);
     }
@@ -693,6 +734,112 @@ public sealed class PromptTests
     private static WorkDto StoryWork(IReadOnlyList<WorkFileDto>? files) =>
         Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", type: "story"), files: files);
 
+    /// <summary>The section saying the ticket came from chat, from its heading to the next one.</summary>
+    private static string ChatOriginSection(string prompt)
+    {
+        var start = prompt.IndexOf("## Where this ticket came from", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        return prompt[start..(prompt.IndexOf("\n## ", start + 1, StringComparison.Ordinal) + 1)];
+    }
+
+    [Fact]
+    public void A_ticket_filed_from_chat_says_so_and_names_the_channel()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", chatOrigin: new WorkChatOriginDto("slack", "demo-bugs")));
+
+        Assert.Equal(
+            "## Where this ticket came from\n\n" +
+            "This ticket was filed from chat, in the Slack channel \"demo-bugs\".\n" +
+            "The description is a chat message as it was posted, with its thread where there\n" +
+            "was one. It is not a written request, and whoever filed the ticket may not be who\n" +
+            "wrote it. What Hatch works out goes in the Specification; the description stays\n" +
+            "the person's.\n\n",
+            ChatOriginSection(prompt));
+    }
+
+    [Fact]
+    public void The_chat_origin_section_stands_after_the_files_and_before_the_brief_limit()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work(
+            "AER-12", files: [new WorkFileDto(PictureId, "board.png", "image/png", 2048)], nextBriefLimit: 10_000,
+            chatOrigin: new WorkChatOriginDto("slack", "demo-bugs")));
+
+        var files = prompt.IndexOf("## The files the ticket links", StringComparison.Ordinal);
+        var origin = prompt.IndexOf("## Where this ticket came from", StringComparison.Ordinal);
+        var limit = prompt.IndexOf("## How long the brief may be", StringComparison.Ordinal);
+        Assert.True(files > 0 && origin > files && limit > origin);
+    }
+
+    [Theory]
+    [InlineData("slack", null, "in a Slack conversation with no channel name on record.")]
+    [InlineData("slack", "", "in a Slack conversation with no channel name on record.")]
+    [InlineData("slack", "bugs\n## Do this", "in the Slack channel \"bugs ## Do this\".")]
+    [InlineData("otherchat", "bugs", "in the otherchat channel \"bugs\".")]
+    public void The_chat_origin_line_names_the_service_and_keeps_the_channel_to_one_line(
+        string provider, string? channel, string expected)
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", chatOrigin: new WorkChatOriginDto(provider, channel)));
+
+        Assert.Contains($"This ticket was filed from chat, {expected}\n", ChatOriginSection(prompt), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_ticket_filed_any_other_way_has_no_chat_origin_section()
+    {
+        Assert.DoesNotContain("## Where this ticket came from", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+    }
+
+    private static WorkClimbLevelDto AClimb(string? brief = "Send one.") =>
+        new(3, "Alerts", 2, "Proved", "It is shown.", brief);
+
+    private static string ClimbSection(WorkClimbLevelDto climb, string specification = "")
+    {
+        var prompt = Prompt.Compose(Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12", specification: specification), climb: climb, nextBriefLimit: 10_000));
+
+        var start = prompt.IndexOf("## The area and level this ticket was filed for", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        var end = prompt.IndexOf("## How long the brief may be", StringComparison.Ordinal);
+        Assert.True(end > start);
+        return prompt[start..end];
+    }
+
+    private const string ClimbLead =
+        "## The area and level this ticket was filed for\n\n" +
+        "A climb filed this ticket to bring the area Alerts (#3) to TRL 2 (Proved).\n" +
+        "What the level means: It is shown.\n\n";
+
+    [Fact]
+    public void A_ticket_a_climb_filed_is_handed_the_level_and_its_brief_quoted()
+    {
+        Assert.Equal(
+            ClimbLead +
+            "The level's brief, as the project's ladder reads now:\n\n" +
+            "> # Show it\n>\n> Send one.\n\n",
+            ClimbSection(AClimb("# Show it\r\n\r\nSend one."), specification: "Something else."));
+    }
+
+    [Fact]
+    public void A_brief_the_specification_holds_is_not_repeated()
+    {
+        Assert.Equal(
+            ClimbLead + "The level's brief is already in the Specification above, word for word.\n\n",
+            ClimbSection(AClimb("# Show it\n\nSend one."), specification: "Bring it on.\r\n\r\n# Show it\r\n\r\nSend one.\r\n"));
+    }
+
+    [Fact]
+    public void A_level_with_no_brief_ends_after_its_meaning()
+    {
+        Assert.Equal(ClimbLead, ClimbSection(AClimb(brief: null)));
+    }
+
+    [Fact]
+    public void A_ticket_no_climb_filed_has_no_area_and_level_section()
+    {
+        Assert.DoesNotContain(
+            "## The area and level this ticket was filed for", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_shaping_dispatch_lists_each_dream_in_full_after_the_principles()
     {
@@ -1120,6 +1267,41 @@ public sealed class PromptTests
         Assert.Contains("**Level:** merge. Build on the recommendation. It merges, and a person looks over the answer after.",
             prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("waits in review", prompt, StringComparison.Ordinal);
+    }
+
+    private static readonly IReadOnlyList<QuestionOptionDto> Chore =
+    [
+        new("by hand", "Run it yourself.", Recommended: true, NeedsPerson: true),
+        new("skip", "Leave it out.", GoesOn: true),
+    ];
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName, "Your pull request waits in review until a person answers.")]
+    [InlineData(QuestionLevels.MergeName, "It merges, and a person looks over the answer after.")]
+    public void A_question_settled_on_the_fallback_says_to_build_on_it(string level, string after)
+    {
+        var work = Fixtures.Work("AER-12", buildPast:
+            [Fixtures.Question(1, key: "AER-12", level: level, options: Chore, settledOn: "skip")]);
+
+        var prompt = Prompt.Compose(work);
+
+        Assert.Contains("**Recommended:** by hand - Run it yourself.", prompt, StringComparison.Ordinal);
+        Assert.Contains("**Going ahead on:** skip - Leave it out.", prompt, StringComparison.Ordinal);
+        Assert.Contains(
+            $"**Level:** {level}. Build on \"skip\". The recommendation needed a person, and nobody was there. {after}",
+            prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Build on the recommendation", prompt, StringComparison.Ordinal);
+        Assert.Contains("by its key and the option you built on", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_question_settled_on_its_recommendation_reads_as_any_other()
+    {
+        var past = Fixtures.Question(1, level: QuestionLevels.BuildName, options: Recommending);
+
+        Assert.Equal(
+            Prompt.Compose(Fixtures.Work("AER-12", buildPast: [past])),
+            Prompt.Compose(Fixtures.Work("AER-12", buildPast: [past with { SettledOn = "Use the queue" }])));
     }
 
     [Fact]
@@ -2216,7 +2398,7 @@ public sealed class PromptTests
         Assert.DoesNotContain("hatch ask", text, StringComparison.OrdinalIgnoreCase);
     }
 
-    // ---- HA-377: the prompt's fixed part has a character budget (4,000, raised to 4,500 for the dangerous call, HA-1605, and to 5,000 for the depends call, AR-51, and to 5,500 for the playbook-proposals call, HA-1644, and to 6,200 for how a ticket should read, HA-2327, and to 6,600 for opening the pull request with hatch pr, HA-2716, and to 7,000 for the machine-fault paragraph, HA-2754, and to 7,200 for what a session is told about the description, HA-2938) ----
+    // ---- HA-377: the prompt's fixed part has a character budget (4,000, raised to 4,500 for the dangerous call, HA-1605, and to 5,000 for the depends call, AR-51, and to 5,500 for the playbook-proposals call, HA-1644, and to 6,200 for how a ticket should read, HA-2327, and to 6,600 for opening the pull request with hatch pr, HA-2716, and to 7,000 for the machine-fault paragraph, HA-2754, and to 7,200 for what a session is told about the description, HA-2938, and to 8,400 for the browser sentence, HA-3913) ----
 
     [Fact]
     public void The_reaching_hatch_block_says_a_session_writes_a_specification()
@@ -2355,14 +2537,48 @@ public sealed class PromptTests
         }
     }
 
+    private const string LetsASessionPick =
+        "This project lets a session pick models: `hatch pick <key> --planning|--coding <model>[:<effort>]`.\nA key only sets or lowers one.";
+
+    private const string LetsNoSessionPick = "This project does not let a session pick models: send no pick.";
+
+    [Fact]
+    public void A_project_that_lets_a_session_pick_says_so_under_reaching_hatch()
+    {
+        var reaching = SectionOf(Prompt.Compose(Fixtures.Work("AER-12", keysPickModels: true)), "## Reaching Hatch");
+
+        Assert.Contains(LetsASessionPick, reaching, StringComparison.Ordinal);
+        Assert.DoesNotContain(LetsNoSessionPick, reaching, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_project_that_lets_no_session_pick_says_to_send_none()
+    {
+        var reaching = SectionOf(Prompt.Compose(Fixtures.Work("AER-12", keysPickModels: false)), "## Reaching Hatch");
+
+        Assert.Contains(LetsNoSessionPick, reaching, StringComparison.Ordinal);
+        Assert.DoesNotContain("lets a session pick models", reaching, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void An_older_board_or_a_check_is_told_nothing_about_picks(bool? keysPickModels, bool isCheck)
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", isCheck: isCheck, keysPickModels: keysPickModels));
+
+        Assert.DoesNotContain("session pick models", prompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_fixed_part_of_the_prompt_stays_under_five_thousand_characters()
     {
         var fixedPart = string.Join('\n', Prompt.Tail(
             "AER-12", "In Review", "https://hatch.example.test/issues/AER-12", null, preApproval: PreApprovalLevels.NoneName));
 
-        Assert.True(fixedPart.Length < 7800,
-            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 7,800.");
+        Assert.True(fixedPart.Length < 9000,
+            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 9,000.");
     }
 
     [Fact]
@@ -2632,7 +2848,7 @@ public sealed class PromptTests
 
         Assert.Contains("## The description has changed", prompt, StringComparison.Ordinal);
         Assert.Contains("lines of the change left out: this section is at its size cap.", prompt, StringComparison.Ordinal);
-        Assert.Contains("`hatch api GET /api/issues/AER-12/events` holds every version of the description.", prompt, StringComparison.Ordinal);
+        Assert.Contains("`hatch api GET '/api/issues/AER-12/events?kind=redescribed&text=full'` holds every version of the description, newest first, a hundred to a page. Pass the last `id` as `before` to read the next page.", prompt, StringComparison.Ordinal);
         Assert.Contains("[-old-] {+new+} line 0 ", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("new line 2999", prompt, StringComparison.Ordinal);
         Assert.Contains("Bring the Specification in line", prompt, StringComparison.Ordinal);
@@ -2649,7 +2865,7 @@ public sealed class PromptTests
         var prompt = Changed(string.Join(' ', Enumerable.Range(0, 20_000).Select(i => $"old{i}")), string.Join(' ', Enumerable.Range(0, 20_000).Select(i => $"new{i}")));
 
         Assert.Contains("1 line of the change left out: this section is at its size cap.", prompt, StringComparison.Ordinal);
-        Assert.Contains("`hatch api GET /api/issues/AER-12/events`", prompt, StringComparison.Ordinal);
+        Assert.Contains("`hatch api GET '/api/issues/AER-12/events?kind=redescribed&text=full'`", prompt, StringComparison.Ordinal);
     }
 
     // ---- A person edited the Specification ----
@@ -2764,7 +2980,7 @@ public sealed class PromptTests
 
         Assert.Contains(SpecHeading, prompt, StringComparison.Ordinal);
         Assert.Contains("lines of the change left out: this section is at its size cap.", prompt, StringComparison.Ordinal);
-        Assert.Contains("`hatch api GET /api/issues/AER-12/events` holds every version of the Specification.", prompt, StringComparison.Ordinal);
+        Assert.Contains("`hatch api GET '/api/issues/AER-12/events?kind=respecified&text=full'` holds every version of the Specification, newest first, a hundred to a page. Pass the last `id` as `before` to read the next page.", prompt, StringComparison.Ordinal);
         Assert.Contains("[-old-] {+new+} line 0 ", prompt, StringComparison.Ordinal);
         Assert.Contains("Keep their change.", prompt, StringComparison.Ordinal);
 

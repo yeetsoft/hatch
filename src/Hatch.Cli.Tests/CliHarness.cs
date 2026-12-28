@@ -19,7 +19,8 @@ public sealed class CliHarness : IDisposable
 
     private readonly HatchClient _client;
 
-    public CliHarness(string key = "hatch_ak_test", TimeProvider? clock = null, string?[]? replies = null)
+    public CliHarness(string key = "hatch_ak_test", TimeProvider? clock = null, string?[]? replies = null,
+        Func<string, string?, IForge>? forge = null)
     {
         In = new Replies(replies ?? []);
 
@@ -29,7 +30,7 @@ public sealed class CliHarness : IDisposable
         Cli = new Cli(new Board(_client), Say, In, settings, "test:/checkout")
         {
             Clock = clock ?? TimeProvider.System,
-            Forge = Forge.For,
+            Forge = forge ?? Forge.For,
         };
     }
 

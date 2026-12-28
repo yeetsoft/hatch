@@ -28,10 +28,11 @@ namespace Hatch.Api.Tests.E2e;
 /// steps beside them.</para>
 ///
 /// <para>The control leads the bar on both: after the primary nav on the desk, and
-/// on a phone, where there is no nav, right after the logo, as the compact
-/// trigger (HA-3305). Only <see cref="NavSelector"/> keeps the bar's prefix, and on
-/// a phone it must match nothing. <see cref="phone"/> says which of the two a case
-/// is, for the steps the two share.</para>
+/// on a narrow phone, where the nav is the menu button alone, after that button,
+/// as the compact trigger (HA-3305). The bar folds by what it measures
+/// (HA-3729), so the phone cases run at 360px, where it is compact. Only
+/// <see cref="NavSelector"/> keeps the bar's prefix. <see cref="phone"/> says which
+/// of the two a case is, for the steps the two share.</para>
 /// </summary>
 public class ScopeControlRendersTests(ITestOutputHelper output)
 {
@@ -119,7 +120,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The same script on the phone (393x660): the compact trigger in the bar, no
+    /// The same script on the phone (360x660): the compact trigger in the bar, no
     /// strip under it, and the board's height arithmetic. Every shared step
     /// runs unchanged; the phone's own steps sit between them.
     /// </summary>
@@ -147,6 +148,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
             await deadline.BoundAsync("filing the first project", () => FileProjectsAsync(baseUrl, ("AAA", null)));
             await OneProjectDrawsNoControlAsync(harness, deadline, baseUrl, violations);
+            await harness.SetViewportAsync(deadline, 360, 660);
 
             await deadline.BoundAsync("filing two more projects", () => FileProjectsAsync(baseUrl, ("BBB", "#2f9e44"), ("CCC", "#d6336c")));
             await UnscopedOnThePhoneAsync(harness, deadline, baseUrl, violations);
@@ -228,7 +230,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>The same script on the phone (393x660): the compact trigger carries the glyphs, and no cluster is drawn.</summary>
+    /// <summary>The same script on the phone (360x660): the compact trigger carries the glyphs, and no cluster is drawn.</summary>
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task TheScopeControl_ExpeditesAndPausesOnThePhone()
     {
@@ -253,6 +255,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
             await deadline.BoundAsync("filing the four projects and their levels", () => FileLeveledProjectsAsync(baseUrl));
             await harness.OpenAsync(deadline, baseUrl, "/");
+            await harness.SetViewportAsync(deadline, 360, 660);
             await harness.WaitForTopBarAsync(deadline);
             await ClusterAsync(harness, deadline, violations, "phone", "light", scoped: false);
             await harness.GoToAsync(deadline, "?scope=AAA");
@@ -770,8 +773,8 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Looks 1 and 3 unscoped, on the phone: no nav in the bar, the trigger in the
-    /// bar right after the logo and reading All, no strip anywhere, no chip, the
+    /// Looks 1 and 3 unscoped, on the phone: no nav entry in the bar, the trigger in
+    /// the bar after the menu button and reading All, no strip anywhere, no chip, the
     /// plain title, and the board filling what the bar leaves.
     /// </summary>
     private async Task UnscopedOnThePhoneAsync(E2eHarness harness, Deadline deadline, string baseUrl, List<string> violations)
@@ -798,7 +801,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
                 scoped: trigger.classList.contains('hatch-scope-control--scoped'),
                 chips: document.querySelectorAll('{{Chip}}').length,
                 caret: trigger.querySelectorAll('.hatch-menu__caret').length,
-                nav: document.querySelectorAll('{{NavSelector}}').length,
+                nav: document.querySelectorAll('{{NavSelector}} > a, {{NavSelector}} > .hatch-menu:not(:has(.hatch-menu-button))').length,
               };
             }
             """);
@@ -806,7 +809,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         output.WriteLine($"--- three projects, unscoped, phone: {m}, title \"{title}\"");
 
         if (m.GetProperty("nav").GetInt32() != 0)
-            violations.Add($"unscoped: {m.GetProperty("nav").GetInt32()} primary nav(s) in the bar on a phone");
+            violations.Add($"unscoped: {m.GetProperty("nav").GetInt32()} nav entr(ies) in the bar on a narrow phone");
         if (m.GetProperty("strips").GetInt32() != 0)
             violations.Add("unscoped: a strip is drawn under the bar");
         if (!m.GetProperty("inBar").GetBoolean())

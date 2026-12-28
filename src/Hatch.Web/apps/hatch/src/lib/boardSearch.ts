@@ -73,15 +73,13 @@ export function boardSearch(
     clauses.push(`creator in (${filter.filedBy.map(quote).join(', ')})`);
   }
 
-  if (filter.waiting) clauses.push('question is not empty');
-
   if (filter.contributions === 'only') clauses.push('contribution is not empty');
   else if (filter.contributions === 'hidden') clauses.push('contribution is empty');
 
   if (doneHorizonHours !== null) clauses.push(`(closed is empty or closed >= -${doneHorizonHours}h)`);
 
   const left: LeftValue[] = [];
-  if (filter.blocked) left.push('blocked');
+  if (filter.needsPerson) left.push('needs-person');
 
   return { q: clauses.filter((c): c is string => c !== null).join(' and '), left };
 }

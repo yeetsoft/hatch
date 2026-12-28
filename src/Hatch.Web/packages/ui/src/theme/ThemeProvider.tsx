@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ThemeContext, type ThemeContextValue } from './themeContext';
 import {
   applyChoice,
@@ -12,6 +12,8 @@ import {
   type ThemeChoice,
 } from './themeStore';
 import { readLastSeed, storePalette } from './randomPalette';
+import { HolidayContext } from './holiday/context';
+import { applyLook, shownLook, watchLook } from './holiday/store';
 
 /**
  * Resolves `auto | light | dark` and writes it to `<html data-theme>`, which is
@@ -21,12 +23,20 @@ import { readLastSeed, storePalette } from './randomPalette';
  * the standalone bar, so a theme chosen in admin is the theme Swagger opens
  * with. What is here is the React around it: the state the components read,
  * the subscription, and the context.
+ *
+ * The holiday look is here too, from holiday/store.ts: `<html data-holiday>`
+ * written before paint, and the same answer in HolidayContext.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [choice, setStoredChoice] = useState<ThemeChoice>(readChoice);
   const [palette, setStoredPalette] = useState<string | null>(readPalette);
   const [lastSeed, setLastSeed] = useState<string | null>(readLastSeed);
   const [systemDark, setSystemDark] = useState<boolean>(prefersDark);
+  const look = useSyncExternalStore(
+    watchLook,
+    () => shownLook(),
+    () => null,
+  );
 
   useEffect(() => {
     const unwatch = watchSystemTheme(setSystemDark);
@@ -46,6 +56,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyPalette(palette);
     applyChoice(choice);
   }, [choice, palette, resolved]);
+
+  /* Its own effect: re-running applyChoice when only the look changes would undo useLightPage's forced light
+     on a print page. It asks again rather than writing `look`, so a hold taken by a child's layout effect,
+     which runs first, is not overwritten by the value this render read. */
+  useLayoutEffect(() => applyLook(shownLook()), [look]);
 
   const setChoice = useCallback((next: ThemeChoice) => {
     setStoredChoice(next);
@@ -70,5 +85,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [choice, resolved, setChoice, palette, lastSeed, setPalette, previewPalette],
   );
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      <HolidayContext.Provider value={look}>{children}</HolidayContext.Provider>
+    </ThemeContext.Provider>
+  );
 }

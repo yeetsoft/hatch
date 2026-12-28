@@ -79,6 +79,8 @@ public static class Prompt
         if (work.Changing is { } changing) lines.AddRange(ChangeToWorkOut(changing, work.IssueUrl, key));
         if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping));
         if (work.Files is { Count: > 0 } files) lines.AddRange(TheFilesTheTicketLinks(files, key));
+        if (work.ChatOrigin is { } chatOrigin) lines.AddRange(ChatOrigin(chatOrigin));
+        if (work.Climb is { } climb) lines.AddRange(ClimbLevel(climb, issue));
 
         if (work.NextBriefLimit is { } limit)
         {
@@ -221,7 +223,8 @@ public static class Prompt
 
         // Open questions the session may build past, from this ticket and the
         // ones above it. The recommendation is the decision until a person
-        // answers, so the session builds on it and neither answers nor asks.
+        // answers, or the option the board settled on where the recommendation
+        // needed a person, so the session builds on it and neither answers nor asks.
         if (work.BuildPast is { Count: > 0 } past)
         {
             lines.Add("## Open questions you may build past");
@@ -246,7 +249,21 @@ public static class Prompt
                     ? $"**Recommended:** {recommended.Label} - {detail}"
                     : $"**Recommended:** {recommended?.Label}");
                 lines.Add("");
-                lines.Add($"**Level:** {past[i].Level}. {BuildPastLevel(past[i].Level)}");
+
+                // Where the board went ahead on another option, that is the one to build on.
+                var settledOn = past[i].SettledOn;
+                if (settledOn is null || settledOn == recommended?.Label)
+                {
+                    lines.Add($"**Level:** {past[i].Level}. Build on the recommendation. {AfterBuilding(past[i].Level)}");
+                    continue;
+                }
+
+                var taken = past[i].Options?.FirstOrDefault(o => o.Label == settledOn);
+                lines.Add(taken?.Detail is { Length: > 0 } takenDetail
+                    ? $"**Going ahead on:** {settledOn} - {takenDetail}"
+                    : $"**Going ahead on:** {settledOn}");
+                lines.Add("");
+                lines.Add($"**Level:** {past[i].Level}. Build on \"{settledOn}\". The recommendation needed a person, and nobody was there. {AfterBuilding(past[i].Level)}");
             }
 
             lines.Add("");
@@ -306,7 +323,7 @@ public static class Prompt
             readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
             briefIsSpecification: briefIsSpecification, projectKey: issue.ProjectKey,
             titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true,
-            writesCode: writesCode));
+            writesCode: writesCode, keysPickModels: work.KeysPickModels));
         return string.Join('\n', lines);
     }
 
@@ -323,16 +340,16 @@ public static class Prompt
     };
 
     /// <summary>
-    /// What a question's level means for the session building past it - the
-    /// one place the two sentences are written.
+    /// What a question's level means for the session building past it, once it
+    /// knows what to build on - the one place the two sentences are written.
     /// </summary>
-    private static string BuildPastLevel(string level) => level == QuestionLevels.MergeName
-        ? "Build on the recommendation. It merges, and a person looks over the answer after."
-        : "Build on the recommendation. Your pull request waits in review until a person answers.";
+    private static string AfterBuilding(string level) => level == QuestionLevels.MergeName
+        ? "It merges, and a person looks over the answer after."
+        : "Your pull request waits in review until a person answers.";
 
     /// <summary>
     /// What the two levels mean for the session answering a question - the one
-    /// place the two sentences are written, as <see cref="BuildPastLevel"/> is
+    /// place the two sentences are written, as <see cref="AfterBuilding"/> is
     /// for the session building past one.
     /// </summary>
     private static string AnsweringLevel(string level) => level == QuestionLevels.MergeName
@@ -428,6 +445,37 @@ public static class Prompt
             yield return $"- #{capability.Id} {Folded(capability.ShortName)} ({Folded(capability.State)})";
             yield return $"  statement: {Folded(capability.Statement)}";
             yield return $"  how to tell: {Folded(capability.HowToTell)}";
+        }
+
+        yield return "";
+    }
+
+    /// <summary>
+    /// The area and level a climb filed the issue for, with what the level means and its brief. A brief the
+    /// Specification still holds word for word is pointed at and not repeated; otherwise it is quoted, so its
+    /// own Markdown stays and cannot open a heading in the prompt.
+    /// </summary>
+    internal static IEnumerable<string> ClimbLevel(WorkClimbLevelDto climb, IssueDto issue)
+    {
+        yield return "## The area and level this ticket was filed for";
+        yield return "";
+        yield return $"A climb filed this ticket to bring the area {Folded(climb.AreaName)} (#{climb.AreaId}) to TRL {climb.Level} ({Folded(climb.LevelName)}).";
+        yield return $"What the level means: {Folded(climb.Meaning)}";
+        yield return "";
+
+        var brief = (climb.Brief ?? "").ReplaceLineEndings("\n").Trim();
+        if (brief.Length == 0) yield break;
+
+        if ((issue.Specification ?? "").ReplaceLineEndings("\n").Contains(brief, StringComparison.Ordinal))
+        {
+            yield return "The level's brief is already in the Specification above, word for word.";
+        }
+        else
+        {
+            yield return "The level's brief, as the project's ladder reads now:";
+            yield return "";
+            foreach (var line in brief.Split('\n'))
+                yield return line.Length == 0 ? ">" : $"> {line}";
         }
 
         yield return "";
@@ -556,6 +604,28 @@ public static class Prompt
     }
 
     private static string Folded(string? text) => (text ?? "").ReplaceLineEndings(" ");
+
+    /// <summary>
+    /// That the ticket was filed from chat, and so that its description is a
+    /// message somebody posted rather than a brief written for this session.
+    /// </summary>
+    private static IEnumerable<string> ChatOrigin(WorkChatOriginDto origin)
+    {
+        var service = origin.Provider == "slack" ? "Slack" : origin.Provider;
+        // No name is a direct message as often as a channel nobody could name, so it claims neither.
+        var where = origin.ChannelName is { Length: > 0 } name
+            ? $"the {service} channel \"{Folded(name)}\""
+            : $"a {service} conversation with no channel name on record";
+
+        yield return "## Where this ticket came from";
+        yield return "";
+        yield return $"This ticket was filed from chat, in {where}.";
+        yield return "The description is a chat message as it was posted, with its thread where there";
+        yield return "was one. It is not a written request, and whoever filed the ticket may not be who";
+        yield return "wrote it. What Hatch works out goes in the Specification; the description stays";
+        yield return "the person's.";
+        yield return "";
+    }
 
     /// <summary>
     /// What the person gave the draft a shaping session is shaping: each dream
@@ -936,7 +1006,7 @@ public static class Prompt
                 "Words with no mark did not change. A line such as `... 4 unchanged lines left out ...` stands for lines that did not change.",
             },
             "The change, from the text the Specification was written from to the text as it now reads:",
-            $"`hatch api GET /api/issues/{key}/events` holds every version of the description.",
+            $"`hatch api GET '/api/issues/{key}/events?kind=redescribed&text=full'` holds every version of the description, newest first, a hundred to a page. Pass the last `id` as `before` to read the next page.",
             new[]
             {
                 $"Bring the Specification in line with the description as it now reads. `hatch show {key}` prints the description whole.",
@@ -965,7 +1035,7 @@ public static class Prompt
                 "Words with no mark did not change. A line such as `... 4 unchanged lines left out ...` stands for lines that did not change.",
             },
             "The edit, from the Specification as a session last wrote it to the Specification as it now reads:",
-            $"`hatch api GET /api/issues/{key}/events` holds every version of the Specification.",
+            $"`hatch api GET '/api/issues/{key}/events?kind=respecified&text=full'` holds every version of the Specification, newest first, a hundred to a page. Pass the last `id` as `before` to read the next page.",
             new[]
             {
                 "Keep their change. A rewrite of the Specification carries it through, and does not put back what they took out.",
@@ -1305,7 +1375,8 @@ public static class Prompt
         bool buildsPast = false, bool staysPut = false, WorkQuestionDto? answering = null,
         WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
         bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false,
-        string? projectKey = null, bool writesCode = false, bool designs = false) =>
+        string? projectKey = null, bool writesCode = false, bool designs = false,
+        bool? keysPickModels = null) =>
     [
         "## Reaching Hatch",
         "",
@@ -1391,6 +1462,7 @@ public static class Prompt
             "order does not order them.",
             "",
         }),
+        ..(isCheck ? Array.Empty<string>() : PickingModels(keysPickModels)),
         ..HowItShouldRead,
         ..(deniesGitWrites ? NoPullRequest(key, designs)
             : trunkLanding ? Landing(key, readmeAt)
@@ -1402,7 +1474,9 @@ public static class Prompt
         "```",
         $"hatch ask {key} \"the question, in one sentence\" \\",
         "    --recommend \"The one you would take: what it means, and what it costs\" \\",
-        "    --option \"The alternative: what it means, and what it costs\"",
+        "    --option \"The alternative: what it means, and what it costs\" \\",
+        "    --undo easy|hard --chore \\",
+        "    --fallback \"The way round it: what it means, and what it costs\"",
         "```",
         "",
         "**Name the choices.** Each `--option` becomes something the operator presses, so",
@@ -1410,6 +1484,13 @@ public static class Prompt
         "child equally\". The body is the question; tradeoffs go in the options, and",
         "`--recommend` marks the one you would take. Ask in prose only when the answer is",
         "open-ended. One call per question. Then stop: the ticket waits for an answer.",
+        "",
+        "**Say what your recommendation needs.** Give `--undo` with every recommendation:",
+        "`easy` is a person could reverse it in one change, and nothing outside the repository",
+        "is touched; `hard` is anything else. Give `--chore` where taking it needs a person to",
+        "do something: run a command by hand, make a secret, name the phones, sign in",
+        "somewhere. Then name the option that goes on without a person with",
+        "`--fallback \"Label: what it means\"`, or say there is none. It is never the recommended one.",
         "",
         "What the repository can answer, answer by reading the repository. A question",
         "the code already settles is a round trip through a person for nothing.",
@@ -1453,7 +1534,7 @@ public static class Prompt
         ..(releaseNoteFor is null ? Array.Empty<string>() : ReleaseNoteFor(key, releaseNoteFor)),
         ..(buildsPast ? new[]
         {
-            "Name each question you built past, by its key and its recommended option, in your",
+            "Name each question you built past, by its key and the option you built on, in your",
             "comment on the ticket and in the work-log summary, so the look back has something",
             "to read.",
             "",
@@ -1470,6 +1551,22 @@ public static class Prompt
         "what the session cost. A run that writes none still gets a row marked as",
         "never having said what it did. Write it last, and write it once.",
     ];
+
+    /// <summary>
+    /// Whether the issue's project lets a session pick models, which the stock
+    /// rows that make picks read. Nothing where an older board did not say.
+    /// </summary>
+    private static string[] PickingModels(bool? keysPickModels) => keysPickModels switch
+    {
+        true =>
+        [
+            "This project lets a session pick models: `hatch pick <key> --planning|--coding <model>[:<effort>]`.",
+            "A key only sets or lowers one.",
+            "",
+        ],
+        false => ["This project does not let a session pick models: send no pick.", ""],
+        null => [],
+    };
 
     /// <summary>
     /// How an answering increment ends. The key is the question's issue, which
@@ -1650,6 +1747,15 @@ public static class Prompt
         "",
         "Where the work needs something else this runner lacks, use `hatch recuse`",
         "with the reason. `hatch ask` stays for a choice between named things.",
+        "",
+        "To end a process that hung, end the one you started, by its id: `taskkill /F /PID <id>`",
+        "on Windows, `kill <id>` elsewhere. Never end every process with a program's name -",
+        "`taskkill /IM`, `pkill`, `killall` - since that ends the operator's own windows and",
+        "programs too.",
+        "",
+        "If you start a browser yourself, not through a test driver or hatch render, pass",
+        "--use-mock-keychain so macOS does not ask for the login keychain password, and",
+        "close it when the check ends, even when the check fails.",
         "",
     ];
 

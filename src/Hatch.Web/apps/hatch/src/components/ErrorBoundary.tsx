@@ -4,6 +4,12 @@ import { clientLogger } from '../lib/clientLogger';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  /** A change of this value clears a caught error, so the next page a person
+      opens is tried afresh rather than left showing the last one's failure. */
+  resetKey?: string;
+  /** What to draw in place of the children after a throw. Without one the
+      message of the error is drawn, which is what the whole app wants. */
+  fallback?: ReactNode;
 }
 
 interface ErrorBoundaryState {
@@ -28,8 +34,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     });
   }
 
+  componentDidUpdate(previous: ErrorBoundaryProps) {
+    if (this.state.error && previous.resetKey !== this.props.resetKey) this.setState({ error: null });
+  }
+
   render() {
     if (this.state.error) {
+      if (this.props.fallback !== undefined) return this.props.fallback;
       return (
         <div className="hatch-crash-note" role="alert">
           Hatch crashed — {this.state.error.message}

@@ -30,7 +30,7 @@ interface RoomNote {
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'rows'; rows: ChatReportScheduleRow[] };
 
 /** A sentence with a link to the Chat screen where its words "Chat screen" are. */
-function WithChatLink({ sentence }: { sentence: ChatScreenSentence }): ReactNode {
+export function WithChatLink({ sentence }: { sentence: ChatScreenSentence }): ReactNode {
   return (
     <>
       {sentence.lead}

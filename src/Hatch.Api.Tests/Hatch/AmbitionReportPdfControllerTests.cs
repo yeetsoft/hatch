@@ -35,6 +35,9 @@ public class AmbitionReportPdfControllerTests
 
         public Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default) =>
             RenderAsync(job.Data as PrintedReport, timeZoneId, cancellationToken);
+
+        public Task<PictureResult> RenderPictureAsync(PrintJob job, string? timeZoneId, int width, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PictureResult.Failed("Not drawn by this stub."));
     }
 
     private sealed record Ran(

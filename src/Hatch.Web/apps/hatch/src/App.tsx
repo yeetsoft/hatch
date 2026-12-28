@@ -1,66 +1,91 @@
-import { Fragment, useEffect } from 'react';
-import { NavLink, Navigate, Route, Routes, matchPath, useLocation } from 'react-router-dom';
-import { Menu, TopBar } from '@hatch/ui';
+import { Suspense, useEffect, useRef } from 'react';
+import { Navigate, Route, Routes, matchPath, useLocation } from 'react-router-dom';
+import { TopBar } from '@hatch/ui';
 import './App.css';
+import { AssistantPanel, AssistantPanelProvider } from './components/AssistantPanel';
 import { AttentionProvider } from './components/AttentionProvider';
+import { BarFoldProvider } from './components/BarFoldProvider';
 import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { GearBarRows } from './components/GearBarRows';
+import { GearRows } from './components/GearRows';
 import { NavAttention } from './components/NavAttention';
 import { NewerHatchNotice } from './components/NewerHatchNotice';
-import { NavBuild } from './components/NavBuild';
 import { NewIssueButton } from './components/NewIssueButton';
-import { NavLocalPerson } from './components/NavLocalPerson';
-import { NavSetupPrompt } from './components/NavSetupPrompt';
 import { NavUtilization } from './components/NavUtilization';
+import { PeckEntry } from './components/PeckEntry';
 import { PrimaryNav } from './components/PrimaryNav';
 import { PullToRefresh } from './components/PullToRefresh';
+import { FrameGateProvider } from './components/FrameGateProvider';
+import { UtilizationProvider } from './components/UtilizationProvider';
 import { ScopeControl } from './components/ScopeControl';
-import { DesignIndexPage, DesignPage } from './design/DesignPage';
 import { HomeRoute } from './pages/HomeRoute';
-import { AmbitionsPage } from './pages/AmbitionsPage';
-import { AmbitionsPrintPage } from './pages/AmbitionsPrintPage';
-import { BallotPage } from './pages/BallotPage';
 import { BoardPage } from './pages/BoardPage';
-import { PlanPage } from './pages/PlanPage';
-import { DreamsPage } from './pages/DreamsPage';
-import { PitchesPage } from './pages/PitchesPage';
-import { ReportsPage } from './pages/ReportsPage';
 import { bulkRedirectPath } from './lib/search';
-import { SearchPage } from './pages/SearchPage';
-import { TimelinePage } from './pages/TimelinePage';
-import { CumulativeFlowPage } from './pages/CumulativeFlowPage';
-import { ActivityReportPage } from './pages/ActivityReportPage';
-import { ChangelogReportPage } from './pages/ChangelogReportPage';
-import { ConsumptionReportPage } from './pages/ConsumptionReportPage';
-import { DecisionsOwedReportPage } from './pages/DecisionsOwedReportPage';
-import { ReworkReportPage } from './pages/ReworkReportPage';
-import { WipReportPage } from './pages/WipReportPage';
-import { TimeSplitReportPage } from './pages/TimeSplitReportPage';
-import { LeaderboardPage } from './pages/LeaderboardPage';
+import { PitchesRedirect } from './lib/pitchesRedirect';
+import { ReadinessRedirect } from './lib/readinessRedirect';
 import { IssueRoute } from './pages/IssueRoute';
-import { ProjectsPage } from './pages/ProjectsPage';
-import { StatusesPage } from './pages/StatusesPage';
-import { PlaybooksPage } from './pages/PlaybooksPage';
-import { RunnersLayout, RunnersIndex } from './components/RunnersLayout';
-import { RunnerDetail } from './components/RunnerDetail';
-import { HistoryPage } from './pages/HistoryPage';
-import { ImportPage } from './pages/ImportPage';
-import { DocsPage } from './pages/DocsPage';
-import { RunnerPage } from './pages/RunnerPage';
-import { GoosePage } from './pages/GoosePage';
-import { UsersPage } from './pages/UsersPage';
-import { ChatPage } from './pages/ChatPage';
-import { SettingsPage } from './pages/SettingsPage';
+import {
+  DesignIndexPage,
+  DesignPage,
+  HolidaysPage,
+  AmbitionsPage,
+  AssistantPage,
+  AmbitionsPrintPage,
+  FlowPrintPage,
+  ReadinessPage,
+  ProductPage,
+  AreaNextLevelsPage,
+  ReadinessPrintPage,
+  BallotPage,
+  PlanPage,
+  DreamsPage,
+  ReportsPage,
+  SearchPage,
+  TimelinePage,
+  CumulativeFlowPage,
+  ActivityReportPage,
+  ChangelogReportPage,
+  ConsumptionReportPage,
+  DecisionsOwedReportPage,
+  ReworkReportPage,
+  WipReportPage,
+  TimeSplitReportPage,
+  LeaderboardPage,
+  ProjectsPage,
+  StatusesPage,
+  PlaybooksPage,
+  ProjectLadderPage,
+  RunnersLayout,
+  RunnersIndex,
+  RunnerDetail,
+  HistoryPage,
+  ImportPage,
+  DocsPage,
+  RunnerPage,
+  GoosePage,
+  StaiffPage,
+  UsersPage,
+  ChatPage,
+  SettingsPage,
+} from './lazyPages';
 import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
 import { PeckProvider, usePeck } from './lib/usePeck';
-import { ClockedInProvider } from './lib/useClockedIn';
-import { ClockedInRow } from './components/ClockedInMark';
+import { useHolidaysRead } from './lib/useHolidaysRead';
+import { ClockedInProvider, useClockedIn } from './lib/useClockedIn';
+import { UnseenRepliesProvider } from './lib/useUnseenReplies';
 import { scopedPath, scopeTitle } from './lib/scope';
 import { usePageTitle, PageTitleProvider } from './lib/usePageTitle';
 import { ScopeProvider, useScope } from './lib/useScope';
-import { HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
-import { usePhone } from './lib/viewport';
+import { HOME, homeLabel, isHomeCurrent } from './lib/nav';
+import { attentionDotTone, attentionLabel, attentionTone } from './lib/attention';
+import { useAttentionContext } from './lib/useAttentionContext';
+import { useBarFold } from './lib/useBarFold';
+import { useBarMeter } from './lib/useBarMeter';
+import { useHasBattery } from './lib/useUtilizationContext';
+import { useCoarsePointer, usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 
 /** The old Bulk edit address: bulk edit is done from Search now, so this opens
@@ -70,42 +95,106 @@ function BulkRedirect() {
   return <Navigate to={bulkRedirectPath(search)} replace />;
 }
 
+const PAGE_DID_NOT_LOAD = (
+  <p className="hatch-crash-note" role="alert">
+    This page did not load. Reload to try again.
+  </p>
+);
+
 export function App() {
   const { pathname } = useLocation();
 
-  /* The progress report on paper is drawn alone: above every provider the shell
-     is made of, so none of what they read is asked for, and with no chrome. It
-     is no <Route> below, since it is never drawn inside the shell. */
-  if (matchPath('/ambitions/print', pathname)) return <AmbitionsPrintPage />;
+  /* The progress report on paper, the readiness file and the flow charts' print
+     view are drawn alone: above every provider the shell is made of, so none of
+     what they read is asked for, and with no chrome. None is a <Route> below,
+     since none is ever drawn inside the shell. */
+  if (matchPath('/ambitions/print', pathname))
+    return (
+      <Suspense fallback={null}>
+        <AmbitionsPrintPage />
+      </Suspense>
+    );
+  if (matchPath('/readiness/print', pathname))
+    return (
+      <Suspense fallback={null}>
+        <ReadinessPrintPage />
+      </Suspense>
+    );
+  if (matchPath('/flow/print', pathname))
+    return (
+      <Suspense fallback={null}>
+        <FlowPrintPage />
+      </Suspense>
+    );
 
   return (
-    <MeProvider>
-      <PeckProvider>
-        <ClockedInProvider>
-          <AttentionProvider>
-            <ScopeProvider>
-              <PageTitleProvider>
-                <AppShell />
-              </PageTitleProvider>
-            </ScopeProvider>
-          </AttentionProvider>
-        </ClockedInProvider>
-      </PeckProvider>
-    </MeProvider>
+    <FrameGateProvider>
+      <MeProvider>
+        <PeckProvider>
+          <ClockedInProvider>
+            <UnseenRepliesProvider>
+              <AttentionProvider>
+                <UtilizationProvider>
+                  <BarFoldProvider>
+                    <ScopeProvider>
+                      <PageTitleProvider>
+                        <AppShell />
+                      </PageTitleProvider>
+                    </ScopeProvider>
+                  </BarFoldProvider>
+                </UtilizationProvider>
+              </AttentionProvider>
+            </UnseenRepliesProvider>
+          </ClockedInProvider>
+        </PeckProvider>
+      </MeProvider>
+    </FrameGateProvider>
   );
 }
 
 function AppShell() {
-  const { me, isAdmin } = useMe();
+  const { me } = useMe();
+  const phone = usePhone();
+  const coarse = useCoarsePointer();
   const peck = usePeck();
-  const isPhone = usePhone();
+  useHolidaysRead();
+  const clockedIn = useClockedIn() !== null;
+  const battery = useHasBattery();
+  const app = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const pull = usePullToRefresh();
+  const { attention } = useAttentionContext();
+  const { step, head, cluster, scopeCompact, batterySquare, attentionSmall, robotFolded } = useBarFold();
+  /* While the robot is folded into the gear, the gear carries its dot and its
+     sentence, so what waits is not lost with the button. */
+  const waitingTone = robotFolded ? attentionDotTone(attention) : null;
+  const menuBadge = waitingTone ? { tone: waitingTone, note: attentionLabel(attention) } : undefined;
   // ScopeProvider has already loaded the project list; a second useProjects()
   // here would be a second fetch.
   const { keys, allProjects, setScope, applyProject } = useScope();
 
   const { title: pageTitle } = usePageTitle();
+
+  /* What the bar holds: a change here makes what was learned about each fold
+     step's width stale (lib/useBarMeter.ts). */
+  useBarMeter(
+    app,
+    [
+      phone,
+      coarse,
+      peck,
+      clockedIn,
+      battery,
+      keys.join(','),
+      allProjects.map((project) => `${project.key}:${project.priority}`).join(','),
+      attentionTone(attention),
+      (attention?.reviews.length ?? 0) > 0,
+      (attention?.questions.length ?? 0) > 0,
+      (attention?.exhaustedRunners?.length ?? 0) > 0,
+      (attention?.trunkBuilds?.length ?? 0) > 0,
+      (attention?.deadlocked?.length ?? 0) > 0,
+    ].join('|'),
+  );
 
   // The only document.title write in the app: the title a page has given
   // (an issue's), else the scope's. `keys` keeps its identity until the scope
@@ -120,158 +209,139 @@ function AppShell() {
        has to outlive the navigation between them - and its Undo has to work
        from either. */
     <ConfirmationsProvider>
-      <ConsoleProvider>
-        <div className="hatch-app">
-          <PullToRefresh {...pull} />
-          <TopBar
-            appName="Hatch"
-            homeHref={appHref(scopedPath(HOME, keys))}
-            /* The bar has no Board link: the logo is the way home, so it is
-               named for where it goes - the board, unless the person chose
-               Ambitions as their home screen on Settings. */
-            homeLabel={homeLabel(me?.home)}
-            homeCurrent={isHomeCurrent(location.pathname, me?.home)}
-            width="full"
-            /* Below the phone breakpoint PrimaryNav is absent rather than
-               hidden by CSS - its triggers must not sit in the tab order when
-               the same pages are reached from the gear's panel instead. The
-               scope control stays, compact, right after the logo: it is the
-               one control in the bar that gives way for room. */
-            leading={
-              isPhone ? (
-                <ScopeControl compact projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
-              ) : (
+      <AssistantPanelProvider>
+        <ConsoleProvider>
+          <div className="hatch-app" ref={app} data-bar-step={step}>
+            <PullToRefresh {...pull} />
+            <TopBar
+              appName="Hatch"
+              homeHref={appHref(scopedPath(HOME, keys))}
+              /* The bar has no Board word: the logo is the way home, so it is
+                 named for where it goes - the board, unless the person chose
+                 Ambitions or Portfolio as their home screen on Settings. */
+              homeLabel={homeLabel(me?.home)}
+              homeCurrent={isHomeCurrent(location.pathname, me?.home)}
+              width="full"
+              /* One row at every width, folded as far as it must be (lib/barFold.ts).
+                 What folds is absent rather than hidden by CSS - it must not sit
+                 in the tab order when it is reached from the menu button or the
+                 gear instead. */
+              leading={
                 <>
+                  {/* The false keeps what follows in its place, so the nav and the
+                      scope control stay mounted while Peck folds away and back. */}
+                  {!head && <PeckEntry />}
                   <PrimaryNav tone="accent" />
-                  <ScopeControl projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
+                  <ScopeControl
+                    compact={scopeCompact}
+                    cluster={cluster}
+                    projects={allProjects}
+                    keys={keys}
+                    onChange={setScope}
+                    onApply={applyProject}
+                  />
                 </>
-              )
-            }
-            trailing={
-              <>
-                {/* First, so it is where the eye lands on the right of every
-                    page: New issue, here and on `c`. */}
-                <NewIssueButton />
-                {/* What the bar says about this session rather than about the
-                    board. Draws nothing until a runner of mine has reported a
-                    reading - a fresh install, and anybody who has never run
-                    one, are both in that state. */}
-                <NavUtilization />
-                {/* Last, at the right end of the bar: whether the loop is
-                    waiting on a person. Unlike the one above it this always draws
-                    something - "nothing is waiting" is an answer, and it is the
-                    one it gives most of the time. */}
-                <NavAttention />
-              </>
-            }
-            menu={
-              <>
-                {isPhone && (
-                  /* Everything the primary nav shows on the desk, flattened -
-                     order: -1 in App.css draws this ahead of Theme without
-                     TopBar.tsx's own DOM order (Theme first) ever changing. */
-                  <div className="hatch-phone-menu">
-                    {navRows(isAdmin, me?.home, peck).map((row, index, rows) => (
-                      <Fragment key={row.to}>
-                        {/* A top-level row after a group's rows (Docs) has no
-                            heading to set it apart, so it gets a rule. */}
-                        {index > 0 && row.groupLabel === null && rows[index - 1].groupLabel !== null ? (
-                          <hr className="hatch-menu__divider" />
-                        ) : null}
-                        {row.groupLabel !== null && row.groupLabel !== rows[index - 1]?.groupLabel ? (
-                          <div className="hatch-menu__row">
-                            <span className="hatch-menu__row-label">{row.groupLabel}</span>
-                          </div>
-                        ) : null}
-                        {row.to === PECK_ROW.to ? (
-                          /* Another app: an anchor that loads a new page in
-                             this window, which the board's router never sees. */
-                          <>
-                            <Menu.Item href={row.to}>{row.label}</Menu.Item>
-                            {/* The clocked-in mark, with the Peck link. */}
-                            <ClockedInRow />
-                          </>
-                        ) : (
-                          <Menu.Item as={NavLink} to={row.to} end={row.end}>
-                            {row.label}
-                          </Menu.Item>
-                        )}
-                      </Fragment>
-                    ))}
-                  </div>
-                )}
-                <Menu.Item as={NavLink} to="/settings">Settings</Menu.Item>
-                {/* Docs is a page of this app. On the phone it is already in the
-                    panel above, from navRows, so it is drawn here only on the
-                    desk, where the primary nav has no room for it behind a menu. */}
-                {!isPhone && <Menu.Item as={NavLink} to="/docs">Docs</Menu.Item>}
-                {/* The line that brings somebody new on, one press from any page.
-                    Absent from a build stamped with no setup guide. */}
-                <NavSetupPrompt />
-                {me ? (
-                  <>
-                    <hr className="hatch-menu__divider" />
-                    <div className="hatch-menu__row">
-                      <NavLocalPerson />
-                    </div>
-                  </>
-                ) : null}
-                <NavBuild />
-              </>
-            }
-          />
-  
-          <NewerHatchNotice />
-          <main className="hatch-content">
-            <Routes>
-              <Route path="/" element={<HomeRoute />} />
-              <Route path="/board" element={<BoardPage />} />
-              <Route path="/ballot" element={<BallotPage />} />
-              <Route path="/plan" element={<PlanPage />} />
-              <Route path="/ambitions" element={<AmbitionsPage />} />
-              <Route path="/dreams" element={<DreamsPage />} />
-              <Route path="/pitches" element={<PitchesPage />} />
-              <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/reports/timeline" element={<TimelinePage />} />
-              <Route path="/reports/cumulative-flow" element={<CumulativeFlowPage />} />
-              <Route path="/reports/changelog" element={<ChangelogReportPage />} />
-              <Route path="/reports/consumption" element={<ConsumptionReportPage />} />
-              <Route path="/reports/activity" element={<ActivityReportPage />} />
-              <Route path="/reports/rework" element={<ReworkReportPage />} />
-              <Route path="/reports/decisions" element={<DecisionsOwedReportPage />} />
-              <Route path="/reports/wip" element={<WipReportPage />} />
-              <Route path="/reports/time-split" element={<TimeSplitReportPage />} />
-              <Route path="/search" element={<SearchPage />} />
-              <Route path="/leaderboard" element={<LeaderboardPage />} />
-              <Route path="/bulk" element={<BulkRedirect />} />
-              <Route path="/projects" element={<ProjectsPage />} />
-              <Route path="/statuses" element={<StatusesPage />} />
-              <Route path="/playbooks" element={<PlaybooksPage />} />
-              <Route path="/design" element={<DesignIndexPage />} />
-              <Route path="/design/:slug" element={<DesignPage />} />
-              <Route path="/runners" element={<RunnersLayout />}>
-                <Route index element={<RunnersIndex />} />
-                <Route path=":name" element={<RunnerDetail />} />
-              </Route>
-              <Route path="/goose" element={<GoosePage />} />
-              <Route path="/changelog" element={<Navigate to="/reports/changelog" replace />} />
-              <Route path="/history" element={<HistoryPage />} />
-              <Route path="/issues/:key" element={<IssueRoute />} />
-              <Route path="/import" element={<ImportPage />} />
-              <Route path="/runner" element={<RunnerPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/users" element={<UsersPage />} />
-              <Route path="/chat" element={<ChatPage />} />
-              <Route path="/docs" element={<DocsPage />} />
-              <Route path="/docs/*" element={<DocsPage />} />
-              {/* An unknown deep link lands on the root's own page rather than on
-                  nothing - that is the app, and there is no page worth writing
-                  that says "that URL was wrong". */}
-              <Route path="*" element={<HomeRoute />} />
-            </Routes>
-          </main>
-        </div>
-      </ConsoleProvider>
+              }
+              trailing={
+                <>
+                  {/* First, so it is where the eye lands on the right of every
+                      page: New issue, here and on `c`. */}
+                  <NewIssueButton />
+                  {/* What the bar says about this session rather than about the
+                      board. Draws nothing until a runner of mine has reported a
+                      reading - a fresh install, and anybody who has never run
+                      one, are both in that state. */}
+                  <NavUtilization compact={batterySquare} />
+                  {/* Last, at the right end of the bar: whether the loop is
+                      waiting on a person. Unlike the one above it this always draws
+                      something - "nothing is waiting" is an answer, and it is the
+                      one it gives most of the time. */}
+                  <NavAttention compact={attentionSmall} />
+                </>
+              }
+              menu={<GearRows />}
+              menuTop={<GearBarRows />}
+              menuBadge={menuBadge}
+            />
+
+            <NewerHatchNotice />
+            <div className="hatch-content-row">
+              <main className="hatch-content">
+                {/* A page's code is fetched when its route is first opened. The shell
+                    stays drawn while it loads, and a chunk that will not load (a
+                    deploy replaced it - lib/deployReload.ts has already reloaded
+                    once) shows a line inside the page, never "Hatch crashed". */}
+                <ErrorBoundary resetKey={location.pathname} fallback={PAGE_DID_NOT_LOAD}>
+                  <Suspense
+                    fallback={
+                      <p className="text-muted" role="status">
+                        Loading…
+                      </p>
+                    }
+                  >
+                    <Routes>
+                      <Route path="/" element={<HomeRoute />} />
+                      <Route path="/board" element={<BoardPage />} />
+                      <Route path="/ballot" element={<BallotPage />} />
+                      <Route path="/plan" element={<PlanPage />} />
+                      <Route path="/ambitions" element={<AmbitionsPage />} />
+                      <Route path="/portfolio" element={<ReadinessPage />} />
+                      <Route path="/readiness" element={<ReadinessRedirect />} />
+                      <Route path="/readiness/products/:id" element={<ProductPage />} />
+                      <Route path="/readiness/products/:id/next-levels" element={<AreaNextLevelsPage />} />
+                      <Route path="/dreams" element={<DreamsPage />} />
+                      <Route path="/pitches" element={<PitchesRedirect />} />
+                      <Route path="/reports" element={<ReportsPage />} />
+                      <Route path="/reports/timeline" element={<TimelinePage />} />
+                      <Route path="/reports/cumulative-flow" element={<CumulativeFlowPage />} />
+                      <Route path="/reports/changelog" element={<ChangelogReportPage />} />
+                      <Route path="/reports/consumption" element={<ConsumptionReportPage />} />
+                      <Route path="/reports/activity" element={<ActivityReportPage />} />
+                      <Route path="/reports/rework" element={<ReworkReportPage />} />
+                      <Route path="/reports/decisions" element={<DecisionsOwedReportPage />} />
+                      <Route path="/reports/wip" element={<WipReportPage />} />
+                      <Route path="/reports/time-split" element={<TimeSplitReportPage />} />
+                      <Route path="/search" element={<SearchPage />} />
+                      <Route path="/leaderboard" element={<LeaderboardPage />} />
+                      <Route path="/bulk" element={<BulkRedirect />} />
+                      <Route path="/projects" element={<ProjectsPage />} />
+                      <Route path="/projects/:id/ladder" element={<ProjectLadderPage />} />
+                      <Route path="/statuses" element={<StatusesPage />} />
+                      <Route path="/playbooks" element={<PlaybooksPage />} />
+                      <Route path="/design" element={<DesignIndexPage />} />
+                      <Route path="/design/:slug" element={<DesignPage />} />
+                      <Route path="/holidays" element={<HolidaysPage />} />
+                      <Route path="/runners" element={<RunnersLayout />}>
+                        <Route index element={<RunnersIndex />} />
+                        <Route path=":name" element={<RunnerDetail />} />
+                      </Route>
+                      <Route path="/goose" element={<GoosePage />} />
+                      <Route path="/staiff" element={<StaiffPage />} />
+                      <Route path="/changelog" element={<Navigate to="/reports/changelog" replace />} />
+                      <Route path="/history" element={<HistoryPage />} />
+                      <Route path="/issues/:key" element={<IssueRoute />} />
+                      <Route path="/import" element={<ImportPage />} />
+                      <Route path="/runner" element={<RunnerPage />} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="/users" element={<UsersPage />} />
+                      <Route path="/chat" element={<ChatPage />} />
+                      <Route path="/assistant" element={<AssistantPage />} />
+                      <Route path="/assistant/:id" element={<AssistantPage />} />
+                      <Route path="/docs" element={<DocsPage />} />
+                      <Route path="/docs/*" element={<DocsPage />} />
+                      {/* An unknown deep link lands on the root's own page rather than on
+                          nothing - that is the app, and there is no page worth writing
+                          that says "that URL was wrong". */}
+                      <Route path="*" element={<HomeRoute />} />
+                    </Routes>
+                  </Suspense>
+                </ErrorBoundary>
+              </main>
+              <AssistantPanel />
+            </div>
+          </div>
+        </ConsoleProvider>
+      </AssistantPanelProvider>
     </ConfirmationsProvider>
   );
 }

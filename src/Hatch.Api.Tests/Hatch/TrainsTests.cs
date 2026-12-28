@@ -598,7 +598,7 @@ public class TrainsTests
             StatusId = 1, Rank = number, CreatedBy = "test", CreatedAt = Now, UpdatedAt = Now,
         };
 
-        return new Dispatch.TrainRow(issue, slot, new MergeWork.Judgement(kind, sentence, reason), PriorityLevels.Normal, null, false, false);
+        return new Dispatch.TrainRow(MergesRow.Of(issue), slot, new MergeWork.Judgement(kind, sentence, reason), PriorityLevels.Normal, null, false, false);
     }
 
     private static Dispatch.ProjectTrain Train(EfHatchProject project, params Dispatch.TrainRow[] rows) => new(project, rows, []);
@@ -838,6 +838,19 @@ public class TrainsTests
         var runner = Elected("r", failedTest: DriverWalk.Agent, cause: DriverWalk.AgentDown);
 
         Assert.Equal("Cannot drive. Its agent is down.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_ForgeLimited_NamesTheTimeAndWhoDrives()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.PassedOver, cause: DriverWalk.ForgeLimited) with
+        {
+            LimitedUntil = new DateTimeOffset(2026, 12, 23, 21, 30, 0, TimeSpan.Zero),
+        };
+
+        Assert.Equal(
+            "Rate limited by its forge until 21:30 UTC. other drives instead.",
+            TrainsRead.WordsOf(runner, "AAA", null, 2, 90, null, "other"));
     }
 
     [Fact]
@@ -1446,8 +1459,9 @@ public class TrainsTests
         var both = RunnerName();
         var neither = RunnerName();
         var ended = RunnerName();
+        var gone = RunnerName();
 
-        foreach (var name in new[] { sessionOnly, both, neither, ended })
+        foreach (var name in new[] { sessionOnly, both, neither, ended, gone })
         {
             var key = (await rig.Keys.CreateApiKeyAsync(name, null, default))!.Key;
             await rig.WriteAsync(async db =>
@@ -1455,7 +1469,7 @@ public class TrainsTests
                 db.RunnerSessions.Add(new EfHatchRunnerSession
                 {
                     ApiKeyId = key.Id, Kind = EfHatchRunner.LoopKind, State = EfHatchRunner.Running, StartedAt = Now.AddHours(-1),
-                    LastSeenAt = Now.AddMinutes(-1), EndedAt = name == ended ? Now : null,
+                    LastSeenAt = name == gone ? Now.AddHours(-1) : Now.AddMinutes(-1), EndedAt = name == ended ? Now : null,
                     MergeIntervalSeconds = name == neither ? null : 20,
                 });
                 await Task.CompletedTask;
@@ -1465,13 +1479,15 @@ public class TrainsTests
         await rig.LoopRunnerAsync(both, mergeInterval: 5);
 
         await using var db = rig.Open();
-        var read = await rig.Runners().MergeIntervalsOfAsync(db, rig.Keys, [sessionOnly, both, neither, ended], default);
+        var read = await rig.Runners().MergeIntervalsOfAsync(db, rig.Keys, [sessionOnly, both, neither, ended, gone], Now, default);
 
         Assert.Equal(20, read[sessionOnly]);
         Assert.Equal(5, read[both]);
         Assert.False(read.ContainsKey(neither));
         Assert.False(read.ContainsKey(ended));
-        Assert.Empty(await rig.Runners().MergeIntervalsOfAsync(db, rig.Keys, [], default));
+        // Open, but not heard from inside the horizon: nobody has swept it yet, and it must not lend its interval.
+        Assert.False(read.ContainsKey(gone));
+        Assert.Empty(await rig.Runners().MergeIntervalsOfAsync(db, rig.Keys, [], Now, default));
     }
 
     [Fact]

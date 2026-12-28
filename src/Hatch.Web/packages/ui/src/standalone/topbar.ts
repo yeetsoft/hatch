@@ -34,6 +34,8 @@ import {
   applyPalette,
   readChoice,
   readPalette,
+  refreshThemeColor,
+  watchSystemTheme,
   writeChoice,
   type ThemeChoice,
 } from '../theme/themeStore';
@@ -42,9 +44,24 @@ import { applySharedSeed, shareLink } from '../theme/sharedSeed';
 import { COPY_SHAPES, DIE_SHAPES, LINK_SHAPES, PICKER_ICON_VIEWBOX, type IconShape } from '../components/themePickerIcons';
 
 /* The mark's geometry, the same two paths <HatchMark> draws; see TopBar.tsx. */
-import { HATCH_MARK_BODY, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
+import { HATCH_MARK_BODY, HATCH_MARK_BOUNDS, HATCH_MARK_CAP, HATCH_MARK_VIEWBOX } from '../brand/hatchMark';
+
+import { costumeNodes, type SvgNode } from '../theme/holiday/egg';
+import { emblemOf, eggOf, ornamentOf } from '../theme/holiday/looks';
+import { ornamentNodes } from '../theme/holiday/ornament';
+import {
+  applyLook,
+  applySharedHoliday,
+  endTrying,
+  holidayLine,
+  setHolidaysOn,
+  shownLook,
+  watchHolidayLine,
+  watchLook,
+} from '../theme/holiday/store';
 
 import '../tokens.css';
+import '../theme/holiday/holiday.css';
 import './topbar.css';
 import '../components/TopBar.css';
 import '../components/ThemeSwitch.css';
@@ -102,26 +119,93 @@ let menuSeq = 0;
 /* And for the refusal a seed field points at with aria-describedby. */
 let messageSeq = 0;
 
+/* And for the note the Holidays switch points at with aria-describedby. */
+let noteSeq = 0;
+
+/* And for the gradient each bar's egg owns. */
+let markSeq = 0;
+
+/* And for the pattern and gradient of each bar's ornament. */
+let ornamentSeq = 0;
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+function svgElement(node: SvgNode): SVGElement {
+  const element = document.createElementNS(SVG_NS, node.tag) as SVGElement;
+  for (const [attr, value] of Object.entries(node.attrs)) element.setAttribute(attr, value);
+  if (node.style) element.setAttribute('style', Object.entries(node.style).map(([name, value]) => `${name}:${value}`).join(';'));
+  element.append(...(node.children ?? []).map(svgElement));
+  return element;
+}
+
 /** HatchMark.tsx's artwork, restated in DOM calls - the same two paths from
-    brand/hatchMark.ts, in currentColor, so the mark takes the bar's own ink.
-    Decoration: aria-hidden, and the name beside it is the link's accessible
-    name. */
+    brand/hatchMark.ts, painted the way <HatchMark gradient="bar"> paints it:
+    one gradient over HATCH_MARK_BOUNDS in user space, its stops reading
+    --hatch-mark-from and --hatch-mark-to. Each call gets its own gradient id,
+    so two bars on one page never share one. In a holiday look it wears that
+    look's costume and emblem, from the same nodes <HatchMark> draws. Decoration:
+    aria-hidden, and the name beside it is the link's accessible name. */
 function hatchMark(): SVGSVGElement {
+  const id = `hatch-mark-standalone-${++markSeq}`;
   const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'hatch-mark--bar');
   svg.setAttribute('viewBox', HATCH_MARK_VIEWBOX);
   svg.setAttribute('width', '28');
   svg.setAttribute('height', '28');
-  svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('fill', `url(#${id})`);
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
+  const holiday = document.documentElement.getAttribute('data-holiday');
+  const costume = holiday ? eggOf(holiday) : undefined;
+  if (holiday && costume) {
+    /* A hat, a sparkle or an emblem may reach past the box. */
+    svg.setAttribute('style', 'overflow:visible');
+    svg.append(...[...costumeNodes(costume, id), ...(emblemOf(holiday) ?? [])].map(svgElement));
+    return svg;
+  }
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const gradient = document.createElementNS(SVG_NS, 'linearGradient');
+  gradient.setAttribute('id', id);
+  gradient.setAttribute('gradientUnits', 'userSpaceOnUse');
+  gradient.setAttribute('x1', String(HATCH_MARK_BOUNDS.x1));
+  gradient.setAttribute('y1', String(HATCH_MARK_BOUNDS.y1));
+  gradient.setAttribute('x2', String(HATCH_MARK_BOUNDS.x2));
+  gradient.setAttribute('y2', String(HATCH_MARK_BOUNDS.y2));
+  for (const [offset, token] of [['0', '--hatch-mark-from'], ['1', '--hatch-mark-to']]) {
+    const stop = document.createElementNS(SVG_NS, 'stop');
+    stop.setAttribute('offset', offset);
+    stop.setAttribute('style', `stop-color:var(${token})`);
+    gradient.appendChild(stop);
+  }
+  defs.appendChild(gradient);
+  svg.appendChild(defs);
   for (const d of [HATCH_MARK_CAP, HATCH_MARK_BODY]) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', d);
     svg.appendChild(path);
   }
   return svg;
+}
+
+/** TopBar.tsx's two ornament boxes, from the same nodes: the texture's layer and the picture's room. Nothing
+    outside a holiday look. */
+function ornament(): { layer: HTMLDivElement; room: HTMLDivElement } | undefined {
+  const holiday = document.documentElement.getAttribute('data-holiday');
+  const look = holiday ? ornamentOf(holiday) : undefined;
+  if (!look) return undefined;
+  const { texture, picture } = ornamentNodes(look, `hatch-ornament-standalone-${++ornamentSeq}`);
+
+  const layer = document.createElement('div');
+  layer.className = 'hatch-topbar__ornament';
+  layer.setAttribute('aria-hidden', 'true');
+  if (texture) layer.append(svgElement(texture));
+
+  const room = document.createElement('div');
+  room.className = 'hatch-topbar__room';
+  room.setAttribute('aria-hidden', 'true');
+  room.append(svgElement(picture));
+
+  return { layer, room };
 }
 
 /** The brand link in TopBar.tsx. An <a>, so middle-click and "copy link address" work. */
@@ -157,6 +241,61 @@ function pickerIcon(shapes: IconShape[]): SVGSVGElement {
     svg.appendChild(element);
   }
   return svg;
+}
+
+/**
+ * The Holidays line of ThemeSwitch.tsx, in DOM calls. Always built, and hidden while `holidayLine` says it is not
+ * drawn, so a hold or a write that makes it drawable has a line to show. Every word comes from `holidayLine`;
+ * a press writes through the store, which tells every bar to redraw.
+ */
+function holidaysLine(): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'hatch-theme-picker__line hatch-theme-picker__holidays';
+
+  const label = document.createElement('label');
+  label.className = 'hatch-theme-picker__holidays-switch';
+  const toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  toggle.setAttribute('role', 'switch');
+  const track = document.createElement('span');
+  track.className = 'hatch-theme-picker__track';
+  track.setAttribute('aria-hidden', 'true');
+  const text = document.createElement('span');
+  text.textContent = 'Holidays';
+  label.append(toggle, track, text);
+
+  const note = document.createElement('span');
+  note.className = 'hatch-theme-picker__today';
+  note.id = `hatch-holidays-note-${(noteSeq += 1)}`;
+  toggle.setAttribute('aria-describedby', note.id);
+
+  const takeOff = document.createElement('button');
+  takeOff.type = 'button';
+  takeOff.className = 'hatch-theme-picker__button hatch-theme-picker__button--text';
+  takeOff.textContent = 'Take it off';
+
+  const render = () => {
+    const now = holidayLine(new Date());
+    line.hidden = !now.drawn;
+    toggle.checked = now.on;
+    note.replaceChildren(
+      ...now.parts.map((part) => {
+        if (!part.strong) return document.createTextNode(part.text);
+        const strong = document.createElement('strong');
+        strong.textContent = part.text;
+        return strong;
+      }),
+    );
+    takeOff.hidden = !now.trying;
+  };
+
+  toggle.addEventListener('change', () => setHolidaysOn(toggle.checked));
+  takeOff.addEventListener('click', () => endTrying());
+  watchHolidayLine(render);
+  render();
+
+  line.append(label, note, takeOff);
+  return line;
 }
 
 /** How long "Seed copied" stays up, as in ThemeSwitch.tsx. */
@@ -355,7 +494,7 @@ function themeSwitch(): HTMLDivElement {
 
   const picker = document.createElement('div');
   picker.className = 'hatch-theme-picker';
-  picker.append(fieldset, ...paletteLine());
+  picker.append(fieldset, ...paletteLine(), holidaysLine());
   return picker;
 }
 
@@ -365,8 +504,8 @@ function themeSwitch(): HTMLDivElement {
 function gearIcon(): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '20');
-  svg.setAttribute('height', '20');
+  svg.setAttribute('width', '24');
+  svg.setAttribute('height', '24');
   svg.setAttribute('fill', 'currentColor');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
@@ -480,7 +619,13 @@ export function createTopBar(config: StandaloneTopBarConfig): HTMLElement {
     end.appendChild(settingsMenu());
   }
 
-  inner.append(start, end);
+  const drawn = ornament();
+  if (drawn) {
+    header.append(drawn.layer);
+    inner.append(start, drawn.room, end);
+  } else {
+    inner.append(start, end);
+  }
   header.appendChild(inner);
   return header;
 }
@@ -492,6 +637,8 @@ function applyHostTheme(config: StandaloneTopBarConfig): void {
      mount (mountTopBar), by which point the parameter is already gone, so
      the second call is harmless. */
   applySharedSeed();
+  applySharedHoliday();
+  applyLook(shownLook());
   /* The palette applies in all three modes: the bar is house chrome, and a
      host pinned to one appearance still takes the house's colours. */
   applyPalette(readPalette());
@@ -501,7 +648,20 @@ function applyHostTheme(config: StandaloneTopBarConfig): void {
 /** Puts the bar at the top of the document. */
 export function mountTopBar(config: StandaloneTopBarConfig): void {
   applyHostTheme(config);
-  document.body.prepend(createTopBar(config));
+  const bar = createTopBar(config);
+  document.body.prepend(bar);
+  /* Midnight, or forced colours: the attribute, and the egg and the ornament drawn to match it. */
+  watchLook(() => {
+    applyLook(shownLook());
+    bar.querySelector('svg.hatch-mark--bar')?.replaceWith(hatchMark());
+    bar.querySelectorAll('.hatch-topbar__ornament, .hatch-topbar__room').forEach((box) => box.remove());
+    const drawn = ornament();
+    if (!drawn) return;
+    bar.prepend(drawn.layer);
+    bar.querySelector('.hatch-topbar__side--end')?.before(drawn.room);
+  });
+  /* In Auto a look's status bar colour is written for the theme on screen, so an OS flip writes it again. */
+  watchSystemTheme(() => refreshThemeColor());
 }
 
 /**

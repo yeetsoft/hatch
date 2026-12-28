@@ -508,6 +508,25 @@ describe('IdentityCard', () => {
     expect(html).toMatch(/text-danger[^>]*>Forge sign-in fails: token expired/);
   });
 
+  it('says a limited forge in muted words, with the time, and not as a failure', () => {
+    const now = new Date('2026-09-08T12:00:00Z');
+    const html = renderToStaticMarkup(
+      <IdentityCard runner={runner({ forge: 'limited', forgeUntil: '2026-09-08T12:30:00Z' })} now={now} />,
+    );
+    expect(html).toContain('Forge limited until');
+    expect(html).not.toMatch(/text-danger[^>]*>Forge limited/);
+    expect(html).not.toContain('hatch-runner-forge');
+    expect(html).not.toContain('failing');
+  });
+
+  it('shows no forge line for a limit whose time has passed', () => {
+    const now = new Date('2026-09-08T12:00:00Z');
+    const html = renderToStaticMarkup(
+      <IdentityCard runner={runner({ forge: 'limited', forgeUntil: '2026-09-08T11:59:00Z' })} now={now} />,
+    );
+    expect(html).not.toMatch(/forge/i);
+  });
+
   it('shows no forge line for a runner that never said, or one saying a word it does not know', () => {
     expect(renderToStaticMarkup(<IdentityCard runner={runner()} />)).not.toMatch(/forge/i);
     expect(renderToStaticMarkup(<IdentityCard runner={runner({ forge: 'maybe' as never })} />)).not.toMatch(/forge/i);
@@ -616,5 +635,16 @@ describe('RunnerDetail: the secret panel', () => {
   it('draws nothing with no secret held', () => {
     const html = renderWithSecret('/runners/Quill', null);
     expect(html).not.toContain('New secret for');
+  });
+
+  it('mounts the takeover band for a held runner, on a computer and on a phone, and not otherwise', () => {
+    const takenOver = { by: 'Ada', since: at(-3_600_000), state: 'held' as const, canGiveBack: true, conversationId: null, conversationTitle: null };
+    state.read = { runners: [runner({ name: 'Quill', takenOver })], error: null };
+    expect(renderAt('/runners/Quill')).toContain('hatch-takeover-band');
+    expect(renderAt('/runners/Quill', true)).toContain('hatch-takeover-band');
+
+    state.read = { runners: [runner({ name: 'Quill' })], error: null };
+    expect(renderAt('/runners/Quill')).not.toContain('hatch-takeover-band');
+    expect(renderAt('/runners/Quill', true)).not.toContain('hatch-takeover-band');
   });
 });

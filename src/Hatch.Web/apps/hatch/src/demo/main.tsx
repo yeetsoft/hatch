@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { holdLookOff } from '@hatch/ui/holiday';
 import { installDemoBackend } from './backend/install';
 import { DemoBanner } from './DemoBanner';
 import { siteHomeFrom } from './siteHome';
@@ -18,6 +19,9 @@ const base = import.meta.env.BASE_URL;
 restoreDemoPath(location, history, base);
 
 createRoot(document.getElementById('demo-banner')!).render(<DemoBanner home={siteHomeFrom(base)} />);
+
+// The demo wears no holiday look: held before the app applies one, and never released.
+holdLookOff();
 
 void import('../main').then(() => {
   watchInertLinks(document.body, base);

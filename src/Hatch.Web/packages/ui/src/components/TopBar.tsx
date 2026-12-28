@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { ThemeSwitch } from './ThemeSwitch';
 import { Menu } from './Menu';
 import { GearIcon } from './GearIcon';
@@ -8,6 +8,10 @@ import { GearIcon } from './GearIcon';
    ../brand/hatchMark.ts's, which also generates hatch-logo.svg at the
    repository root and every favicon and icon. */
 import { HatchMark } from './HatchMark';
+import { draw } from '../theme/holiday/draw';
+import { useHolidayLook } from '../theme/holiday/context';
+import { ornamentOf } from '../theme/holiday/looks';
+import { ornamentNodes } from '../theme/holiday/ornament';
 import './TopBar.css';
 
 export interface TopBarProps {
@@ -39,6 +43,15 @@ export interface TopBarProps {
       divider - Settings, Docs, whatever the app's own install-level menu
       needs. Omitted, the panel is the Theme row alone and no divider. */
   menu?: ReactNode;
+  /** A dot on the gear, in a tone, and a note in its name -
+      `Settings and theme, 2 questions to answer` - while something the bar has
+      folded into the panel is waiting. Omitted, the gear is unmarked and its
+      name is `Settings and theme`. */
+  menuBadge?: { tone: 'danger' | 'warn' | 'neutral'; note: string };
+  /** App-supplied rows at the top of the gear's panel, before the Theme row.
+      For what the bar has no room for at the narrowest widths. The app draws
+      its own divider after them. */
+  menuTop?: ReactNode;
   /** Opens the gear's panel on first render, uncontrolled. For the gallery's
       "open" specimens - see `Menu`'s own `defaultOpen`, which this forwards to. */
   menuDefaultOpen?: boolean;
@@ -84,11 +97,24 @@ export function TopBar({
   leading,
   trailing,
   menu,
+  menuBadge,
+  menuTop,
   menuDefaultOpen,
   className,
 }: TopBarProps) {
+  const uid = `hatch-ornament-${useId().replace(/[^\w-]/g, '')}`;
+  const holiday = useHolidayLook();
+  const ornament = holiday ? ornamentOf(holiday) : undefined;
+  const drawn = ornament && ornamentNodes(ornament, uid);
+
   return (
     <header className={className ? `hatch-topbar ${className}` : 'hatch-topbar'}>
+      {/* A holiday look's texture. First, so everything in the bar paints over it. */}
+      {drawn && (
+        <div className="hatch-topbar__ornament" aria-hidden="true">
+          {drawn.texture && draw(drawn.texture)}
+        </div>
+      )}
       <Menu.Bar
         as="div"
         className={`hatch-topbar__inner${width === 'full' ? ' hatch-topbar__inner--full' : ''}`}
@@ -102,24 +128,32 @@ export function TopBar({
             aria-label={homeLabel}
             aria-current={homeCurrent ? 'page' : undefined}
           >
-            <HatchMark size={28} />
+            <HatchMark size={28} gradient="bar" />
             <span className="hatch-topbar__name">{appName}</span>
           </a>
           {leading}
         </div>
+        {/* The bar's free space, for a holiday look's picture. Not a side: the fold meter never measures it. */}
+        {drawn && (
+          <div className="hatch-topbar__room" aria-hidden="true">
+            {draw(drawn.picture)}
+          </div>
+        )}
         <div className="hatch-topbar__side hatch-topbar__side--end">
           {trailing}
           <Menu
-            label="Settings and theme"
+            label={menuBadge ? `Settings and theme, ${menuBadge.note}` : 'Settings and theme'}
             tone="accent"
             align="end"
             defaultOpen={menuDefaultOpen}
             trigger={(props) => (
-              <button {...props}>
+              <button {...props} className={menuBadge ? `${props.className} hatch-menu-badge-host` : props.className}>
                 <GearIcon />
+                {menuBadge && <i className={`hatch-menu-badge hatch-menu-badge--${menuBadge.tone}`} aria-hidden="true" />}
               </button>
             )}
           >
+            {menuTop}
             <div className="hatch-menu__row">
               <span className="hatch-menu__row-label">Theme</span>
               <ThemeSwitch tone="surface" />

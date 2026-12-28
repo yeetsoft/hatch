@@ -3,7 +3,9 @@ using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Tests.Auth;
 using Hatch.Api.Tests.Chat;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -162,6 +164,43 @@ public class GooseStuckCheckTests
     }
 
     [Fact]
+    public async Task ATicketInTheFirstColumn_IsNeverCounted_AndMovingItOnStartsItsClockThere()
+    {
+        var h = new Harness();
+        var issue = await h.SeedAsync("task", h.Todo);
+        await h.AskAsync(issue);
+        var key = h.KeyOf(issue);
+
+        var seed = new ChatOutboxSeed(h.Db, Now);
+        var workspace = await seed.WorkspaceAsync("T1", h.ProjectId);
+        var owner = Guid.NewGuid();
+        h.AppDb.People.Add(new EfPerson { Id = owner, Name = "P", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now });
+        await h.AppDb.SaveChangesAsync();
+        h.Db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = h.ProjectId, PersonId = owner, Role = ProjectMemberRole.Owner, CreatedAt = Now });
+        await h.Db.SaveChangesAsync();
+        await seed.LinkAsync(workspace, owner);
+
+        await h.SweepAsync();
+        h.Time.Advance(Bound);
+        var observation = await h.SweepAsync();
+        Assert.Equal("none", observation.Concluded);
+        Assert.Empty(h.Db.GooseSightings);
+        Assert.Empty(h.Db.ChatMessages);
+
+        issue.StatusId = h.InProgress;
+        await h.Db.SaveChangesAsync();
+        await h.SweepAsync(); // the clock starts here
+
+        h.Time.Advance(Bound - TimeSpan.FromMinutes(1));
+        observation = await h.SweepAsync();
+        Assert.Equal("none", observation.Concluded);
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        observation = await h.SweepAsync();
+        Assert.Equal(key, observation.Concluded);
+    }
+
+    [Fact]
     public async Task TwoSweepsWithTheSameStuckSet_FoldIntoOneEntry()
     {
         var h = new Harness();
@@ -285,8 +324,11 @@ public class GooseStuckCheckTests
 
         public AppDbContext AppDb { get; } = RosterSeed.NewAppDb();
 
-        /// <summary>What tells a project's only owner. A test may replace it with a subclass.</summary>
-        public StuckOwnerMessages Owners { get; set; } = null!;
+        /// <summary>What tells a project's only owner, built for each sweep. A test may replace it with a subclass.</summary>
+        public Func<TicketMessages, StuckOwnerMessages> Owners { get; set; }
+
+        /// <summary>The wall, off unless a test turns it on.</summary>
+        public AuthOptions Auth { get; } = new() { Enabled = false };
 
         public int ProjectId { get; }
         public int Todo { get; }
@@ -307,12 +349,13 @@ public class GooseStuckCheckTests
         /// <paramref name="stallResumeMinutes"/> is zero only for the test that
         /// needs a stall to hold with no resume window - every other test takes
         /// the shipped default, where a bare stall resumes itself and so is no
-        /// stand-in reason.
+        /// stand-in reason. <paramref name="options"/> puts the board on a real database; with none it is in memory.
         /// </summary>
-        public Harness(int stallResumeMinutes = TestClaims.StallResumeMinutes)
+        public Harness(int stallResumeMinutes = TestClaims.StallResumeMinutes, DbContextOptions<HatchContext>? options = null)
         {
             claims = TestClaims.With(stallResumeMinutes: stallResumeMinutes);
-            Db = new(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+            DbOptions = options ?? new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+            Db = new(DbOptions);
 
             project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
             var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
@@ -331,8 +374,8 @@ public class GooseStuckCheckTests
             Done = done.Id;
 
             dispatch = new Dispatch(Db, actors, claims, Time);
-            Owners = new StuckOwnerMessages(
-                Db, RosterSeed.For(Db, AppDb), new ChatOutbox(Db, Time), new ChatLinks(Options.Create(goose)),
+            Owners = tickets => new StuckOwnerMessages(
+                Db, RosterSeed.For(Db, AppDb), new ChatOutbox(Db, Time), Links, tickets, Options.Create(Auth), Time,
                 NullLogger<StuckOwnerMessages>.Instance);
             // Wide on purpose, as TrainNoDriverCheckTests' own harness is: a
             // seeded runner must still read as live across a sweep that
@@ -358,8 +401,38 @@ public class GooseStuckCheckTests
 
         public void UsePublicUrl(string url) => goose.PublicBaseUrl = url;
 
-        public GooseStuckCheck NewCheck() =>
-            new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Options.Create(goose), Time, Owners);
+        public ChatLinks Links => new(Options.Create(goose));
+
+        /// <summary>One sweep's ready work, shared by the check and the waiting list as one job scope shares it.</summary>
+        public GooseStuckCheck NewCheck()
+        {
+            var work = new ReadyWork(dispatch, Db, runners, claims, Time);
+            return new(Db, work, Options.Create(goose), Time, Owners(NewTicketMessages(work)));
+        }
+
+        /// <summary>What builds a ticket's message, over the waiting list as <c>GET /api/waiting</c> reads it.</summary>
+        public TicketMessages NewTicketMessages(ReadyWork work)
+        {
+            var keys = new AuthService(AppDb, Options.Create(Auth), Time, NullLogger<AuthService>.Instance);
+            var caller = new StubCallerIdentity();
+            var backup = new BackupService(
+                Options.Create(new HatchOptions()), new ConfigurationBuilder().Build(),
+                new AttentionControllerTests.FakeBackupProcess(), new BackupStatus(Time), Time, NullLogger<BackupService>.Instance);
+            var attention = new AttentionRead(
+                Db, actors, runners, Time, dispatch, backup, keys, new GooseWatch(Time), Options.Create(goose), caller,
+                new RunnerSessions(runners), Options.Create(Auth));
+
+            return new TicketMessages(
+                Db, new Waiting(Db, actors, Time, dispatch, attention, new StuckList(Db, work, Time), caller, keys), Links);
+        }
+
+        public StuckList NewStuckList() => new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Time);
+
+        /// <summary>The stuck list over another context on the same store, as a room's flow report reads it in a scope of its own.</summary>
+        public StuckList NewStuckList(HatchContext db) => new(db, new ReadyWork(new Dispatch(db, actors, claims, Time), db, runners, claims, Time), Time);
+
+        /// <summary>The options <see cref="Db"/> was made with, so another context can read the same store.</summary>
+        public DbContextOptions<HatchContext> DbOptions { get; }
 
         /// <summary>One sweep, the way a new job scope runs it: a fresh read of the board, and a fresh check.</summary>
         public async Task<GooseObservation> SweepAsync()

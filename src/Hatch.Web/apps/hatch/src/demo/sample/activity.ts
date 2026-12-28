@@ -98,6 +98,10 @@ interface QuestionSeed {
   options: QuestionOption[] | null;
   level: Question['level'];
   answer: { by: string; at: string; body: string } | null;
+  /** When the board settled it after it waited too long. */
+  settledAt?: string;
+  /** When a person overturned it; the answer is what they decided instead. */
+  overturnedAt?: string;
 }
 
 const questionSeeds: QuestionSeed[] = [
@@ -145,6 +149,35 @@ const questionSeeds: QuestionSeed[] = [
     options: null,
     answer: null,
   },
+  {
+    id: 1004,
+    key: 'CAFE-7',
+    by: 'Pipette',
+    at: ago('5d'),
+    body: 'Should a drink that has run out stay on the menu list?',
+    level: 'build',
+    options: [
+      { label: 'Show it as sold out', detail: 'The person sees it is missing today and does not look for it.', recommended: true },
+      { label: 'Hide it', detail: 'A shorter list, but a regular may think the drink is gone for good.', recommended: false },
+    ],
+    settledAt: ago('4d'),
+    answer: { by: 'Cass Nebula', at: ago('2d'), body: 'Show it as sold out' },
+  },
+  {
+    id: 1005,
+    key: 'CAFE-14',
+    by: 'Pipette',
+    at: ago('6d'),
+    body: 'Should the order queue drop an order as soon as it is ready?',
+    level: 'build',
+    options: [
+      { label: 'Drop it at once', detail: 'The screen only shows what is left to make.', recommended: true },
+      { label: 'Keep it until collected', detail: 'The barista can see what is still on the counter. The list grows longer.', recommended: false },
+    ],
+    settledAt: ago('5d'),
+    overturnedAt: ago('3d'),
+    answer: { by: 'Dev Apogee', at: ago('3d'), body: 'Keep it until collected' },
+  },
 ];
 
 const ANSWER_OFFSET = 1000;
@@ -186,6 +219,8 @@ export function buildQuestions(issues: Issue[], comments: Record<string, Comment
       level: q.level,
       lookBack: false,
       ambitionKey: 'CAFE-1',
+      settledAt: q.settledAt ?? null,
+      overturnedAt: q.overturnedAt ?? null,
     };
   });
 }

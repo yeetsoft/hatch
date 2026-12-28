@@ -111,8 +111,20 @@ public sealed class ProcessPressureTests : IDisposable
         Assert.Equal(7, hatch.GetProperty("size").GetInt32());
         Assert.Equal(JsonValueKind.Null, hatch.GetProperty("inUse").ValueKind);
         Assert.Equal(JsonValueKind.Null, hatch.GetProperty("idle").ValueKind);
+        Assert.Equal(0, hatch.GetProperty("waiting").GetInt64());
         Assert.DoesNotContain("secret", json.RootElement.GetRawText());
         Assert.DoesNotContain("pressure-test", json.RootElement.GetRawText());
+    }
+
+    [Fact]
+    public void WaitingIsCountedForTheHatchPoolAlone_QuartzHasNone()
+    {
+        var never = $"Host=pressure-test-{Guid.NewGuid():N};Database=none;Username=u;Password=secret;Maximum Pool Size=7";
+        using var json = Answer(new ControlGroupReader(folder), connections: new DatabaseConnections(never, never + ";Application Name=quartz"));
+        var pools = json.RootElement.GetProperty("pools");
+
+        Assert.True(pools.GetProperty("hatch").TryGetProperty("waiting", out _));
+        Assert.False(pools.GetProperty("quartz").TryGetProperty("waiting", out _));
     }
 
     private void WriteSample(string cpuMax, string memoryMax)

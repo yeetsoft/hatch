@@ -141,6 +141,31 @@ that name forever afterwards, and a board where half the trail says `friend` is
 a board that cannot answer "who did this." The field appears only on a Hatch
 with its wall off.
 
+## The top bar
+
+The bar never draws one control over another. As the window narrows it folds
+them away in this order, and only as far as it must:
+
+1. The project level pills go. The project control and its list still show
+   each level.
+2. Track, Agents and Manage fold into the **Menu** button.
+3. New issue drops its word and keeps its plus.
+4. The usage battery shrinks to a square of its colour, with no percentage.
+5. The attention control shrinks to the robot, with one dot while anything
+   waits.
+6. [Peck](peck) and the clocked-in time, the Assistant and Search join the head
+   of the **Menu** button's list.
+7. The project control turns compact: **All**, or the first project's key and
+   a **+N** for the rest.
+8. The battery moves under the gear.
+9. The attention control moves under the gear.
+
+As the window widens they come back. It is the bar that is measured, not the
+window, so a long list of attention counts, a battery, Peck or a clock-in can
+fold it sooner. A phone follows the same order: what fits stays in the bar.
+[Hatch on your phone](hatch-on-your-phone) says what each folded control
+becomes.
+
 ## Your first project
 
 Open **Manage → Projects** ([`/projects`](/projects)). The
@@ -198,8 +223,8 @@ column, or Save is refused in the dialog's error line. While a floor is set and
 will wait in review for a person to close. Anyone else reads one sentence: the
 floor, or that the project keeps no feed of ideas. Where the feed is on, a second
 line under the feed controls, for an owner and a reader alike, says where it
-stands: the ideas waiting against the floor, how many of them are pitches waiting on
-[the Pitches page](pitches), and what the feed will do next -
+stands: the ideas waiting against the floor, how many of them are pitches waiting under
+[Proposals](pitches), and what the feed will do next -
 the same sentence `hatch queue` prints. Save sends the feed only when
 something about it changed.
 
@@ -214,13 +239,20 @@ a level on an install with a single project, where the topbar's scope control is
 not drawn. Anyone who is not an owner reads it as a sentence, *Expedited.*,
 *Low priority.* or *Paused.*, and sees nothing at all for a normal project.
 
+The dialog's **Ladder** part, after Level and before Members, is a sentence and a link,
+**Open the ladder**, to the project's own ladder screen at `/projects/<id>/ladder`. The
+[ladder](readiness#a-projects-ladder) says what each readiness level means for the project.
+It is drawn for a board and never for a list, and the screen is where an owner edits it and
+decides the changes sessions have proposed. [Editing a ladder](readiness#editing-a-ladder)
+says how.
+
 ## Your first epic
 
-Press **New issue** in the top bar. The dialog's title bar reads *New epic in*
+Press **New issue** in the top bar. The dialog's title bar reads *New story in*
 and the project, so you can see where it will land before you type. Under it,
 a band in the project's own colour holds **Project**: set it to the one you just
-made. **Type** is the first field below the band: leave it on *epic*, which is
-what it opens on. Then give it a **Title** and press **File it**, or **File and open** to land on the new epic, or **File and open in new tab** to land on it in a second tab while staying here. It starts in the column the dialog's **Starts in** shows, **Draft** by default, and it crosses three
+made. **Type** is the first field below the band: it opens on *story*, so pick
+*epic*, and the title bar says *New epic in*. Then give it a **Title** and press **File it**, or **File and open** to land on the new epic, or **File and open in new tab** to land on it in a second tab while staying here. It starts in the column the dialog's **Starts in** shows, **Draft** by default, and it crosses three
 columns before anything is chosen to be built:
 
 - **Draft** is yours, and nothing reads it. Write what you want in the

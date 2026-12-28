@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   afterWords,
   agentsWords,
+  agentsSaidNo,
   appendDecided,
   askedWords,
   choiceParam,
@@ -16,10 +17,12 @@ import {
   parseOrder,
   pitchEmptyWords,
   pitchQueue,
+  positionWords,
   readOrder,
   resolveChoice,
   saveOrder,
   sourceItems,
+  startingOrder,
   tallyRequest,
   tallyTotal,
   turnedDownReason,
@@ -153,16 +156,22 @@ describe('turnedDownReason', () => {
 
 describe('the words', () => {
   it('says nothing about a yes until the pitch says whether the caller may file it', () => {
-    expect(yesWords(null)).toBe('');
+    expect(yesWords(null, null)).toBe('');
   });
 
   it('says a yes files, where the caller may file', () => {
-    expect(yesWords(true)).toContain('files this as an epic');
+    expect(yesWords(true, false)).toContain('files this as an epic');
+  });
+
+  it('says a yes makes an area, where the project has a ladder', () => {
+    expect(yesWords(true, true)).toContain('makes this an area');
+    expect(yesWords(true, true)).not.toContain('epic');
+    expect(yesWords(false, true)).toContain('will not file');
   });
 
   it('says a yes will not file, where the caller may not', () => {
-    expect(yesWords(false)).toContain('will not file');
-    expect(yesWords(false)).toContain('owner or approver');
+    expect(yesWords(false, false)).toContain('will not file');
+    expect(yesWords(false, false)).toContain('owner or approver');
   });
 
   it('counts the waiting', () => {
@@ -180,6 +189,12 @@ describe('the words', () => {
       'ci (key) said yes, with design: Worth it',
     );
     expect(verdictLine(verdict({ call: 'yes' }))).toBe('Sam said yes');
+    expect(verdictLine(verdict({ actor: 'ci', byKey: true, call: 'yes', started: true, reason: 'Worth it' }))).toBe(
+      'ci (key) said yes, and started it: Worth it',
+    );
+    expect(verdictLine(verdict({ actor: 'ci', byKey: true, call: 'yes_design', started: true }))).toBe(
+      'ci (key) said yes, with design, and started it',
+    );
   });
 
   it('says what a press that did not file left behind', () => {
@@ -206,6 +221,13 @@ describe('giveVerdict', () => {
     const outcome = await giveVerdict(send, 9, 'yes', '');
     expect(outcome.filed).toBe('PRJ-12');
     expect(outcome.stillWaiting).toBe(false);
+  });
+
+  it('reports the area a yes made, and no epic', async () => {
+    const send = vi.fn().mockResolvedValue(pitch(9, { state: 'filed', issueKey: null, area: { id: 4, name: 'Alerts' } }));
+    const outcome = await giveVerdict(send, 9, 'yes', '');
+    expect(outcome.area).toEqual({ id: 4, name: 'Alerts' });
+    expect(outcome.filed).toBeNull();
   });
 
   it('reports a yes that left the pitch waiting, so the queue sends it to the back', async () => {
@@ -298,12 +320,12 @@ describe('the order', () => {
     setItem: (k: string, v: string) => void (held[k] = v),
   });
 
-  it('is oldest first unless the tab chose another, and anything unknown is oldest first', () => {
-    expect(parseOrder(null)).toBe('oldest');
+  it('is no pick unless the tab chose one, and anything unknown is no pick', () => {
+    expect(parseOrder(null)).toBeNull();
     expect(parseOrder('agents')).toBe('agents');
     expect(parseOrder('asked')).toBe('asked');
-    expect(parseOrder('newest')).toBe('oldest');
-    expect(readOrder(store({ [ORDER_KEY]: 'weird' }))).toBe('oldest');
+    expect(parseOrder('newest')).toBeNull();
+    expect(readOrder(store({ [ORDER_KEY]: 'weird' }))).toBeNull();
   });
 
   it('keeps the order in the tab and reads it back', () => {
@@ -321,8 +343,8 @@ describe('the order', () => {
         throw new Error('locked');
       },
     };
-    expect(readOrder(null)).toBe('oldest');
-    expect(readOrder(locked)).toBe('oldest');
+    expect(readOrder(null)).toBeNull();
+    expect(readOrder(locked)).toBeNull();
     expect(() => saveOrder(locked, 'agents')).not.toThrow();
     expect(() => saveOrder(null, 'agents')).not.toThrow();
   });
@@ -331,6 +353,29 @@ describe('the order', () => {
     expect(orderWords('oldest')).toBe('oldest first');
     expect(orderWords('agents')).toBe("agents' pick");
     expect(orderWords('asked')).toBe('most asked for');
+  });
+
+  it('starts an outside queue at the agents\' pick and the own queue at oldest first', () => {
+    expect(startingOrder(own)).toBe('oldest');
+    expect(startingOrder(from('sentinel'))).toBe('agents');
+    expect(startingOrder(from('own'))).toBe('agents');
+  });
+
+  const said = (yes: number, yesDesign: number, no: number) => ({ yes, yesDesign, no });
+
+  it('counts a pitch every agent said no to, and no other', () => {
+    expect(agentsSaidNo([pitch(1, { agents: said(0, 0, 1) }), pitch(2, { agents: said(0, 0, 3) })])).toBe(2);
+    expect(agentsSaidNo([pitch(1, { agents: said(1, 0, 1) })])).toBe(0);
+    expect(agentsSaidNo([pitch(1, { agents: said(0, 1, 2) })])).toBe(0);
+    expect(agentsSaidNo([pitch(1, { agents: null }), pitch(2, { agents: said(0, 0, 0) })])).toBe(0);
+  });
+
+  it('says how many the agents said no to only where some did', () => {
+    const none = [pitch(1), pitch(2), pitch(3)];
+    expect(positionWords(none, none[0], 'agents')).toBe("1 of 3, agents' pick");
+    const some = [pitch(1), pitch(2, { agents: said(0, 0, 1) }), pitch(3, { agents: said(0, 0, 2) })];
+    expect(positionWords(some, some[0], 'agents')).toBe("1 of 3, agents' pick, 2 the agents said no to");
+    expect(positionWords(some, some[2], 'oldest')).toBe('3 of 3, oldest first, 2 the agents said no to');
   });
 });
 

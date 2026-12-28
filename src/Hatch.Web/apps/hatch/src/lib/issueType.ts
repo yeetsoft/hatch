@@ -1,11 +1,11 @@
 import { ISSUE_TYPES } from '../types';
 import type { IssueType } from '../types';
 
-/** The tile's outline: a rounded square for a size of work, a disc for the three
+/** The tile's outline: a rounded square for a size of work, a disc for the five
     types that are not one. */
 export type TypeOutline = 'rounded' | 'disc';
 
-export type TypePicture = 'layers' | 'bookmark' | 'tick' | 'beetle' | 'sun' | 'bulb' | 'egg';
+export type TypePicture = 'layers' | 'bookmark' | 'tick' | 'beetle' | 'sun' | 'bulb' | 'funnel' | 'ladder' | 'egg';
 
 export interface IssueTypeRow {
   name: IssueType;
@@ -48,6 +48,20 @@ const ROWS: Record<IssueType, Omit<IssueTypeRow, 'name'>> = {
     picture: 'bulb',
     class: 'brainstorm',
     title: 'A round of ideas for the project, filed as epics.',
+  },
+  screening: {
+    word: 'screening',
+    outline: 'disc',
+    picture: 'funnel',
+    class: 'screening',
+    title: 'A read of the pitches sent in from outside, to see which are worth a look.',
+  },
+  shaping: {
+    word: 'shaping',
+    outline: 'disc',
+    picture: 'ladder',
+    class: 'shaping',
+    title: "A draft of an area's next levels, for a person to read.",
   },
   story: {
     word: 'story',

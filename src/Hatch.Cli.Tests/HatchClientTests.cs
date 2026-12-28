@@ -53,6 +53,43 @@ public sealed class HatchClientTests
         Assert.Empty(wire.HatchHeaders);
     }
 
+    [Fact]
+    public async Task A_conversation_rides_as_a_header_on_every_call_including_the_quiet_ones()
+    {
+        var turn = Guid.NewGuid();
+        using var wire = new HeaderWire();
+        using var client = new HatchClient(Settings("hatch_ak_test"), wire, conversation: turn);
+
+        await client.Send(HttpMethod.Get, "/api/board", null, default);
+        Assert.Equal(turn.ToString(), wire.Conversation);
+        Assert.Empty(wire.HatchHeaders);
+
+        await client.Quiet().Send(HttpMethod.Get, "/api/board", null, default);
+        Assert.Equal(turn.ToString(), wire.Conversation);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("conv-7")]
+    public async Task A_variable_that_is_unset_or_not_a_guid_sends_no_conversation(string? value)
+    {
+        using var wire = new HeaderWire();
+        using var client = new HatchClient(Settings("hatch_ak_test"), wire, conversation: HatchClient.ConversationFrom(value));
+
+        await client.Send(HttpMethod.Get, "/api/board", null, default);
+
+        Assert.Null(wire.Conversation);
+    }
+
+    [Fact]
+    public void A_guid_in_the_variable_is_read_and_trimmed()
+    {
+        var turn = Guid.NewGuid();
+        Assert.Equal(turn, HatchClient.ConversationFrom($" {turn} "));
+    }
+
     /// <summary>
     /// A profile that names an origin and no key, over a per-user file that has
     /// one: the key is not the profile's, so it is not sent.
@@ -652,9 +689,13 @@ public sealed class HatchClientTests
         /// <summary>Every <c>X-Hatch-</c> header sent - none, now that a call names nobody but its key.</summary>
         public IReadOnlyList<string> HatchHeaders { get; private set; } = [];
 
+        /// <summary>The <c>Hatch-Conversation</c> header sent, or null.</summary>
+        public string? Conversation { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Authorization = request.Headers.Authorization?.ToString();
+            Conversation = request.Headers.TryGetValues(HatchClient.ConversationHeader, out var turn) ? string.Join(",", turn) : null;
             HatchHeaders = request.Headers
                 .Select(header => header.Key)
                 .Where(name => name.StartsWith("X-Hatch-", StringComparison.OrdinalIgnoreCase))

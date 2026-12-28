@@ -931,6 +931,81 @@ public class IssuesControllerTests
     }
 
     [Fact]
+    public async Task TheListing_AnswersFiveHundredCardsByDefault_InKeyThenNumberOrder()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(501);
+
+        var first = await h.SearchAsync();
+        var last = await h.SearchAsync(offset: 500);
+
+        Assert.Equal(500, first.Count);
+        Assert.Equal("AER-1", first[0]);
+        Assert.Equal("AER-500", first[^1]);
+        Assert.Equal(["AER-501"], last);
+    }
+
+    [Fact]
+    public async Task ALimit_SetsThePageSize_AndOffsetSkipsInOrder()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(5);
+
+        Assert.Equal(["AER-1", "AER-2"], await h.SearchAsync(limit: 2));
+        Assert.Equal(["AER-3", "AER-4"], await h.SearchAsync(limit: 2, offset: 2));
+        Assert.Equal(["AER-5"], await h.SearchAsync(limit: 2, offset: 4));
+        Assert.Equal(5, (await h.SearchAsync(limit: 2000)).Count);
+    }
+
+    [Fact]
+    public async Task APageShorterThanTheLimit_IsTheLast_AndAnOffsetPastTheEnd_IsEmpty()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(5);
+
+        Assert.Equal(["AER-4", "AER-5"], await h.SearchAsync(limit: 3, offset: 3));
+        Assert.Empty(await h.SearchAsync(offset: 5));
+        Assert.Empty(await h.SearchAsync(limit: 3, offset: 500));
+    }
+
+    [Fact]
+    public async Task PagesRunProjectKeyThenNumber_AndDoNotOverlap()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(3, h.OtherProjectId);
+        await h.SeedAsync(3);
+
+        var pages = new List<string>();
+        for (var offset = 0; offset < 6; offset += 2)
+            pages.AddRange(await h.SearchAsync(limit: 2, offset: offset));
+
+        Assert.Equal(["AER-1", "AER-2", "AER-3", "OPS-1", "OPS-2", "OPS-3"], pages);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(2001)]
+    public async Task ALimitOutsideOneToTwoThousand_IsRefused_NamingTheRange(int limit)
+    {
+        var h = await NewAsync();
+
+        var refused = await h.Issues.SearchIssues(null, null, null, null, null, null, null, default, limit: limit);
+
+        Assert.Equal($"400: a limit is between 1 and 2000 - not {limit}", Reason(refused.Result));
+    }
+
+    [Fact]
+    public async Task ANegativeOffset_IsRefused_BeforeAnyLookup()
+    {
+        var h = await NewAsync();
+
+        var refused = await h.Issues.SearchIssues(null, null, null, null, "AER-99", null, null, default, offset: -1);
+
+        Assert.Equal("400: an offset is not negative - not -1", Reason(refused.Result));
+    }
+
+    [Fact]
     public async Task TheFilter_FindsWhatWasFiledFromAnIssue_AndCombinesWithTheOthers()
     {
         var h = await NewAsync();
@@ -1663,6 +1738,178 @@ public class IssuesControllerTests
         var result = Value(await h.Issues.PatchIssue("AER-2", Patch(type: "brainstorm", parentKey: ""), default));
 
         Assert.Equal("brainstorm", result.Type);
+        Assert.Null(result.ParentKey);
+    }
+
+    [Fact]
+    public async Task AScreening_IsFiledWithNoParent_AndARefusalNamesItWhenGivenOne()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "a plan");
+
+        var filed = await h.CreateAsync("screening", "ideas for the quarter");
+        Assert.Equal("screening", filed.Type);
+        Assert.Null(filed.ParentKey);
+
+        var withParent = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "screening", "under a plan", null, "AER-1", null, null), default);
+        Assert.Contains("a screening takes no parent", Reason(withParent.Result));
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    [InlineData("reflection")]
+    [InlineData("ambition")]
+    public async Task AnIssue_FiledUnderAScreening_IsRefused(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("screening", "ideas for the quarter");
+
+        var under = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, type, "under the screening", null, "AER-1", null, null), default);
+
+        var reason = Reason(under.Result);
+        Assert.Contains(type == "ambition" ? "an ambition takes no parent" : "not a screening", reason);
+    }
+
+    [Fact]
+    public async Task AStory_WithAParent_IsRefusedAsAScreening()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-2", Patch(type: "screening"), default);
+
+        Assert.Contains("a screening takes no parent", Reason(result.Result));
+        Assert.Equal("story", Value(await h.Issues.GetIssue("AER-2", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_WithAStoryChild_IsRefusedAsAScreening_NamingTheFirstChild()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+        await h.CreateAsync("task", "a task", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-1", Patch(type: "screening"), default);
+
+        var reason = Reason(result.Result);
+        Assert.Contains("AER-2 is a story, which cannot hang under a screening", reason);
+        Assert.DoesNotContain("AER-3", reason);
+        Assert.Equal("epic", Value(await h.Issues.GetIssue("AER-1", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpicWithNeitherParentNorChild_RetypesToAScreening_AndBack()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+
+        Assert.Equal("screening", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "screening"), default)).Type);
+        Assert.Equal("epic", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "epic"), default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_CanBeRetypedToAScreening_WhileItsParentIsCleared()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("epic", "a part", parentKey: "AER-1");
+
+        var result = Value(await h.Issues.PatchIssue("AER-2", Patch(type: "screening", parentKey: ""), default));
+
+        Assert.Equal("screening", result.Type);
+        Assert.Null(result.ParentKey);
+    }
+
+    [Fact]
+    public async Task AShaping_IsFiledWithNoParent_AndARefusalNamesItWhenGivenOne()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "a plan");
+
+        var filed = await h.CreateAsync("shaping", "levels for Search");
+        Assert.Equal("shaping", filed.Type);
+        Assert.Null(filed.ParentKey);
+
+        var withParent = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "shaping", "under a plan", null, "AER-1", null, null), default);
+        Assert.Contains("a shaping takes no parent", Reason(withParent.Result));
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    [InlineData("reflection")]
+    [InlineData("ambition")]
+    public async Task AnIssue_FiledUnderAShaping_IsRefused(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("shaping", "levels for Search");
+
+        var under = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, type, "under the shaping", null, "AER-1", null, null), default);
+
+        var reason = Reason(under.Result);
+        Assert.Contains(type == "ambition" ? "an ambition takes no parent" : "not a shaping", reason);
+    }
+
+    [Fact]
+    public async Task AStory_WithAParent_IsRefusedAsAShaping()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-2", Patch(type: "shaping"), default);
+
+        Assert.Contains("a shaping takes no parent", Reason(result.Result));
+        Assert.Equal("story", Value(await h.Issues.GetIssue("AER-2", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_WithAStoryChild_IsRefusedAsAShaping_NamingTheFirstChild()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+        await h.CreateAsync("task", "a task", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-1", Patch(type: "shaping"), default);
+
+        var reason = Reason(result.Result);
+        Assert.Contains("AER-2 is a story, which cannot hang under a shaping", reason);
+        Assert.DoesNotContain("AER-3", reason);
+        Assert.Equal("epic", Value(await h.Issues.GetIssue("AER-1", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpicWithNeitherParentNorChild_RetypesToAShaping_AndBack()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+
+        Assert.Equal("shaping", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "shaping"), default)).Type);
+        Assert.Equal("epic", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "epic"), default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_CanBeRetypedToAShaping_WhileItsParentIsCleared()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("epic", "a part", parentKey: "AER-1");
+
+        var result = Value(await h.Issues.PatchIssue("AER-2", Patch(type: "shaping", parentKey: ""), default));
+
+        Assert.Equal("shaping", result.Type);
         Assert.Null(result.ParentKey);
     }
 
@@ -5436,7 +5683,7 @@ public class IssuesControllerTests
 
         var result = await h.Issues.SearchIssues(null, "epicc", null, null, null, null, null, default);
 
-        Assert.Contains("epic, reflection, brainstorm, story, task, bug", Reason(result.Result));
+        Assert.Contains("epic, reflection, brainstorm, screening, shaping, story, task, bug", Reason(result.Result));
     }
 
     [Fact]
@@ -6207,10 +6454,36 @@ public class IssuesControllerTests
             string? parentKey = null,
             string? ancestorKey = null,
             string? text = null,
-            string? filedFromKey = null)
+            string? filedFromKey = null,
+            int? limit = null,
+            int? offset = null)
         {
-            var result = await Issues.SearchIssues(projectId, type, statusId, parentKey, ancestorKey, text, filedFromKey, default);
+            var result = await Issues.SearchIssues(
+                projectId, type, statusId, parentKey, ancestorKey, text, filedFromKey, default,
+                limit: limit ?? 500, offset: offset ?? 0);
             return Value(result).Select(i => i.Key).ToList();
+        }
+
+        /// <summary>Rows straight into the context, with none of a create's work - for a test that needs hundreds of them.</summary>
+        public async Task SeedAsync(int count, int? projectId = null)
+        {
+            for (var n = 1; n <= count; n++)
+            {
+                Db.Issues.Add(new EfHatchIssue
+                {
+                    ProjectId = projectId ?? ProjectId,
+                    Number = n,
+                    Type = "task",
+                    Title = $"row {n}",
+                    StatusId = Inbox,
+                    Rank = 1000 + n,
+                    CreatedBy = "seed",
+                    CreatedAt = Now,
+                    UpdatedAt = Now,
+                });
+            }
+
+            await Db.SaveChangesAsync();
         }
     }
 

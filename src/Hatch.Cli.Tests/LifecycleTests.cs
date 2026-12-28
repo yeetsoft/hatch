@@ -368,6 +368,34 @@ public sealed class LifecycleTests
         Assert.DoesNotContain(comments, c => c.Kind == "question");
     }
 
+    /// <summary>
+    /// HA-3701: a conversation took the runner. The put-down path is the preemption's, so the ticket is
+    /// pushed and commented; the comment says a conversation did it, and names no emergency ticket.
+    /// </summary>
+    [Fact]
+    public async Task A_conversation_taking_the_runner_pushes_the_branch_and_says_so_in_one_comment()
+    {
+        using var h = new Harness();
+        Board(h);
+        h.Workspace.Entry = (path, _) => On(path);
+        h.Workspace.PushFor[h.Root] = new LimitPushed(LimitPush.Pushed, "aer-1-thing", "abc1234", null);
+        h.Wire.Replace("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.OK, Fixtures.Preempted("", "a conversation took the runner"));
+        h.Sessions.Behaviour = FakeSessions.UntilStopped();
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        var comment = Assert.Single(
+            h.Wire.To("POST", "/api/issues/AER-1/comments").Select(c => c.Read<CommentCreateRequest>()));
+        Assert.StartsWith("A conversation took the runner.", comment.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("preempted by", comment.Body, StringComparison.Ordinal);
+        Assert.Contains("aer-1-thing was pushed, now at abc1234", comment.Body, StringComparison.Ordinal);
+        Assert.Contains("claude --resume s-1", comment.Body, StringComparison.Ordinal);
+
+        // Released as put down, so it counts neither as a drop nor as a stall.
+        var release = Assert.Single(h.Wire.To("DELETE", "/api/issues/AER-1/claim"));
+        Assert.Contains("outcome=preempted", release.Query, StringComparison.Ordinal);
+    }
+
     /// <summary>HA-169's mirror of <see cref="A_usage_limit_with_nothing_to_push_writes_no_comment_either"/>.</summary>
     [Fact]
     public async Task A_preemption_with_nothing_to_push_still_writes_the_one_comment()
@@ -1630,6 +1658,73 @@ public sealed class LifecycleTests
         await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
 
         Assert.Equal(redescribed, Assert.Single(h.Workspace.SinceAt));
+    }
+
+    /// <summary>
+    /// Serves the events route the way the real one does: only the kinds asked for, newest first,
+    /// <c>limit</c> to a page (100 where none is given). Seeds 149 newer status changes over one
+    /// edit of <paramref name="kind"/>, plus the creation.
+    /// </summary>
+    private static void BusyIssue(Harness h, string kind, DateTimeOffset editedAt)
+    {
+        var all = new List<IssueEventDto> { new(1, "somebody", "created", null, DateTimeOffset.UnixEpoch), new(2, "somebody", kind, null, editedAt) };
+        for (var i = 0; i < 149; i++)
+            all.Add(new IssueEventDto(3 + i, "somebody", "status_changed", null, editedAt.AddHours(1 + i)));
+        Assert.Equal(151, all.Count);
+
+        h.Wire.Serve("GET", "/api/issues/AER-1/events", call =>
+        {
+            var query = System.Web.HttpUtility.ParseQueryString(call.Query);
+            var kinds = query.GetValues("kind");
+            var limit = query["limit"] is { } l ? int.Parse(l) : 100;
+            var page = all
+                .Where(e => kinds is null || kinds.Contains(e.Kind))
+                .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
+                .Take(limit)
+                .ToList();
+            return System.Text.Json.JsonSerializer.Serialize(page, Fixtures.Json);
+        });
+    }
+
+    private static WorkDto Specified() =>
+        Fixtures.Work(
+            "AER-1", from: "In Review",
+            issue: Fixtures.Issue(
+                "AER-1", description: "No path here.", specification: "Add to `.hatch/dependencies.json`.",
+                specificationWrittenByKind: "key")) with { Kind = WorkKinds.Advance };
+
+    [Theory]
+    [InlineData(true, "respecified")]
+    [InlineData(false, "redescribed")]
+    public async Task An_issue_with_more_than_a_page_of_events_is_still_dated_by_its_last_edit(bool specified, string kind)
+    {
+        using var h = new Harness();
+        var editedAt = DateTimeOffset.Parse("2026-11-20T00:00:00Z");
+        Board(h, work: specified ? Specified() : Naming());
+        BusyIssue(h, kind, editedAt);
+        h.Workspace.Entry = (path, _) => On(path);
+        h.Workspace.SinceFor[h.Root] = Landed();
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Equal(editedAt, Assert.Single(h.Workspace.SinceAt));
+    }
+
+    [Theory]
+    [InlineData(true, "respecified")]
+    [InlineData(false, "redescribed")]
+    public async Task The_events_read_asks_only_for_the_kind_that_sets_the_brief_and_the_creation(bool specified, string kind)
+    {
+        using var h = new Harness();
+        Board(h, work: specified ? Specified() : Naming());
+        BusyIssue(h, kind, DateTimeOffset.Parse("2026-11-20T00:00:00Z"));
+        h.Workspace.Entry = (path, _) => On(path);
+        h.Workspace.SinceFor[h.Root] = Landed();
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        var read = Assert.Single(h.Wire.Calls, c => c.Method == "GET" && c.Path == "/api/issues/AER-1/events");
+        Assert.Equal(new[] { "kind=created", $"kind={kind}" }.Order(), read.Query.TrimStart('?').Split('&').Order());
     }
 
     [Fact]

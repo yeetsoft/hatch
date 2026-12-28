@@ -3,6 +3,7 @@ using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Playwright;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -104,6 +105,9 @@ public class AmbitionHeaderPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".hatch-issue-page");
             await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-crumb");
             await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-header");
+            // The header draws from the issue's own read and fills in as the ambition's row and passes land (HA-3795).
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-header .hatch-stage-pill");
+            await deadline.BoundAsync("waiting for the page's reads to settle", () => harness.Page!.WaitForLoadStateAsync(LoadState.NetworkIdle));
 
             var measured = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the header", MeasureScript);
             output.WriteLine($"{profileName} /issues/{ambition}: {measured}");

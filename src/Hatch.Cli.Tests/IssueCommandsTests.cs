@@ -236,6 +236,19 @@ public sealed class IssueCommandsTests
     }
 
     [Fact]
+    public async Task Show_prints_the_area_and_level_a_climb_filed_the_issue_for()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { ClimbLevel = new IssueClimbLevelDto(3, "Alerts", 2, "Proved") });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
+
+        Assert.Contains("filed for: Alerts, TRL 2 (Proved)\n", h.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Show_prints_a_landing_without_a_confirmed_trunk_tip()
     {
         using var h = new CliHarness();
@@ -609,6 +622,21 @@ public sealed class IssueCommandsTests
 
         Assert.Contains("children: AER-13", h.Said);
         Assert.Contains("children: some are in a project outside your scope", h.Said);
+        Assert.DoesNotContain("parent:", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_says_in_a_sentence_that_something_it_waits_on_is_outside_the_scope()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { DependsOnKeys = ["AER-13"], DependsOnBeyondScope = true });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.Contains("depends:  AER-13", h.Said);
+        Assert.Contains("depends:  some are in a project outside your scope", h.Said);
         Assert.DoesNotContain("parent:", h.Said);
     }
 
@@ -1290,6 +1318,113 @@ public sealed class IssueCommandsTests
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-12/human-work"));
         Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move"));
         Assert.Equal("AER-12 -> In Progress", h.Said);
+    }
+
+    private static Cli InConversation(CliHarness h, Guid conversation, string temp) =>
+        h.Cli with { Conversation = conversation, TempDirectory = temp };
+
+    [Fact]
+    public async Task Start_inside_a_conversation_only_moves_and_tells_the_loop_the_key()
+    {
+        using var h = new CliHarness();
+        var temp = Directory.CreateTempSubdirectory("hatch-start-").FullName;
+        var conversation = Guid.NewGuid();
+        try
+        {
+            h.Wire.Json("GET", "/api/board", ABoard());
+            h.Wire.Json("GET", "/api/issues/AER-12", AnIssue());
+            h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+            Assert.Equal(0, await new IssueCommands(InConversation(h, conversation, temp)).StartAsync(["AER-12"], default));
+
+            // Moved and nothing marked: a runner holds the ticket, and a mark would be refused.
+            Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-12/human-work"));
+            Assert.Equal(3, Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move")).Read<IssueMoveRequest>().StatusId);
+            Assert.Equal("AER-12 -> In Progress", h.Said);
+
+            // And said to the loop, in the conversation's own folder.
+            Assert.Equal(["AER-12"], ConversationTickets.Read(ConversationTickets.Folder(temp, conversation)));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Start_inside_a_conversation_says_each_key_once_and_in_order()
+    {
+        using var h = new CliHarness();
+        var temp = Directory.CreateTempSubdirectory("hatch-start-").FullName;
+        var conversation = Guid.NewGuid();
+        try
+        {
+            h.Wire.Json("GET", "/api/board", ABoard());
+            h.Wire.Json("GET", "/api/issues/AER-12", AnIssue());
+            h.Wire.Json("GET", "/api/issues/AER-13", AnIssue("AER-13"));
+            h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+            h.Wire.Json("POST", "/api/issues/AER-13/move", AnIssue("AER-13"));
+            var cli = InConversation(h, conversation, temp);
+
+            await new IssueCommands(cli).StartAsync(["AER-12"], default);
+            await new IssueCommands(cli).StartAsync(["AER-13"], default);
+            await new IssueCommands(cli).StartAsync(["AER-12"], default);
+
+            Assert.Equal(["AER-12", "AER-13"], ConversationTickets.Read(ConversationTickets.Folder(temp, conversation)));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Start_inside_a_conversation_refuses_a_ticket_another_runner_holds()
+    {
+        using var h = new CliHarness();
+        var temp = Directory.CreateTempSubdirectory("hatch-start-").FullName;
+        var conversation = Guid.NewGuid();
+        try
+        {
+            h.Wire.Json("GET", "/api/board", ABoard());
+            h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with
+            {
+                Claim = new IssueClaimDto("Another-runner", "other:/checkout", Now - TimeSpan.FromMinutes(2), Now - TimeSpan.FromSeconds(10), null, null, 90, 600),
+            });
+
+            Assert.Equal(1, await new IssueCommands(InConversation(h, conversation, temp)).StartAsync(["AER-12"], default));
+
+            Assert.Empty(h.Wire.To("POST", "/api/issues/AER-12/move"));
+            Assert.Contains("AER-12 is held by Another-runner", h.Complained);
+            Assert.Empty(ConversationTickets.Read(ConversationTickets.Folder(temp, conversation)));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Start_inside_a_conversation_moves_a_ticket_this_runners_own_loop_already_holds()
+    {
+        using var h = new CliHarness();
+        var temp = Directory.CreateTempSubdirectory("hatch-start-").FullName;
+        try
+        {
+            h.Wire.Json("GET", "/api/board", ABoard());
+            h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with
+            {
+                Claim = new IssueClaimDto(h.Cli.RunnerName, "test:/checkout", Now - TimeSpan.FromMinutes(2), Now - TimeSpan.FromSeconds(10), null, null, 90, 600),
+            });
+            h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+            Assert.Equal(0, await new IssueCommands(InConversation(h, Guid.NewGuid(), temp)).StartAsync(["AER-12"], default));
+            Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move"));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
     }
 
     [Fact]
@@ -2153,6 +2288,21 @@ public sealed class IssueCommandsTests
 
         Assert.Contains("contribution: by octocat (NONE), filed 2026-11-11 12:34 UTC by runner-1", h.Said);
         Assert.DoesNotContain("branch", h.Said.Split('\n').Single(l => l.StartsWith("contribution:", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Show_says_who_a_contribution_was_pre_approved_for()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue(contribution: new ContributionDto(
+            "https://forge.example/o/r/pull/7", null, "octocat", "MEMBER",
+            DateTimeOffset.Parse("2026-11-11T12:34:56+00:00"), "runner-1", PreApprovedFor: "Octavia")));
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
+
+        Assert.Contains("contribution: by octocat (MEMBER), filed 2026-11-11 12:34 UTC by runner-1, pre-approved for Octavia", h.Said);
     }
 
     [Fact]

@@ -56,6 +56,7 @@ public class ProjectsController(
         var rowsByProject = memberRows.GroupBy(m => m.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
         var personById = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).ToDictionary(a => a.Id);
         var me = await actors.MeAsync(ct);
+        var awayUntil = await QuestionOwnersAway.UntilAsync(db, memberRows.Select(m => m.PersonId), time.GetUtcNow(), ct);
 
         // One query for every project's last-act issue key, rather than one
         // per project - the same reason reposByProject above is batched.
@@ -74,7 +75,7 @@ public class ProjectsController(
             var rows = rowsByProject.GetValueOrDefault(p.Id, []);
             var members = (IReadOnlyList<ProjectMemberDto>)rows
                 .Where(row => personById.ContainsKey(row.PersonId))
-                .Select(row => new ProjectMemberDto(row.PersonId, personById[row.PersonId].Name, row.Role))
+                .Select(row => MemberOf(row, personById[row.PersonId].Name, awayUntil))
                 .ToList();
             var canAdminister = me is { Kind: ActorKind.Person } && rows.Any(row => row.PersonId == me.Id && row.Role == ProjectMemberRole.Owner);
             var canApprove = canAdminister || (me is { Kind: ActorKind.Person } && rows.Any(row => row.PersonId == me.Id && row.Role == ProjectMemberRole.Approver));
@@ -109,6 +110,31 @@ public class ProjectsController(
             var kind = verdict.Kind.ToString();
             standings.Add(new ProjectFeedStandingDto(
                 project.Id, project.Key, project.FeedFloor, verdict.Count,
+                char.ToLowerInvariant(kind[0]) + kind[1..],
+                verdict.Sentence, verdict.OpenKey, verdict.NextMayFileAt));
+        }
+
+        return standings;
+    }
+
+    /// <summary>
+    /// Where every project's screening of pitches stands, in key order - <see cref="ScreeningStanding.ReadAsync"/>'s
+    /// verdict, so the dialog, `hatch queue` and the screening job's log say one sentence. A project with nothing
+    /// unread returns after one count. A project that does not screen pitches from outside still counts its own.
+    /// </summary>
+    [HttpGet("screenings")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    public async Task<ActionResult<IReadOnlyList<ProjectScreeningStandingDto>>> GetScreenings(CancellationToken ct)
+    {
+        var projects = await db.Projects.AsNoTracking().OrderBy(p => p.Key).ToListAsync(ct);
+        var now = time.GetUtcNow();
+        var standings = new List<ProjectScreeningStandingDto>(projects.Count);
+        foreach (var project in projects)
+        {
+            var (verdict, _, _) = await ScreeningStanding.ReadAsync(db, project, now, ct);
+            var kind = verdict.Kind.ToString();
+            standings.Add(new ProjectScreeningStandingDto(
+                project.Id, project.Key, project.ScreensPitches, verdict.Unread,
                 char.ToLowerInvariant(kind[0]) + kind[1..],
                 verdict.Sentence, verdict.OpenKey, verdict.NextMayFileAt));
         }
@@ -480,9 +506,12 @@ public class ProjectsController(
     }
 
     /// <summary>
-    /// Sets one person's role, adding them if they hold none yet. Only an
+    /// Sets one person's role, adding them if they hold none yet, and optionally the forge account
+    /// they open pull requests from and whether those are approved in advance. Only an
     /// owner may call this, and it refuses to leave a project with no owner at
     /// all - the one state <see cref="ClaimProject"/> exists to recover from.
+    /// A field left out is left alone; an empty forge account clears it. Another member's account,
+    /// compared ignoring case, is a 409; the switch on with no account is a 400.
     /// </summary>
     [HttpPut("{id:int}/members/{personId:guid}")]
     [RequireRole(PersonRole.User)]
@@ -504,28 +533,62 @@ public class ProjectsController(
         if (!ProjectMemberRole.IsBoardRole(role))
             return BadRequest($"a role is \"owner\" or \"approver\" - not \"{request.Role}\"");
 
-        var members = await LiveMembersAsync(id, ct);
         var existing = await db.ProjectMembers.FirstOrDefaultAsync(m => m.ProjectId == id && m.PersonId == personId, ct);
+
+        // A field left out keeps the row's; an empty account clears it. Stored trimmed, as typed.
+        var login = request.ForgeLogin is null ? existing?.ForgeLogin : request.ForgeLogin.Trim();
+        if (login is { Length: 0 }) login = null;
+        if (login is { Length: > ContributionRequest.MaxAuthorLoginLength })
+            return BadRequest($"a forge account is at most {ContributionRequest.MaxAuthorLoginLength} characters");
+
+        var on = request.PreApprovesPullRequests ?? existing?.PreApprovesPullRequests ?? false;
+        if (on && login is null)
+            return BadRequest("a member's pull requests are known by their forge account, so pre-approval needs one");
+
+        if (login is not null)
+        {
+            var lowered = login.ToLower();
+            var holderId = await db.ProjectMembers.AsNoTracking()
+                .Where(m => m.ProjectId == id && m.PersonId != personId && m.ForgeLogin != null && m.ForgeLogin.ToLower() == lowered)
+                .Select(m => (Guid?)m.PersonId)
+                .FirstOrDefaultAsync(ct);
+            if (holderId is { } holder)
+            {
+                var holderName = (await actors.ResolveAsync(ActorKind.Person, holder, ct))?.Name ?? "another member";
+                return Conflict($"{holderName} already holds the forge account \"{login}\" on {project.Key}");
+            }
+        }
+
+        var members = await LiveMembersAsync(id, ct);
 
         if (existing is { Role: ProjectMemberRole.Owner } && role != ProjectMemberRole.Owner &&
             members.Count(m => m.Role == ProjectMemberRole.Owner) == 1)
             return Conflict($"{project.Key} would be left with no owner");
 
+        var switchChanged = on != (existing?.PreApprovesPullRequests ?? false);
+        if (existing is not null && existing.Role == role && existing.ForgeLogin == login && !switchChanged)
+            return await LiveMembersAsync(id, ct);
+
+        var actor = await caller.ActorNameAsync(ct);
+        var now = time.GetUtcNow();
         if (existing is null)
         {
-            db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = id, PersonId = personId, Role = role!, CreatedAt = time.GetUtcNow() });
+            existing = new EfHatchProjectMember { ProjectId = id, PersonId = personId, Role = role!, CreatedAt = now };
+            db.ProjectMembers.Add(existing);
         }
-        else if (existing.Role != role)
+
+        existing.Role = role!;
+        existing.ForgeLogin = login;
+        if (switchChanged)
         {
-            existing.Role = role!;
-        }
-        else
-        {
-            return await LiveMembersAsync(id, ct);
+            existing.PreApprovesPullRequests = on;
+            existing.PreApprovesPullRequestsBy = actor;
+            existing.PreApprovesPullRequestsAt = now;
         }
 
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("Project {ProjectKey} member {PersonId} set to {Role} by {Actor}", project.Key, personId, role, await caller.ActorNameAsync(ct));
+        logger.LogInformation("Project {ProjectKey} member {PersonId} set to {Role}, forge account {ForgeLogin}, pre-approves pull requests {PreApprovesPullRequests} by {Actor}",
+            project.Key, personId, role, login, on, actor);
 
         return await LiveMembersAsync(id, ct);
     }
@@ -855,6 +918,157 @@ public class ProjectsController(
         {
             await db.SaveChangesAsync(ct);
             logger.LogInformation("Project {ProjectKey} feed set to floor {FeedFloor} by {Actor}", project.Key, project.FeedFloor, await caller.ActorNameAsync(ct));
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
+    /// How many area shapings the board files for a project in a day -
+    /// <see cref="EfHatchProject.ShapingDailyLimit"/>, 1 to 100. Only an owner may call this, and
+    /// no API key may. Sending what is already stored writes nothing. <see cref="ShapingJob"/> reads it.
+    /// </summary>
+    [HttpPut("{id:int}/shaping")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutShaping(int id, ProjectShapingWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change how many shapings are filed in a day") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.DailyLimit is < ProjectShaping.MinDailyLimit or > ProjectShaping.MaxDailyLimit)
+            return BadRequest($"a shaping daily limit is {ProjectShaping.MinDailyLimit} to {ProjectShaping.MaxDailyLimit} shapings");
+
+        if (request.DailyLimit != project.ShapingDailyLimit)
+        {
+            project.ShapingDailyLimit = request.DailyLimit;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} shaping daily limit set to {Limit} by {Actor}", project.Key, project.ShapingDailyLimit, await caller.ActorNameAsync(ct));
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
+    /// How many areas of a project climb at once - <see cref="EfHatchProject.AreasClimbingAtOnce"/>,
+    /// 1 to 100. Only an owner may call this, and no API key may. Sending what is already stored
+    /// writes nothing. <see cref="ClimbJob"/> reads it on its next firing.
+    /// </summary>
+    [HttpPut("{id:int}/climbs")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutClimbs(int id, ProjectClimbsWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change how many areas climb at once") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.AtOnce is < ProjectClimbs.MinAtOnce or > ProjectClimbs.MaxAtOnce)
+            return BadRequest($"areas climbing at once is {ProjectClimbs.MinAtOnce} to {ProjectClimbs.MaxAtOnce}");
+
+        if (request.AtOnce != project.AreasClimbingAtOnce)
+        {
+            project.AreasClimbingAtOnce = request.AtOnce;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} areas climbing at once set to {AtOnce} by {Actor}", project.Key, project.AreasClimbingAtOnce, await caller.ActorNameAsync(ct));
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
+    /// How many pitches a day an agent's yes may start - <see cref="EfHatchProject.AgentAllowancePerDay"/>,
+    /// 0 to 100. Only an owner may call this, and no API key may. A change keeps who made it and leaves
+    /// one project event. Sending what is already stored writes nothing, the setter included - except
+    /// where that setter is no longer an owner, when the same number is how an owner sets it again.
+    /// </summary>
+    [HttpPut("{id:int}/agent-allowance")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutAgentAllowance(int id, ProjectAgentAllowanceWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change how many pitches an agent's yes may start a day") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.PerDay is < ProjectAgentAllowance.MinPerDay or > ProjectAgentAllowance.MaxPerDay)
+            return BadRequest($"an agent allowance is {ProjectAgentAllowance.MinPerDay} to {ProjectAgentAllowance.MaxPerDay} pitches a day");
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+
+        if (request.PerDay != project.AgentAllowancePerDay || AgentAllowanceOf(project, members).HoldsNothing)
+        {
+            var was = project.AgentAllowancePerDay;
+            project.AgentAllowancePerDay = request.PerDay;
+            project.AgentAllowanceSetBy = await SetterAuthority.CallerAsync(actors, ct);
+            var actor = await caller.ActorNameAsync(ct);
+            db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = project.Id,
+                Actor = actor,
+                Kind = EfHatchProjectEvent.AgentAllowanceChanged,
+                Payload = JsonSerializer.Serialize(new { from = was, to = request.PerDay }),
+                At = time.GetUtcNow(),
+            });
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} agent allowance set to {PerDay} by {Actor}", project.Key, project.AgentAllowancePerDay, actor);
+        }
+
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
+    /// Whether runners may read this project's pitches from outside -
+    /// <see cref="EfHatchProject.ScreensPitches"/>. Only an owner may call this, and
+    /// no API key may: it is a person's switch. The body is <c>{"on": true}</c> or
+    /// <c>{"on": false}</c>; a body without <c>on</c> is refused. Sending what is
+    /// already stored writes nothing.
+    /// </summary>
+    [HttpPut("{id:int}/screening")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutScreening(int id, ProjectScreeningWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change whether runners read its pitches") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.On is not { } on)
+            return BadRequest("screening is set with on: true or on: false");
+
+        if (on != project.ScreensPitches)
+        {
+            project.ScreensPitches = on;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} runners' reads of pitches set to {ScreensPitches} by {Actor}", project.Key, project.ScreensPitches, await caller.ActorNameAsync(ct));
         }
 
         var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
@@ -1236,6 +1450,81 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// Sets or clears the project's question clock: how many minutes an easy and a
+    /// hard question wait before the board settles them, and the level they settle
+    /// to. Each wait is null or within <see cref="QuestionClock.MinMinutes"/> and
+    /// <see cref="QuestionClock.MaxMinutes"/>; the level is <c>build</c> or
+    /// <c>merge</c>, and null only where every wait is. The away waits, which apply while
+    /// every owner is away, take the same bounds and count as waits. All five null clears it.
+    /// The request is the whole setting: leaving the away waits out clears them.
+    /// Only an owner may call this, and never a key. Writing what the project
+    /// already holds changes nothing, the audit columns included. Nothing acts on
+    /// the setting yet.
+    /// </summary>
+    [HttpPut("{id:int}/question-clock")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutQuestionClock(int id, ProjectQuestionClockWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change its question clock") { StatusCode = StatusCodes.Status403Forbidden };
+
+        foreach (var (name, minutes) in new[]
+        {
+            ("easyMinutes", request.EasyMinutes), ("hardMinutes", request.HardMinutes),
+            ("awayEasyMinutes", request.AwayEasyMinutes), ("awayHardMinutes", request.AwayHardMinutes),
+        })
+        {
+            if (minutes is { } m && (m < QuestionClock.MinMinutes || m > QuestionClock.MaxMinutes))
+                return BadRequest($"{name} is between {QuestionClock.MinMinutes} and {QuestionClock.MaxMinutes} minutes, or null for a grade that never settles");
+        }
+
+        var anyWait = request.EasyMinutes is not null || request.HardMinutes is not null
+            || request.AwayEasyMinutes is not null || request.AwayHardMinutes is not null;
+        if (request.Level is null)
+        {
+            if (anyWait)
+                return BadRequest("a question clock with a wait needs a level, build or merge");
+        }
+        else
+        {
+            if (request.Level is not (QuestionLevels.BuildName or QuestionLevels.MergeName))
+                return BadRequest($"level is {QuestionLevels.BuildName} or {QuestionLevels.MergeName}; settling to {QuestionLevels.HoldName} settles nothing");
+            if (!anyWait)
+                return BadRequest("a level needs at least one wait; to clear the question clock, send all five as null");
+        }
+
+        if (request.EasyMinutes != project.QuestionClockEasyMinutes
+            || request.HardMinutes != project.QuestionClockHardMinutes
+            || request.Level != project.QuestionClockLevel
+            || request.AwayEasyMinutes != project.QuestionClockAwayEasyMinutes
+            || request.AwayHardMinutes != project.QuestionClockAwayHardMinutes)
+        {
+            project.QuestionClockEasyMinutes = request.EasyMinutes;
+            project.QuestionClockHardMinutes = request.HardMinutes;
+            project.QuestionClockAwayEasyMinutes = request.AwayEasyMinutes;
+            project.QuestionClockAwayHardMinutes = request.AwayHardMinutes;
+            project.QuestionClockLevel = request.Level;
+            project.QuestionClockBy = await caller.ActorNameAsync(ct);
+            project.QuestionClockAt = time.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} question clock set to easy {EasyMinutes}, hard {HardMinutes}, away easy {AwayEasyMinutes}, away hard {AwayHardMinutes}, level {Level} by {Actor}",
+                project.Key, project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes,
+                project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes, project.QuestionClockLevel, project.QuestionClockBy);
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Sets or clears <see cref="EfHatchProject.DecisionsLimit"/> - how many
     /// decisions the project may owe a person at once. <c>null</c> clears it; a
     /// limit below one is refused. Only an owner may call this, and never a key.
@@ -1404,11 +1693,8 @@ public class ProjectsController(
         if (!ProjectPriorities.All.Contains(request.Priority))
             return BadRequest($"\"{request.Priority}\" is not a project level - {string.Join(", ", ProjectPriorities.All.SkipLast(1))} or {ProjectPriorities.All[^1]}");
 
-        if (request.Priority != project.Priority)
+        if (ProjectPriorityWrites.Stage(db, project, request.Priority, await caller.ActorNameAsync(ct), time.GetUtcNow()))
         {
-            project.Priority = request.Priority;
-            project.PriorityBy = await caller.ActorNameAsync(ct);
-            project.PriorityAt = time.GetUtcNow();
             await db.SaveChangesAsync(ct);
             logger.LogInformation("Project {ProjectKey} level set to {Priority} by {Actor}", project.Key, project.Priority, project.PriorityBy);
         }
@@ -1483,8 +1769,10 @@ public class ProjectsController(
     private static ProjectDto ToDto(
         EfHatchProject project, int issueCount, IReadOnlyList<ProjectRepositoryDto> repositories, DateTimeOffset? logoUpdatedAt,
         IReadOnlyList<ProjectMemberDto> members, bool canApprove, bool canAdminister, DateTimeOffset now,
-        ProjectTrainActDto? trainDriver = null, int? decisionsOwed = null) =>
-        new(project.Id, project.Key, project.Name, issueCount, project.CreatedAt, project.Color, project.Icon, repositories, logoUpdatedAt,
+        ProjectTrainActDto? trainDriver = null, int? decisionsOwed = null)
+    {
+        var allowance = AgentAllowanceOf(project, members);
+        return new(project.Id, project.Key, project.Name, issueCount, project.CreatedAt, project.Color, project.Icon, repositories, logoUpdatedAt,
             members, canApprove, canAdminister, project.Landing, project.ChecksRequired, project.OnePullRequest,
             PriorityLevels.Name(project.AutoHealBugPriority), PreApprovalLevels.Name(project.AutoHealBugPreApproval),
             project.AutoHealBugEnabled, project.AutoHealBugStatusId,
@@ -1509,7 +1797,27 @@ public class ProjectsController(
             project.DecisionsLimit, project.DecisionsLimitBy, project.DecisionsLimitAt,
             decisionsOwed,
             project.FeedFloor, project.FeedBatchSize, RunnerStatusIdsColumn.Read(project.FeedColumnIds), project.FeedBrief, project.FeedDailyLimit,
-            project.KeysPickModels, project.KeysPickModelsBy, project.KeysPickModelsAt);
+            project.KeysPickModels, project.KeysPickModelsBy, project.KeysPickModelsAt,
+            project.ScreensPitches,
+            project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes, project.QuestionClockLevel,
+            project.QuestionClockBy, project.QuestionClockAt,
+            project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes,
+            project.ShapingDailyLimit,
+            project.AreasClimbingAtOnce,
+            project.AgentAllowancePerDay, allowance.SetBy, allowance.HoldsNothing);
+    }
+
+    /// <summary>
+    /// Whose authority the agent allowance stands on, read from <paramref name="members"/> (live people
+    /// only): the setter's name while they are still an owner, else no name and "holds nothing". Both are
+    /// empty where nobody has set it.
+    /// </summary>
+    private static (string? SetBy, bool HoldsNothing) AgentAllowanceOf(EfHatchProject project, IReadOnlyList<ProjectMemberDto> members)
+    {
+        if (project.AgentAllowanceSetBy is not { } setter) return (null, false);
+        var owner = members.FirstOrDefault(m => m.PersonId == setter && m.Role == ProjectMemberRole.Owner);
+        return (owner?.Name, owner is null);
+    }
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique
@@ -1519,15 +1827,24 @@ public class ProjectsController(
     private Task<bool> KeyTakenAsync(string key, int? exceptId, CancellationToken ct) =>
         db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Key == key && p.Id != exceptId, ct);
 
+    /// <summary>A member row as every client reads it back, forge account and switch included.</summary>
+    private static ProjectMemberDto MemberOf(EfHatchProjectMember row, string name, IReadOnlyDictionary<Guid, DateTimeOffset> awayUntil) =>
+        new(row.PersonId, name, row.Role, ForgeLogin: row.ForgeLogin, PreApprovesPullRequests: row.PreApprovesPullRequests,
+            PreApprovesPullRequestsBy: row.PreApprovesPullRequestsBy, PreApprovesPullRequestsAt: row.PreApprovesPullRequestsAt,
+            AwayUntil: awayUntil.TryGetValue(row.PersonId, out var until) ? until : null);
+
     private async Task<List<ProjectMemberDto>> LiveMembersAsync(int projectId, CancellationToken ct)
     {
         var rows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == projectId).ToListAsync(ct);
+
+        // One read of who is away for every member, never one per member.
+        var awayUntil = await QuestionOwnersAway.UntilAsync(db, rows.Select(m => m.PersonId), time.GetUtcNow(), ct);
 
         var members = new List<ProjectMemberDto>(rows.Count);
         foreach (var row in rows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
+            members.Add(MemberOf(row, person.Name, awayUntil));
         }
 
         return members;
@@ -1544,11 +1861,14 @@ public class ProjectsController(
     {
         var rows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == projectId).ToListAsync(ct);
 
+        // One read of who is away for every member, never one per member.
+        var awayUntil = await QuestionOwnersAway.UntilAsync(db, rows.Select(m => m.PersonId), time.GetUtcNow(), ct);
+
         var members = new List<ProjectMemberDto>(rows.Count);
         foreach (var row in rows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
+            members.Add(MemberOf(row, person.Name, awayUntil));
         }
 
         var me = await actors.MeAsync(ct);

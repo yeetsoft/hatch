@@ -120,6 +120,70 @@ describe('OpenQuestions', () => {
   });
 });
 
+describe('a choice between designs', () => {
+  const designs = [
+    option({ label: 'alpha', detail: 'costs a day', picture: 'pic-a', recommended: true }),
+    option({ label: 'beta' }),
+    option({ label: 'gamma', picture: 'pic-c' }),
+  ];
+  const cards = (options: QuestionOption[], onChoose?: () => void) =>
+    renderToStaticMarkup(<QuestionOptions options={options} onChoose={onChoose} />);
+
+  it('draws cards only when an option has a picture', () => {
+    const plain = cards([option({ label: 'alpha', picture: null }), option({ label: 'beta' })], noop);
+
+    expect(plain).toContain('<ul class="hatch-options"><li><button type="button" class="hatch-option"');
+    expect(plain).not.toContain('cards');
+    expect(plain).not.toContain('hatch-option-picture');
+    expect(cards(designs, noop)).toContain('<ul class="hatch-options cards three">');
+  });
+
+  it('draws two columns for two or four options, and three otherwise', () => {
+    const of = (n: number) =>
+      cards(Array.from({ length: n }, (_, i) => option({ label: `o${i}`, picture: i === 0 ? 'pic' : null })), noop);
+
+    expect(of(2)).toContain('class="hatch-options cards"');
+    expect(of(4)).toContain('class="hatch-options cards"');
+    expect(of(3)).toContain('class="hatch-options cards three"');
+    expect(of(5)).toContain('class="hatch-options cards three"');
+  });
+
+  it('presses each picture, and draws an empty frame with no press where there is none', () => {
+    const html = cards(designs, noop);
+
+    expect(html).toContain('aria-label="Picture of alpha"><img src="/api/images/pic-a" alt="" loading="lazy"/>');
+    expect(html).toContain('aria-label="Picture of gamma"');
+    expect(html).not.toContain('aria-label="Picture of beta"');
+    expect(html).toContain('<div class="hatch-option-picture empty" aria-hidden="true"></div>');
+    expect(count(html, 'aria-pressed=')).toBe(3);
+  });
+
+  it('keeps the picture presses on a static list, with no choose press', () => {
+    const html = cards(designs);
+
+    expect(html).toContain('<ul class="hatch-options cards three static">');
+    expect(count(html, '<button')).toBe(2);
+    expect(count(html, 'aria-label="Picture of ')).toBe(2);
+    expect(html).not.toContain('Choose');
+  });
+
+  it('leaves a picture shown on an option out of the row, and draws no row when none is left', () => {
+    const pictures = [
+      { id: 'pic-a', name: 'Alpha look' },
+      { id: 'pic-c', name: 'Gamma look' },
+    ];
+    const row = (given: typeof pictures) =>
+      renderToStaticMarkup(
+        <Waiting issueKey="HA-1" questions={[question({ options: designs })]} pictures={given} obviated={false} onAnswered={noop} onLeveled={noop} />,
+      );
+
+    const some = row([...pictures, { id: 'pic-d', name: 'Today' }]);
+    expect(some).toContain('aria-label="Today"');
+    expect(some).not.toContain('aria-label="Alpha look"');
+    expect(row(pictures)).not.toContain('hatch-pictures');
+  });
+});
+
 describe('QuestionLevelControl', () => {
   const control = (level: QuestionLevel, over: { canRaise?: boolean; error?: string | null; busy?: boolean } = {}) =>
     renderToStaticMarkup(

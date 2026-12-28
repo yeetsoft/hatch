@@ -26,9 +26,10 @@ public sealed partial class MergeTrainTests
         public bool RefuseComment { get; set; }
     }
 
-    private static WaitingPullRequestDto Written(string? remote = WaitingRemote) => new(
+    private static WaitingPullRequestDto Written(string? remote = WaitingRemote, string? canonical = null) => new(
         "AER-1 Area: what changed", "[AER-1](https://hatch.example.test/issues/AER-1)\n\nThe body.",
-        RepairBranch, WaitingSha, remote, "a runner", "gh is not signed in", DateTimeOffset.UnixEpoch);
+        RepairBranch, WaitingSha, remote, "a runner", "gh is not signed in", DateTimeOffset.UnixEpoch,
+        canonical ?? (remote == WaitingRemote ? Fixtures.MergeCanonical : null));
 
     /// <summary>A review row with no merge check, which a waiting ticket may well be.</summary>
     private static ReviewCheckDto Waits(
@@ -216,7 +217,7 @@ public sealed partial class MergeTrainTests
             "merges" => Waits(mergeWork: new MergeWorkDto(WorkKinds.Merge, "its branch holds main")),
             "trunk" => Waits(landing: Landings.Trunk),
             "another-project" => Waits(projectKey: "OTH"),
-            "other-remote" => Waits(waiting: Written(remote: "https://example.test/elsewhere.git")),
+            "other-remote" => Waits(waiting: Written(remote: "https://example.test/elsewhere.git", canonical: "example.test/elsewhere")),
             "has-url" => Waits() with { PullRequestUrl = "https://example.test/repo/pull/99" },
             "landing-work" => Waits() with { LandingWork = new LandingWorkDto("land", "lands on the trunk") },
             _ => Waits() with
@@ -388,6 +389,48 @@ public sealed partial class MergeTrainTests
 
         Assert.Equal(WaitingUrl, board.Url);
         Assert.Empty(rig.H.Wire.To("POST", Issues));
+    }
+
+    [Theory]
+    [InlineData("https://example.test/repo")]
+    [InlineData("git@example.test:repo.git")]
+    public async Task A_waiting_pull_request_naming_the_same_repository_spelled_another_way_is_opened(string origin)
+    {
+        var board = new WaitingBoard();
+        var row = Waits() with
+        {
+            Repositories = [Fixtures.Repository(origin, Fixtures.MergeCanonical, matchedRemote: origin)],
+        };
+        using var rig = Waiting(board, null, row);
+        var runtime = rig.Runtime with { Checkouts = [rig.H.Runtime.Checkouts[0] with { Remote = origin }] };
+
+        await rig.Train.TickAsync(runtime, default);
+
+        Assert.Single(rig.H.Forge.Opened);
+        Assert.Equal(WaitingUrl, Assert.Single(Patches(rig)).Read<IssuePatchRequest>().PullRequestUrl);
+        Assert.Equal(WaitingUrl, board.Url);
+    }
+
+    [Fact]
+    public async Task A_row_no_checkout_matches_is_said_once_per_run_with_its_stored_remote()
+    {
+        const string elsewhere = "https://example.test/elsewhere.git";
+        var board = new WaitingBoard { Waiting = Written(remote: elsewhere, canonical: "example.test/elsewhere") };
+        using var rig = Waiting(board, null, Waits(waiting: board.Waiting));
+
+        await rig.RunAsync();
+        rig.Later();
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.Opened);
+        Assert.Single(rig.H.Say.Complained, l => l.Contains(elsewhere, StringComparison.Ordinal) && l.Contains("AER-1", StringComparison.Ordinal));
+
+        rig.H.Wire.Reply("POST", "/api/trains/AER/restart/heard", HttpStatusCode.NoContent);
+        rig.H.Runtime.Readout.Hear([new TrainRestartToldDto("AER", 1)]);
+        rig.Later();
+        await rig.RunAsync();
+
+        Assert.Equal(2, rig.H.Say.Complained.Count(l => l.Contains(elsewhere, StringComparison.Ordinal)));
     }
 
     [Theory]

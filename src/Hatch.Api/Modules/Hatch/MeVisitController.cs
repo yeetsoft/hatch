@@ -30,7 +30,19 @@ public class MeVisitController(
     /// </summary>
     [HttpPut("ambitions")]
     [RequireRole(PersonRole.User)]
-    public async Task<ActionResult<PersonVisitDto>> PutAmbitions(CancellationToken ct)
+    public async Task<ActionResult<PersonVisitDto>> PutAmbitions(CancellationToken ct) =>
+        await PutAsync(PersonVisitPage.Ambitions, ct);
+
+    /// <summary>
+    /// Records that the caller opened the Readiness page just now, and answers the instant stored: the
+    /// <c>since</c> a bare <c>GET /api/readiness</c> reads from. A second write moves the same row. No body.
+    /// </summary>
+    [HttpPut("readiness")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<PersonVisitDto>> PutReadiness(CancellationToken ct) =>
+        await PutAsync(PersonVisitPage.Readiness, ct);
+
+    private async Task<ActionResult<PersonVisitDto>> PutAsync(string page, CancellationToken ct)
     {
         if (await NotAPerson(ct) is { } refusal) return refusal;
 
@@ -43,15 +55,15 @@ public class MeVisitController(
         var now = time.GetUtcNow();
 
         var row = await db.PersonVisits.FirstOrDefaultAsync(
-            v => v.PersonId == principal.Id && v.Page == PersonVisitPage.Ambitions, ct);
+            v => v.PersonId == principal.Id && v.Page == page, ct);
         if (row is null)
-            db.PersonVisits.Add(new EfHatchPersonVisit { PersonId = principal.Id, Page = PersonVisitPage.Ambitions, VisitedAt = now });
+            db.PersonVisits.Add(new EfHatchPersonVisit { PersonId = principal.Id, Page = page, VisitedAt = now });
         else
             row.VisitedAt = now;
 
         await db.SaveChangesAsync(ct);
 
-        return new PersonVisitDto(PersonVisitPage.Ambitions, now);
+        return new PersonVisitDto(page, now);
     }
 
     /// <summary>

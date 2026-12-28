@@ -61,7 +61,7 @@ public class TimeSplitController(
             .ToListAsync(ct);
 
         var result = await TimeSplitRead.ReadAsync(
-            db, actors, dispatch, stateLog, keys, statuses, now, start, end, ids.Count == 0 ? null : ids, type, ct);
+            db, actors, dispatch, stateLog, keys, statuses, now, start, end, ids.Count == 0 ? null : ids, type, withWip: true, ct);
         var titles = await TimeSplitRead.TitlesAsync(db, result, ct);
 
         return new TimeSplitDto(
@@ -72,6 +72,25 @@ public class TimeSplitController(
                 .Select(t => new TimeSplitTicketDto(
                     $"{t.ProjectKey}-{t.Number}", titles.GetValueOrDefault(t.IssueId, ""), t.SpanStart, t.SpanEnd, t.Seconds))
                 .ToList());
+    }
+
+    /// <summary>
+    /// The last twelve weeks, oldest first, the week that is not over last: for the
+    /// tickets finished in each, how long they waited on a person. A week is Monday
+    /// 00:00 UTC to the next, and agrees with the time split asked for that week.
+    /// A finished week's figures are kept, and are not worked out again.
+    /// </summary>
+    /// <param name="projectId">
+    /// Narrows the answer to these projects, repeatable; every project the caller sees
+    /// when absent or empty. An id naming no project contributes nothing and is not a refusal.
+    /// </param>
+    [HttpGet("weeks")]
+    public async Task<ActionResult<WaitWeeksDto>> GetWeeks([FromQuery] List<int>? projectId, CancellationToken ct)
+    {
+        var ids = (projectId ?? []).Distinct().ToList();
+
+        return await TimeSplitWeeks.ReadAsync(
+            db, actors, dispatch, stateLog, keys, time.GetUtcNow(), ids.Count == 0 ? null : ids, ct);
     }
 
     private static TimeSplitRowDto RowOf(TimeSplitReport.Row row) =>

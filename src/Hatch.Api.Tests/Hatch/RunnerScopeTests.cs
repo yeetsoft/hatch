@@ -71,6 +71,7 @@ public class RunnerScopeTests
         Assert.IsType<NotFoundResult>((await work.VerdictWork(outside, Guid.NewGuid(), null, null, null, default)).Result);
         Assert.IsType<NotFoundResult>((await work.MergedWork(outside, new PullRequestMergedRequest(Url, "somewhere:/one"), default)).Result);
         Assert.IsType<NotFoundResult>((await work.PushbackWork(outside, new PullRequestPushbackRequest(Url, "somewhere:/one"), default)).Result);
+        Assert.IsType<NotFoundResult>((await work.EmptiedWork(outside, new PullRequestEmptiedRequest(Url, "sha", "somewhere:/one"), default)).Result);
         Assert.IsType<NotFoundResult>((await work.LandedWork(outside, default)).Result);
         Assert.IsType<NotFoundResult>((await work.ClosedWork(outside, new PullRequestClosedRequest(Url, "somewhere:/one"), default)).Result);
     }

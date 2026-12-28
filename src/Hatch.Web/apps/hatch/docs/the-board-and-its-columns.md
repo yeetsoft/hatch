@@ -6,12 +6,12 @@ summary: The seven columns a stock board ships with, and who moves work out of e
 ---
 
 This is the stock board, which is what the **Hatch** logo at the left of the
-bar opens, unless the person chose Ambitions in the Home screen card on the
-Settings page: the board is the home page otherwise. It also has its own
+bar opens, unless the person chose Ambitions or Portfolio in the Home screen
+card on the Settings page: the board is the home page otherwise. It also has its own
 address, `/board`, which draws it for everybody whatever their home screen.
-A person who chose Ambitions has the logo for Ambitions, so a **Board** link
-takes Ambitions' place on the bar and in the phone menu; anybody else's bar
-has no Board link of its own. An operator may rename its columns, add more and
+A person who chose one of them has the logo for it, so a **Board** row
+takes that page's place in Track, in the bar or behind the **Menu** button; anybody else's
+Track menu has no Board row of its own. An operator may rename its columns, add more and
 reorder them, so nothing below depends on a name: each column is described
 by what happens in it, and the names are only what a fresh install calls
 them. [The lifecycle of a ticket](the-lifecycle-of-a-ticket) follows a
@@ -22,11 +22,15 @@ ticket across them.
 In order, left to right:
 
 - **Draft** — an idea being written; nothing reads it. A person moves it on.
+  The board loads its first 30 cards; the header counts all of them, and
+  **Show all N** loads the rest.
 - **Breakdown** — turn the draft into a specification, with acceptance
-  criteria on the issue and children under it. A session moves it on.
+  criteria on the issue and children under it. A session moves it on. Loaded
+  like Draft: the first 30, the header counting all, **Show all N** for the rest.
 - **Backlog** — specified work awaiting selection by a person. It is the gate
   between "somebody wrote a paragraph" and "a pull request is open". A person
-  moves it on, except where the board carries it (see the hops below).
+  moves it on, except where the board carries it (see the hops below). Loaded
+  like Draft: the first 30, the header counting all, **Show all N** for the rest.
 - **To Do** — analyse the work until implementing it is mechanical. A session
   moves it on.
 - **In Progress** — write the code, get it green, push it, and put it up for
@@ -38,7 +42,16 @@ In order, left to right:
 - **Done** — shipped, and terminal. Only a person moves work into it, or the
   close hop below, which carries a pre-approved parent, or a parent in a project
   whose **A passing check approves the merge** setting is on, and a declared
-  no-code ticket under the same rule.
+  no-code ticket under the same rule. The board loads the 30 latest cards of a
+  Done column and the header says how many the column holds in all. Where there
+  are more, **Show all N** under the cards loads the rest of that column
+  alone, never the whole board; each column is pressed on its own. It stays
+  pressed for the visit, through reloads and the board's own refresh, until you
+  leave the page. A dependency arrow to a Done card that is not loaded is not
+  drawn until you press it, and the same holds for a Draft, Breakdown or
+  Backlog card past the first 30. A card dropped on the empty foot of a column
+  with cards not loaded goes to the true bottom of the column, below the ones
+  not loaded, and the next read draws it out of the list.
 
 A card's place within a column is its rank, floated first by its own
 priority tier (see [Rank and ordering](issues#rank-and-ordering) and
@@ -260,11 +273,11 @@ nothing itself: every state, order and sentence in it is the board's, from
 ## Narrowing the board
 
 On a desktop window the header is one row, left to right: **Search**,
-**Project**, **Types**, **Needs me**, **Blocked**, **Contributions**, **…** (More filters), the count
+**Project**, **Types**, **Needs a person**, **Contributions**, **…** (More filters), the count
 (*N of M*) and **×** (Reset filters) while a filter is set, then Go to Work,
 the work queue, the flow view and the merge trains. New issue is not in this row: it is the
 **New** button in the top bar, first in its right-hand group, on every page (a
-plus alone on a window narrower than 75rem, about 1200px, and on a phone). The
+plus alone where the bar is short of room). The
 work queue also opens from [the console](#the-console) with `>queue`. The train button, after the flow view, opens
 [the merge trains](#the-merge-trains) with `>trains`. **Search** rests narrow
 and widens while you type in it. **Project** shows only its key (or **All**)
@@ -273,16 +286,18 @@ type, each with the number of cards it holds; hovering a row shows **Only**,
 which keeps that row alone (on a touch screen it is always shown). **All** and
 **None** sit at its foot: **None** leaves the board blank on purpose, with the
 count reading *0 of N*, and **×** brings every type back. The choice, None
-included, is remembered in this browser; a choice saved as every type but `brainstorm`, with or without `ambition`, reads as all seven. **Needs me** shows the
-cards holding a question nobody has answered. **Blocked** shows only the cards
-the work queue says no pass and no live runner will move: a
-deadlock, a step with no playbook, a stall, or a ready step no live runner can
-take. It does not show a card waiting on a dependency, a full WIP section, a
-family or its turn, a running session, a merge train's head that a live runner
-drives (it reads **Building**), a review waiting on a person to close or approve it, nor one the queue does not
-read. Pressing it reads the queue, so the board draws nothing until the queue
-lands, and a failed read shows its sentence beside the board; it works with the
-flow view on or off, and is not remembered between visits. **Contributions** has three
+included, is remembered in this browser; a choice saved as every type but `shaping`, or but `screening` and `shaping`, or but `brainstorm`, `screening` and `shaping`, with or without `ambition`, reads as all nine. **Needs a person** (tooltip: "Cards only a person can move")
+shows only the cards a person has to move: human work (a card set to **Human**,
+not **Local**), a card holding a question nobody has answered, and a card whose
+row in the work queue no pass and no live runner will move - a deadlock, a step
+with no playbook, a stall, a ready step no live runner can take, or a step
+waiting on a person. It does not show a card waiting on a dependency, a full
+WIP section, a family or its turn, a running session, a merge train's head that
+a live runner drives (it reads **Building**), nor one the queue does not read. An
+epic shows when it, or a story it carries, qualifies. Human work and questions
+show at once; the cards that need the queue appear once the queue lands, and a
+failed read shows its sentence beside the board. It works with the flow view on
+or off, and is not remembered between visits. **Contributions** has three
 choices: **All** (the default, a contribution drawn with everything else),
 **Only** (just the cards with a contribution record) and **Hidden** (every card
 but those); the count and **×** treat it like any other filter, and the choice
@@ -312,26 +327,25 @@ is set and at least one card shows: a filter that shows no card, such as **Types
 or **Filed by** at **None**, has nothing to open. It opens Search in the same tab
 with the filter written in the box as [HQL](hql#the-search-page), in the order
 **Project**, **Types**, the **Search** box, **Assignee**, **Filed by**,
-**Needs me**, **Contributions**, then the Done column's fold, joined by "and". **Types** at All writes nothing; one type
+**Contributions**, then the Done column's fold, joined by "and". **Types** at All writes nothing; one type
 reads `type = bug` and several `type in (bug, task)`. A **Search** box holding
 one issue key some card carries or hangs under reads
 `(key = AER-12 or parent = AER-12)`; anything else reads as `title ~ "words"`,
 with terms that hold no letter or digit dropped. Names are quoted, **Project**
 and a key are not. A board that folds old Done cards writes
 `(closed is empty or closed >= -48h)`, so Search finds the same issues. The
-button's tooltip names what stays behind. **Needs me** reads
-`question is not empty`. **Contributions** at **Alone** reads
+button's tooltip names what stays behind. **Contributions** at **Alone** reads
 `contribution is not empty` and at **Hidden** `contribution is empty`.
 
 One part of the filter stays behind, because Search cannot ask for it:
-**Blocked**, which Search cannot ask because it is the work queue's reading. Search says so under its box, beside the sentence that it carried the
+**Needs a person**, which Search cannot ask because it is partly the work queue's reading. Search says so under its box, beside the sentence that it carried the
 board's filter. The match is not exact, and the page says in what ways: words
 match the title only, where the board's box also matches the key, the type and the
 parent's key; `assignee = "name"` matches a person and a key of the same name;
 the person's own to-do lists can appear when **Types** is **All**, since HQL
 cannot leave them out; and HQL refuses a query over 1,000 characters, so a very
 long box shows Search's sentence about it instead of results. Back returns to the
-board with the whole filter as it was - the box, **Needs me**, **Blocked**,
+board with the whole filter as it was - the box, **Needs a person**,
 **Assignee** and **Filed by** included - kept on that history entry and nowhere
 else, so it is forgotten once the entry is.
 
@@ -355,6 +369,13 @@ A column whose only cards are folded behind **+ N waiting** keeps its full
 width, since the fold is work one click away. A drag does not widen the narrow
 columns; each is still a full-height drop target. The phone's stacked layout
 is unchanged.
+
+A filter or a search only sees the cards the board has loaded. Over a limited
+column (Done, Draft, Breakdown or Backlog) that shows only 30 cards, a column
+with more behind it says *The
+filter may match some of the N cards not loaded.* and offers **Show all** under
+it, the same press as above. While a filter is on, the header counts the cards
+that match among the loaded ones.
 
 On a touch screen, press and hold a card until it lifts, then drag it to a column. A quick tap opens the issue and a swipe scrolls the board. Hold a lifted card near the top or bottom edge to scroll.
 
@@ -385,7 +406,8 @@ that glyph's level, with no stop at normal in between. The row redraws at once
 on a press, and if the write is refused the row goes back and the panel shows
 the refusal's own sentence. Anyone who is not an owner sees a plain mark
 instead — one filled glyph, titled *Expedited*, *Low priority* or
-*Paused* — and nothing for a project at its normal level.
+*Paused* — and nothing for a project at its normal level. A paused project
+stops the clock on its issues: see *Cards show their age*.
 
 Beside the trigger, never inside it, a small cluster says which projects are
 expedited, low or paused without opening the panel. A green up arrow leads a
@@ -401,12 +423,13 @@ rest of the trigger. An owner sees an **×** on a pill when the pointer or focus
 (always, on a touch screen, which has no hover); pressing it sets that
 project back to normal and the pill goes at once, with no reload. Anyone who
 is not an owner sees plain pills, each titled with the project's name, and no
-×. On the phone the pills are not drawn: the bar has no room for them. The
-trigger is compact there, and sits in the top bar right after the logo. It
-reads **All** when unscoped. Scoped, it shows the first project in scope as
+×. Where the top bar is short of room the pills are not drawn, and shorter
+still the trigger is compact ([the order the bar folds
+in](getting-started#the-top-bar)). Compact, it reads **All** when
+unscoped. Scoped, it shows the first project in scope as
 its chip, then **+N** for the others, though its hint and its accessible name
 still give every project's name. The glyphs still ride inside it, before the
-caret. To set a project back to normal on the phone, open the panel and press
+caret. To set a project back to normal where there are no pills, open the panel and press
 that project's glyph on its row. No strip is drawn under the bar.
 
 The scope lives in the address bar, as `?scope=KEY,KEY` — project keys,
@@ -518,7 +541,14 @@ ones on the board: each project knows the highest number it has handed out,
 so typing `455` lists issue 455 of every project that got that far, at once.
 The rows for keys the page already holds show their titles right away; the
 rest show the key with a dim `…` where the title goes, and fill in a moment
-after you stop typing, when the console asks the server once. More than fifty
+after you stop typing, when the console asks the server once. The rows run
+most recently active first: the board's own matching cards at once, and the
+rest in that order when the server answers, so a number shared by an old closed
+issue and one being worked on now lists the one being worked on first. A key
+typed whole, `ha4` for HA-4, still leads. When the numbers name a key the page
+holds no card for, the console asks; when it holds a card for every one, it
+sends nothing. The highlight stays on the first row until you move it, however
+the answer reorders the list. More than fifty
 keys say `50 of 112 — keep typing`. It is not a
 shortcut while you are typing:
 `/` in a text box, a description editor, or the board's own search box is a
@@ -555,7 +585,7 @@ other page it opens over that page, on the tab's first project and offering
 only the tab's projects, and reads the board for its parents and columns.
 What you typed and closed is still there when you open it on another page, in
 either direction. The dialog opens with a plain title bar, which
-titles the dialog by project and type, as in *New epic in AER Aerie*. Under it
+titles the dialog by project and type, as in *New story in AER Aerie*. Under it
 a band in the chosen project's colour holds **Project** and nothing else, and
 **Type** is the first field below the band. Picking
 another project or type changes the title and the key in the footer, and
@@ -662,9 +692,9 @@ The commands are:
   of the theme switch. You stay on the page you were on.
 - **Print this page**, found by `>print`. It closes the console and opens the
   browser's print dialog, so the printed page does not show the console.
-- On the board only, the filter rows. **Filter → Blocked** and **Filter → Needs me**
-  each switch the same button in the filter row, and say **on** or **off** at
-  their right according to what the board shows now. When the board offers more
+- On the board only, the filter rows. **Filter → Needs a person**
+  switches the same button in the filter row, and says **on** or **off** at
+  its right according to what the board shows now. When the board offers more
   than one project there is a **Filter →** row per project (`>filter ha`), named as
   the Project picker names it; taking one sets the project and writes
   `?project=`. **Clear filters** is there only while a filter is set, and
@@ -673,6 +703,10 @@ The commands are:
   board none of these rows is offered.
 - **Status** and **Status → <Column>**, offered only where an issue is in
   view. See below.
+- **Ask the Assistant**, offered only where an issue is in view, like
+  **Status**. It closes an open peek and opens the docked Assistant panel on a
+  new conversation about that issue, without leaving the page. See
+  [the Assistant](the-assistant.md).
 - **Priority**, **Pre-approval** and a **Priority → <Level>** and
   **Pre-approval → <Level>** for each level, offered where an issue is in view
   and you are a person, not an API key. See below.
@@ -811,7 +845,8 @@ There are nine, and a column carries whichever of them it needs.
   and unticking it reopens that todo, whoever may see the list. Nothing is
   announced or filed for the todo: a list's work is not news.
 - **Deferred** — parked work. A Deferred column is not drawn on the board and
-  has no drop target of its own; the issue page's status bar and the peek's
+  has no drop target of its own, and the board's read sends none of its cards,
+  since none is drawn; the issue page's status bar and the peek's
   status picker are the way in, and the one drag that reaches it is the dream
   cloud. Both lists also draw a second press, **to a dream**, beside each
   Deferred column, which opens the same dialog as the cloud with that column
@@ -924,7 +959,11 @@ story, in rank order, each coloured and titled from the column the story
 stands in, and a count reading "N of M done". Only a story in the terminal
 column counts as done: one in a protected column, such as a Merges PR column,
 or in a deferred one does not, and a story past the done horizon is still
-counted.
+counted. An epic's count still includes the stories a Done column's limit left
+out: they are done, so they join both numbers, though they get no dot or line
+until **Show all** loads them. The header count of a Done column after **Show
+all** is of the cards in that column, so it can read a little under the count
+before it, because loaded stories fold onto their epic.
 
 A story that is waiting on a person, with an unanswered question or held for
 a person, draws a dark "!" in place of its dot. The count then reads
@@ -942,7 +981,7 @@ on a column never counts one. With the setting off, the board draws exactly as
 it always has.
 
 The filter bar finds a carried story through its epic. Searching a carried
-story's key or words from its title, the **Needs me** and **Blocked** switches and the Assignee filter
+story's key or words from its title, the **Needs a person** switch and the Assignee filter
 each draw the epic whose carried story matches. The Types and Project filters
 judge the epic itself. The story is never drawn as a card.
 
@@ -990,7 +1029,10 @@ same moment on all four.
   flow](flow-wip-and-the-battery) report on the same window and the same projects;
   pressing the sparkline opens the dialog described below.
 - **Oldest in flight** is the longest stay of an issue that has no children and
-  is in flight, as a time such as `14h 20m`, or "none". Under it is how many
+  is in flight, as a time such as `14h 20m`, or "none". A paused issue is not in
+  play, so it is left out, and the time any issue was paused in its column is
+  left out of its stay: the tile reads "none" when every issue in flight is
+  paused. Unpausing brings an issue back at the age it had when it was paused. Under it is how many
   in-flight cards are past normal for their column, in amber with a warning
   sign, or "none past normal". The warning sign and the "N past normal" line
   are pressable, and say where they lead, as "Open the 3 issues past normal".
@@ -1080,8 +1122,9 @@ The dialog draws from the same read as the strip and redraws as it refreshes.
   scale is a count of issues, and a bar's sentence gives the oldest stay and the
   split by age.
 
-  Under the legend is a list of every in-flight issue that has no children,
-  longest stay first. Each row is one link that opens the issue, and shows its
+  Under the legend is a list of every in-flight issue that has no children and is
+  not paused, longest stay first, the stay being the time less any it was paused.
+  A bar from before an issue was paused still counts it. Each row is one link that opens the issue, and shows its
   key and title, its column, and its time in that column. The time is also drawn
   as a bar against the column's normal. Every row shares one scale, and a mark on
   each bar shows where the normal falls, so an issue at twice its normal reads
@@ -1167,9 +1210,24 @@ not, a terminal column does not, and a deferred column does not: a card waiting
 in the inbox, or finished, or set aside, is not late.
 
 Normal is the 90th percentile of the stays that finished in that column over
-the last 30 days, taken over work with no children. A column shows it once it
-has ten such stays; before that its cards show nothing. A card is aged when its
-stay so far is longer than that.
+the last 30 days, taken over work with no children. Time paused is left out of
+each stay, whether the pause was the issue's own, came from an epic or story
+above it or was the whole project's. A stay paused the whole time does not count. A column shows its normal
+once it has ten stays that count; before that its cards show nothing. A card is
+aged when its stay so far is longer than that.
+
+A paused card shows no age, whether it is paused itself, takes `paused` from
+an epic or story above it or sits in a paused project. A card that sets its own level under a paused one
+keeps aging, but not inside a paused project, whose level is its own and is not
+overruled by a card's. A card in an unpaused project under an epic in a paused one
+keeps aging unless the epic itself is paused. Once a card is unpaused, its age carries on from where it stopped:
+every pause in its current column is left out, so a card that stood two hours,
+was paused for three days and was unpaused reads `2h` and counting. Pause its
+whole project and every card in it loses its chip at the next read, and the
+Oldest in flight tile reads *none*; set the project back and each card returns
+at the age it had. The
+sentence says how much was left out: "In In Progress for 14h 20m, not counting
+3d paused. Normal here is under 6h (p90, last 30 days)."
 
 A parent waiting on its children shows nothing, since the time it sits in a
 column is the time its children take.

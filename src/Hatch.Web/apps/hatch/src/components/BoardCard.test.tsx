@@ -734,6 +734,77 @@ const anchorSpans = (html: string): Array<[number, number]> => {
   return spans;
 };
 
+describe('BoardCard, human work background', () => {
+  // The class as a whole word, so hatch-card-humanwork (the mark) does not satisfy it.
+  const classOf = (html: string, root: string): string[] =>
+    (new RegExp(`class="(${root}[^"]*)"`).exec(html)?.[1] ?? '').split(' ');
+  const board = (over: Partial<IssueCard>) =>
+    classOf(renderSortable(<BoardCard card={card(over)} />, ['AER-1']), 'hatch-card');
+  const preview = (over: Partial<IssueCard>) =>
+    classOf(
+      renderToStaticMarkup(
+        <CardPreview card={card(over)} waiting={false} terminal={false} project={project()} />,
+      ),
+      'hatch-card hatch-card-preview',
+    );
+
+  it('wears the human class on the card and on the drag preview, own or inherited', () => {
+    for (const over of [
+      { humanWork: 'human', humanWorkOwn: 'human' },
+      { humanWork: 'human', humanWorkFrom: 'HA-5' },
+    ] as Partial<IssueCard>[]) {
+      expect(board(over)).toContain('human');
+      expect(preview(over)).toContain('human');
+    }
+  });
+
+  it('leaves a local, agent or inherit card plain', () => {
+    for (const humanWork of ['local', 'agent', 'inherit'] as const) {
+      expect(board({ humanWork })).not.toContain('human');
+      expect(preview({ humanWork })).not.toContain('human');
+    }
+  });
+
+  it('carries both asking and human on a human card that holds a question', () => {
+    const classes = board({ humanWork: 'human', openQuestions: 1 });
+
+    expect(classes).toContain('asking');
+    expect(classes).toContain('human');
+  });
+});
+
+describe('BoardCard, awaiting human work', () => {
+  const classOf = (html: string, root: string): string[] =>
+    (new RegExp(`class="(${root}[^"]*)"`).exec(html)?.[1] ?? '').split(' ');
+  const board = (over: Partial<IssueCard>, awaitsHuman?: boolean) =>
+    classOf(renderSortable(<BoardCard card={card(over)} awaitsHuman={awaitsHuman} />, ['AER-1']), 'hatch-card');
+  const preview = (over: Partial<IssueCard>, awaitsHuman?: boolean) =>
+    classOf(
+      renderToStaticMarkup(
+        <CardPreview card={card(over)} waiting={false} terminal={false} project={project()} awaitsHuman={awaitsHuman} />,
+      ),
+      'hatch-card hatch-card-preview',
+    );
+
+  it('wears the awaits-human class on the card and on the drag preview', () => {
+    expect(board({}, true)).toContain('awaits-human');
+    expect(preview({}, true)).toContain('awaits-human');
+  });
+
+  it('is plain when it is false or absent', () => {
+    for (const awaits of [false, undefined]) {
+      expect(board({}, awaits)).not.toContain('awaits-human');
+      expect(preview({}, awaits)).not.toContain('awaits-human');
+    }
+  });
+
+  it('sits beside asking and human together', () => {
+    const classes = board({ humanWork: 'human', openQuestions: 1 }, true);
+
+    expect(classes).toEqual(expect.arrayContaining(['asking', 'human', 'awaits-human']));
+  });
+});
+
 describe('BoardCard, aged', () => {
   const age = {
     words: '14h 20m',
@@ -961,6 +1032,46 @@ expect(html).toContain(`title="${stripLabel(3, 1, 1)}"`);
       expect(html).toContain('hatch-card-story-dot--needs-me');
       expect(html).toContain('· 1 needs me');
       expect(html).not.toContain('hatch-card-story-lines');
+    });
+  });
+
+  describe('with stories left out of a limited read', () => {
+    it('counts them as done, on the strip and in its label', () => {
+      const html = renderSortable(
+        <BoardCard card={epic} stories={stories} statuses={statuses} trimmed={5} />,
+        [epic.key],
+      );
+
+      expect(html).toContain('6 of 8 done');
+      expect(html).toContain(`aria-label="${stripLabel(8, 6)}"`);
+      expect(html.split('hatch-card-story-dot').length - 1).toBe(stories.length);
+      expect(html.split('class="hatch-card-story-line"').length - 1).toBe(stories.length);
+    });
+
+    it('still draws the strip, with no dot and no line, when every story was left out', () => {
+      const html = renderSortable(
+        <BoardCard card={epic} stories={[]} statuses={statuses} trimmed={4} />,
+        [epic.key],
+      );
+
+      expect(html).toContain('hatch-card-stories');
+      expect(html).toContain('4 of 4 done');
+      expect(html).not.toContain('hatch-card-story-dot');
+      expect(html).not.toContain('class="hatch-card-story-line"');
+    });
+
+    it('draws the count on the drag preview too', () => {
+      const html = renderToStaticMarkup(
+        <CardPreview card={epic} stories={[]} statuses={statuses} trimmed={2} />,
+      );
+
+      expect(html).toContain('2 of 2 done');
+    });
+
+    it('draws a plain card when nothing was left out', () => {
+      const html = renderSortable(<BoardCard card={epic} stories={[]} statuses={statuses} trimmed={0} />, [epic.key]);
+
+      expect(html).not.toContain('hatch-card-stories');
     });
   });
 

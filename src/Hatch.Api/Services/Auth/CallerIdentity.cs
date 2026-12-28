@@ -179,6 +179,10 @@ public class CallerIdentity(
         {
             apiKey = context.GetApiKey()
                 ?? await auth.VerifyApiKeyAsync(AuthBearer.Read(context.Request), ct);
+
+            // For counting only (HA-3896): the request table reads the name, and
+            // this adds no statement, since the key was verified above.
+            if (apiKey is not null) context.NoteKeyName(apiKey.Name);
         }
 
         keyResolved = true;

@@ -54,7 +54,7 @@ public static class FeedStanding
 
         // A brainstorm's pitch still waiting is an idea waiting on a person. A turned-down
         // one is decided and no longer counts, so a batch turned down whole lets the next
-        // one come; a filed one is an epic by then and counts as the epic does.
+        // one come; a filed one counts through the epic filed for it.
         var pitches = await db.Pitches.AsNoTracking()
             .CountAsync(p => p.ProjectId == project.Id && p.SourceKind == PitchSourceKinds.Brainstorm && p.State == PitchStates.Waiting, ct);
 

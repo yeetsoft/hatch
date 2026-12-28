@@ -46,7 +46,7 @@ public class RunnersController(
     HatchContext db, Runners runners, IssueClaims claims, ICallerIdentity caller, IActorDirectory actors,
     TimeProvider time, IOptions<AuthOptions> auth, ISiteSettingsService siteSettings, IAuthService keys,
     RunnerSessions sessions, Dispatch dispatch, IHatchRevision revision, IRunnerBuilds builds,
-    RunnerStateLog stateLog, RunnerFailureMessages failureMessages, ILogger<RunnersController> logger) : ControllerBase
+    RunnerStateLog stateLog, RunnerFailureMessages failureMessages, RunnerTakeovers takeovers, ILogger<RunnersController> logger) : ControllerBase
 {
     /// <summary>
     /// Every runner this Hatch knows of: one entry per visible key - revoked
@@ -100,10 +100,11 @@ public class RunnersController(
         var statusIds = await StatusIdsAsync(ct);
         var localModels = await LocalModelsAsync(ct);
         var openFailures = await OpenFailuresAsync(ct);
+        var heldTakeovers = await HeldTakeoversAsync(ct);
 
         var dtos = new List<RunnerDto>(visible.Count);
         foreach (var r in visible)
-            dtos.Add(await ProjectAsync(r, held, drivers, wallEnabled, callerPerson, site, visibleKeys, statusIds, localModels, openFailures, now, ct, ended));
+            dtos.Add(await ProjectAsync(r, held, drivers, wallEnabled, callerPerson, site, visibleKeys, statusIds, localModels, openFailures, heldTakeovers, now, ct, ended));
 
         return dtos;
     }
@@ -118,20 +119,45 @@ public class RunnersController(
         var now = time.GetUtcNow();
         var (all, personId) = await VisibleAsync(ct);
 
-        if (db.Database.IsRelational()) await sessions.MarkAllGoneAsync(db, now, ct);
-
         var joined = await Runner.JoinAsync(db, keys, ct);
         var found = joined.FirstOrDefault(r => string.Equals(r.Name, runner, StringComparison.Ordinal));
         if (found is null || !(all || found.OwnerPersonId == personId)) return NotFound();
 
         var held = await runners.HeldAsync(db, claims, now, ct);
-        var drivers = await runners.DriversAsync(db, keys, now, ct);
+        var election = await runners.ElectAsync(db, keys, now, ct);
+        var drivers = Runners.Drivers(election);
         var wallEnabled = auth.Value.Enabled;
         var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
         var site = await siteSettings.GetAsync(ct);
 
-        return (await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct))
-            with { Restarts = await runners.RestartsAsync(db, keys, found.Name, now, ct) };
+        return (await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct))
+            with { Restarts = Runners.Restarts(election, found.Name) };
+    }
+
+    /// <summary>
+    /// Gives back the machine a conversation holds on this runner, at once where no loop had stood down
+    /// for good, else once each has put its trees right. The runner's owner or an admin; a key never,
+    /// since the agent inside a conversation gives back through the conversation's own route.
+    /// <c>404</c> for a runner the caller cannot see or does not own, <c>409</c> where no takeover is open.
+    /// </summary>
+    [HttpDelete("{name}/takeover")]
+    [RequireRole(PersonRole.User)]
+    public async Task<IActionResult> GiveBack(string name, CancellationToken ct)
+    {
+        if (Named(name) is not { } runner) return BadRequest(NameRefusal);
+
+        var (all, personId) = await VisibleAsync(ct);
+        var joined = await Runner.JoinAsync(db, keys, ct);
+        var found = joined.FirstOrDefault(r => string.Equals(r.Name, runner, StringComparison.Ordinal));
+        if (found is null || !(all || found.OwnerPersonId == personId)) return NotFound();
+
+        var wallEnabled = auth.Value.Enabled;
+        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
+        if (found.Key is not { } key || !OwnsOrAdministers(found.OwnerPersonId, wallEnabled, callerPerson)) return NotFound();
+
+        return await takeovers.GiveBackAsync(key.Id, null, true, ct)
+            ? NoContent()
+            : Conflict("no takeover is open");
     }
 
     /// <summary>
@@ -144,7 +170,8 @@ public class RunnersController(
     /// being heard from at; <c>Earlier</c> is its ended rows, newest ended first,
     /// at most fifty. An open row of a runner gone quiet is in neither: its next
     /// beat settles it. A name with no key has no rows and answers two empty
-    /// lists. This read writes nothing.</para>
+    /// lists. This read writes nothing: it does not end a quiet session, it only
+    /// reads one as gone.</para>
     /// </remarks>
     [HttpGet("{name}/failures")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
@@ -154,8 +181,6 @@ public class RunnersController(
 
         var now = time.GetUtcNow();
         var (all, personId) = await VisibleAsync(ct);
-
-        if (db.Database.IsRelational()) await sessions.MarkAllGoneAsync(db, now, ct);
 
         var joined = await Runner.JoinAsync(db, keys, ct);
         var found = joined.FirstOrDefault(r => string.Equals(r.Name, runner, StringComparison.Ordinal));
@@ -309,7 +334,7 @@ public class RunnersController(
         // A new key holds nothing and drives nothing, so nothing is read for it.
         var dto = await ProjectAsync(
             new Runner(created.Key, config, null), [], new Dictionary<string, IReadOnlyList<string>>(),
-            wallEnabled, callerPerson, await siteSettings.GetAsync(ct), await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), OpenFailures.None, time.GetUtcNow(), ct);
+            wallEnabled, callerPerson, await siteSettings.GetAsync(ct), await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), OpenFailures.None, HeldTakeovers.None, time.GetUtcNow(), ct);
 
         return new RunnerMintedDto(dto, created.Secret);
     }
@@ -363,6 +388,31 @@ public class RunnersController(
     }
 
     /// <summary>
+    /// The open takeovers that have been held, with each one's conversation, read once per request and
+    /// threaded through <see cref="ProjectAsync"/>. One only asked for is not here: it holds nothing yet.
+    /// A read never settles a takeover - the loop's own calls do.
+    /// </summary>
+    private async Task<HeldTakeovers> HeldTakeoversAsync(CancellationToken ct)
+    {
+        var rows = await db.RunnerTakeovers.AsNoTracking()
+            .Where(t => t.EndedAt == null && t.HeldAt != null)
+            .Select(t => new HeldTakeover(t.ApiKeyId, t.ConversationId, t.HeldAt!.Value, t.EndingAt != null, t.Conversation!.PersonId, t.Conversation.Title))
+            .ToListAsync(ct);
+
+        // With the wall off the caller has no person, and Yours is true for everyone: a key must not read as that.
+        return new HeldTakeovers(rows.ToDictionary(r => r.ApiKeyId), await caller.ApiKeyAsync(ct) is not null);
+    }
+
+    /// <summary>One held takeover: whose conversation holds the key's machine, and since when.</summary>
+    private sealed record HeldTakeover(Guid ApiKeyId, Guid ConversationId, DateTimeOffset HeldAt, bool Returning, Guid? PersonId, string? Title);
+
+    /// <summary>The held takeovers by runner key, and whether the caller is a key - see <see cref="HeldTakeoversAsync"/>.</summary>
+    private sealed record HeldTakeovers(IReadOnlyDictionary<Guid, HeldTakeover> ByKey, bool CallerIsKey)
+    {
+        public static readonly HeldTakeovers None = new(new Dictionary<Guid, HeldTakeover>(), false);
+    }
+
+    /// <summary>
     /// One joined row as the wire shape, resolving the owner's name and the control bits that take it.
     /// <paramref name="ended"/> false lists only the live sessions; every row fact still reads them all.
     /// </summary>
@@ -370,7 +420,7 @@ public class RunnersController(
         Runner runner, Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held,
         IReadOnlyDictionary<string, IReadOnlyList<string>> drivers, bool wallEnabled, EfPerson? callerPerson,
         SiteSettingsSnapshot site, IReadOnlySet<string> visibleKeys, IReadOnlySet<int> statusIds, IReadOnlyList<EfHatchLocalModel> localModels,
-        OpenFailures openFailures, DateTimeOffset now, CancellationToken ct, bool ended = true)
+        OpenFailures openFailures, HeldTakeovers heldTakeovers, DateTimeOffset now, CancellationToken ct, bool ended = true)
     {
         var ownerId = runner.OwnerPersonId;
         var forName = ownerId is { } id ? (await actors.ResolveAsync(ActorKind.Person, id, ct))?.Name : null;
@@ -385,6 +435,27 @@ public class RunnersController(
         // A column deleted since this rule was written is dropped on read
         // rather than carried as a ghost id nothing on the board can show.
         dto = dto with { StatusIds = dto.StatusIds.Where(statusIds.Contains).ToList() };
+
+        dto = dto with
+        {
+            ConversationsOff = runner.Config?.ConversationsOff == true,
+            CanSwitchConversations = runner.Key is { } switchKey && switchKey.IsLive(now) && Yours(ownerId, wallEnabled, callerPerson),
+        };
+
+        if (runner.Key is { } heldKey && heldTakeovers.ByKey.TryGetValue(heldKey.Id, out var takenOver))
+        {
+            // The conversation's person is named to anyone who can see the runner; its id and title are theirs alone.
+            var by = takenOver.PersonId is { } personId ? (await actors.ResolveAsync(ActorKind.Person, personId, ct))?.Name : null;
+            var theirs = !heldTakeovers.CallerIsKey && Yours(takenOver.PersonId, wallEnabled, callerPerson);
+            dto = dto with
+            {
+                TakenOver = new RunnerTakenOverDto(
+                    string.IsNullOrWhiteSpace(by) ? "someone" : by, takenOver.HeldAt,
+                    takenOver.Returning ? RunnerTakeovers.Returning : RunnerTakeovers.Held,
+                    CanGiveBack: !heldTakeovers.CallerIsKey && OwnsOrAdministers(ownerId, wallEnabled, callerPerson),
+                    theirs ? takenOver.ConversationId : null, theirs ? takenOver.Title : null),
+            };
+        }
 
         // The trains this runner last acted on, read off the stored act each
         // project carries (HA-2948) and never worked out here. Kept beside
@@ -422,8 +493,8 @@ public class RunnersController(
             dto = dto with { Signing = signingState, SigningWhy = signing.Why };
 
         // The forge sign-in reads the same way: the worst of the live loops.
-        if (dto.Forge is null && RunnerDeclaration.ForgeOf(loop) is { } forge)
-            dto = dto with { Forge = forge.State, ForgeWhy = forge.Why };
+        if (dto.Forge is null && RunnerDeclaration.ForgeOf(loop, now) is { } forge)
+            dto = dto with { Forge = forge.State, ForgeWhy = forge.Why, ForgeUntil = forge.Until };
 
         // The build this runner is on is a fact about each live loop, so the row
         // reads as the one furthest behind: a runner with one loop on an old
@@ -507,7 +578,7 @@ public class RunnersController(
                     // An ended session must not borrow the live one's claim at
                     // the same `where`.
                     var claim = sessions.IsLive(s, now) ? Holding(held, (runner.Name, s.Where ?? "")) : null;
-                    return sessions.Project(s, runner.Config, claim, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour);
+                    return sessions.Project(s, runner.Config, claim, now, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour);
                 })
                 .ToList(),
         };
@@ -622,7 +693,8 @@ public class RunnersController(
             await CarryTagsAsync(key.Id, key.Name, now, ct);
         }
 
-        var drives = (await TrainDriversAsync(key.Name, now, ct)).GetValueOrDefault(key.Name, []);
+        var (trained, election) = await TrainDriversAsync(key.Name, now, ct);
+        var drives = trained.GetValueOrDefault(key.Name, []);
 
         // What this loop is being told, kept: the Runners page runs the
         // election again on every read, and the two differing is how a loop
@@ -638,10 +710,17 @@ public class RunnersController(
         var site = await siteSettings.GetAsync(ct);
         var forName = (await ForAsync(ct))?.Name ?? key.Name;
         var localModels = await LocalModelsAsync(ct);
+        var partKeyId = await db.Parts.AsNoTracking()
+            .Where(p => p.Name == EfHatchPart.Board).Select(p => p.ApiKeyId).FirstOrDefaultAsync(ct);
 
         return RunnerSessions.Instruct(
             session, config, key.Name, forName, drives, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour, localModels, now)
-            with { BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, key.Name, now, ct) };
+            with
+            {
+                BoardBuild = await BoardBuildAsync(request, ct),
+                Restarts = Runners.Restarts(election, key.Name),
+                Part = partKeyId == key.Id ? true : null,
+            };
     }
 
     /// <summary>
@@ -800,10 +879,11 @@ public class RunnersController(
 
                 // A row born on this very beat has never been ordered.
                 var refusedModels = await RefusedFromKeyAsync(ct);
-                return Runners.Instruct(row, forName, (await TrainDriversAsync(runner, now, ct)).GetValueOrDefault(row.Name, []), null,
+                var (seededDrivers, seededElection) = await TrainDriversAsync(runner, now, ct);
+                return Runners.Instruct(row, forName, seededDrivers.GetValueOrDefault(row.Name, []), null,
                     defaultMaxTokens: site.RunnerDefaultMaxTokens, defaultMaxTokensPerHour: site.RunnerDefaultMaxTokensPerHour)
                     with { RefusedModels = refusedModels, Hold = LocalModelFit.Hold(localModels, row.Agent, row.AcceleratorMemoryBytes, refusedModels),
-                        BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, runner, now, ct) };
+                        BoardBuild = await BoardBuildAsync(request, ct), Restarts = Runners.Restarts(seededElection, runner) };
             }
         }
 
@@ -827,10 +907,11 @@ public class RunnersController(
         await RecordAsync(runner, retiredNow, now, ct, request);
 
         var refused = await RefusedFromKeyAsync(ct);
-        return Runners.Instruct(row, forName, (await TrainDriversAsync(runner, now, ct)).GetValueOrDefault(row.Name, []), order,
+        var (drivenBy, electionRead) = await TrainDriversAsync(runner, now, ct);
+        return Runners.Instruct(row, forName, drivenBy.GetValueOrDefault(row.Name, []), order,
             defaultMaxTokens: site.RunnerDefaultMaxTokens, defaultMaxTokensPerHour: site.RunnerDefaultMaxTokensPerHour)
             with { RefusedModels = refused, Hold = LocalModelFit.Hold(localModels, row.Agent, row.AcceleratorMemoryBytes, refused),
-                BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, runner, now, ct) };
+                BoardBuild = await BoardBuildAsync(request, ct), Restarts = Runners.Restarts(electionRead, runner) };
     }
 
     /// <summary>
@@ -1055,13 +1136,18 @@ public class RunnersController(
     /// reinstatement and HA-2076's stall watch - the one place a beat's
     /// instruction and the train's own pass-over can never disagree, because
     /// both read the same election.
+    ///
+    /// <para>It answers the election it last read with the drivers, so the beat tells its restarts from that
+    /// read and walks once - or twice, when a stall passed a driver over and the write changed who may drive.
+    /// A beat never walks a third time.</para>
     /// </summary>
-    private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> TrainDriversAsync(
+    private async Task<(IReadOnlyDictionary<string, IReadOnlyList<string>> Drivers, Runners.ElectionRead Read)> TrainDriversAsync(
         string runner, DateTimeOffset now, CancellationToken ct)
     {
         await ReinstateAsync(runner, now, ct);
 
-        var before = await runners.DriversAsync(db, keys, now, ct);
+        var read = await runners.ElectAsync(db, keys, now, ct);
+        var before = Runners.Drivers(read);
         var driverByProject = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, keys_) in before)
             foreach (var key in keys_)
@@ -1085,7 +1171,7 @@ public class RunnersController(
         if (stalled.Count == 0)
         {
             await db.SaveChangesAsync(ct);
-            return before;
+            return (before, read);
         }
 
         foreach (var (project, _, passedOver) in stalled)
@@ -1104,7 +1190,8 @@ public class RunnersController(
         }
         await db.SaveChangesAsync(ct);
 
-        var after = await runners.DriversAsync(db, keys, now, ct);
+        var readAfter = await runners.ElectAsync(db, keys, now, ct);
+        var after = Runners.Drivers(readAfter);
         var driverByProjectAfter = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, keys_) in after)
             foreach (var key in keys_)
@@ -1128,7 +1215,7 @@ public class RunnersController(
         }
         await db.SaveChangesAsync(ct);
 
-        return after;
+        return (after, readAfter);
     }
 
     /// <summary>
@@ -1313,7 +1400,7 @@ public class RunnersController(
         return await ProjectAsync(
             new Runner(aggregate.Key, config ?? aggregate.Config, beatRow, aggregate.Sessions),
             await runners.HeldAsync(db, claims, now, ct), await runners.DriversAsync(db, keys, now, ct),
-            wallEnabled, callerPerson, await siteSettings.GetAsync(ct), await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct);
+            wallEnabled, callerPerson, await siteSettings.GetAsync(ct), await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct);
     }
 
     /// <summary>
@@ -1396,6 +1483,70 @@ public class RunnersController(
     }
 
     /// <summary>
+    /// Switches conversations off, or back on, for one runner. Its owner's alone - not an admin's,
+    /// since a conversation is between a person and their own runner - and never a key's. Turning
+    /// them off ends every turn still queued on the runner's conversations; one a runner already
+    /// has finishes.
+    /// </summary>
+    [HttpPut("{name}/conversations")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<RunnerDto>> PutConversations(
+        string name, [FromBody] RunnerConversationsRequest? request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+        if (Named(name) is not { } runner) return BadRequest(NameRefusal);
+
+        var aggregate = (await Runner.JoinAsync(db, keys, ct)).FirstOrDefault(r => string.Equals(r.Name, runner, StringComparison.Ordinal));
+        if (aggregate?.Key is not { } key) return NotFound();
+
+        var now = time.GetUtcNow();
+        if (!key.IsLive(now)) return Conflict($"{runner}'s key is revoked");
+
+        var wallEnabled = auth.Value.Enabled;
+        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
+        if (!Yours(key.OwnerPersonId, wallEnabled, callerPerson))
+        {
+            var forName = key.OwnerPersonId is { } forId
+                ? (await actors.ResolveAsync(ActorKind.Person, forId, ct))?.Name ?? "its owner"
+                : "its owner";
+            return new ObjectResult($"only {forName} may switch conversations for {runner}")
+                { StatusCode = StatusCodes.Status403Forbidden };
+        }
+
+        if (request?.On is not { } on) return BadRequest("on is required");
+
+        var config = await db.RunnerConfigs.FirstOrDefaultAsync(c => c.ApiKeyId == key.Id, ct);
+        if (config is null)
+            db.RunnerConfigs.Add(config = new EfHatchRunnerConfig { ApiKeyId = key.Id, UpdatedAt = now });
+
+        var off = !on;
+        if (config.ConversationsOff != off)
+        {
+            config.ConversationsOff = off;
+            config.UpdatedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        // After the switch is saved, so no runner is handed one of these in between.
+        if (!on)
+        {
+            var queued = await (
+                    from t in db.ConversationTurns.AsNoTracking()
+                    join c in db.Conversations.AsNoTracking() on t.ConversationId equals c.Id
+                    where t.State == EfHatchConversationTurn.Queued && c.ApiKeyId == key.Id
+                    select t)
+                .ToListAsync(ct);
+            foreach (var turn in queued)
+                await ConversationTurnRules.EndAsync(
+                    db, turn, EfHatchConversationTurn.Failed, EfHatchConversationEvent.Error,
+                    "conversations are switched off for this runner", now, ct);
+        }
+
+        return await AnswerAsync(runner, ct);
+    }
+
+    /// <summary>
     /// Stops a runner's key working, by the runner's name. The row stays - the
     /// audit trail names this key, and a revoked runner is still listed - so
     /// this is a <c>POST</c>, not a <c>DELETE</c>. The runner's owner, or an
@@ -1451,7 +1602,7 @@ public class RunnersController(
         var drivers = await runners.DriversAsync(db, keys, now, ct);
         var site = await siteSettings.GetAsync(ct);
 
-        var dto = await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct);
+        var dto = await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct);
         return new RunnerMintedDto(dto, rotated.Secret);
     }
 
@@ -1780,27 +1931,7 @@ public class RunnersController(
         if (session.AgentDownKind != RunnerAgentDownKinds.BoardPaused)
             return Conflict($"{session.AgentDownKind} is the runner's own to clear, not the board's");
 
-        // A pause the board wrote outlives the row it was written on - see the
-        // same comment on HeartbeatSessionAsync - so a restart in this checkout
-        // would otherwise inherit it straight back. Cleared everywhere at once,
-        // ended rows included.
-        var siblings = await db.RunnerSessions
-            .Where(s => s.ApiKeyId == key.Id && s.Where == session.Where
-                && s.AgentDownKind == RunnerAgentDownKinds.BoardPaused && s.AgentDownUntil > now)
-            .ToListAsync(ct);
-
-        await stateLog.SettleAsync(db, keys, key.Name, now, ct);
-
-        foreach (var sibling in siblings)
-        {
-            sibling.AgentDownUntil = null;
-            sibling.AgentDownKind = null;
-            sibling.AgentDownLine = null;
-            sibling.PauseStreak = 0;
-        }
-
-        await db.SaveChangesAsync(ct);
-        await stateLog.RecordAsync(db, keys, key.Name, now, ct);
+        await RunnerPauseWrites.LiftAsync(db, keys, stateLog, key, session, now, ct);
         return NoContent();
     }
 
@@ -1896,7 +2027,7 @@ public class RunnersController(
         var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
         var site = await siteSettings.GetAsync(ct);
 
-        return await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct);
+        return await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct);
     }
 
     // ---- The one narrowing ----
@@ -1931,11 +2062,18 @@ public class RunnersController(
     /// lands in this same controller.
     /// </summary>
     private static bool CanControl(Guid? forPersonId, bool wallEnabled, EfPerson? callerPerson) =>
+        CanControl(forPersonId, wallEnabled, callerPerson?.Id, callerPerson?.Role);
+
+    /// <summary>
+    /// <see cref="CanControl(Guid?, bool, EfPerson?)"/> for a person known by id and role, as the part's proposal to lift a
+    /// pause asks it of the person who pressed. A person with no role is no person: nothing is theirs to control.
+    /// </summary>
+    internal static bool CanControl(Guid? forPersonId, bool wallEnabled, Guid? personId, PersonRole? role) =>
         !wallEnabled || forPersonId is not { } forId
-        || (callerPerson is not null && (callerPerson.Id == forId || callerPerson.Role >= PersonRole.Admin));
+        || (role is { } held && (personId == forId || held >= PersonRole.Admin));
 
     /// <summary>Whether this row is the caller's own: the wall off, or the caller being the row's owner. Unlike <see cref="CanControl"/>, an admin does not have it on others' rows, and nobody has it on a row that belongs to nobody.</summary>
-    private static bool Yours(Guid? forPersonId, bool wallEnabled, EfPerson? callerPerson) =>
+    internal static bool Yours(Guid? forPersonId, bool wallEnabled, EfPerson? callerPerson) =>
         !wallEnabled || (forPersonId is { } id && callerPerson?.Id == id);
 
     /// <summary>Whether the caller owns this key, or is an admin. Built on <see cref="Yours"/>, so a key that belongs to nobody is an admin's alone.</summary>
@@ -2293,8 +2431,14 @@ public class RunnersController(
             AcceleratorBackend = Fits(request.AcceleratorBackend, EfHatchRunner.MaxAcceleratorBackendLength),
             Signing = NormaliseSigning(request.Signing),
             SigningWhy = SigningWhy(request.Signing, request.SigningWhy),
-            Forge = NormaliseForge(request.Forge),
+            Conversations = request.Conversations,
+            ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy),
+            Passes = request.Passes,
+            PassesWhy = PassesWhy(request.Passes, request.PassesWhy),
+            Takeovers = request.Takeovers,
+            Forge = LimitOf(request.Forge, request.ForgeUntil, now).State,
             ForgeWhy = ForgeWhy(request.Forge, request.ForgeWhy),
+            ForgeUntil = LimitOf(request.Forge, request.ForgeUntil, now).Until,
             Os = Fits(request.Os, EfHatchRunnerSession.MaxOsLength),
             Arch = Fits(request.Arch, EfHatchRunnerSession.MaxArchLength),
             AgentVersion = Fits(request.AgentVersion, EfHatchRunnerSession.MaxAgentVersionLength),
@@ -2361,10 +2505,26 @@ public class RunnersController(
             session.SigningWhy = SigningWhy(request.Signing, request.SigningWhy);
         }
 
+        // Whether it can hold a conversation is written on the same terms.
+        if (request.Conversations is not null)
+        {
+            session.Conversations = request.Conversations;
+            session.ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy);
+        }
+
+        // And whether it can take a pass.
+        if (request.Passes is not null)
+        {
+            session.Passes = request.Passes;
+            session.PassesWhy = PassesWhy(request.Passes, request.PassesWhy);
+        }
+
+        if (request.Takeovers is not null) session.Takeovers = request.Takeovers;
+
         // The forge sign-in is written on the same terms.
         if (request.Forge is not null)
         {
-            session.Forge = NormaliseForge(request.Forge);
+            (session.Forge, session.ForgeUntil) = LimitOf(request.Forge, request.ForgeUntil, now);
             session.ForgeWhy = ForgeWhy(request.Forge, request.ForgeWhy);
         }
 
@@ -2539,6 +2699,14 @@ public class RunnersController(
         return normal is not null && Array.IndexOf(RunnerSigning.Words, normal) >= 0 ? normal : null;
     }
 
+    /// <summary>Why a session cannot hold a conversation, kept only beside a false answer and cut to one line that fits.</summary>
+    internal static string? ConversationsWhy(bool? offers, string? why) =>
+        offers == false ? Fits(why?.Split('\n', 2)[0], EfHatchRunner.MaxSigningWhyLength) : null;
+
+    /// <summary>Why a session cannot take a pass, on the terms <see cref="ConversationsWhy"/> has.</summary>
+    internal static string? PassesWhy(bool? takes, string? why) =>
+        takes == false ? Fits(why?.Split('\n', 2)[0], EfHatchRunner.MaxSigningWhyLength) : null;
+
     /// <summary>What git said, kept only beside <see cref="RunnerSigning.Fails"/> and cut to one line that fits.</summary>
     internal static string? SigningWhy(string? word, string? why) =>
         NormaliseSigning(word) == RunnerSigning.Fails
@@ -2554,6 +2722,18 @@ public class RunnersController(
     {
         var normal = word?.Trim().ToLowerInvariant();
         return normal is not null && Array.IndexOf(RunnerForge.Words, normal) >= 0 ? normal : null;
+    }
+
+    /// <summary>
+    /// The forge word and time a beat's session keeps. A <see cref="RunnerForge.Limited"/> with no time, or
+    /// with one that is not after <paramref name="now"/>, says nothing and is stored as no answer; the time
+    /// is stored in UTC and only beside that word.
+    /// </summary>
+    internal static (string? State, DateTimeOffset? Until) LimitOf(string? word, DateTimeOffset? until, DateTimeOffset now)
+    {
+        var state = NormaliseForge(word);
+        if (state != RunnerForge.Limited) return (state, null);
+        return until is { } at && at > now ? (state, at.ToUniversalTime()) : (null, null);
     }
 
     /// <summary>What the forge said, kept only beside <see cref="RunnerForge.Fails"/> and cut to one line that fits.</summary>

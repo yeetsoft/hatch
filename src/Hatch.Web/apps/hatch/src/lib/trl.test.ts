@@ -45,6 +45,17 @@ describe('barLabel', () => {
     );
   });
 
+  it('says the goal, with its day in words, after the level', () => {
+    const counts = { delivered: 4, 'not-started': 2 };
+    const goal = { level: 7, by: '2027-06-30', met: false, pastDate: false };
+
+    expect(barLabel({ level: 5, counts, goal })).toBe('TRL 5 of 9, Prototype; goal 7 by 30 June; 6 capabilities: 4 hold, 2 not started.');
+    expect(barLabel({ level: 5, counts, goal: { ...goal, pastDate: true } })).toContain('goal 7 by 30 June, past its date;');
+    expect(barLabel({ level: 7, counts, goal: { ...goal, met: true } })).toContain('goal 7 by 30 June, met;');
+    expect(barLabel({ level: 5, counts, goal: { ...goal, by: null } })).toContain('Prototype; goal 7; 6');
+    expect(barLabel({ level: 5, counts: {}, goal })).toBe('TRL 5 of 9, Prototype; goal 7 by 30 June; no capabilities.');
+  });
+
   it('says there is no level yet at 0', () => {
     expect(barLabel({ level: 0, counts: { 'not-started': 1 } })).toBe('No level yet; 1 capability: 1 not started.');
     expect(barLabel({ level: 0, counts: {} })).toBe('No level yet; no capabilities.');

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AccountRow, ChatAccountsCard, MemberPicker, SuggestionPrompt, UnlinkDialog } from './ChatAccountsCard';
 import type { ConfirmOutcome } from '../lib/chatLinks';
-import type { MeChat, MeChatLink, MeChatMember, MeChatWorkspace } from '../types';
+import type { ConversationRunner, MeChat, MeChatLink, MeChatMember, MeChatWorkspace } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -19,6 +19,7 @@ const waiting: MeChatLink = {
   stuckTickets: true,
   lastRefusal: null,
   lastRefusalAt: null,
+  assistantRunner: null,
 };
 const linked: MeChatLink = {
   id: 1,
@@ -29,6 +30,7 @@ const linked: MeChatLink = {
   stuckTickets: true,
   lastRefusal: null,
   lastRefusalAt: null,
+  assistantRunner: null,
 };
 const member = (id: string, name: string, displayName: string | null = null): MeChatMember => ({
   id,
@@ -161,6 +163,71 @@ describe('ChatAccountsCard', () => {
     const refused = { ...linked, lastRefusal: 'channel_not_found', lastRefusalAt: '2026-06-01T12:00:00Z' };
     expect(draw({ linksOn: true, workspaces: [acme(refused)] })).toContain('Slack could not send to this account');
     expect(draw({ linksOn: true, workspaces: [acme(linked)] })).not.toContain('Slack could not send to this account');
+  });
+});
+
+describe('the runner menu on a linked row', () => {
+  const runner = (name: string, state: ConversationRunner['state'] = 'idle'): ConversationRunner => ({
+    name,
+    state,
+    where: null,
+    agent: null,
+    claimKey: null,
+    why: null,
+    lastSeenAt: null,
+    live: false,
+    paused: false,
+    exhaustedUntil: null,
+    agentDownKind: null,
+    revoked: false,
+  });
+  const row = (link: MeChatLink | null, runners: ConversationRunner[] | null, assistantRunner = '') =>
+    renderToStaticMarkup(
+      <AccountRow
+        workspace={acme(link)}
+        linksOn
+        now={NOW}
+        open={false}
+        runnerFailuresChecked
+        runnerFailuresSaving={false}
+        onSwitchRunnerFailures={noop}
+        stuckTicketsChecked
+        stuckTicketsSaving={false}
+        onSwitchStuckTickets={noop}
+        runners={runners}
+        assistantRunner={assistantRunner}
+        onChooseRunner={noop}
+        onLink={noop}
+        onClose={noop}
+        onUnlink={noop}
+        onLinked={noop}
+      />,
+    );
+
+  it('draws the menu with Ask me each time and each runner by name and state, at two runners', () => {
+    const html = row(linked, [runner('Nimbus'), runner('Cirrus', 'off')]);
+    expect(html).toContain('Runner for Slack conversations');
+    expect(html).toContain('>Ask me each time<');
+    expect(html).toContain('>Nimbus (idle)<');
+    expect(html).toContain('>Cirrus (off)<');
+  });
+
+  it('selects the chosen runner, and Ask me each time where none is chosen', () => {
+    const chosen = row({ ...linked, assistantRunner: 'Cirrus' }, [runner('Nimbus'), runner('Cirrus')], 'Cirrus');
+    expect(chosen).toMatch(/<option value="Cirrus" selected="">/);
+    const none = row(linked, [runner('Nimbus'), runner('Cirrus')]);
+    expect(none).toMatch(/<option value="" selected="">Ask me each time/);
+  });
+
+  it('draws no menu at one runner, with the list unread, or on a waiting link', () => {
+    expect(row(linked, [runner('Nimbus')])).not.toContain('Runner for Slack conversations');
+    expect(row(linked, [])).not.toContain('Runner for Slack conversations');
+    expect(row(linked, null)).not.toContain('Runner for Slack conversations');
+    expect(row(waiting, [runner('Nimbus'), runner('Cirrus')])).not.toContain('Runner for Slack conversations');
+  });
+
+  it('draws no menu from the whole card before its runners are read', () => {
+    expect(draw({ linksOn: true, workspaces: [acme(linked)] })).not.toContain('Runner for Slack conversations');
   });
 });
 

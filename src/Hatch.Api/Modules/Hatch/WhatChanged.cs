@@ -242,8 +242,8 @@ public static class WhatChanged
 
     /// <summary>
     /// Look-backs beneath an ambition that a key answered inside the window, or
-    /// that nobody answered and whose issue closed inside it: the work went
-    /// ahead without a person. A person's later answer drops the line, as it
+    /// that nobody answered and whose issue closed inside it, or that the board
+    /// settled inside it: the work went ahead without a person. A person's later answer drops the line, as it
     /// drops it from the Ballot.
     /// </summary>
     private static async Task<List<AmbitionChangeLineDto>> DecidedAsync(
@@ -255,15 +255,21 @@ public static class WhatChanged
             .Distinct()
             .ToListAsync(ct);
 
-        // An unanswered merge question has no answer to date it by: the issue's
-        // closing does.
-        var closed = (await Questions.Open(db)
-            .Where(c => c.Level == QuestionLevels.MergeName && c.Issue!.ClosedAt >= since)
-            .Select(c => new { c.Id, ClosedAt = c.Issue!.ClosedAt!.Value })
-            .ToListAsync(ct))
-            .ToDictionary(c => c.Id, c => c.ClosedAt);
+        // An unanswered question has no answer to date it by. A merge question is
+        // dated by its issue's closing, and one the board settled by the
+        // settling. One statement reads both kinds.
+        var unanswered = await Questions.Open(db)
+            .Where(c => (c.Level == QuestionLevels.MergeName && c.Issue!.ClosedAt >= since) || c.SettledAt >= since)
+            .Select(c => new { c.Id, c.Level, c.Issue!.ClosedAt, c.SettledAt })
+            .ToListAsync(ct);
+        var closed = unanswered
+            .Where(c => c.Level == QuestionLevels.MergeName && c.ClosedAt >= since)
+            .ToDictionary(c => c.Id, c => c.ClosedAt!.Value);
+        var settledAt = unanswered
+            .Where(c => c.SettledAt >= since)
+            .ToDictionary(c => c.Id, c => c.SettledAt!.Value);
 
-        var ids = answered.Concat(closed.Keys).Distinct().ToList();
+        var ids = answered.Concat(closed.Keys).Concat(settledAt.Keys).Distinct().ToList();
         if (ids.Count == 0) return [];
 
         var questions = await Questions.ProjectAsync(db, (await Questions.WaitingAsync(db, ct)).Where(c => ids.Contains(c.Id)), ct);
@@ -273,7 +279,7 @@ public static class WhatChanged
             .Select(q =>
             {
                 var ambition = byKey[q.AmbitionKey!];
-                var at = q.Answers.Count > 0 ? q.Answers.Max(a => a.CreatedAt) : closed[q.Id];
+                var at = q.Answers.Count > 0 ? q.Answers.Max(a => a.CreatedAt) : closed.TryGetValue(q.Id, out var closedAt) ? closedAt : settledAt[q.Id];
 
                 return new AmbitionChangeLineDto(
                     Decided, at, ambition.Key, ambition.Title, q.IssueKey, q.IssueTitle,

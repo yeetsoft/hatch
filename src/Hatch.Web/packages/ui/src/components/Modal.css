@@ -79,6 +79,14 @@
   outline-offset: 2px;
 }
 
+/* The same 44px touch target as Button's, for a finger: the close is a press in every dialog. */
+@media (pointer: coarse) {
+  .hatch-modal__close {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 /* ---- Dialogs side by side ----
 
    A `ModalRow` is the one overlay and this row on it; a Modal inside draws only its panel. The row

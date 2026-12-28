@@ -56,6 +56,9 @@ while IFS= read -r path || [ -n "$path" ]; do
     # RunnerFailureMessagesTests.EachAdviceSentence_IsTheOneTheRunnersPageGives.
     src/Hatch.Web/apps/hatch/src/lib/runnerFailureRows.ts)
       dotnet=true ;;
+    # ReadinessMessageTests reads the words the page and the chat post share.
+    src/Hatch.Web/apps/hatch/src/lib/readinessWords.fixture.json)
+      dotnet=true ;;
     # DocsIndexTests checks the index and the headings of this file.
     docs/hatch.md)
       dotnet=true ;;

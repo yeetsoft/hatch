@@ -378,6 +378,20 @@ public class ProjectsControllerTests
     }
 
     [Fact]
+    public async Task GetProjects_ReadsInOrderOfKey()
+    {
+        var h = await NewAsync();
+        await NewBoundProjectAsync(h, "ZED");
+        await NewBoundProjectAsync(h, "BEE");
+
+        var keys = Value(await h.Projects.GetProjects(default)).Select(p => p.Key).ToList();
+
+        Assert.Contains("ZED", keys);
+        Assert.Contains("BEE", keys);
+        Assert.Equal(keys.Order(StringComparer.Ordinal), keys);
+    }
+
+    [Fact]
     public async Task GetProjects_CarriesMembersAndTheCallersCanApproveCanAdminister()
     {
         var h = await NewAsync();
@@ -925,6 +939,251 @@ public class ProjectsControllerTests
 
         Assert.Equal(countBefore, await h.Db.ProjectMembers.CountAsync());
         Assert.Equal(countBefore, result.Count);
+    }
+
+    // ---- Members: forge account and pre-approval switch ----
+
+    private static ProjectMemberWriteRequest Owner(string? login = null, bool? on = null) =>
+        new(ProjectMemberRole.Owner, login, on);
+
+    private static async Task<EfHatchProjectMember> RowAsync(Harness h, int projectId, Guid personId) =>
+        await h.Db.ProjectMembers.AsNoTracking().SingleAsync(m => m.ProjectId == projectId && m.PersonId == personId);
+
+    [Fact]
+    public async Task AnOwnerSettingAForgeAccount_StoresItTrimmedAsTypedAndClearingItWithEmptyRemovesIt()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var set = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("  Nathan-Dev "), default));
+        Assert.Equal("Nathan-Dev", Assert.Single(set).ForgeLogin);
+        Assert.Equal("Nathan-Dev", (await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+
+        var cleared = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(""), default));
+        Assert.Null(Assert.Single(cleared).ForgeLogin);
+        Assert.Null((await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task TurningTheSwitchOnAndOff_StampsWhoAndWhen()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+
+        var added = Value(await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", null), default));
+        var fresh = added.Single(m => m.PersonId == alice.Id);
+        Assert.False(fresh.PreApprovesPullRequests);
+        Assert.Null(fresh.PreApprovesPullRequestsBy);
+        Assert.Null(fresh.PreApprovesPullRequestsAt);
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var on = Value(await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, null, true), default)).Single(m => m.PersonId == alice.Id);
+        Assert.True(on.PreApprovesPullRequests);
+        Assert.Equal("alice-dev", on.ForgeLogin);
+        Assert.Equal(h.Nathan.Name, on.PreApprovesPullRequestsBy);
+        Assert.Equal(Now.AddHours(1), on.PreApprovesPullRequestsAt);
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var off = Value(await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, null, false), default)).Single(m => m.PersonId == alice.Id);
+        Assert.False(off.PreApprovesPullRequests);
+        Assert.Equal(Now.AddHours(2), off.PreApprovesPullRequestsAt);
+        Assert.Equal("alice-dev", (await RowAsync(h, created.Id, alice.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task AMemberAddedWithTheSwitchOn_IsStampedAtCreation()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+
+        await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", true), default);
+
+        var row = await RowAsync(h, created.Id, alice.Id);
+        Assert.True(row.PreApprovesPullRequests);
+        Assert.Equal(h.Nathan.Name, row.PreApprovesPullRequestsBy);
+        Assert.Equal(Now, row.PreApprovesPullRequestsAt);
+    }
+
+    [Fact]
+    public async Task TheSwitchOnWithNoForgeAccount_Is400AndWritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(null, true), default);
+
+        Assert.Contains("forge account", Assert.IsType<BadRequestObjectResult>(result.Result).Value!.ToString());
+        Assert.False((await RowAsync(h, created.Id, h.Nathan.Id)).PreApprovesPullRequests);
+    }
+
+    [Fact]
+    public async Task ClearingTheAccountWhileTheSwitchStaysOn_Is400AndChangesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev", true), default);
+
+        var result = await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(""), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        var row = await RowAsync(h, created.Id, h.Nathan.Id);
+        Assert.Equal("nathan-dev", row.ForgeLogin);
+        Assert.True(row.PreApprovesPullRequests);
+    }
+
+    [Fact]
+    public async Task ClearingTheAccountAndSwitchingOffInOneCall_Succeeds()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev", true), default);
+
+        var result = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("", false), default));
+
+        var member = Assert.Single(result);
+        Assert.Null(member.ForgeLogin);
+        Assert.False(member.PreApprovesPullRequests);
+    }
+
+    [Fact]
+    public async Task AForgeAccountOverTheLimit_Is400AndAtTheLimitIsAccepted()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var over = await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(new string('x', ContributionRequest.MaxAuthorLoginLength + 1)), default);
+        Assert.IsType<BadRequestObjectResult>(over.Result);
+        Assert.Null((await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+
+        var at = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(new string('x', ContributionRequest.MaxAuthorLoginLength)), default));
+        Assert.Equal(ContributionRequest.MaxAuthorLoginLength, Assert.Single(at).ForgeLogin!.Length);
+    }
+
+    [Theory]
+    [InlineData("alice-dev")]
+    [InlineData("Alice-DEV")]
+    public async Task AForgeAccountAnotherMemberHolds_Is409NamingThemEvenWhenOnlyTheCaseDiffers(string typed)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", null), default);
+
+        var result = await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(typed), default);
+
+        var message = Assert.IsType<ConflictObjectResult>(result.Result).Value!.ToString();
+        Assert.Contains("Alice", message);
+        Assert.Null((await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task AMemberChangingTheCaseOfTheirOwnAccount_Is200()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev"), default);
+
+        var result = Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("Nathan-Dev"), default));
+
+        Assert.Equal("Nathan-Dev", Assert.Single(result).ForgeLogin);
+        Assert.Equal("Nathan-Dev", (await RowAsync(h, created.Id, h.Nathan.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task TheSameForgeAccountOnTwoProjects_IsAccepted()
+    {
+        var h = await NewAsync();
+        var one = Created(await h.Projects.CreateProject(new ProjectCreateRequest("ONE", "One"), default));
+        var two = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TWO", "Two"), default));
+        var alice = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(one.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "shared", null), default);
+
+        var result = await h.Projects.PutMember(two.Id, h.Nathan.Id, Owner("shared"), default);
+
+        Assert.Equal("shared", Assert.Single(Value(result)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task AKey_IsRefusedTheForgeFieldsBeforeAnythingElse()
+    {
+        var h = await NewAsync(program: true);
+
+        var put = await h.Projects.PutMember(h.ProjectId, Guid.NewGuid(), Owner("someone", true), default);
+
+        Assert.Equal(403, ((ObjectResult)put.Result!).StatusCode);
+        Assert.Empty(await h.Db.ProjectMembers.Where(m => m.ForgeLogin != null).ToListAsync());
+    }
+
+    [Fact]
+    public async Task ANonOwnerPerson_IsRefusedTheForgeFields()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Principal = alice;
+        h.Actors.Me = alice;
+
+        var put = await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", true), default);
+
+        Assert.Equal(403, ((ObjectResult)put.Result!).StatusCode);
+        Assert.Null((await RowAsync(h, created.Id, alice.Id)).ForgeLogin);
+    }
+
+    [Fact]
+    public async Task ReSendingTheAccountAndSwitchAMemberAlreadyHolds_WritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev", true), default);
+        var before = await RowAsync(h, created.Id, h.Nathan.Id);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        Value(await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner(" nathan-dev ", true), default));
+
+        var after = await RowAsync(h, created.Id, h.Nathan.Id);
+        Assert.Equal(before.PreApprovesPullRequestsAt, after.PreApprovesPullRequestsAt);
+        Assert.Equal(before.ForgeLogin, after.ForgeLogin);
+        Assert.Equal(Now, after.PreApprovesPullRequestsAt);
+    }
+
+    [Fact]
+    public async Task AnOldClientSendingOnlyARole_ChangesNeitherTheAccountNorTheSwitch()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver, "alice-dev", true), default);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        Value(await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default));
+
+        var row = await RowAsync(h, created.Id, alice.Id);
+        Assert.Equal(ProjectMemberRole.Owner, row.Role);
+        Assert.Equal("alice-dev", row.ForgeLogin);
+        Assert.True(row.PreApprovesPullRequests);
+        Assert.Equal(Now, row.PreApprovesPullRequestsAt);
+    }
+
+    [Fact]
+    public async Task GetMembersAndGetProjects_CarryTheAccountAndTheSwitch()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutMember(created.Id, h.Nathan.Id, Owner("nathan-dev", true), default);
+
+        var members = Assert.Single(Value(await h.Projects.GetMembers(created.Id, default)));
+        var onBoard = Assert.Single(Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).Members);
+
+        foreach (var member in new[] { members, onBoard })
+        {
+            Assert.Equal("nathan-dev", member.ForgeLogin);
+            Assert.True(member.PreApprovesPullRequests);
+            Assert.Equal(h.Nathan.Name, member.PreApprovesPullRequestsBy);
+            Assert.Equal(Now, member.PreApprovesPullRequestsAt);
+        }
     }
 
     // ---- Landing ----
@@ -1924,6 +2183,90 @@ public class ProjectsControllerTests
         Assert.Equal(Now.AddDays(-1), result.NoCodeClosesAt);
     }
 
+    // ---- Screening: runners read pitches ----
+
+    [Fact]
+    public async Task AKey_Is403OnPutScreening()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutScreening(h.ProjectId, new ProjectScreeningWriteRequest(false), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.True((await h.Db.Projects.FindAsync(h.ProjectId))!.ScreensPitches);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutScreeningNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(false), default);
+
+        Assert.Contains("403", Reason(result.Result));
+        Assert.Contains("only an owner of TST may change whether runners read its pitches", Reason(result.Result));
+        Assert.True((await h.Db.Projects.FindAsync(created.Id))!.ScreensPitches);
+    }
+
+    [Fact]
+    public async Task PutScreening_WithoutOn_Is400AndChangesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(null), default);
+
+        Assert.Contains("400", Reason(result.Result));
+        Assert.Contains("screening is set with on: true or on: false", Reason(result.Result));
+        Assert.True((await h.Db.Projects.FindAsync(created.Id))!.ScreensPitches);
+    }
+
+    [Fact]
+    public async Task PutScreening_OnAnUnknownProject_IsNotFound()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Projects.PutScreening(h.ProjectId + 1000, new ProjectScreeningWriteRequest(false), default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task ANewProject_ReadsPitchesFromOutside_AndTheSwitchRoundTripsThroughGetProjects()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        Assert.True(created.ScreensPitches);
+        Assert.True(Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).ScreensPitches);
+
+        var off = Value(await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(false), default));
+
+        Assert.False(off.ScreensPitches);
+        Assert.False(Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).ScreensPitches);
+
+        await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(true), default);
+
+        Assert.True(Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).ScreensPitches);
+    }
+
+    [Fact]
+    public async Task ResendingTheScreeningAProjectAlreadyHolds_WritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(false), default);
+        h.Db.ChangeTracker.Clear();
+
+        var result = Value(await h.Projects.PutScreening(created.Id, new ProjectScreeningWriteRequest(false), default));
+
+        Assert.False(result.ScreensPitches);
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+    }
+
     [Fact]
     public async Task ProjectDto_RoundTripsNoCodeClosesFieldsThroughGetProjects()
     {
@@ -2179,10 +2522,10 @@ public class ProjectsControllerTests
     {
         var h = await NewAsync(program: true);
 
-        var result = await h.Projects.PutKeysPickModels(h.ProjectId, new ProjectKeysPickModelsWriteRequest(true), default);
+        var result = await h.Projects.PutKeysPickModels(h.ProjectId, new ProjectKeysPickModelsWriteRequest(false), default);
 
         Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
-        Assert.False((await h.Db.Projects.FindAsync(h.ProjectId))!.KeysPickModels);
+        Assert.True((await h.Db.Projects.FindAsync(h.ProjectId))!.KeysPickModels);
     }
 
     [Fact]
@@ -2194,12 +2537,12 @@ public class ProjectsControllerTests
         await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
         h.Actors.Me = approver;
 
-        var result = await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+        var result = await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default);
 
         Assert.Contains("403", Reason(result.Result));
         Assert.Contains("only an owner of TST may change whether keys may set picks", Reason(result.Result));
         var row = (await h.Db.Projects.FindAsync(created.Id))!;
-        Assert.False(row.KeysPickModels);
+        Assert.True(row.KeysPickModels);
         Assert.Null(row.KeysPickModelsBy);
         Assert.Null(row.KeysPickModelsAt);
     }
@@ -2215,19 +2558,19 @@ public class ProjectsControllerTests
     }
 
     [Fact]
-    public async Task KeysPickModels_IsOffOnANewProject_AndTheReadShowsWhoTurnedItOnAndWhen()
+    public async Task KeysPickModels_IsOnOnANewProject_AndTheReadShowsWhoTurnedItOffAndWhen()
     {
         var h = await NewAsync();
         var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
 
-        Assert.False(created.KeysPickModels);
+        Assert.True(created.KeysPickModels);
         Assert.Null(created.KeysPickModelsBy);
         Assert.Null(created.KeysPickModelsAt);
 
-        await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+        await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default);
 
         var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
-        Assert.True(read.KeysPickModels);
+        Assert.False(read.KeysPickModels);
         Assert.Equal(h.Nathan.Name, read.KeysPickModelsBy);
         Assert.Equal(Now, read.KeysPickModelsAt);
     }
@@ -2238,24 +2581,24 @@ public class ProjectsControllerTests
         var h = await NewAsync();
         var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
 
-        var fresh = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default));
+        var fresh = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default));
         Assert.Null(fresh.KeysPickModelsBy);
         Assert.Null(fresh.KeysPickModelsAt);
 
-        await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+        await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default);
         var row = (await h.Db.Projects.FindAsync(created.Id))!;
         row.KeysPickModelsBy = "someone earlier";
         row.KeysPickModelsAt = Now.AddDays(-1);
         await h.Db.SaveChangesAsync();
 
-        var again = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default));
+        var again = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default));
         Assert.Equal("someone earlier", again.KeysPickModelsBy);
         Assert.Equal(Now.AddDays(-1), again.KeysPickModelsAt);
 
-        var off = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default));
-        Assert.False(off.KeysPickModels);
-        Assert.Equal(h.Nathan.Name, off.KeysPickModelsBy);
-        Assert.Equal(Now, off.KeysPickModelsAt);
+        var on = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default));
+        Assert.True(on.KeysPickModels);
+        Assert.Equal(h.Nathan.Name, on.KeysPickModelsBy);
+        Assert.Equal(Now, on.KeysPickModelsAt);
     }
 
     // ---- Allows unsigned commits ----
@@ -2663,6 +3006,8 @@ public class ProjectsControllerTests
         Assert.Empty(created.FeedColumnIds);
         Assert.Equal("", created.FeedBrief);
         Assert.Equal(ProjectFeed.DefaultDailyLimit, created.FeedDailyLimit);
+        Assert.Equal(ProjectShaping.DefaultDailyLimit, created.ShapingDailyLimit);
+        Assert.Equal(ProjectShaping.DefaultDailyLimit, Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id).ShapingDailyLimit);
     }
 
     [Fact]
@@ -2674,6 +3019,285 @@ public class ProjectsControllerTests
 
         Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
     }
+
+    [Fact]
+    public async Task AKey_Is403OnPutShaping()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutShaping(h.ProjectId, new ProjectShapingWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutShapingNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Contains("TST", Reason(result.Result));
+        Assert.Equal(ProjectShaping.DefaultDailyLimit, (await h.Db.Projects.FindAsync(created.Id))!.ShapingDailyLimit);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    [InlineData(101)]
+    public async Task AShapingLimitOutsideOneToAHundred_IsRefused_AndWritesNothing(int limit)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(limit), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(ProjectShaping.DefaultDailyLimit, (await h.Db.Projects.FindAsync(created.Id))!.ShapingDailyLimit);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(100)]
+    public async Task AnOwner_SetsTheShapingLimit_AndTheSameValueAgainWritesNothing(int limit)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.Equal(limit, Value(await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(limit), default)).ShapingDailyLimit);
+        Assert.Equal(limit, (await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id)).ShapingDailyLimit);
+
+        h.Db.ChangeTracker.Clear();
+        Assert.IsType<ProjectDto>(Value(await h.Projects.PutShaping(created.Id, new ProjectShapingWriteRequest(limit), default)));
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+    }
+
+    [Fact]
+    public async Task APutShapingOnNoProject_Is404()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Projects.PutShaping(999_999, new ProjectShapingWriteRequest(8), default)).Result);
+    }
+
+    [Fact]
+    public async Task AFreshProject_ClimbsThreeAreasAtOnce()
+    {
+        var h = await NewAsync();
+
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.Equal(3, created.AreasClimbingAtOnce);
+    }
+
+    [Fact]
+    public async Task AKey_Is403OnPutClimbs()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutClimbs(h.ProjectId, new ProjectClimbsWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutClimbsNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutClimbs(created.Id, new ProjectClimbsWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Contains("TST", Reason(result.Result));
+        Assert.Equal(ProjectClimbs.DefaultAtOnce, (await h.Db.Projects.FindAsync(created.Id))!.AreasClimbingAtOnce);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    [InlineData(101)]
+    public async Task AClimbCountOutsideOneToAHundred_IsRefused_AndWritesNothing(int atOnce)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutClimbs(created.Id, new ProjectClimbsWriteRequest(atOnce), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal("400: areas climbing at once is 1 to 100", Reason(result.Result));
+        Assert.Equal(ProjectClimbs.DefaultAtOnce, (await h.Db.Projects.FindAsync(created.Id))!.AreasClimbingAtOnce);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(100)]
+    public async Task AnOwner_SetsTheClimbCount_AndTheSameValueAgainWritesNothing(int atOnce)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var set = Assert.IsType<ProjectDto>(Value(await h.Projects.PutClimbs(created.Id, new ProjectClimbsWriteRequest(atOnce), default)));
+        Assert.Equal(atOnce, set.AreasClimbingAtOnce);
+        Assert.Equal(atOnce, (await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id)).AreasClimbingAtOnce);
+
+        h.Db.ChangeTracker.Clear();
+        Assert.IsType<ProjectDto>(Value(await h.Projects.PutClimbs(created.Id, new ProjectClimbsWriteRequest(atOnce), default)));
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+    }
+
+    [Fact]
+    public async Task APutClimbsOnNoProject_Is404()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Projects.PutClimbs(999_999, new ProjectClimbsWriteRequest(8), default)).Result);
+    }
+
+    // ---- The agent allowance: pitches a day an agent's yes may start ----
+
+    [Fact]
+    public async Task AFreshProject_LetsAnAgentStartNothing_AndNamesNoSetter()
+    {
+        var h = await NewAsync();
+
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.Equal(0, created.AgentAllowancePerDay);
+        Assert.Null(created.AgentAllowanceSetBy);
+        Assert.False(created.AgentAllowanceHoldsNothing);
+    }
+
+    [Fact]
+    public async Task AKey_Is403OnPutAgentAllowance()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutAgentAllowance(h.ProjectId, new ProjectAgentAllowanceWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Equal(0, (await h.Db.Projects.FindAsync(h.ProjectId))!.AgentAllowancePerDay);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutAgentAllowanceNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(8), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Contains("only an owner of TST may change how many pitches an agent's yes may start a day", Reason(result.Result));
+        Assert.Equal(0, (await h.Db.Projects.FindAsync(created.Id))!.AgentAllowancePerDay);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public async Task AnAgentAllowanceOutsideZeroToAHundred_IsRefused_AndWritesNothing(int perDay)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(perDay), default);
+
+        Assert.Equal("400: an agent allowance is 0 to 100 pitches a day", Reason(result.Result));
+        Assert.Equal(0, (await h.Db.Projects.FindAsync(created.Id))!.AgentAllowancePerDay);
+        Assert.Empty(await AllowanceEventsAsync(h, created.Id));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(100)]
+    public async Task AnOwner_SetsTheAgentAllowance_AndTheSameValueAgainWritesNothing(int perDay)
+    {
+        var h = await NewAsync();
+        var owner = h.Actors.Me!;
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var set = Assert.IsType<ProjectDto>(Value(await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(perDay), default)));
+        Assert.Equal(perDay, set.AgentAllowancePerDay);
+        Assert.Equal(owner.Name, set.AgentAllowanceSetBy);
+        Assert.False(set.AgentAllowanceHoldsNothing);
+        Assert.Equal(owner.Id, (await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id)).AgentAllowanceSetBy);
+
+        h.Db.ChangeTracker.Clear();
+        Assert.IsType<ProjectDto>(Value(await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(perDay), default)));
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+        Assert.Single(await AllowanceEventsAsync(h, created.Id));
+    }
+
+    [Fact]
+    public async Task EachChangeOfTheAgentAllowance_LeavesAnEventWithTheNumberBeforeAndAfter_AndWhoSetIt()
+    {
+        var h = await NewAsync();
+        var owner = h.Actors.Me!;
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(8), default);
+        await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(0), default);
+
+        var events = await AllowanceEventsAsync(h, created.Id);
+        Assert.Equal(["""{"from":0,"to":8}""", """{"from":8,"to":0}"""], events.Select(e => e.Payload));
+        Assert.All(events, e => Assert.Equal(owner.Name, e.Actor));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnAllowanceWhoseSetterNoLongerOwns_HoldsNothing_UntilAnOwnerSetsItAgain(bool removed)
+    {
+        var h = await NewAsync();
+        var first = h.Actors.Me!;
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(8), default);
+        var second = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, second.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default);
+        h.Actors.Me = second;
+
+        if (removed) await h.Projects.DeleteMember(created.Id, first.Id, default);
+        else await h.Projects.PutMember(created.Id, first.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.Equal(8, read.AgentAllowancePerDay);
+        Assert.Null(read.AgentAllowanceSetBy);
+        Assert.True(read.AgentAllowanceHoldsNothing);
+
+        // The same number is how the other owner takes it up.
+        var again = Assert.IsType<ProjectDto>(Value(await h.Projects.PutAgentAllowance(created.Id, new ProjectAgentAllowanceWriteRequest(8), default)));
+        Assert.Equal(second.Name, again.AgentAllowanceSetBy);
+        Assert.False(again.AgentAllowanceHoldsNothing);
+        Assert.Equal("""{"from":8,"to":8}""", (await AllowanceEventsAsync(h, created.Id))[^1].Payload);
+    }
+
+    [Fact]
+    public async Task APutAgentAllowanceOnNoProject_Is404()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Projects.PutAgentAllowance(999_999, new ProjectAgentAllowanceWriteRequest(8), default)).Result);
+    }
+
+    private static Task<List<EfHatchProjectEvent>> AllowanceEventsAsync(Harness h, int projectId) =>
+        h.Db.ProjectEvents.AsNoTracking()
+            .Where(e => e.ProjectId == projectId && e.Kind == EfHatchProjectEvent.AgentAllowanceChanged)
+            .OrderBy(e => e.Id)
+            .ToListAsync();
 
     [Fact]
     public async Task ANonOwnerApprover_Is403OnPutFeedNamingTheProjectKey()
@@ -2852,6 +3476,84 @@ public class ProjectsControllerTests
         Created(await h.Projects.CreateProject(new ProjectCreateRequest("BEE", "Bee"), default));
 
         var keys = Value(await h.Projects.GetFeeds(default)).Select(f => f.ProjectKey).ToList();
+
+        Assert.Equal(["AER", "BEE", "ZED"], keys);
+    }
+
+    private static async Task AddOutsidePitchesAsync(Harness h, int projectId, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            h.Db.Pitches.Add(new EfHatchPitch
+            {
+                ProjectId = projectId,
+                Title = "An idea",
+                Body = "Why it is worth doing.",
+                SourceKind = PitchSourceKinds.Outside,
+                Source = "support-desk",
+                FiledBy = "someone",
+                State = PitchStates.Waiting,
+                CreatedAt = Now.AddMinutes(i),
+                UpdatedAt = Now,
+            });
+        }
+
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AKeyReadingTheScreenings_GetsTheVerdictsSentenceAndCount()
+    {
+        var h = await NewAsync(program: true);
+        await AddPlaybookRowsAsync(h, h.ProjectId, 1);
+        await AddOutsidePitchesAsync(h, h.ProjectId, 4);
+
+        var screening = Assert.Single(Value(await h.Projects.GetScreenings(default)));
+
+        Assert.Equal(h.ProjectId, screening.ProjectId);
+        Assert.Equal("AER", screening.ProjectKey);
+        Assert.True(screening.On);
+        Assert.Equal(4, screening.Unread);
+        Assert.Equal("due", screening.Kind);
+        Assert.Equal("AER: 4 pitches from outside unread. A screening for 4 is due.", screening.Sentence);
+        Assert.Null(screening.OpenKey);
+    }
+
+    [Fact]
+    public async Task AProjectWithNoRowForScreenings_SaysSo()
+    {
+        var h = await NewAsync();
+        await AddOutsidePitchesAsync(h, h.ProjectId, 2);
+
+        var screening = Assert.Single(Value(await h.Projects.GetScreenings(default)));
+
+        Assert.Equal("noRow", screening.Kind);
+        Assert.Equal("AER: 2 pitches from outside unread. No playbook row would run a screening.", screening.Sentence);
+    }
+
+    [Fact]
+    public async Task AProjectNotScreening_AnswersOffAndNoneUnread()
+    {
+        var h = await NewAsync();
+        await AddOutsidePitchesAsync(h, h.ProjectId, 2);
+        (await h.Db.Projects.FirstAsync(p => p.Id == h.ProjectId)).ScreensPitches = false;
+        await h.Db.SaveChangesAsync();
+
+        var screening = Assert.Single(Value(await h.Projects.GetScreenings(default)));
+
+        Assert.False(screening.On);
+        Assert.Equal("off", screening.Kind);
+        Assert.Equal(0, screening.Unread);
+    }
+
+    [Fact]
+    public async Task TheScreenings_AnswerInKeyOrder()
+    {
+        var h = await NewAsync();
+        Created(await h.Projects.CreateProject(new ProjectCreateRequest("ZED", "Zed"), default));
+        Created(await h.Projects.CreateProject(new ProjectCreateRequest("BEE", "Bee"), default));
+
+        var keys = Value(await h.Projects.GetScreenings(default)).Select(f => f.ProjectKey).ToList();
 
         Assert.Equal(["AER", "BEE", "ZED"], keys);
     }
@@ -3568,6 +4270,69 @@ public class ProjectsControllerTests
         var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
         Assert.Equal(ProjectPriorities.Normal, read.Priority);
         Assert.Equal(Now.AddMinutes(3), read.PriorityAt);
+    }
+
+    private static async Task<List<(string Actor, DateTimeOffset At, string? From, string? To, DateTimeOffset? Since, long? AreaId, long? CapabilityId)>> LevelEventsAsync(Harness h, int projectId)
+    {
+        var rows = await h.Db.ProjectEvents.AsNoTracking()
+            .Where(e => e.ProjectId == projectId && e.Kind == EfHatchProjectEvent.PriorityChanged)
+            .OrderBy(e => e.Id).ToListAsync();
+
+        return rows.Select(e =>
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(e.Payload!);
+            var root = json.RootElement;
+            var since = root.GetProperty("since");
+            return (e.Actor, e.At, root.GetProperty("from").GetString(), root.GetProperty("to").GetString(),
+                since.ValueKind == System.Text.Json.JsonValueKind.Null ? (DateTimeOffset?)null : since.GetDateTimeOffset(),
+                e.AreaId, e.CapabilityId);
+        }).ToList();
+    }
+
+    [Fact]
+    public async Task EachChangeOfLevel_WritesOneEvent_WithWhatItReplacedAndWhenThatWasSet()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        h.Time.SetUtcNow(Now.AddMinutes(1));
+        await PutLevel(h, created.Id, ProjectPriorities.Paused);
+        h.Time.SetUtcNow(Now.AddMinutes(2));
+        await PutLevel(h, created.Id, ProjectPriorities.Normal);
+
+        var events = await LevelEventsAsync(h, created.Id);
+        Assert.Equal(2, events.Count);
+        // The first replaces a level never set: no since.
+        Assert.Equal((h.Nathan.Name, Now.AddMinutes(1), "normal", "paused", (DateTimeOffset?)null, (long?)null, (long?)null), events[0]);
+        // The second replaces the one set a minute before.
+        Assert.Equal((h.Nathan.Name, Now.AddMinutes(2), "paused", "normal", (DateTimeOffset?)Now.AddMinutes(1), (long?)null, (long?)null), events[1]);
+    }
+
+    [Fact]
+    public async Task TheSameLevel_OrARefusedCall_WritesNoEvent()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        await PutLevel(h, created.Id, ProjectPriorities.Normal);
+        await h.Projects.PutPriority(created.Id, new ProjectPriorityWriteRequest("nonsense"), default);
+        h.Actors.Me = h.Actors.AddPerson("Bob");
+        await h.Projects.PutPriority(created.Id, new ProjectPriorityWriteRequest(ProjectPriorities.Paused), default);
+
+        Assert.Empty(await LevelEventsAsync(h, created.Id));
+    }
+
+    [Fact]
+    public async Task ALevelChange_ShowsInNeitherAnAreasHistoryNorACapabilitys()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        await PutLevel(h, created.Id, ProjectPriorities.Paused);
+
+        var event_ = Assert.Single(await h.Db.ProjectEvents.AsNoTracking().Where(e => e.ProjectId == created.Id).ToListAsync());
+        Assert.Null(event_.AreaId);
+        Assert.Null(event_.CapabilityId);
     }
 
     [Fact]

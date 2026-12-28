@@ -33,6 +33,11 @@ make test-e2e
 database. `make test-e2e` builds the hatch bundle and runs only the browser
 cases.
 
+It runs them in two passes, and each pass prints its own `Passed:` count. The
+first is the cases without `Phone` in their name; the second is those with it,
+one class at a time. A new phone case needs `Phone` in its class or method name,
+or it runs in the first pass.
+
 **WebKit on macOS 14 does not open a page.** Playwright stopped updating its
 WebKit build for macOS 14 (`make browsers` prints "frozen webkit browser"), and
 the current client sets `PushAPIEnabled` on every new page, which that build
@@ -42,6 +47,14 @@ Chromium smoke passes there; the two `iPhone 14 Pro` cases time out inside
 `opening the page`, leaving a `trace.zip` with no `page.png`. Playwright's
 warning says to update the OS; the builds for newer macOS releases are the ones
 it still updates.
+
+**`make test-e2e` runs the phone cases apart, one class at a time.** With classes running
+together, several queue for the one WebKit case and each spends its own budget waiting, so
+phone cases fail `waiting for the WebKit lease` with nothing wrong in them. The cases with
+`Phone` in their name run in a second pass, with `xUnit.MaxParallelThreads=1`, and each
+pass prints its own count. A new phone case needs `Phone` in its class or method name. A
+WebKit case without it runs in the first pass, beside other classes. `make test-api` and
+`make test-api-db` still run every class together.
 
 **WebKit runs one case at a time, on a browser replaced every ten, on every platform.**
 On macOS, WebKit's GPU process draws into IOSurfaces, graphics buffers the
@@ -81,6 +94,12 @@ WebKit `trace.zip` opens with its DOM snapshots, actions and network, but no fil
 screenshots; the viewport `page.png` a failed case leaves is the picture. Chromium's
 trace is unchanged.
 
+`make test-api API_FILTER=<fragment>` and `make test-api-db API_FILTER=<fragment>`
+narrow the API suite the same way, to the classes whose full name contains the
+fragment; a coding session runs the tests its change needs this way and leaves the
+full suite to the pull request's checks. A fragment that matches nothing still exits 0:
+read the `Passed:` count.
+
 An unfiltered `make test-e2e`, or `make test-api` (which runs these cases too),
 has not been measured past that 65-case batch, so on a Mac somebody is using,
 run a small batch with a fragment (`make test-e2e E2E_FILTER=<fragment>`) and
@@ -116,7 +135,8 @@ copied) and its browser from a per-process shared launch
 that is not installed is a skip, as before.
 `make test-e2e E2E_FILTER=<fragment>` narrows a run to the classes whose full
 name contains the fragment, so `make test-e2e E2E_FILTER=E2e.Board` runs the
-board cases alone.
+board cases alone. `API_FILTER` does the same for `make test-api` and
+`make test-api-db`.
 
 `OmittedRunnersTests.cs` drives the issue page's Omitted runners section against
 the real host: an own, a recused and an inherited row, Lift, Omit, the refusal
@@ -169,6 +189,21 @@ From a fresh checkout, in order:
   wall up, `--load-storage` is the way in.
 - **Never the Vite dev server.** What the browser renders has to be what ships.
 - `screenshot --help` also lists `--viewport-size`, `--full-page` and the rest.
+
+## Starting a browser by hand
+
+Prefer `hatch render` or the Playwright driver. Both already pass
+`--use-mock-keychain`, which stops macOS asking for the login keychain
+password. A browser started any other way, such as a one-off script or
+`chrome --headless`, passes that flag too. It is harmless off macOS.
+
+- Give it its own `--user-data-dir`, so it shares nothing with the operator's
+  browser.
+- Close it when the check ends, in a `finally` or a `trap`, so a failed check
+  closes it too. A browser left running is a menu bar icon the operator has to
+  clear.
+- End a leftover one by its id, never by program name: the house rule in the
+  runner prompt.
 
 ## Open a trace
 

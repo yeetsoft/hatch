@@ -4,6 +4,7 @@ using Hatch.Api.Modules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -281,8 +282,8 @@ internal static class MinimalDatabases
     /// </summary>
     public static async Task MigrateAsync(string hatch)
     {
-        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(hatch).Options))
-            await db.Database.MigrateAsync();
+        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(hatch, CoreMigrations.Pin).Options))
+            await CoreMigrations.MigrateAsync(db, NullLogger.Instance);
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Hatch"] = hatch })

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button, Field, Modal, ProjectMark, safeColor } from '@hatch/ui';
 import {
   claimProject,
@@ -20,8 +20,11 @@ import {
   putProjectAllowsUnsignedCommits,
   putProjectKeysPickModels,
   putProjectDecisionsLimit,
+  putProjectQuestionClock,
   putProjectFeed,
+  putProjectScreening,
   getProjectFeeds,
+  getProjectScreenings,
   putProjectOnePrPolicy,
   putProjectStoriesOnEpics,
   putProjectLanding,
@@ -35,7 +38,11 @@ import {
 } from '../api/client';
 import { message } from '../lib/errors';
 import { boardColumns } from '../lib/columns';
-import { feedSentence, feedStandingSentence } from '../lib/feedSentence';
+import {
+  feedSentence,
+  feedStandingSentence,
+  screeningStandingSentence,
+} from '../lib/feedSentence';
 import { feedColumnChoices, suggestedFeedColumns } from '../lib/feedColumns';
 import { changelogSentence } from '../lib/changelogFiles';
 import { declarationSentence, fileForRepository, invalidSentence } from '../lib/dependencyFiles';
@@ -50,7 +57,10 @@ import {
   projectAllowsUnsignedCommitsDiff,
   projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
+  projectQuestionClockDiff,
   projectFeedDiff,
+  projectScreeningDiff,
+  screeningWaitsForPerson,
   projectOnePrPolicyDiff,
   projectStoriesOnEpicsDiff,
   projectDraftDiff,
@@ -65,21 +75,27 @@ import {
 } from '../lib/projectDraft';
 import { levelAfterPress } from '../lib/projectLevel';
 import { runnerTagsSentence } from '../lib/runnerTags';
+import { memberAwayText } from '../lib/awayUntil';
+import { questionWaitsSentence, type QuestionLevel, type Wait, type WaitUnit } from '../lib/questionWaits';
 import {
   hasOwner,
   openProjectMembersDraft,
+  preApprovalObjection,
   projectMembersDiff,
   removeObjection,
   reroled,
   roleObjection,
+  withForgeLogin,
   withMember,
   withoutMember,
+  withPreApproval,
   type ProjectMembersDraft,
 } from '../lib/projectMembers';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { pullRequestWords } from '../lib/pullRequest';
 import { hasMergeColumn } from '../lib/protectedColumns';
 import { moved, repositoryObjection, withoutRemote, withRemote } from '../lib/repositories';
+import { savedThenClose } from '../lib/savedThenClose';
 import { useLoaded } from '../lib/useLoaded';
 import { PLAYBOOK_EFFORTS, PLAYBOOK_MODELS } from '../types';
 import type { Project, ProjectPriority } from '../types';
@@ -110,7 +126,7 @@ export function ProjectEditDialog({
 }: {
   project: Project | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
 }) {
   const [draft, setDraft] = useState<ProjectDraft | null>(null);
   const [membersDraft, setMembersDraft] = useState<ProjectMembersDraft | null>(null);
@@ -126,8 +142,11 @@ export function ProjectEditDialog({
   const [reflecting, setReflecting] = useState(false);
   const [reflectError, setReflectError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The server's own sentence for a refused question wait, drawn beside the waits.
+  const [clockError, setClockError] = useState<string | null>(null);
   const landingName = useId();
   const policyName = useId();
+  const clockLevelName = useId();
   const navigate = useNavigate();
 
   const { data: people } = useLoaded(getPeople);
@@ -136,7 +155,7 @@ export function ProjectEditDialog({
   const { data: dependencyFiles } = useLoaded(getDependencyFiles);
   const { data: changelogFiles } = useLoaded(getChangelogFiles);
   const { data: feeds, reload: reloadFeeds } = useLoaded(getProjectFeeds);
-
+  const { data: screenings, reload: reloadScreenings } = useLoaded(getProjectScreenings);
   // Reset whenever a different project is picked, so a half-typed
   // confirmation and a stale draft cannot be carried from one project to
   // another - the same idiom RekeyDialog uses today for its own fields.
@@ -158,6 +177,7 @@ export function ProjectEditDialog({
     setLevel(project.priority);
     setError(null);
     setReflectError(null);
+    setClockError(null);
   }
 
   if (!project || !draft || !membersDraft) return <Modal open={false} onClose={onClose} title="" />;
@@ -242,6 +262,10 @@ export function ProjectEditDialog({
     setBaseBranch('');
   }
 
+  function writeWaits(next: Partial<NonNullable<ProjectDraft['questionWaits']>>) {
+    setDraft((d) => (d && d.questionWaits ? { ...d, questionWaits: { ...d.questionWaits, ...next } } : d));
+  }
+
   async function save() {
     const diff = projectDraftDiff(draft!);
     const landingDiff = projectLandingDiff(draft!);
@@ -254,10 +278,12 @@ export function ProjectEditDialog({
     const allowsUnsignedCommitsDiff = projectAllowsUnsignedCommitsDiff(draft!);
     const keysPickModelsDiff = projectKeysPickModelsDiff(draft!);
     const decisionsLimitDiff = projectDecisionsLimitDiff(draft!);
+    const questionClockDiff = projectQuestionClockDiff(draft!);
     const onePrPolicyDiff = projectOnePrPolicyDiff(draft!);
     const storiesOnEpicsDiff = projectStoriesOnEpicsDiff(draft!);
     const reflectionDiff = projectReflectionDiff(draft!);
     const feedDiff = projectFeedDiff(draft!);
+    const screeningDiff = projectScreeningDiff(draft!);
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
@@ -274,10 +300,12 @@ export function ProjectEditDialog({
       allowsUnsignedCommitsDiff === null &&
       keysPickModelsDiff === null &&
       decisionsLimitDiff === null &&
+      questionClockDiff === null &&
       onePrPolicyDiff === null &&
       storiesOnEpicsDiff === null &&
       reflectionDiff === null &&
       feedDiff === null &&
+      screeningDiff === null &&
       runnerTagsDiff === null &&
       levelDiff === null &&
       logoPending === null &&
@@ -289,7 +317,18 @@ export function ProjectEditDialog({
     }
 
     setSaving(true);
+    setClockError(null);
     try {
+      // The question waits go second, for the same reason: a refusal writes nothing else, and the waits keep what was typed.
+      if (questionClockDiff !== null) {
+        try {
+          await putProjectQuestionClock(project!.id, questionClockDiff);
+        } catch (err) {
+          setClockError(message(err));
+          setError('The question waits were not saved. See beside them.');
+          return;
+        }
+      }
       if (diff.patch !== null) await patchProject(project!.id, diff.patch);
       if (diff.repositories !== null) await putProjectRepositories(project!.id, diff.repositories);
       if (landingDiff !== null) await putProjectLanding(project!.id, landingDiff);
@@ -311,15 +350,21 @@ export function ProjectEditDialog({
         await putProjectFeed(project!.id, feedDiff);
         reloadFeeds();
       }
+      if (screeningDiff !== null) await putProjectScreening(project!.id, screeningDiff);
+      reloadScreenings();
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
-      for (const put of membersDiff.puts) await putProjectMember(project!.id, put.personId, put.role);
+      for (const put of membersDiff.puts) {
+        await putProjectMember(project!.id, put.personId, put.role, {
+          forgeLogin: put.forgeLogin,
+          preApprovesPullRequests: put.preApprovesPullRequests,
+        });
+      }
       for (const personId of membersDiff.deletes) await deleteProjectMember(project!.id, personId);
       if (logoPending === 'removed') await deleteProjectLogo(project!.id);
       else if (logoPending !== null) await putProjectLogo(project!.id, logoPending.blob);
       setError(null);
-      onSaved();
-      onClose();
+      await savedThenClose(onSaved, onClose);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -332,8 +377,7 @@ export function ProjectEditDialog({
     try {
       await claimProject(project!.id);
       setError(null);
-      onSaved();
-      onClose();
+      await savedThenClose(onSaved, onClose);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -696,6 +740,24 @@ export function ProjectEditDialog({
             <label>
               <input
                 type="checkbox"
+                checked={draft.screensPitches ?? true}
+                onChange={(e) => setDraft((d) => d && { ...d, screensPitches: e.target.checked })}
+              />
+              Runners read pitches from outside
+            </label>
+            <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />
+            <p className="hatch-section-hint text-muted">
+              A runner gives each pitch a yes or a no with a reason. A person still decides.
+            </p>
+            {screeningWaitsForPerson(draft) && (
+              <p className="hatch-section-hint text-muted">
+                Each screening will wait in review for a person to close it. Turn on{' '}
+                <em>A no-code declaration closes the ticket</em>, below, and it closes itself.
+              </p>
+            )}
+            <label>
+              <input
+                type="checkbox"
                 checked={draft.repoSourced}
                 disabled={list.length === 0}
                 onChange={(e) => setDraft((d) => d && { ...d, repoSourced: e.target.checked })}
@@ -887,6 +949,8 @@ export function ProjectEditDialog({
             <p>{runnerTagsSentence(project.runnerTags ?? [])}</p>
             <p>{feedSentence(project)}</p>
             <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
+            <p>{(project.screensPitches ?? true) ? 'Runners read pitches from outside.' : 'Runners do not read pitches from outside.'}</p>
+            <ProjectFeedStanding sentence={screeningStandingSentence(screenings, project.id)} />
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}
               {project.checkApprovesMergeBy || project.checkApprovesMergeAt
@@ -957,6 +1021,134 @@ export function ProjectEditDialog({
           </>
         )}
 
+        <div className="hatch-question-waits">
+          <h2 className="hatch-section-title">Question waits</h2>
+          {project.canAdminister && draft.questionWaits ? (
+            <>
+              {(
+                [
+                  ['easy', 'Easy to undo', 'Empty is never.'],
+                  ['hard', 'Hard to undo', 'Empty is never.'],
+                ] as const
+              ).map(([kind, label, hint]) => {
+                const wait: Wait = draft.questionWaits![kind];
+                return (
+                  <Field key={kind} as="div" label={label} hint={hint}>
+                    <div className="hatch-question-waits__wait">
+                      <input
+                        inputMode="decimal"
+                        aria-label={`${label}: how long`}
+                        placeholder={
+                          project.questionClockEasyMinutes == null && project.questionClockHardMinutes == null ? '1' : 'never'
+                        }
+                        value={wait.amount}
+                        onChange={(e) => writeWaits({ [kind]: { ...wait, amount: e.target.value } })}
+                      />
+                      <select
+                        aria-label={`${label}: unit`}
+                        value={wait.unit}
+                        onChange={(e) => writeWaits({ [kind]: { ...wait, unit: e.target.value as WaitUnit } })}
+                      >
+                        {(['minutes', 'hours', 'days'] as const).map((unit) => (
+                          <option key={unit} value={unit}>
+                            {wait.amount.trim() === '1' ? unit.slice(0, -1) : unit}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </Field>
+                );
+              })}
+              <h3 className="hatch-question-waits__away-title">While every owner is away</h3>
+              {(
+                [
+                  ['awayEasy', 'Easy to undo, away'],
+                  ['awayHard', 'Hard to undo, away'],
+                ] as const
+              ).map(([kind, label]) => {
+                const wait: Wait = draft.questionWaits![kind];
+                return (
+                  <Field key={kind} as="div" label={label} hint="Empty is the usual wait.">
+                    <div className="hatch-question-waits__wait">
+                      <input
+                        inputMode="decimal"
+                        aria-label={`${label}: how long`}
+                        placeholder="usual"
+                        value={wait.amount}
+                        onChange={(e) => writeWaits({ [kind]: { ...wait, amount: e.target.value } })}
+                      />
+                      <select
+                        aria-label={`${label}: unit`}
+                        value={wait.unit}
+                        onChange={(e) => writeWaits({ [kind]: { ...wait, unit: e.target.value as WaitUnit } })}
+                      >
+                        {(['minutes', 'hours', 'days'] as const).map((unit) => (
+                          <option key={unit} value={unit}>
+                            {wait.amount.trim() === '1' ? unit.slice(0, -1) : unit}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </Field>
+                );
+              })}
+              <fieldset className="hatch-question-waits__level" aria-label="What happens when a wait ends">
+                <label>
+                  <input
+                    type="radio"
+                    name={clockLevelName}
+                    checked={draft.questionWaits.level === 'build'}
+                    onChange={() => writeWaits({ level: 'build' as QuestionLevel })}
+                  />
+                  Built, and the merge waits
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name={clockLevelName}
+                    checked={draft.questionWaits.level === 'merge'}
+                    onChange={() => writeWaits({ level: 'merge' as QuestionLevel })}
+                  />
+                  Built and merged
+                </label>
+              </fieldset>
+              {clockError && <p className="text-danger">{clockError}</p>}
+              <p className="hatch-section-hint text-muted">
+                A question nobody answers goes ahead on its recommendation after this long, unless the recommendation needs a
+                person. You look it over afterwards.
+              </p>
+              {(project.questionClockBy || project.questionClockAt) && (
+                <p className="hatch-section-hint text-muted">
+                  set by {project.questionClockBy} on{' '}
+                  {project.questionClockAt ? new Date(project.questionClockAt).toLocaleDateString() : ''}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <p>
+                {questionWaitsSentence(
+                  project.questionClockEasyMinutes,
+                  project.questionClockHardMinutes,
+                  project.questionClockLevel,
+                  project.questionClockAwayEasyMinutes,
+                  project.questionClockAwayHardMinutes,
+                )}
+              </p>
+              {(project.questionClockEasyMinutes != null ||
+                project.questionClockHardMinutes != null ||
+                project.questionClockAwayEasyMinutes != null ||
+                project.questionClockAwayHardMinutes != null) &&
+                (project.questionClockBy || project.questionClockAt) && (
+                  <p className="hatch-section-hint text-muted">
+                    set by {project.questionClockBy ?? 'unknown'} on{' '}
+                    {project.questionClockAt ? new Date(project.questionClockAt).toLocaleDateString() : 'an unknown date'}
+                  </p>
+                )}
+            </>
+          )}
+        </div>
+
         <h2 className="hatch-section-title">Board</h2>
         {project.canAdminister ? (
           <>
@@ -1011,6 +1203,28 @@ export function ProjectEditDialog({
           </>
         )}
 
+        {project.kind !== 'list' && (
+          <p className="hatch-section-hint text-muted">
+            How fast it climbs, what agents may start and what is shaped a day are set under <strong>Pace</strong> on{' '}
+            <Link className="hatch-ladder-link" to={`/portfolio?scope=${project.key}&pace=${project.key}`}>
+              Portfolio
+            </Link>
+            .
+          </p>
+        )}
+
+        {project.kind !== 'list' && (
+          <>
+            <h2 className="hatch-section-title">Ladder</h2>
+            <p className="hatch-section-hint text-muted">
+              What each of the nine readiness levels means for this project is read and edited on its own screen.{' '}
+              <Link className="hatch-ladder-link" to={`/projects/${project.id}/ladder`}>
+                Open the ladder
+              </Link>
+            </p>
+          </>
+        )}
+
         <h2 className="hatch-section-title">Members</h2>
         {!hasOwner(project.members) && (
           <Button loading={claiming} onClick={() => void claim()}>
@@ -1022,32 +1236,84 @@ export function ProjectEditDialog({
           const otherRole = member.role === 'owner' ? 'approver' : 'owner';
           const roleObj = roleObjection(members, member.personId, otherRole);
           const removeObj = removeObjection(members, member.personId);
+          const preApproveObj = preApprovalObjection(member);
+          const saved = project.members.find((m) => m.personId === member.personId);
+          const savedAccount = (saved?.forgeLogin ?? '').trim();
+          const memberAway = memberAwayText(saved?.awayUntil);
           return (
-            <div className="hatch-inline-form" key={member.personId}>
-              <span>{member.name}</span>
+            <div key={member.personId}>
+              <div className="hatch-inline-form">
+                <span>{member.name}</span>
+                {memberAway && <span className="text-muted">{memberAway}</span>}
+                {project.canAdminister ? (
+                  <>
+                    <select
+                      aria-label={`Role of ${member.name}`}
+                      value={member.role}
+                      disabled={roleObj !== null}
+                      title={roleObj ?? undefined}
+                      onChange={(e) => writeMembers(reroled(members, member.personId, e.target.value))}
+                    >
+                      <option value="owner">owner</option>
+                      <option value="approver">approver</option>
+                    </select>
+                    <Button
+                      variant="danger"
+                      disabled={removeObj !== null}
+                      title={removeObj ?? undefined}
+                      onClick={() => writeMembers(withoutMember(members, member.personId))}
+                    >
+                      Remove
+                    </Button>
+                  </>
+                ) : (
+                  <span>{member.role}</span>
+                )}
+              </div>
               {project.canAdminister ? (
-                <>
-                  <select
-                    aria-label={`Role of ${member.name}`}
-                    value={member.role}
-                    disabled={roleObj !== null}
-                    title={roleObj ?? undefined}
-                    onChange={(e) => writeMembers(reroled(members, member.personId, e.target.value))}
-                  >
-                    <option value="owner">owner</option>
-                    <option value="approver">approver</option>
-                  </select>
-                  <Button
-                    variant="danger"
-                    disabled={removeObj !== null}
-                    title={removeObj ?? undefined}
-                    onClick={() => writeMembers(withoutMember(members, member.personId))}
-                  >
-                    Remove
-                  </Button>
-                </>
+                <div className="hatch-member-account">
+                  <label>
+                    The account {member.name} opens pull requests from
+                    <input
+                      type="text"
+                      aria-label={`Forge account of ${member.name}`}
+                      value={member.forgeLogin ?? ''}
+                      maxLength={100}
+                      autoComplete="off"
+                      onChange={(e) => writeMembers(withForgeLogin(members, member.personId, e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={member.preApprovesPullRequests ?? false}
+                      disabled={preApproveObj !== null}
+                      title={preApproveObj ?? undefined}
+                      onChange={(e) => writeMembers(withPreApproval(members, member.personId, e.target.checked))}
+                    />
+                    Pre-approve their outside pull requests
+                  </label>
+                  {(saved?.preApprovesPullRequestsBy || saved?.preApprovesPullRequestsAt) && (
+                    <p className="hatch-section-hint text-muted">
+                      set by {saved.preApprovesPullRequestsBy} on{' '}
+                      {saved.preApprovesPullRequestsAt
+                        ? new Date(saved.preApprovesPullRequestsAt).toLocaleDateString()
+                        : ''}
+                    </p>
+                  )}
+                  {!draft.filesContributions && (
+                    <p className="hatch-section-hint text-muted">
+                      This does nothing until the project files outside pull requests.
+                    </p>
+                  )}
+                </div>
               ) : (
-                <span>{member.role}</span>
+                savedAccount !== '' && (
+                  <p className="hatch-section-hint text-muted">
+                    Opens pull requests as {savedAccount}
+                    {saved?.preApprovesPullRequests ? ', pre-approved' : ''}
+                  </p>
+                )
               )}
             </div>
           );

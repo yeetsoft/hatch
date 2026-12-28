@@ -26,21 +26,26 @@ public static class IssueProjection
     /// </summary>
     /// <remarks>
     /// The one read that carries <see cref="IssueDto.Todos"/>: a card, the work scan and the dispatch prompt go through
-    /// <see cref="ToDtosAsync"/> and never name a todo. Nor do they carry <see cref="IssueDto.PitchId"/>, which only a
-    /// page shows and no scan should pay a query for.
+    /// <see cref="ToDtosAsync"/> and never name a todo. Nor do they carry <see cref="IssueDto.PitchId"/> or
+    /// <see cref="IssueDto.ClimbLevel"/>, which no scan should pay a query for.
     /// </remarks>
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
         CancellationToken ct) =>
-        (await ToDtosAsync(db, actors, [issue], claims, now, ct))[issue.Id]
+        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true))[issue.Id]
         with
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
             FailingTrunks = await FailingTrunksAsync(db, issue.ProjectId, ct),
+            // The pitch a yes filed this issue from, or the one whose area a climb filed it for. One statement.
             PitchId = await db.Pitches.AsNoTracking()
                 .Where(p => p.IssueId == issue.Id)
                 .Select(p => (long?)p.Id)
+                .Concat(db.AreaClimbIssues
+                    .Where(f => f.IssueId == issue.Id)
+                    .Join(db.Areas.Where(a => a.PitchId != null), f => f.AreaId, a => a.Id, (_, a) => a.PitchId))
                 .FirstOrDefaultAsync(ct),
+            ClimbLevel = await IssueClimbLevels.ReadAsync(db, issue.Id, issue.ProjectId, ct),
         };
 
     /// <summary>
@@ -76,7 +81,7 @@ public static class IssueProjection
     /// </param>
     public static async Task<Dictionary<long, IssueDto>> ToDtosAsync(
         HatchContext db, IActorDirectory actors, IReadOnlyList<EfHatchIssue> issues, IssueClaims claims,
-        DateTimeOffset now, CancellationToken ct)
+        DateTimeOffset now, CancellationToken ct, bool family = false, PriorityTree? tree = null)
     {
         if (issues.Count == 0) return [];
 
@@ -85,10 +90,10 @@ public static class IssueProjection
         var projectIds = issues.Select(i => i.ProjectId).Distinct().ToList();
         var projects = await db.Projects.AsNoTracking()
             .Where(p => projectIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge), ct);
+            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge, p.RunnerTags), ct);
 
         // What the merges column is, so the judgement below is only asked of a
-        // row actually sitting there - the same column AttentionController
+        // row actually sitting there - the same column AttentionRead
         // measures off the board's shape.
         var statuses = await db.Statuses.AsNoTracking()
             .OrderBy(s => s.SortOrder)
@@ -121,7 +126,9 @@ public static class IssueProjection
             .ToListAsync(ct);
         var parentKeys = parentRows.ToDictionary(r => r.Id, r => IssueKey.Format(r.ProjectKey, r.Number));
 
-        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+        var priorities = family
+            ? await PriorityTree.ForFamilyAsync(db, actors, statuses, issues[0].Id, projects[issues[0].ProjectId].RunnerTags, ct)
+            : tree ?? await PriorityTree.ForReaderAsync(db, actors, ct);
 
         var childRows = await db.Issues.AsNoTracking()
             .Where(i => i.ParentId != null && ids.Contains(i.ParentId!.Value))
@@ -163,6 +170,14 @@ public static class IssueProjection
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g
                 .Select(r => IssueKey.Format(r.ProjectKey, r.Number)).ToList());
 
+        // An edge whose far end the reader's scope does not return is never drawn as a key: the page is told only that
+        // one exists. Dependencies has no filter of its own, so the far end is tested against the filtered Issues.
+        var dependsOnBeyond = (await db.Dependencies.AsNoTracking()
+            .Where(d => ids.Contains(d.IssueId) && !db.Issues.Any(i => i.Id == d.DependsOnId))
+            .Select(d => d.IssueId)
+            .Distinct()
+            .ToListAsync(ct)).ToHashSet();
+
         // A todo never blocks on a board page: what a list's todo waits on a ticket for is the list's, and is read as its own field.
         var dependentRows = await db.Dependencies.AsNoTracking()
             .Where(d => ids.Contains(d.DependsOnId) && d.Issue!.Type != EfHatchIssue.Todo)
@@ -189,7 +204,7 @@ public static class IssueProjection
             .GroupBy(m => m.IssueId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<EfHatchMergeCheck>)g.ToList());
 
-        var contributions = await IssueContributions.ForIssuesAsync(db, ids, ct);
+        var contributions = await IssueContributions.ForIssuesAsync(db, actors, ids, ct);
         var trunkFixes = await TrunkOutages.FixesAsync(db, ids, ct);
         var trunkOutages = mergeChecksByIssue.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
 
@@ -371,6 +386,7 @@ public static class IssueProjection
                 StartedAt: issue.StartedAt,
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
+                DependsOnBeyondScope: dependsOnBeyond.Contains(issue.Id),
                 FromBeyondScope: disclosed.FromBeyondScope,
                 PullPassedOver: disclosed.Key(DisclosedValues.PullPassedOver, pullPassedOver),
                 PreApprovalPassedOverLevel: passedOver.PreApproval is { } pa ? PreApprovalLevels.Name(pa.Level) : null,
@@ -406,7 +422,8 @@ public static class IssueProjection
                 PlanningPickBy: issue.PlanningPickBy,
                 CodingModel: issue.CodingModel,
                 CodingEffort: issue.CodingEffort,
-                CodingPickBy: issue.CodingPickBy);
+                CodingPickBy: issue.CodingPickBy,
+                HumanNote: HumanNoteWrites.Of(issue));
         });
     }
 

@@ -4,7 +4,9 @@ using System.Text.Json;
 namespace Hatch.Cli;
 
 /// <summary>The codex CLI, behind <see cref="IAgentAdapter"/>.</summary>
-public class CodexAdapter(string? configured = null, string? path = null) : IAgentAdapter
+public partial class CodexAdapter(
+    string? configured = null, string? path = null, Func<ProcessStartInfo, string>? sandboxRun = null,
+    Func<string, System.Net.IPAddress[]>? resolve = null, bool? windows = null) : IAgentAdapter
 {
     /// <summary>The binary <see cref="CanSpawn"/> found, and null until it has.</summary>
     private string? _bin;

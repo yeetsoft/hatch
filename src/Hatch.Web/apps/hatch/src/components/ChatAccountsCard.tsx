@@ -1,7 +1,17 @@
 import { useEffect, useId, useState } from 'react';
 import { Button, Card, Modal, Text } from '@hatch/ui';
-import { getChatMembers, getChatSuggestion, linkChatMember, setChatLinkSwitches, unlinkChat } from '../api/client';
 import {
+  getChatMembers,
+  getChatSuggestion,
+  getConversationRunners,
+  linkChatMember,
+  setChatLinkSwitches,
+  unlinkChat,
+} from '../api/client';
+import {
+  ASK_EACH_TIME,
+  ASSISTANT_RUNNER_HINT,
+  ASSISTANT_RUNNER_LABEL,
   chatSectionApplies,
   filterMembers,
   LINKS_OFF_WORDS,
@@ -9,13 +19,16 @@ import {
   refusalLine,
   refusalWords,
   RUNNER_FAILURES_HINT,
+  runnerMenuApplies,
+  runnerOption,
+  saveAssistantRunner,
   saveRunnerFailures,
   saveStuckTickets,
   standing,
   STUCK_TICKETS_HINT,
 } from '../lib/chatLinks';
 import type { ConfirmOutcome } from '../lib/chatLinks';
-import type { MeChat, MeChatLink, MeChatMember, MeChatWorkspace } from '../types';
+import type { ConversationRunner, MeChat, MeChatLink, MeChatMember, MeChatWorkspace } from '../types';
 
 /** The two switches on a linked row. */
 type SwitchField = 'runnerFailures' | 'stuckTickets';
@@ -50,6 +63,11 @@ export function ChatAccountsCard({
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState<number | null>(null);
   const [pending, setPending] = useState<{ id: number; field: SwitchField; on: boolean } | null>(null);
+  const [pendingRunner, setPendingRunner] = useState<{ id: number; name: string } | null>(null);
+  // The person's runners, read once when a link is confirmed. Null until read, and after a read that failed:
+  // the menu is drawn from a list, so no list is no menu.
+  const [runners, setRunners] = useState<ConversationRunner[] | null>(null);
+  const anyLinked = chat?.workspaces.some((w) => w.link?.state === 'linked') ?? false;
 
   // Keeps the optimistic value on screen until the reload onChanged() triggers
   // brings a link whose own value for that switch agrees with it, so the switch never
@@ -59,6 +77,23 @@ export function ChatAccountsCard({
     const current = chat.workspaces.find((w) => w.link?.id === pending.id)?.link;
     if (current && current[pending.field] === pending.on) setPending(null);
   }, [chat, pending]);
+
+  useEffect(() => {
+    if (!pendingRunner || !chat) return;
+    const current = chat.workspaces.find((w) => w.link?.id === pendingRunner.id)?.link;
+    if (current && (current.assistantRunner ?? '') === pendingRunner.name) setPendingRunner(null);
+  }, [chat, pendingRunner]);
+
+  useEffect(() => {
+    if (!anyLinked) return;
+    let live = true;
+    getConversationRunners()
+      .then((list) => live && setRunners(list))
+      .catch(() => live && setRunners(null));
+    return () => {
+      live = false;
+    };
+  }, [anyLinked]);
 
   if (!chatSectionApplies(chat)) {
     return notice ? <ChatLinkNotice notice={notice} /> : null;
@@ -106,6 +141,20 @@ export function ChatAccountsCard({
     }
   }
 
+  async function chooseRunner(link: MeChatLink, name: string) {
+    setFailure(null);
+    setSaving(link.id);
+    setPendingRunner({ id: link.id, name });
+    const result = await saveAssistantRunner(link, name, setChatLinkSwitches);
+    setSaving(null);
+    if (result.ok) {
+      onChanged();
+    } else {
+      setPendingRunner(null);
+      setFailure(result.words);
+    }
+  }
+
   return (
     <>
       {notice && <ChatLinkNotice notice={notice} />}
@@ -135,6 +184,10 @@ export function ChatAccountsCard({
                 stuckTicketsChecked={stuckTicketsChecked}
                 stuckTicketsSaving={link !== null && saving === link.id}
                 onSwitchStuckTickets={(on) => link && void switchStuckTickets(link, on)}
+                runners={runners}
+                assistantRunner={pendingRunner !== null && link?.id === pendingRunner.id ? pendingRunner.name : (link?.assistantRunner ?? '')}
+                assistantRunnerSaving={link !== null && saving === link.id}
+                onChooseRunner={(name) => link && void chooseRunner(link, name)}
                 onLink={() => {
                   setFailure(null);
                   setLinking(workspace.id);
@@ -183,6 +236,10 @@ export function AccountRow({
   stuckTicketsChecked,
   stuckTicketsSaving,
   onSwitchStuckTickets,
+  runners = null,
+  assistantRunner = '',
+  assistantRunnerSaving = false,
+  onChooseRunner = () => {},
   onLink,
   onClose,
   onUnlink,
@@ -198,6 +255,12 @@ export function AccountRow({
   stuckTicketsChecked: boolean;
   stuckTicketsSaving: boolean;
   onSwitchStuckTickets: (on: boolean) => void;
+  /** The person's runners, or null while unread or where reading them failed. The menu needs two. */
+  runners?: ConversationRunner[] | null;
+  /** The chosen runner's name, or an empty string for *Ask me each time*. */
+  assistantRunner?: string;
+  assistantRunnerSaving?: boolean;
+  onChooseRunner?: (name: string) => void;
   onLink: () => void;
   onClose: () => void;
   onUnlink: (link: MeChatLink) => void;
@@ -207,6 +270,7 @@ export function AccountRow({
   const link = workspace.link;
   const hintId = useId();
   const stuckHintId = useId();
+  const runnerHintId = useId();
   const line = link ? refusalLine(link) : null;
   return (
     <li className="hatch-slack-account">
@@ -252,6 +316,29 @@ export function AccountRow({
           <Text tone="muted" as="span" id={stuckHintId} className="hatch-slack-account__hint">
             {STUCK_TICKETS_HINT}
           </Text>
+          {runnerMenuApplies(runners) && (
+            <div className="hatch-slack-account__runner">
+              <label>
+                {ASSISTANT_RUNNER_LABEL}
+                <select
+                  value={assistantRunner}
+                  disabled={assistantRunnerSaving}
+                  aria-describedby={runnerHintId}
+                  onChange={(e) => onChooseRunner(e.target.value)}
+                >
+                  <option value="">{ASK_EACH_TIME}</option>
+                  {runners?.map((r) => (
+                    <option key={r.name} value={r.name}>
+                      {runnerOption(r)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Text tone="muted" as="span" id={runnerHintId} className="hatch-slack-account__hint">
+                {ASSISTANT_RUNNER_HINT}
+              </Text>
+            </div>
+          )}
           {line && <p className="text-muted">{line}</p>}
         </div>
       )}

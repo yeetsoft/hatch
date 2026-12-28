@@ -96,6 +96,8 @@ public sealed class ChatLinkRoster(
     /// <summary>
     /// Whether the person may set an issue's human work: a person of role <see cref="PersonRole.User"/> or above, or the local
     /// person where nobody else could sign in. The role the route's gate asks of a request, asked here of a press, which has none.
+    /// It is the role gate of all three writes a run offers beyond a move: resuming a ticket, setting its human work and
+    /// filing a bug for a goose finding each require <see cref="PersonRole.User"/>.
     /// </summary>
     public async Task<bool> MaySetHumanWorkAsync(Guid personId, CancellationToken ct)
     {
@@ -103,6 +105,18 @@ public sealed class ChatLinkRoster(
         if (role is { } found) return found >= PersonRole.User;
 
         return personId == LocalCaller.PersonId && await LocalSpeaksAsync(ct);
+    }
+
+    /// <summary>
+    /// The person's role, or null where there is no such person. The local person, where nobody else could sign in, is an
+    /// <see cref="PersonRole.Admin"/>: the wall is off, which is all that role gates.
+    /// </summary>
+    public async Task<PersonRole?> RoleAsync(Guid personId, CancellationToken ct)
+    {
+        var role = await appDb.People.AsNoTracking().Where(p => p.Id == personId).Select(p => (PersonRole?)p.Role).FirstOrDefaultAsync(ct);
+        if (role is not null) return role;
+
+        return personId == LocalCaller.PersonId && await LocalSpeaksAsync(ct) ? PersonRole.Admin : null;
     }
 
     /// <summary>

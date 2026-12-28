@@ -112,35 +112,7 @@ public class IssueStallController(
             };
         }
 
-        var changesHeld = request.Held != issue.Held;
-        var clearsStall = !request.Held && (issue.StalledAt is not null || issue.StalledWhy is not null);
-
-        // Setting the value the issue already holds writes nothing and does
-        // not move UpdatedAt, the same as every other edit in Hatch - except
-        // that "nothing to do" here also has to account for a stall mark that
-        // still needs clearing even though Held itself is not changing.
-        if (changesHeld || clearsStall)
-        {
-            var now = time.GetUtcNow();
-
-            issue.Events.Add(new EfHatchIssueEvent
-            {
-                Actor = await caller.ActorNameAsync(ct),
-                Kind = request.Held ? EfHatchIssueEvent.Held : EfHatchIssueEvent.Resumed,
-                Payload = JsonSerializer.Serialize(new { from = issue.Held, to = request.Held }),
-                At = now,
-            });
-
-            issue.Held = request.Held;
-            if (!request.Held)
-            {
-                issue.StalledAt = null;
-                issue.StalledWhy = null;
-            }
-
-            issue.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
-        }
+        await IssueHolds.SetAsync(db, issue, request.Held, await caller.ActorNameAsync(ct), time.GetUtcNow(), ct);
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);
     }

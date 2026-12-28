@@ -366,6 +366,20 @@ public class ListsControllerTests
             members.OrderByDescending(m => m.Role).Select(m => (m.Name, m.Role)));
     }
 
+    [Theory]
+    [InlineData("joe-dev", null)]
+    [InlineData(null, true)]
+    public async Task AListMember_IsRefusedAForgeAccountOrASwitch_AndNothingIsWritten(string? login, bool? on)
+    {
+        var w = await OwnedByMaryAsync();
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var result = await mary.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member, login, on), default);
+
+        Assert.Equal("a list's members have no forge account or pre-approval switch", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Equal(1, await mary.Db.ProjectMembers.CountAsync());
+    }
+
     [Fact]
     public async Task AnOwner_ChangesAPersonsRole_AndASecondOwnerMayBeMade()
     {

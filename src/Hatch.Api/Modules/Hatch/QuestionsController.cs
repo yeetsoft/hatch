@@ -16,7 +16,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 [ApiController]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class QuestionsController(HatchContext db) : ControllerBase
+public class QuestionsController(HatchContext db, TimeProvider? time = null) : ControllerBase
 {
     /// <summary>
     /// Every question in the house, oldest first - which is answering order:
@@ -30,7 +30,7 @@ public class QuestionsController(HatchContext db) : ControllerBase
     /// </param>
     [HttpGet("/api/questions")]
     public async Task<ActionResult<IReadOnlyList<QuestionDto>>> GetQuestions([FromQuery] bool open = true, CancellationToken ct = default) =>
-        await Questions.ProjectAsync(db, await SourceAsync(open, ct), ct);
+        await Questions.ProjectAsync(db, await SourceAsync(open, ct), ct, time: time);
 
     /// <summary>The same list, for one issue.</summary>
     [HttpGet("/api/issues/{key}/questions")]
@@ -41,7 +41,7 @@ public class QuestionsController(HatchContext db) : ControllerBase
         var issueId = await db.Issues.WithKey(projectKey, number).Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
         if (issueId is null) return NotFound();
 
-        return await Questions.ProjectAsync(db, (await SourceAsync(open, ct)).Where(c => c.IssueId == issueId), ct);
+        return await Questions.ProjectAsync(db, (await SourceAsync(open, ct)).Where(c => c.IssueId == issueId), ct, time: time);
     }
 
     private async Task<IQueryable<EfHatchComment>> SourceAsync(bool open, CancellationToken ct) =>

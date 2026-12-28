@@ -23,8 +23,10 @@ describe('issueInView', () => {
 const card = (key: string) => ({ getAttribute: (name: string) => (name === 'data-issue-key' ? key : null) });
 
 describe('focusedIssueKey', () => {
+  const selector = '.hatch-card[data-issue-key], .hatch-card-face[data-issue-key]';
+
   it('reads the key off a card that has focus', () => {
-    const el = { closest: (selector: string) => (selector === '[data-issue-key]' ? card('HA-7') : null) };
+    const el = { closest: (s: string) => (s === selector ? card('HA-7') : null) };
     expect(focusedIssueKey(el)).toBe('HA-7');
   });
 

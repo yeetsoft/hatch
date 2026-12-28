@@ -49,9 +49,73 @@ public class FlowReportTests
     private static FlowReport.Result Fold(
         TimelineReport.Row[] rows, FlowReport.Event[]? events = null, DateTimeOffset? from = null, DateTimeOffset? to = null,
         List<EfHatchStatus>? board = null, IReadOnlyList<int>? projectId = null, string? type = null,
-        FlowReport.Question[]? questions = null, FlowReport.Session[]? sessions = null) =>
+        FlowReport.Question[]? questions = null, FlowReport.Session[]? sessions = null,
+        Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>? pausedBetween = null) =>
         FlowReport.Fold(
-            rows, events ?? [], questions ?? [], sessions ?? [], board ?? Board(), from ?? Day(-5), to ?? Day(5), projectId, type);
+            rows, events ?? [], questions ?? [], sessions ?? [], board ?? Board(), from ?? Day(-5), to ?? Day(5), projectId, type,
+            pausedBetween);
+
+    /// <summary>Two issues that stood in column 3 for two days each and left it on day 0.</summary>
+    private static (TimelineReport.Row[] Rows, FlowReport.Event[] Events) TwoStays() =>
+    (
+        [Issue(1, "task", 4, Day(-10)), Issue(2, "task", 4, Day(-10))],
+        [
+            Move(1, 1, Day(-2), 2, 3), Move(1, 2, Day(0), 3, 4),
+            Move(2, 3, Day(-2), 2, 3), Move(2, 4, Day(0), 3, 4),
+        ]);
+
+    private static FlowReport.Column Doing(FlowReport.Result result) => result.Columns.Single(c => c.StatusId == 3);
+
+    [Fact]
+    public void Dwell_LeavesOutTheTimePaused()
+    {
+        var (rows, events) = TwoStays();
+
+        var doing = Doing(Fold(rows, events, pausedBetween: (_, _, _) => TimeSpan.FromDays(1)));
+
+        Assert.Equal((2, 2), (doing.Left, doing.Dwelled));
+        Assert.Equal(86_400, doing.MedianDwellSeconds);
+        Assert.Equal(86_400, doing.P90DwellSeconds);
+    }
+
+    [Fact]
+    public void AStayPausedFromEntryToExit_IsLeftAndNotDwelled()
+    {
+        var (rows, events) = TwoStays();
+
+        var doing = Doing(Fold(rows, events, pausedBetween: (id, from, to) => id == 1 ? to - from : TimeSpan.Zero));
+
+        Assert.Equal((2, 1), (doing.Left, doing.Dwelled));
+        Assert.Equal(2 * 86_400, doing.MedianDwellSeconds);
+    }
+
+    [Fact]
+    public void WithNothingPaused_TheAnswerIsAsWithNoPausesAtAll()
+    {
+        var (rows, events) = TwoStays();
+
+        var asked = Fold(rows, events, pausedBetween: (_, _, _) => TimeSpan.Zero);
+
+        Assert.Equal(Fold(rows, events).Columns, asked.Columns);
+    }
+
+    [Fact]
+    public void PauseNeeds_NamesEachIssueThatLeftAColumn_FromItsEarliestSuchEntry()
+    {
+        TimelineReport.Row[] rows = [Issue(1, "task", 4, Day(-20)), Issue(2, "task", 3, Day(-20)), Issue(3, "story", 4, Day(-20))];
+        FlowReport.Event[] events =
+        [
+            // Left backlog before the window; todo at -4 and doing at -1 both leave inside it.
+            Move(1, 1, Day(-9), 1, 2), Move(1, 2, Day(-4), 2, 3), Move(1, 3, Day(-1), 3, 4),
+            // Still standing where it went, long before the window.
+            Move(2, 4, Day(-9), 2, 3),
+            Move(3, 5, Day(-2), 2, 4),
+        ];
+
+        var needs = FlowReport.PauseNeeds(rows, events, Board(), Day(-5), Day(5), null, "task");
+
+        Assert.Equal(new Dictionary<long, DateTimeOffset> { [1] = Day(-9) }, needs);
+    }
 
     [Fact]
     public void Columns_AreTheBoardMinusDeferred_InSortOrder_RegardlessOfIds_AndOfNames()

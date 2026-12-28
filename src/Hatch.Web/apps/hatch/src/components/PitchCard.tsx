@@ -9,11 +9,11 @@ import {
   afterWords,
   agentsWords,
   askedWords,
-  orderWords,
   outsideWords,
   pitchEmptyWords,
   pitchPath,
   pitchQueue,
+  positionWords,
   verdictLine,
 } from '../lib/pitches';
 import type { Choice, VerdictOutcome } from '../lib/pitches';
@@ -168,7 +168,7 @@ export function PitchCards({
     <PitchCard
       key={current.id}
       pitch={current}
-      position={`${pitches.findIndex((p) => p.id === current.id) + 1} of ${pitches.length}, ${orderWords(order)}`}
+      position={positionWords(pitches, current, order)}
       canSkip={queue.length > 1}
       onSkip={() => sendBack(current.id)}
       onDecided={(outcome) => {
@@ -190,8 +190,9 @@ export function PitchCard({
 }: {
   pitch: Pitch;
   position?: string;
-  canSkip: boolean;
-  onSkip: () => void;
+  canSkip?: boolean;
+  /** Where the card is one of a queue. Absent, no footer is drawn. */
+  onSkip?: () => void;
   onDecided: (outcome: VerdictOutcome) => void;
 }) {
   const [full, setFull] = useState<Pitch | null>(null);
@@ -235,6 +236,7 @@ export function PitchCard({
       <PitchCalls
         pitchId={pitch.id}
         canFile={full?.canFile ?? null}
+        hasLadder={full?.hasLadder}
         onDone={(outcome, call) => {
           setFull(outcome.pitch);
           setNote(afterWords(call, outcome.pitch.state));
@@ -242,12 +244,14 @@ export function PitchCard({
         }}
       />
 
-      <footer className="hatch-pitch-card-foot">
-        <span className="text-muted">Skip sends it to the back of the queue.</span>
-        <Button disabled={!canSkip} onClick={onSkip}>
-          Skip
-        </Button>
-      </footer>
+      {onSkip && (
+        <footer className="hatch-pitch-card-foot">
+          <span className="text-muted">Skip sends it to the back of the queue.</span>
+          <Button disabled={!canSkip} onClick={onSkip}>
+            Skip
+          </Button>
+        </footer>
+      )}
     </section>
   );
 }

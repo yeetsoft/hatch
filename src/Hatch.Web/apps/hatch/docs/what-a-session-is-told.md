@@ -93,7 +93,9 @@ contradicts something the Specification records as decided.
 
 The change is capped at 40 KB. Past the cap the section prints the lines that
 fit, says how many it left out, and says that `hatch api GET
-/api/issues/KEY/events` holds every version of the description.
+'/api/issues/KEY/events?kind=redescribed&text=full'` holds every version of the
+description, newest first, a hundred to a page, and to pass the last `id` as
+`before` to read the next page.
 
 ### A person edited the Specification
 
@@ -122,7 +124,9 @@ the Specification as it now reads. The section ends with three instructions:
 The change is capped at 40 KB, counted on its own: a changed description at its
 cap does not shorten it, nor the reverse. Past the cap the section prints the
 lines that fit, says how many it left out, and says that `hatch api GET
-/api/issues/KEY/events` holds every version of the Specification. The line above
+'/api/issues/KEY/events?kind=respecified&text=full'` holds every version of the
+Specification, newest first, a hundred to a page, and to pass the last `id` as
+`before` to read the next page. The line above
 the brief, "The ticket's Specification, last edited by a person:", stays as it
 is.
 
@@ -237,6 +241,41 @@ ends by saying never to describe a file the session did not open.
 
 The list is `files` on the `GET /work/{key}` answer, read when the dispatch is
 built and stored nowhere.
+
+### Where this ticket came from
+
+On any dispatch that spawns a session, when the ticket was filed from chat: by a
+mention, an emoji, a project button, the `/hatch` command, a channel that files
+every message, or a direct message. A ticket filed any other way has no section,
+and a hop carries none. It stands after *The files the ticket links*
+where there is one, and ahead of *How long the brief may be*.
+
+It names the service and the channel. Where there is no channel name, as in a
+direct message or a group direct message, it says so instead. It says the description is a chat message as it was posted,
+with its thread where there was one, and not a written request. Whoever filed the
+ticket may not be who wrote it. What Hatch works out goes in the Specification,
+and the description stays the person's.
+
+The origin is `chatOrigin` on the `GET /work/{key}` answer. It is kept on the
+ticket when it is filed, with the channel's name as it read then. A ticket filed
+before Hatch kept it has no section.
+
+### The area and level this ticket was filed for
+
+On any dispatch that spawns a session, when a [climb](readiness) filed the ticket
+for a level of an area. A ticket no climb filed has no section, and a hop carries
+none. It stands after *Where this ticket came from* where there is one, and ahead
+of *How long the brief may be*.
+
+It names the area and the level, then says what the level means and gives the
+level's brief, as the project's ladder reads now. A level the ladder says nothing
+of has the house's meaning and no brief. Where the ticket's Specification still
+holds the brief word for word, the section does not repeat it, and says the brief
+is in the Specification. The brief is otherwise quoted, line by line.
+
+It is `climb` on the `GET /work/{key}` answer, read when the dispatch is built.
+Nothing is copied onto the ticket, so a renamed area is named as it reads now, and
+lowering or clearing the area's goal changes nothing.
 
 ### Repositories
 
@@ -445,11 +484,15 @@ ticket, the question, the recommended option with its detail, and the level
 with one sentence on what it means for this session. At `build`: build on the
 recommendation; the pull request waits in review until a person answers. At
 `merge`: build on it; it merges, and a person looks over the answer after.
+Where the board [settled the question](questions-and-decisions#when-a-question-waits-too-long)
+on the fallback because the recommendation needed a person, the session also
+reads *Going ahead on* with that option and its detail, and is told to build on
+it, not on the recommendation, and why.
 Then the session is told never to answer one of these and never to ask it
 again. A `hold` question never appears here: nothing is dispatched past it.
 
 The closing instructions add a paragraph asking the session to name each
-question it built past, by key and recommended option, in its comment on the
+question it built past, by key and the option it built on, in its comment on the
 ticket and in the work-log summary, so the look back has something to read.
 With no such question, neither the section nor the paragraph is written.
 
@@ -532,6 +575,13 @@ The words speak of the ticket in hand, and the next section, on how a ticket
 should read, still speaks of what a session files. Against a board that sends no
 level, the prompt has no line about the title.
 
+Every prompt but a check's also says whether the issue's project lets a session
+pick models. Where it does, the line names `hatch pick <key> --planning|--coding
+<model>[:<effort>]` and says a key only sets or lowers one. Where it does not,
+the line says to send no pick. The rows that
+[make picks](playbooks#the-picks-a-session-makes) read this line. Against a board
+that does not say, the prompt has no line about picks.
+
 ### How it should read
 
 Always, on every prompt, whatever the playbook row says. It states how a
@@ -612,6 +662,16 @@ so nothing more is spawned at it until someone answers ([questions and
 decisions](questions-and-decisions)). What the repository can answer, the
 session answers by reading it.
 
+With every recommendation it is also told to say how hard that recommendation is
+to undo, with `--undo`: `easy` is "a person could reverse it in one change, and
+nothing outside the repository is touched", and `hard` is anything else. Where
+taking the recommendation needs a person to do something - run a command by
+hand, make a secret, name the phones, sign in somewhere - it gives `--chore`,
+and then names the option that goes on without a person with `--fallback`, or
+says in the question that there is none. A fallback needs `--chore` and is never
+the recommended option. The example `hatch ask` in the section carries the
+flags.
+
 A tool or a sign-in this runner lacks is not a decision, so the session is told
 not to ask about it. Where *Opening a pull request* is in the prompt, it is told
 to use `hatch pr` with a title and a body: where this runner cannot open the
@@ -624,6 +684,17 @@ refuses, quoting the sentence it printed; a reason is at most 200 characters,
 so the quote is trimmed to fit. Where the work needs something else this
 runner lacks, it uses `hatch recuse` with the reason. `hatch ask` stays for a
 choice between named things.
+
+The same section tells it to end a process that hung by the id of the one it
+started: `taskkill /F /PID` on Windows, `kill` elsewhere. It is never to end
+every process with a program's name, as `taskkill /IM`, `pkill` and `killall`
+do, since that ends the operator's own windows and programs too. A check is
+told the same, since a check runs commands too.
+
+It also tells a session that starts a browser by hand, not through a test
+driver or `hatch render`, to pass `--use-mock-keychain` so macOS does not ask
+for the login keychain password, and to close the browser when the check ends,
+even when the check fails.
 
 ### This ticket is express
 
@@ -742,6 +813,11 @@ The prompt is one half of it; the other is how the agent CLI is started. For
   false, through `GIT_CONFIG_COUNT` and its numbered pairs, added after any the
   environment already held. For that increment only, and written to no
   settings file. See [signing commits](the-runner#signing-commits).
+- On Windows nothing a session started outlives it: the loop puts each
+  unattended session in a job and ends the job when the agent CLI exits, so a
+  hung test or a window the session opened is gone before the loop goes on. A
+  build server the session left, such as an MSBuild node, ends too, and the
+  next build starts it again. macOS and Linux are unchanged.
 
 The playbook's **budget** is never in the prompt. A session that crosses it is
 told once, mid-run, to wrap up.

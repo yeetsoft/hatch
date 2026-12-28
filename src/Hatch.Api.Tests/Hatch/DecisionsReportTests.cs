@@ -94,8 +94,9 @@ public class DecisionsReportTests
 
     private static FlowReport.Question Question(
         long id, DateTimeOffset asked, DateTimeOffset? answered = null, DateTimeOffset? lapsed = null,
-        string? by = null, string? kind = null) =>
-        new(1, id, asked, answered, lapsed, by, kind);
+        string? by = null, string? kind = null, DateTimeOffset? settled = null, DateTimeOffset? overturned = null,
+        long issue = 1) =>
+        new(issue, id, asked, answered, lapsed, by, kind, settled, overturned);
 
     [Fact]
     public void Questions_AnsweredByAPerson_AByAKey_AndOneLapsed_AreCountedApart()
@@ -181,6 +182,44 @@ public class DecisionsReportTests
         Assert.Equal(10, window.Answered);
         Assert.Equal(330, window.MedianWaitSeconds);   // 5 and 6 minutes, averaged
         Assert.Equal(9 * 60, window.P90WaitSeconds);
+    }
+
+    [Fact]
+    public void Settled_AndOverturned_AreCountedPerProject_AndAddedForTheBoard()
+    {
+        var questions = new[]
+        {
+            Question(1, At(10), settled: At(11)),
+            Question(2, At(10), At(12), by: "ann", kind: "person", settled: At(11), overturned: At(12)),
+            Question(3, At(10), settled: At(11)),
+            Question(4, At(10), settled: At(11), issue: 2),
+            Question(5, At(10), At(12), by: "ann", kind: "person", settled: At(11), overturned: At(12), issue: 2),
+        };
+
+        var result = Fold([Issue(1, 3, At(1)), Issue(2, 3, At(1), key: "OPS")], questions, projects: [Ha, Ops]);
+
+        Assert.Equal(
+            [(3, 1), (2, 1)], result.Projects.Select(r => (r.Window.Settled, r.Window.Overturned)));
+        Assert.Equal((5, 2), (result.Board.Window.Settled, result.Board.Window.Overturned));
+    }
+
+    [Fact]
+    public void Settled_IsCountedInsideTheWindow_AndAnOverturnAfterItStillCounts()
+    {
+        var questions = new[]
+        {
+            // Settled before the window and at its end: neither is counted, nor its overturn.
+            Question(1, At(8), At(11), by: "ann", kind: "person", settled: At(9), overturned: At(11)),
+            Question(2, At(8), settled: At(14), overturned: At(15)),
+            // Settled at the start, overturned after the end.
+            Question(3, At(8), settled: At(10), overturned: At(20)),
+            // Overturned, and never settled by the clock.
+            Question(4, At(10), At(11), by: "ann", kind: "person", overturned: At(11)),
+        };
+
+        var window = Fold([Issue(1, 3, At(1))], questions).Projects.Single().Window;
+
+        Assert.Equal((1, 1), (window.Settled, window.Overturned));
     }
 
     // ---- pull requests ----

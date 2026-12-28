@@ -100,7 +100,9 @@ export function IssueStatusBar({
         <span className="text-muted">unknown</span>
       )}
 
-      <span className="hatch-status-bar-label">Priority</span>
+      <span className="hatch-status-bar-label" id="priority">
+        Priority
+      </span>
       <PriorityControl
         key={`priority-${issue.key}`}
         size="lg"
@@ -114,7 +116,9 @@ export function IssueStatusBar({
         onChange={onPriority}
       />
 
-      <span className="hatch-status-bar-label">Pre-approval</span>
+      <span className="hatch-status-bar-label" id="preapproval">
+        Pre-approval
+      </span>
       <PreApprovalControl
         key={`preapproval-${issue.key}`}
         size="lg"

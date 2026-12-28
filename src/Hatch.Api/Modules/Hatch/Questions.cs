@@ -18,7 +18,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// read first and leaves a question out at every level, and a terminal issue a
 /// person moved there leaves its look backs out too (<see cref="PersonClosed"/>).
 /// <see cref="BoardController"/>, <see cref="Rollup"/>,
-/// <see cref="AttentionController"/> and <see cref="QuestionsController"/>
+/// <see cref="AttentionRead"/> and <see cref="QuestionsController"/>
 /// all read Waiting now; <see cref="BuildCheckController"/> still reads
 /// Open, on purpose, for the reason it names where it calls in. They share
 /// this file so none of them can come to a different answer than the others
@@ -55,11 +55,27 @@ public static class Questions
     /// Reads every project's questions, boards only, as <see cref="WaitingLevelsAsync"/> does -
     /// for a count that is the house's and not the reader's.
     /// </param>
-    public static async Task<IQueryable<EfHatchComment>> WaitingAsync(HatchContext db, CancellationToken ct, bool ignoreFilters = false)
+    /// <param name="issueIds">
+    /// Only these issues' questions, or every issue's when null. Narrowed before the
+    /// terminal look-back read below, so a read of one subtree does not read the house's.
+    /// </param>
+    public static async Task<IQueryable<EfHatchComment>> WaitingAsync(
+        HatchContext db, CancellationToken ct, bool ignoreFilters = false, IReadOnlyCollection<long>? issueIds = null)
     {
-        var waiting = Open(db, ignoreFilters).Where(c => !c.Issue!.Status!.IsDeferred)
+        // Narrowed inside each half of the union, not over it: a filter on the
+        // union reads every question in the house to throw most of them away.
+        var only = issueIds?.ToList();
+        var open = Open(db, ignoreFilters);
+        var programAnswered = ProgramAnswered(db, ignoreFilters);
+        if (only is not null)
+        {
+            open = open.Where(c => only.Contains(c.IssueId));
+            programAnswered = programAnswered.Where(c => only.Contains(c.IssueId));
+        }
+
+        var waiting = open.Where(c => !c.Issue!.Status!.IsDeferred)
             .Where(c => !c.Issue!.Status!.IsTerminal || c.Level == QuestionLevels.MergeName)
-            .Union(ProgramAnswered(db, ignoreFilters).Where(c => !c.Issue!.Status!.IsDeferred));
+            .Union(programAnswered.Where(c => !c.Issue!.Status!.IsDeferred));
 
         // Only a terminal issue can be person-closed, and few of them hold a look back.
         var terminal = await waiting
@@ -104,17 +120,33 @@ public static class Questions
     /// least one, whatever column the issue stands in - the loop decided and only a program
     /// spoke on it. Also true, as before, at <c>merge</c> with no answers once the issue has
     /// reached a terminal column - the work went ahead on the recommendation with nobody
-    /// answering at all.
+    /// answering at all. And true at <c>build</c> or <c>merge</c> with no answers when
+    /// <paramref name="settled"/>: the board moved the question to that level itself
+    /// (<see cref="QuestionSettleJob"/>), so what is left is to keep or overturn its decision.
     /// </remarks>
-    public static bool IsLookBack(string? level, bool issueIsTerminal, IReadOnlyList<string?> answerAuthorKinds)
+    /// <param name="settled">Whether <see cref="EfHatchComment.SettledAt"/> is set. Read only where there are no answers.</param>
+    public static bool IsLookBack(
+        string? level, bool issueIsTerminal, IReadOnlyList<string?> answerAuthorKinds, bool settled = false)
     {
         var normalised = QuestionLevels.Normalise(level);
         if (normalised == QuestionLevels.HoldName) return false;
 
         if (answerAuthorKinds.Count > 0) return answerAuthorKinds.All(k => k == ActorKind.Key);
 
-        return normalised == QuestionLevels.MergeName && issueIsTerminal;
+        return settled || (normalised == QuestionLevels.MergeName && issueIsTerminal);
     }
+
+    /// <summary>
+    /// Whether a question the board settled at <c>build</c> still holds a merge: settled, at
+    /// <c>build</c>, with no answer, and its issue not left behind (<see cref="QuestionDto.Obviated"/>).
+    /// The work was built on the board's decision and stands in review, but nothing merges until a
+    /// person keeps or overturns it, so <see cref="Waiting"/> lists it.
+    /// </summary>
+    public static bool HoldsMerge(QuestionDto question) =>
+        question.SettledAt is not null
+        && question.Level == QuestionLevels.BuildName
+        && question.Answers.Count == 0
+        && !question.Obviated;
 
     /// <summary>
     /// Where the question <paramref name="questionId"/> stands, or null when
@@ -131,7 +163,7 @@ public static class Questions
 
         var question = await comments.AsNoTracking()
             .Where(c => c.Id == questionId && c.Kind == EfHatchComment.Question)
-            .Select(c => new { c.IssueId, c.Level, IsTerminal = c.Issue!.Status!.IsTerminal })
+            .Select(c => new { c.IssueId, c.Level, c.SettledAt, IsTerminal = c.Issue!.Status!.IsTerminal })
             .FirstOrDefaultAsync(ct);
         if (question is null) return null;
 
@@ -142,7 +174,7 @@ public static class Questions
             .ToListAsync(ct);
         var latest = answers.LastOrDefault();
 
-        var stand = IsLookBack(question.Level, question.IsTerminal, answers.Select(a => a.AuthorKind).ToList()) ? QuestionStand.LookBack
+        var stand = IsLookBack(question.Level, question.IsTerminal, answers.Select(a => a.AuthorKind).ToList(), question.SettledAt is not null) ? QuestionStand.LookBack
             : answers.Count == 0 ? QuestionStand.Unanswered
             : QuestionStand.Answered;
 
@@ -151,7 +183,8 @@ public static class Questions
 
     /// <summary>
     /// What the work went ahead on for a look-back: the first line of the first answer a key
-    /// gave, or else the label of the option recommended. Null where neither is there.
+    /// gave, or else the option the board settled on, or else the label of the option
+    /// recommended. Null where none is there.
     /// <see cref="Ballot"/> and the Ambitions page's changes read both say it from here, so
     /// they cannot word one decision two ways.
     /// </summary>
@@ -160,16 +193,17 @@ public static class Questions
         var programAnswer = question.Answers.FirstOrDefault(a => a.AuthorKind == ActorKind.Key);
         return programAnswer is not null
             ? FirstLine(programAnswer.Body)
-            : question.Options?.FirstOrDefault(o => o.Recommended)?.Label;
+            : question.SettledOn ?? question.Options?.FirstOrDefault(o => o.Recommended)?.Label;
     }
 
     /// <summary>The first non-blank line of a comment body, trimmed. Empty where the body is all blank.</summary>
     public static string FirstLine(string body) =>
         body.Split('\n').Select(l => l.TrimEnd('\r').Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
 
-    /// <summary>How many questions each issue is waiting on. Issues waiting on none are absent rather than zero.</summary>
-    public static async Task<Dictionary<long, int>> WaitingCountsAsync(HatchContext db, CancellationToken ct) =>
-        await (await WaitingAsync(db, ct))
+    /// <summary>How many questions each issue is waiting on. Issues waiting on none are absent rather than zero. <paramref name="issueIds"/> narrows it to those issues, as <see cref="WaitingAsync"/> does.</summary>
+    public static async Task<Dictionary<long, int>> WaitingCountsAsync(
+        HatchContext db, CancellationToken ct, IReadOnlyCollection<long>? issueIds = null) =>
+        await (await WaitingAsync(db, ct, issueIds: issueIds))
             .GroupBy(c => c.IssueId)
             .Select(g => new { IssueId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.IssueId, x => x.Count, ct);
@@ -250,9 +284,9 @@ public static class Questions
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Every question ever asked about one issue, answers attached, oldest first.</summary>
-    public static Task<List<QuestionDto>> ForIssueAsync(HatchContext db, long issueId, CancellationToken ct) =>
+    public static Task<List<QuestionDto>> ForIssueAsync(HatchContext db, long issueId, CancellationToken ct, TimeProvider? time = null) =>
         ProjectAsync(db, db.Comments.AsNoTracking()
-            .Where(c => c.IssueId == issueId && c.Kind == EfHatchComment.Question), ct);
+            .Where(c => c.IssueId == issueId && c.Kind == EfHatchComment.Question), ct, time: time);
 
     /// <summary>
     /// Questions with their answers attached, in two queries rather than one
@@ -263,41 +297,60 @@ public static class Questions
     /// Oldest first, everywhere, because that is answering order - the question
     /// that has been waiting longest is the one holding something up longest.
     /// </remarks>
-    public static async Task<List<QuestionDto>> ProjectAsync(HatchContext db, IQueryable<EfHatchComment> questions, CancellationToken ct)
+    /// <param name="reader">
+    /// A tree already read for this request, for the reader whose scope this is. Where it holds an
+    /// issue the ambition is found in memory, with no statement a level; the issues it does not
+    /// hold (a list's) are read from the database together, a statement a level. Null reads every
+    /// one that way.
+    /// </param>
+    /// <param name="time">
+    /// The clock that says whether a project's owners are away right now; null reads the system's.
+    /// </param>
+    public static async Task<List<QuestionDto>> ProjectAsync(HatchContext db, IQueryable<EfHatchComment> questions, CancellationToken ct, PriorityTree? reader = null, TimeProvider? time = null)
     {
         var rows = await questions
             .OrderBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)
-            .Select(c => new
-            {
-                c.Id,
-                c.Body,
-                c.Author,
-                c.Options,
-                c.Level,
-                c.CreatedAt,
-                c.IssueId,
-                IssueClosedAt = c.Issue!.ClosedAt,
-                IssueProjectKey = c.Issue!.Project!.Key,
-                IssueNumber = c.Issue!.Number,
-                IssueTitle = c.Issue!.Title,
-                IssueIsTerminal = c.Issue!.Status!.IsTerminal,
-                IssueIsDeferred = c.Issue!.Status!.IsDeferred,
-            })
+            .Select(c => new Row(
+                c.Id, c.Body, c.Author, c.Options, c.Level, c.Undo, c.SettledAt, c.OverturnedAt, c.SettledOn, c.ClockStoppedAt, c.SettledWaitMinutes,
+                c.PersonLevelAt, c.CreatedAt, c.IssueId, c.Issue!.ClosedAt, c.Issue!.Project!.Key, c.Issue!.Number, c.Issue!.Title,
+                c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
+                c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel,
+                c.Issue!.ProjectId, c.Issue!.Project!.QuestionClockAwayEasyMinutes, c.Issue!.Project!.QuestionClockAwayHardMinutes))
             .ToListAsync(ct);
 
         if (rows.Count == 0) return [];
 
-        // One walk per distinct issue, and one key lookup per distinct
-        // ambition found - a house-wide list repeats neither for each of its
-        // questions.
+        // Which of these questions' projects have every owner away: one read for the distinct projects, never one per question.
+        var awayProjects = rows.Any(r => r.ClockAwayEasyMinutes is not null || r.ClockAwayHardMinutes is not null)
+            ? await QuestionOwnersAway.ProjectsAsync(db, rows.Select(r => r.ProjectId), (time ?? TimeProvider.System).GetUtcNow(), ct)
+            : [];
+
+        // One walk for all the issues the tree does not hold, and one key read for all the
+        // ambitions it cannot name - a house-wide list sends neither once per question.
         var ambitionIds = new Dictionary<long, long?>();
+        var unread = new List<long>();
         foreach (var issueId in rows.Select(r => r.IssueId).Distinct())
-            ambitionIds[issueId] = await IssueServesController.AmbitionAboveAsync(db, issueId, ct);
+        {
+            if (reader is not null && reader.TryAmbitionAtOrAbove(issueId, out var inMemory)) ambitionIds[issueId] = inMemory;
+            else unread.Add(issueId);
+        }
+
+        foreach (var (issueId, ambitionId) in await IssueServesController.AmbitionsAboveAsync(db, unread, ct))
+            ambitionIds[issueId] = ambitionId;
 
         var ambitionKeys = new Dictionary<long, string?>();
         foreach (var ambitionId in ambitionIds.Values.Where(id => id is not null).Select(id => id!.Value).Distinct())
-            ambitionKeys[ambitionId] = await IssueProjection.KeyOfAsync(db, ambitionId, ct);
+            ambitionKeys[ambitionId] = reader?.KeyOf(ambitionId);
+
+        var unnamed = ambitionKeys.Where(k => k.Value is null).Select(k => k.Key).ToList();
+        if (unnamed.Count > 0)
+        {
+            var named = await db.Issues.Where(i => unnamed.Contains(i.Id))
+                .Select(i => new { i.Id, i.Project!.Key, i.Number })
+                .ToListAsync(ct);
+            foreach (var found in named) ambitionKeys[found.Id] = IssueKey.Format(found.Key, found.Number);
+        }
 
         var ids = rows.Select(r => r.Id).ToList();
         var answers = await db.Comments.AsNoTracking()
@@ -316,22 +369,83 @@ public static class Questions
             .GroupBy(a => a.AnswersId!.Value)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<CommentDto>)g.ToList());
 
-        return rows.Select(r => new QuestionDto(
-            r.Id,
-            IssueKey.Format(r.IssueProjectKey, r.IssueNumber),
-            r.IssueTitle,
-            r.Body,
-            r.Author,
-            r.CreatedAt,
-            ReadOptions(r.Options),
-            byQuestion.TryGetValue(r.Id, out var found) ? found : [],
-            r.IssueIsTerminal || r.IssueIsDeferred,
-            QuestionLevels.Normalise(r.Level),
-            LookBack: IsLookBack(
-                r.Level, r.IssueIsTerminal,
-                byQuestion.TryGetValue(r.Id, out var ownAnswers) ? ownAnswers.Select(a => a.AuthorKind).ToList() : []),
-            AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null)).ToList();
+        // The danger walk is asked only for a question whose forecast would otherwise reach the
+        // dangerous check: unanswered, not yet settled, its clock running, no level set by a person, with an
+        // option the board could go ahead on. Anything else's forecast is decided before dangerous ever matters,
+        // so it is left out of the walk and reads as not dangerous. No candidates, no statement.
+        var dangerCandidates = rows
+            .Where(r => !byQuestion.ContainsKey(r.Id) && r.SettledAt is null && r.ClockStoppedAt is null && r.PersonLevelAt is null)
+            .Where(r => r.ClockLevel is QuestionLevels.BuildName or QuestionLevels.MergeName)
+            .Where(r => QuestionSettling.Taken(ReadOptions(r.Options)) is not null)
+            .Select(r => r.IssueId)
+            .Distinct()
+            .ToList();
+        var dangerousIssueIds = dangerCandidates.Count > 0
+            ? await QuestionDanger.AmongAsync(db, dangerCandidates, ct)
+            : new HashSet<long>();
+
+        return rows.Select(r =>
+        {
+            var answered = byQuestion.TryGetValue(r.Id, out var found) ? found : [];
+
+            return new QuestionDto(
+                r.Id,
+                IssueKey.Format(r.IssueProjectKey, r.IssueNumber),
+                r.IssueTitle,
+                r.Body,
+                r.Author,
+                r.CreatedAt,
+                ReadOptions(r.Options),
+                answered,
+                r.IssueIsTerminal || r.IssueIsDeferred,
+                QuestionLevels.Normalise(r.Level),
+                LookBack: IsLookBack(r.Level, r.IssueIsTerminal, answered.Select(a => a.AuthorKind).ToList(), r.SettledAt is not null),
+                AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
+                Undo: r.Undo,
+                SettledAt: r.SettledAt,
+                // The board's settle stands only above hold: a level lowered since is a person's.
+                SettledOn: r.SettledAt is not null && QuestionLevels.Normalise(r.Level) != QuestionLevels.HoldName
+                    ? r.SettledOn
+                    : null,
+                OverturnedAt: r.OverturnedAt,
+                Settle: answered.Count > 0 ? null : SettleDto(r, dangerousIssueIds.Contains(r.IssueId), awayProjects.Contains(r.ProjectId)));
+        }).ToList();
     }
+
+    /// <summary>
+    /// What <see cref="QuestionDto.Settle"/> reads for one unanswered question - see
+    /// <see cref="QuestionSettling.Forecast"/>. Null where the question has already settled with
+    /// no column to say its wait, or where it is obviated: in either case there is nothing to say.
+    /// </summary>
+    private static QuestionSettleDto? SettleDto(Row r, bool dangerous, bool ownersAway)
+    {
+        var recommended = ReadOptions(r.Options)?.FirstOrDefault(o => o.Recommended);
+        var needsPerson = recommended?.NeedsPerson ?? false;
+
+        if (r.SettledAt is not null)
+            return new QuestionSettleDto(null, null, needsPerson, null, null, null, r.SettledWaitMinutes);
+
+        var forecast = QuestionSettling.Forecast(
+            new QuestionSettling.Facts(
+                r.Level, r.Undo, r.Options, r.CreatedAt, Answered: false, r.SettledAt, r.IssueIsTerminal, r.IssueIsDeferred,
+                dangerous, r.ClockStoppedAt is not null, r.PersonLevelAt),
+            QuestionSettling.ClockFor(
+                r.ClockEasyMinutes, r.ClockHardMinutes, r.ClockAwayEasyMinutes, r.ClockAwayHardMinutes, r.ClockLevel, ownersAway));
+        if (forecast is null) return null;
+
+        return forecast.Why is null
+            ? new QuestionSettleDto(forecast.At, forecast.Option, needsPerson, null, null, null, null)
+            : new QuestionSettleDto(null, null, needsPerson, forecast.Why, QuestionSettling.Sentence(forecast.Why), r.ClockStoppedAt, null);
+    }
+
+    /// <summary>One question's row, with its issue and project's clock read alongside it.</summary>
+    private sealed record Row(
+        long Id, string Body, string Author, string? Options, string? Level, string? Undo,
+        DateTimeOffset? SettledAt, DateTimeOffset? OverturnedAt, string? SettledOn, DateTimeOffset? ClockStoppedAt, int? SettledWaitMinutes, DateTimeOffset? PersonLevelAt,
+        DateTimeOffset CreatedAt, long IssueId, DateTimeOffset? IssueClosedAt, string IssueProjectKey,
+        int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
+        int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel,
+        int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes);
 }
 
 /// <summary>Where a question stands: nobody has answered it, somebody has, or the work went ahead on it and what is left is a look back.</summary>

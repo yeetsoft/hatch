@@ -78,6 +78,7 @@ public class TodoKeyRefusalTests
         "IssueDependenciesController.RemoveDependency",
         "IssueDesignController.PostIssueDesigned",
         "IssueDreamsController.PutIssueDreams",
+        "IssueHumanNoteController.PutIssueHumanNote",
         "IssueHumanWorkController.PutIssueHumanWork",
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",
@@ -102,6 +103,7 @@ public class TodoKeyRefusalTests
         "WorkController.LandedWork",
         "WorkController.MergedWork",
         "WorkController.PushbackWork",
+        "WorkController.EmptiedWork",
         "WorkController.VerdictWork",
     ];
 

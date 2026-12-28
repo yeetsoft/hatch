@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectEditDialog } from './ProjectEditDialog';
+import { savedThenClose } from '../lib/savedThenClose';
 import type { Project } from '../types';
 
 // canAdminister: false so the read-only summary paragraph renders - the
@@ -639,26 +640,26 @@ describe('ProjectEditDialog', () => {
   it('tells an owner a cadence will wait for a person while a no-code declaration does not close the ticket', () => {
     const html = render(project({ canAdminister: true, reflectionCadenceDays: 5, noCodeCloses: false }));
 
-    expect(html).toContain('will wait in review for a person');
+    expect(html).toContain('Each reflection, and each hypothesis it files, will wait in review');
     expect(html).toContain('A no-code declaration closes the ticket');
   });
 
   it('does not tell an owner that where a no-code declaration closes the ticket', () => {
     const html = render(project({ canAdminister: true, reflectionCadenceDays: 5, noCodeCloses: true }));
 
-    expect(html).not.toContain('will wait in review for a person');
+    expect(html).not.toContain('Each reflection, and each hypothesis it files, will wait in review');
   });
 
   it('does not tell an owner that where no cadence is set', () => {
     const html = render(project({ canAdminister: true, reflectionCadenceDays: null, noCodeCloses: false }));
 
-    expect(html).not.toContain('will wait in review for a person');
+    expect(html).not.toContain('Each reflection, and each hypothesis it files, will wait in review');
   });
 
   it('does not tell a person who cannot administer the cadence box that', () => {
     const html = render(project({ canAdminister: false, reflectionCadenceDays: 5, noCodeCloses: false }));
 
-    expect(html).not.toContain('will wait in review for a person');
+    expect(html).not.toContain('Each reflection, and each hypothesis it files, will wait in review');
   });
 
   it('shows an owner a Reflect now button beside the cadence box', () => {
@@ -728,6 +729,40 @@ describe('ProjectEditDialog', () => {
       ['the reader cannot administer', { canAdminister: false, feedFloor: 5, noCodeCloses: false }],
     ])('does not tell them that where %s', (_why, over) => {
       expect(render(project(over))).not.toContain('Each brainstorm will wait in review');
+    });
+  });
+
+  describe('runners reading pitches', () => {
+    it('shows an owner the box, ticked by default, with the line under it', () => {
+      const html = render(project({ canAdminister: true }));
+
+      expect(html).toContain('Runners read pitches from outside');
+      expect(html).toContain('A runner gives each pitch a yes or a no with a reason. A person still decides.');
+    });
+
+    // The project's own pitches are screened whichever way the switch is set.
+    it.each([true, false])('tells an owner each screening will wait while a no-code declaration does not close the ticket, switch %s', (on) => {
+      const html = render(project({ canAdminister: true, screensPitches: on, noCodeCloses: false }));
+
+      expect(html).toContain('Each screening will wait in review for a person to close it.');
+    });
+
+    it.each([
+      ['a no-code declaration closes the ticket', { canAdminister: true, screensPitches: true, noCodeCloses: true }],
+      ['the reader cannot administer', { canAdminister: false, screensPitches: true, noCodeCloses: false }],
+    ])('does not tell them that where %s', (_why, over) => {
+      expect(render(project(over))).not.toContain('Each screening will wait in review');
+    });
+
+    it.each([
+      [true, 'Runners read pitches from outside.'],
+      [false, 'Runners do not read pitches from outside.'],
+      [undefined, 'Runners read pitches from outside.'],
+    ])('shows a person who cannot administer one sentence, and no box, for %s', (on, sentence) => {
+      const html = render(project({ canAdminister: false, screensPitches: on }));
+
+      expect(html).toContain(sentence);
+      expect(html).not.toContain('A runner gives each pitch');
     });
   });
 
@@ -855,5 +890,228 @@ describe('ProjectEditDialog', () => {
     const none = render(project({ canAdminister: false }));
     expect(none).toContain('No decisions limit.');
     expect(none).not.toMatch(/Decisions limit <input/);
+  });
+
+  it('links a board to the three settings on Portfolio, to an owner or not', () => {
+    for (const canAdminister of [true, false]) {
+      const html = render(project({ canAdminister }));
+      expect(html).toContain('How fast it climbs, what agents may start and what is shaped a day are set under <strong>Pace</strong>');
+      expect(html).toContain('href="/portfolio?scope=AER&amp;pace=AER"');
+    }
+  });
+
+  it('holds none of the three settings', () => {
+    for (const canAdminister of [true, false]) {
+      const html = render(
+        project({ canAdminister, areasClimbingAtOnce: 7, agentAllowancePerDay: 8, shapingDailyLimit: 12 }),
+      );
+      expect(html).not.toContain('Areas climbing at once');
+      expect(html).not.toContain('climb at once');
+      expect(html).not.toContain('Pitches an agent may start a day');
+      expect(html).not.toContain('Agents may start up to');
+      expect(html).not.toContain('Shaping tickets filed a day');
+      expect(html).not.toContain('shaping tickets a day');
+    }
+  });
+
+  it('says nothing of pace on a list', () => {
+    for (const canAdminister of [true, false]) {
+      expect(render(project({ kind: 'list', canAdminister }))).not.toContain('>Pace<');
+    }
+  });
+
+  it('reads a member\'s account and switch as text to a person who is not an owner', () => {
+    const html = render(
+      project({
+        members: [
+          { personId: 'a', name: 'Ada', role: 'owner', forgeLogin: 'ada-dev', preApprovesPullRequests: true },
+          { personId: 'b', name: 'Bea', role: 'approver', forgeLogin: 'bea-dev', preApprovesPullRequests: false },
+        ],
+      }),
+    );
+
+    expect(html).toContain('Opens pull requests as ada-dev, pre-approved');
+    expect(html).toContain('Opens pull requests as bea-dev<');
+    expect(html).not.toContain('Forge account of');
+    expect(html).not.toContain('Pre-approve their outside pull requests');
+  });
+
+  it('shows nothing extra for a member with no account to a person who is not an owner', () => {
+    const html = render(project({ members: [{ personId: 'a', name: 'Ada', role: 'owner' }] }));
+
+    expect(html).not.toContain('Opens pull requests as');
+  });
+
+  it('gives an owner an account field and a switch for each member', () => {
+    const html = render(
+      project({ canAdminister: true, members: [{ personId: 'a', name: 'Ada', role: 'owner', forgeLogin: 'ada-dev' }] }),
+    );
+
+    expect(html).toContain('aria-label="Forge account of Ada"');
+    expect(html).toContain('Pre-approve their outside pull requests');
+    expect(html).toContain('This does nothing until the project files outside pull requests.');
+  });
+
+  it('draws the Ladder part between Level and Members for a board as a link to the ladder screen, and none for a list', () => {
+    const board = render(project({ id: 7, canAdminister: true, kind: 'board' }));
+    expect(board).toContain('>Ladder</h2>');
+    expect(board.indexOf('>Level</h2>')).toBeLessThan(board.indexOf('>Ladder</h2>'));
+    expect(board.indexOf('>Ladder</h2>')).toBeLessThan(board.indexOf('>Members</h2>'));
+    expect(board).toContain('href="/projects/7/ladder"');
+    // The plain editor is gone: no box to type the ladder into, and no proposals here.
+    expect(board).not.toContain('Ladder, as YAML');
+    expect(board).not.toContain('<textarea class="hatch-ladder-box"');
+    expect(board).not.toContain('Proposed changes');
+
+    expect(render(project({ kind: 'list' }))).not.toContain('>Ladder</h2>');
+    expect(render(project({ kind: 'list' }))).not.toContain('/ladder"');
+    // A server that predates kind sends none, and reads as a board.
+    expect(render(project({}))).toContain('>Ladder</h2>');
+  });
+
+  describe('Away members', () => {
+    it('says away until a date beside a member who is away, and nothing beside one who is not', () => {
+      const later = new Date(Date.now() + 5 * 86_400_000).toISOString();
+      const html = render(
+        project({
+          members: [
+            { personId: 'a', name: 'Ada', role: 'owner', awayUntil: later },
+            { personId: 'b', name: 'Bo', role: 'approver', awayUntil: null },
+          ],
+        }),
+      );
+      expect(html.match(/away until /g)).toHaveLength(1);
+      expect(html.indexOf('<span>Ada</span>')).toBeLessThan(html.indexOf('away until '));
+      expect(html.indexOf('away until ')).toBeLessThan(html.indexOf('<span>Bo</span>'));
+    });
+  });
+
+  describe('Question waits', () => {
+    const section = (html: string) => {
+      const start = html.indexOf('hatch-question-waits');
+      return html.slice(start, html.indexOf('>Board</h2>'));
+    };
+
+    it('shows an owner two empty waits that read 1 where nothing is set', () => {
+      const html = section(render(project({ canAdminister: true })));
+      expect(html).toContain('>Question waits</h2>');
+      expect(html).toContain('Easy to undo');
+      expect(html).toContain('Hard to undo');
+      expect(html.match(/placeholder="1"/g)).toHaveLength(2);
+      expect(html).toContain('Empty is never.');
+      expect(html).toContain('Built, and the merge waits');
+      expect(html).toContain('Built and merged');
+      expect(html).toContain('A question nobody answers goes ahead on its recommendation after this long');
+    });
+
+    it('shows an owner the saved waits, and never as a placeholder, with who set them', () => {
+      const html = section(
+        render(
+          project({
+            canAdminister: true,
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: null,
+            questionClockLevel: 'merge',
+            questionClockBy: 'Ada',
+            questionClockAt: '2026-06-01T12:00:00Z',
+          }),
+        ),
+      );
+      expect(html).toContain('value="1"');
+      expect(html).toContain('placeholder="never"');
+      expect(html).not.toContain('placeholder="1"');
+      expect(html).toContain('set by Ada on');
+    });
+
+    it('reads anyone else the sentence and draws no control', () => {
+      const html = section(
+        render(
+          project({
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: 1440,
+            questionClockLevel: 'build',
+            questionClockBy: 'Ada',
+            questionClockAt: '2026-06-01T12:00:00Z',
+          }),
+        ),
+      );
+      expect(html).toContain('An easy question waits 1 hour and a hard one 1 day, then the work is built.');
+      expect(html).toContain('set by Ada on');
+      expect(html).not.toMatch(/<(input|select|button)/);
+    });
+
+    it('gives an owner an away pair, each empty meaning the usual wait', () => {
+      const html = section(render(project({ canAdminister: true })));
+      expect(html).toContain('While every owner is away');
+      expect(html).toContain('Easy to undo, away: how long');
+      expect(html).toContain('Hard to undo, away: how long');
+      expect(html.match(/placeholder="usual"/g)).toHaveLength(2);
+      expect(html).toContain('Empty is the usual wait.');
+    });
+
+    it('reads a saved away pair back to an owner', () => {
+      const html = section(
+        render(
+          project({
+            canAdminister: true,
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: 1440,
+            questionClockLevel: 'build',
+            questionClockAwayEasyMinutes: 240,
+            questionClockAwayHardMinutes: 4320,
+          }),
+        ),
+      );
+      expect(html).toMatch(/aria-label="Easy to undo, away: how long"[^>]*value="4"/);
+      expect(html).toMatch(/aria-label="Hard to undo, away: how long"[^>]*value="3"/);
+    });
+
+    it('reads anyone else the away pair in the one sentence', () => {
+      const html = section(
+        render(
+          project({
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: 1440,
+            questionClockLevel: 'build',
+            questionClockAwayEasyMinutes: 240,
+            questionClockAwayHardMinutes: 4320,
+          }),
+        ),
+      );
+      expect(html).toContain('While every owner is away, an easy question waits 4 hours and a hard one 3 days, then the work is built.');
+      expect(html).not.toMatch(/<(input|select|button)/);
+    });
+
+    it('tells anyone else that questions wait for a person where nothing is set', () => {
+      const html = section(render(project({})));
+      expect(html).toContain('Questions wait for a person.');
+      expect(html).not.toContain('set by');
+      expect(html).not.toMatch(/<(input|select|button)/);
+    });
+  });
+});
+
+describe('savedThenClose', () => {
+  // The dialog cannot be mounted here (no jsdom), so the order it closes in is
+  // proven on the helper both Save and Claim call; the browser case reopens it.
+  it('does not close until the page has read the new state', async () => {
+    let finish: () => void = () => {};
+    const onClose = vi.fn();
+    const onSaved = () => new Promise<void>((resolve) => (finish = resolve));
+
+    const done = savedThenClose(onSaved, onClose);
+    await Promise.resolve();
+    expect(onClose).not.toHaveBeenCalled();
+
+    finish();
+    await done;
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open when the read after the save fails', async () => {
+    const onClose = vi.fn();
+
+    await expect(savedThenClose(() => Promise.reject(new Error('no')), onClose)).rejects.toThrow('no');
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

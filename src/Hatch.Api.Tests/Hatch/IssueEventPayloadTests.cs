@@ -67,13 +67,26 @@ public class IssueEventPayloadTests
         });
 
         Assert.Equal(
-            ["pullRequestUrl", "headBranch", "authorLogin", "authorAssociation", "originInstance", "originProjectKey", "originKey"],
+            ["pullRequestUrl", "headBranch", "authorLogin", "authorAssociation", "originInstance", "originProjectKey", "originKey", "preApprovedFor"],
             payload.Keys);
+        Assert.Null(payload["preApprovedFor"]);
         var json = JsonSerializer.SerializeToElement(payload);
         Assert.Equal(JsonValueKind.Null, json.GetProperty("pullRequestUrl").ValueKind);
         Assert.Equal(JsonValueKind.Null, json.GetProperty("headBranch").ValueKind);
         Assert.Equal("octocat", json.GetProperty("authorLogin").GetString());
         Assert.Equal("OTH-4", json.GetProperty("originKey").GetString());
+    }
+
+    [Fact]
+    public void ContributionFiled_NamesWhoItWasPreApprovedFor_WhenTheCallerResolvedThem()
+    {
+        var payload = IssueEventPayload.ContributionFiled(new EfHatchContribution
+        {
+            IssueId = 1, PullRequestUrl = "https://forge.example/o/r/pull/1", HeadBranch = "topic", AuthorLogin = "octocat",
+            AuthorAssociation = "MEMBER", FiledAt = DateTimeOffset.UnixEpoch, FiledBy = "runner-1",
+        }, "Octavia");
+
+        Assert.Equal("Octavia", payload["preApprovedFor"]);
     }
 
     [Fact]

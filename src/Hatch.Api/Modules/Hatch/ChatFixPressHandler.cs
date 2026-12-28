@@ -77,6 +77,18 @@ public sealed class ChatFixPressHandler(
             [],
             []),
 
+        FixCase.Expired => new ChatMessageContent(
+            "These buttons have expired",
+            "Buttons on a private answer work for 24 hours. Use Hatch to change the ticket.",
+            [],
+            outcome.IssueKey is { } expired ? [new ChatLink(expired, links.Issue(expired))] : []),
+
+        FixCase.NotYours => new ChatMessageContent(
+            "This answer is not yours to change",
+            "Only the person who ran the command can use these buttons.",
+            [],
+            []),
+
         _ => null,
     };
 }

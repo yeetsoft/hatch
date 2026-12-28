@@ -53,7 +53,10 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
     public const string AttentionSelector = ".hatch-attention-control";
 
-    public const string GearSelector = "header.hatch-topbar button[aria-label=\"Settings and theme\"]";
+    public const string GearSelector = "header.hatch-topbar button[aria-label^=\"Settings and theme\"]";
+
+    /// <summary>The bar's menu button, <c>MainMenu.tsx</c>, plain or marked: drawn on a phone and where the three menus fold.</summary>
+    public const string MenuSelector = "header.hatch-topbar button[aria-label^=\"Menu\"]";
 
     /// <summary>What the board says when the module migrations did not run (BoardPage.tsx).</summary>
     public const string BoardTrailingSelector = ".hatch-filter-trailing";
@@ -261,11 +264,16 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// out to. <paramref name="secretKey"/> is the host's <c>Hatch:SecretKey</c>;
     /// left out, the host has none. <paramref name="walled"/> puts the wall up, so a browser
     /// has to sign in; a case that does so makes its own people and invites through
-    /// <see cref="Services"/>.
+    /// <see cref="Services"/>. <paramref name="settings"/> are host settings by their full name: a case that
+    /// writes rows around the change tracker (<c>ExecuteUpdateAsync</c>) and then reads the board inside five
+    /// seconds sets <c>Hatch:ReviewShareSeconds</c> to <c>0</c> here, since a write the version counter never saw
+    /// does not end what the board shares (<c>BoardVersion</c>).
     /// </summary>
-    public async Task<string> StartHostAsync(Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false)
+    public async Task<string> StartHostAsync(
+        Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false,
+        IReadOnlyDictionary<string, string>? settings = null)
     {
-        factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), walled: walled, services: services, secretKey: secretKey);
+        factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), walled: walled, services: services, secretKey: secretKey, settings: settings);
         factory.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
 
         // StartServer blocks, so Task.Run is what gives Deadline something to race.
@@ -289,9 +297,11 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <paramref name="timezoneId"/> sets the phone's clock to that zone, for a
     /// case that reads a time the app words by the phone's offset; with none, the
     /// machine's own zone is the phone's.
+    /// Holiday looks are switched off unless <paramref name="holidays"/>, so a run on December 24 draws what a
+    /// run on any other day does.
     /// </summary>
     public async Task OpenAsync(
-        Deadline deadline, string baseUrl, string path, Func<IBrowserContext, Task>? beforeNavigate = null, bool reducedMotion = false, float? deviceScaleFactor = null, string? timezoneId = null)
+        Deadline deadline, string baseUrl, string path, Func<IBrowserContext, Task>? beforeNavigate = null, bool reducedMotion = false, float? deviceScaleFactor = null, string? timezoneId = null, bool holidays = false)
     {
         await deadline.BoundAsync("opening the page", async () =>
         {
@@ -308,6 +318,9 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
             // device-scale-3 phone page, encoded for the whole case across a shared browser's many
             // cases, are what the page was dying under in the Linux container (HA-3418).
             await context.Tracing.StartAsync(new() { Screenshots = profile?.Engine != "webkit", Snapshots = true });
+
+            // In a try: an init script also runs on about:blank, where localStorage throws.
+            if (!holidays) await context.AddInitScriptAsync("try { localStorage.setItem('hatch.holidays', 'off'); } catch { }");
 
             if (beforeNavigate is not null) await beforeNavigate(context);
 
@@ -330,6 +343,10 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <summary>Clicks the first element matching <paramref name="selector"/>, once it is visible and enabled.</summary>
     public Task ClickAsync(Deadline deadline, string selector) =>
         deadline.BoundAsync($"clicking {selector}", () => page!.Locator(selector).First.ClickAsync());
+
+    /// <summary>Replaces what the first input matching <paramref name="selector"/> holds with <paramref name="text"/>, firing the events a person typing it would.</summary>
+    public Task FillAsync(Deadline deadline, string selector, string text) =>
+        deadline.BoundAsync($"filling {selector}", () => page!.Locator(selector).First.FillAsync(text));
 
     /// <summary>Picks the option whose value is <paramref name="value"/> in the first <c>select</c> matching <paramref name="selector"/>, firing the events a person's pick would.</summary>
     public Task SelectOptionAsync(Deadline deadline, string selector, string value) =>
@@ -590,6 +607,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         (string Name, string Selector)[] controls =
         [
             ("brand", BrandSelector),
+            ("menu", MenuSelector),
             ("scope", ScopeSelector),
             ("new", NewIssueSelector),
             ("battery", BatterySelector),

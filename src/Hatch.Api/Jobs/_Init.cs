@@ -11,6 +11,9 @@ public interface IAppJob : IJob
 
 public class JobsInit(IScheduler scheduler, IEnumerable<IAppJob> jobs)
 {
+    /// <summary>The trigger <see cref="WireUpJobs"/> schedules a job on.</summary>
+    public static TriggerKey TriggerKeyFor(IAppJob job) => new($"{job.Name}_Trigger", job.Group);
+
     /// <summary>
     /// Registers every recurring job, replacing whatever is already there.
     /// Quartz clustering handles execution (only one node in the cluster runs
@@ -29,7 +32,7 @@ public class JobsInit(IScheduler scheduler, IEnumerable<IAppJob> jobs)
                 .Build();
 
             var qt = TriggerBuilder.Create()
-                .WithIdentity($"{j.Name}_Trigger", j.Group)
+                .WithIdentity(TriggerKeyFor(j))
                 .WithSimpleSchedule(s => s
                     .WithInterval(j.Interval)
                     .RepeatForever())

@@ -122,7 +122,7 @@ function ProjectsContent() {
         </Card>
       )}
 
-      <ProjectEditDialog project={editing} onClose={() => setEditing(null)} onSaved={() => void reload()} />
+      <ProjectEditDialog project={editing} onClose={() => setEditing(null)} onSaved={reload} />
 
       <KnownFailuresDialog project={failing} onClose={() => setFailing(null)} onChanged={refreshCounts} />
 

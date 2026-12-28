@@ -28,17 +28,20 @@ public static class QuestionChatContent
     /// <param name="answeredBy">The answer's author, shown unless <paramref name="lookBack"/>. Null while unanswered.</param>
     /// <param name="answerBody">The latest answer's own text, with no history of earlier ones. Null while unanswered.</param>
     /// <param name="lookBack">True when every answer so far is a key's - see <see cref="Questions.IsLookBack"/> - so the message names no key.</param>
+    /// <param name="settle">What to say about the question's clock, or null to say nothing. Ignored once answered.</param>
     /// <remarks>
     /// Asked, it reads: the ticket as its title with the key a link, the question, then what the
-    /// level means and where to answer. Each option is a button, the recommended one first, green and
-    /// marked; where buttons cannot go, the options are a numbered list instead. Answered, the
+    /// level means and where to answer. <paramref name="settle"/> comes before the level: when it goes ahead and on what,
+    /// why it waits, or what the board went ahead on. Each option is a button, the recommended one first, green and
+    /// marked, and <em>Stop the clock</em> follows them while the question will settle; where buttons cannot go, the options are a numbered list instead. Answered, the
     /// options are a numbered list with the one picked in bold and who picked it, or the typed
     /// answer under them, and the message carries <see cref="AnsweredReaction"/>.
     /// </remarks>
     public static ChatMessageContent Build(
         ChatLinks links, long questionId, string issueKey, string issueTitle, string body,
         IReadOnlyList<QuestionOptionDto>? options, string level,
-        string? answeredBy = null, string? answerBody = null, bool lookBack = false)
+        string? answeredBy = null, string? answerBody = null, bool lookBack = false,
+        QuestionSettleNote? settle = null)
     {
         var ballot = links.Ballot();
         var rich = new List<IReadOnlyList<ChatSpan>>();
@@ -48,22 +51,12 @@ public static class QuestionChatContent
 
         if (answerBody is null)
         {
-            if (hasOptions)
-            {
-                // The recommended option first, green where it is the only one. Each button keeps its
-                // option's own place in its action id, so a press reads the stored list as it always did.
-                var single = options!.Count(o => o.Recommended) == 1;
-                actions = options
-                    .Select((o, i) => (o, i))
-                    .OrderBy(x => x.o.Recommended ? 0 : 1)
-                    .Select(x => new ChatAction(
-                        ChatPressAction.Write(questionId, x.i),
-                        x.o.Recommended ? $"{x.o.Label} (recommended)" : x.o.Label,
-                        Primary: single && x.o.Recommended))
-                    .ToList();
+            if (hasOptions) (actions, inPlaceOfActions) = Buttons(questionId, options!);
 
-                inPlaceOfActions = options.Select((o, i) => (IReadOnlyList<ChatSpan>)
-                    [new ChatSpan($"{i + 1}. "), new ChatSpan(o.Label, Bold: o.Recommended), .. Recommended(o)]).ToList();
+            if (settle is not null)
+            {
+                foreach (var line in settle.Lines) rich.Add([new ChatSpan(line)]);
+                if (settle.Stoppable) (actions ??= []).Add(new ChatAction(ChatClockAction.Write(questionId), "Stop the clock"));
             }
 
             rich.Add([new ChatSpan(LevelSentence(level), Italic: true), new ChatSpan(" · "), new ChatSpan("Answer in Hatch", Url: ballot)]);
@@ -104,6 +97,31 @@ public static class QuestionChatContent
             Rich: rich,
             InPlaceOfActions: inPlaceOfActions,
             Reaction: new ChatReaction(AnsweredReaction, On: answerBody is not null));
+    }
+
+    /// <summary>
+    /// An open question's buttons, and the numbered list that stands in for them where buttons cannot go. The
+    /// recommended option comes first, green where it is the only one. Each button keeps its option's own place
+    /// in its action id, so a press reads the stored list as it always did. A ticket's own direct message draws
+    /// them here too, so a press means the same on both.
+    /// </summary>
+    public static (List<ChatAction> Actions, List<IReadOnlyList<ChatSpan>> InPlaceOfActions) Buttons(
+        long questionId, IReadOnlyList<QuestionOptionDto> options)
+    {
+        var single = options.Count(o => o.Recommended) == 1;
+        var actions = options
+            .Select((o, i) => (o, i))
+            .OrderBy(x => x.o.Recommended ? 0 : 1)
+            .Select(x => new ChatAction(
+                ChatPressAction.Write(questionId, x.i),
+                x.o.Recommended ? $"{x.o.Label} (recommended)" : x.o.Label,
+                Primary: single && x.o.Recommended))
+            .ToList();
+
+        var inPlaceOfActions = options.Select((o, i) => (IReadOnlyList<ChatSpan>)
+            [new ChatSpan($"{i + 1}. "), new ChatSpan(o.Label, Bold: o.Recommended), .. Recommended(o)]).ToList();
+
+        return (actions, inPlaceOfActions);
     }
 
     private static IEnumerable<ChatSpan> Recommended(QuestionOptionDto option) =>

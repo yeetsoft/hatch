@@ -18,7 +18,7 @@ import { localModelLevel } from '../lib/localModel';
 import { PRE_APPROVAL_LEVELS } from '../lib/preApproval';
 import { tileMarks } from '../lib/tileMarks';
 import { PRIORITY_LEVELS } from '../lib/priority';
-import { humanWorkValue, keepsRunnersOff } from '../lib/humanWork';
+import { humanWorkValue, isHumanWork, keepsRunnersOff } from '../lib/humanWork';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { isPlainClick, type ClickIntent } from '../lib/pointer';
 import type { FlowBandKind } from '../lib/queue';
@@ -39,11 +39,18 @@ export interface CardProps {
   project?: Project | null;
   /** The epic's own stories, rank order - absent or empty for every other card. */
   stories?: IssueCard[];
+  /** How many more stories the epic has that were left out of `stories` - a
+      limited board read leaves out the old ones in Done. They are counted, as
+      done, but never drawn as a dot or a line. */
+  trimmed?: number;
   /** Every column, for a story's own dot colour and title - absent only where `stories` is too. */
   statuses?: Status[];
   /** How long it has sat in its column, when that is longer than normal - null or
       absent for none. Worked out by the board (`cardAge`), which holds the normals. */
   age?: CardAge | null;
+  /** Open human work sits somewhere beneath this card: draws the border. Worked
+      out by the board (`awaitingHuman`), which holds every card. */
+  awaitsHuman?: boolean;
 }
 
 interface BoardCardProps {
@@ -84,6 +91,11 @@ const askingClass = (card: IssueCard) => (card.openQuestions > 0 ? ' asking' : '
 /** Sat in its column longer than is normal for it. A tint over the whole card, so it
     is seen from across the board; the chip carries the words. */
 const agedClass = (age?: CardAge | null) => (age ? ' aged' : '');
+const humanClass = (card: IssueCard) => (isHumanWork(card.humanWork) ? ' human' : '');
+
+/** Open human work somewhere beneath it. A ring in the human-work colour, drawn
+    wherever the card is, the preview under the cursor included. */
+const awaitsClass = (awaits?: boolean) => (awaits ? ' awaits-human' : '');
 
 /** Somebody said this one first, or emergency-first. Wherever the card is
     drawn, including the preview under the cursor - a card being moved is
@@ -157,8 +169,10 @@ export function BoardCard({
   terminal = false,
   project = null,
   stories = [],
+  trimmed = 0,
   statuses = [],
   age = null,
+  awaitsHuman = false,
   found = false,
   onPeek,
   depth = 0,
@@ -182,7 +196,7 @@ export function BoardCard({
   const storiesId = useId();
 
   const classes = (carrying: boolean) =>
-    `hatch-card${carrying ? ' hatch-card--carrying' : ''}${isDragging ? ' dragging' : ''}${waiting ? ' waiting' : ''}${askingClass(card)}${agedClass(age)}${band ? ' banded' : ''}${priorityClass(card)}${found ? ' found' : ''}${nested ? ' nested' : ''}${spot ? ` hatch-spot-${spot}` : ''}`;
+    `hatch-card${carrying ? ' hatch-card--carrying' : ''}${isDragging ? ' dragging' : ''}${waiting ? ' waiting' : ''}${askingClass(card)}${agedClass(age)}${humanClass(card)}${awaitsClass(awaitsHuman)}${band ?' banded' : ''}${priorityClass(card)}${found ? ' found' : ''}${nested ? ' nested' : ''}${spot ? ` hatch-spot-${spot}` : ''}`;
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -198,7 +212,7 @@ export function BoardCard({
   const describedBy =
     [attributes['aria-describedby'], band ? tip.describedBy : null].filter(Boolean).join(' ') || undefined;
 
-  if (stories.length === 0) {
+  if (stories.length + trimmed === 0) {
     return (
       <Link
         ref={setNodeRef}
@@ -215,13 +229,13 @@ export function BoardCard({
         {...listeners}
         aria-describedby={describedBy}
       >
-        <CardFace card={card} waiting={waiting} terminal={terminal} project={project} stories={stories} statuses={statuses} age={age} linkRunner />
+        <CardFace card={card} waiting={waiting} terminal={terminal} project={project} stories={stories} trimmed={trimmed} statuses={statuses} age={age} linkRunner />
         <FlowBand band={band} sentence={sentence ?? undefined} tip={band ? tip : undefined} />
       </Link>
     );
   }
 
-  const { total, done } = storyCount(stories, statuses);
+  const { total, done } = storyCount(stories, statuses, trimmed);
   const strip = stripLabel(total, done, stories.filter(needsMe).length);
 
   return (
@@ -244,6 +258,7 @@ export function BoardCard({
           terminal={terminal}
           project={project}
           stories={stories}
+          trimmed={trimmed}
           statuses={statuses}
           showStrip={false}
           age={age}
@@ -260,7 +275,7 @@ export function BoardCard({
         title={strip}
         onClick={() => onToggle?.(card.key)}
       >
-        <StoryStrip stories={stories} statuses={statuses} />
+        <StoryStrip stories={stories} statuses={statuses} trimmed={trimmed} />
       </button>
       {!collapsed && <StoryLines id={storiesId} stories={stories} statuses={statuses} onPeek={onPeek} />}
     </div>
@@ -275,10 +290,10 @@ export function BoardCard({
  * understood the gesture. This is the same face, drawn in an overlay layer that
  * is positioned by the cursor rather than by the column it came from.
  */
-export function CardPreview({ card, waiting = false, terminal = false, project = null, stories = [], statuses = [], age = null }: CardProps) {
+export function CardPreview({ card, waiting = false, terminal = false, project = null, stories = [], trimmed = 0, statuses = [], age = null, awaitsHuman = false }: CardProps) {
   return (
-    <div className={`hatch-card hatch-card-preview${askingClass(card)}${agedClass(age)}${priorityClass(card)}`}>
-      <CardFace card={card} waiting={waiting} terminal={terminal} project={project} stories={stories} statuses={statuses} age={age} />
+    <div className={`hatch-card hatch-card-preview${askingClass(card)}${agedClass(age)}${humanClass(card)}${awaitsClass(awaitsHuman)}${priorityClass(card)}`}>
+      <CardFace card={card} waiting={waiting} terminal={terminal} project={project} stories={stories} trimmed={trimmed} statuses={statuses} age={age} />
     </div>
   );
 }
@@ -298,16 +313,18 @@ function CardFace({
   project,
   stories,
   statuses,
+  trimmed = 0,
   age = null,
   showStrip = true,
   linkRunner = false,
-}: Required<Omit<CardProps, 'card' | 'age'>> & {
+}: Required<Omit<CardProps, 'card' | 'age' | 'awaitsHuman' | 'trimmed'>> & {
   card: IssueCard;
+  trimmed?: number;
   age?: CardAge | null;
   showStrip?: boolean;
   linkRunner?: boolean;
 }) {
-  const { total, done } = storyCount(stories, statuses);
+  const { total, done } = storyCount(stories, statuses, trimmed);
   const said = inheritedSentences(card, card.projectKey);
   // A passed-over level reads as none or normal on the card, so it draws no
   // mark of its own: these two are the only place it shows. Where one is
@@ -512,9 +529,9 @@ function CardFace({
           ↳ {card.parentKey}
         </div>
       )}
-      {stories.length > 0 && showStrip && (
+      {stories.length + trimmed > 0 && showStrip && (
         <div className="hatch-card-stories" aria-label={stripLabel(total, done, stories.filter(needsMe).length)}>
-          <StoryStrip stories={stories} statuses={statuses} />
+          <StoryStrip stories={stories} statuses={statuses} trimmed={trimmed} />
         </div>
       )}
       {(card.dueAt || waiting) && (
@@ -535,8 +552,16 @@ function CardFace({
  * toggle `<button>` (BoardCard, once there is something to collapse) each
  * supply their own element and their own `aria-*`, and share only this.
  */
-export function StoryStrip({ stories, statuses }: { stories: IssueCard[]; statuses: Status[] }) {
-  const { total, done } = storyCount(stories, statuses);
+export function StoryStrip({
+  stories,
+  statuses,
+  trimmed = 0,
+}: {
+  stories: IssueCard[];
+  statuses: Status[];
+  trimmed?: number;
+}) {
+  const { total, done } = storyCount(stories, statuses, trimmed);
   const needing = stories.filter(needsMe).length;
   return (
     <>

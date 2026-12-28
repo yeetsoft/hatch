@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -23,6 +24,15 @@ public class IssueThreadController(
     HatchContext db, ICallerIdentity caller, TimeProvider time,
     ChatOutbox? chatOutbox = null, ChatLinks? links = null, IActorDirectory? actors = null) : ControllerBase
 {
+    /// <summary>The events a caller who named no limit gets.</summary>
+    public const int DefaultEvents = 100;
+
+    /// <summary>The most events one page holds.</summary>
+    public const int MaxEvents = 500;
+
+    /// <summary>How many characters of an edit's <c>from</c> and <c>to</c> are answered unless <c>text=full</c>.</summary>
+    public const int EditTextCut = 280;
+
     [HttpGet("comments")]
     [TakesLists]
     [TakesHeldTodos]
@@ -120,6 +130,17 @@ public class IssueThreadController(
             return BadRequest($"only a \"{EfHatchComment.Question}\" offers options");
 
         if (InvalidOptions(request.Options) is { } optionError) return BadRequest(optionError);
+        if (kind == EfHatchComment.Question && await InvalidPicturesAsync(issueId, request.Options, ct) is { } pictureError)
+            return BadRequest(pictureError);
+
+        // How hard the recommendation is to undo belongs to the asking, as options do. Said as
+        // anything but a grade, or alongside something that is not a question, it is refused
+        // rather than dropped, so the asker learns what the board did not take.
+        var undo = string.IsNullOrWhiteSpace(request.Undo) ? null : request.Undo.Trim().ToLowerInvariant();
+        if (undo is not null && kind != EfHatchComment.Question)
+            return BadRequest($"only a \"{EfHatchComment.Question}\" says how hard its recommendation is to undo - leave undo out");
+        if (undo is not null && !QuestionUndo.IsValid(undo))
+            return BadRequest($"\"{undo}\" is not a grade of undo - it is \"{QuestionUndo.Easy}\", \"{QuestionUndo.Hard}\", or nothing at all");
 
         if (kind == EfHatchComment.Draft) return await PostDraftAsync(key, body, ct);
 
@@ -170,39 +191,46 @@ public class IssueThreadController(
         var authorKind = await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person;
         var now = time.GetUtcNow();
 
-        var comment = new EfHatchComment
+        EfHatchComment comment;
+        if (kind == EfHatchComment.Question)
         {
-            IssueId = issueId,
-            Author = actor,
-            AuthorKind = authorKind,
-            Body = body,
-            Kind = kind,
-            AnswersId = request.AnswersId,
-            Options = Questions.WriteOptions(Trimmed(request.Options)),
-            CreatedAt = now,
-        };
-        db.Comments.Add(comment);
-
-        // The event carries no copy of the body - the comment row is the record,
-        // and duplicating it here would mean an edit could make the two disagree.
-        // An answer carries the question's id, because "when did this stop
-        // waiting on somebody" is the question the trail gets asked.
-        db.IssueEvents.Add(new EfHatchIssueEvent
+            comment = QuestionAsks.Stage(
+                db, issueId, actor, authorKind, body, Questions.WriteOptions(Trimmed(request.Options)), undo, level: null, now);
+        }
+        else
         {
-            IssueId = issueId,
-            Actor = actor,
-            Kind = kind switch
+            comment = new EfHatchComment
             {
-                EfHatchComment.Question => EfHatchIssueEvent.Asked,
-                EfHatchComment.Message => EfHatchIssueEvent.Messaged,
-                EfHatchComment.Repeat => EfHatchIssueEvent.RepeatAsked,
-                _ => EfHatchIssueEvent.Commented,
-            },
-            Payload = kind == EfHatchComment.Repeat
-                ? JsonSerializer.Serialize(new { askedBy = TodoOrigin.AskedByPayload(askedBy), meeting })
-                : null,
-            At = now,
-        });
+                IssueId = issueId,
+                Author = actor,
+                AuthorKind = authorKind,
+                Body = body,
+                Kind = kind,
+                AnswersId = request.AnswersId,
+                Options = Questions.WriteOptions(Trimmed(request.Options)),
+                Undo = undo,
+                CreatedAt = now,
+            };
+            db.Comments.Add(comment);
+
+            // The event carries no copy of the body - the comment row is the record,
+            // and duplicating it here would mean an edit could make the two disagree.
+            db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issueId,
+                Actor = actor,
+                Kind = kind switch
+                {
+                    EfHatchComment.Message => EfHatchIssueEvent.Messaged,
+                    EfHatchComment.Repeat => EfHatchIssueEvent.RepeatAsked,
+                    _ => EfHatchIssueEvent.Commented,
+                },
+                Payload = kind == EfHatchComment.Repeat
+                    ? JsonSerializer.Serialize(new { askedBy = TodoOrigin.AskedByPayload(askedBy), meeting })
+                    : null,
+                At = now,
+            });
+        }
 
         if (kind == EfHatchComment.Question)
         {
@@ -219,7 +247,8 @@ public class IssueThreadController(
                     .Select(i => new { i.ProjectId, i.Title }).FirstAsync(ct);
                 var content = QuestionChatContent.Build(
                     links, comment.Id, key, forChat.Title, comment.Body,
-                    Questions.ReadOptions(comment.Options), QuestionLevels.Normalise(comment.Level));
+                    Questions.ReadOptions(comment.Options), QuestionLevels.Normalise(comment.Level),
+                    settle: await QuestionSettleNotes.ReadAsync(db, now, comment.Id, ct));
                 await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{comment.Id}", forChat.ProjectId, content, ct);
             }
 
@@ -393,42 +422,146 @@ public class IssueThreadController(
                 return $"an option detail is at most {QuestionOptionDto.MaxDetailLength} characters";
         }
 
-        return options.Count(o => o.Recommended) > 1
-            ? "at most one option may be recommended"
+        if (options.Count(o => o.Recommended) > 1)
+            return "at most one option may be recommended";
+
+        // The option that goes on without a person is the way round the recommendation's chore, so it
+        // exists only where there is a chore to go round, and never is the recommendation itself.
+        var goesOn = options.Where(o => o.GoesOn).ToList();
+        if (goesOn.Count == 0) return null;
+
+        if (goesOn.Count > 1)
+            return "at most one option may go on without a person";
+
+        if (goesOn[0].Recommended)
+            return $"the recommended option cannot be the one that goes on without a person - \"{goesOn[0].Label.Trim()}\" is both";
+
+        if (goesOn[0].NeedsPerson)
+            return $"an option cannot both need a person and go on without one - \"{goesOn[0].Label.Trim()}\" is both";
+
+        return options.Any(o => o.Recommended && o.NeedsPerson)
+            ? null
+            : "an option that goes on without a person needs a recommended option that needs one - mark the recommendation as needing a person, or drop the fallback";
+    }
+
+    /// <summary>An <c>/api/images/&lt;id&gt;</c> link, relative or absolute. No host is checked: the board's address is not this code's to know.</summary>
+    private static readonly Regex ImageLink = new(
+        @"^(?:https?://[^/]+)?/api/images/(?<id>[0-9a-fA-F-]{36})/?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>The image id a picture value names, or null where it is neither a bare id nor an image link.</summary>
+    private static Guid? PictureId(string value)
+    {
+        var text = value.Trim();
+        if (Guid.TryParse(text, out var bare)) return bare;
+        return ImageLink.Match(text) is { Success: true } link && Guid.TryParse(link.Groups["id"].Value, out var linked)
+            ? linked
             : null;
     }
 
-    /// <summary>The options as they will be stored: whitespace off, and nothing else changed.</summary>
+    /// <summary>
+    /// Why an option's picture is refused, or null. Shape first, then two options sharing one, then whether the
+    /// image exists, then whether it belongs to another project. The images are read once for the whole question,
+    /// and not at all where no option carries a picture.
+    /// </summary>
+    private async Task<string?> InvalidPicturesAsync(long issueId, IReadOnlyList<QuestionOptionDto>? options, CancellationToken ct)
+    {
+        var named = options?.Where(o => !string.IsNullOrWhiteSpace(o.Picture)).Select(o => o.Picture!).ToList();
+        if (named is not { Count: > 0 }) return null;
+
+        var ids = new List<Guid>();
+        foreach (var value in named)
+        {
+            if (PictureId(value) is not { } id) return "an option picture is an image id or an /api/images/<id> link";
+            ids.Add(id);
+        }
+
+        if (ids.Distinct().Count() != ids.Count) return "two options name the same picture";
+
+        var images = await db.Attachments.AsNoTracking()
+            .Where(a => ids.Contains(a.Id) && ImagesController.ImageContentTypes.Contains(a.ContentType))
+            .Select(a => new { a.Id, a.ProjectId })
+            .ToListAsync(ct);
+        if (images.Count != ids.Count) return "a picture names no image on this board";
+
+        var issueProject = await db.Issues.AsNoTracking().Where(i => i.Id == issueId).Select(i => i.ProjectId).FirstAsync(ct);
+        return images.Any(i => i.ProjectId is { } project && project != issueProject)
+            ? "a picture is stored under another project"
+            : null;
+    }
+
+    /// <summary>The options as they will be stored: whitespace off, a picture as a lower-case id, and nothing else changed.</summary>
     private static IReadOnlyList<QuestionOptionDto>? Trimmed(IReadOnlyList<QuestionOptionDto>? options) =>
         options is { Count: > 0 }
             ? options.Select(o => o with
             {
                 Label = o.Label.Trim(),
                 Detail = string.IsNullOrWhiteSpace(o.Detail) ? null : o.Detail.Trim(),
+                Picture = string.IsNullOrWhiteSpace(o.Picture) ? null : PictureId(o.Picture)?.ToString("D"),
             }).ToList()
             : null;
 
     /// <summary>
     /// The audit trail, newest first - the order it is read in, because the
-    /// question is almost always "what just happened to this".
+    /// question is almost always "what just happened to this" - a page at a time.
     /// </summary>
+    /// <remarks>
+    /// Ordered by <c>At</c> descending, then <c>Id</c> descending. A timed todo
+    /// change writes an <c>At</c> earlier than its id suggests, so
+    /// <paramref name="before"/> is read back to its own <c>At</c> and
+    /// <c>Id</c> and never compared by id alone.
+    ///
+    /// A page shorter than <paramref name="limit"/> is the last one.
+    /// </remarks>
+    /// <param name="key">The issue's display key.</param>
+    /// <param name="ct">Cancels the read.</param>
+    /// <param name="limit">How many events to answer, 1 to <see cref="MaxEvents"/>.</param>
+    /// <param name="before">The id of one of this issue's events: only what sorts after it is answered.</param>
+    /// <param name="kind">Narrows to these kinds; repeat it to name several. An unknown kind matches nothing.</param>
+    /// <param name="text"><c>full</c> answers an edit's texts whole rather than cut to <see cref="EditTextCut"/> characters.</param>
     [HttpGet("events")]
     [TakesLists]
     [TakesHeldTodos]
-    public async Task<ActionResult<IReadOnlyList<IssueEventDto>>> GetEvents(string key, CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<IssueEventDto>>> GetEvents(
+        string key, CancellationToken ct,
+        [FromQuery] int limit = DefaultEvents, [FromQuery] long? before = null,
+        [FromQuery] List<string>? kind = null, [FromQuery] string? text = null)
     {
+        if (limit is < 1 or > MaxEvents)
+            return BadRequest($"a limit is between 1 and {MaxEvents} - not {limit}");
+
+        if (text is not (null or "full"))
+            return BadRequest($"text is \"full\" or left out - not \"{text}\"");
+
         if (await IssueAsync(key, ct) is not { } found) return NotFound();
         var issueId = found.Id;
 
-        var events = await db.IssueEvents.AsNoTracking()
-            .Where(e => e.IssueId == issueId)
+        var narrowed = db.IssueEvents.AsNoTracking().Where(e => e.IssueId == issueId);
+
+        if (before is { } beforeId)
+        {
+            var mark = await narrowed.Where(e => e.Id == beforeId)
+                .Select(e => new { e.At, e.Id })
+                .FirstOrDefaultAsync(ct);
+            if (mark is null) return BadRequest($"before names one of this issue's events - {beforeId} is not one");
+
+            narrowed = narrowed.Where(e => e.At < mark.At || (e.At == mark.At && e.Id < mark.Id));
+        }
+
+        var kinds = (kind ?? []).Where(k => !string.IsNullOrWhiteSpace(k)).ToList();
+        if (kinds.Count > 0) narrowed = narrowed.Where(e => kinds.Contains(e.Kind));
+
+        var events = await narrowed
             .OrderByDescending(e => e.At)
             .ThenByDescending(e => e.Id)
+            .Take(limit)
             .ToListAsync(ct);
 
-        return events.Select(e => new IssueEventDto(
-            e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At,
-            e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList();
+        var names = await ConversationStamps.NamesAsync(actors, events, ct);
+        return events.Select(e =>
+        {
+            var dto = ConversationStamps.Dto(e, names);
+            return text == "full" ? dto : dto with { Payload = IssueEventPayload.Cut(e.Kind, dto.Payload) };
+        }).ToList();
     }
 
     private async Task<(long Id, string Type)?> IssueAsync(string key, CancellationToken ct)

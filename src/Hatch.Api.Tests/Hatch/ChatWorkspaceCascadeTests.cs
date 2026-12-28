@@ -222,6 +222,74 @@ public class ChatWorkspaceCascadeDatabaseTests
     }
 
     [SkippableFact]
+    public async Task RemovingARoom_RemovesItsFlowSchedule_ButNotTheOthers_AndNotTheReportSchedule()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var chat = NewController(db);
+        var schedules = NewSchedules(db);
+        var flow = NewFlowSchedules(db);
+
+        var acme = (await chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default)).Value!;
+        var a = await AddProjectAsync(db, "AAA");
+        Assert.NotNull((await chat.PutProjects(acme.Id, new ChatProjectsRequest([a]), default)).Value);
+        var gone = (await chat.CreateRoom(acme.Id, NewRoomRequest("C1"), default)).Value!;
+        var kept = (await chat.CreateRoom(acme.Id, NewRoomRequest("C2"), default)).Value!;
+        var request = new ChatFlowScheduleRequest(null, null, "Europe/Berlin");
+        Assert.NotNull((await flow.PutFlowSchedule(gone.Id, request, default)).Value);
+        Assert.NotNull((await flow.PutFlowSchedule(kept.Id, request, default)).Value);
+        Assert.NotNull((await schedules.PutReportSchedule(kept.Id, new ChatReportScheduleRequest(1, "friday", "09:00", "Europe/Berlin", "client"), default)).Value);
+
+        Assert.IsType<NoContentResult>(await chat.RemoveRoom(gone.Id, default));
+
+        await using var read = Open(connection);
+        Assert.Equal([kept.Id], await read.ChatRoomFlowSchedules.Select(s => s.RoomId).ToListAsync());
+        Assert.Equal([kept.Id], await read.ChatRoomReportSchedules.Select(s => s.RoomId).ToListAsync());
+    }
+
+    [SkippableFact]
+    public async Task RemovingAWorkspace_RemovesTheFlowSchedulesOfItsRooms()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var chat = NewController(db);
+
+        var acme = (await chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default)).Value!;
+        var a = await AddProjectAsync(db, "AAA");
+        Assert.NotNull((await chat.PutProjects(acme.Id, new ChatProjectsRequest([a]), default)).Value);
+        var room = (await chat.CreateRoom(acme.Id, NewRoomRequest("C1"), default)).Value!;
+        Assert.NotNull((await NewFlowSchedules(db).PutFlowSchedule(room.Id, new ChatFlowScheduleRequest(6, "07:30", "America/New_York"), default)).Value);
+
+        Assert.IsType<NoContentResult>(await chat.RemoveWorkspace(acme.Id, default));
+
+        await using var read = Open(connection);
+        Assert.Empty(await read.ChatRoomFlowSchedules.ToListAsync());
+    }
+
+    [SkippableFact]
+    public async Task TheDatabaseRefusesAFlowCadenceOfFive()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var chat = NewController(db);
+
+        var acme = (await chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default)).Value!;
+        var a = await AddProjectAsync(db, "AAA");
+        Assert.NotNull((await chat.PutProjects(acme.Id, new ChatProjectsRequest([a]), default)).Value);
+        var room = (await chat.CreateRoom(acme.Id, NewRoomRequest("C1"), default)).Value!;
+        Assert.NotNull((await NewFlowSchedules(db).PutFlowSchedule(room.Id, new ChatFlowScheduleRequest(8, "06:00", "Europe/Berlin"), default)).Value);
+
+        // Not through the controller, which would refuse it first: the check is the schema's own.
+        await using var raw = Open(connection);
+        await Assert.ThrowsAsync<DbUpdateException>(async () =>
+        {
+            var bad = await raw.ChatRoomFlowSchedules.SingleAsync();
+            bad.EveryHours = 5;
+            await raw.SaveChangesAsync();
+        });
+    }
+
+    [SkippableFact]
     public async Task AScheduleIsSavedAndReplacedInPlace_OnePerRoom_AndTheDatabaseRefusesACadenceOfThree()
     {
         var connection = await PrepareAsync();
@@ -326,6 +394,12 @@ public class ChatWorkspaceCascadeDatabaseTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
+    private static ChatFlowSchedulesController NewFlowSchedules(HatchContext db) =>
+        new(db, new StubCaller(), new FakeTimeProvider(new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero)), NullLogger<ChatFlowSchedulesController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
     private static ChatReportSchedulesController NewSchedules(HatchContext db)
     {
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero));
@@ -381,7 +455,7 @@ public class ChatWorkspaceCascadeDatabaseTests
         public Task<ChatSendResult> UploadFileAsync(string token, string channelId, string fileName, byte[] bytes, CancellationToken ct) =>
             Task.FromResult(ChatSendResult.Sent("F1"));
 
-        public Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct) =>
+        public Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct, bool replaceOriginal = false) =>
             throw new NotSupportedException();
 
         public async Task<ChatListenEnd> ListenAsync(

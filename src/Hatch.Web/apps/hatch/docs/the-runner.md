@@ -132,7 +132,10 @@ held. `hatch runners --json` carries the same as `revision`, `sequence`,
 
 **How often a loop looks at the merge trains.** Every loop's heartbeat also
 carries its `--merge-interval`, the seconds it waits between looks, so the board
-knows the real number rather than guessing one. A runner older than the field
+knows the real number rather than guessing one. A loop the board has told it
+drives no project waits at least 30 seconds between looks, whatever it was
+started with, since there is no train for it to drive; a project named for it
+ends that wait at once. A runner older than the field
 sends none, and the board keeps what it last heard.
 
 That page carries a command reference beneath the download, so a person who
@@ -856,6 +859,183 @@ The Makefile's header comment points at it, so the two move together.
 The same file is what a project's runner image is built from: [project runner
 images](project-runner-images) follows it from here to a running container.
 
+## Conversations
+
+A `go-to-work` loop holds one read open to the board for as long as it is
+alive - running or paused - and answers a message sent to one of its owner's
+conversations with one turn: the agent may read the board and the code, may
+write the board only by filing, specifying, commenting, asking and moving, and
+may not write the code unless the conversation has [taken the machine
+over](#taking-the-machine-over), the same agent as every increment, pinned
+to whichever model and effort the loop decides for it. It takes the message
+within about two seconds of it being sent, posts the pieces of its answer as
+they arrive, and ends the turn with its tokens and price. One turn at a
+time, and a conversation is pinned to the first machine that takes one of its
+turns - a second never competes for it. A turn in flight is never abandoned
+mid-way for a restart: the loop waits for it to end before coming back as a
+newer build, the same as it waits out an increment.
+
+`--no-conversations` switches this off on one machine: the loop opens no read
+at all, and its heartbeat carries `conversations: false` with why
+(`switched off on this machine (--no-conversations)`). The same fields read
+false with the agent's own reason where the agent itself cannot hold a
+conversation. The Runners page shows that reason on the session, as
+`no conversations: <why>`.
+
+The Runners page also says whether the board's part can use a runner. On the
+session of the runner the part is named for, it shows `no passes: <why>` where
+the session cannot take a pass, and `named for the part, but too old to take a
+pass` where the session never said. It shows nothing where the session takes
+passes, or where the part names another runner. The Chief of Staiff page says
+the same, beside the runner it names.
+
+The runner's owner can also switch conversations off from the board, for every
+machine the runner runs on (`PUT /runners/{name}/conversations`, see the
+[API reference](api-reference#conversations)). The board then hands the runner
+no turn and takes no new message for it; a turn already under way finishes.
+The machine's flag wins: switching them on at the board does not restore them
+to a loop started with `--no-conversations`. On the Runners page, the runner's
+own page has an *Answer conversations* box under its settings: the owner's alone
+(an admin sees the state and no box), saved when it is ticked or cleared.
+
+A turn whose loop goes away is ended as cut off: when the loop comes back and
+asks for work, or when its person next sends a message or stops it.
+
+### Which agents converse
+
+Reading only is held from the spawn, by the agent's own CLI, and never by the
+prompt. An agent that cannot be held to it offers no conversation.
+
+| Agent | Converses | What holds a turn to reading, or why it cannot |
+|---|---|---|
+| `claude` | Yes, where the CLI lists `--tools` | A permission mode that refuses whatever its short allow-list does not name, with no settings file and no connector loaded |
+| `codex` | On macOS and Linux | A Codex permission profile: the disk is readable and nothing is writable, and the network proxy lets the board's own host through and nothing else |
+| `ollama` | On macOS and Linux | The same as `codex`, whose CLI it runs |
+| `grok` | No | It cannot leave out the `allow` rules in this machine's settings files, so a turn cannot be held to reading |
+
+A `codex` or `ollama` runner checks its sandbox before it offers a
+conversation, by running one command inside it. It offers none on Windows, or
+where the command does not run, writes a file, or is not put behind the
+network proxy.
+
+A Codex or Ollama turn is also refused the files that hold secrets: your
+Hatch settings folder, the Codex sign-in (`auth.json`) and each checkout's
+`.env` and `scripts/.env`. It runs `hatch` with the runner's key, so it can
+write to the board (comment, file, move) as that key may. It cannot change a
+tree, commit or push.
+
+Two limits follow from letting the board's host through. A forge on that same
+host could still take a push. Where the board is on this machine or a private
+network, the sandbox also opens this machine's own local ports to the turn.
+
+Codex reports no price, so a Codex or Ollama turn counts its tokens and no
+cost, as its increments do. Codex counts a thread's tokens as a running total,
+so the runner keeps the last total in a temporary folder and takes it off. If
+that folder is cleared, the next turn is counted with the whole thread's
+total.
+
+### Taking the machine over
+
+A fix that needs code is more than a turn that reads may do. The agent says so
+and runs `hatch takeover offer`, which puts an offer in the conversation. Only
+the runner's owner can press it, on the conversation's own page, and a press is
+the person's alone: no key can take a machine over, and there is no `start`
+verb. They choose *after*, which lets the loop finish the ticket it holds, or
+*now*, which does not.
+
+While the takeover is open the loop **stands down**:
+
+1. It finishes its ticket for *after*. For *now* it puts the ticket down
+   instead: the session is stopped, the work committed and pushed, one comment
+   written saying a conversation took the runner, and the claim released.
+2. It puts every checkout on the trunk, and, where it has a workspace, clones
+   each repository its projects bind that it has no checkout of.
+3. It tells the board it has stood down, and prints that it did. The takeover is
+   held once every live loop on the machine has.
+
+A loop that stood down claims no ticket, takes no order and restarts for
+nothing, however long that is, paused or not: it only beats, and waits. An order
+the board hands it meanwhile is spent, as any order is the beat that reads it. A
+loop that holds no conversations (`--no-conversations`) stands down all the
+same, since its heartbeat says `takeovers: true` on every beat, which means "can
+stand down". A loop too old to say it blocks the press, and the page says to
+update it. A loop restarted while a takeover is held stands down again before it
+claims anything.
+
+A turn in a held conversation **may write**; any other turn still may not. The
+agent runs as an increment does, with the same permission mode, the
+repository's own settings loaded so each `CLAUDE.md` or `AGENTS.md` is read, and
+the checkouts' paths named. It is told each project's landing rule (a pull
+request or the trunk), to read each checkout's own instructions, to run `hatch
+start KEY` before it works a ticket, to push, to open the pull request or record
+the landing, to move the ticket to review, never to skip signing, and to ask
+*Give it back?* when it is done.
+
+- **`hatch start KEY` in a conversation** moves the ticket and nothing else:
+  it marks nothing local, and refuses a ticket another runner holds. It tells
+  the loop the key, and the loop takes the claim, so no other runner picks it
+  up; the claim's line moves with what the turn does, so the board's quiet
+  window moves too. Each held ticket is let go as worked when the machine is
+  given back.
+- **The work log** gets one row for the last ticket started, kept current after
+  each turn: the agent's session, the running totals and the model's tokens
+  by kind, titled *Worked from a conversation*.
+- **Claude** keeps the refusals a reading turn has for `.env`, `scripts/.env`
+  and your Hatch settings folder.
+- **Codex and Ollama** run with `--approve-for-me` and no permission profile,
+  and name each checkout as a directory. Codex has no way to refuse a file under
+  that flag, so **those turns can read the checkouts' `.env` files** and the
+  Codex sign-in. The person pressing *take over* is the consent to that. A
+  runner offers a takeover only where it offers conversations.
+
+**Giving back** happens when the agent runs `hatch takeover give-back` after the
+person says so, when the person gives it back or cancels, when the board no
+longer has the takeover (its conversation is gone), and when the loop itself is
+stopped (Ctrl-C or the board's stop). A board that cannot be reached is not
+read as any of these: the loop stays stood down until it hears. The loop waits for the open turn to end, and stops one that does
+not within two minutes. Then, for each checkout, it aborts a merge, rebase or
+cherry-pick left half done; stashes whatever is uncommitted as `hatch: takeover
+left uncommitted at <time>`; pushes the branch the tree was on where that
+names a ticket (a person's own branch is left alone); moves local trunk commits
+to a `takeover-rescued-<sha>` branch; and checks out the trunk. Nothing is lost,
+and nothing is forced: a push origin refuses stays a note. It lets go of each
+claim, tells the board what it left and where, which the conversation shows, and
+goes back to its own work. [`hatch takeover`](cli-reference#takeover) has the
+commands.
+
+## Passes
+
+A `go-to-work` loop the board has named for the part (see `GET /parts/board`)
+also takes its passes, beside its own work. A pass is a short text the part
+hands the runner to glance at or look at closer, with nothing of its own: no
+tools, no key, no settings file, no connector, started in an empty folder that
+is removed when the pass ends. Only Claude can be started this bare, so only a
+`claude` runner ever takes one; every other agent says why it cannot.
+
+Each beat carries `passes` (a boolean) and, beside `false`, `passesWhy` -
+whether this session can take a pass, the same shape `conversations` and
+`conversationsWhy` carry for a conversation turn. The board answers `part:
+true` to the one runner it has named, on every beat, for as long as it is
+named; a loop that reads it holds one read open for the next pass and runs
+it, the same way it holds one open for a conversation turn. It stops asking
+once an answered beat says otherwise, finishing whatever pass is already
+open rather than cutting it short.
+
+A pass and a conversation turn never run at once: the one machine is theirs
+to share, and a turn always wins it when both want it, so a pass waiting on a
+turn in flight gives up after five minutes and ends itself that way. A pass
+is capped at ten minutes; one that runs longer is stopped and ends failed the
+same way an overrun turn does.
+
+A restart waits for the open pass and takes no other: whatever the reason for
+it, a new build or a changed source file, the loop lets the pass finish and
+only then comes back. A stop does not wait: it ends a pass that has not
+finished as lost, with the reason "the loop stopped".
+
+`--no-conversations` leaves passes alone - it switches off a machine's own
+conversation turns and nothing else. `--once` never takes a pass: that run
+shares the loop's own row and is gone before one could ever be taken.
+
 ## What a runner refuses
 
 A ticket can be flagged dangerous: security testing, load testing, anything
@@ -1146,17 +1326,26 @@ the answer already held is the answer. A question that came back with no answer
 counts as asked, so a host that is down is not tried again on every beat.
 
 **What the board is told.** The loop says what it found on every heartbeat, as
-`forge` (`works` or `fails`) and, beside `fails`, `forgeWhy`. A runner serves
-several checkouts and the board keeps one answer for it, the worst of them:
-`fails`, then `works`. The answer is the latest one for each checkout, including
-any clone made under the workspace since the start, and a checkout not yet
-answered says nothing. A `hatch work` run sends none on a beat, since it shares
-the loop's own row. The CLI also puts the answer on every read a dispatch is
-judged on - `work/next`, `work/queue`, `work/KEY`, and a hop - as `forge=works`
-or `forge=fails`, with `forgeWhy=` beside `fails`, escaped; `hatch queue` and
-`hatch next` ask each checkout once, at once, before their read. A machine with
-nothing answered sends no parameter. The board stores the beat's answer and reads
-it on a dispatch, as the next section says.
+`forge` (`works`, `fails` or `limited`) and, beside `fails`, `forgeWhy`. A runner
+serves several checkouts and the board keeps one answer for it, the worst of
+them: `fails`, then `limited`, then `works`. The answer is the latest one for
+each checkout, including any clone made under the workspace since the start, and
+a checkout not yet answered says nothing.
+
+`limited` is not a sign-in answer. It says that a host one of the checkouts uses
+is [held for a used-up rate limit](#githubs-rate-limit), and beside it the beat sends
+`forgeUntil`, the latest hold among those hosts. A checkout whose sign-in `fails`
+still wins over it. A hold ends by the clock: the first beat after the reset
+sends the sign-in answer the runner kept through the hold, with no new `gh` call.
+
+A `hatch work` run sends none on a beat, since it shares the loop's own row. The
+CLI also puts the answer on every read a dispatch is judged on - `work/next`,
+`work/queue`, `work/KEY`, and a hop - as `forge=works`, `forge=fails` or
+`forge=limited`, with `forgeWhy=` beside `fails`, escaped. A read never carries
+`forgeUntil`: the time is the beat's. `hatch queue` and `hatch next` ask each
+checkout once, at once, before their read. A machine with nothing answered sends
+no parameter. The board stores the beat's answer and reads it on a dispatch, as
+the next section says.
 
 **What the board does with the answer.** A runner whose forge `fails` is not
 handed a move that ends in a pull request, so it stops finishing work nobody can
@@ -1186,8 +1375,12 @@ has said `fails`.
 The **Runners** page reads it on the runner's own page as *Signed in to its
 forge* or *Forge sign-in fails* with what `gh` said, and marks a runner whose
 forge sign-in fails with a **failing** badge in the list. `hatch
-runners` prints the same on the runner's line
+runners` prints the same on the runner's line, and `forge limited until 21:15
+UTC` for a runner that is waiting out a rate limit
 ([`runners`](cli-reference#runners)). A runner that said nothing shows nothing.
+A runner waiting out GitHub's rate limit reads *Forge limited until 9:15pm* in the
+viewer's own time, as a note and not a failure: no red, no **failing** badge. The line
+goes once that time has passed.
 
 A signing or forge failure also shows on the runner's page under **Failing**,
 as *Cannot sign its commits since 7:40pm - git said: …* or *Cannot reach its
@@ -1244,6 +1437,40 @@ credential helper that ignores both settings - is what the time limit is for: th
 call is ended and tried again, and the sign-in check still finds the refusal when
 git reports one.
 
+## GitHub's rate limit
+
+GitHub gives each account an hourly allowance of calls, and every runner signed in
+to that account spends from the same one. Three runners on one account, each
+polling builds and pull requests, run it out three times as fast as one would.
+One GitHub account per machine keeps a runner's calls its own.
+
+When a call comes back saying the allowance is used up (`API rate limit
+exceeded`, `API rate limit already exceeded`, `secondary rate limit` or `HTTP
+429`), the runner stops calling that host until it resets, instead of asking again
+every few seconds:
+
+1. It runs `gh api rate_limit` once. That call costs nothing against the limit.
+2. It holds the host until the latest `reset` among the resources with none left.
+   Where none is at zero, as for a secondary limit, it holds for one minute. Where
+   `rate_limit` cannot be read, it holds for five.
+3. While the host is held, a call to it runs no `gh` at all and answers at once
+   with `GitHub's rate limit for this account is used up until 21:15 UTC`. The
+   first call after that time runs `gh` again.
+
+The loop says so once in its terminal when a hold starts: `hatch: <host> - GitHub's
+rate limit for this account is used up; no call goes there until 21:15 UTC`.
+
+The hold is kept in `forge-limits.json` in the per-user folder (the one `hatch
+config` writes to), host to time. So every loop and every `hatch` command this user
+runs on this machine sees it, and a command run by hand does not spend what the
+loop is waiting for. An entry past its time is ignored, and a file that cannot be
+read is no hold. Runners on other machines, or other users, do not see it: each
+finds the limit for itself, once, and holds.
+
+A held host is not a lost sign-in. The sign-in check starts nothing for it, and the
+runner's sign-in answer stays what it was. The runner's page says it is waiting, and
+until when: *Forge limited until 9:15pm*, gone once that time has passed.
+
 ## Preferred
 
 A key can also be marked **preferred**, which says its runner takes work before
@@ -1277,6 +1504,14 @@ name, so two profiles are two runners, and a checkout with no key has none.
 A loop with no key refuses before it takes a lock, a claim or makes a request
 ([`work`, `go-to-work`, `do-my-work`](cli-reference)); a read command still
 works, keyless, as the local person.
+
+A loop that starts, or restarts, while the board does not answer - no
+connection, or a 502, 503 or 504 - says so once and asks again every 10
+seconds, with no limit, until the board answers. Then it carries on with the
+night's totals and run log. Ctrl-C ends the wait at once. A key the board
+refuses (401) ends the start at once, with a line saying the key was not
+accepted, so a revoked key still ends the night. `queue`, `recuse` and
+`standby` read the name once and do not wait.
 
 ## What the key reaches
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareIssueKeys, matchesPickerQuery, matchesText, pickerRows, splitKey } from './issuePicker';
+import { compareIssueKeys, matchesPickerQuery, matchesText, splitKey } from './issuePicker';
 import type { IssueCard } from '../types';
 
 /* Spread onto rather than written whole, so a new field on IssueCard is one
@@ -176,43 +176,5 @@ describe('matchesPickerQuery', () => {
     // row by type would be noise. Unlike the board's filter, deliberately.
     expect(matchesPickerQuery(card({ type: 'epic', title: 'A quiet title' }), 'epic')).toBe(false);
     expect(matchesPickerQuery(card({ parentKey: 'HATCH-9', title: 'A quiet title' }), 'hatch-9')).toBe(false);
-  });
-});
-
-describe('pickerRows', () => {
-  const cards = [
-    card({ key: 'HATCH-10', title: 'The board is read' }),
-    card({ key: 'HATCH-2', title: 'Parent picker, the rule' }),
-    card({ key: 'HATCH-1000', title: 'Parent picker, the control' }),
-    card({ key: 'HATCH-9', title: 'Something else entirely' }),
-  ];
-
-  it('returns everything in key order when nothing was typed', () => {
-    expect(pickerRows(cards, '').map((c) => c.key)).toEqual([
-      'HATCH-2',
-      'HATCH-9',
-      'HATCH-10',
-      'HATCH-1000',
-    ]);
-  });
-
-  it('lists the home project first when one is given', () => {
-    const mixed = [card({ key: 'AER-1' }), card({ key: 'HATCH-3' }), card({ key: 'HATCH-1' })];
-    expect(pickerRows(mixed, '', 'HATCH').map((c) => c.key)).toEqual(['HATCH-1', 'HATCH-3', 'AER-1']);
-    expect(pickerRows(mixed, '').map((c) => c.key)).toEqual(['AER-1', 'HATCH-1', 'HATCH-3']);
-  });
-
-  it('filters and orders in one pass', () => {
-    expect(pickerRows(cards, 'picker').map((c) => c.key)).toEqual(['HATCH-2', 'HATCH-1000']);
-  });
-
-  it('answers with nothing when nothing matches', () => {
-    expect(pickerRows(cards, 'nothing here')).toEqual([]);
-  });
-
-  it('leaves the array it was handed exactly as it was', () => {
-    const before = cards.map((c) => c.key);
-    pickerRows(cards, '');
-    expect(cards.map((c) => c.key)).toEqual(before);
   });
 });

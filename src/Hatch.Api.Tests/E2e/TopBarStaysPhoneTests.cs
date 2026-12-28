@@ -168,11 +168,14 @@ public class TopBarStaysPhoneTests(ITestOutputHelper output)
         Assert.True(barOnTop, $"{where}: something else is drawn over the bar's centre.");
     }
 
+    /// <summary>The gear's own panel: the menu button's and the project control's stand on the bar's other side.</summary>
+    private const string GearPanel = "header.hatch-topbar .hatch-topbar__side--end .hatch-menu__surface";
+
     /// <summary>The gear can be pressed under a scrolled page, and the panel it opens ends inside the window.</summary>
     private async Task AssertGearPanelFitsAsync(E2eHarness harness, Deadline deadline, string where)
     {
         await harness.ClickAsync(deadline, E2eHarness.GearSelector);
-        await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar .hatch-menu__surface");
+        await harness.WaitForVisibleAsync(deadline, GearPanel);
 
         // The panel opens with a 200ms transition; read its geometry once it rests, not mid-slide.
         await harness.EvaluateAsync<object?>(
@@ -185,7 +188,7 @@ public class TopBarStaysPhoneTests(ITestOutputHelper output)
             "measuring the gear's panel",
             """
             () => {
-              const box = document.querySelector('header.hatch-topbar .hatch-menu__surface').getBoundingClientRect();
+              const box = document.querySelector('header.hatch-topbar .hatch-topbar__side--end .hatch-menu__surface').getBoundingClientRect();
               return { top: box.top, bottom: box.bottom, innerHeight: window.innerHeight };
             }
             """);

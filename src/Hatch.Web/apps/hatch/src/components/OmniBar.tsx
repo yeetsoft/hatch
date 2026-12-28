@@ -117,7 +117,10 @@ export interface OmniBarProps {
   /** Where the person is and who they are, for which commands are offered. */
   commandContext: CommandContext;
   /** What a command that closes the console runs against. */
-  env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'openTrains' | 'print'>;
+  env: Pick<
+    CommandEnv,
+    'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'openTrains' | 'print' | 'askAssistant'
+  >;
   /** The question after a move that closes work: its state, and what answering
       does. It lives above the console, so the move's own page can hand it an
       offer. */
@@ -224,11 +227,11 @@ export function OmniBar({
     () =>
       mode === 'issues'
         ? listEntries({ cards, projects, allProjects, scopeKeys, query: asked })
-        : { entries: [], total: 0 },
+        : { entries: [], total: 0, unheld: 0 },
     [mode, cards, projects, allProjects, scopeKeys, asked],
   );
   const { answer, pending } = useGoTo(asked, mode === 'issues', scopeIds, (q) =>
-    listEntries({ cards, projects, allProjects, scopeKeys, query: q }).entries,
+    listEntries({ cards, projects, allProjects, scopeKeys, query: q }),
   );
   const scope = scopeToken(scopeIds);
   const { entries, total } = useMemo(

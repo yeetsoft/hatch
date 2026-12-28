@@ -47,6 +47,17 @@ public class SlackChatProviderTests
     }
 
     [Fact]
+    public void AMessageWithNoTitle_HasNoTitleLine()
+    {
+        Assert.Equal("The answer", SlackChatProvider.Format(new ChatMessageContent("", "The answer", [], [])));
+        Assert.Equal(
+            "The answer\n_more_",
+            SlackChatProvider.Format(new ChatMessageContent(" ", "The answer", [], [], Rich: [[new ChatSpan("more", Italic: true)]])));
+        Assert.Equal("_only_", SlackChatProvider.Format(new ChatMessageContent("", null, [], [], Rich: [[new ChatSpan("only", Italic: true)]])));
+        Assert.Equal("shipped\nbody", SlackChatProvider.Format(new ChatMessageContent("", "body", [], [], TitlePrefix: "shipped")));
+    }
+
+    [Fact]
     public void ALongMessage_KeepsATagWhole()
     {
         var lines = Enumerable.Range(0, 400).Select(i => $"line {i} " + new string('x', 40)).ToList();

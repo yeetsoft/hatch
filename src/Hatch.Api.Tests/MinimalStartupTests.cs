@@ -1,7 +1,10 @@
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Jobs;
 using Hatch.Api.Tests.Hatch;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Quartz;
 
@@ -20,7 +23,8 @@ namespace Hatch.Api.Tests;
 ///
 /// <para>It runs twice over the same pair of scratch databases: once against
 /// one nobody has migrated, which is what used to exit 139 before the first
-/// request, and once after MigrateAsync. Both have to start.</para>
+/// request, and once after MigrateAsync. Both have to start; only the migrated
+/// one is ready (HA-3769).</para>
 ///
 /// <para>Skippable on the same variable as <see cref="HatchDatabase"/>, and
 /// for the same reason - asserted in CI, where ci.yml's api job sets it, and
@@ -30,7 +34,7 @@ namespace Hatch.Api.Tests;
 public class MinimalStartupTests
 {
     /// <summary>The only triggers an install carries - see <see cref="FirstFirings.JobGroup"/>.</summary>
-    private static readonly string[] ExpectedTriggers = ["ReflectionCadence_Trigger", "Feed_Trigger", "Backup_Trigger", "Goose_Trigger", "ChatSend_Trigger", "ChatReport_Trigger", "ServingBuildsPrune_Trigger"];
+    private static readonly string[] ExpectedTriggers = ["ReflectionCadence_Trigger", "Feed_Trigger", "Climbs_Trigger", "Screening_Trigger", "Shaping_Trigger", "Backup_Trigger", "Goose_Trigger", "Part_Trigger", "ChatSend_Trigger", "ChatReport_Trigger", "ChatReadiness_Trigger", "ChatFlow_Trigger", "ServingBuildsPrune_Trigger", "ChatFiledReplySync_Trigger", "ChatConversationRelay_Trigger", "AreaNumbersPrune_Trigger", "QuestionSettle_Trigger", "AwayQuestion_Trigger", "AwayReturn_Trigger"];
 
     /// <summary>
     /// The whole assembly runs in about twenty seconds today and each of these
@@ -55,7 +59,9 @@ public class MinimalStartupTests
     /// migrate step has not touched, found a table that did not exist. The
     /// exception used to unwind out of Main before the first request.
     ///
-    /// <para>What is asserted is that it stays up and it serves. Not the
+    /// <para>What is asserted is that it stays up, answers /health/ready 503
+    /// (HA-3769: its migrations are not applied) and /health/live 200, and
+    /// serves its other routes. Not the
     /// absence of Error lines - a job's first firing against an unmigrated
     /// database may report the missing table at Error, correctly, because a
     /// serving process that cannot read its database has something wrong with
@@ -72,11 +78,11 @@ public class MinimalStartupTests
 
     /// <summary>
     /// The install a friend is left with once the migrate step has run:
-    /// nothing at Error or above, and exactly the seven triggers
+    /// nothing at Error or above, and exactly the eight triggers
     /// <see cref="ExpectedTriggers"/> names.
     /// </summary>
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task AgainstAMigratedDatabase_ItStartsCleanlyAndSchedulesOnlyTheSevenJobs()
+    public async Task AgainstAMigratedDatabase_ItStartsCleanlyAndSchedulesOnlyTheEightJobs()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -123,7 +129,8 @@ public class MinimalStartupTests
 
     /// <summary>
     /// What both cases share: the host builds and starts, /health/ready answers
-    /// 200, and the store holds exactly the expected triggers - every phase of
+    /// 200 once migrated and 503 before (/health/live 200 either way), and the
+    /// store holds exactly the expected triggers - every phase of
     /// it, including making the scratch databases, bounded against one
     /// <see cref="Deadline"/> so a stalled phase fails this case alone, naming
     /// itself, rather than taking the whole run with it.
@@ -146,8 +153,16 @@ public class MinimalStartupTests
             // awaiting, so Task.Run is what gives Deadline something to race.
             using var client = await deadline.BoundAsync("starting the host", () => Task.Run(() => factory.CreateClient()));
 
+            Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is StuckTriggerReset);
+            Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is RequestWatch);
+
             var health = await deadline.BoundAsync("serving /health/ready", () => client.GetAsync("/health/ready"));
-            Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+            // Ready only once the migrate step has run: an unmigrated database
+            // holds the copy out of the Service (HA-3769), while live and the
+            // routes below still answer.
+            var live = await deadline.BoundAsync("serving /health/live", () => client.GetAsync("/health/live"));
+            Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+            Assert.Equal(migrated ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable, health.StatusCode);
 
             // Routes that no longer exist: the platform config seam, the
             // kiosk-era app-version probe and the four family apps. This

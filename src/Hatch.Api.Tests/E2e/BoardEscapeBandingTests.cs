@@ -10,7 +10,7 @@ namespace Hatch.Api.Tests.E2e;
 /// has taken it: a dialog open over the board closes first and the banding stays,
 /// and the board's search box clears first. Real key presses, because a press runs
 /// microtasks between the document's listeners and a script-dispatched event does
-/// not. The New issue dialog opens on Epic. Desktop Chromium only.
+/// not. The New issue dialog opens on Story. Desktop Chromium only.
 /// </summary>
 public class BoardEscapeBandingTests(ITestOutputHelper output)
 {
@@ -62,11 +62,11 @@ public class BoardEscapeBandingTests(ITestOutputHelper output)
             await deadline.BoundAsync("pressing c", () => page.Keyboard.PressAsync("c"));
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
 
-            // The dialog opens on Epic, and so draws the Parent field an epic takes.
+            // The dialog opens on Story, and so draws the Parent field a story takes.
             var labels = await harness.EvaluateAsync<string[]>(deadline, "reading the dialog's fields", LabelsScript);
             output.WriteLine(string.Join(", ", labels));
             Assert.Contains("Parent", labels);
-            Assert.Contains("epic", (await page.Locator(ModalPanel + " .hatch-type-pill-press").First.InnerTextAsync()).ToLowerInvariant());
+            Assert.Contains("story", (await page.Locator(ModalPanel + " .hatch-type-pill-press").First.InnerTextAsync()).ToLowerInvariant());
 
             await PressEscapeAsync(harness, deadline);
             await harness.WaitForHiddenAsync(deadline, ModalPanel);

@@ -56,6 +56,12 @@ public static class BoardRows
     public static IQueryable<EfHatchIssueDependency> BoardsOnly(this IQueryable<EfHatchIssueDependency> rows) =>
         rows.Where(d => d.Issue!.Project!.Kind == Board && d.DependsOn!.Project!.Kind == Board);
 
+    /// <summary>
+    /// The playbooks of a board and the board-wide ones: a list has none of its own the dispatcher would offer.
+    /// </summary>
+    public static IQueryable<EfHatchPlaybook> BoardsOnly(this IQueryable<EfHatchPlaybook> rows) =>
+        rows.Where(p => p.ProjectId == null || p.Project!.Kind == Board);
+
     /// <summary>The projects that are boards.</summary>
     public static IQueryable<EfHatchProject> BoardsOnly(this IQueryable<EfHatchProject> rows) =>
         rows.Where(p => p.Kind == Board);

@@ -331,11 +331,25 @@ foreach (var stray in strays)
 // checkout's - not "the checkout the process is standing in" any more.
 var primaryRoot = Checkouts.NamingRoot(checkouts, settings.Workspace, here);
 var readsName = command is "work" or "go-to-work" or "do-my-work" or "queue" or "recuse" or "standby";
-var runnerName = readsName ? await LoopKey.NameAsync(settings, CancellationToken.None) : "";
+string? runnerName;
+var isLoop = command is "work" or "go-to-work" or "do-my-work";
+try
+{
+    // A loop waits for a board that is not answering rather than exiting: the
+    // supervisor ends the night on anything but 75, so an exit here is a night
+    // lost to an outage. The rest read once - a person is at the terminal.
+    runnerName = readsName
+        ? await LoopKey.NameAsync(settings, cancelling.Token, say: say.Complain, waits: isLoop)
+        : "";
+}
+catch (OperationCanceledException)
+{
+    return 130;
+}
 
 // A loop that cannot name itself would claim as nobody. The rest only print or
 // post the name, and say nothing where there is none.
-if (runnerName is null && command is "work" or "go-to-work" or "do-my-work")
+if (runnerName is null && isLoop)
 {
     say.Complain("hatch: could not read this key's name from /api/me - check the key with `hatch config --show`");
     return 1;
@@ -347,7 +361,9 @@ runnerName ??= "";
 // LiveTerminal once the readout is known to apply, and a call made after that
 // point should still say "waiting" through whichever terminal is current
 // rather than the plain one this line started with.
-using var client = new HatchClient(settings, onWaiting: line => say.Complain(line));
+using var client = new HatchClient(
+    settings, onWaiting: line => say.Complain(line),
+    conversation: HatchClient.ConversationFrom(Environment.GetEnvironmentVariable(Cli.ConversationVariable)));
 var board = new Board(client, refusesDangerous: settings.RefusesDangerous);
 
 LiveTerminal? live = null;
@@ -560,6 +576,7 @@ try
         Has = queueDetection?.Merge(queueDeclaredHas) ?? [],
         SessionIssue = Environment.GetEnvironmentVariable(Cli.SessionIssueVariable) is { } sessionIssue
             && !string.IsNullOrWhiteSpace(sessionIssue) ? sessionIssue.Trim() : null,
+        Conversation = HatchClient.ConversationFrom(Environment.GetEnvironmentVariable(Cli.ConversationVariable)),
     };
 
     return command switch
@@ -575,6 +592,7 @@ try
         "comments" => await new IssueCommands(cli).CommentsAsync(rest, cancelling.Token),
         "todos" => await new TodosCommand(cli).RunAsync(rest, cancelling.Token),
         "start" => await new IssueCommands(cli).StartAsync(rest, cancelling.Token),
+        "takeover" => await new TakeoverCommand(cli).RunAsync(rest, cancelling.Token),
         "local" => await new IssueCommands(cli).LocalAsync(rest, cancelling.Token),
         "move" => await new IssueCommands(cli).MoveAsync(rest, cancelling.Token),
         "comment" => await new IssueCommands(cli).CommentAsync(rest, cancelling.Token),
@@ -585,6 +603,9 @@ try
         "depends" => await new DependsCommand(cli).RunAsync(rest, cancelling.Token),
         "area" => await new AreaCommands(cli).RunAsync(rest, cancelling.Token),
         "readiness" => await new ReadinessCommand(cli).RunAsync(rest, cancelling.Token),
+        "ladder" => await new LadderCommand(cli).RunAsync(rest, cancelling.Token),
+        "numbers" => await new NumbersCommand(cli).RunAsync(rest, cancelling.Token),
+        "waiting" => await new WaitingCommand(cli).RunAsync(rest, cancelling.Token),
         "capability" => await new CapabilityCommands(cli).CapabilityAsync(rest, cancelling.Token),
         "serves" => await new CapabilityCommands(cli).ServesAsync(rest, cancelling.Token),
         "attachment" => await new AttachmentCommands(cli).AttachmentAsync(rest, cancelling.Token),
@@ -592,6 +613,7 @@ try
         "one-pr" => await new OnePrCommand(cli).RunAsync(rest, cancelling.Token),
         "dangerous" => await new DangerousCommand(cli).RunAsync(rest, cancelling.Token),
         "stopgap" => await new StopgapCommand(cli).RunAsync(rest, cancelling.Token),
+        "human-note" => await new HumanNoteCommand(cli).RunAsync(rest, cancelling.Token),
         "pick" => await new PickCommand(cli).RunAsync(rest, cancelling.Token),
         "omit" => await new OmitCommand(cli).RunAsync(rest, cancelling.Token),
         "recuse" => await new RecuseCommand(cli).RunAsync(rest, cancelling.Token),
@@ -738,7 +760,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "area", "readiness", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "area", "readiness", "ladder", "numbers", "waiting", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "human-note", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "takeover", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -845,6 +867,8 @@ internal partial class Program
         "  hatch dangerous AER-12 --clear  ...clear the flag",
         "  hatch stopgap AER-12 \"what it is\" --cause AER-13  mark a plan that only buys time, with the issue that fixes the cause",
         "  hatch stopgap AER-12 --clear  ...remove the mark (no argument reads it)",
+        "  hatch human-note AER-12 --do \"...\" --minutes 20 --with \"...\"  say what a person will do, how long it takes, and what it is done with",
+        "  hatch human-note AER-12       ...read the note (--clear removes it)",
         "  hatch pick AER-12 --planning sonnet --coding sonnet:low  the model and effort picked for its moves",
         "  hatch pick AER-12             ...read both picks",
         "  hatch omit AER-12              the runners omitted from it, and where each came from",
@@ -853,7 +877,12 @@ internal partial class Program
         "  hatch dream \"<words>\"        put a half-thought on the Dream Board",
         "  hatch dream \"<words>\" --source <ref> --project AER  ...say where it came from, and which project it leans toward",
         "  hatch area list              the project's areas, each with its capabilities by level (--project)",
-        "  hatch readiness              each area's TRL and what stops the next level (--project)",
+        "  hatch area add \"<name>\"      add an area, last among its siblings (--project, --under <id>, --summary)",
+        "  hatch area edit <id>         rename an area, or set its summary (--name, --summary)",
+        "  hatch readiness              each area's TRL and what stops the next level (--project, --since)",
+        "  hatch ladder                 the project's ladder (--project); `ladder propose <file|->` and `ladder proposals` too",
+        "  hatch numbers                the numbers posted on each area (--project); `numbers history|post|remove` too",
+        "  hatch waiting                what waits on a person, most freed for least time first (--mine, --json, --project)",
         "  hatch known-failure          the project's known failures: checks already failing before any change",
         "  hatch known-failure add \"<name>\" --summary \"...\" --evidence \"...\"  ...record one (--where, --project)",
         "  hatch known-failure retire <id> [\"note\"]  ...retire one that no longer fails",
@@ -864,6 +893,8 @@ internal partial class Program
         "  hatch questions              everything waiting on an answer",
         "  hatch questions AER-12       ...or just this ticket's",
         "  hatch answer                 answer them, one at a time, here",
+        "  hatch takeover offer         (in a conversation) offer the person this runner's machine, for a fix that needs code",
+        "  hatch takeover give-back     (in a conversation) give the machine back, once the person says so",
         "  hatch api GET /api/issues?statusId=2",
         "  hatch api PATCH /api/issues/AER-12 '{\"dueAt\":\"2026-10-01\"}'",
         "  hatch standby install        start this checkout's loop at every sign-in",

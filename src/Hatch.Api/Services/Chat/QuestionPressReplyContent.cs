@@ -3,7 +3,7 @@ using Hatch.Api.Modules.Hatch;
 namespace Hatch.Api.Services.Chat;
 
 /// <summary>
-/// What a person is told when their press on a question's button answered
+/// What a person is told when their press on a question's button did
 /// nothing - see docs/hatch-in-slack.md, "When a press is refused". Only the
 /// presser sees it. It carries nothing a person who cannot see the project
 /// should not learn: the case that says they cannot see it names no issue,
@@ -11,7 +11,7 @@ namespace Hatch.Api.Services.Chat;
 /// </summary>
 public static class QuestionPressReplyContent
 {
-    /// <summary>The reply for an outcome, or null when the press needs none: it answered, or was not for this handler.</summary>
+    /// <summary>The reply for an outcome, or null when the press needs none: it answered, it stopped the clock, or was not for this handler.</summary>
     public static ChatMessageContent? Build(ChatLinks links, PressOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(links);

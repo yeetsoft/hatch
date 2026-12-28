@@ -39,6 +39,10 @@ export const CHROME = '--chrome';
 export const CHROME_END = '--chrome-end';
 export const CHROME_GLOW = '--chrome-glow';
 
+/** The page's fills painted as the bar is: authored as --chrome and --chrome-end and guarded alike, so they derive equal. */
+export const FILL_FROM = '--fill-from';
+export const FILL_TO = '--fill-to';
+
 /** Accent fills that take the hue transform directly, `--success-fill` excepted. */
 export const ACCENTS = [
   '--primary',
@@ -46,6 +50,8 @@ export const ACCENTS = [
   CHROME,
   CHROME_END,
   CHROME_GLOW,
+  FILL_FROM,
+  FILL_TO,
   ...FLOW_KINDS.map((kind) => `--flow-${kind}`),
 ] as const;
 
@@ -58,6 +64,8 @@ export const INK_ON: readonly (readonly [fill: string, ink: string])[] = [
   ['--warn', '--on-accent'],
   [CHROME, '--on-chrome'],
   [CHROME_END, '--on-chrome'],
+  [FILL_FROM, '--on-chrome'],
+  [FILL_TO, '--on-chrome'],
   ...FLOW_KINDS.map((kind) => [`--flow-${kind}`, `--on-flow-${kind}`] as const),
 ];
 
@@ -66,6 +74,8 @@ export const WASH_OF: Readonly<Record<string, string>> = {
   ...Object.fromEntries(FAMILIES.map((name) => [`--${name}-bg`, `--${name}`])),
   '--on-accent-wash': '--on-accent',
   '--on-chrome-wash': '--on-chrome',
+  // The human-work card's wash follows its mark's colour.
+  '--person-bg': '--flow-person',
 };
 
 /** The text form of each family: authored lightness, chroma offset from its accent. */
@@ -84,12 +94,31 @@ const FIXED = [
   '--gradient-ink-to',
   '--shadow',
   '--overlay',
+  // The held mark's amber on the bar: the bar is what a palette moves, so this is
+  // authored once and kept as written.
+  '--on-chrome-warn',
+  '--on-chrome-danger',
+  // The egg on the bar: two light stops of the house's blue-to-violet run, the
+  // same in both themes, authored once and kept as written.
+  '--hatch-mark-from',
+  '--hatch-mark-to',
+  // The Peck egg on the bar: Peck's own accent and ink, per theme, kept as written.
+  '--peck-mark',
+  '--on-peck-mark',
+  // The Assistant's mark on the bar: a yolk and three shell tints, the same in
+  // both themes, authored once and kept as written.
+  '--assistant-yolk',
+  '--assistant-shell-1',
+  '--assistant-shell-2',
+  '--assistant-shell-3',
   ...Array.from({ length: 8 }, (_, at) => `--series-${at + 1}`),
   '--on-series',
   '--type-epic',
   '--type-task',
   '--type-reflection',
   '--type-brainstorm',
+  '--type-screening',
+  '--type-shaping',
   // The aged chip and tint: authored once, so a re-themed palette cannot pull it
   // toward the selection blue (see tokens.css, where its hue gap is argued).
   '--aged',

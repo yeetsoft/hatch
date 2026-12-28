@@ -29,6 +29,17 @@ public sealed class PullRequestEnvelopeTests
         Assert.Equal(envelope.Chain, read.Chain);
     }
 
+    [Theory]
+    [InlineData("screening")]
+    [InlineData("shaping")]
+    public void TryRead_KeepsATypeThatTakesNoParent(string type)
+    {
+        var body = PullRequestEnvelopeWriter.Replace("", Envelope(new PullRequestEnvelopeIssue("AER-12", "A read", Type: type)));
+
+        Assert.True(PullRequestEnvelopeReader.TryRead(body, out var read, out var reason), reason);
+        Assert.Equal(type, read!.Chain.Single().Type);
+    }
+
     [Fact]
     public void Replace_WithAnOversizeChain_TruncatesLongestDescriptionsFirst_UnderTheLimit()
     {

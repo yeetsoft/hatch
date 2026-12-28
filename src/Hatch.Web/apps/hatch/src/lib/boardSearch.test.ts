@@ -33,7 +33,7 @@ describe('boardSearch', () => {
   });
 
   it('writes no clause for every type, one type bare, and some in a list', () => {
-    expect(search({ types: ['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task', 'bug'] }).q).toBe('');
+    expect(search({ types: ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug'] }).q).toBe('');
     expect(search({ types: ['bug'] }).q).toBe('type = bug');
     // In ISSUE_TYPES order, whatever order they were chosen in.
     expect(search({ types: ['task', 'bug'] }).q).toBe('type in (task, bug)');
@@ -110,7 +110,6 @@ describe('boardSearch', () => {
         query: 'cert',
         assignee: assigneeToken(ada),
         filedBy: ['Britta Perry'],
-        waiting: true,
         contributions: 'only',
       },
       cards,
@@ -118,20 +117,18 @@ describe('boardSearch', () => {
     );
     expect(all.q).toBe(
       'project = AER and type in (task, bug) and title ~ "cert" and assignee = "Ada Lovelace" ' +
-        'and creator = "Britta Perry" and question is not empty and contribution is not empty ' +
+        'and creator = "Britta Perry" and contribution is not empty ' +
         'and (closed is empty or closed >= -48h)',
     );
   });
 
   it('names what it cannot say, in order', () => {
-    expect(search({ waiting: true }).left).toEqual([]);
-    expect(search({ blocked: true }).left).toEqual(['blocked']);
-    expect(search({ blocked: true, waiting: true }).left).toEqual(['blocked']);
+    expect(search({}).left).toEqual([]);
+    expect(search({ needsPerson: true }).left).toEqual(['needs-person']);
   });
 
   it('leaves what it names out of the query', () => {
-    expect(search({ waiting: true }).q).toBe('question is not empty');
-    expect(search({ blocked: true }).q).toBe('');
+    expect(search({ needsPerson: true }).q).toBe('');
   });
 
   it('writes Contributions as a clause, and leaves nothing behind for it', () => {

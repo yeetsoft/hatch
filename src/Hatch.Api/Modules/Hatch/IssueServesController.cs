@@ -149,6 +149,47 @@ public class IssueServesController(HatchContext db, ICallerIdentity caller, Time
     }
 
     /// <summary>
+    /// <see cref="AmbitionAboveAsync"/> for many issues at once: one statement a level of the
+    /// deepest chain, however many issues start the walk. Every issue asked about has an entry.
+    /// </summary>
+    internal static async Task<Dictionary<long, long?>> AmbitionsAboveAsync(
+        HatchContext db, IReadOnlyCollection<long> from, CancellationToken ct)
+    {
+        var rows = new Dictionary<long, (string Type, long? ParentId)>();
+        var level = from.Distinct().ToList();
+
+        while (level.Count > 0)
+        {
+            var steps = await db.Issues.Where(i => level.Contains(i.Id))
+                .Select(i => new { i.Id, i.Type, i.ParentId })
+                .ToListAsync(ct);
+            foreach (var step in steps) rows[step.Id] = (step.Type, step.ParentId);
+
+            level = steps
+                .Where(s => s.Type != "ambition" && s.ParentId is not null && !rows.ContainsKey(s.ParentId.Value))
+                .Select(s => s.ParentId!.Value)
+                .Distinct()
+                .ToList();
+        }
+
+        long? Above(long id)
+        {
+            var seen = new HashSet<long>();
+            long? current = id;
+
+            while (current is { } at && seen.Add(at) && rows.TryGetValue(at, out var row))
+            {
+                if (row.Type == "ambition") return at;
+                current = row.ParentId;
+            }
+
+            return null;
+        }
+
+        return from.Distinct().ToDictionary(id => id, Above);
+    }
+
+    /// <summary>
     /// The links an epic of <paramref name="projectId"/> can see: a capability an
     /// ambition drives, or a loose one of its own project. A loose link from
     /// another project stays hidden, as a deleted ambition's capability's was.

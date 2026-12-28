@@ -182,7 +182,10 @@ services:
 
 Create the `quartz` database and its tables there first: the db image does it
 for the bundled Postgres, and nothing does it for yours. The part of
-`pginit.sql` after `\c quartz` is the script, and it is safe to run twice. The
+`pginit.sql` after `\c quartz` is the script, and it is safe to run twice. On a
+database made by an older copy of it, `migrate` adds the columns that are
+missing, given a role that owns the tables; where it cannot, it says so, and
+`src/Hatch.Api/Ef/quartz-columns.sql` adds them by hand. The
 compose `db` service still starts, because `migrate` waits on it, but holds
 nothing you care about once the connection strings point elsewhere.
 

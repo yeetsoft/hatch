@@ -219,6 +219,33 @@ body {
   outline-offset: -3px;
 }
 
+/* The way to the board, right after the Peck mark: a thumb wide and tall
+   around the egg. The negative margins keep the masthead as tall, and the
+   egg where a bare 28px mark would sit. */
+.peck-hatch-entry {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.5rem;
+  color: inherit;
+  border-radius: 50%;
+}
+
+.peck-hatch-entry:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+/* With no signal the board cannot be reached, so the mark waits: the same box,
+   dimmed, with no address. */
+.peck-hatch-entry:not([href]) {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .peck-avatar {
   display: inline-flex;
   align-items: center;
@@ -3639,7 +3666,7 @@ a.peck-ticket-card-key {
   box-sizing: border-box;
 }
 
-/* Hatch it: a form in a sheet. The project and type choices are native selects, as tall as an input,
+/* Hatch it: a form in a sheet. The project and type choices are selects, as tall as an input,
    and the description is a box that grows by hand and never past the sheet. */
 .peck-hatchit {
   min-width: 0;
@@ -3652,6 +3679,25 @@ a.peck-ticket-card-key {
 .peck-hatchit .peck-input {
   max-width: 100%;
   box-sizing: border-box;
+}
+
+/* WebKit ignores a height on a natively drawn select, so the native face goes and the arrow is drawn
+   here. Stays below .peck-input, whose background shorthand would erase the arrow. */
+.peck-hatchit-select {
+  appearance: none;
+  padding-right: 2rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right 1rem center,
+    right 0.7rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}
+
+.peck-hatchit-select:disabled {
+  color: var(--muted);
 }
 
 .peck-hatchit-description {

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Time.Testing;
+
 namespace Hatch.Cli.Tests;
 
 /// <summary>
@@ -345,6 +347,96 @@ public sealed class PrOpenCommandTests : RepoFixture
 
         Assert.Equal(1, code);
         NothingSent(h);
+    }
+
+    // ---- GitHub's rate limit ----
+
+    private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-12-23T20:00:00Z");
+
+    private const string UsedUp = "GitHub's rate limit for this account is used up until 20:30 UTC";
+
+    private const string Refused = "gh: API rate limit exceeded for user ID 1. If you reach out to GitHub Support for help, please include the request ID. (HTTP 403)";
+
+    /// <summary>
+    /// A real <see cref="GhForge"/> over a fake <c>gh</c>, a fake clock and a hold file in a folder of its own,
+    /// given to the command through the same seam the real one comes through. The canonical is given because the
+    /// checkout's origin is a local path, which has no host to hold.
+    /// </summary>
+    private sealed class Limited : IDisposable
+    {
+        public string Folder { get; } = Path.Combine(Path.GetTempPath(), "pr-limit-" + Guid.NewGuid().ToString("N"));
+        public FakeTimeProvider Clock { get; } = new(Start);
+        public List<string[]> Calls { get; } = [];
+        public ForgeLimit Limits { get; }
+
+        public Limited() => Limits = new ForgeLimit(Folder);
+
+        public string File => Path.Combine(Folder, ForgeLimit.FileName);
+
+        public Func<string, string?, IForge> Seam => (path, _) => new GhForge(path, "forge.example.test/acme/app", (_, _, args, _) =>
+        {
+            Calls.Add([.. args]);
+            return Task.FromResult(args.Contains("rate_limit")
+                ? new GhForge.Ran(0, "{\"resources\":{\"core\":{\"limit\":5000,\"used\":5000,\"remaining\":0,\"reset\":" + Start.AddMinutes(30).ToUnixTimeSeconds() + "}}}", "")
+                : new GhForge.Ran(1, "", Refused));
+        }, limits: Limits, clock: Clock);
+
+        public void Dispose()
+        {
+            try { Directory.Delete(Folder, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task A_host_that_is_held_runs_no_gh_and_leaves_the_pull_request_waiting_with_the_reset_time()
+    {
+        using var l = new Limited();
+        using var h = new CliHarness(forge: l.Seam);
+        Board(h);
+        var sha = Branch();
+        Assert.True(l.Limits.Hold("forge.example.test", Start.AddMinutes(30), Start));
+
+        var code = await Run(h, "AER-12", "--title", Title, "--body-file", Body("The summary.\n"));
+
+        Assert.Equal(0, code);
+        Assert.Empty(l.Calls);
+        var put = Assert.Single(h.Wire.To("PUT", Waiting)).Read<WaitingPullRequestRequest>();
+        Assert.Equal(UsedUp, put.Why);
+        Assert.Equal(Title, put.Title);
+        Assert.Equal(Link + "\n\nThe summary.\n", put.Body);
+        Assert.Equal(_branch, put.Branch);
+        Assert.Equal(sha, put.Sha);
+        Assert.Equal(_origin, put.Remote);
+        Assert.Empty(h.Wire.To("PATCH", Route));
+        Assert.Contains($"AER-12: the pull request is written and waits for a runner that can open it ({UsedUp})", h.Said);
+    }
+
+    [Fact]
+    public async Task A_pull_request_the_forge_refuses_for_the_limit_holds_the_host_for_the_next_open()
+    {
+        using var l = new Limited();
+        using var h = new CliHarness(forge: l.Seam);
+        Board(h);
+        Branch();
+
+        Assert.Equal(0, await Run(h, "AER-12", "--title", Title, "--body-file", Body("x")));
+
+        Assert.Equal(UsedUp, Assert.Single(h.Wire.To("PUT", Waiting)).Read<WaitingPullRequestRequest>().Why);
+        Assert.Equal(2, l.Calls.Count);
+        Assert.Contains(l.Calls, c => c.Contains("pr") && c.Contains("create"));
+        Assert.Contains(l.Calls, c => c.Contains("rate_limit"));
+        Assert.True(File.Exists(l.File));
+
+        // The seam builds a new forge for each call, so what stops the second is the file and not memory.
+        l.Calls.Clear();
+        Assert.Equal(0, await Run(h, "AER-12", "--title", Title, "--body-file", Body("x")));
+
+        Assert.Empty(l.Calls);
+        var puts = h.Wire.To("PUT", Waiting);
+        Assert.Equal(2, puts.Count);
+        Assert.Equal(UsedUp, puts[1].Read<WaitingPullRequestRequest>().Why);
+        Assert.Empty(h.Wire.To("PATCH", Route));
     }
 
     [Fact]

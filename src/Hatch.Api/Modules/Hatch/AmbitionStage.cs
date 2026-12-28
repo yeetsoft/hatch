@@ -45,13 +45,14 @@ public static class AmbitionStage
     /// <param name="shapingStatusId">The from-column of the row that shapes ambitions for its project, or null where no row does.</param>
     /// <param name="budgetSpent">Whether its budget is spent. Read for the implementation column only.</param>
     /// <param name="passFold"><see cref="FamilyGate.PassFold"/>'s sentence, or null where a pass is not folded. Read for the implementation column only.</param>
+    /// <param name="nothingToShape"><see cref="Dispatch.NothingToShape"/>: the shaping column does not read as shaping it.</param>
     public static (string Stage, string Why) Of(
         EfHatchStatus status, List<EfHatchStatus> statuses, int capabilities, int holds,
-        int? shapingStatusId, bool budgetSpent, string? passFold)
+        int? shapingStatusId, bool budgetSpent, string? passFold, bool nothingToShape = false)
     {
         if (status.IsTerminal) return (Done, $"It stands in \"{status.Name}\", which closes work.");
         if (status.IsDeferred) return (Shelved, $"It stands in \"{status.Name}\" and is set aside until a person moves it.");
-        if (status.Id == shapingStatusId) return (Shaping, "It is being shaped into a title, a Specification and capabilities.");
+        if (status.Id == shapingStatusId && !nothingToShape) return (Shaping, "It is being shaped into a title, a Specification and capabilities.");
 
         if (Columns.Implementation(statuses) is not { } implementation)
             return (Stopped, $"It stands in \"{status.Name}\", and no column on this board is one a pass runs in.");

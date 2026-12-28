@@ -242,7 +242,8 @@ public class ChatLinkAdminTests
             new(Db, appDb, Provider,
                 new MeScopeTests.StubCaller(null, new EfPerson { Id = id, Name = name, Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now }, null),
                 new StubActorDirectory { Principal = new Actor(ActorKind.Person, id, name) },
-                new MeScopeTests.FixedScope(VisibleProjects.Everything), protector, links, Roster, Time, NullLogger<MeChatController>.Instance)
+                new MeScopeTests.FixedScope(VisibleProjects.Everything), protector, links, Roster,
+                new ConversationService(Db, Options.Create(new AuthOptions()), null!, null!, Time, null!, null!), Time, NullLogger<MeChatController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };

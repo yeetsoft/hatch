@@ -187,6 +187,55 @@ public class IssueClaimExpressTests : IssueClaimTestBase
     }
 
     [SkippableFact]
+    public async Task AClaimOnAHeldTakeoversMachine_IsNeverAVictim()
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync(priority: PriorityLevels.Emergency);
+        var victim = await h.FileAsync();
+        var key = KeyOf("taken-loop");
+        h.Keys.Keys.Add(key);
+        h.Caller.Person = null;
+        h.Caller.Key = key;
+        var token = await h.TakeAsync(victim, "checkouts/victim");
+        await h.AddSessionAsync(key.Id, "checkouts/victim", Now);
+        await AddTakeoverAsync(h, key.Id, heldAt: Now);
+
+        Assert.IsType<NoContentResult>(
+            (await h.Claims.Heartbeat(victim, new ClaimHeartbeatRequest(token, null), default)).Result);
+    }
+
+    [SkippableFact]
+    public async Task ALoopUnderAnOpenTakeover_IsNotFree()
+    {
+        await using var h = await NewAsync();
+        var emergency = await h.FileAsync(priority: PriorityLevels.Emergency);
+        var victim = await h.FileAsync();
+        var token = await h.TakeAsync(victim, "checkouts/victim");
+        var other = KeyOf("other-loop");
+        h.Keys.Keys.Add(other);
+        await h.AddSessionAsync(other.Id, "checkouts/free", Now);
+        await h.AddRunnerAsync("checkouts/free", Now);
+        await AddTakeoverAsync(h, other.Id, heldAt: null);
+
+        var told = Value(await h.Claims.Heartbeat(victim, new ClaimHeartbeatRequest(token, null), default));
+        Assert.Equal(emergency, told.Key);
+    }
+
+    /// <summary>An open takeover of the hostless machine these sessions run on, by a conversation of its own.</summary>
+    private static async Task AddTakeoverAsync(Harness h, Guid apiKeyId, DateTimeOffset? heldAt)
+    {
+        var db = h.Connect();
+        var conversation = new EfHatchConversation { Id = Guid.NewGuid(), ApiKeyId = apiKeyId, CreatedAt = Now, UpdatedAt = Now };
+        db.Conversations.Add(conversation);
+        db.RunnerTakeovers.Add(new EfHatchRunnerTakeover
+        {
+            Id = Guid.NewGuid(), ApiKeyId = apiKeyId, ConversationId = conversation.Id, Host = "",
+            When = EfHatchRunnerTakeover.After, AskedAt = Now, HeldAt = heldAt,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    [SkippableFact]
     public async Task AnEndedSession_DoesNotBlockPreemption()
     {
         await using var h = await NewAsync();

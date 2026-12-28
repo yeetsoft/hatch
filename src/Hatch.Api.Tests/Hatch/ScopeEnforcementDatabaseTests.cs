@@ -116,13 +116,11 @@ public class ScopeEnforcementDatabaseTests
 
         await using (var db = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.Seed.ProjectA)))
         {
-            Assert.Equal(1, await db.Comments.ExecuteDeleteAsync());
             Assert.Equal(1, await db.IssueEvents.ExecuteDeleteAsync());
             Assert.Equal(2, await db.TrunkBuilds.ExecuteDeleteAsync());
         }
 
         await using var all = new HatchContext(h.Options);
-        Assert.Equal(1, await all.Comments.CountAsync());
         Assert.Equal(1, await all.IssueEvents.CountAsync());
 
         // B's own repository's build is left, and the one both bind is gone.
@@ -137,13 +135,15 @@ public class ScopeEnforcementDatabaseTests
         await using (var db = ScopeSeed.Request(h.Options, VisibleProjects.Nothing))
         {
             Assert.Equal(0, await db.Issues.ExecuteUpdateAsync(s => s.SetProperty(i => i.Title, "x")));
-            Assert.Equal(0, await db.Comments.ExecuteDeleteAsync());
+            Assert.Equal(0, await db.Comments.ExecuteUpdateAsync(s => s.SetProperty(c => c.Body, "x")));
+            Assert.Equal(0, await db.IssueEvents.ExecuteDeleteAsync());
             Assert.Equal(0, await db.Projects.ExecuteDeleteAsync());
         }
 
         await using var all = new HatchContext(h.Options);
         Assert.Equal(2, await all.Projects.CountAsync());
-        Assert.Equal(2, await all.Comments.CountAsync());
+        Assert.Equal(2, await all.IssueEvents.CountAsync());
+        Assert.Equal(0, await all.Comments.CountAsync(c => c.Body == "x"));
     }
 
     [SkippableFact]
@@ -152,11 +152,12 @@ public class ScopeEnforcementDatabaseTests
         var h = await NewAsync();
         await using var db = ScopeSeed.Request(h.Options, visible: null);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => db.Issues.ExecuteDeleteAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.IssueEvents.ExecuteDeleteAsync());
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.Issues.ToListAsync());
 
         await using var all = new HatchContext(h.Options);
         Assert.Equal(4, await all.Issues.CountAsync());
+        Assert.Equal(2, await all.IssueEvents.CountAsync());
     }
 
     [SkippableTheory]

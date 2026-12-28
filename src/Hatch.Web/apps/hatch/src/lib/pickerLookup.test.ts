@@ -17,53 +17,74 @@ const row = (key: string, over: Partial<GoToRowDto> = {}): GoToRowDto => ({
   statusId: 2,
   statusName: 'Done',
   statusColor: '#336699',
+  activityAt: '2026-01-01T00:00:00Z',
   ...over,
 });
 
-const picked = (key: string, title = `Title of ${key}`, type = 'task'): PickedRow => ({ key, title, type });
+const picked = (key: string, title = `Title of ${key}`, type = 'task'): PickedRow => ({
+  key,
+  title,
+  type,
+  activityAt: '2026-01-01T00:00:00Z',
+});
 
 describe('rowOf', () => {
   it('takes the key, the title and the type from a card', () => {
     expect(rowOf(card('AER-1', 'A title'))).toEqual({ key: 'AER-1', title: 'A title', type: 'story' });
   });
 
-  it('takes them from a looked-up row the same way', () => {
-    expect(rowOf(row('AER-2', { title: 'Another' }))).toEqual({ key: 'AER-2', title: 'Another', type: 'task' });
+  it('takes them from a looked-up row the same way, with its activity time', () => {
+    expect(rowOf(row('AER-2', { title: 'Another' }))).toEqual({
+      key: 'AER-2',
+      title: 'Another',
+      type: 'task',
+      activityAt: '2026-01-01T00:00:00Z',
+    });
   });
 });
 
 describe('mergePickerRows', () => {
   const accept = () => true;
 
-  it('lists the page rows first, then the server rows, in their own orders', () => {
-    const page = [picked('AER-5'), picked('AER-1')];
-    const looked = [row('AER-9'), row('AER-3')];
+  const keys = (rows: PickedRow[]) => rows.map((r) => r.key);
 
-    expect(mergePickerRows(page, looked, accept)).toEqual([
-      picked('AER-5'),
-      picked('AER-1'),
-      picked('AER-9'),
-      picked('AER-3'),
-    ]);
+  it('lists the page rows and the server rows as one list, most recently active first', () => {
+    const page = [
+      { ...picked('AER-5'), activityAt: '2026-01-08T00:00:00Z' },
+      { ...picked('AER-1'), activityAt: '2026-01-02T00:00:00Z' },
+    ];
+    const looked = [
+      row('AER-9', { activityAt: '2026-01-09T00:00:00Z' }),
+      row('AER-3', { activityAt: '2026-01-05T00:00:00Z' }),
+    ];
+
+    expect(keys(mergePickerRows(page, looked, accept, ''))).toEqual(['AER-9', 'AER-5', 'AER-3', 'AER-1']);
+  });
+
+  it('orders a server row by what is typed and the home project too', () => {
+    const page = [picked('AER-40'), picked('HA-7')];
+    const looked = [row('HA-4'), row('AER-4')];
+
+    expect(keys(mergePickerRows(page, looked, accept, '4', 'HA'))).toEqual(['HA-4', 'HA-7', 'AER-4', 'AER-40']);
   });
 
   it('drops a looked-up row outside the scope', () => {
     const looked = [row('AER-9', { outOfScope: true })];
 
-    expect(mergePickerRows([], looked, accept)).toEqual([]);
+    expect(mergePickerRows([], looked, accept, '')).toEqual([]);
   });
 
   it('drops a looked-up row accept refuses', () => {
     const looked = [row('AER-9')];
 
-    expect(mergePickerRows([], looked, () => false)).toEqual([]);
+    expect(mergePickerRows([], looked, () => false, '')).toEqual([]);
   });
 
   it('drops a looked-up row whose key is already among the page rows', () => {
     const page = [picked('AER-9', 'The page’s own title')];
     const looked = [row('AER-9', { title: 'The server’s title' })];
 
-    expect(mergePickerRows(page, looked, accept)).toEqual([page[0]]);
+    expect(mergePickerRows(page, looked, accept, '')).toEqual([page[0]]);
   });
 
   it('lists a looked-up row the typed text never matched, since the server matched it its own way', () => {
@@ -71,7 +92,7 @@ describe('mergePickerRows', () => {
     // not in `page` - so nothing here re-checks the query against it.
     const looked = [row('AER-9', { title: 'Renaming the booth' })];
 
-    expect(mergePickerRows([], looked, accept)).toEqual([picked('AER-9', 'Renaming the booth')]);
+    expect(mergePickerRows([], looked, accept, '')).toEqual([picked('AER-9', 'Renaming the booth')]);
   });
 });
 
@@ -145,24 +166,36 @@ describe('pickerNote', () => {
 });
 
 describe('settleHighlight', () => {
+  it('follows the held key when rows land above it', () => {
+    expect(settleHighlight(1, ['', 'AER-9', 'AER-3', 'AER-5'], 'AER-5', 1)).toBe(3);
+  });
+
+  it('stays on a held clear row', () => {
+    expect(settleHighlight(0, ['', 'AER-9'], '', 1)).toBe(0);
+  });
+
+  it('stays on the first row when nothing is held', () => {
+    expect(settleHighlight(1, ['', 'AER-9', 'AER-5'], null, 1)).toBe(1);
+  });
+
+  it('keeps its place when the held key is no longer listed', () => {
+    expect(settleHighlight(1, ['', 'AER-9'], 'AER-5', 1)).toBe(1);
+  });
+
   it('moves a null highlight onto the first row past the clear row once one exists', () => {
-    expect(settleHighlight(null, 2, 1)).toBe(1);
+    expect(settleHighlight(null, ['', 'AER-1'], null, 1)).toBe(1);
   });
 
   it('leaves a null highlight null when nothing is past the clear row', () => {
-    expect(settleHighlight(null, 1, 1)).toBe(null);
-    expect(settleHighlight(null, 0, 0)).toBe(null);
-  });
-
-  it('leaves an index on a row the list still reaches untouched', () => {
-    expect(settleHighlight(1, 5, 1)).toBe(1);
+    expect(settleHighlight(null, [''], null, 1)).toBe(null);
+    expect(settleHighlight(null, [], null, 0)).toBe(null);
   });
 
   it('clamps an index one past the end onto the last row', () => {
-    expect(settleHighlight(4, 3, 1)).toBe(2);
+    expect(settleHighlight(4, ['', 'AER-1', 'AER-2'], null, 1)).toBe(2);
   });
 
   it('falls back to null when the list has emptied out from under it', () => {
-    expect(settleHighlight(0, 0, 0)).toBe(null);
+    expect(settleHighlight(0, [], null, 0)).toBe(null);
   });
 });

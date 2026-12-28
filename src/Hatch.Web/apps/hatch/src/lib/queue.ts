@@ -105,13 +105,22 @@ export function flowBand(row: QueueEntry | undefined, card: IssueCard): { kind: 
 
 /** Whether the work queue says no pass and no live runner will move this
     card: its row is for the column it is in, and is either deadlocked or
-    wears the `other` band - `flowBand` decides that, so the Blocked switch
-    and the band can never disagree on the takers rule. A deadlocked row is in
-    on its own, since it keeps its fold's `blockedKind`. Never parses the
+    wears the `other` band - `flowBand` decides that, so the Needs a person
+    switch and the band can never disagree on the takers rule. A deadlocked row
+    is in on its own, since it keeps its fold's `blockedKind`. Never parses the
     sentence. */
 export function isBlocked(row: QueueEntry | undefined, card: IssueCard): boolean {
   if (!row || row.fromStatus.id !== card.statusId) return false;
   return row.deadlocked === true || flowBand(row, card)?.kind === 'other';
+}
+
+/** Whether the work queue says only a person can move this card: its row is
+    blocked (`isBlocked`) or wears the `person` band. Dependency, WIP, usage,
+    turn, family and working bands are not a person's to move. A row for
+    another column never counts, since `isBlocked` and `flowBand` both refuse
+    it. */
+export function needsPerson(row: QueueEntry | undefined, card: IssueCard): boolean {
+  return isBlocked(row, card) || flowBand(row, card)?.kind === 'person';
 }
 
 /** The sentence the flow-viz callout carries for a card, or null where the

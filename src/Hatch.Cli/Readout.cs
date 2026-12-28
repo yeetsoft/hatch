@@ -68,7 +68,10 @@ public sealed class ReadoutState
     private IReadOnlySet<string>? _drives;
     private DateTimeOffset _drivesAt;
     private TimeSpan _driveBound = DefaultDriveBound;
+    private TaskCompletionSource _projectNamed = NewNamed();
     private readonly TimeProvider _clock;
+
+    private static TaskCompletionSource NewNamed() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>
     /// How long a list of driven projects is good for when the board has not said:
@@ -124,11 +127,32 @@ public sealed class ReadoutState
     /// </summary>
     public void SetDrives(IReadOnlyList<string> projectKeys)
     {
+        TaskCompletionSource? named = null;
         lock (_gate)
         {
+            var had = _drives is { Count: > 0 };
             _drives = projectKeys.ToHashSet(StringComparer.Ordinal);
             _drivesAt = _clock.GetUtcNow();
+            if (!had && _drives.Count > 0)
+            {
+                named = _projectNamed;
+                _projectNamed = NewNamed();
+            }
         }
+
+        // Outside the gate: the continuations run asynchronously, but nothing waiting should ever hold it.
+        named?.TrySetResult();
+    }
+
+    /// <summary>
+    /// Ends when the board next names a project for this runner where it had named none - a list going
+    /// from null or empty to non-empty, and no other change. Read the task before the work it should
+    /// interrupt, so a project named during that work is not lost: each naming completes the task that
+    /// was current just before it, and later reads get a fresh one.
+    /// </summary>
+    public Task ProjectNamed
+    {
+        get { lock (_gate) return _projectNamed.Task; }
     }
 
     private readonly Dictionary<string, int> _restartPending = new(StringComparer.Ordinal);

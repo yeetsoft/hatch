@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { feedStandingSentence } from './feedSentence';
-import type { ProjectFeedStanding } from '../types';
+import { feedStandingSentence, screeningStandingSentence } from './feedSentence';
+import type { ProjectFeedStanding, ProjectScreeningStanding } from '../types';
 
 function standing(overrides: Partial<ProjectFeedStanding>): ProjectFeedStanding {
   return {
@@ -10,6 +10,20 @@ function standing(overrides: Partial<ProjectFeedStanding>): ProjectFeedStanding 
     count: 4,
     kind: 'due',
     sentence: 'HA: 4 ideas waiting against a floor of 6. A brainstorm for 10 ideas is due.',
+    openKey: null,
+    nextMayFileAt: null,
+    ...overrides,
+  };
+}
+
+function screeningStanding(overrides: Partial<ProjectScreeningStanding>): ProjectScreeningStanding {
+  return {
+    projectId: 1,
+    projectKey: 'HA',
+    on: true,
+    unread: 12,
+    kind: 'open',
+    sentence: 'HA: 12 pitches from outside unread. HA-40 is reading 25.',
     openKey: null,
     nextMayFileAt: null,
     ...overrides,
@@ -31,5 +45,23 @@ describe('feedStandingSentence', () => {
     expect(feedStandingSentence(null, 1)).toBeNull();
     expect(feedStandingSentence([], 1)).toBeNull();
     expect(feedStandingSentence([standing({ projectId: 3 })], 1)).toBeNull();
+  });
+});
+
+describe('screeningStandingSentence', () => {
+  it('picks the sentence of the project asked for, by id', () => {
+    const screenings = [screeningStanding({ projectId: 1, sentence: 'one' }), screeningStanding({ projectId: 2, projectKey: 'AER', sentence: 'two' })];
+    expect(screeningStandingSentence(screenings, 2)).toBe('two');
+  });
+
+  it('is null where nothing is unread', () => {
+    const screenings = [screeningStanding({ unread: 0, kind: 'clear', sentence: 'HA: nothing from outside unread.' })];
+    expect(screeningStandingSentence(screenings, 1)).toBeNull();
+  });
+
+  it('is null before the read arrives, and for a project it holds nothing for', () => {
+    expect(screeningStandingSentence(null, 1)).toBeNull();
+    expect(screeningStandingSentence([], 1)).toBeNull();
+    expect(screeningStandingSentence([screeningStanding({ projectId: 3 })], 1)).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -198,7 +199,8 @@ public class PullRequestRecordedByTests
             Db = db,
             Caller = caller,
             Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
-            Contribution = new IssueContributionController(db, actors, TestClaims.With(), caller, time),
+            Contribution = new IssueContributionController(
+                db, actors, TestClaims.With(), caller, new Runners(Options.Create(new HatchOptions()), Options.Create(new AuthOptions()), new StubHatchRevision()), time),
             Board = new BoardController(db, actors, TestClaims.With(), time, TestClaims.DoneHorizon()),
             Plan = new PlanController(db, actors, TestClaims.With(), time),
             ProjectId = project.Id,

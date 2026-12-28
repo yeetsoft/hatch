@@ -10,13 +10,17 @@ page is about the fields that travel with it along the way.
 
 ## Types, and what may hang under what
 
-Seven types: ambition, epic, reflection, brainstorm, story, task, bug. On the issue page the type is a pill in the Details card's edit mode; pressing it opens the seven types under it, each as its tile and its word. The tile is a coloured outline with a picture on it, a rounded square for ambition, epic, story and task and a disc for reflection, brainstorm and bug (a light bulb), so the type reads without the colour. The ambition wears the Hatch egg on the brand gradient, where the other six wear a picture on a colour of their own. A list that mixes columns - an issue's children, a search, the bulk page - draws the tile as an outline before work starts, solid while it is under way, and with a small tick once it has landed; the board keeps it solid, since its column already says so. The type badge, the pill and every step wear the page's own plain face, and only the tile carries the colour. Picking one sets it and folds the band, as the Priority and Pre-approval sections say of theirs. The New issue dialog's Type field is the same pill, drawn a size larger, as are that dialog's Priority and Pre-approval pills, its steps, its Parent picker and its project tiles. The Progress card's composer (titled Epics on an ambition's page, where the Progress name belongs to the forecast section), where a child is filed under an ambition, epic, reflection, story or bug, picks the child's type the same way, and its band offers only what that parent may take: under an ambition it offers `epic` alone. Any type but an ambition may have no parent at all —
+Nine types: ambition, epic, reflection, brainstorm, screening, shaping, story, task, bug. On the issue page the type is a pill in the Details card's edit mode; pressing it opens the nine types under it, each as its tile and its word. The tile is a coloured outline with a picture on it, a rounded square for ambition, epic, story and task and a disc for reflection, brainstorm, screening, shaping and bug (a light bulb for the brainstorm, a funnel for the screening, a ladder for the shaping), so the type reads without the colour. The ambition wears the Hatch egg on the brand gradient, where the other eight wear a picture on a colour of their own. A list that mixes columns - an issue's children, a search, the bulk page - draws the tile as an outline before work starts, solid while it is under way, and with a small tick once it has landed; the board keeps it solid, since its column already says so. The type badge, the pill and every step wear the page's own plain face, and only the tile carries the colour. Picking one sets it and folds the band, as the Priority and Pre-approval sections say of theirs. The New issue dialog's Type field is the same pill, drawn a size larger, as are that dialog's Priority and Pre-approval pills, its steps, its Parent picker and its project tiles. The Progress card's composer (titled Epics on an ambition's page, where the Progress name belongs to the forecast section), where a child is filed under an ambition, epic, reflection, story or bug, picks the child's type the same way, and its band offers only what that parent may take: under an ambition it offers `epic` alone. Any type but an ambition may have no parent at all —
 the ordinary state of a freshly captured bug, or an epic with nothing broken
 out of it yet. Where one does have a parent, the model allows exactly this:
 an epic hangs under an epic, a reflection or an ambition, a story hangs under an epic, a task hangs under
 a story, a bug or an epic, and a bug hangs under an epic or a story.
 
-A brainstorm is a round of ideas for a project, and its session files them as pitches, for a person to decide on [the Pitches page](pitches). It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The pitches it files name it as their source, and the epics a yes on one files point back at it as the issue they were filed from; neither is its child. The server refuses filing a brainstorm under anything, filing anything under a brainstorm, and retyping an issue to a brainstorm while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. Nothing files a brainstorm by itself yet: one filed by hand is a leaf to the loop, like a parentless task.
+A brainstorm is a round of ideas for a project, and its session files them as pitches, for a person to decide under [Proposals](pitches). It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The pitches it files name it as their source, and the epics a yes on one files point back at it as the issue they were filed from; neither is its child. The server refuses filing a brainstorm under anything, filing anything under a brainstorm, and retyping an issue to a brainstorm while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. Nothing files a brainstorm by itself yet: one filed by hand is a leaf to the loop, like a parentless task.
+
+A screening is a read of waiting pitches, the project's own and those from outside, to see which are worth a look. It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The server refuses filing a screening under anything (*a screening takes no parent*), filing anything under a screening, and retyping an issue to a screening while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. [The board files them](pitches#when-a-screening-is-filed), and one filed by hand is a leaf to the loop, like a parentless task.
+
+A shaping is a draft of an area's next levels, for a person to read. It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The server refuses filing a shaping under anything (*a shaping takes no parent*), filing anything under a shaping, and retyping an issue to a shaping while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. Nothing files a shaping yet, and no playbook row is written for one: one filed by hand is a leaf to the loop, like a parentless task.
 
 An ambition is the largest aim, broken out into epics. It takes no parent, so the issue page and the New issue dialog draw no Parent field for one, and it takes only epics: an epic's Parent picker lists ambitions beside epics and reflections. An epic of epics becomes an ambition by retyping it on its page. The server refuses the retype while the issue has a parent, or a child that is not an epic, and it refuses retyping an epic under an ambition to anything but `epic`. The Plan page draws every epic and ambition, an ambition with its tile and its epics beneath it. [The Ambitions page](ambitions#the-ambitions-page) lists every ambition across projects with where it stands. [Ambitions](ambitions) is the place to start: it walks from an idea to a running ambition, and holds everything else written about them.
 
@@ -128,6 +132,7 @@ The issue page and the board's peek draw the two texts the same way, in the same
 - Once a specification exists, the description is folded when the page opens, and a press opens it. The page remembers that choice for every issue that has both texts, apart from the choice it remembers for issues that have a description alone. The peek does not fold anything.
 - Each text has its own editor, and saving one sends that text alone. After a person saves the specification, its heading says a person edited it without a reload.
 - The History section draws a specification edit as it draws a description edit.
+- The History section shows the newest hundred events; "Show older events" under it reads the next hundred and draws them below, until a page comes back short.
 
 ## Tickets filed before the texts were kept apart
 
@@ -197,11 +202,16 @@ another project. The one exception is a task under a story or bug that shares
 [one pull request](#one-pull-request): the task has to stay in that story's
 project, since one pull request is one branch in one repository, and the
 refusal names the story. The web picker - the issue page's Details card and
-the New issue dialog - lists candidates from every project you can see, the
-issue's own project first. Both Parent pickers also ask the server for what is
-typed, after a short pause, and list any issue of a legal type by key, number
-or title words, closed ones included, below the board's own - the dialog asks
-once a project is chosen. Moving an issue to another project carries only the
+the New issue dialog - lists candidates from every project you can see. Both
+Parent pickers also ask the server for what is typed, after a short pause, and
+list any issue of a legal type by key, number or title words, closed ones
+included - the dialog asks once a project is chosen. The board's rows and the
+server's make one list, in this order: the issue whose whole key you typed
+(`AER-4`, `aer-4` or `aer4`); then the issue's own project before the others;
+within each, key matches before title matches; and the most recently active
+first. On the issue page the picker holds no candidates of its own and lists
+only what the server finds once something is typed: the page does not read the
+whole board. Moving an issue to another project carries only the
 children that are in its own project, and the parent stays: the moved issue
 keeps its own parent, and a child in another project, or one left behind with
 `moveDescendants: false`, stays where it is and keeps its link to the moved
@@ -209,6 +219,39 @@ parent. A parent's own progress is read from its children, not from its own
 column — the totals count **leaves**, issues with no children of their own,
 so a story standing in review with every task still in To Do reads as To Do,
 because the tasks are the work and not the story's own column.
+
+**Change a child's column from its row.** On an issue's page, each child in
+the Progress section draws its own column as a pill you can press, and an
+ambition's Epics section does the same. Pressing it opens the same band of
+columns the status bar offers, and choosing one moves that child only,
+without opening it. A child with children of its own draws the pill beside
+its meter. The row refuses what the child's own page would refuse: a
+protected column is disabled unless you are an owner or approver of the
+child's project, and a column that merges pull requests is disabled for a
+child with no pull request. A full column raises the work-in-progress dialog
+for that child, a **To a dream** press beside a deferred column opens the
+remand dialog, and a move into a terminal column offers to close the open work
+beneath the child. After a move, focus stays on the child's pill, even if its
+row has changed place.
+
+**Change several children at once.** A **Select** button sits at the top of the
+Progress section, or the Epics section on an ambition, once it lists at least
+one child. Pressing it draws a tick on every row, and a line under the head
+holding a tick for every row, how many are ticked, and a status pill. The head
+tick ticks every row, clears them when all are ticked, and is drawn mixed when
+only some are. The pill is disabled while nothing is ticked. With ticks it
+opens the same band of columns a row's pill does, without the **To a dream**
+press, and a column any ticked child would be refused is disabled, with a
+reason that names that child. Choosing a column asks first: the dialog counts
+the children and names each by key and title, says which are already in that
+column and stay as they are, and which have open work beneath them. The move
+takes the ticked children alone, not the work beneath them. **Leave them**
+sends nothing and keeps the ticks; **Move them** sends one request. Afterwards
+the ticks clear, Select stays on, and a line under the head says how many
+changed and names each child the server refused, with its reason. A child
+refused for a full column can then be moved alone from its row, which offers
+the override. Pressing Select again hides the ticks and clears them. The ticks
+belong to the page and are not in the address.
 
 Where a parent is in progress but its pull is not honoured across a project
 line, the Parent field, the board card's parent row and the peek say so in one
@@ -233,6 +276,9 @@ after Parent. What it holds is read on the same page in its own section,
 alongside the issues filed from this one — omitted when there is neither a
 source nor anything filed. Its picker does the same lookup Parent's does, and
 offers any issue but this one, closed ones included.
+
+An issue that a [climb](readiness#climbs) filed has a *Filed for* line naming
+its area and level, with the area's name linking to that area on Portfolio.
 
 **Plan** draws its own meter from this same rollup, one row per epic in the
 house. An epic under an epic of another project is drawn inside it, with its
@@ -274,7 +320,7 @@ choose. Any type, in any column, a landed one included, may be pulled in.
 
 ## The changelog task
 
-When a top-level issue closes in a project with a repository that keeps a
+A screening and a shaping are the two types left out: closing one files no task, and the changelog never lists it. When a top-level issue closes in a project with a repository that keeps a
 changelog file, the board files a task under it, `Record <KEY> in the
 changelog`, and the closed issue's history shows a `changelog_task_filed` event
 naming the task. The task's text is the board's own, so it is stored as the
@@ -396,9 +442,12 @@ holds reaches everything below it — a task under a blocked story is blocked
 too.
 
 Add a dependency's picker asks the server for what is typed, after a short
-pause, and lists what it finds below the board's own candidates - any issue
-by key, number or title words, closed ones included. The page's own rows
-never wait on a request; a lookup only ever adds to them.
+pause, and lists what it finds - any issue by key, number or title words,
+closed ones included, without the issue itself, what is above or under it, and
+what it already waits on. The issue whose whole key you typed comes first, then
+key matches before title matches, and the most recently active first. Nothing is
+listed until something is typed. Each row above it is read by its key, so the
+page does not read the whole board.
 
 ## One pull request
 
@@ -539,8 +588,9 @@ playbook decides". **Edit** sets, changes or clears each model and effort, and
 the history says what changed.
 
 A person may set, raise, lower or clear a pick. A session's key may only set one
-where there is none or lower one, and only where the project's owner has turned
-on **Keys may set or lower picks** ([people, roles and keys](people-roles-and-keys)).
+where there is none or lower one. A project's **Keys may set or lower picks** is
+on by default, and an owner can turn it off
+([people, roles and keys](people-roles-and-keys)).
 
 ## Local model
 
@@ -697,9 +747,47 @@ nothing is filed. An unknown name from a person is a 400. The issue page shows t
 value, its own value and the ticket it was inherited from, beside Local
 model; the status bar and the facts say **Local** for a local ticket, naming the
 ancestor when inherited. A board card marked human wears a ◆ mark, and one marked
-local a ⌂ mark in the primary colour, each with a tooltip carrying the same source.
+local a ⌂ mark in the primary colour, each with a tooltip carrying the same source. A card
+marked human, own or inherited, also has a faint purple background, so it stands out from across the
+board; local keeps the plain one.
+
+A card with open human work anywhere beneath it, at any depth, wears a strong purple border, so an epic
+held up by a person reads so from across the board. The border goes once that work is done or deferred.
+A human card keeps only its background; a local card may wear the border.
+
+On an issue's page, the Progress section (Epics, on an ambition) and each row in it show which way to
+drill while open human work waits beneath. They wear the same purple, and the section's heading says
+"human work below", which shows when the section is folded. A row says "human work" when it is itself
+open human work, and "human work below" when the work is further down, even under a done story.
+Done, deferred and Local work add nothing.
+
+The issue page also lists that work near the top, above the status bar and after any claim or stall panel: each row is the
+issue's key as a link and its title, five at most, and the last line jumps to the Progress section (Epics, on an
+ambition) with the scope kept in the address. It cannot be folded, and draws nothing when no open human work lies below.
+
+The card's peek lists the nearest open human work beneath it, five at most, with a line for any more; each row opens its issue.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
+
+### The note on human work
+
+A ticket can carry a note saying what a person will do, three parts, each optional: **What to do** (one or two
+sentences, 300 characters), **Minutes** (a whole number from 1 to 480) and **Done with** (60 characters, shared by
+tickets a person would do in one sitting, such as "Letters asking for written leave"). A person or a key may write
+it: it is information and not permission, so it changes nothing about who works the ticket, and a key that may write
+it still cannot set or lift a person's `human`.
+
+On the issue page a **Human work note** card sits directly under the status bar while the ticket's human work is Human, or
+once it carries a note. It has three fields, one for each part, each saved when you leave it, keeping the other two
+as they stand. Where there is no sentence it says nobody has written what to do. Each change is a line in the
+history. At a phone's width the fields stand one to a row and are at least 44 pixels tall.
+
+Set with `PUT /issues/{key}/human-note`, with `hatch human-note`, or when filing as `humanNote` on `POST /issues`
+(born with the issue, with no history line). The waiting list shows a ticket's sentence and minutes. A ticket with no
+sentence shows its title, says nobody has written what to do, and counts 30 minutes unless the note gives minutes.
+Tickets of one project with the same **Done with** words, in any case, are one item that names each, adds their
+minutes and counts what any of them holds; the same words in two projects are two items. A ticket that stops being
+human work keeps its note and leaves the list.
 
 ## Design
 
@@ -813,6 +901,16 @@ origin in a repository its project counts: it answers 409 with a sentence
 naming the ticket and what it has, and `hatch pr --none` exits `1` with the
 same sentence. A reason over 200 characters is a 400.
 
+One case declares a ticket that does have a pull request: a pull request that
+changes no files. A runner reports it with `POST /api/work/{key}/emptied`, and
+the board declares the ticket with a reason naming the pull request, the branch
+and the trunk. The pull request stays on the ticket, and a ticket in the merge
+column goes back to review. The board refuses where its own merge checks
+disagree, or where the ticket is claimed, held, stalled, paused, human work, or
+has an open question or open children.
+
+A ticket a person already moved to a done column is not declared: its empty pull request is closed with `POST /api/work/{key}/closed`, and the ticket does not move.
+
 Clear it on the issue page, or send `""` to the route; a whitespace-only
 reason also clears, and an absent reason is a 400, so clearing is always said.
 Moving the ticket into a column left of review clears it too, and writes a
@@ -846,14 +944,25 @@ and the forge's own word for how they relate to the repository (`CONTRIBUTOR`,
 `NONE` and so on, kept as given), where it originated (the other Hatch's
 address, project key and issue key, if there is one), and when and by which
 runner it was filed. A mirrored ancestor has an origin and no pull request, so
-its URL and branch are empty.
+its URL and branch are empty. Where the issue was pre-approved for the project
+member whose pull request it is, the record also names them (`preApprovedFor`).
 
 The record is write-once. Writing it again with the same pull request changes
 nothing, and a different one is refused. One pull request is one issue: a URL
 another issue's record already holds is refused, naming that issue. Where the
 issue has no pull request of its own, the record's becomes it; where it has a
 different one, the write is refused and nothing is written. The first write adds
-a `contribution_filed` event carrying the URL, branch, author and origin.
+a `contribution_filed` event carrying the URL, branch, author and origin, and
+who it was pre-approved for.
+
+A new record with a pull request URL pre-approves its issue when the author's
+login is the forge account of a project member whose pre-approval switch is on,
+the issue has no level of its own, and the key that writes it belongs to a person
+the project's merges would accept (an owner or approver, or anybody where the wall
+is down or the project has no owner). The issue then reads `preapproved`, set by
+that member, with a `pre_approval_changed` event naming them. Where the key
+fails that check, the record is still written and the ticket gets one comment
+saying why. This is the one place the server sets a level for a key's write.
 
 How a contribution is filed, approved at the epic level and merged is told in order on [the review page](review-pull-requests-and-the-merge-train#contributions); `docs/hatch.md` carries the record and the envelope under "Contribution", and the approval path under "The approval column".
 

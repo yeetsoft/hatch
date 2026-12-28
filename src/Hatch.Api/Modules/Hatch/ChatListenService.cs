@@ -126,9 +126,11 @@ public sealed class PostgresChatListenLock(DatabaseConnections connections, ILog
 /// on by <see cref="ChatDelivery.Backoff"/>, or as long as a throttle asked,
 /// and the workspace row says why. What a press does is up to the registered
 /// <see cref="IChatPressHandler"/>s, what a mention does is up to the
-/// <see cref="IChatMentionHandler"/>s, and what a reply in a thread does is up
-/// to the <see cref="IChatMessageHandler"/>s, and what a change to a channel does is up to the
-/// <see cref="IChatChannelHandler"/>s, all run apart from the
+/// <see cref="IChatMentionHandler"/>s, what a reply in a thread does, or a
+/// message in a channel whose room files them all, is up to the
+/// <see cref="IChatMessageHandler"/>s, and what a change to a channel does is up to the
+/// <see cref="IChatChannelHandler"/>s, and what a pasted link to a ticket does is up to the
+/// <see cref="IChatLinkHandler"/>s, all run apart from the
 /// connection.
 ///
 /// <para>A workspace that joins every public channel is also swept by
@@ -377,8 +379,15 @@ public sealed class ChatListenService(
 
             wanted = await db.ChatWorkspaces.AsNoTracking()
                 .Where(w => w.Provider == provider && w.AppToken != null && w.AppToken != "")
-                .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!, w.JoinPublicChannels))
+                .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!, w.FilingEmoji, w.TypeEmoji, w.JoinPublicChannels))
                 .ToListAsync(ct);
+
+            var filing = (await db.ChatRooms.AsNoTracking()
+                    .Where(r => r.FilesMessages)
+                    .Select(r => new { r.WorkspaceId, r.ExternalId })
+                    .ToListAsync(ct))
+                .ToLookup(r => r.WorkspaceId, r => r.ExternalId);
+            wanted = wanted.ConvertAll(w => w with { FilingChannels = filing[w.Id].ToHashSet(StringComparer.Ordinal) });
         }
 
         var byId = wanted.ToDictionary(w => w.Id);
@@ -386,7 +395,13 @@ public sealed class ChatListenService(
         foreach (var (id, connection) in running.ToList())
         {
             var token = byId.GetValueOrDefault(id);
-            if (token is not null && token.Sealed == connection.Sealed && !connection.Run.IsCompleted) continue;
+            if (token is not null && token.Sealed == connection.Sealed && !connection.Run.IsCompleted)
+            {
+                connection.FilingEmoji = token.FilingEmoji;
+                connection.TypeEmoji = token.TypeEmoji;
+                connection.FilingChannels = token.FilingChannels;
+                continue;
+            }
 
             await CloseAsync(connection, ct);
             running.Remove(id);
@@ -399,7 +414,12 @@ public sealed class ChatListenService(
         {
             if (running.ContainsKey(token.Id)) continue;
 
-            var connection = new Connection(token.Id, SecretStores.ChatWorkspaceAppToken(token.Provider, token.ExternalId), token.Sealed);
+            var connection = new Connection(token.Id, SecretStores.ChatWorkspaceAppToken(token.Provider, token.ExternalId), token.Sealed)
+            {
+                FilingEmoji = token.FilingEmoji,
+                TypeEmoji = token.TypeEmoji,
+                FilingChannels = token.FilingChannels,
+            };
             connection.Reader = Task.Run(() => ReadPressesAsync(connection), CancellationToken.None);
             connection.Run = Task.Run(() => RunAsync(connection), CancellationToken.None);
             running[token.Id] = connection;
@@ -547,9 +567,21 @@ public sealed class ChatListenService(
                                     if (!await RecordOpenedAsync(c, openedCt)) await c.Cts.CancelAsync();
                                 },
                                 press => Enqueue(c, press),
-                                mention => Enqueue(c, mention),
-                                message => Enqueue(c, message),
+                                mention => { if (c.FirstHeard(mention.ChannelId, mention.MessageId)) Enqueue(c, mention); },
+                                // A reply, a direct message, or a post in a channel that files them. Every other message
+                                // goes no further. A group direct message's post may also arrive as a mention: once.
+                                message =>
+                                {
+                                    var heard = message.ThreadId != message.MessageId
+                                        || (message.ChannelType is "im" or "mpim"
+                                            ? c.FirstHeard(message.ChannelId, message.MessageId)
+                                            : c.FilingChannels.Contains(message.ChannelId));
+                                    if (heard) Enqueue(c, message);
+                                },
+                                reaction => { if (reaction.Name == c.FilingEmoji || ChatTypeEmoji.TypeOfReaction(reaction.Name, c.TypeEmoji) is not null) Enqueue(c, reaction); },
                                 channel => Enqueue(c, channel),
+                                command => Enqueue(c, command),
+                                link => Enqueue(c, link),
                                 ct);
                         }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -654,8 +686,8 @@ public sealed class ChatListenService(
                 "A {What} for chat workspace {WorkspaceId} was dropped: {Waiting} are already waiting.",
                 heard switch
                 {
-                    ChatMention => "mention", ChatMessagePosted => "thread reply", ChatChannelEvent => "channel change",
-                    _ => "button press",
+                    ChatMention => "mention", ChatMessagePosted => "message", ChatReactionAdded => "reaction",
+                    ChatChannelEvent => "channel change", ChatCommand => "command", ChatLinkShared => "link", _ => "button press",
                 },
                 c.Id, ChatListen.PressQueue);
     }
@@ -674,7 +706,10 @@ public sealed class ChatListenService(
                     if (heard is ChatPress press) await DeliverAsync(c.Id, press, ct);
                     else if (heard is ChatMention mention) await DeliverAsync(c.Id, mention, ct);
                     else if (heard is ChatMessagePosted message) await DeliverAsync(c.Id, message, ct);
+                    else if (heard is ChatReactionAdded reaction) await DeliverAsync(c.Id, reaction, ct);
                     else if (heard is ChatChannelEvent channel) await DeliverAsync(c.Id, channel, ct);
+                    else if (heard is ChatCommand command) await DeliverAsync(c.Id, command, ct);
+                    else if (heard is ChatLinkShared linked) await DeliverAsync(c.Id, linked, ct);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -694,7 +729,16 @@ public sealed class ChatListenService(
         DeliverAsync<IChatMentionHandler>(workspaceId, "a mention", (h, t) => h.HandleAsync(workspaceId, mention, t), ct);
 
     private Task DeliverAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct) =>
-        DeliverAsync<IChatMessageHandler>(workspaceId, "a thread reply", (h, t) => h.HandleAsync(workspaceId, message, t), ct);
+        DeliverAsync<IChatMessageHandler>(workspaceId, "a message", (h, t) => h.HandleAsync(workspaceId, message, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatReactionAdded reaction, CancellationToken ct) =>
+        DeliverAsync<IChatReactionHandler>(workspaceId, "a reaction", (h, t) => h.HandleAsync(workspaceId, reaction, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatCommand command, CancellationToken ct) =>
+        DeliverAsync<IChatCommandHandler>(workspaceId, "a command", (h, t) => h.HandleAsync(workspaceId, command, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatLinkShared linked, CancellationToken ct) =>
+        DeliverAsync<IChatLinkHandler>(workspaceId, "a link", (h, t) => h.HandleAsync(workspaceId, linked, t), ct);
 
     private Task DeliverAsync(int workspaceId, ChatChannelEvent channel, CancellationToken ct) =>
         DeliverAsync<IChatChannelHandler>(workspaceId, "a channel change", (h, t) => h.HandleAsync(workspaceId, channel, t), ct);
@@ -738,7 +782,12 @@ public sealed class ChatListenService(
         }
     }
 
-    private sealed record WorkspaceToken(int Id, string Provider, string ExternalId, string Sealed, bool JoinPublicChannels);
+    private sealed record WorkspaceToken(
+        int Id, string Provider, string ExternalId, string Sealed, string? FilingEmoji, string? TypeEmoji, bool JoinPublicChannels)
+    {
+        /// <summary>The channels whose every message files a ticket.</summary>
+        public IReadOnlySet<string> FilingChannels { get; init; } = new HashSet<string>();
+    }
 
     /// <summary>What the listener holds for one workspace: its own cancellation, its press queue and its three tasks.</summary>
     private sealed class Connection(int id, string rowName, string sealedToken)
@@ -751,9 +800,49 @@ public sealed class ChatListenService(
         /// <summary>The token as stored, to tell a replaced one from the same one.</summary>
         public string Sealed { get; } = sealedToken;
 
+        /// <summary>The emoji that files a ticket, as the workspace row has it now. A changed setting is picked up with no reconnect.</summary>
+        public string? FilingEmoji { get; set; }
+
+        /// <summary>The workspace's pattern for a type's emoji, as the row has it now. A reaction it names files that type.</summary>
+        public string? TypeEmoji { get; set; }
+
+        /// <summary>
+        /// The channels whose every message files a ticket, as the rooms have them now. The tick replaces
+        /// the set whole, and the socket's thread reads it.
+        /// </summary>
+        public IReadOnlySet<string> FilingChannels
+        {
+            get => filingChannels;
+            set => filingChannels = value;
+        }
+
+        private volatile IReadOnlySet<string> filingChannels = new HashSet<string>();
+
+        /// <summary>How many posts <see cref="FirstHeard"/> remembers.</summary>
+        private const int HeardKept = 32;
+
+        private readonly Queue<string> heardPosts = new();
+
+        /// <summary>
+        /// Whether a post is not among the last <see cref="HeardKept"/> asked about, and remembers it. The
+        /// service may send one post as a mention and as a message, or either of them twice.
+        /// </summary>
+        public bool FirstHeard(string channelId, string messageId)
+        {
+            var key = $"{channelId}:{messageId}";
+
+            lock (heardPosts)
+            {
+                if (heardPosts.Contains(key)) return false;
+                if (heardPosts.Count == HeardKept) heardPosts.Dequeue();
+                heardPosts.Enqueue(key);
+                return true;
+            }
+        }
+
         public CancellationTokenSource Cts { get; } = new();
 
-        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/> or a <see cref="ChatChannelEvent"/>.</summary>
+        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/>, a <see cref="ChatReactionAdded"/>, a <see cref="ChatChannelEvent"/>, a <see cref="ChatCommand"/> or a <see cref="ChatLinkShared"/>.</summary>
         public Channel<object> Presses { get; } = Channel.CreateBounded<object>(
             new BoundedChannelOptions(ChatListen.PressQueue) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 

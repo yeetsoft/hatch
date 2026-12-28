@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Text } from '@hatch/ui';
 import { setChatProjects } from '../api/client';
 import { message } from '../lib/errors';
+import { SettingNote } from './SettingNote';
 import type { ChatWorkspace, Project } from '../types';
 
 /**
@@ -26,14 +27,17 @@ export function ChatBindings({
 }) {
   const [waiting, setWaiting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<number | null>(null);
 
   async function toggle(project: Project, bound: boolean) {
     const next = bound
       ? [...workspace.projectIds, project.id]
       : workspace.projectIds.filter((id) => id !== project.id);
     setWaiting(true);
+    setSavedId(null);
     try {
       onChange(workspace, await setChatProjects(workspace.id, next));
+      setSavedId(project.id);
       setFailure(null);
     } catch (err) {
       setFailure(message(err));
@@ -48,6 +52,7 @@ export function ChatBindings({
       projects={projects}
       disabled={busy || waiting}
       failure={failure}
+      savedId={savedId}
       onToggle={(project, bound) => void toggle(project, bound)}
     />
   );
@@ -59,12 +64,15 @@ export function BindingList({
   projects,
   disabled,
   failure,
+  savedId = null,
   onToggle,
 }: {
   workspace: ChatWorkspace;
   projects: Project[];
   disabled: boolean;
   failure: string | null;
+  /** The project whose tick was just saved, which says Saved beside it. */
+  savedId?: number | null;
   onToggle: (project: Project, bound: boolean) => void;
 }) {
   if (projects.length === 0) return <Text tone="muted">No project to bind yet.</Text>;
@@ -81,6 +89,7 @@ export function BindingList({
               onChange={(e) => onToggle(project, e.target.checked)}
             />
             <span className="hatch-chat-projects__key">{project.key}</span> {project.name}
+            {project.id === savedId && <SettingNote dirty={false} saved failure={null} />}
           </label>
         ))}
       </div>

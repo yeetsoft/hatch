@@ -27,6 +27,22 @@ describe('tokens.css', () => {
     }
   });
 
+  /* The fills painted as the bar is repeat its hexes rather than reading them,
+     so that a holiday look, which moves --chrome, cannot move them. */
+  it('declares --fill-from and --fill-to as the hexes of --chrome and --chrome-end in every block', () => {
+    for (const block of [light, darkAttr, darkMedia]) {
+      expect(block['--fill-from']).toBe(block['--chrome']);
+      expect(block['--fill-to']).toBe(block['--chrome-end']);
+      expect(block['--fill-from']).toMatch(/^#/);
+      expect(block['--fill-to']).toMatch(/^#/);
+    }
+  });
+
+  it('keeps holiday.css from declaring a --fill- token', () => {
+    const holiday = readFileSync(new URL('../../../../packages/ui/src/theme/holiday/holiday.css', import.meta.url), 'utf8');
+    expect(holiday.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--fill-/);
+  });
+
   /* A type step is not themed: the public site's headline size is on :root
      alone, and sits between the display step and a page-sized heading. */
   it('declares --t-hero on :root only, between 40px and 48px', () => {
@@ -157,25 +173,27 @@ describe('tokens.css', () => {
     }
   });
 
+  /* A ground that is a color-mix of a channel over --bg, mixed here the way the browser
+     does it. The name is the channel token, so a ground that mixes another fails. */
+  const mixed = (token: string, ground: string, channel: string, bg: string): string => {
+    const match = new RegExp(`^color-mix\\(in srgb, var\\(${token}\\) (\\d+)%, var\\(--bg\\)\\)$`).exec(ground);
+    expect(match, `the ground is not a mix of ${token} over --bg: ${ground}`).not.toBeNull();
+    const share = Number(match![1]) / 100;
+    const [a, b] = [channels(channel), channels(bg)];
+    return (
+      '#' + a.map((c, i) => Math.round(c * share + b[i] * (1 - share)).toString(16).padStart(2, '0')).join('')
+    );
+  };
+
   /* The chip on a card that has sat too long (lib/cardAge.ts): its ink reads on the
      tint, which is --aged-bg laid over the block's own --bg. The ground is a
      color-mix, so it is mixed here the way the browser does it. */
   it('declares the aged tokens on :root and in both dark blocks, ink clearing 4.5:1 on the ground', () => {
-    const mixed = (ground: string, aged: string, bg: string): string => {
-      const match = /^color-mix\(in srgb, var\(--aged\) (\d+)%, var\(--bg\)\)$/.exec(ground);
-      expect(match, `--aged-ground is not a mix of --aged over --bg: ${ground}`).not.toBeNull();
-      const share = Number(match![1]) / 100;
-      const [a, b] = [channels(aged), channels(bg)];
-      return (
-        '#' +
-        a.map((c, i) => Math.round(c * share + b[i] * (1 - share)).toString(16).padStart(2, '0')).join('')
-      );
-    };
     for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
       for (const prop of ['--aged', '--aged-bg', '--aged-ground', '--aged-ink']) {
         expect(block, `${prop} is missing from ${name}`).toHaveProperty(prop);
       }
-      const ground = mixed(block['--aged-ground'], block['--aged'], block['--bg']);
+      const ground = mixed('--aged', block['--aged-ground'], block['--aged'], block['--bg']);
       const inkLuminance = luminance(block['--aged-ink']);
       const groundLuminance = luminance(ground);
       const [hi, lo] =
@@ -186,6 +204,24 @@ describe('tokens.css', () => {
     }
     // Authored per theme, not inherited.
     expect(darkAttr['--aged-ink']).not.toBe(light['--aged-ink']);
+  });
+
+  /* The wash on a human-work card: the muted text of the card reads on the ground,
+     which is --person-bg laid over the block's own --bg. */
+  it('declares the person tokens on :root and in both dark blocks, --muted clearing 4.5:1 on the ground', () => {
+    for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+      for (const prop of ['--person-bg', '--person-ground']) {
+        expect(block, `${prop} is missing from ${name}`).toHaveProperty(prop);
+      }
+      const ground = mixed('--flow-person', block['--person-ground'], block['--flow-person'], block['--bg']);
+      const mutedLuminance = luminance(block['--muted']);
+      const groundLuminance = luminance(ground);
+      const [hi, lo] =
+        mutedLuminance >= groundLuminance ? [mutedLuminance, groundLuminance] : [groundLuminance, mutedLuminance];
+      const ratio = (hi + 0.05) / (lo + 0.05);
+
+      expect(ratio, `--muted on --person-ground in ${name} is below 4.5:1`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   /* The gradient ink paints text straight on the page, so each stop is held
@@ -239,6 +275,114 @@ describe('tokens.css', () => {
 
         expect(ratio, `${token} on --card in ${name} is below 4.5:1`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  /* The held mark sits on the bar: fixed amber, in every block, readable on --chrome. */
+  it('declares --on-chrome-warn on :root and in both dark blocks, at 4.4:1 or better on --chrome', () => {
+    for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+      expect(block, `--on-chrome-warn is missing from ${name}`).toHaveProperty('--on-chrome-warn');
+      const [hi, lo] = [luminance(block['--on-chrome-warn']), luminance(block['--chrome'])].sort((a, b) => b - a);
+      expect((hi + 0.05) / (lo + 0.05), `--on-chrome-warn on --chrome in ${name} is below 4.4:1`).toBeGreaterThanOrEqual(4.4);
+    }
+  });
+
+  /* The egg on the bar: the same two stops in every theme, fixed, so declared on
+     :root alone and inherited into dark. Each holds 3:1 on --chrome, and on
+     --chrome-end too, since the gallery's bar specimen runs to it. */
+  it('declares the egg stops on :root and in neither dark block, at 3:1 or better on the bar', () => {
+    for (const prop of ['--hatch-mark-from', '--hatch-mark-to']) {
+      expect(light, `${prop} is missing from :root`).toHaveProperty(prop);
+      expect(darkAttr, `${prop} must not be redefined in [data-theme='dark']`).not.toHaveProperty(prop);
+      expect(darkMedia, `${prop} must not be redefined under prefers-color-scheme`).not.toHaveProperty(prop);
+      for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+        for (const ground of ['--chrome', '--chrome-end']) {
+          const [hi, lo] = [luminance(light[prop]), luminance(block[ground])].sort((a, b) => b - a);
+          expect((hi + 0.05) / (lo + 0.05), `${prop} on ${ground} in ${name} is below 3:1`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  /* The Assistant's mark on the bar: four flat colours, the same in every theme,
+     fixed, so declared on :root alone. Each holds 3:1 on --chrome and on
+     --chrome-end, and App.css fills its piece with it. */
+  it('declares the Assistant mark colours on :root and in neither dark block, at 3:1 or better on the bar, and fills each piece', () => {
+    const css = readFileSync(new URL('../App.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const pieces = {
+      '--assistant-yolk': 'assistant-mark__yolk',
+      '--assistant-shell-1': 'assistant-mark__shell--1',
+      '--assistant-shell-2': 'assistant-mark__shell--2',
+      '--assistant-shell-3': 'assistant-mark__shell--3',
+    };
+    for (const [prop, piece] of Object.entries(pieces)) {
+      expect(light, `${prop} is missing from :root`).toHaveProperty(prop);
+      expect(darkAttr, `${prop} must not be redefined in [data-theme='dark']`).not.toHaveProperty(prop);
+      expect(darkMedia, `${prop} must not be redefined under prefers-color-scheme`).not.toHaveProperty(prop);
+      for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+        for (const ground of ['--chrome', '--chrome-end']) {
+          const [hi, lo] = [luminance(light[prop]), luminance(block[ground])].sort((a, b) => b - a);
+          expect((hi + 0.05) / (lo + 0.05), `${prop} on ${ground} in ${name} is below 3:1`).toBeGreaterThanOrEqual(3);
+        }
+      }
+      expect(css, `${prop} does not fill .${piece} in App.css`).toMatch(
+        new RegExp(`\\.assistant-mark--bar \\.${piece}\\s*\\{\\s*fill:\\s*var\\(${prop}\\);`),
+      );
+    }
+    expect(css, 'forced colours must give the pieces back to currentColor').toMatch(
+      /@media \(forced-colors: active\) \{\s*\.assistant-mark--bar \.assistant-mark__yolk,[^{]*\{\s*fill:\s*currentColor;/,
+    );
+  });
+
+  /* The Peck egg on the bar wears Peck's own colours. They are Peck's to change,
+     so this reads peck.css itself and fails, naming the token, when they part.
+     The egg is not held to 3:1 on the bar: Peck's orange is 2.46:1 on the light
+     bar's #0052a3 and 4.11:1 on the dark #0f2f6b (dark's #ff6a33 is 4.49:1), and
+     no orange in Peck's palette reaches 3:1 on the light bar (its lightest,
+     #ff7a45, is 2.97:1). Peck's colour is kept and the ink tick carries the
+     detail, so the tick is held to 4.5:1 on the egg. */
+  it('holds the Peck egg tokens equal to peck.css, with a tick at 4.5:1 on the egg', () => {
+    const peckCss = readFileSync(new URL('../../../peck/src/peck.css', import.meta.url), 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    const declarations = (block: string | undefined): Record<string, string> => {
+      const found: Record<string, string> = {};
+      for (const statement of (block ?? '').split(';')) {
+        const colon = statement.indexOf(':');
+        if (colon === -1) continue;
+        const name = statement.slice(0, colon).trim();
+        if (name.startsWith('--')) found[name] = statement.slice(colon + 1).trim();
+      }
+      return found;
+    };
+    const peckLight = declarations(/^:root\s*\{([^}]*)\}/m.exec(peckCss)?.[1]);
+    const peckDark = declarations(
+      /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(peckCss)?.[1],
+    );
+
+    for (const [name, block, peck] of [
+      ['light', light, peckLight],
+      ['dark', darkAttr, peckDark],
+      ['dark (media)', darkMedia, peckDark],
+    ] as const) {
+      expect(block['--peck-mark'], `--peck-mark is not peck.css's --accent in ${name}`).toBe(peck['--accent']);
+      expect(block['--on-peck-mark'], `--on-peck-mark is not peck.css's --on-accent in ${name}`).toBe(
+        peck['--on-accent'],
+      );
+      const [hi, lo] = [luminance(block['--on-peck-mark']), luminance(block['--peck-mark'])].sort((a, b) => b - a);
+      expect((hi + 0.05) / (lo + 0.05), `--on-peck-mark on --peck-mark in ${name} is below 4.5:1`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  });
+
+  /* The danger dot sits on the bar too, where --danger itself is 1.5:1 in light. */
+  it('declares --on-chrome-danger on :root and in both dark blocks, at 3:1 or better on --chrome', () => {
+    for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+      expect(block, `--on-chrome-danger is missing from ${name}`).toHaveProperty('--on-chrome-danger');
+      const [hi, lo] = [luminance(block['--on-chrome-danger']), luminance(block['--chrome'])].sort((a, b) => b - a);
+      expect((hi + 0.05) / (lo + 0.05), `--on-chrome-danger on --chrome in ${name} is below 3:1`).toBeGreaterThanOrEqual(3);
     }
   });
 

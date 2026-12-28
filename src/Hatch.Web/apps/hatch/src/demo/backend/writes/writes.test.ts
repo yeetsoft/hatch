@@ -2,7 +2,7 @@
    the door, read back through the matching GET, and then the door is put up
    again - as a reload does - and the same path must read as the sample. */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Capability, Comment, Issue, IssueCard, IssueEvent, ServedCapability } from '../../../types';
 import { resolveSample, sample } from '../../sample';
 import { installDemoBackend } from '../install';
@@ -14,13 +14,22 @@ const pristine = JSON.stringify(sample);
 const rejects = (): Promise<Response> => Promise.reject(new Error('the real fetch was reached'));
 let restore: () => void = () => {};
 
+/* GET /api/issues/:key/events answers newest first by its own clock, `at`,
+   the way the real route does - so a write made here must date no earlier
+   than the sample it lands beside. The system clock is pinned to `now`,
+   the same moment the sample is resolved from, so `addEvent`'s real
+   `nowIso()` (shared.ts) always sorts above it. */
 function open(): void {
   restore();
+  vi.setSystemTime(now);
   restore = installDemoBackend({ now, realFetch: rejects });
 }
 
 beforeEach(open);
-afterEach(() => restore());
+afterEach(() => {
+  restore();
+  vi.useRealTimers();
+});
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
   return fetch(path, body === undefined ? { method } : { method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });

@@ -771,6 +771,48 @@ public class DispatchTests
     }
 
     [Fact]
+    public async Task ScanAsync_APreApprovedContributionsConflictAndFailedBuild_AreDispatchedWhileTheSettingIsOff()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Review, h.Review);
+        var conflicted = await h.FileAsync("story", "conflicts", h.Review);
+        await h.AddContributionAsync(conflicted, "https://example.com/o/r/pull/9", preApproved: true);
+        await h.AddMergeCheckAsync(conflicted, MergeVerdicts.Conflicted);
+        var failing = await h.FileAsync("story", "fails", h.Review);
+        await h.AddContributionAsync(failing, "https://example.com/o/r/pull/10", preApproved: true);
+        await h.AddMergeCheckAsync(failing, MergeVerdicts.Clean);
+        await h.AddBuildCheckAsync(failing, BuildVerdicts.Failed);
+        var plain = await h.FileAsync("story", "plain", h.Review);
+        await h.AddContributionAsync(plain, "https://example.com/o/r/pull/11");
+        await h.AddMergeCheckAsync(plain, MergeVerdicts.Conflicted);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Null(RowFor(scan, conflicted).Blocked);
+        Assert.Equal(WorkKinds.Conflicts, RowFor(scan, conflicted).Kind);
+        Assert.Null(RowFor(scan, failing).Blocked);
+        Assert.Equal(WorkKinds.Build, RowFor(scan, failing).Kind);
+        Assert.Equal(ReviewWork.ContributionHeld, RowFor(scan, plain).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APreApprovedContributionWhoseIssueRecordsAReplacement_IsWorkedAsAReplacementIs()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Review, h.Review);
+        var issue = await h.FileAsync("story", "replaced", h.Review);
+        issue.PullRequestUrl = "https://example.com/o/r/pull/12";
+        await h.Db.SaveChangesAsync();
+        await h.AddContributionAsync(issue, "https://example.com/o/r/pull/9", preApproved: true);
+        await h.AddMergeCheckAsync(issue, MergeVerdicts.Conflicted);
+
+        var row = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), issue);
+
+        Assert.Null(row.Blocked);
+        Assert.Equal(WorkKinds.Conflicts, row.Kind);
+    }
+
+    [Fact]
     public async Task ScanAsync_AContributionRecordWithNoPullRequest_IsDispatchedWhateverTheSetting()
     {
         var h = await NewAsync();
@@ -2203,7 +2245,7 @@ public class DispatchTests
         var fix = Row(2, 200);
         var otherFix = Row(3, 300);
         var higher = Row(4, 400);
-        var rows = new[] { plain, fix, otherFix, higher };
+        var rows = new[] { plain, fix, otherFix, higher }.Select(MergesRow.Of).ToList();
         var judged = rows.ToDictionary(r => r.Id, _ => new MergeWork.Judgement(WorkKinds.Merge, "ready"));
         var effective = rows.ToDictionary(r => r.Id, r => (r.Id == 4 ? PriorityLevels.Expedited : PriorityLevels.Normal, (string?)null));
         var none = new Dictionary<long, IReadOnlyList<EfHatchMergeCheck>>();
@@ -2853,6 +2895,61 @@ public class DispatchTests
 
         Assert.Equal(2, Dispatch.Match(rows, 10, 20, "story", isParent: false, projectId: 1)!.Id);
         Assert.Null(Dispatch.Match(rows, 10, 20, "brainstorm", isParent: false, projectId: 1));
+    }
+
+    [Fact]
+    public void Match_FindsTheReviewEdgeRowForAScreening_OnlyWhereItsTypesNameIt()
+    {
+        var rows = new List<EfHatchPlaybook>
+        {
+            DesignsRow(1, "screening", designs: false, fromSort: 10, toSort: 40),
+            DesignsRow(2, "brainstorm", designs: false, fromSort: 10, toSort: 40),
+        };
+
+        var row = Dispatch.Match(rows, 10, 40, "screening", isParent: false, projectId: 1);
+        Assert.Equal(1, row!.Id);
+        Assert.True(Dispatch.RunsToReview(row, "screening"));
+        Assert.False(Dispatch.RunsToReview(row, "brainstorm"));
+        Assert.False(Dispatch.RunsToReview(null, "screening"));
+
+        // A row with empty types matches a screening on that edge but is not one it runs on.
+        var open = Dispatch.Match([DesignsRow(3, "", designs: false, fromSort: 10, toSort: 40)], 10, 40, "screening", isParent: false, projectId: 1);
+        Assert.Equal(3, open!.Id);
+        Assert.False(Dispatch.RunsToReview(open, "screening"));
+
+        Assert.Null(Dispatch.Match(rows, 10, 20, "screening", isParent: false, projectId: 1));
+    }
+
+    [Fact]
+    public void Match_FindsTheReviewEdgeRowForAShaping_OnlyWhereItsTypesNameIt()
+    {
+        var rows = new List<EfHatchPlaybook>
+        {
+            DesignsRow(1, "shaping", designs: false, fromSort: 10, toSort: 40),
+            DesignsRow(2, "screening", designs: false, fromSort: 10, toSort: 40),
+        };
+
+        var row = Dispatch.Match(rows, 10, 40, "shaping", isParent: false, projectId: 1);
+        Assert.Equal(1, row!.Id);
+        Assert.True(Dispatch.RunsToReview(row, "shaping"));
+        Assert.False(Dispatch.RunsToReview(row, "screening"));
+
+        var open = Dispatch.Match([DesignsRow(3, "", designs: false, fromSort: 10, toSort: 40)], 10, 40, "shaping", isParent: false, projectId: 1);
+        Assert.False(Dispatch.RunsToReview(open, "shaping"));
+    }
+
+    [Fact]
+    public void MatchAreaShaping_TakesTheRowThatCoversAShaping_TheProjectsOwnFirst_AndNeverTheAmbitionShapingRow()
+    {
+        var ambition = DesignsRow(1, "", designs: false, fromSort: 10, toSort: 40);
+        ambition.ShapesAmbition = true;
+        var global = DesignsRow(2, "shaping", designs: false, fromSort: 10, toSort: 40);
+        var own = DesignsRow(3, "shaping", designs: false, fromSort: 10, toSort: 40, projectId: 1);
+        var other = DesignsRow(4, "screening", designs: false, fromSort: 10, toSort: 40, projectId: 1);
+
+        Assert.Equal(3, Dispatch.MatchAreaShaping([ambition, global, own, other], 1)!.Id);
+        Assert.Equal(2, Dispatch.MatchAreaShaping([ambition, global, own, other], 2)!.Id);
+        Assert.Null(Dispatch.MatchAreaShaping([ambition, other], 1));
     }
 
     // ---- A row that designs is never matched by the ordinary matches ----
@@ -5984,12 +6081,13 @@ public class DispatchTests
             return row;
         }
 
-        public async Task AddContributionAsync(EfHatchIssue issue, string? pullRequestUrl)
+        public async Task AddContributionAsync(EfHatchIssue issue, string? pullRequestUrl, bool preApproved = false)
         {
             Db.Contributions.Add(new EfHatchContribution
             {
                 IssueId = issue.Id, PullRequestUrl = pullRequestUrl, HeadBranch = "feature/thing",
                 AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+                PreApprovedFor = preApproved ? Guid.NewGuid() : null,
             });
 
             await Db.SaveChangesAsync();

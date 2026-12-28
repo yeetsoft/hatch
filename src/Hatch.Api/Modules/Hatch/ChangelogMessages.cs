@@ -34,7 +34,7 @@ public sealed class ChangelogMessages(ChatOutbox outbox, ChatLinks links, HatchC
     /// </summary>
     public async Task QueueClosedAsync(IEnumerable<EfHatchIssue> closed, CancellationToken ct)
     {
-        foreach (var issue in closed.Where(i => i.ParentId == null).DistinctBy(i => i.Id))
+        foreach (var issue in closed.Where(i => i.ParentId == null && EfHatchIssue.InChangelog(i.Type)).DistinctBy(i => i.Id))
         {
             if (await db.ChangelogTasks.AsNoTracking().AnyAsync(t => t.IssueId == issue.Id, ct)) continue;
 

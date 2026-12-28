@@ -20,6 +20,7 @@ const sourcesOf = (dir: URL): string[] =>
 const KNOWN = [
   'api/client.ts',
   'components/FindingBugDialog.tsx',
+  'components/ReadinessPaceDialog.tsx',
   'components/TrunkBuildBugDialog.tsx',
   'lib/useProjects.ts',
   'lib/useQueue.ts',

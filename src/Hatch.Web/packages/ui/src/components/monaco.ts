@@ -58,7 +58,7 @@ import { EDITOR_TOKEN_NAMES, editorTheme, type EditorTokens } from './editorThem
 
 globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
-/* Applied once per resolved theme, and never redefined: `setTheme` returns
+/* Applied once per resolved theme and holiday look, and never redefined: `setTheme` returns
    early when handed the theme *object* it already has, so re-colouring is a
    second name, not a second definition of the first. It lives here, and not in
    the component, so the theme's mapping travels in this chunk rather than in
@@ -71,7 +71,9 @@ const defined = new Set<string>();
  * point where `<html data-theme>` is current.
  */
 export function applyTheme(resolved: 'light' | 'dark'): void {
-  const name = `hatch-${resolved}`;
+  /* A holiday look moves the paper the tokens are read from, so it is a theme of its own. */
+  const look = document.documentElement.getAttribute('data-holiday');
+  const name = look ? `hatch-${resolved}-${look}` : `hatch-${resolved}`;
   if (!defined.has(name)) {
     const style = getComputedStyle(document.documentElement);
     const tokens = Object.fromEntries(EDITOR_TOKEN_NAMES.map((n) => [n, style.getPropertyValue(n)])) as EditorTokens;

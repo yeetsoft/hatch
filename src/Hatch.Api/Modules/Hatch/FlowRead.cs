@@ -1,4 +1,5 @@
 using Hatch.Api.Ef;
+using Hatch.Api.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -24,6 +25,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// time, until something that is not the same stay precedes it. Which column a
 /// move names stays <see cref="TimelineReport.Resolve"/>'s, reached through
 /// <see cref="TimelineReport.RebuildOf"/>; nothing here decides it.</para>
+/// <para>A stay's dwell leaves out the time it was paused. The priority changes
+/// that say so are read only for the issues with a stay that left in the window,
+/// from the earliest of those entries (<see cref="PauseTrail.BetweenAsync"/>),
+/// with the chains that reach them (<see cref="PriorityTree.ForChainsAsync"/>).</para>
 /// <para>The window's other counts are the database's: dropped claims,
 /// sessions and session errors come back as counts, not as a row each.</para>
 /// </remarks>
@@ -40,7 +45,8 @@ internal static class FlowRead
     /// <param name="start">The start of the window, already clamped as the route clamps it.</param>
     internal static async Task<FlowReport.Result> ReadAsync(
         HatchContext db, IReadOnlyList<TimelineReport.Row> rows, IReadOnlyList<EfHatchStatus> statuses,
-        DateTimeOffset start, DateTimeOffset end, IReadOnlyList<int>? projectIds, string? type, CancellationToken ct)
+        DateTimeOffset start, DateTimeOffset end, IReadOnlyList<int>? projectIds, string? type,
+        IActorDirectory actors, CancellationToken ct)
     {
         var kept = FlowReport.Kept(rows, projectIds, type).ToList();
         var narrowed = (projectIds is not null && projectIds.Count > 0) || type is not null;
@@ -50,8 +56,14 @@ internal static class FlowRead
 
         var questions = await QuestionTrail.ReadAsync(db, start, end, ct, laterAnswerBeatsLapse: true);
 
+        // The chains are read only when some stay left, so a quiet window costs nothing more.
+        var needs = FlowReport.PauseNeeds(rows, events, statuses, start, end, projectIds, type);
+        var paused = needs.Count == 0
+            ? null
+            : await PauseTrail.BetweenAsync(db, await PriorityTree.ForChainsAsync(db, actors, statuses, ct), needs, ct);
+
         // No claim events and no sessions go in: those three counts are set below.
-        var result = FlowReport.Fold(rows, events, questions, [], statuses, start, end, projectIds, type);
+        var result = FlowReport.Fold(rows, events, questions, [], statuses, start, end, projectIds, type, paused);
 
         var dropped = await CountDroppedAsync(db, start, end, projectIds, type, ct);
         var (sessions, errors) = await CountSessionsAsync(db, start, end, projectIds, type, ct);

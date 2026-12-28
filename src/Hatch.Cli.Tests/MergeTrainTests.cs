@@ -48,6 +48,7 @@ public sealed partial class MergeTrainTests
             // The outside pull request half asks which project binds a checkout's repository; a board that
             // binds nothing says so, and the half has nothing to file. Tests about it Replace these.
             H.Wire.Json("GET", "/api/trunk-builds", Array.Empty<TrunkBuildDto>());
+            H.Wire.Json("GET", FinishedRoute, Array.Empty<FinishedPullRequestDto>());
             H.Wire.Json("GET", "/api/projects", Array.Empty<ProjectDto>());
             foreach (var row in rows) H.Wire.Json("PUT", Put(row.Key), Fixtures.MergeCheck());
             H.Runtime.Readout.SetDrives(rows.Select(r => r.ProjectKey).Distinct().ToList());
@@ -1800,6 +1801,84 @@ public sealed partial class MergeTrainTests
         Assert.Empty(rig.H.Wire.To("POST", Comments("AER-1")));
     }
 
+    // ---- The pace of a runner that does not drive ----
+
+    private static Rig PacedRig(bool drives, params ReviewCheckDto[] rows)
+    {
+        var rig = new Rig().Board(rows.Length > 0 ? rows : [MergeRow("AER-1", "aer-1-thing", PrUrl)]);
+        if (!drives) rig.Runtime.Readout.SetDrives([]);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: [("aer-1-thing", Tip), ("aer-2-other", Tip2)]);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip);
+        return rig;
+    }
+
+    [Fact]
+    public async Task A_runner_that_does_not_drive_a_project_reads_its_pull_requests_once_per_interval()
+    {
+        using var rig = PacedRig(drives: false);
+
+        await rig.RunAsync();
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.PullRequestListReads);
+
+        await rig.Later().RunAsync();
+        Assert.Equal(2, rig.H.Forge.PullRequestListReads.Count);
+    }
+
+    [Fact]
+    public async Task A_runner_that_drives_a_project_reads_its_pull_requests_every_tick()
+    {
+        using var rig = PacedRig(drives: true);
+
+        await rig.RunAsync();
+        await rig.RunAsync();
+
+        Assert.Equal(2, rig.H.Forge.PullRequestListReads.Count);
+    }
+
+    [Fact]
+    public async Task A_merge_found_on_the_paced_tick_is_still_reported_by_a_runner_that_does_not_drive()
+    {
+        using var rig = PacedRig(drives: false);
+        rig.H.Wire.Json("POST", Merged("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 4 });
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
+
+        await rig.RunAsync();
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        await rig.RunAsync();
+        Assert.Empty(rig.H.Wire.To("POST", Merged("AER-1")));
+
+        await rig.Later().RunAsync();
+        Assert.Single(rig.H.Wire.To("POST", Merged("AER-1")));
+    }
+
+    [Fact]
+    public async Task Two_rows_of_one_project_a_runner_does_not_drive_are_both_read_in_the_tick_that_reads()
+    {
+        using var rig = PacedRig(
+            drives: false, MergeRow("AER-1", "aer-1-thing", PrUrl), MergeRow("AER-2", "aer-2-other", PrUrl2, judgedSha: Tip2));
+
+        await rig.RunAsync();
+
+        Assert.Contains(rig.H.Forge.PullRequestReads, r => r.EndsWith(PrUrl));
+        Assert.Contains(rig.H.Forge.PullRequestReads, r => r.EndsWith(PrUrl2));
+    }
+
+    [Fact]
+    public async Task A_restart_of_a_project_makes_a_runner_that_does_not_drive_it_read_again_at_once()
+    {
+        using var rig = PacedRig(drives: false);
+
+        await rig.RunAsync();
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.PullRequestListReads);
+
+        rig.H.Runtime.Readout.Hear([new TrainRestartToldDto("AER", 1)]);
+        await rig.RunAsync();
+
+        Assert.Equal(2, rig.H.Forge.PullRequestListReads.Count);
+    }
+
     [Theory]
     [InlineData(WorkKinds.Merge)]
     [InlineData(WorkKinds.Hold)]
@@ -2079,6 +2158,76 @@ public sealed partial class MergeTrainTests
 
         await rig.RunAsync();
         Assert.Single(rig.H.Say.Complained, l => l.Contains("would not take the merge", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Every runner reports every merge it sees, and the board pays a whole-board read for each report
+    /// before it refuses one. A refusal that came back twice running is not reported again on every tick:
+    /// only once the interval has passed.
+    /// </summary>
+    [Fact]
+    public async Task A_merge_refused_twice_running_is_not_reported_again_until_the_interval_passes()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        rig.H.Wire.Reply("POST", Merged("AER-1"), HttpStatusCode.Conflict, "\"AER-1 is claimed\"");
+
+        // The first 409 is a race, and is asked again next tick; the second is a refusal.
+        await rig.RunAsync();
+        await rig.RunAsync();
+        Assert.Equal(2, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+
+        await rig.RunAsync();
+        await rig.Later(Interval - 1).RunAsync();
+        Assert.Equal(2, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+
+        // Still one line while it lasts, on the ticks that skip as on the ones that ask.
+        Assert.Single(rig.H.Say.Complained, l => l.Contains("would not take the merge", StringComparison.Ordinal));
+
+        await rig.Later(1).RunAsync();
+        Assert.Equal(3, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+        Assert.Single(rig.H.Say.Complained, l => l.Contains("would not take the merge", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_refused_merge_is_reported_again_at_once_when_its_row_changes()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        rig.H.Wire.Reply("POST", Merged("AER-1"), HttpStatusCode.Conflict, "\"AER-1 is claimed\"");
+
+        await rig.RunAsync();
+        await rig.RunAsync();
+        await rig.RunAsync();
+        Assert.Equal(2, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+
+        // The branch moved on: a new head is a new row, whatever the board said about the old one.
+        var moved = MergeRow("AER-1", "aer-1-thing", PrUrl, judgedSha: Tip2) with { PullRequestHeadSha = Tip2 };
+        rig.H.Wire.Replace("GET", Review, HttpStatusCode.OK, JsonSerializer.Serialize(new[] { moved }, Fixtures.Json));
+        await rig.RunAsync();
+
+        Assert.Equal(3, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+    }
+
+    [Fact]
+    public async Task A_refused_merge_the_board_then_takes_is_announced_and_forgotten()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        rig.H.Wire.Reply("POST", Merged("AER-1"), HttpStatusCode.Conflict, "\"AER-1 is claimed\"");
+        await rig.RunAsync();
+        await rig.RunAsync();
+
+        rig.H.Wire.Replace("POST", Merged("AER-1"), HttpStatusCode.OK,
+            JsonSerializer.Serialize(Fixtures.Issue("AER-1") with { StatusId = 4 }, Fixtures.Json));
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
+        await rig.Later().RunAsync();
+
+        Assert.Equal(3, rig.H.Wire.To("POST", Merged("AER-1")).Count);
+        Assert.Contains("hatch: AER-1 pull request merged -> Done", rig.H.Say.Said);
     }
 
     [Fact]
@@ -2493,7 +2642,7 @@ public sealed partial class MergeTrainTests
         using var rig = new Rig().Board(Fixtures.Review("AER-1", pullRequestUrl: PrUrl));
 
         var train = MergeTrain.Start(rig.Runtime, Harness.Beat, TimeSpan.FromSeconds(Interval));
-        await Harness.Eventually(() => rig.H.Forge.PullRequestReads.Count >= 2, "the clock to tick at least twice");
+        await StepUntilAsync(rig, () => rig.H.Forge.PullRequestReads.Count >= 2, "the clock to tick at least twice");
 
         await train.DisposeAsync();
         var countAtDispose = rig.H.Forge.PullRequestReads.Count;

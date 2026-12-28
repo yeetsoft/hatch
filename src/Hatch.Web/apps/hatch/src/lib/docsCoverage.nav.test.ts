@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { NAV, PECK_ROW, PHONE_ONLY } from './nav';
+import { ASSISTANT_ROW, DOCS_ROW, NAV, PECK_ROW } from './nav';
 import { DOC_PAGES, docPage } from './docs';
 import { APP_BASENAME } from './basename';
 
 const SCREENS: Record<string, string> = {
   '/plan': 'issues',
   '/dreams': 'dreams',
-  '/pitches': 'pitches',
   '/reports': 'flow-wip-and-the-battery',
   '/': 'the-board-and-its-columns',
   '/search': 'getting-started',
   '/ambitions': 'ambitions',
+  '/portfolio': 'readiness',
   '/runners': 'watching-the-loop',
   '/leaderboard': 'watching-the-loop',
   '/goose': 'the-goose',
+  '/staiff': 'the-chief-of-staiff',
   '/chat': 'hatch-in-slack',
   '/history': 'watching-the-loop',
   '/playbooks': 'playbooks',
@@ -22,22 +23,26 @@ const SCREENS: Record<string, string> = {
   '/statuses': 'the-board-and-its-columns',
   '/import': 'issues',
   '/design': 'the-design-gallery',
+  '/holidays': 'holidays',
   '/users': 'people-roles-and-keys',
   '/docs': 'welcome',
   '/peck/': 'peck',
+  '/assistant': 'the-assistant',
 };
 
 // NAV itself, flattened to {to,label}: navFor(isAdmin) drops the admin-only
-// row (/users) this test must still cover. The phone-only rows
-// (Docs) and the logo's board are in the nav too, so they are covered here.
+// row (/users) this test must still cover. The gear's Docs row and the logo's
+// board are in the bar too, so they are covered here.
 const rows: { to: string; label: string }[] = [
   { to: '/', label: 'Board' },
   ...NAV.flatMap((e) =>
     e.kind === 'link' ? [{ to: e.to, label: e.label }] : e.rows.map((r) => ({ to: r.to, label: r.label })),
   ),
-  ...PHONE_ONLY.map((r) => ({ to: r.to, label: r.label })),
-  // Drawn only while Peck is on, so in neither NAV nor PHONE_ONLY, but a link all the same.
+  { to: DOCS_ROW.to, label: DOCS_ROW.label },
+  // Drawn only while Peck is on, so not in NAV, but a link all the same.
   { to: PECK_ROW.to, label: PECK_ROW.label },
+  // Not in NAV: the bar draws it itself.
+  { to: ASSISTANT_ROW.to, label: ASSISTANT_ROW.label },
 ];
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

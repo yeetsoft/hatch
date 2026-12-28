@@ -23,7 +23,7 @@ const ACCENT_TOKENS = [
   '--on-accent',
   '--on-accent-wash',
 ];
-const CHROME_TOKENS = ['--chrome', '--chrome-end', '--chrome-glow', '--on-chrome', '--on-chrome-wash'];
+const CHROME_TOKENS = ['--chrome', '--chrome-end', '--chrome-glow', '--on-chrome', '--on-chrome-wash', '--fill-from', '--fill-to'];
 const FLOW_TOKENS = FLOW_KINDS.flatMap((kind) => [`--flow-${kind}`, `--on-flow-${kind}`]);
 
 /** A token's value, or undefined when the palette does not carry it - which paints nothing rather than throwing. */

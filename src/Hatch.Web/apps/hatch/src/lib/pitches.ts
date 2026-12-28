@@ -1,8 +1,8 @@
-/* The Pitches page's reads and sentences: which pitch is on the card, the
+/* Proposals' reads and sentences: which pitch is on the card, the
    requests that fetch the waiting and the decided, and what a press leaves
    behind. Pure, so each can be read without a page to render. */
 
-import type { Pitch, PitchAgents, PitchOrder, PitchSourceCount, PitchSourceKind, PitchVerdict, PitchVerdictRequest } from '../types';
+import type { Pitch, PitchArea, PitchAgents, PitchOrder, PitchSourceCount, PitchSourceKind, PitchVerdict, PitchVerdictRequest } from '../types';
 
 /** How many decided pitches one page of the decided list holds. */
 export const DECIDED_PAGE = 20;
@@ -151,18 +151,18 @@ export const ORDERS: { order: PitchOrder; label: string }[] = [
 /** Where the tab keeps the order. */
 export const ORDER_KEY = 'hatch.pitches.order';
 
-/** A stored order; anything unknown is oldest first. */
-export const parseOrder = (raw: string | null | undefined): PitchOrder =>
-  ORDERS.find((o) => o.order === raw)?.order ?? 'oldest';
+/** A stored order; null where there is none or the word is unknown, so the queue's own starting order stands. */
+export const parseOrder = (raw: string | null | undefined): PitchOrder | null =>
+  ORDERS.find((o) => o.order === raw)?.order ?? null;
 
 type OrderStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** The order this tab last chose. Reading can throw where storage is locked. */
-export function readOrder(storage: OrderStorage | null): PitchOrder {
+/** The order this tab last chose, or null where it has chosen none. Reading can throw where storage is locked. */
+export function readOrder(storage: OrderStorage | null): PitchOrder | null {
   try {
     return parseOrder(storage?.getItem(ORDER_KEY));
   } catch {
-    return 'oldest';
+    return null;
   }
 }
 
@@ -179,7 +179,27 @@ export function saveOrder(storage: OrderStorage | null, order: PitchOrder): void
 export const orderWords = (order: PitchOrder): string =>
   order === 'agents' ? "agents' pick" : order === 'asked' ? 'most asked for' : 'oldest first';
 
+/** The order a queue starts in until the person picks one: the agents' pick for an outside source, oldest first for the project's own. */
+export const startingOrder = (choice: Choice): PitchOrder => (choice.kind === 'outside' ? 'agents' : 'oldest');
+
+/** How many of these pitches every agent that called on said no to. A pitch no agent called on counts as none. */
+export const agentsSaidNo = (pitches: Pitch[]): number =>
+  pitches.filter((p) => p.agents !== null && p.agents.no > 0 && p.agents.yes === 0 && p.agents.yesDesign === 0).length;
+
+/** The position line: "3 of 8, agents' pick", ending ", 2 the agents said no to" where any did. `pitches` is the whole loaded list, skipped ones included. */
+export function positionWords(pitches: Pitch[], current: Pitch, order: PitchOrder): string {
+  const noes = agentsSaidNo(pitches);
+  const base = `${pitches.findIndex((p) => p.id === current.id) + 1} of ${pitches.length}, ${orderWords(order)}`;
+  return noes > 0 ? `${base}, ${noes} the agents said no to` : base;
+}
+
 // ---- What an outside pitch says ----
+
+/** Where a proposal came from, as text: for a row that is pressed whole, so holds no link of its own. */
+export function sourceWords({ sourceKind, source }: Pick<Pitch, 'sourceKind' | 'source'>): string {
+  if (sourceKind === 'brainstorm') return `from brainstorm ${source}`;
+  return sourceKind === 'key' ? `from ${source} (key)` : `from ${source}`;
+}
 
 /** The keys' reads as one line, `Agents: 2 yes, 1 yes with design, 1 no`; a part at zero is left out, and null where there are none. */
 export function agentsWords(agents: PitchAgents | null): string | null {
@@ -224,22 +244,25 @@ export function turnedDownReason(verdicts: PitchVerdict[] | null): string | null
 }
 
 /** What the caller's yes will do, said before they press it. Empty until the
-    pitch has said whether the caller may file it. */
-export function yesWords(canFile: boolean | null): string {
+    pitch has said whether the caller may file it. A project with a ladder makes
+    an area, and one without an epic. */
+export function yesWords(canFile: boolean | null, hasLadder: boolean | null | undefined): string {
   if (canFile === null) return '';
-  return canFile
-    ? 'Yes files this as an epic, pre-approved in your name. With design also puts the design mark on it.'
-    : 'Your yes will not file this. It is recorded, and an owner or approver files it.';
+  if (!canFile) return 'Your yes will not file this. It is recorded, and an owner or approver files it.';
+  return hasLadder
+    ? 'Yes makes this an area on Portfolio and sets its first goal, in your name. With design aims at the first level with the design mark.'
+    : 'Yes files this as an epic, pre-approved in your name. With design also puts the design mark on it.';
 }
 
 /** A call, as a clause. */
 export const callWords = (call: Call): string =>
   call === 'yes' ? 'said yes' : call === 'yes_design' ? 'said yes, with design' : 'said no';
 
-/** A verdict as one line: who, whether a key, the call, and the reason after it. */
+/** A verdict as one line: who, whether a key, the call, whether it started the pitch, and the reason after it. */
 export function verdictLine(v: PitchVerdict): string {
   const who = v.byKey ? `${v.actor} (key)` : v.actor;
-  return v.reason ? `${who} ${callWords(v.call)}: ${v.reason}` : `${who} ${callWords(v.call)}`;
+  const said = `${who} ${callWords(v.call)}${v.started ? ', and started it' : ''}`;
+  return v.reason ? `${said}: ${v.reason}` : said;
 }
 
 /** The request a press sends: the reason trimmed, and left out where blank. */
@@ -254,6 +277,8 @@ export interface VerdictOutcome {
   pitch: Pitch;
   /** The key of the epic the press filed, or null where it filed none. */
   filed: string | null;
+  /** The area the press made, or null where it made none. */
+  area: PitchArea | null;
   /** Whether the pitch still waits, so the queue sends it to the back. */
   stillWaiting: boolean;
 }
@@ -270,7 +295,13 @@ export async function giveVerdict(
   reason: string,
 ): Promise<VerdictOutcome> {
   const pitch = await send(id, verdictRequest(call, reason));
-  return { pitch, filed: pitch.state === 'filed' ? pitch.issueKey : null, stillWaiting: pitch.state === 'waiting' };
+  const filed = pitch.state === 'filed';
+  return {
+    pitch,
+    filed: filed ? pitch.issueKey : null,
+    area: filed ? (pitch.area ?? null) : null,
+    stillWaiting: pitch.state === 'waiting',
+  };
 }
 
 /** The sentence a press that filed nothing leaves on the card, or null where
@@ -291,5 +322,11 @@ export const pitchEmptyWords = (choice: Choice = OWN): string =>
     ? 'No pitch is waiting. The ones already decided are in the decided list.'
     : `No pitch from ${choice.source} is waiting. The ones already decided are in the decided list.`;
 
-/** Where a pitch points: the page showing just that one. */
-export const pitchPath = (id: number): string => `/pitches?pitch=${id}`;
+/** An area a yes made, open on Portfolio. */
+export const areaPath = (id: number): string => `/portfolio?area=${id}`;
+
+/** The waiting proposals, on Portfolio. */
+export const proposalsPath = '/portfolio?filter=has-proposal';
+
+/** Where a pitch points: the Proposals view with that one open. */
+export const pitchPath = (id: number): string => `${proposalsPath}&pitch=${id}`;

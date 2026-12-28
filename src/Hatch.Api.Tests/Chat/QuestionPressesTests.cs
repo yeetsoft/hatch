@@ -6,6 +6,7 @@ using Hatch.Api.Services.Chat;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Chat;
 
@@ -46,6 +47,47 @@ public class QuestionPressesTests
             Assert.Equal(before[i].Revision + 1, after[i].Revision);
             Assert.Contains("--&gt; _picked by Ada_", SlackChatProvider.Format(ChatMessageContent.Read(after[i].Content)!));
         }
+    }
+
+    [Fact]
+    public async Task APressOnTheMessageAboutAnAwayOwner_AnswersAsTheOneItWasSentTo()
+    {
+        var (db, appDb, w) = await NewAsync();
+        var press = await AwayMessageAsync(db, w);
+
+        var outcome = await PressWorld.Presses(db, appDb).AnswerAsync(w.WorkspaceId, press, default);
+
+        Assert.Equal(PressCase.Answered, outcome.Case);
+        Assert.Equal("Ada", (await db.Comments.SingleAsync(c => c.Kind == EfHatchComment.Answer)).Author);
+    }
+
+    [Fact]
+    public async Task APressFromAnotherConversationOnTheAwayMessage_IsNotOurs()
+    {
+        var (db, appDb, w) = await NewAsync();
+        var press = await AwayMessageAsync(db, w) with { ChannelId = "D-U9" };
+        var snapshot = await PressWorld.SnapshotAsync(db);
+
+        var outcome = await PressWorld.Presses(db, appDb).AnswerAsync(w.WorkspaceId, press, default);
+
+        Assert.Equal(PressCase.NotOurs, outcome.Case);
+        Assert.Equal(snapshot, await PressWorld.SnapshotAsync(db));
+    }
+
+    /// <summary>The question's direct message about an away owner, sent to the linked person, and a press on its first button.</summary>
+    private static async Task<ChatPress> AwayMessageAsync(HatchContext db, PressWorld w)
+    {
+        var link = await db.ChatLinks.SingleAsync();
+        await new ChatOutbox(db, new FakeTimeProvider(PressWorld.Now)).QueueToLinksAsync(
+            ChatMessageKind.Direct, AwayQuestionJob.SubjectOf(w.QuestionId), [link.Id],
+            new ChatMessageContent("a question", null, [], []), default);
+        await db.SaveChangesAsync();
+
+        var row = await db.ChatMessages.SingleAsync(m => m.LinkId == link.Id);
+        row.ExternalId = "1700000000.000400";
+        await db.SaveChangesAsync();
+
+        return w.Press() with { ChannelId = link.ConversationId!, MessageId = row.ExternalId };
     }
 
     [Fact]

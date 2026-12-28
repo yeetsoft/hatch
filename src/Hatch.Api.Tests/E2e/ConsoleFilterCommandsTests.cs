@@ -8,8 +8,8 @@ namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
 /// HA-2337's filter rows behind the console's <c>&gt;</c> prefix, driven on the
-/// real app: on a one-project board only Blocked and Needs me are offered, and
-/// once there are two the project rows join them; Enter on Blocked lights its
+/// real app: on a one-project board only Needs a person is offered, and
+/// once there are two the project rows join it; Enter on Needs a person lights its
 /// switch and a second take turns it off, a project row writes
 /// <c>?project=</c>, and Clear filters takes every filter back to its default
 /// and the project off the address. The console closes on each take. Screenshots
@@ -26,8 +26,7 @@ public class ConsoleFilterCommandsTests(ITestOutputHelper output)
 
     private const string Prompt = ".hatch-omni-input";
     private const string Options = ".hatch-omni [role=option]";
-    private const string Blocked = ".hatch-board-filters button[aria-pressed]:text-is(\"Blocked\")";
-    private const string NeedsMe = ".hatch-board-filters button[aria-pressed]:text-is(\"Needs me\")";
+    private const string NeedsPerson = ".hatch-board-filters button[aria-pressed]:text-is(\"Needs a person\")";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -67,8 +66,8 @@ public class ConsoleFilterCommandsTests(ITestOutputHelper output)
 
             // One project: no project rows, and nothing set to clear.
             await OpenConsoleAsync(harness, deadline, ">filter");
-            Assert.Equal(["Filter → Blocked", "Filter → Needs me"], await Names(harness, deadline));
-            Assert.Equal(["off", "off"], await Hints(harness, deadline));
+            Assert.Equal(["Filter → Needs a person"], await Names(harness, deadline));
+            Assert.Equal(["off"], await Hints(harness, deadline));
             output.WriteLine("one project: " + await harness.ScreenshotAsync(deadline, "one-project"));
             await Press(harness, deadline, "Escape");
             await harness.WaitForHiddenAsync(deadline, ".hatch-omni");
@@ -77,37 +76,25 @@ public class ConsoleFilterCommandsTests(ITestOutputHelper output)
             await harness.GoToAsync(deadline, "/");
             await harness.WaitForFirstColumnAsync(deadline);
 
-            // Blocked: a take lights it, the console closes, a second take turns it off.
-            await OpenConsoleAsync(harness, deadline, ">blocked");
-            Assert.Equal(["Filter → Blocked"], await Names(harness, deadline));
+            // Needs a person: a take lights it, the console closes, a second take turns it off.
+            await OpenConsoleAsync(harness, deadline, ">needs person");
+            Assert.Equal(["Filter → Needs a person"], await Names(harness, deadline));
             Assert.Equal(["off"], await Hints(harness, deadline));
             await Press(harness, deadline, "Enter");
             await harness.WaitForHiddenAsync(deadline, ".hatch-omni");
-            Assert.Equal("true", await Pressed(harness, deadline, Blocked));
-            output.WriteLine("blocked on: " + await harness.ScreenshotAsync(deadline, "blocked-on"));
+            Assert.Equal("true", await Pressed(harness, deadline, NeedsPerson));
+            output.WriteLine("needs a person on: " + await harness.ScreenshotAsync(deadline, "needs-person-on"));
 
-            await OpenConsoleAsync(harness, deadline, ">blocked");
+            await OpenConsoleAsync(harness, deadline, ">needs person");
             Assert.Equal(["on"], await Hints(harness, deadline));
             await Press(harness, deadline, "Enter");
             await harness.WaitForHiddenAsync(deadline, ".hatch-omni");
-            Assert.Equal("false", await Pressed(harness, deadline, Blocked));
-
-            // Needs me, the same way.
-            await OpenConsoleAsync(harness, deadline, ">needs me");
-            Assert.Equal(["Filter → Needs me"], await Names(harness, deadline));
-            await Press(harness, deadline, "Enter");
-            await harness.WaitForHiddenAsync(deadline, ".hatch-omni");
-            Assert.Equal("true", await Pressed(harness, deadline, NeedsMe));
-            await OpenConsoleAsync(harness, deadline, ">needs me");
-            Assert.Equal(["on"], await Hints(harness, deadline));
-            await Press(harness, deadline, "Enter");
-            await harness.WaitForHiddenAsync(deadline, ".hatch-omni");
-            Assert.Equal("false", await Pressed(harness, deadline, NeedsMe));
+            Assert.Equal("false", await Pressed(harness, deadline, NeedsPerson));
 
             // A project: its row is there now, and a take writes ?project=.
             await OpenConsoleAsync(harness, deadline, ">filter");
             Assert.Equal(
-                ["Filter → Blocked", "Filter → Needs me", "Filter → ONE — Alpha", "Filter → TWO — Beta"],
+                ["Filter → Needs a person", "Filter → ONE — Alpha", "Filter → TWO — Beta"],
                 await Names(harness, deadline));
             output.WriteLine("two projects: " + await harness.ScreenshotAsync(deadline, "two-projects"));
             await Type(harness, deadline, ">filter two");
@@ -123,8 +110,7 @@ public class ConsoleFilterCommandsTests(ITestOutputHelper output)
             await Press(harness, deadline, "Enter");
             await harness.WaitForHiddenAsync(deadline, ".hatch-omni");
             await harness.WaitForFunctionAsync(deadline, "waiting for ?project= to go", "() => !new URLSearchParams(location.search).has('project')");
-            Assert.Equal("false", await Pressed(harness, deadline, Blocked));
-            Assert.Equal("false", await Pressed(harness, deadline, NeedsMe));
+            Assert.Equal("false", await Pressed(harness, deadline, NeedsPerson));
             Assert.DoesNotContain("project=", page.Url);
 
             // And with nothing set it is no longer offered.

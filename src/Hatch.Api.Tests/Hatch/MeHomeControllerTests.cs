@@ -19,7 +19,7 @@ public class MeHomeControllerTests
     private static readonly DateTimeOffset Now = new(2026, 11, 20, 3, 0, 0, TimeSpan.Zero);
 
     private const string NotAnAgent = "setting a home screen is a person's own, not an agent's";
-    private const string TheTwo = "a home screen is one of board, ambitions";
+    private const string TheTwo = "a home screen is one of board, ambitions, readiness";
 
     [Fact]
     public async Task WritingAmbitions_LandsOneRow_AnswersIt_AndGetMeReadsIt()
@@ -35,6 +35,22 @@ public class MeHomeControllerTests
         Assert.Equal(Now, row.UpdatedAt);
 
         Assert.Equal("ambitions", Value(await h.Me().GetMe(default)).Home);
+    }
+
+    [Fact]
+    public async Task WritingReadiness_LandsOneRow_AnswersIt_AndGetMeReadsIt()
+    {
+        var h = New();
+
+        var answer = Value(await h.Controller.PutHome(new PutHomeRequest("readiness"), default));
+
+        Assert.Equal("readiness", answer.Home);
+        var row = Assert.Single(await h.Db.PersonHomes.ToListAsync());
+        Assert.Equal(h.Person!.Id, row.PersonId);
+        Assert.Equal("readiness", row.Home);
+        Assert.Equal(Now, row.UpdatedAt);
+
+        Assert.Equal("readiness", Value(await h.Me().GetMe(default)).Home);
     }
 
     [Fact]
@@ -93,7 +109,7 @@ public class MeHomeControllerTests
     [InlineData("")]
     [InlineData("Board")]
     [InlineData(null)]
-    public async Task AnUnknownWord_IsA400NamingTheTwo_AndWritesNothing(string? word)
+    public async Task AnUnknownWord_IsA400NamingThem_AndWritesNothing(string? word)
     {
         var h = New();
 

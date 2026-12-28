@@ -20,7 +20,16 @@ import { refusedModelsDraft, refusedModelsRequest } from './runnerModels';
 import { sameColumnIds, workableColumns } from './runnerColumns';
 import { runnerTagsDraft, runnerTagsRequest, sameTags } from './runnerTags';
 import { compactTokens, parseTokenCount, thousands, TOKEN_FIELD_HINT } from './workLog';
-import type { Runner, RunnerFailure, RunnerPatchRequest, RunnerSession, RunnerStatusMode, Status } from '../types';
+import type {
+  Part,
+  Runner,
+  RunnerFailure,
+  RunnerPatchRequest,
+  RunnerSession,
+  RunnerStatusMode,
+  RunnerTakenOver,
+  Status,
+} from '../types';
 
 /** The eight states a row can be in, in the order they are decided. */
 export type RunnerActivity = 'gone' | 'agent-down' | 'exhausted' | 'throttled' | 'paused' | 'stopping' | 'working' | 'idle';
@@ -298,17 +307,21 @@ export function runnerStrip(runners: readonly Runner[], now: Date): RunnerStripR
 /** Whether this row was replaced by another name from the same checkout. */
 export const isRetired = (runner: Runner) => Boolean(runner.retiredAt);
 
-/** The states the list's glyph can draw - `RunnerActivity` plus `none`, for a
-    runner that has never had a session at all. */
-export type RunnerGlyphState = RunnerActivity | 'none';
+/** The states the list's glyph can draw - `RunnerActivity`, `none` for a
+    runner that has never had a session at all, and `held` for one a
+    conversation has taken over. Holding is the runner's, not a session's, so
+    `held` is not a `RunnerActivity`. */
+export type RunnerGlyphState = RunnerActivity | 'none' | 'held';
 
 /** How the glyph states rank against each other, highest first: gone beats
-    everything, and a runner with no session at all outranks nothing. */
+    everything, a taken-over runner beats paused and below, and a runner with no
+    session at all outranks nothing. */
 const RANK: Record<RunnerGlyphState, number> = {
   gone: 7,
   'agent-down': 6,
   exhausted: 5,
   throttled: 4,
+  held: 3.5,
   paused: 3,
   stopping: 3,
   working: 2,
@@ -325,6 +338,12 @@ const RANK: Record<RunnerGlyphState, number> = {
  * sessions alone.
  */
 export function runnerGlyphState(runner: Runner, now: Date): RunnerGlyphState {
+  const base = sessionGlyphState(runner, now);
+  return runner.takenOver && RANK[base] < RANK.held ? 'held' : base;
+}
+
+/** The state its sessions alone give a runner, before a takeover is weighed. */
+function sessionGlyphState(runner: Runner, now: Date): RunnerGlyphState {
   const live = liveSessions(runner, now);
   if (live.length === 0) return runner.lastSeenAt !== null ? 'gone' : 'none';
 
@@ -361,6 +380,11 @@ export function runnerLastSeen(runner: Runner): string | null {
   return runner.lastSeenAt;
 }
 
+/** When a takeover began, as the clock words the page speaks in: `12:58pm`. */
+export function takenOverSince(held: RunnerTakenOver, now: Date): string {
+  return resetClockWords(new Date(held.since), now) ?? 'a while ago';
+}
+
 /** The row's second line, worded by its glyph state. */
 export function rowSecondLine(runner: Runner, now: Date): string {
   const state = runnerGlyphState(runner, now);
@@ -383,6 +407,11 @@ export function rowSecondLine(runner: Runner, now: Date): string {
     case 'exhausted':
     case 'agent-down':
       return sessionParts(speakingSession(runner, now) as RunnerSession, runner, now).words;
+    case 'held': {
+      const held = runner.takenOver as RunnerTakenOver;
+      const lead = held.state === 'returning' ? 'Being given back - taken over' : 'Taken over';
+      return `${lead} by ${held.by} since ${takenOverSince(held, now)}`;
+    }
     case 'gone':
       return `Gone - last seen ${agoPhrase(runnerLastSeen(runner), now)}`;
     default:
@@ -493,6 +522,36 @@ export function sessionOrder(session: RunnerSession): NonNullable<Runner['order'
     session reads no instruction. */
 export const liveLoopSessions = (live: readonly RunnerSession[]): RunnerSession[] =>
   live.filter((session) => session.kind === 'loop');
+
+/** What a session reads where the part names its runner and it never said whether it takes passes. */
+export const PASSES_TOO_OLD = 'named for the part, but too old to take a pass';
+
+/** The line before the reason a session gives for taking no passes. */
+export const NO_PASSES = 'no passes';
+
+/**
+ * The line a session draws about passes, or null for none. Only where the part
+ * names this session's runner: a session that cannot take a pass says why, and
+ * one that never said reads as too old. A session that takes them draws nothing,
+ * and a cannot with no reason draws nothing, as the conversations line does.
+ */
+export function sessionPassesLine(
+  session: RunnerSession,
+  runner: Runner,
+  part: Pick<Part, 'runner'> | null | undefined,
+): string | null {
+  if (part?.runner == null || part.runner !== runner.name) return null;
+  if (session.passes == null) return PASSES_TOO_OLD;
+  if (session.passes) return null;
+  return session.passesWhy ? `${NO_PASSES}: ${session.passesWhy}` : null;
+}
+
+/** The one line a session's own report gives for refusing conversations, or null where one does not. */
+export function sessionsRefuse(live: readonly RunnerSession[]): string | null {
+  const loops = liveLoopSessions(live);
+  if (loops.length === 0 || !loops.every((s) => s.conversations === false)) return null;
+  return loops.find((s) => s.conversationsWhy)?.conversationsWhy ?? 'its sessions offer none';
+}
 
 /** Which of the detail's three variants a caller sees - "Who sees what" in docs/runners-page-design.md. */
 export type DetailVariant = 'admin' | 'owner' | 'viewer';
@@ -657,13 +716,19 @@ export function earlierWords(f: RunnerFailure, now: Date, withWhere = false): st
 /** Whether a runner's forge sign-in fails. A word this build does not know is no answer, so false. */
 export const forgeFails = (runner: Runner): boolean => runner.forge === 'fails';
 
-/** What a runner reports about its forge sign-in, as its page says it - or null where it never said, or said a word this build does not know. A failure carries what gh said. */
-export function forgeWords(runner: Runner): string | null {
+/** What a runner reports about its forge sign-in, as its page says it - or null where it never said, or said a word this build does not know. A failure carries what gh said. A limit reads `Forge limited until 9:15pm`, and is null once that time has passed, or where the board sent none: a page left open between polls must not keep saying it. */
+export function forgeWords(runner: Runner, now: Date = new Date()): string | null {
   switch (runner.forge) {
     case 'works':
       return 'Signed in to its forge';
     case 'fails':
       return runner.forgeWhy ? `Forge sign-in fails: ${runner.forgeWhy}` : 'Forge sign-in fails';
+    case 'limited': {
+      const until = runner.forgeUntil ? new Date(runner.forgeUntil) : null;
+      if (until === null || Number.isNaN(until.getTime()) || until.getTime() <= now.getTime()) return null;
+      const clock = resetClockWords(until, now);
+      return clock === null ? null : `Forge limited until ${clock}`;
+    }
     default:
       return null;
   }

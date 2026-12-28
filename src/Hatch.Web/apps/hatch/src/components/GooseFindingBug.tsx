@@ -30,7 +30,12 @@ export function GooseFindingBug({ bugKey, refreshed, now }: { bugKey: string; re
 
   useEffect(() => {
     let alive = true;
-    Promise.all([getIssue(bugKey), getStatuses(), getWorkLog(bugKey), getEvents(bugKey)]).then(
+    Promise.all([
+      getIssue(bugKey),
+      getStatuses(),
+      getWorkLog(bugKey),
+      getEvents(bugKey, { kind: ['claim_released'], limit: 500 }),
+    ]).then(
       ([issue, statuses, log, events]) => {
         if (!alive) return;
         setLoaded({ issue, statuses, entries: log.entries, events });

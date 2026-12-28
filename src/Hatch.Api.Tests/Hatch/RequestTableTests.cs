@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
@@ -18,24 +19,26 @@ public class RequestTableTests
 {
     private const string IssuePattern = "api/issues/{key}";
 
-    private static RequestTable NewTable() => new(TimeProvider.System);
+    internal static RequestTable NewTable() => new(TimeProvider.System);
 
-    private static DefaultHttpContext Request(string path, string pattern = IssuePattern, string method = "GET")
+    internal static DefaultHttpContext Request(
+        string path, string pattern = IssuePattern, string method = "GET", params object[] metadata)
     {
         var context = new DefaultHttpContext();
         context.Request.Method = method;
         context.Request.Path = path;
         context.SetEndpoint(new RouteEndpoint(
-            _ => Task.CompletedTask, RoutePatternFactory.Parse(pattern), 0, EndpointMetadataCollection.Empty, pattern));
+            _ => Task.CompletedTask, RoutePatternFactory.Parse(pattern), 0, new EndpointMetadataCollection(metadata), pattern));
         return context;
     }
 
     /// <summary>The tally middleware outside, as in the pipeline, so the delegate has a tally to count against.</summary>
-    private static Task Run(
-        RequestTable table, CapturedLogs logs, DefaultHttpContext context, RequestDelegate inner, int slowMs = 1000)
+    internal static Task Run(
+        RequestTable table, CapturedLogs logs, DefaultHttpContext context, RequestDelegate inner, int slowMs = 1000,
+        RequestsInFlight? inFlight = null)
     {
         var middleware = new RequestTableMiddleware(
-            inner, table, Options.Create(new HatchOptions { SlowRequestMs = slowMs }),
+            inner, table, inFlight ?? new RequestsInFlight(TimeProvider.System), Options.Create(new HatchOptions { SlowRequestMs = slowMs }),
             logs.CreateLogger("test").AsLogger<RequestTableMiddleware>());
         var tally = new ScanTallyMiddleware(middleware.InvokeAsync, logs.CreateLogger("test").AsLogger<ScanTallyMiddleware>());
         return tally.InvokeAsync(context);
@@ -138,6 +141,133 @@ public class RequestTableTests
     }
 
     [Fact]
+    public async Task RowsRead_ShowInTheSlowLine_AndAddToTheRow()
+    {
+        var logs = new CapturedLogs();
+        var table = NewTable();
+
+        for (var i = 0; i < 2; i++)
+            await Run(table, logs, Request("/api/issues/HA-1"), async _ =>
+            {
+                ScanTally.Current!.AddRows(5);
+                await Task.Delay(40);
+            }, slowMs: 20);
+
+        Assert.Equal(10, Assert.Single(table.Snapshot()).Rows);
+        Assert.All(SlowLines(logs), l => Assert.Contains(" statements, 5 rows, ", l));
+        Assert.Equal(2, SlowLines(logs).Count);
+    }
+
+    [Fact]
+    public async Task ARequestThatThrowsPartWay_KeepsTheRowsItReadBeforeItStopped()
+    {
+        var table = NewTable();
+        var logs = new CapturedLogs();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Run(table, logs, Request("/api/issues/HA-1"), async _ =>
+            {
+                ScanTally.Current!.AddRows(7);
+                await Task.Delay(40);
+                throw new InvalidOperationException("boom");
+            }, slowMs: 20));
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(7, row.Rows);
+        Assert.Contains(": 500, ", Assert.Single(SlowLines(logs)));
+        Assert.Contains(" statements, 7 rows, ", Assert.Single(SlowLines(logs)));
+    }
+
+    [Fact]
+    public async Task ACancelledRequest_KeepsTheRowsItReadBeforeItStopped()
+    {
+        var table = NewTable();
+        var context = Request("/api/issues/HA-1");
+        using var gone = new CancellationTokenSource();
+        context.RequestAborted = gone.Token;
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            Run(table, new CapturedLogs(), context, _ =>
+            {
+                ScanTally.Current!.AddRows(3);
+                gone.Cancel();
+                throw new OperationCanceledException(gone.Token);
+            }));
+
+        Assert.Equal(3, Assert.Single(table.Snapshot()).Rows);
+    }
+
+    [Fact]
+    public async Task A409_IsA4xx_AndNotA5xx()
+    {
+        var table = NewTable();
+
+        await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), c =>
+        {
+            c.Response.StatusCode = 409;
+            return Task.CompletedTask;
+        });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(1, row.Errors4xx);
+        Assert.Equal(0, row.Errors5xx);
+    }
+
+    [Fact]
+    public async Task A500_IsA5xx_AndNotA4xx()
+    {
+        var table = NewTable();
+
+        await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), c =>
+        {
+            c.Response.StatusCode = 500;
+            return Task.CompletedTask;
+        });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(0, row.Errors4xx);
+        Assert.Equal(1, row.Errors5xx);
+    }
+
+    [Fact]
+    public async Task TheEdgesOfThe4xxRange_Are400In_AndBelow400Out()
+    {
+        var table = NewTable();
+
+        foreach (var status in new[] { 399, 400, 499, 500 })
+            await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), c =>
+            {
+                c.Response.StatusCode = status;
+                return Task.CompletedTask;
+            });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(4, row.Count);
+        Assert.Equal(2, row.Errors4xx);
+        Assert.Equal(1, row.Errors5xx);
+    }
+
+    [Fact]
+    public async Task AClientThatWentAway_IsCountedAsNeither()
+    {
+        var table = NewTable();
+        var context = Request("/api/issues/HA-1");
+        using var gone = new CancellationTokenSource();
+        context.RequestAborted = gone.Token;
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            Run(table, new CapturedLogs(), context, _ =>
+            {
+                gone.Cancel();
+                throw new OperationCanceledException(gone.Token);
+            }));
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(0, row.Errors4xx);
+        Assert.Equal(0, row.Errors5xx);
+    }
+
+    [Fact]
     public async Task BytesSent_AreCounted_ByStreamAndByWriter()
     {
         var table = NewTable();
@@ -191,14 +321,86 @@ public class RequestTableTests
         }, slowMs: 20);
 
         var line = Assert.Single(SlowLines(logs));
-        Assert.Contains($"Slow request {IssuePattern}: ", line);
-        Assert.Contains(" ms, 1 statements, 0 bytes", line);
+        Assert.Contains($"Slow request {IssuePattern}: 200, ", line);
+        Assert.Contains(" ms, 1 statements, 0 rows, 0 bytes", line);
         Assert.DoesNotContain("HA-1", line);
 
         var quiet = new CapturedLogs();
         await Run(table, quiet, Request("/api/issues/HA-1"), _ => Task.CompletedTask, slowMs: 20);
 
         Assert.Empty(SlowLines(quiet));
+    }
+
+    [Fact]
+    public async Task ARequestThatTimedTheDatabaseAndAConnection_GivesItsRowBoth()
+    {
+        var table = NewTable();
+        var ticks = Stopwatch.Frequency / 4; // a quarter of a second
+
+        await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), _ =>
+        {
+            ScanTally.Current!.AddDb(ticks);
+            ScanTally.Current!.AddDb(ticks);
+            ScanTally.Current!.AddConnectionWait(ticks);
+            return Task.CompletedTask;
+        });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(500, row.DbMs);
+        Assert.Equal(250, row.ConnectionWaitMs);
+    }
+
+    [Fact]
+    public async Task ARequestThatTouchedNoDatabase_ReadsZeroForBoth()
+    {
+        var table = NewTable();
+
+        await Run(table, new CapturedLogs(), Request("/index.html", pattern: "{*path}"), _ => Task.CompletedTask);
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(0, row.DbMs);
+        Assert.Equal(0, row.ConnectionWaitMs);
+    }
+
+    [Fact]
+    public async Task TwoRequests_AddTheirDatabaseAndConnectionTimeOnOneRow()
+    {
+        var table = NewTable();
+
+        for (var i = 0; i < 2; i++)
+            await Run(table, new CapturedLogs(), Request("/api/issues/HA-1"), _ =>
+            {
+                ScanTally.Current!.AddDb(Stopwatch.Frequency / 10);
+                ScanTally.Current!.AddConnectionWait(Stopwatch.Frequency / 100);
+                return Task.CompletedTask;
+            });
+
+        var row = Assert.Single(table.Snapshot());
+        Assert.Equal(200, row.DbMs);
+        Assert.Equal(20, row.ConnectionWaitMs);
+    }
+
+    [Fact]
+    public async Task ASlowRequestLine_NamesTheDatabaseTimeAndTheConnectionWait()
+    {
+        var logs = new CapturedLogs();
+
+        await Run(NewTable(), logs, Request("/api/issues/HA-1"), async _ =>
+        {
+            ScanTally.Current!.AddDb(Stopwatch.Frequency / 5);
+            ScanTally.Current!.AddConnectionWait(Stopwatch.Frequency / 20);
+            await Task.Delay(60);
+        }, slowMs: 20);
+
+        var line = Assert.Single(SlowLines(logs));
+        Assert.Contains(", 200 ms in the database, 50 ms waiting for a connection", line);
+    }
+
+    [Fact]
+    public void AnEventDuration_BecomesStopwatchTicks_WhateverTheClockRate()
+    {
+        Assert.Equal(Stopwatch.Frequency / 5, StatementCounter.ToStopwatchTicks(TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(0, StatementCounter.ToStopwatchTicks(TimeSpan.Zero));
     }
 
     [Fact]
@@ -302,6 +504,11 @@ public class RequestTableWallTests
             var rows = json.RootElement.GetProperty("rows");
             Assert.Equal(1, rows.GetArrayLength());
             Assert.Equal("api/diagnostics/requests", rows[0].GetProperty("route").GetString());
+
+            // The wall left the key's name, and only its name: the first read counted under it.
+            var keys = json.RootElement.GetProperty("keys");
+            var mine = Assert.Single(keys.EnumerateArray(), k => k.GetProperty("key").GetString() == "diagnostics-key");
+            Assert.True(mine.GetProperty("count").GetInt64() >= 1);
         }
 
         using var bad = await deadline.BoundAsync("top of zero", () => key.GetAsync("/api/diagnostics/requests?top=0"));

@@ -96,6 +96,24 @@ project rather than globally.
   with no owner at all may be claimed by any user with **Claim**. Only an
   owner adds, removes or changes the role of a member, and the last owner
   cannot be dropped or demoted — the write is refused with a `409`.
+- **A forge account and a pre-approval switch.** An owner can record which forge
+  account a member opens pull requests from, and turn on pre-approval for that
+  member's outside pull requests, with `PUT /api/projects/{id}/members/{personId}`.
+  The switch is the member's permission given in advance, so it needs the account:
+  a member's pull requests are known by it, and no two members of a project hold
+  the same one. With the switch on, a pull request opened outside Hatch under that
+  account is filed pre-approved for the member, so [the merge
+  train](review-pull-requests-and-the-merge-train#contributions) merges it once it
+  is green and current. Hatch also records who changed the switch and when.
+  In the app, an owner sets both in the project dialog: Manage, Projects, Edit,
+  Members. Each member has a field for the account they open pull requests from
+  and a checkbox to pre-approve their outside pull requests. The checkbox needs
+  the account, and emptying the field switches it off. Under it the dialog says
+  who last changed the switch and when, and, while the dialog's Files
+  contributions box is off, that the switch does nothing until the project files
+  outside pull requests. Save sends one change per member whose role, account
+  or switch changed. Anyone who is not an owner reads the account and the switch
+  as a line of text.
 - **An admin is not an owner.** The check a project runs reads only its own
   membership, never the signed-in person's role, so an `admin` who is not a
   member of a project cannot move its work into a Protected column either,
@@ -119,14 +137,22 @@ project rather than globally.
   playbooks come from its repository or the board, and its one-pull-request
   policy, and its level (paused, low, normal or expedited), are an owner's call; an
   approver has no say in either.
-- **Keys may set picks.** Also an owner's alone, and off on every project until
-  one turns it on: **Keys may set or lower picks**, on Manage → Projects under
+- **Keys may set picks.** On by default, and an owner can turn it off; only an
+  owner may change it: **Keys may set or lower picks**, on Manage → Projects under
   **Edit** (`PUT /api/projects/{id}/keys-pick-models`). Anyone else reads it
   there. An issue's [picks](issues#picks) are the model and effort asked for on
   its planning and coding moves. On, a key may set a pick where there is none, or
   lower one, so a breakdown session can mark small work as small. A key can never
   raise or clear a pick, and a person can always do either. See
   [`hatch pick`](cli-reference#pick).
+- **The question clock.** Also an owner's alone: how many minutes an easy and a
+  hard [question](questions-and-decisions) may wait before the board settles it,
+  and the level it settles to (`build` or `merge`), written with
+  `PUT /api/projects/{id}/question-clock`. Every project starts with nothing set.
+  An owner sets it on Manage → Projects under **Edit**, in **Question waits**;
+  anyone else reads it there, with no control. A key can never write it, since a
+  session must not widen how far its own question may go. See
+  [when a question waits too long](questions-and-decisions#when-a-question-waits-too-long).
 - **Keys never count.** A program — an API key — is refused a Protected move
   regardless of membership. With the wall off, the one local person is a real
   person rather than a program, and may move work into a Protected column
@@ -239,6 +265,42 @@ siblings) boots the real server with the wall up and asks every Hatch route as a
 person or as a key, for a scope of `none` or `some`. A route added without being
 listed in it fails the build.
 
+## Away
+
+A person says when they are back on **Settings**, under **Away**: a date and time up
+to 60 days ahead, then **Save**. The card then reads *Away until 2 January* (the
+year is added when it is not this year), and **Clear** ends it early, after which
+it reads *You are here*. A past date, or one more than 60 days out, is refused in the
+server's own sentence beside the control, and what was typed stays in the box. The
+away date is the person's own, the same on every device, and it ends by itself
+when its time passes (`PUT /api/me/away`, `DELETE /api/me/away`; `GET /api/me`
+reads it as `awayUntil`).
+
+Clearing it, early or by the time passing, does not remove the record of the
+stretch: `DELETE /api/me/away` sets its until to now rather than deleting the
+row, so Hatch still knows when it began once it has ended. Setting a new away
+date afterward starts a fresh stretch; setting one while still away only
+moves the same stretch's end.
+
+- **Who sees it.** On a project's **Edit** dialog, the list of owners and approvers
+  says *away until 2 January* beside the name of a person who is away, and nothing
+  beside one who is not. It is shown to anyone who can read the dialog.
+- **What it does to questions.** When every owner of a project is away, the
+  project's away question waits apply in place of the usual ones. See
+  [questions and decisions](questions-and-decisions#when-a-question-waits-too-long).
+  A question that still holds is sent to an approver on the project who is there.
+- **What it does to messages.** Hatch starts no direct message to the person that
+  can wait. A stuck ticket goes to the blockers channel, which names them as away
+  and does not tag them, and a failing runner of theirs is sent to nobody. Only
+  emergency work with nobody else to send it to reaches them. See
+  [Hatch in Slack](hatch-in-slack#while-you-are-away).
+- **What happens on return.** Once the stretch has ended, one message says what
+  was decided without them, what landed and what still waits - see
+  [Hatch in Slack](hatch-in-slack#while-you-are-away).
+- **A key cannot set it.** A key is refused with a `403`, the way choosing a home
+  screen is: the date is a person's own, and a program does not go away. The card
+  is drawn for a person, and not for a key.
+
 ## Runners and their keys
 
 A runner is a key: the credential a program carries instead of a person,
@@ -293,7 +355,7 @@ name, that HA-1937 retires.
   browser specifically, not merely a signed-in session with no UI; a
   column's settings; a project's repositories, logo, report note, landing and
   auto-heal settings, playbook source and members; Hatch's own settings; a runner's
-  record; attachment delete; choosing a home screen; turning the Peck clock on or off; linking and unlinking a
+  record; attachment delete; choosing a home screen; setting or clearing an away date; turning the Peck clock on or off; linking and unlinking a
   Slack account, which only the person it speaks for may do; running a backup.
   Answering a question from a Slack button is a write only a person makes, too:
   it is made as the person whose confirmed Slack link the press came from, and
@@ -303,6 +365,8 @@ name, that HA-1937 retires.
   admin's key reads every runner, and a key with no owner reads only the
   runners that belong to nobody. A person at a browser, and a Hatch with its
   wall off, read every runner.
+  See [`api-reference`](api-reference).
+- **Who may give back a taken-over runner.** While a conversation holds a runner's machine, the runner's owner and an admin may give it back, with `DELETE /api/runners/{name}/takeover`; `canGiveBack` on the runner says whether the caller may. Nobody else may, and a key never may, with the wall on or off. Only the conversation's own person is told its id and title.
   See [`api-reference`](api-reference).
 - **Whose name an event carries.** The signed-in person's, if there is one;
   else the key's **Name**; else, with the wall off, the local name. A key's

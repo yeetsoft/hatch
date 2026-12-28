@@ -57,7 +57,10 @@ public class SettingsTokenBudgetTests(ITestOutputHelper output)
             await deadline.BoundAsync("filling the per-hour field", () => perHour.FillAsync("500000"));
             await deadline.BoundAsync("blurring the per-hour field", () => perHour.PressAsync("Tab"));
 
-            var save = page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true });
+            // The Away card has a Save of its own, so the button is the one inside the budget's card.
+            var save = page.Locator(".hatch-card")
+                .Filter(new() { Has = page.GetByRole(AriaRole.Heading, new() { Name = "Runner token budget" }) })
+                .GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true });
             await deadline.BoundAsync("clicking Save", () => save.ClickAsync());
 
             // Once the answer is written back, the form matches it and Save goes quiet again.

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CARRIES_NONE, ChannelPicker, RemoveRoomDialog, RoomCard, type RoomTest } from './ChatRooms';
-import type { ChatChannel, ChatReportScheduleRow, ChatRoom, Project } from '../types';
+import type { ReadinessScheduleState } from './RoomReadinessSchedule';
+import type { ChatChannel, ChatFlowScheduleRow, ChatReadinessScheduleRow, ChatReportScheduleRow, ChatRoom, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -21,6 +22,7 @@ const room = (over: Partial<ChatRoom> = {}): ChatRoom => ({
   unownedProblems: false,
   allProjects: true,
   projectIds: [],
+  filesMessages: false,
   ...over,
 });
 
@@ -30,7 +32,7 @@ const card = (r: ChatRoom, extra: { busy?: boolean; test?: RoomTest; failure?: s
   renderToStaticMarkup(
     <RoomCard
       room={r}
-      boundProjects={BOUND}
+      boundProjects={BOUND} boundIds={BOUND.map((p) => p.id)}
       busy={extra.busy ?? false}
       test={extra.test}
       failure={extra.failure}
@@ -54,9 +56,19 @@ describe('a room card', () => {
   it('says under the no-project switch that it also carries the goose, the backups and runner failures', () => {
     const html = card(room());
     expect(html).toContain('Also the goose stopping, backups needing a person, and runner failures.');
-    // only that one switch carries a hint, and the checkbox points at it
-    expect(html.match(/hatch-chat-room__hint/g)).toHaveLength(1);
+    // of the four, only that one switch carries a hint (File every message has the other), and the checkbox points at it
+    expect(html.match(/hatch-chat-room__hint/g)).toHaveLength(2);
     expect(html).toMatch(/aria-describedby="[^"]+-unownedProblems"/);
+  });
+
+  it('keeps File every message in a group of its own, with its hint, off until switched on', () => {
+    const html = card(room());
+    const files = html.slice(html.indexOf('aria-label="What it files"'), html.indexOf('aria-label="Which projects"'));
+    expect(files).toContain('File every message');
+    expect(files).toContain('Every message a person posts here becomes a ticket. Hatch must be in the channel.');
+    expect(files).toMatch(/aria-describedby="[^"]+-filesMessages"/);
+    expect(files).not.toContain('checked=""');
+    expect(card(room({ filesMessages: true }))).toMatch(/type="checkbox" aria-describedby="[^"]+-filesMessages" checked=""/);
   });
 
   it('shows the switches as they stand', () => {
@@ -96,6 +108,7 @@ describe('a room card', () => {
       <RoomCard
         room={room({ allProjects: false })}
         boundProjects={[]}
+        boundIds={[]}
         busy={false}
         onPatch={noop}
         onTest={noop}
@@ -131,8 +144,8 @@ describe('a room card', () => {
 
   it('disables the switches and Remove room while a change is in flight', () => {
     const html = card(room(), { busy: true });
-    // four switches, two radios, Remove room
-    expect(html.match(/disabled=""/g)).toHaveLength(7);
+    // four switches, File every message, two radios, Remove room
+    expect(html.match(/disabled=""/g)).toHaveLength(8);
   });
 
   it('shows a failed change under the card', () => {
@@ -151,7 +164,7 @@ describe("a room card's report schedule", () => {
   });
   const withSchedule = (r: ChatRoom, schedule: ReturnType<typeof read>, bound: Project[] = BOUND) =>
     renderToStaticMarkup(
-      <RoomCard room={r} boundProjects={bound} busy={false} schedule={schedule} onPatch={noop} onTest={noop} onRemove={noop} />,
+      <RoomCard room={r} boundProjects={bound} boundIds={bound.map((p) => p.id)} busy={false} schedule={schedule} onPatch={noop} onTest={noop} onRemove={noop} />,
     );
   const sched = (over: Partial<ChatReportScheduleRow> = {}): ChatReportScheduleRow => ({
     roomId: 5,
@@ -168,6 +181,23 @@ describe("a room card's report schedule", () => {
     ...over,
   });
 
+  it('does not say it needs a project while the project list is still being read', () => {
+    const html = renderToStaticMarkup(
+      <RoomCard
+        room={room()}
+        boundProjects={[]}
+        boundIds={[1]}
+        busy={false}
+        schedule={read(sched())}
+        onPatch={noop}
+        onTest={noop}
+        onRemove={noop}
+      />,
+    );
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).not.toContain('needs a project');
+  });
+
   it('draws no schedule where the card is given none', () => {
     expect(card(room())).not.toContain('Progress report');
   });
@@ -180,10 +210,11 @@ describe("a room card's report schedule", () => {
     expect(html.indexOf('No progress report')).toBeLessThan(html.indexOf('Send a test message'));
   });
 
-  it('keeps it apart from the four switches', () => {
+  it('keeps it apart from the switches', () => {
     const html = withSchedule(room(), read(sched()));
 
-    expect(html.match(/type="checkbox"/g)).toHaveLength(4);
+    // the four posts and File every message; the schedule adds none
+    expect(html.match(/type="checkbox"/g)).toHaveLength(5);
   });
 
   it('says a report needs a project where chosen projects carry none', () => {
@@ -205,6 +236,145 @@ describe("a room card's report schedule", () => {
   });
 });
 
+describe("a room card's flow schedule", () => {
+  const flowRow = (schedule: ChatFlowScheduleRow['schedule'] = null): ChatFlowScheduleRow => ({
+    roomId: 5,
+    channelName: 'general',
+    workspaceId: 7,
+    workspaceName: 'Acme',
+    projects: ['AER'],
+    carriesOthers: false,
+    schedule,
+  });
+  const flow = (r: ChatFlowScheduleRow | null) => ({
+    state: { kind: 'read' as const, row: r },
+    zone: 'Europe/Berlin',
+    now: new Date('2027-01-20T12:00:00Z'),
+    saving: false,
+    onSave: async () => true,
+    onRemove: async () => true,
+    onPostNow: async () => 'Queued',
+  });
+  const progress = {
+    state: { kind: 'read' as const, row: null },
+    zone: 'Europe/Berlin',
+    now: new Date('2027-01-20T12:00:00Z'),
+    saving: false,
+    onSave: async () => true,
+    onRemove: async () => true,
+  };
+  const drawn = (r: ChatRoom, props: { flow?: ReturnType<typeof flow>; schedule?: typeof progress }) =>
+    renderToStaticMarkup(
+      <RoomCard room={r} boundProjects={BOUND} boundIds={BOUND.map((p) => p.id)} busy={false} {...props} onPatch={noop} onTest={noop} onRemove={noop} />,
+    );
+
+  it('draws no flow line where the card is given none', () => {
+    const html = drawn(room(), { schedule: progress });
+
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).not.toContain('Flow report');
+    expect(html).not.toContain('flow report');
+  });
+
+  it('draws both lines, the flow line under the progress report\'s', () => {
+    const html = drawn(room(), { schedule: progress, flow: flow(flowRow()) });
+
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).toContain('No flow report is scheduled.');
+    expect(html.indexOf('No progress report')).toBeLessThan(html.indexOf('No flow report'));
+    expect(html.indexOf('No flow report')).toBeLessThan(html.indexOf('Send a test message'));
+  });
+
+  it('adds no switch', () => {
+    expect(drawn(room(), { flow: flow(flowRow()) }).match(/type="checkbox"/g)).toHaveLength(5);
+  });
+
+  it('says a flow report needs a project where the room carries none', () => {
+    const html = drawn(room({ allProjects: false, projectIds: [] }), { flow: flow(null) });
+
+    expect(html).toContain('A flow report needs a project, and this room carries none.');
+  });
+});
+
+describe("a room card's readiness schedule", () => {
+  const readinessRow = (schedule: ChatReadinessScheduleRow['schedule'] = null): ChatReadinessScheduleRow => ({
+    roomId: 5,
+    channelName: 'general',
+    workspaceId: 7,
+    workspaceName: 'Acme',
+    projects: ['AER'],
+    carriesOthers: false,
+    schedule,
+  });
+  const at = {
+    zone: 'Europe/Berlin',
+    now: new Date('2027-01-20T12:00:00Z'),
+    saving: false,
+    onSave: async () => true,
+    onRemove: async () => true,
+  };
+  const progress = { ...at, state: { kind: 'read' as const, row: null } };
+  const flow = { ...at, state: { kind: 'read' as const, row: null }, onPostNow: async () => 'Queued' };
+  const readiness = (state: ReadinessScheduleState) => ({
+    ...at,
+    state,
+    areas: async () => [],
+    onPostNow: async () => 'Queued',
+  });
+  const drawn = (r: ChatRoom, state: ReadinessScheduleState | null) =>
+    renderToStaticMarkup(
+      <RoomCard
+        room={r}
+        boundProjects={BOUND} boundIds={BOUND.map((p) => p.id)}
+        busy={false}
+        schedule={progress}
+        flow={flow}
+        readiness={state ? readiness(state) : undefined}
+        onPatch={noop}
+        onTest={noop}
+        onRemove={noop}
+      />,
+    );
+
+  it('draws no readiness line where the card is given none', () => {
+    const html = drawn(room(), null);
+
+    expect(html).not.toContain('readiness post');
+    expect(html).not.toContain('Readiness');
+  });
+
+  it('draws the three lines in order: progress, readiness, flow', () => {
+    const html = drawn(room(), { kind: 'read', row: readinessRow() });
+
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).toContain('No readiness post is scheduled.');
+    expect(html).toContain('No flow report is scheduled.');
+    expect(html.indexOf('No progress report')).toBeLessThan(html.indexOf('No readiness post'));
+    expect(html.indexOf('No readiness post')).toBeLessThan(html.indexOf('No flow report'));
+    expect(html.indexOf('No flow report')).toBeLessThan(html.indexOf('Send a test message'));
+  });
+
+  it('says a failed readiness read on its own line, with the other two drawn', () => {
+    const html = drawn(room(), { kind: 'failed' });
+
+    expect(html).toContain('Could not read the readiness schedule.');
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html).toContain('No flow report is scheduled.');
+    expect(html).not.toContain('Could not read the report schedule.');
+    expect(html).not.toContain('Could not read the flow schedule.');
+  });
+
+  it('adds no switch', () => {
+    expect(drawn(room(), { kind: 'read', row: readinessRow() }).match(/type="checkbox"/g)).toHaveLength(5);
+  });
+
+  it('says a readiness post needs a project where the room carries none', () => {
+    const html = drawn(room({ allProjects: false, projectIds: [] }), { kind: 'read', row: null });
+
+    expect(html).toContain('A readiness post needs a project, and this room carries none.');
+  });
+});
+
 describe('the channel picker', () => {
   const channels: ChatChannel[] = [
     { id: 'C1', name: 'general', isPrivate: false, isMember: true },
@@ -217,6 +387,14 @@ describe('the channel picker', () => {
   it('lists every channel by name', () => {
     const html = picker();
     for (const name of ['#general', '#announcements', '#leaders']) expect(html).toContain(name);
+  });
+
+  it('draws the channels in order of name, whatever order they came in', () => {
+    const html = picker();
+    const at = (name: string) => html.indexOf(`#${name}`);
+    expect(at('announcements')).toBeGreaterThan(-1);
+    expect(at('announcements')).toBeLessThan(at('general'));
+    expect(at('general')).toBeLessThan(at('leaders'));
   });
 
   it('gives a channel the app is in a plain row', () => {

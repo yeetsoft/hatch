@@ -4,9 +4,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// The rows a scan walks, read without the three columns it never judges by: the
-/// description, the specification beside it and the search vector built from
-/// the description. A scan reads the whole board's walkable columns, so what it costs must not follow how much people
+/// The rows a scan walks, read without the two columns it never judges by: the
+/// description and the specification beside it. (The search vectors are not on the
+/// entity at all: see <see cref="EfHatchIssueSearch"/>.) A scan reads the whole
+/// board's walkable columns, so what it costs must not follow how much people
 /// write in descriptions.
 ///
 /// <para>What a scan needs from a description is its length, and only where a
@@ -23,9 +24,8 @@ internal static class ScanCandidates
 {
     /// <summary>
     /// Every mapped scalar of <see cref="EfHatchIssue"/> except
-    /// <see cref="EfHatchIssue.Description"/>,
-    /// <see cref="EfHatchIssue.Specification"/> and
-    /// <see cref="EfHatchIssue.SearchVector"/>. A column added to the entity must
+    /// <see cref="EfHatchIssue.Description"/> and
+    /// <see cref="EfHatchIssue.Specification"/>. A column added to the entity must
     /// be added here, or a fold reads its default: the guard test walks this
     /// expression and names the property that is missing.
     /// </summary>
@@ -83,6 +83,8 @@ internal static class ScanCandidates
         DesignDoneAt = i.DesignDoneAt,
         TitleLevel = i.TitleLevel,
         TitleStandIn = i.TitleStandIn,
+        ChatProvider = i.ChatProvider,
+        ChatChannelName = i.ChatChannelName,
         LeftWholeReason = i.LeftWholeReason,
         LeftWholeName = i.LeftWholeName,
         RunnerTags = i.RunnerTags,
@@ -90,6 +92,9 @@ internal static class ScanCandidates
         HumanWork = i.HumanWork,
         HumanWorkLocal = i.HumanWorkLocal,
         ReleaseNote = i.ReleaseNote,
+        HumanNoteDo = i.HumanNoteDo,
+        HumanNoteMinutes = i.HumanNoteMinutes,
+        HumanNoteWith = i.HumanNoteWith,
         Dangerous = i.Dangerous,
         NoCode = i.NoCode,
         NoCodeAt = i.NoCodeAt,
@@ -135,6 +140,7 @@ internal static class ScanCandidates
         CreatedBy = i.CreatedBy,
         CreatedAt = i.CreatedAt,
         UpdatedAt = i.UpdatedAt,
+        ActivityAt = i.ActivityAt,
     };
 
     /// <summary>The columns, and the description's length as the database counts it - characters, not UTF-16 units.</summary>

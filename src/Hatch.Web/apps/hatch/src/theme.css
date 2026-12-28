@@ -4,6 +4,7 @@
    body, headings, native form controls - is @hatch/ui/base.css. A color,
    radius, type step or spacing value written here as a literal is a bug. */
 @import '@hatch/ui/tokens.css';
+@import '@hatch/ui/holiday.css';
 @import '@hatch/ui/base.css';
 
 /* The board is a full-height app: the bar, then columns that scroll sideways

@@ -18,7 +18,7 @@ export async function readPeck(): Promise<boolean> {
 }
 
 /**
- * Asks once per load whether Peck is on, so the bar and the phone menu read
+ * Asks once per load whether Peck is on, so the bar and the phone's menu read
  * one answer without each making the call. Silent on failure: the bar is not
  * where a fetch failure is announced, and no answer reads as no link.
  */

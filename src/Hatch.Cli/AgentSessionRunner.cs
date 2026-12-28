@@ -9,8 +9,12 @@ namespace Hatch.Cli;
 /// <paramref name="onError"/> takes each line the child writes to its standard
 /// error, exactly as written; with none, those lines are dropped.
 /// </summary>
-public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? onError = null) : ISessionRunner, IUsageProbe
+public sealed class AgentSessionRunner(
+    IAgentAdapter adapter, Action<string>? onError = null, TimeSpan? passCap = null) : ISessionRunner, IUsageProbe
 {
+    /// <summary>How long a pass is given before it is killed.</summary>
+    public static readonly TimeSpan PassCeiling = TimeSpan.FromMinutes(10);
+
     public bool CanSpawn(out string refusal) => adapter.CanSpawn(out refusal);
 
     /// <summary>
@@ -42,6 +46,12 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
         {
             using var process = new Process { StartInfo = start };
             process.Start();
+
+            // On Windows the session goes in a job, so what it started and left
+            // running can be ended once it is done. Not kill-on-close: a loop that
+            // dies leaves its session running, for the next loop to end.
+            using var job = OperatingSystem.IsWindows() ? WindowsJob.TryCreate() : null;
+            job?.TryAdd(process);
 
             if (onStarted is not null)
             {
@@ -122,6 +132,11 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
                 Stop(process);
             }
 
+            // The agent CLI is done, or was stopped. Whatever it left running goes
+            // now, before the readers are awaited: a leftover that holds the
+            // session's output open would otherwise hold them.
+            job?.End();
+
             // Whatever was written before the kill is still worth having, and the
             // reader ends of its own accord once the pipe closes.
             await Task.WhenAll(writing, reading, errors).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
@@ -132,6 +147,176 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
         finally
         {
             adapter.Release(request);
+        }
+    }
+
+    /// <summary>
+    /// One reading-only conversation turn: spawned through the adapter, its
+    /// stream read back as pieces. Cancelling kills the process tree. No
+    /// <c>HATCH_SESSION_ISSUE</c>: a turn is no ticket's session, and holds no claim.
+    /// </summary>
+    public async Task<TurnResult> RunTurnAsync(
+        ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct)
+    {
+        // An id the caller made up names nothing for an agent that makes its own.
+        var named = adapter.TakesSessionId || request.Resume ? request.AgentSessionId : "";
+
+        if (!adapter.CanConverse(out var refusal))
+            return new TurnResult(1, named, 0, null, refusal);
+
+        var start = adapter.BuildConversationTurn(request);
+        start.RedirectStandardError = true;
+
+        using var process = new Process { StartInfo = start };
+        process.Start();
+
+        var writing = Task.Run(async () =>
+        {
+            try
+            {
+                await process.StandardInput.WriteAsync(request.Prompt);
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // The child ended before it read the prompt: its exit code's to report.
+            }
+        }, CancellationToken.None);
+
+        var reader = adapter.CreateTurnReader(request);
+        var stderr = new Tail();
+        var reading = Task.Run(async () =>
+        {
+            while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line)
+                foreach (var piece in reader.Feed(line)) onPiece(piece);
+        }, CancellationToken.None);
+
+        var errors = Task.Run(async () =>
+        {
+            while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } line)
+            {
+                onError?.Invoke(line);
+                stderr.Add(line);
+            }
+        }, CancellationToken.None);
+
+        try
+        {
+            await process.WaitForExitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            Stop(process);
+        }
+
+        await Task.WhenAll(writing, reading, errors).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+        await process.WaitForExitAsync(CancellationToken.None);
+
+        var exit = process.ExitCode;
+        var said = reader.Result;
+        var wrote = exit == 0 ? null : string.Join('\n', stderr.ToList());
+
+        // What the stream says went wrong beats stderr, where a CLI also writes warnings.
+        var error = said?.Error is { Length: > 0 } why ? why : wrote is { Length: > 0 } ? wrote : null;
+
+        return new TurnResult(
+            exit, reader.SessionId is { Length: > 0 } id ? id : named,
+            said?.Tokens ?? 0, said?.Cost, error);
+    }
+
+    /// <summary>
+    /// One pass: the agent is started in a new empty folder, handed the text on stdin, and read to its closing
+    /// answer. Capped at <see cref="PassCeiling"/>, then killed with its tree; so is a cancel. The folder is
+    /// removed whatever happens. An agent that cannot be started bare returns its refusal and makes no folder.
+    /// </summary>
+    public async Task<TurnResult> RunPassAsync(PassRequest request, CancellationToken ct)
+    {
+        if (!adapter.CanTakePass(out var refusal))
+            return new TurnResult(1, "", 0, null, refusal);
+
+        var cap = passCap ?? PassCeiling;
+        var folder = Path.Combine(Path.GetTempPath(), "passes", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+
+        try
+        {
+            var start = adapter.BuildPass(request, folder);
+            start.RedirectStandardError = true;
+
+            using var process = new Process { StartInfo = start };
+            process.Start();
+
+            var writing = Task.Run(async () =>
+            {
+                try
+                {
+                    await process.StandardInput.WriteAsync(request.Prompt);
+                    process.StandardInput.Close();
+                }
+                catch (IOException)
+                {
+                    // The child ended before it read the prompt: its exit code's to report.
+                }
+            }, CancellationToken.None);
+
+            var reader = adapter.CreatePassReader(request);
+            var stderr = new Tail();
+            var reading = Task.Run(async () =>
+            {
+                while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line)
+                    reader.Feed(line);
+            }, CancellationToken.None);
+
+            var errors = Task.Run(async () =>
+            {
+                while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } line)
+                {
+                    onError?.Invoke(line);
+                    stderr.Add(line);
+                }
+            }, CancellationToken.None);
+
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(cap);
+            var overran = false;
+            try
+            {
+                await process.WaitForExitAsync(limit.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                overran = !ct.IsCancellationRequested;
+                Stop(process);
+            }
+
+            await process.WaitForExitAsync(CancellationToken.None);
+            await Task.WhenAll(writing, reading, errors).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+
+            var exit = process.ExitCode;
+            var result = reader.Result;
+            var wrote = exit == 0 ? null : string.Join("\n", stderr.ToList());
+            var error = result?.Error is { Length: > 0 } why ? why : wrote is { Length: > 0 } ? wrote : null;
+
+            if (overran)
+                return new TurnResult(
+                    exit == 0 ? 1 : exit, "", result?.Tokens ?? 0, result?.Cost,
+                    "the pass ran over 10 minutes and was stopped", result?.Counts);
+
+            if (exit == 0 && result is null)
+                return new TurnResult(1, "", 0, null, "the agent ended without an answer");
+
+            return new TurnResult(exit, "", result?.Tokens ?? 0, result?.Cost, error, result?.Counts, result?.Said);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // A folder that will not go is a temp folder; nothing in it was a secret.
+            }
         }
     }
 

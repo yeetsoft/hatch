@@ -1,7 +1,7 @@
-/* The one width breakpoint the app owns. A media query cannot read a custom
-   property, so this literal is the licensed exception to "a spacing value
-   written here as a literal is a bug" - see docs/design-system-architecture.md,
-   "The phone". CSS restates it verbatim in the same words; this is the value a
+/* The app's width breakpoints. A media query cannot read a custom property, so
+   these literals are the licensed exception to "a spacing value written here as
+   a literal is a bug" - see docs/design-system-architecture.md, "The phone".
+   CSS restates them verbatim in the same words; these are the values a
    component reads. */
 
 import { useEffect, useState } from 'react';
@@ -15,32 +15,85 @@ export const PHONE_QUERY = '(max-width: 40rem)';
  * not just `matchMedia` - the existence check has to come first or a call from
  * viewport.test.ts throws.
  */
-export function matchesPhone(): boolean {
+/** Whether `query` matches right now.
+
+    `window` itself is absent in this workspace's tests (plain Node, no jsdom),
+    not just `matchMedia` - the existence check has to come first or a call from
+    viewport.test.ts throws. */
+function matchesMedia(query: string): boolean {
   return typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
-    && window.matchMedia(PHONE_QUERY).matches;
+    && window.matchMedia(query).matches;
 }
 
 /** Calls back when the match flips. Returns the unsubscribe. */
-function watchPhone(onChange: (isPhone: boolean) => void): () => void {
-  const query = window.matchMedia(PHONE_QUERY);
+function watchMedia(query: string, onChange: (matches: boolean) => void): () => void {
+  const list = window.matchMedia(query);
+  const listener = (event: MediaQueryListEvent) => onChange(event.matches);
+  list.addEventListener('change', listener);
+  return () => list.removeEventListener('change', listener);
+}
+
+/** Whether `query` matches, re-answered as the viewport changes. */
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState<boolean>(() => matchesMedia(query));
+
+  useEffect(() => {
+    const unwatch = watchMedia(query, setMatches);
+    /* The viewport may have changed between the initial render and this effect. */
+    setMatches(matchesMedia(query));
+    return unwatch;
+  }, [query]);
+
+  return matches;
+}
+
+/** Whether the viewport matches {@link PHONE_QUERY} right now. */
+export function matchesPhone(): boolean {
+  return matchesMedia(PHONE_QUERY);
+}
+
+/** Whether the viewport is phone-width, re-answered as it changes. */
+export function usePhone(): boolean {
+  return useMedia(PHONE_QUERY);
+}
+
+export const PANEL_QUERY = '(min-width: 66.25rem)';
+
+/**
+ * Whether the viewport matches {@link PANEL_QUERY} right now - wide enough to
+ * dock the Assistant panel beside the page rather than send it to `/assistant`.
+ *
+ * `window` itself is absent in this workspace's tests (plain Node, no jsdom),
+ * not just `matchMedia` - the existence check has to come first or a call from
+ * viewport.test.ts throws.
+ */
+export function matchesWidePanel(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia(PANEL_QUERY).matches;
+}
+
+/** Calls back when the match flips. Returns the unsubscribe. */
+function watchWidePanel(onChange: (isWide: boolean) => void): () => void {
+  const query = window.matchMedia(PANEL_QUERY);
   const listener = (event: MediaQueryListEvent) => onChange(event.matches);
   query.addEventListener('change', listener);
   return () => query.removeEventListener('change', listener);
 }
 
-/** Whether the viewport is phone-width, re-answered as it changes. */
-export function usePhone(): boolean {
-  const [isPhone, setIsPhone] = useState<boolean>(matchesPhone);
+/** Whether the viewport is wide enough for the Assistant panel, re-answered as it changes. */
+export function useWidePanel(): boolean {
+  const [isWide, setIsWide] = useState<boolean>(matchesWidePanel);
 
   useEffect(() => {
-    const unwatch = watchPhone(setIsPhone);
+    const unwatch = watchWidePanel(setIsWide);
     /* The viewport may have changed between the initial render and this effect. */
-    setIsPhone(matchesPhone());
+    setIsWide(matchesWidePanel());
     return unwatch;
   }, []);
 
-  return isPhone;
+  return isWide;
 }
 
 export const COARSE_QUERY = '(pointer: coarse)';

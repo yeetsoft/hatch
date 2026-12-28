@@ -104,6 +104,9 @@ public class RunnersLocalModelsTests(ITestOutputHelper output)
             await WaitForRows(harness, deadline, 1);
             Assert.Contains("fake:7b", await RowText(harness, deadline, 0));
 
+            // Navigating away cuts off a read still on its way (the shell's /api/utilization), and WebKit reports a cut-off read as a page error.
+            await deadline.BoundAsync("waiting for the page's reads to settle", () => page.WaitForLoadStateAsync(LoadState.NetworkIdle));
+
             // The runner's detail says what it holds, and which of those it already lists.
             await harness.GoToAsync(deadline, $"runners/{Holder}");
             await harness.WaitForVisibleAsync(deadline, "summary:text-is(\"Machine\")");

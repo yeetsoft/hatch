@@ -216,6 +216,8 @@ describe('coverage', () => {
         'epic',
         'reflection',
         'brainstorm',
+        'screening',
+        'shaping',
         'story',
         'task',
         'bug',
@@ -295,7 +297,7 @@ describe('coverage', () => {
       const own = [row(T, U, ['task'], 'leaf')];
 
       expect(coverageOf(board, own)).toBe('partly');
-      expect(cellsLeft(board, own)).toHaveLength(13);
+      expect(cellsLeft(board, own)).toHaveLength(17);
       expect(coverageOf(row(T, U, ['task'], 'leaf'), [row(T, U, [], 'any')])).toBe('overridden');
     });
 
@@ -343,7 +345,7 @@ describe('coverage', () => {
 
     it('never reads a partly overridden every-type row as unnarrowed', () => {
       expect(note(row(T, U, []), [row(T, U, ['task'], 'leaf')])).toBe(
-        'for leaf ambitions, epics, reflections, brainstorms, stories and bugs; parent ambitions, epics, reflections, brainstorms, stories, tasks and bugs',
+        'for leaf ambitions, epics, reflections, brainstorms, screenings, shapings, stories and bugs; parent ambitions, epics, reflections, brainstorms, screenings, shapings, stories, tasks and bugs',
       );
     });
 

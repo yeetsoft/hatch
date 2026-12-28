@@ -12,6 +12,14 @@ const event = (over: Partial<IssueEvent> = {}): IssueEvent => ({
 });
 
 describe('describe', () => {
+  it("says a mark was set on an owner's allowance, and by which key", () => {
+    const payload = { from: 'inherit', to: 'preapproved', member: 'Sam', via: 'allowance', key: 'ci' };
+    expect(describeEvent(event({ kind: 'pre_approval_changed', payload }))).toBe("inherit → preapproved, on Sam's allowance, by ci");
+    expect(describeEvent(event({ kind: 'design_changed', payload: { ...payload, from: false, to: true } }))).toBe(
+      "false → true, on Sam's allowance, by ci",
+    );
+  });
+
   it('says what the tool said on a release that carried a failure', () => {
     expect(
       describeEvent(event({ kind: 'claim_released', payload: { failure: 'agent-signed-out', failureWhy: 'please log in' } })),
@@ -193,6 +201,19 @@ describe('describe', () => {
     expect(
       describeEvent(event({ kind: 'wip_limit_changed', payload: { from: 3, to: null } })),
     ).toBe('stories at once: 3 → no limit');
+  });
+
+  it('names a human note set, changed and cleared, and never prints [object Object]', () => {
+    const note = { do: 'Write the letter.', minutes: 20, with: 'Letters' };
+    expect(describeEvent(event({ kind: 'human_note_changed', payload: { from: null, to: note } }))).toBe(
+      'none → Write the letter., 20 min, with Letters',
+    );
+    expect(
+      describeEvent(event({ kind: 'human_note_changed', payload: { from: note, to: { do: null, minutes: 5, with: null } } })),
+    ).toBe('Write the letter., 20 min, with Letters → 5 min');
+    expect(describeEvent(event({ kind: 'human_note_changed', payload: { from: note, to: null } }))).toBe(
+      'Write the letter., 20 min, with Letters → none',
+    );
   });
 
   it('names the runner that stopped answering and when, for a lapsed takeover', () => {
@@ -439,6 +460,25 @@ describe('describe, title level events', () => {
 
   it('keeps a name it does not know', () => {
     expect(describeEvent(event({ kind: 'title_level_changed', payload: { from: 'tidy', to: 'odd' } }))).toBe('Tidy → odd');
+  });
+});
+
+describe('describe, a question the board settled', () => {
+  const settled = (payload: Record<string, unknown>) =>
+    describeEvent(event({ kind: 'question_level_changed', payload: { from: 'hold', to: 'build', ...payload } }));
+
+  it('names what the board went ahead on', () => {
+    expect(settled({ option: 'per-node', needsPerson: false })).toBe('hold → build, went ahead on per-node');
+  });
+
+  it('says where the recommendation needed a person', () => {
+    expect(settled({ option: 'skip', needsPerson: true })).toBe(
+      'hold → build, went ahead on skip: the recommendation needed a person',
+    );
+  });
+
+  it('says only the two levels where no option is recorded', () => {
+    expect(settled({})).toBe('hold → build');
   });
 });
 

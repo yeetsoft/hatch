@@ -27,6 +27,9 @@ public static class HatchModule
         // runs it after every migration; serving mode never does.
         services.AddScoped<IModuleMigrationStep, IssueTextSplitStep>();
 
+        // Gives each area there before the ledger a first row. Idempotent, and ahead of ContractStepsStep.
+        services.AddScoped<IModuleMigrationStep, AreaLevelFirstRowsStep>();
+
         // The module's destructive contract steps, run apart from EF's own
         // migrations - see IModuleContractStep. Registered after every other
         // IModuleMigrationStep above, so one applies only once the steps ahead
@@ -74,9 +77,38 @@ public static class HatchModule
         services.AddScoped<FindingMessages>();
         services.AddScoped<TrunkBuildMessages>();
         services.AddScoped<RunnerFailureMessages>();
+        services.AddScoped<TicketMessages>();
         services.AddScoped<StuckOwnerMessages>();
+        services.AddScoped<StuckList>();
+        services.AddScoped<AttentionRead>();
+        services.AddScoped<Waiting>();
+        services.AddScoped<AwayReturnReader>();
         services.AddScoped<ChangelogMessages>();
+
+        // Scoped, for the context it reads. The Assistant page and a chat handler both call it, each with its own person.
+        services.AddScoped<ConversationService>();
         services.AddSingleton<RequestTable>();
+
+        // The requests running now, and the once-a-second look at them (HA-3893): a request that never ends is named while it runs.
+        services.AddSingleton<RequestsInFlight>();
+        services.AddSingleton<IRequestWatchCheck, LongRequestCheck>();
+
+        // The heap near its ceiling names the requests in flight (HA-3894). Looked at each beat, and after each full collection.
+        services.AddSingleton<IHeapReading, GcHeapReading>();
+        services.AddSingleton<IRequestWatchCheck>(sp =>
+        {
+            var check = ActivatorUtilities.CreateInstance<HeapPressureCheck>(sp);
+            check.ListenForCollections();
+            return check;
+        });
+
+        // One line a minute on how the copy stands, so the log shows it up to a crash (HA-3895).
+        services.AddSingleton<IProcessPressure>(sp => sp.GetRequiredService<ProcessPressure>());
+        services.AddSingleton<IRequestWatchCheck, PressureLogCheck>();
+        services.AddHostedService<RequestWatch>();
+
+        // Wakes a runner's waiting conversation-turns polls at once on this copy; another copy is seen at the next look.
+        services.AddSingleton<RunnerWake>();
         services.AddSingleton<ControlGroupReader>();
         services.AddSingleton<ProcessPressure>();
 
@@ -85,6 +117,9 @@ public static class HatchModule
         services.AddSingleton(BoardVersion.Instance);
         services.AddSingleton<ReviewShare>();
         services.AddSingleton<TrainShare>();
+        // The board's one tree and the scan's one load, for the four reads that each built their own (HA-3890).
+        services.AddSingleton<TreeShare>();
+        services.AddSingleton<LoadShare>();
         services.AddSingleton<ChatLinks>();
 
         // Singleton, because it is a pure function with a class around it: it
@@ -157,6 +192,10 @@ public static class HatchModule
         // Dispatch it decides alongside.
         services.AddScoped<Preemption>();
 
+        // Scoped on the same terms: the rules of a takeover, over the caller's HatchContext.
+        services.AddScoped<RunnerTakeovers>();
+        services.AddScoped<TakeoverAsks>();
+
         // Scoped, the same reason as Dispatch and Preemption above it: it
         // holds a scoped HatchContext.
         services.AddScoped<IProjectAccess, ProjectAccess>();
@@ -165,11 +204,55 @@ public static class HatchModule
         services.AddScoped<QuestionAnswers>();
         services.AddScoped<QuestionPresses>();
         services.AddScoped<IChatPressHandler, QuestionPressHandler>();
+        services.AddScoped<IChatPressHandler, QuestionClockPressHandler>();
+        services.AddScoped<IChatPressHandler, AwayReturnPressHandler>();
         services.AddScoped<IChatPressHandler, ChatFixPressHandler>();
+        services.AddScoped<IChatPressHandler, ChatSharePressHandler>();
+        services.AddScoped<IChatPressHandler, ChatConversationPress>();
+        services.AddScoped<IChatPressHandler, ChatTakeoverPress>();
+        services.AddScoped<ChatTakeoverRelay>();
         services.AddScoped<ChatFilingFixes>();
         services.AddScoped<ChatMentionFiler>();
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
         services.AddScoped<IChatMessageHandler, ChatMentionFiler>();
+        services.AddScoped<IChatMessageHandler, ChatChannelMessageFiler>();
+        // Before the direct message filer: every handler runs for every message, in this order, and the
+        // filer stands aside for what a conversation takes.
+        services.AddScoped<ChatConversationRouter>();
+        services.AddScoped<ChatConversationStarter>();
+        services.AddScoped<IChatMessageHandler, ChatConversationFiler>();
+        services.AddScoped<IChatMessageHandler, ChatDirectMessageFiler>();
+        // A run: a message that only says how long the person has, "stop", and any other reply in an open run's
+        // thread (offered back as an answer). The router says a conversation takes all three, so the filers above
+        // stand aside for them. Registered last: "stop" ends a run, and a filer
+        // that decided after it would find no run to stand aside for and file the word as a ticket.
+        services.AddScoped<IWaitingForPerson, WaitingForPerson>();
+        services.AddScoped<IWaitingFinisher, QuestionFinisher>();
+        services.AddScoped<IWaitingFinisher, ProseQuestionFinisher>();
+        // The four that move a ticket, all by the one body the issue page's move route runs.
+        services.AddScoped<IssueMoves>();
+        services.AddScoped<IWaitingFinisher, ReviewFinisher>();
+        services.AddScoped<IWaitingFinisher, CloseFinisher>();
+        services.AddScoped<IWaitingFinisher, HumanWorkFinisher>();
+        services.AddScoped<IWaitingFinisher, AmbitionFinisher>();
+        // A stalled ticket resumes or becomes human work, and a goose finding gets its bug: the writes the issue page makes.
+        services.AddScoped<FindingBugFiler>();
+        services.AddScoped<IWaitingFinisher, StalledFinisher>();
+        services.AddScoped<IWaitingFinisher, FindingFinisher>();
+        services.AddScoped<ChatWaitingRun>();
+        services.AddScoped<ChatWaitingRunReply>();
+        services.AddScoped<RunTypedWords>();
+        services.AddScoped<RunAsk>();
+        services.AddScoped<IChatMessageHandler, ChatWaitingRunStarter>();
+        services.AddScoped<IChatPressHandler, ChatWaitingRunPress>();
+        // A part's proposal told in chat: what it says and who gets it, and the press of its buttons.
+        services.AddScoped<PartProposalMessages>();
+        services.AddScoped<IChatPressHandler, PartProposalPress>();
+        services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
+        services.AddScoped<IChatCommandHandler, ChatCommandHandler>();
+        // One for the process: it remembers, for ten minutes, the messages already answered with cards.
+        services.AddSingleton<ChatLinkCardsReplied>();
+        services.AddScoped<IChatLinkHandler, ChatLinkCards>();
         // By its own type too: the listener asks for it to sweep.
         services.AddScoped<ChatChannelJoiner>();
         services.AddScoped<IChatChannelHandler>(sp => sp.GetRequiredService<ChatChannelJoiner>());
@@ -209,6 +292,18 @@ public static class HatchModule
         // epics. Scoped for the same reason as ReflectionCadenceJob, and a module's own.
         services.AddScoped<IAppJob, FeedJob>();
 
+        // Files the epic for the next level of each placed climb. Scoped for the same reason as FeedJob, and a
+        // module's own.
+        services.AddScoped<IAppJob, ClimbJob>();
+
+        // Files a screening of the unread pitches from outside where a project screens
+        // them. Scoped for the same reason as FeedJob, and a module's own.
+        services.AddScoped<IAppJob, ScreeningJob>();
+
+        // Files the shapings that owners asked for, at the pace each project sets. Scoped for
+        // the same reason as FeedJob, and a module's own.
+        services.AddScoped<IAppJob, ShapingJob>();
+
         // Scoped like ReflectionCadenceJob, though it holds only singletons: a
         // module's own job, not one of Program.cs's house jobs. Its "on start,
         // then daily" is JobsInit's, not a trigger of its own.
@@ -216,6 +311,9 @@ public static class HatchModule
 
         // Which builds are serving: a singleton writer, a hosted beat and a daily prune.
         services.AddScoped<IAppJob, ServingBuildsPruneJob>();
+
+        // Numbers on areas: a daily prune of the values past the days Hatch keeps.
+        services.AddScoped<IAppJob, AreaNumbersPruneJob>();
 
         // Singletons, both: the status must outlive the scoped job that
         // writes to it between runs, and the service itself holds only
@@ -227,8 +325,24 @@ public static class HatchModule
         // Scoped like the two jobs above. The lock is a singleton because it
         // holds no state, only takes a connection of its own per sweep.
         services.AddScoped<IAppJob, GooseJob>();
+        services.AddScoped<PartNotebook>();
+        services.AddScoped<PartProposals>();
         services.AddSingleton<IGooseLock, PostgresGooseLock>();
         services.AddSingleton<GooseWatch>();
+
+        // Settles the questions that waited past their project's time, once a minute. Scoped like the goose:
+        // it holds a database context, and its locking is the row's own, not a singleton's.
+        services.AddScoped<IAppJob, QuestionSettleJob>();
+
+        // Sends a question whose project's owners are all away to an approver who is there, once a minute.
+        services.AddScoped<IAppJob, AwayQuestionJob>();
+
+        // Tells a person back from being away what they missed, once a minute.
+        services.AddScoped<IAppJob, AwayReturnJob>();
+
+        // The part's own clock, set up as the goose's is.
+        services.AddScoped<IAppJob, PartJob>();
+        services.AddSingleton<IPartLock, PostgresPartLock>();
 
         // The chat sender, set up the same way: a scoped job, and a stateless
         // lock that takes a connection of its own per tick.
@@ -238,7 +352,18 @@ public static class HatchModule
         // The progress report's own job, once a minute: the sender ticks every few seconds and has a
         // budget to keep. The poster is shared with the route that posts a report now.
         services.AddScoped<ReportPoster>();
+        services.AddScoped<ReadinessPoster>();
+        services.AddScoped<FlowPoster>();
+        services.AddScoped<FlowChartFile>();
         services.AddScoped<IAppJob, ChatReportJob>();
+        services.AddScoped<IAppJob, ChatReadinessJob>();
+        services.AddScoped<IAppJob, ChatFlowJob>();
+
+        // Edits the reply to a ticket filed from chat when the ticket's title, type or key changes.
+        services.AddScoped<IAppJob, ChatFiledReplySyncJob>();
+
+        // Answers in the chat thread of a conversation that has one, as the answer grows.
+        services.AddScoped<IAppJob, ChatConversationRelayJob>();
 
         // The chat listener, which runs for the life of the server: one hosted
         // service, and a lock that holds one connection of its own while it listens.

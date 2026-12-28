@@ -36,6 +36,12 @@ public enum FixCase
 
     /// <summary>The project could not be given a number, or the workspace's token cannot be opened.</summary>
     NotDone,
+
+    /// <summary>A button of a command's private answer, pressed by somebody but the person who ran the command.</summary>
+    NotYours,
+
+    /// <summary>A button of a command's private answer, pressed after <see cref="ChatMentionFiler.AskLifetime"/> from when it was sent.</summary>
+    Expired,
 }
 
 /// <summary>What a press came to, with what a reply to the presser needs.</summary>
@@ -45,7 +51,9 @@ public sealed record FixOutcome(FixCase Case, string? IssueKey = null);
 /// <summary>
 /// Corrects a ticket filed from chat, from a press on a button of its reply: its type, or its project,
 /// or - on an ask - files it. The ticket is found by the message the button is on, never by anything
-/// in the button, so a press cannot name another ticket.
+/// in the button, so a press cannot name another ticket. A command's private answer is on no message of
+/// ours: its button names the stored row, which must be a command's in the same room, and is the
+/// typist's alone for a day.
 /// </summary>
 /// <remarks>
 /// <para>Like <see cref="ChatMentionFiler"/>, it has no request behind it, so the query filters hide
@@ -62,6 +70,8 @@ public sealed partial class ChatFilingFixes(
     HatchContext db, ChatMentionFiler filer, IChatProvider provider, ChatLinks links, IOptions<AuthOptions> auth,
     TimeProvider time, ILogger<ChatFilingFixes> logger)
 {
+    private readonly ChatTypeReaction typeReaction = new(provider);
+
     /// <summary>Same bound as <c>IssuesController.MintAttempts</c>, for the same reason.</summary>
     private const int MintAttempts = 5;
 
@@ -72,18 +82,33 @@ public sealed partial class ChatFilingFixes(
         if (ChatFixAction.Read(press.ActionId) is not { } target) return new FixOutcome(FixCase.Ignored);
 
         if (target.Kind == ChatFixKind.Ask)
-            return new FixOutcome(await filer.FileFromAskAsync(workspaceId, press, target.ProjectId, ct) ? FixCase.Changed : FixCase.AskClosed);
+            return new FixOutcome(await filer.FileFromAskAsync(workspaceId, press, target.ProjectId, ct, target.AskId) ? FixCase.Changed : FixCase.AskClosed);
 
-        // The reply is the ticket's: found by where the button is, never by what it says.
-        var row = await db.ChatFilingReplies.AsNoTracking().FirstOrDefaultAsync(
-            r => r.WorkspaceId == workspaceId && r.ChannelId == press.ChannelId && r.MessageId == press.MessageId
-                && r.IssueId != null, ct);
+        // The reply is the ticket's: found by where the button is, never by what it says. A command's
+        // private answer is on no message of ours, so there its button names the stored row, and the row
+        // must be one of a command's, in this room, so a button cannot name a thread's reply.
+        var byCommand = target.AskId > 0;
+        var rowId = target.AskId;
+        var row = byCommand
+            ? await db.ChatFilingReplies.AsNoTracking().FirstOrDefaultAsync(
+                r => r.Id == rowId && r.WorkspaceId == workspaceId && r.ChannelId == press.ChannelId
+                    && r.IssueId != null && r.MessageId.StartsWith(ChatMentionFiler.CommandAskPrefix), ct)
+            : await db.ChatFilingReplies.AsNoTracking().FirstOrDefaultAsync(
+                r => r.WorkspaceId == workspaceId && r.ChannelId == press.ChannelId && r.MessageId == press.MessageId
+                    && r.IssueId != null, ct);
         var issue = row is null
             ? null
             : await db.Issues.Include(i => i.Project).FirstOrDefaultAsync(i => i.Id == row.IssueId, ct);
         if (row is null || issue is null) return new FixOutcome(FixCase.NoSuchReply);
 
         var key = IssueKey.Format(issue.Project!.Key, issue.Number);
+        if (byCommand)
+        {
+            // Only the person who ran the command may use its buttons, and only for a day after it was sent.
+            if (row.MemberId != press.MemberId) return new FixOutcome(FixCase.NotYours);
+            if (time.GetUtcNow() - row.CreatedAt > ChatMentionFiler.AskLifetime) return new FixOutcome(FixCase.Expired, key);
+        }
+
         var broken = issue.ParentId != null || await db.Issues.AnyAsync(c => c.ParentId == issue.Id, ct);
         if (issue.StatusId != row.StatusId || broken) return new FixOutcome(FixCase.Left, key);
 
@@ -140,16 +165,74 @@ public sealed partial class ChatFilingFixes(
         // Read again: a move rekeys the ticket, and either change is what the reply now says.
         var changed = await db.Issues.AsNoTracking().Include(i => i.Project).FirstAsync(i => i.Id == issue.Id, ct);
         var bound = await filer.BoundProjectsAsync(workspaceId, ct);
-        var project = bound.FirstOrDefault(p => p.Id == changed.ProjectId)
-            ?? new ChatProject(changed.ProjectId, changed.Project!.Key, changed.Project.Name);
+        // A ticket moved since to a project the workspace does not carry is not named in the channel, as
+        // ChatFiledReplySyncJob does not name it: the press still changes it, and the reply stays as it was.
+        if (bound.FirstOrDefault(p => p.Id == changed.ProjectId) is not { } project)
+        {
+            logger.LogInformation("Corrected {Key} from a button press in chat workspace {WorkspaceId}.", key, workspaceId);
+            return new FixOutcome(FixCase.Changed, key);
+        }
 
+        var newKey = IssueKey.Format(changed.Project!.Key, changed.Number);
+        // A guess somebody has since rewritten is not one any more.
+        var guess = row.TitleIsGuess && changed.TitleStandIn;
         var reply = ChatFiledReply.Build(
-            links, workspace.TypeEmoji, IssueKey.Format(changed.Project!.Key, changed.Number), changed.Title, changed.Type,
-            project, row.TitleIsGuess, row.ThreadUnread, bound);
+            links, workspace.TypeEmoji, newKey, changed.Title, changed.Type, project, guess, row.ThreadUnread, bound,
+            byCommand ? row.Id : 0);
+        if (byCommand)
+            reply = reply with { Actions = [.. reply.Actions!, new ChatAction(ChatShareAction.Write(changed.Id), "Post in channel")] };
 
-        var updated = await provider.UpdateAsync(token, press.ChannelId, press.MessageId, reply, ct);
-        if (updated.Outcome != ChatSendOutcome.Sent)
-            logger.LogWarning("A corrected reply in chat workspace {WorkspaceId} was not edited: {Sentence}", workspaceId, updated.Sentence);
+        ChatSendResult updated;
+        if (byCommand)
+        {
+            // A private answer is replaced through the press's own address, and ChatFiledReplySyncJob does
+            // not follow it, so nothing is kept of what it shows.
+            try
+            {
+                updated = await provider.ReplyAsync(press.ReplyUrl, reply, ct, replaceOriginal: true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                // The type alone: an HTTP exception's message can carry the address.
+                logger.LogWarning(
+                    "A corrected private answer in chat workspace {WorkspaceId} failed: {Kind}", workspaceId, ex.GetType().Name);
+                updated = ChatSendResult.Failed(ChatSendOutcome.Unreachable, "the reply could not be sent");
+            }
+
+            if (updated.Outcome != ChatSendOutcome.Sent)
+                logger.LogWarning("A corrected private answer in chat workspace {WorkspaceId} was not replaced: {Sentence}", workspaceId, updated.Sentence);
+        }
+        else
+        {
+            updated = await provider.UpdateAsync(token, press.ChannelId, press.MessageId, reply, ct);
+            if (updated.Outcome != ChatSendOutcome.Sent)
+            {
+                // What it shows stays as it was, so ChatFiledReplySyncJob tries again.
+                logger.LogWarning("A corrected reply in chat workspace {WorkspaceId} was not edited: {Sentence}", workspaceId, updated.Sentence);
+            }
+        }
+
+        // A retype swaps the type's emoji on the message the ticket was filed from, on the same terms as
+        // the reply. A move changes no type. What was tried is kept whether the service took it or not,
+        // so the next press changes only from this one's type.
+        var swapped = destination is null
+            ? await typeReaction.SwapAsync(
+                token, press.ChannelId, row.FiledMessageId, row.ReactedType, row.ReactedName,
+                changed.Type, workspace.TypeEmoji, ct)
+            : null;
+
+        if (await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == row.Id, ct) is { } kept)
+        {
+            if (updated.Outcome == ChatSendOutcome.Sent && !byCommand)
+                kept.Shown = ChatFiledReply.Signature(newKey, changed.Type, changed.Title, guess);
+            if (swapped is not null)
+            {
+                kept.ReactedType = swapped.Type;
+                kept.ReactedName = swapped.Name;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
 
         logger.LogInformation("Corrected {Key} from a button press in chat workspace {WorkspaceId}.", key, workspaceId);
         return new FixOutcome(FixCase.Changed, key);

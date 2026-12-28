@@ -9,6 +9,7 @@
 
 import { useCallback } from 'react';
 import { useTheme } from '@hatch/ui';
+import { useHolidayLook } from '@hatch/ui/holiday';
 import { MarkdownEditor as Editor, type MarkdownEditorHandle, type MarkdownEditorProps } from '@hatch/ui/markdownEditor';
 import { uploadAttachment } from '../api/client';
 import { clientLogger } from '../lib/clientLogger';
@@ -29,6 +30,7 @@ type Props = Omit<MarkdownEditorProps, 'resolved' | 'themeVersion' | 'onPasteIma
 
 export function MarkdownEditor({ attachmentProjectId, ...props }: Props) {
   const { resolved, palette } = useTheme();
+  const look = useHolidayLook();
   const onPasteImage = useCallback(
     async (file: File) => {
       const blob = await shrink(file);
@@ -41,7 +43,7 @@ export function MarkdownEditor({ attachmentProjectId, ...props }: Props) {
     <Editor
       {...props}
       resolved={resolved}
-      themeVersion={palette}
+      themeVersion={`${palette}|${look}`}
       onPasteImage={onPasteImage}
       acceptsImage={acceptsImage}
       onLoadError={logLoadError}

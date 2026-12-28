@@ -12,7 +12,11 @@ const ROOT = new URL('../../../../', import.meta.url);
 const SKIP_DIRS = new Set(['node_modules', 'dist']);
 /** Peck's stylesheet is the second: Peck loads none of @hatch/ui's tokens, so
     its own cream, ink and orange are written once, there, light and dark. */
-const EXEMPT_FILES = new Set(['packages/ui/src/tokens.css', 'apps/peck/src/peck.css']);
+const EXEMPT_FILES = new Set([
+  'packages/ui/src/tokens.css',
+  'packages/ui/src/theme/holiday/holiday.css',
+  'apps/peck/src/peck.css',
+]);
 
 /** Case-insensitive: a hex literal not already part of a longer run of hex
     digits or word characters (so it does not clip a longer id), and not an

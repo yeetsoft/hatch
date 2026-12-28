@@ -40,6 +40,8 @@ public sealed class ChatMentionFiler(
     HatchContext db, IChatProvider provider, SecretProtector protector, ChatLinkRoster roster, ChatLinks links,
     RankService ranks, TimeProvider time, ILogger<ChatMentionFiler> logger) : IChatMentionHandler, IChatMessageHandler
 {
+    private readonly ChatTypeReaction typeReaction = new(provider);
+
     /// <summary>The reaction put on a message a ticket was filed from.</summary>
     public const string FiledReaction = "white_check_mark";
 
@@ -95,19 +97,58 @@ public sealed class ChatMentionFiler(
     /// <summary>The reply that asks which project, kept so a press can file the ticket and edit it.</summary>
     private sealed record AskedReply(long RowId, string MessageId);
 
+    /// <summary>
+    /// Where a filing is answered. In a thread it is the mention's own thread, and the message carries
+    /// reactions. For a command it is the person alone, at an address the service gave: there is no
+    /// thread, no message to react to and no message id to tie a ticket to, so its answer carries a stored row's id.
+    /// </summary>
+    /// <param name="Mention">What was said. A command's has no message and no thread: their ids are empty.</param>
+    /// <param name="ReplyUrl">Where a command is answered, or null in a thread. Never logged.</param>
+    /// <param name="ReplaceOriginal">Whether the answer takes the place of the private message pressed.</param>
+    private sealed record Answer(ChatMention Mention, string? ReplyUrl = null, bool ReplaceOriginal = false)
+    {
+        public bool InThread => ReplyUrl is null;
+    }
+
+    /// <summary>The stand-in message id of an ask made by a command, unique so the ask is found by its row.</summary>
+    internal const string CommandAskPrefix = "command-";
+
+    /// <summary>A command as the filer reads it: words from a member, with no message and no thread.</summary>
+    private static ChatMention MentionOf(ChatCommand command) =>
+        new(command.MemberId, command.ChannelId, "", "", command.Text, []);
+
     public Task HandleAsync(int workspaceId, ChatMention mention, CancellationToken ct) =>
-        MentionAsync(workspaceId, mention, null, null, ct);
+        MentionAsync(workspaceId, new Answer(mention), null, null, ct);
+
+    /// <summary>
+    /// Files the ticket a command asked for, or asks which project, and answers the typist alone. The
+    /// command's words are never logged.
+    /// </summary>
+    public Task HandleAsync(int workspaceId, ChatCommand command, CancellationToken ct) =>
+        MentionAsync(workspaceId, new Answer(MentionOf(command), command.ReplyUrl), null, null, ct);
+
+    /// <summary>
+    /// Files a ticket from a message nobody addressed to the app, as a mention would be. Where there is
+    /// nothing to file it says nothing. A project that cannot be told is still asked for.
+    /// </summary>
+    public Task FileUnaskedAsync(int workspaceId, ChatMention mention, CancellationToken ct) =>
+        MentionAsync(workspaceId, new Answer(mention), null, null, ct, unasked: true);
 
     /// <summary>
     /// Files the ticket a reply asked about, in the project the press chose, as the member who asked,
     /// and makes the ask the filed reply. False where the reply is not an open ask: not ours, already
     /// filed, <see cref="AskLifetime"/> old, or no longer readable. Its words are gone with it.
     /// </summary>
-    public async Task<bool> FileFromAskAsync(int workspaceId, ChatPress press, int projectId, CancellationToken ct)
+    /// <param name="askId">Above 0 where a command asked: the row is found by it, not by the message.</param>
+    public async Task<bool> FileFromAskAsync(
+        int workspaceId, ChatPress press, int projectId, CancellationToken ct, long askId = 0)
     {
-        var row = await db.ChatFilingReplies.FirstOrDefaultAsync(
-            r => r.WorkspaceId == workspaceId && r.ChannelId == press.ChannelId && r.MessageId == press.MessageId
-                && r.IssueId == null, ct);
+        var row = askId > 0
+            ? await db.ChatFilingReplies.FirstOrDefaultAsync(
+                r => r.Id == askId && r.WorkspaceId == workspaceId && r.ChannelId == press.ChannelId && r.IssueId == null, ct)
+            : await db.ChatFilingReplies.FirstOrDefaultAsync(
+                r => r.WorkspaceId == workspaceId && r.ChannelId == press.ChannelId && r.MessageId == press.MessageId
+                    && r.IssueId == null, ct);
         if (row is null) return false;
 
         ChatMention? mention = null;
@@ -130,13 +171,26 @@ public sealed class ChatMentionFiler(
             return false;
         }
 
-        await MentionAsync(workspaceId, mention, projectId, new AskedReply(row.Id, row.MessageId), ct);
+        // An ask by command is its typist's alone: nobody else may file it, and the row stays for them.
+        if (askId > 0)
+        {
+            if (mention.MemberId != press.MemberId) return false;
+            await MentionAsync(
+                workspaceId, new Answer(mention, press.ReplyUrl, ReplaceOriginal: true), projectId,
+                new AskedReply(row.Id, row.MessageId), ct);
+            return true;
+        }
+
+        await MentionAsync(workspaceId, new Answer(mention), projectId, new AskedReply(row.Id, row.MessageId), ct);
         return true;
     }
 
     private async Task MentionAsync(
-        int workspaceId, ChatMention mention, int? forcedProjectId, AskedReply? asked, CancellationToken ct)
+        int workspaceId, Answer answer, int? forcedProjectId, AskedReply? asked, CancellationToken ct,
+        bool unasked = false)
     {
+        var mention = answer.Mention;
+
         // For reads of the service only: the database, the reply and the reaction keep the handler's token.
         using var gathering = new CancellationTokenSource(GatherBudget, time);
         using var gather = CancellationTokenSource.CreateLinkedTokenSource(ct, gathering.Token);
@@ -144,7 +198,7 @@ public sealed class ChatMentionFiler(
         if (await OpenAsync(workspaceId, ct) is not var (workspace, secret)) return;
 
         // Only a mention of its own: the words stored with an ask were not a cancel when they were asked.
-        if (forcedProjectId is null && IsCancel(mention.Text) &&
+        if (answer.InThread && forcedProjectId is null && IsCancel(mention.Text) &&
             await FiledThreadAsync(workspaceId, mention.ChannelId, mention.ThreadId, mention.MemberId, ct) is { } recent &&
             time.GetUtcNow() - recent.FiledAt <= FollowUpWindow)
         {
@@ -157,7 +211,9 @@ public sealed class ChatMentionFiler(
         var bound = await BoundProjectsAsync(workspaceId, ct);
         if (bound.Count == 0)
         {
-            await ReplyAsync(secret, mention, Said(
+            if (unasked) return;
+
+            await ReplyAsync(secret, answer, Said(
                 "No project is bound to this workspace, so there is nowhere to file a ticket.",
                 "An admin can bind one on Manage → Chat."), ct);
             return;
@@ -167,20 +223,29 @@ public sealed class ChatMentionFiler(
             .FirstOrDefaultAsync(r => r.WorkspaceId == workspaceId && r.ExternalId == mention.ChannelId, ct);
         List<ChatProject> roomProjects = room is null ? [] : await RoomProjectsAsync(room, bound, ct);
 
+        // Asked of the service at most once, and only where the choice of project or the ticket needs it.
+        Task<string?>? channelName = null;
+        Task<string?> ChannelOnceAsync() => channelName ??= ChannelNameAsync(secret, mention.ChannelId, room, gather.Token, ct);
+
         var text = await NamedAsync(secret, mention.Text, mention.Members, gather.Token, ct);
         var keys = bound.Select(p => p.Key).ToList();
         ChatFiling filing;
         try
         {
             filing = ChatFilingText.Read(text, keys, workspace.TypeEmoji);
+            if (mention.Type is { } reactionType) filing = filing with { Type = reactionType };
         }
         catch (RegexMatchTimeoutException)
         {
             // The text is somebody's words: never logged, only that it could not be read.
-            logger.LogWarning("A mention in chat workspace {WorkspaceId} took too long to read.", workspaceId);
-            await ReplyAsync(secret, mention, Said(
+            logger.LogWarning("A message in chat workspace {WorkspaceId} took too long to read.", workspaceId);
+            if (unasked) return;
+
+            await ReplyAsync(secret, answer, Said(
                 "I could not read that message.",
-                "Try a shorter one, with the title on the first line, like: bug The page will not load"), ct);
+                answer.InThread
+                    ? "Try a shorter one, with the title on the first line, like: bug The page will not load"
+                    : "Try a shorter one, like: /hatch bug The page will not load"), ct);
             return;
         }
 
@@ -189,7 +254,7 @@ public sealed class ChatMentionFiler(
         // The first message and the recent replies, whose screenshots come along.
         IReadOnlyList<ChatThreadPost> posts = [];
         var unread = false;
-        if (!filing.IsHelp && mention.ThreadId != mention.MessageId)
+        if (!filing.IsHelp && answer.InThread && mention.ThreadId != mention.MessageId)
         {
             using var budget = new CancellationTokenSource(ThreadBudget, time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(gather.Token, budget.Token);
@@ -208,6 +273,7 @@ public sealed class ChatMentionFiler(
                 try
                 {
                     filing = ChatFilingText.Read(text, keys, workspace.TypeEmoji, context);
+                    if (mention.Type is { } reactionType) filing = filing with { Type = reactionType };
                     thread = context;
                     posts = [parent, .. Recent(read.Replies)];
                 }
@@ -223,11 +289,15 @@ public sealed class ChatMentionFiler(
         // A question, or a message with nothing to file, is answered before any project is asked for.
         if (filing.IsHelp || filing.Title.Length == 0)
         {
-            await ReplyAsync(secret, mention, Said(
+            if (unasked) return;
+
+            await ReplyAsync(secret, answer, Said(
                 filing.IsHelp ? "I file tickets." : "What should the ticket say?",
                 (unread ? "The thread could not be read. " : "") +
-                "Mention me with the title on the first line and any detail beneath it, like: bug The page will not load. " +
-                "Name the type and the project first if you like; without a type it is an epic."), ct);
+                (answer.InThread
+                    ? "Mention me with the title on the first line and any detail beneath it, like: bug The page will not load. "
+                    : "Type /hatch and the title, with any detail beneath it, like: /hatch bug The page will not load. ") +
+                "Name the type and the project first if you like; without a type it is a story."), ct);
             return;
         }
 
@@ -237,9 +307,9 @@ public sealed class ChatMentionFiler(
             project = bound.FirstOrDefault(p => p.Id == forced);
             if (project is null)
             {
-                await ReplyAsync(secret, mention, Said(
+                await ReplyAsync(secret, answer, Said(
                     "That project is no longer bound to this workspace.",
-                    "Mention me again and name another."), ct);
+                    answer.InThread ? "Mention me again and name another." : "Type /hatch again and name another."), ct);
                 return;
             }
         }
@@ -247,17 +317,26 @@ public sealed class ChatMentionFiler(
         {
             project = filing.ProjectKey is { } named
                 ? bound.First(p => p.Key == named)
-                : await ChooseAsync(secret, mention, text, bound, roomProjects, room, gather.Token, ct);
+                : await ChooseAsync(text, bound, roomProjects, ChannelOnceAsync);
         }
 
         if (project is null)
         {
             var offered = roomProjects.Count > 1 ? roomProjects : bound;
-            var posted = await ReplyAsync(secret, mention, ChatFiledReply.Ask(offered), ct);
+            if (!answer.InThread)
+            {
+                await AskByCommandAsync(workspaceId, secret, answer, offered, ct);
+                return;
+            }
+
+            var posted = await ReplyAsync(secret, answer, ChatFiledReply.Ask(offered), ct);
             if (posted.Outcome == ChatSendOutcome.Sent && posted.MessageId is { } askId)
                 await StoreAskAsync(workspaceId, mention, askId, ct);
             return;
         }
+
+        // Read ahead of the screenshots, which could use up the time for reading the service.
+        var channel = await ChannelOnceAsync();
 
         var actor = await ActorAsync(workspaceId, secret, mention.MemberId, gather.Token, ct);
 
@@ -276,17 +355,31 @@ public sealed class ChatMentionFiler(
         foreach (var image in images)
             filing = filing with { Description = Under(filing.Description, $"![image](/api/images/{image.Id})") };
 
-        var filed = await FileAsync(workspaceId, mention, project.Id, filing, unread, images, actor, asked, ct);
+        var filed = await FileAsync(
+            workspaceId, workspace.FilingStatusId, workspace.Provider, channel, answer, project.Id, filing, unread, images,
+            actor, asked, ct);
         if (filed is null)
         {
-            await ReplyAsync(secret, mention, Said("The ticket could not be filed.", "Try again in a moment."), ct);
+            await ReplyAsync(secret, answer, Said("The ticket could not be filed.", "Try again in a moment."), ct);
             return;
         }
 
-        logger.LogInformation("Filed {Key} from a mention in chat workspace {WorkspaceId}.", filed.Key, workspaceId);
+        logger.LogInformation("Filed {Key} from a message in chat workspace {WorkspaceId}.", filed.Key, workspaceId);
 
         var reply = ChatFiledReply.Build(
-            links, workspace.TypeEmoji, filed.Key, filing.Title, filing.Type, project, filing.TitleIsGuess, unread, bound);
+            links, workspace.TypeEmoji, filed.Key, filing.Title, filing.Type, project, filing.TitleIsGuess, unread, bound,
+            filed.ReplyRowId);
+
+        // A private reply has no message id to tie the ticket to, so its buttons carry the row that was
+        // kept with the ticket. There is no thread, no message to react to and no reply to follow.
+        if (!answer.InThread)
+        {
+            await ReplyAsync(
+                secret, answer,
+                reply with { Actions = [.. reply.Actions!, new ChatAction(ChatShareAction.Write(filed.IssueId), "Post in channel")] },
+                ct);
+            return;
+        }
 
         // An ask becomes the filed reply, in place. Where it cannot be edited the reply is posted new.
         var messageId = asked?.MessageId;
@@ -302,35 +395,28 @@ public sealed class ChatMentionFiler(
 
         if (messageId is null)
         {
-            var posted = await ReplyAsync(secret, mention, reply, ct);
+            var posted = await ReplyAsync(secret, answer, reply, ct);
             messageId = posted.Outcome == ChatSendOutcome.Sent ? posted.MessageId : null;
         }
 
-        if (messageId is not null) await RecordReplyAsync(workspaceId, mention.ChannelId, messageId, filed, filing, unread, asked, ct);
+        // The reactions go before the row is kept, so the row says which emoji went on the message: a
+        // press on the reply swaps it. Any refusal changes nothing, and nothing is tried again.
         await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, FiledReaction, ct);
-        await ReactWithTypeAsync(secret, mention, filing.Type, workspace.TypeEmoji, ct);
-    }
+        var reacted = await typeReaction.PutOnAsync(
+            secret, mention.ChannelId, mention.MessageId, filing.Type, workspace.TypeEmoji, ct);
 
-    /// <summary>
-    /// Puts the type's emoji on the message: the workspace's own where it has a pattern, else the
-    /// standard one. Where the service does not know the workspace's, the standard one instead. Any other
-    /// refusal changes nothing, and nothing is tried again.
-    /// </summary>
-    private async Task ReactWithTypeAsync(string secret, ChatMention mention, string type, string? pattern, CancellationToken ct)
-    {
-        if (ChatTypeEmoji.ReactionName(type, pattern) is not { } name) return;
-
-        var outcome = await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, name, ct);
-        if (outcome == ChatReactOutcome.UnknownName && !string.IsNullOrEmpty(pattern) &&
-            ChatTypeEmoji.ReactionName(type, null) is { } standard)
-            await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, standard, ct);
+        if (messageId is not null)
+        {
+            var shown = ChatFiledReply.Signature(filed.Key, filing.Type, filing.Title, filing.TitleIsGuess);
+            await RecordReplyAsync(workspaceId, mention.ChannelId, messageId, filed, filing, unread, shown, asked, reacted, mention.MessageId, ct);
+        }
     }
 
     /// <summary>
     /// Keeps the reply that asked which project, with the mention's words, so a press can file it. Asks
     /// older than <see cref="AskLifetime"/> are dropped here, so their words do not outlast it.
     /// </summary>
-    private async Task StoreAskAsync(int workspaceId, ChatMention mention, string messageId, CancellationToken ct)
+    private async Task<long?> StoreAskAsync(int workspaceId, ChatMention mention, string messageId, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var expired = await db.ChatFilingReplies
@@ -338,44 +424,81 @@ public sealed class ChatMentionFiler(
             .ToListAsync(ct);
         db.ChatFilingReplies.RemoveRange(expired);
 
-        db.ChatFilingReplies.Add(new EfHatchChatFilingReply
+        var row = new EfHatchChatFilingReply
         {
             WorkspaceId = workspaceId,
             ChannelId = mention.ChannelId,
             MessageId = messageId,
             Mention = JsonSerializer.Serialize(mention),
             CreatedAt = now,
-        });
+        };
+        db.ChatFilingReplies.Add(row);
 
         try
         {
             await db.SaveChangesAsync(ct);
+            return row.Id;
         }
         catch (DbUpdateException)
         {
             // The ask is posted; a press on it will say it is no longer open. The words are never kept without a row.
             db.ChangeTracker.Clear();
             logger.LogWarning("A reply asking which project, in chat workspace {WorkspaceId}, could not be kept.", workspaceId);
+            return null;
         }
+    }
+
+    /// <summary>
+    /// Asks the typist of a command which project, privately. The ask is kept first, since its buttons
+    /// carry the row's id: a private reply has no message id to find it by. Where it cannot be kept or
+    /// sent the typist is told, and no row is left.
+    /// </summary>
+    private async Task AskByCommandAsync(
+        int workspaceId, string secret, Answer answer, List<ChatProject> offered, CancellationToken ct)
+    {
+        var stored = await StoreAskAsync(workspaceId, answer.Mention, $"{CommandAskPrefix}{Guid.NewGuid():N}", ct);
+        if (stored is not { } rowId)
+        {
+            await ReplyAsync(secret, answer, Said("The ticket could not be filed.", "Try again in a moment."), ct);
+            return;
+        }
+
+        var posted = await ReplyAsync(secret, answer, ChatFiledReply.Ask(offered, rowId), ct);
+        if (posted.Outcome == ChatSendOutcome.Sent) return;
+
+        // Nobody can press what was not sent, and its words are not kept without a question to answer.
+        var row = await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == rowId, ct);
+        if (row is null) return;
+        db.ChatFilingReplies.Remove(row);
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
     /// Ties the reply that was sent to the ticket, so a press on it finds the ticket by the reply's own
     /// id. The ask's row is already the ticket's (<see cref="FileAsync"/> set it with the ticket); it
-    /// only takes a new id where the ask could not be edited and the reply was posted again.
+    /// only takes what the reply shows, and a new id where the ask could not be edited and the reply was
+    /// posted again.
     /// </summary>
     private async Task RecordReplyAsync(
         int workspaceId, string channelId, string messageId, Filed filed, ChatFiling filing, bool unread,
-        AskedReply? asked, CancellationToken ct)
+        string shown, AskedReply? asked, ChatTypeReacted reacted, string filedMessageId, CancellationToken ct)
     {
+        // A command has no message to carry an emoji, so its row keeps none and a press changes none.
+        var kept = string.IsNullOrEmpty(filedMessageId) ? null : filedMessageId;
+        var reactedType = kept is null ? null : reacted.Type;
+        var reactedName = kept is null ? null : reacted.Name;
+
         try
         {
             if (asked is not null)
             {
-                if (asked.MessageId == messageId) return;
                 var row = await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == asked.RowId, ct);
                 if (row is null) return;
                 row.MessageId = messageId;
+                row.Shown = shown;
+                row.FiledMessageId = kept;
+                row.ReactedType = reactedType;
+                row.ReactedName = reactedName;
             }
             else
             {
@@ -388,6 +511,10 @@ public sealed class ChatMentionFiler(
                     StatusId = filed.StatusId,
                     TitleIsGuess = filing.TitleIsGuess,
                     ThreadUnread = unread,
+                    Shown = shown,
+                    FiledMessageId = kept,
+                    ReactedType = reactedType,
+                    ReactedName = reactedName,
                     CreatedAt = time.GetUtcNow(),
                 });
             }
@@ -550,22 +677,33 @@ public sealed class ChatMentionFiler(
 
     /// <summary>
     /// The project a message that did not open with one is for: see <see cref="ChatProjectChoice"/>.
-    /// The channel's name is asked of the service only when the message writes no key, and is the
-    /// room's stored name where the service cannot say.
+    /// A key written in the message settles it without the channel's name being read.
     /// </summary>
-    private async Task<ChatProject?> ChooseAsync(
-        string token, ChatMention mention, string text, List<ChatProject> bound, List<ChatProject> roomProjects,
-        EfHatchChatRoom? room, CancellationToken within, CancellationToken ct)
+    private static async Task<ChatProject?> ChooseAsync(
+        string text, List<ChatProject> bound, List<ChatProject> roomProjects, Func<Task<string?>> channel)
     {
         if (ChatProjectChoice.ByKey(text, bound) is { } keyed) return keyed;
 
+        var channelName = await channel();
+        return ChatProjectChoice.Choose(text, bound, roomProjects, () => channelName);
+    }
+
+    /// <summary>
+    /// The channel's name as the service says it, else the room's stored name, else null. No longer
+    /// than the ticket holds.
+    /// </summary>
+    private async Task<string?> ChannelNameAsync(
+        string token, string channelId, EfHatchChatRoom? room, CancellationToken within, CancellationToken ct)
+    {
         using var budget = new CancellationTokenSource(NameBudget, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(within, budget.Token);
         var found = await InTimeAsync(
-            t => provider.FindChannelAsync(token, mention.ChannelId, t), ChatChannelFound.Refused(OutOfTime), linked.Token, ct);
-        var channelName = found.Channel?.Name ?? room?.Name;
+            t => provider.FindChannelAsync(token, channelId, t), ChatChannelFound.Refused(OutOfTime), linked.Token, ct);
+        var name = found.Channel?.Name ?? room?.Name;
 
-        return ChatProjectChoice.Choose(text, bound, roomProjects, () => channelName);
+        return name is { Length: > EfHatchIssue.MaxChatChannelNameLength }
+            ? name[..EfHatchIssue.MaxChatChannelNameLength]
+            : name;
     }
 
     /// <summary>A message's text, with each member it mentions named where the service can name them.</summary>
@@ -734,11 +872,17 @@ public sealed class ChatMentionFiler(
     /// filed from in one save. Its key, or null when no number could be had.
     /// </summary>
     private async Task<Filed?> FileAsync(
-        int workspaceId, ChatMention mention, int projectId, ChatFiling filing, bool unread,
-        IReadOnlyList<EfHatchAttachment> images, string actor, AskedReply? asked, CancellationToken ct)
+        int workspaceId, int? filingStatusId, string chatProvider, string? channelName, Answer answer,
+        int projectId, ChatFiling filing, bool unread, IReadOnlyList<EfHatchAttachment> images, string actor,
+        AskedReply? asked, CancellationToken ct)
     {
-        // Where a program files: nothing here chose a column, so it is never gated by WIP.
-        var status = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.AgentFiles && !s.IsDeferred && !s.IsTerminal, ct)
+        var mention = answer.Mention;
+        // The column the workspace chose, where it still can be one; else where a program files. Either
+        // way no person chose it for this ticket, so it is never gated by WIP.
+        var status = filingStatusId is { } chosen
+            ? await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == chosen && !s.IsDeferred && !s.IsTerminal, ct)
+            : null;
+        status ??= await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.AgentFiles && !s.IsDeferred && !s.IsTerminal, ct)
             ?? await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).FirstOrDefaultAsync(ct);
         if (status is null) return null;
 
@@ -757,6 +901,10 @@ public sealed class ChatMentionFiler(
                 Type = filing.Type,
                 Title = filing.Title,
                 Description = filing.Description,
+                TitleLevel = filing.TitleGiven ? TitleLevels.Tidy : TitleLevels.Rewrite,
+                TitleStandIn = filing.TitleIsGuess,
+                ChatProvider = chatProvider,
+                ChatChannelName = channelName,
                 StatusId = status.Id,
                 Rank = await ranks.BottomAsync(status.Id, ct),
                 CreatedBy = actor,
@@ -778,26 +926,31 @@ public sealed class ChatMentionFiler(
 
             // Read on each attempt: a retry clears what was tracked. A second ticket from the same
             // thread takes the row over, so replies follow the latest one.
-            var filed = await FiledThreadAsync(workspaceId, mention.ChannelId, mention.ThreadId, mention.MemberId, ct);
-            if (filed is null)
+            // A command has no thread to follow; its answer's row is made below.
+            if (answer.InThread)
             {
-                filed = new EfHatchChatFiledThread
+                var filed = await FiledThreadAsync(workspaceId, mention.ChannelId, mention.ThreadId, mention.MemberId, ct);
+                if (filed is null)
                 {
-                    WorkspaceId = workspaceId,
-                    ChannelId = mention.ChannelId,
-                    ThreadId = mention.ThreadId,
-                    MemberId = mention.MemberId,
-                    LastMessageId = mention.MessageId,
-                };
-                db.ChatFiledThreads.Add(filed);
+                    filed = new EfHatchChatFiledThread
+                    {
+                        WorkspaceId = workspaceId,
+                        ChannelId = mention.ChannelId,
+                        ThreadId = mention.ThreadId,
+                        MemberId = mention.MemberId,
+                        LastMessageId = mention.MessageId,
+                    };
+                    db.ChatFiledThreads.Add(filed);
+                }
+
+                filed.Issue = issue;
+                filed.StatusId = status.Id;
+                filed.FiledAt = now;
+                filed.LastMessageId = mention.MessageId;
             }
 
-            filed.Issue = issue;
-            filed.StatusId = status.Id;
-            filed.FiledAt = now;
-            filed.LastMessageId = mention.MessageId;
-
             // The ask this ticket answers becomes its reply, in the same save, so a press files it once.
+            EfHatchChatFilingReply? kept = null;
             if (asked is not null)
             {
                 var row = await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == asked.RowId && r.IssueId == null, ct);
@@ -808,12 +961,39 @@ public sealed class ChatMentionFiler(
                 row.StatusId = status.Id;
                 row.TitleIsGuess = filing.TitleIsGuess;
                 row.ThreadUnread = unread;
+                if (!answer.InThread)
+                {
+                    // The answer is private, so its buttons are tied to this row and to who ran the command;
+                    // their time runs from now, when the answer is sent, not from the question.
+                    row.MemberId = mention.MemberId;
+                    row.CreatedAt = now;
+                }
+
+                kept = row;
+            }
+            else if (!answer.InThread)
+            {
+                // A command's private answer has no message id, so its row is made here, with the ticket, for
+                // its buttons to carry. Built on each attempt: a failed save clears what was tracked.
+                kept = new EfHatchChatFilingReply
+                {
+                    WorkspaceId = workspaceId,
+                    ChannelId = mention.ChannelId,
+                    MessageId = $"{CommandAskPrefix}{Guid.NewGuid():N}",
+                    Issue = issue,
+                    StatusId = status.Id,
+                    TitleIsGuess = filing.TitleIsGuess,
+                    ThreadUnread = unread,
+                    MemberId = mention.MemberId,
+                    CreatedAt = now,
+                };
+                db.ChatFilingReplies.Add(kept);
             }
 
             try
             {
                 await db.SaveChangesAsync(ct);
-                return new Filed(IssueKey.Format(project.Key, issue.Number), issue.Id, status.Id);
+                return new Filed(IssueKey.Format(project.Key, issue.Number), issue.Id, status.Id, !answer.InThread && kept is not null ? kept.Id : 0);
             }
             catch (DbUpdateException)
             {
@@ -834,15 +1014,37 @@ public sealed class ChatMentionFiler(
     private static string Under(string description, string paragraph) =>
         description.Length > 0 ? $"{description}\n\n{paragraph}" : paragraph;
 
-    /// <summary>A reply in the mention's thread. One that cannot be sent is logged and dropped.</summary>
-    private async Task<ChatSendResult> ReplyAsync(string token, ChatMention mention, ChatMessageContent content, CancellationToken ct)
+    /// <summary>
+    /// A reply in the mention's thread, or to a command's typist alone. One that cannot be sent is logged
+    /// and dropped. Nothing here logs a command's reply address or words, or an exception that might
+    /// carry the address.
+    /// </summary>
+    private async Task<ChatSendResult> ReplyAsync(string token, Answer answer, ChatMessageContent content, CancellationToken ct)
     {
+        var mention = answer.Mention;
+        if (answer.ReplyUrl is { } replyUrl)
+        {
+            try
+            {
+                var sent = await provider.ReplyAsync(replyUrl, content, ct, answer.ReplaceOriginal);
+                if (sent.Outcome != ChatSendOutcome.Sent)
+                    logger.LogWarning("A reply to a command in channel {ChannelId} was not sent: {Sentence}", mention.ChannelId, sent.Sentence);
+                return sent;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                // The type alone: an HTTP exception's message can carry the address.
+                logger.LogWarning("A reply to a command in channel {ChannelId} failed: {Kind}", mention.ChannelId, ex.GetType().Name);
+                return ChatSendResult.Failed(ChatSendOutcome.Unreachable, "the reply could not be sent");
+            }
+        }
+
         var result = await provider.PostInThreadAsync(token, mention.ChannelId, mention.ThreadId, content, ct);
         if (result.Outcome != ChatSendOutcome.Sent)
             logger.LogWarning("A reply to a mention in channel {ChannelId} was not sent: {Sentence}", mention.ChannelId, result.Sentence);
         return result;
     }
 
-    /// <summary>A ticket this filer minted: its key, its id, and the column it stands in.</summary>
-    private sealed record Filed(string Key, long IssueId, int StatusId);
+    /// <summary>A ticket this filer minted: its key, its id, the column it stands in, and for a command the stored row of its private answer (0 elsewhere).</summary>
+    private sealed record Filed(string Key, long IssueId, int StatusId, long ReplyRowId = 0);
 }

@@ -92,6 +92,8 @@ public class AmbitionBudgetPageTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{partSpent}");
             await harness.WaitForVisibleAsync(deadline, ".hatch-issue-page");
             await harness.WaitForVisibleAsync(deadline, $"{Budget} .hatch-budget-bar");
+            // The line about how many capabilities carry a price comes with a later read than the bar does.
+            await harness.WaitForVisibleAsync(deadline, $"{Budget}:has-text(\"for 1 of 3 capabilities\")");
             await ScrollToBudgetAsync(harness, deadline);
 
             var measured = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the Budget card", MeasureScript, "Budget");

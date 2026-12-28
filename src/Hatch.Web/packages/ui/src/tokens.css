@@ -186,6 +186,17 @@
   --aged-ground: color-mix(in srgb, var(--aged) 8%, var(--bg));
   --aged-ink: #3730a3;
 
+  /* A card whose work is a person's own (effective human work, own or inherited): a
+     faint purple wash over its whole face, so it is picked out from across the room.
+     The channel is --flow-person, the colour of its mark. Contrast is WCAG, --muted
+     on --person-ground (the wash laid over --bg):
+       4.77:1 light, 4.96:1 dark
+     Do not go stronger: at 8% light is 4.61:1 and at 10% it fails. --person-bg is
+     translucent, so a card lays it over its own surface; the ground is that result,
+     for what a tile draws its outline against. */
+  --person-bg: rgba(123, 31, 162, 0.06);
+  --person-ground: color-mix(in srgb, var(--flow-person) 6%, var(--bg));
+
   /* The work-queue bands of the flow-viz: eight kinds, four of which already
      have an accent - clear is --success, working --primary, wip --warn,
      dependency --danger, each with --on-accent laid on it. The other four have
@@ -253,9 +264,59 @@
      see "Contrast, measured" on HA-26. */
   --chrome: #0052a3;
   --chrome-end: #4b2fc4;
+  /* The page's fills painted as the bar is: the gradient pill, the mode pill's edge,
+     the console's rule and the sign-in egg. The same hexes as --chrome and
+     --chrome-end, not var()s of them, so a holiday look, which moves those two,
+     leaves these alone. A palette moves all four alike. */
+  --fill-from: #0052a3;
+  --fill-to: #4b2fc4;
   --on-chrome: #ffffff;
   --on-chrome-wash: rgba(255, 255, 255, 0.15);
+  /* The held mark's amber: ink on the bar like --on-chrome, bright in both themes.
+     --warn is too dark for the bar in light theme (1.8:1). Fixed: a palette moves
+     the bar, not this, so a custom --chrome is not re-measured against it. */
+  --on-chrome-warn: #ffb74d;
+  /* The danger dot on the bar. --danger is 1.5:1 on the light bar, so the dot
+     takes a salmon that reads at 3:1 or better on --chrome in both themes. Fixed
+     for the same reason as --on-chrome-warn. */
+  --on-chrome-danger: #ff8a80;
   --chrome-glow: #f0edff;
+  /* The Hatch egg on the bar: a gradient from the near stop at its top left to
+     the far stop at its bottom right. They are the light ends of the house's
+     blue-to-violet run that the favicon egg wears (#0066cc to #4b2fc4), and the
+     dark theme's --gradient-ink-from and --gradient-ink-to. The same in both
+     themes, so declared here and in neither dark block, like --console*:
+     tokens.test.ts holds that line. Fixed like --on-chrome-warn: a palette moves
+     the bar, not the egg. Contrast is WCAG, measured against --chrome:
+       --hatch-mark-from  3.46:1 on the light bar's #0052a3, 5.77:1 on the dark #0f2f6b
+       --hatch-mark-to    4.17:1 on the light bar, 6.95:1 on the dark */
+  --hatch-mark-from: #66b3ff;
+  --hatch-mark-to: #c4b5ff;
+  /* The Peck egg on the bar: Peck's own accent, ticked in Peck's own ink, so it
+     reads as Peck's at a glance. Per theme like --on-chrome-danger, since Peck's
+     orange is per theme; apps/hatch tokens.test.ts holds these equal to
+     apps/peck's --accent and --on-accent. Fixed: a palette moves the bar, not
+     Peck. The tick is 6.00:1 on the light egg and 6.55:1 on the dark. The egg
+     itself is 2.46:1 on the light bar's #0052a3 and 4.11:1 on the dark #0f2f6b
+     (dark's #ff6a33 is 4.49:1 there). No orange in Peck's palette reaches 3:1
+     on the light bar (the lightest, #ff7a45, is 2.97:1), so Peck's colour is
+     kept and the ink tick carries the detail. */
+  --peck-mark: #ff5a1f;
+  --on-peck-mark: #14120f;
+  /* The Assistant's mark on the bar: a yolk and three shell pieces (top, right,
+     bottom left), flat fills, the same in both themes, so declared here alone.
+     Each holds 3:1 or better on --chrome and --chrome-end in every theme, and
+     apps/hatch tokens.test.ts holds that floor. On --chrome, the light bar's
+     #0052a3 and the dark #0f2f6b:
+       --assistant-yolk     5.55:1 light, 9.26:1 dark
+       --assistant-shell-1  4.81:1 light, 8.03:1 dark
+       --assistant-shell-2  3.59:1 light, 5.99:1 dark
+       --assistant-shell-3  3.59:1 light, 5.99:1 dark
+     and 3.92:1 or better on --chrome-end. */
+  --assistant-yolk: #ffd84d;
+  --assistant-shell-1: #7fd8ff;
+  --assistant-shell-2: #b9a4ff;
+  --assistant-shell-3: #ff8fb1;
 
   /* The gradient ink: page text set in a blue-to-violet gradient (App.css,
      .hatch-gradient-ink), and two fills: the ambition's tile (TypeGlyph.tsx,
@@ -345,6 +406,8 @@
   --type-bug: var(--danger);
   --type-reflection: #b97a00;
   --type-brainstorm: #b5179e;
+  --type-screening: #4d7c0f;
+  --type-shaping: #c2410c;
 
   /* The flame a tile wears for priority: an amber body with a paler core. Heat
      is amber so that red stays the bug's. The same in both themes, as
@@ -417,6 +480,9 @@
     --aged-ground: color-mix(in srgb, var(--aged) 14%, var(--bg));
     --aged-ink: #d6d7ff;
 
+    --person-bg: rgba(206, 147, 216, 0.12);
+    --person-ground: color-mix(in srgb, var(--flow-person) 12%, var(--bg));
+
     --flow-turn: #fff176;
     --on-flow-turn: #1a1a1a;
     --flow-family: #4dd0c4;
@@ -438,8 +504,14 @@
 
     --chrome: #0f2f6b;
     --chrome-end: #2c1f6e;
+    --fill-from: #0f2f6b;
+    --fill-to: #2c1f6e;
     --on-chrome: #e6efff;
     --on-chrome-wash: rgba(230, 239, 255, 0.14);
+    --on-chrome-warn: #ffb74d;
+    --on-chrome-danger: #ff8a80;
+    --peck-mark: #ff6a33;
+    --on-peck-mark: #14120f;
     --chrome-glow: #c4b5ff;
 
     /* The gradient ink, dark pair: see the note on :root. */
@@ -474,6 +546,8 @@
     --type-bug: var(--danger);
     --type-reflection: #f0b93a;
     --type-brainstorm: #f06ad8;
+    --type-screening: #9be564;
+    --type-shaping: #ff8a5b;
     --trl-concept: #3f6fae;
     --trl-concept-ink: #8db7ee;
     --trl-prototype: #3f8fe0;
@@ -517,6 +591,9 @@
   --aged-ground: color-mix(in srgb, var(--aged) 14%, var(--bg));
   --aged-ink: #d6d7ff;
 
+  --person-bg: rgba(206, 147, 216, 0.12);
+  --person-ground: color-mix(in srgb, var(--flow-person) 12%, var(--bg));
+
   --flow-turn: #fff176;
   --on-flow-turn: #1a1a1a;
   --flow-family: #4dd0c4;
@@ -538,8 +615,14 @@
 
   --chrome: #0f2f6b;
   --chrome-end: #2c1f6e;
+  --fill-from: #0f2f6b;
+  --fill-to: #2c1f6e;
   --on-chrome: #e6efff;
   --on-chrome-wash: rgba(230, 239, 255, 0.14);
+  --on-chrome-warn: #ffb74d;
+  --on-chrome-danger: #ff8a80;
+  --peck-mark: #ff6a33;
+  --on-peck-mark: #14120f;
   --chrome-glow: #c4b5ff;
 
   /* The gradient ink, dark pair: see the note on :root. */
@@ -574,6 +657,8 @@
   --type-bug: var(--danger);
   --type-reflection: #f0b93a;
   --type-brainstorm: #f06ad8;
+  --type-screening: #9be564;
+  --type-shaping: #ff8a5b;
   --trl-concept: #3f6fae;
   --trl-concept-ink: #8db7ee;
   --trl-prototype: #3f8fe0;

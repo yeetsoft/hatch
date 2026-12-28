@@ -9,6 +9,7 @@ import type {
   IssueEvent,
   Rework,
   TimeSplit,
+  WaitWeeks,
   Timeline,
   WipReport,
 } from '../../../types';
@@ -180,6 +181,28 @@ const health: DemoState = {
 };
 
 describe('GET /api/board/health', () => {
+  it('leaves the time a finished task was paused out of what is normal', async () => {
+    const paused = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
+      id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),
+    });
+    // Ten days in doing, all but an hour of it paused.
+    const withPause: DemoState = {
+      ...health,
+      issues: [...health.issues, ...issuesOf([{ key: 'T-20', type: 'task', title: 'Set aside', statusId: done, createdAt: before(25 * DAY) }])],
+      events: {
+        ...health.events,
+        'T-20': newestFirst([
+          move(200, 20 * DAY, todo, doing, 'Ada Quasar'),
+          paused(201, 20 * DAY - HOUR, 'inherit', 'paused'),
+          paused(202, 10 * DAY, 'paused', 'inherit'),
+          move(203, 10 * DAY, doing, done, 'Ada Quasar'),
+        ]),
+      },
+    };
+    const { body } = await readFrom<BoardHealth>(withPause, '/api/board/health');
+    expect(body.inFlightIssues.map((issue) => issue.normalSeconds)).toEqual([36_000, 36_000, 36_000]);
+  });
+
   it('draws 24 bars of twenty minutes across the default eight hours', async () => {
     const { status, body } = await readFrom<BoardHealth>(health, '/api/board/health');
     expect(status).toBe(200);
@@ -227,6 +250,36 @@ describe('GET /api/board/health', () => {
     expect(body.hasWorkColumn).toBe(true);
     expect(body.lastWaitedAt).toBeNull();
     expect(body.lastWaitedIsFloor).toBe(false);
+  });
+
+  it('leaves a paused issue out of the ages, the oldest and the list, and counts the time a resumed one was paused', async () => {
+    // T-4 (in doing 12h) is paused from 2h ago and still is. T-5 (in doing 7h) was paused from 6h to 3h ago and resumed.
+    const priority = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
+      id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),
+    });
+    const paused: DemoState = {
+      ...health,
+      issues: health.issues.map((issue) => (issue.key === 'T-4' ? { ...issue, priorityOwn: 'paused' } : issue)),
+      events: {
+        ...health.events,
+        'T-4': newestFirst([move(50, 12 * HOUR, todo, doing, 'Hatch'), priority(60, 2 * HOUR, 'inherit', 'paused')]),
+        'T-5': newestFirst([move(51, 7 * HOUR, todo, doing, 'Ada Quasar'), priority(61, 6 * HOUR, 'inherit', 'paused'), priority(62, 3 * HOUR, 'paused', 'inherit')]),
+      },
+    };
+
+    const { body } = await readFrom<BoardHealth>(paused, '/api/board/health');
+    // 06:40, before the pause: T-4 still counts at 9h10m. The cumulative flow counts the paused issue throughout.
+    expect(body.bars[14]).toMatchObject({ inFlight: 4, oldestInFlightSeconds: 33_000 });
+    const last = body.bars[23];
+    // Now: T-4 is left out, T-5 stood 7h less 3h paused, T-3 stood 100 minutes.
+    expect(last).toMatchObject({ inFlight: 4, oldestInFlightSeconds: 14_400 });
+    expect(last.ages).toEqual({ healthy: 2, aging: 0, pastNormal: 0, noNormal: 0 });
+    expect(body.inFlightIssues.map((issue) => [issue.key, issue.seconds, issue.band])).toEqual([
+      ['T-5', 14_400, 'healthy'],
+      ['T-3', 6000, 'healthy'],
+    ]);
+    expect(body.inFlightIssues[0].enteredAt).toBe(before(7 * HOUR));
+    expect(body.pastNormal).toBe(0);
   });
 
   it('draws a lane for each runner, working where it held a claim', async () => {
@@ -433,6 +486,29 @@ describe('GET /api/reports/time-split', () => {
   });
 });
 
+describe('GET /api/reports/time-split/weeks', () => {
+  it('answers twelve weeks, oldest first, the current one last and unfinished', async () => {
+    const { status, body } = await readFrom<WaitWeeks>(createDemoState(NOW), '/api/reports/time-split/weeks');
+
+    expect(status).toBe(200);
+    expect(body.weeks).toHaveLength(12);
+    expect(body.weeks.map((w) => w.finished)).toEqual([...Array(11).fill(true), false]);
+    for (const w of body.weeks) expect(new Date(w.from).getUTCDay()).toBe(1);
+    for (let i = 1; i < 12; i++) expect(body.weeks[i].from).toBe(body.weeks[i - 1].to);
+  });
+
+  it('counts in a week what the time split asked for that week counts', async () => {
+    const state = createDemoState(NOW);
+    const { body } = await readFrom<WaitWeeks>(state, '/api/reports/time-split/weeks');
+
+    for (const week of body.weeks.filter((w) => w.finished)) {
+      const split = await readFrom<TimeSplit>(state, `/api/reports/time-split?from=${week.from}&to=${week.to}`);
+      expect(week.tickets).toBe(split.body.board.tickets);
+      expect(week.personHours).toBe(split.body.board.reasons[1].totalHours);
+    }
+  });
+});
+
 describe('GET /api/reports/wip', () => {
   it('answers two slices, each stepped the same as the top-level steps, with load + parked at the end as the board counts today', async () => {
     const state = createDemoState(NOW);
@@ -522,6 +598,35 @@ describe('GET /api/reports/decisions', () => {
       { name: 'Ada', kind: 'person', count: 1 },
       { name: 'Pipette', kind: 'key', count: 1 },
     ]);
+  });
+
+  it('counts what was settled in the window, and how many of those were overturned', async () => {
+    const settled = (id: number, settledAgo: number, overturnedAgo: number | null) => ({
+      ...questionOf(id, 'D-1', settledAgo + HOUR),
+      settledAt: before(settledAgo),
+      overturnedAt: overturnedAgo === null ? null : before(overturnedAgo),
+    });
+    const state = {
+      ...decisionsState,
+      questions: [
+        settled(1, 3 * DAY, null),
+        settled(2, 2 * DAY, DAY),
+        settled(3, DAY, null),
+        settled(4, 30 * DAY, DAY),
+      ],
+    } as unknown as DemoState;
+
+    const { body } = await readFrom<DecisionsOwed>(state, '/api/reports/decisions');
+
+    expect([body.board.window.settled, body.board.window.overturned]).toEqual([3, 1]);
+    expect([body.projects[0].window.settled, body.projects[0].window.overturned]).toEqual([3, 1]);
+  });
+
+  it('seeds the sample with settled and overturned questions, so the page shows both', async () => {
+    const { body } = await readFrom<DecisionsOwed>(createDemoState(NOW), '/api/reports/decisions');
+
+    expect(body.board.window.settled).toBe(2);
+    expect(body.board.window.overturned).toBe(1);
   });
 
   it('reads a wait with nothing behind it as null', async () => {

@@ -162,6 +162,52 @@ public interface IAgentAdapter
     string ResumeCommand(string sessionId);
 
     /// <summary>
+    /// Whether this agent can hold a conversation: one turn at a time that may
+    /// read the board and the code and may not write either. False names why.
+    /// </summary>
+    bool CanConverse(out string refusal)
+    {
+        refusal = $"{DisplayName} cannot hold a conversation yet";
+        return false;
+    }
+
+    /// <summary>
+    /// What spawns one reading-only conversation turn. Refused anything that
+    /// writes by the CLI's own permission mode, not by the prompt. Only an agent
+    /// whose <see cref="CanConverse"/> says true has one.
+    /// </summary>
+    ProcessStartInfo BuildConversationTurn(ConversationTurnRequest request) =>
+        throw new NotSupportedException($"{DisplayName} cannot hold a conversation yet");
+
+    /// <summary>
+    /// Whether this agent can answer one text with no tools, no connector, no settings files and no key.
+    /// False names why. Only Claude can, since only its CLI has the flags that prove it.
+    /// </summary>
+    bool CanTakePass(out string refusal)
+    {
+        refusal = $"{DisplayName} cannot take a pass: only Claude can be started with no tools, no settings files and no connector";
+        return false;
+    }
+
+    /// <summary>What spawns one pass. Only an agent whose <see cref="CanTakePass"/> says true has one.</summary>
+    ProcessStartInfo BuildPass(PassRequest request, string directory) =>
+        throw new NotSupportedException($"{DisplayName} cannot take a pass");
+
+    /// <summary>The reader for the stream <see cref="BuildPass"/>'s process writes.</summary>
+    ITurnReader CreatePassReader(PassRequest request) =>
+        throw new NotSupportedException($"{DisplayName} cannot take a pass");
+
+    /// <summary>
+    /// Whether the caller names a new agent session's id. False where the CLI
+    /// makes its own and reports it in the stream, so no id may be made up for it.
+    /// </summary>
+    bool TakesSessionId => true;
+
+    /// <summary>The reader for the stream <see cref="BuildConversationTurn"/>'s process writes.</summary>
+    ITurnReader CreateTurnReader(ConversationTurnRequest request) =>
+        throw new NotSupportedException($"{DisplayName} cannot hold a conversation yet");
+
+    /// <summary>
     /// The hooks that carry a message sent while a session works into its
     /// context, or null where none could be written - a session without them
     /// still works its ticket, a message sent mid-run waits for the next one.

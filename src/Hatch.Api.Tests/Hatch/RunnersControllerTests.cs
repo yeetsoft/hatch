@@ -1594,6 +1594,71 @@ public class RunnersControllerTests
         Assert.Null(current.BoardBuild);
     }
 
+    // ---- A beat carrying times at a non-UTC offset (HA-3772) ----
+
+    private static readonly TimeSpan Minus5 = TimeSpan.FromHours(-5);
+
+    private static DateTimeOffset At(int day) => new(2099, 1, day, 12, 0, 0, Minus5);
+
+    private static RunnerHeartbeatRequest BeatAtMinusFive() =>
+        new(Kind: "loop", Where: "host:/one",
+            UntilAt: At(1), BuiltAt: At(2), ProcessStartedAt: At(3), ThrottledUntil: At(4),
+            Exhausted: true, ExhaustedUntil: At(5),
+            AgentDown: true, AgentDownUntil: At(6),
+            Usage: [new RunnerUsageWindowDto(UtilizationWindows.Session, "Session", 10)],
+            UsageReadAt: At(7));
+
+    // TouchSession does not write UntilAt: a session takes it only when seeded, so an
+    // existing session is checked on the other six.
+    private static void AssertStoredAtUtc(EfHatchRunnerSession stored, bool seeded)
+    {
+        var sent = BeatAtMinusFive();
+        foreach (var (expected, actual) in new (DateTimeOffset?, DateTimeOffset?)[]
+        {
+            (seeded ? sent.UntilAt : null, seeded ? stored.UntilAt : null),
+            (sent.BuiltAt, stored.BuiltAt),
+            (sent.ProcessStartedAt, stored.ProcessStartedAt),
+            (sent.ThrottledUntil, stored.ThrottledUntil),
+            (sent.ExhaustedUntil, stored.ExhaustedUntil),
+            (sent.AgentDownUntil, stored.AgentDownUntil),
+            (sent.UsageReadAt, stored.UsageReadAt),
+        })
+        {
+            if (expected is null) continue;
+            Assert.Equal(expected, actual);
+            Assert.Equal(TimeSpan.Zero, actual!.Value.Offset);
+        }
+    }
+
+    private async Task<Harness> NonUtcHarnessAsync()
+    {
+        var h = await NewAsync(program: true, wall: true, connectionString: await ConnectAsync());
+        var key = await h.AddKeyAsync(h.Caller.Key!.Name);
+        h.Caller.Key = key;
+        return h;
+    }
+
+    [SkippableFact]
+    public async Task ANewSession_BeatingTimesAtMinusFive_IsStoredAtTheSameInstants()
+    {
+        var h = await NonUtcHarnessAsync();
+
+        Value(await h.SessionBeatAsync(BeatAtMinusFive()));
+
+        AssertStoredAtUtc(await h.Db.RunnerSessions.AsNoTracking().SingleAsync(), seeded: true);
+    }
+
+    [SkippableFact]
+    public async Task AnExistingSession_BeatingTimesAtMinusFive_IsStoredAtTheSameInstants()
+    {
+        var h = await NonUtcHarnessAsync();
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: "host:/one"));
+
+        Value(await h.SessionBeatAsync(BeatAtMinusFive()));
+
+        AssertStoredAtUtc(await h.Db.RunnerSessions.AsNoTracking().SingleAsync(), seeded: false);
+    }
+
     // ---- The row reads the build of its live loops (HA-3368) ----
 
     private static EfHatchRunnerSession BuiltOn(Guid apiKeyId, string where, string? revision, int? sequence, DateTimeOffset? endedAt = null)
@@ -2820,6 +2885,27 @@ public class RunnersControllerTests
 
         Assert.Equal(["AER"], passedOver.Drives);
         Assert.Equal("here:/one", (await h.Db.Projects.AsNoTracking().SingleAsync()).TrainStalledDriver);
+    }
+
+    [Fact]
+    public async Task ABeatThatPassesADriverOver_StillTellsItsRestarts()
+    {
+        var h = await NewAsync(runnerGoneAfterSeconds: 3600);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.SeedMergingHeadAsync();
+
+        await h.BeatAsync("here:/one", HoldsTheCheckout);
+        await h.BeatAsync("here:/two", HoldsTheCheckout);
+        await PressRestartAsync(h);
+
+        h.Time.Advance(TimeSpan.FromMinutes(10));
+        var passedOver = await h.BeatAsync("here:/two", HoldsTheCheckout);
+
+        // The write that passed here:/one over is what this beat's drivers came from, and its restarts come from
+        // that same later walk.
+        Assert.Equal(["AER"], passedOver.Drives);
+        Assert.Equal("here:/one", (await h.Db.Projects.AsNoTracking().SingleAsync()).TrainStalledDriver);
+        Assert.Equal("AER:1", Told(passedOver.Restarts));
     }
 
     [Fact]
@@ -8675,6 +8761,124 @@ public class RunnersControllerTests
     }
 
     [SkippableFact]
+    public async Task SessionHeartbeat_ALimitedForge_IsStoredWithItsTimeAndReadBackOnRowRunnerAndSession()
+    {
+        var connectionString = await ConnectAsync();
+        var h = await NewAsync(program: true, connectionString: connectionString);
+        await KeyTheCallerAsync(h);
+        var until = Now.AddMinutes(40);
+
+        // Sent with an offset: the board keeps the instant, in UTC.
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(
+            Kind: "loop", Fresh: true, Where: Runner, Forge: " Limited ", ForgeWhy: "stale", ForgeUntil: until.ToOffset(TimeSpan.FromHours(5))));
+
+        var row = await h.Db.RunnerSessions.AsNoTracking().SingleAsync();
+        Assert.Equal("limited", row.Forge);
+        Assert.Null(row.ForgeWhy);
+        Assert.Equal(until, row.ForgeUntil);
+        Assert.Equal(TimeSpan.Zero, row.ForgeUntil!.Value.Offset);
+        var runner = await h.OneAsync();
+        Assert.Equal("limited", runner.Forge);
+        Assert.Equal(until, runner.ForgeUntil);
+        var session = Assert.Single(runner.Sessions);
+        Assert.Equal("limited", session.Forge);
+        Assert.Equal(until, session.ForgeUntil);
+    }
+
+    [SkippableTheory]
+    [InlineData(null)]
+    [InlineData(-60)]
+    [InlineData(0)]
+    public async Task SessionHeartbeat_ALimitedForgeWithNoTimeOrAPastOne_IsStoredAsNothing(int? secondsFromNow)
+    {
+        var connectionString = await ConnectAsync();
+        var h = await NewAsync(program: true, connectionString: connectionString);
+        await KeyTheCallerAsync(h);
+
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(
+            Kind: "loop", Fresh: true, Where: Runner, Forge: "limited",
+            ForgeUntil: secondsFromNow is { } s ? Now.AddSeconds(s) : null));
+
+        var row = await h.Db.RunnerSessions.AsNoTracking().SingleAsync();
+        Assert.Null(row.Forge);
+        Assert.Null(row.ForgeWhy);
+        Assert.Null(row.ForgeUntil);
+        Assert.Null((await h.OneAsync()).Forge);
+    }
+
+    [SkippableFact]
+    public async Task SessionHeartbeat_ATimeBesideAnotherWord_IsNotKept_AndALaterWordClearsIt()
+    {
+        var connectionString = await ConnectAsync();
+        var h = await NewAsync(program: true, connectionString: connectionString);
+        await KeyTheCallerAsync(h);
+
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Fresh: true, Where: Runner, Forge: "works", ForgeUntil: Now.AddHours(1)));
+        Assert.Null((await h.Db.RunnerSessions.AsNoTracking().SingleAsync()).ForgeUntil);
+
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: Runner, Forge: "limited", ForgeUntil: Now.AddHours(1)));
+        Assert.Equal(Now.AddHours(1), (await h.OneAsync()).ForgeUntil);
+
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: Runner, Forge: "works"));
+        var runner = await h.OneAsync();
+        Assert.Equal("works", runner.Forge);
+        Assert.Null(runner.ForgeUntil);
+        Assert.Null((await h.Db.RunnerSessions.AsNoTracking().SingleAsync()).ForgeUntil);
+    }
+
+    [SkippableFact]
+    public async Task ALimitedForge_ReadsNoWordOnceItsTimePasses_EvenForALoopThatStoppedBeating()
+    {
+        var connectionString = await ConnectAsync();
+        var h = await NewAsync(program: true, connectionString: connectionString);
+        await KeyTheCallerAsync(h);
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Fresh: true, Where: Runner, Forge: "limited", ForgeUntil: Now.AddSeconds(30)));
+        Assert.Equal("limited", (await h.OneAsync()).Forge);
+
+        h.Time.Advance(TimeSpan.FromSeconds(31));
+
+        var runner = await h.OneAsync();
+        Assert.Null(runner.Forge);
+        Assert.Null(runner.ForgeUntil);
+        var session = Assert.Single(runner.Sessions);
+        Assert.Null(session.Forge);
+        Assert.Null(session.ForgeUntil);
+    }
+
+    [SkippableFact]
+    public async Task ARunnerServingTwoLiveSessions_ReadsTheLatestLimit_AndFailsBeatsLimited()
+    {
+        var connectionString = await ConnectAsync();
+        var h = await NewAsync(program: true, connectionString: connectionString);
+        await KeyTheCallerAsync(h);
+
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Fresh: true, Where: Runner, Forge: "limited", ForgeUntil: Now.AddMinutes(10)));
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Fresh: true, Where: OtherRunner, Forge: "limited", ForgeUntil: Now.AddMinutes(30)));
+        var runner = await h.OneAsync();
+        Assert.Equal("limited", runner.Forge);
+        Assert.Equal(Now.AddMinutes(30), runner.ForgeUntil);
+
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: Runner, Forge: "fails", ForgeWhy: "bad credentials"));
+        runner = await h.OneAsync();
+        Assert.Equal("fails", runner.Forge);
+        Assert.Equal("bad credentials", runner.ForgeWhy);
+        Assert.Null(runner.ForgeUntil);
+    }
+
+    [Fact]
+    public void ALimitedForge_IsNotAForgeThatFails_ForDispatch()
+    {
+        var limited = NewSession(Guid.NewGuid(), Now, Runner);
+        limited.Forge = "limited";
+        limited.ForgeUntil = Now.AddHours(1);
+
+        var declaration = RunnerDeclaration.ForgeDeclarationOf("runner", [limited], Now);
+
+        Assert.Equal("limited", declaration.State);
+        Assert.False(declaration.Fails);
+    }
+
+    [SkippableFact]
     public async Task ARunnerThatNeverSaid_CarriesNoForge()
     {
         var connectionString = await ConnectAsync();
@@ -9210,7 +9414,7 @@ public class RunnersControllerTests
             new(context, runners, claims, caller, actors, time, Options.Create(new AuthOptions { Enabled = wall }),
                 siteSettings ?? new StubSiteSettings(runnerDefaultMaxTokens: defaultMaxTokens, runnerDefaultMaxTokensPerHour: defaultMaxTokensPerHour), keys,
                 sessions, new Dispatch(context, actors, claims, time), revision ?? new StubRevision("dev", 0), builds ?? new StubRunnerBuilds(),
-                new RunnerStateLog(runners), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(context, time), NullLogger<RunnersController>.Instance);
+                new RunnerStateLog(runners), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(context, time), new RunnerTakeovers(context, sessions, time), NullLogger<RunnersController>.Instance);
 
         ProjectsController BuildProjects(HatchContext context) =>
             new(context, time, caller, actors, new ProjectAccess(context, actors), NullLogger<ProjectsController>.Instance, new RankService(context), claims)

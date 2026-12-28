@@ -32,6 +32,13 @@ public sealed class ScopeResolutionFilter : IAsyncActionFilter
             var ct = context.HttpContext.RequestAborted;
             await services.GetRequiredService<ICallerScope>().ResolveAsync(ct);
 
+            // A turn of a conversation names it in a header; the stamp is kept only where it is the key's own.
+            // Asked only of a request that sends the header, so every other request builds nothing for it.
+            if (context.HttpContext.Request.Headers.ContainsKey(ConversationStamps.Header))
+                await ConversationStamps.ResolveAsync(
+                    context.HttpContext, services.GetRequiredService<ICallerIdentity>(),
+                    services.GetRequiredService<HatchContext>(), services.GetRequiredService<RequestScope>(), ct);
+
             // A route that asks for lists is let through to the caller's own, and
             // to no other. Read after the scope, and never from it.
             if (context.ActionDescriptor.EndpointMetadata.OfType<TakesListsAttribute>().Any())

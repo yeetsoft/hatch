@@ -34,11 +34,12 @@ import { go, rememberScroll, scrollToRestore } from '../lib/useRoute';
 import { CaptureBar } from './CaptureBar';
 import { ClockInButton } from './ClockInButton';
 import { Fold } from './Fold';
+import { HatchEntry } from './HatchEntry';
 import { InboxBanner } from './InboxBanner';
 import { ListPeople } from './ListPeople';
 import { ListSwitcher } from './ListSwitcher';
 import { MeetingEntry } from './MeetingEntry';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
 import { StatusStrip } from './StatusStrip';
 import { TimeLink } from './TimeLink';
 import { AgentRow, DoneRow, TodoRow, WaitingRow } from './TodoRow';
@@ -441,6 +442,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
     <>
       <header className="peck-masthead peck-list-masthead">
         <PeckMark className="peck-mark" size={28} />
+        <HatchEntry />
         <div className="peck-list-masthead-text">
           {state.kind === 'loading' ? (
             <p className="peck-list-masthead-name" />

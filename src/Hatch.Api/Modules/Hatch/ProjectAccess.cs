@@ -96,10 +96,14 @@ public sealed class SetterAuthority
     /// </summary>
     internal static bool MayMoveInto(EfHatchStatus status, bool approves) => !status.IsProtected || approves;
 
-    /// <summary>Reads the rows, past every query filter.</summary>
-    internal static async Task<SetterAuthority> ReadAsync(HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, CancellationToken ct)
+    /// <summary>
+    /// Reads the rows, past every query filter. <paramref name="alsoLive"/> is a person the caller knows is live
+    /// though the directory does not list them.
+    /// </summary>
+    internal static async Task<SetterAuthority> ReadAsync(HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, CancellationToken ct, Guid? alsoLive = null)
     {
         var live = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).Select(a => a.Id).ToHashSet();
+        if (alsoLive is { } also) live.Add(also);
 
         var roles = new Dictionary<(int, Guid), HashSet<string>>();
         foreach (var m in await db.ProjectMembers.IgnoreQueryFilters().AsNoTracking().ToListAsync(ct))
@@ -150,6 +154,13 @@ public sealed class SetterAuthority
     public bool MayPull(Guid? starter, int projectId, EfHatchStatus into) =>
         Honours(starter, projectId)
         && MayMoveInto(into, Approves(Holds(starter!.Value, projectId, ProjectMemberRole.Owner), Holds(starter.Value, projectId, ProjectMemberRole.Approver)));
+
+    /// <summary>
+    /// Whether <paramref name="person"/> is, now, an owner of <paramref name="projectId"/> whose authority counts
+    /// there: a live person with that project in scope. What a key's yes on the agent allowance stands on.
+    /// </summary>
+    public bool Owns(Guid? person, int projectId) =>
+        Honours(person, projectId) && Holds(person!.Value, projectId, ProjectMemberRole.Owner);
 
     /// <summary>Whether a priority set by <paramref name="setter"/> may be honoured on an issue of <paramref name="projectId"/>: a live person with that project in scope.</summary>
     public bool HonoursPriority(Guid? setter, int projectId) => Honours(setter, projectId);

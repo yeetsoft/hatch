@@ -6,19 +6,22 @@
    decision goes in `lib/` and is tested, and the hook beside this one
    (lib/usePickerLookup.ts) is wiring with none in it. */
 
+import { comparePickerRows } from './pickerOrder';
 import type { GoToRowDto, IssueCard } from '../types';
 
 /** The key, the title and the type - everything a picker row draws, whether it
-    came from a card the page holds or a row the server answered with. */
+    came from a card the page holds or a row the server answered with - and when
+    the issue was last active, which it is ordered by. */
 export interface PickedRow {
   key: string;
   title: string;
   type: string;
+  activityAt?: string | null;
 }
 
 /** `PickedRow` out of either source. */
 export function rowOf(source: IssueCard | GoToRowDto): PickedRow {
-  return { key: source.key, title: source.title, type: source.type };
+  return { key: source.key, title: source.title, type: source.type, activityAt: source.activityAt };
 }
 
 /** The last lookup request to end, or null before the first has. `failed` is a
@@ -32,9 +35,8 @@ export interface PickerLookupFinished {
 }
 
 /**
- * The page's rows, then the server's: the page's own first, in the order
- * `pickerRows` already put them in, and then whatever the lookup found that
- * the page did not - in the server's own order.
+ * The page's rows and the server's, as one list in the order `comparePickerRows`
+ * gives for `typed` and `home`.
  *
  * Dropped from the server's rows: any marked `outOfScope`, any `accept`
  * refuses, and any whose key is already among the page's own. That last
@@ -49,13 +51,15 @@ export function mergePickerRows(
   pageRows: PickedRow[],
   looked: GoToRowDto[],
   accept: (row: PickedRow) => boolean,
+  typed: string,
+  home?: string,
 ): PickedRow[] {
   const have = new Set(pageRows.map((row) => row.key));
   const extra = looked
     .filter((row) => !row.outOfScope)
     .map(rowOf)
     .filter((row) => !have.has(row.key) && accept(row));
-  return [...pageRows, ...extra];
+  return [...pageRows, ...extra].sort(comparePickerRows(typed, home));
 }
 
 /** What to draw for the lookup: its rows, and whether an answer is still out. */
@@ -117,17 +121,29 @@ export function pickerNote(args: {
 }
 
 /**
- * Where the highlight settles once the row count changes under it, rather
- * than by typing - a lookup's answer landing, which `typed()` cannot see
- * coming and so cannot place the highlight on.
+ * Where the highlight settles once the rows change under it, rather than by
+ * typing - a lookup's answer landing, which `typed()` cannot see coming and so
+ * cannot place the highlight on. `keys` are the drawn rows' keys, `''` for the
+ * clear row.
  *
- * A null highlight (nothing matched when it was last set) moves onto the
- * first row past the clear row once one exists, and stays null otherwise. An
- * index already on a row is left alone unless the list no longer reaches it,
- * in which case it clamps onto the last row still there.
+ * `held` is the key the person put the highlight on: while it is listed, the
+ * highlight goes where it went, so Enter takes what they chose however the list
+ * has reordered. With nothing held the highlight keeps its place: a null one
+ * (nothing matched when it was last set) moves onto the first row past the
+ * clear row once one exists, and an index is left alone unless the list no
+ * longer reaches it, in which case it clamps onto the last row still there.
  */
-export function settleHighlight(highlight: number | null, rowCount: number, offset: number): number | null {
-  if (highlight === null) return rowCount > offset ? offset : null;
-  if (highlight <= rowCount - 1) return highlight;
-  return rowCount > 0 ? rowCount - 1 : null;
+export function settleHighlight(
+  highlight: number | null,
+  keys: string[],
+  held: string | null,
+  offset: number,
+): number | null {
+  if (held !== null) {
+    const at = keys.indexOf(held);
+    if (at !== -1) return at;
+  }
+  if (highlight === null) return keys.length > offset ? offset : null;
+  if (highlight <= keys.length - 1) return highlight;
+  return keys.length > 0 ? keys.length - 1 : null;
 }

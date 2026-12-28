@@ -9,7 +9,8 @@
 
    Mostly self-contained, like IssuePeek: it knows nothing about issues beyond
    the cards it is handed, and every ordering and matching decision it makes
-   over them is made in lib/issuePicker.ts, which is where they are tested.
+   over them is made in lib/pickerOrder.ts and lib/issuePicker.ts, which is
+   where they are tested.
    `lookup`, where a caller offers it, is the one way in which it does reach
    past the cards it was handed - the request itself lives in
    lib/usePickerLookup.ts, and what the answer adds, says and settles in
@@ -20,9 +21,9 @@
    the same idea. */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { pickerRows } from '../lib/issuePicker';
 import { lookupView, mergePickerRows, pickerNote, settleHighlight } from '../lib/pickerLookup';
 import type { PickedRow } from '../lib/pickerLookup';
+import { pickerRows } from '../lib/pickerOrder';
 import { usePickerLookup } from '../lib/usePickerLookup';
 import type { IssueCard } from '../types';
 
@@ -61,7 +62,7 @@ export interface IssuePickerProps {
   placeholder?: string;
   /** A project whose candidates are listed before every other project's. Set
       by the two Parent fields, where the list spans projects and the issue's
-      own is the likelier answer; unset, the list is project A to Z. */
+      own is the likelier answer; unset, every project's are listed together. */
   homeProject?: string;
   /** Offers a server lookup for what the page's own candidates do not cover -
       an issue closed before the board read it, say. Unset, the picker
@@ -99,6 +100,10 @@ export function IssuePicker({
   // Nullable: when nothing matches what was typed there is nothing to take,
   // and Enter must do nothing until ↓ moves the highlight onto — none —.
   const [highlight, setHighlight] = useState<number | null>(null);
+  // The key of the row the person put the highlight on, or that the list opened
+  // on because it is the value in force: the highlight follows it when the rows
+  // reorder. Null leaves the highlight where it is, on the first row.
+  const held = useRef<string | null>(null);
   // Its own state rather than a `busy` prop, following DescriptionEditor: this
   // is exactly the span of the promise it is already awaiting, and two
   // booleans for one await is two things that can come to disagree.
@@ -132,8 +137,14 @@ export function IssuePicker({
 
   const pageRows = pickerRows(candidates, query, homeProject);
   const view = lookup ? lookupView(query, finished) : { rows: [], looking: false };
-  const merged: PickedRow[] = lookup ? mergePickerRows(pageRows, view.rows, lookup.accept) : pageRows;
+  const merged: PickedRow[] = lookup
+    ? mergePickerRows(pageRows, view.rows, lookup.accept, query, homeProject)
+    : pageRows;
   const rows: (PickedRow | null)[] = allowNone ? [null, ...merged] : merged;
+  const keys = rows.map((row) => row?.key ?? '');
+  // The rows as one string: what changes when they reorder as well as when
+  // their number does.
+  const drawn = keys.join(' ');
   const note = pickerNote({
     lookup: lookup !== undefined,
     candidates: candidates.length,
@@ -144,18 +155,19 @@ export function IssuePicker({
 
   /* A lookup's answer lands with no keystroke behind it, so nothing moves the
      highlight for it the way `typed` does for its own. Settled here instead,
-     onto the first real row once one exists where there was none, or clamped
-     onto the last row if the list it was on has since shrunk. */
-  useEffect(() => {
+     and before the paint, so Enter never meets the new rows with the old
+     place in them. */
+  useLayoutEffect(() => {
     if (!open) return;
-    setHighlight((h) => settleHighlight(h, rows.length, offset));
+    setHighlight((h) => settleHighlight(h, keys, held.current, offset));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows.length, offset, open]);
+  }, [drawn, offset, open]);
 
   function openList() {
     const all = pickerRows(candidates, '', homeProject);
     const at = all.findIndex((c) => c.key === value);
     setQuery(''); // The last query is not remembered: a remembered filter is a list that opens lying about how many candidates there are.
+    held.current = at === -1 ? null : value;
     // The row in force, or the top of the list - which is — none — where it is
     // offered, and nowhere at all on an empty list, since Enter must never
     // reach past the end of one.
@@ -170,6 +182,7 @@ export function IssuePicker({
 
   function typed(next: string) {
     setQuery(next);
+    held.current = null;
     /* The first candidate, never — none —. A pinned first row plus "the
        highlight sits on the first row that matches" is a control where typing
        `745` and pressing Enter clears the value: — none — is pinned rather
@@ -177,12 +190,21 @@ export function IssuePicker({
     setHighlight(pickerRows(candidates, next, homeProject).length > 0 ? offset : null);
   }
 
+  // The person's own move of the highlight, which holds the row it lands on.
+  const moveTo = (index: number) => {
+    held.current = keys[index] ?? null;
+    setHighlight(index);
+  };
+
   // One row at a time, stopping at the ends rather than wrapping - a wrap makes
   // "am I at the bottom" unanswerable without counting, and this list can be
   // sixty rows. From nowhere, ↓ lands on the first row and ↑ stays nowhere.
-  const down = () =>
-    setHighlight((h) => (rows.length === 0 ? null : h === null ? 0 : Math.min(h + 1, rows.length - 1)));
-  const up = () => setHighlight((h) => (h === null ? null : Math.max(h - 1, 0)));
+  const down = () => {
+    if (rows.length > 0) moveTo(highlight === null ? 0 : Math.min(highlight + 1, rows.length - 1));
+  };
+  const up = () => {
+    if (highlight !== null) moveTo(Math.max(highlight - 1, 0));
+  };
 
   async function take(row: PickedRow | null) {
     const key = row?.key ?? '';
@@ -245,7 +267,7 @@ export function IssuePicker({
      selector without escaping. */
   useLayoutEffect(() => {
     if (open) active.current?.scrollIntoView({ block: 'nearest' });
-  }, [open, highlight, query]);
+  }, [open, highlight, query, drawn]);
 
   const chosen = candidates.find((c) => c.key === value) ?? null;
   // The caller's own memory of a looked-up pick, where it has one - see
@@ -338,7 +360,9 @@ export function IssuePicker({
                      there. */
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => void take(row)}
-                  onMouseEnter={() => setHighlight(index)}
+                  // A move, not an enter: rows that reorder under a resting
+                  // pointer must not take the highlight.
+                  onMouseMove={() => moveTo(index)}
                 >
                   {row ? (
                     <>

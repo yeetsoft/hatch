@@ -97,7 +97,7 @@ const card = (over: Partial<IssueCard> = {}): IssueCard => ({
   ...over,
 });
 
-const render = (onClose: () => void = noop, overCard: Partial<IssueCard> = {}) =>
+const render = (onClose: () => void = noop, overCard: Partial<IssueCard> = {}, humanBelow?: IssueCard[]) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <IssuePeek
@@ -105,6 +105,7 @@ const render = (onClose: () => void = noop, overCard: Partial<IssueCard> = {}) =
         status={status()}
         statuses={[status()]}
         directory={null}
+        humanBelow={humanBelow}
         onExpedited={noop}
         onMove={() => Promise.resolve()}
         onRemand={() => {}}
@@ -333,5 +334,42 @@ describe('IssuePeek', () => {
     // Two "Loading…" lines: the questions fetch and the description fetch,
     // both still out on the render React does before either promise settles.
     expect(html.split('Loading…')).toHaveLength(3);
+  });
+});
+
+const stubWindow = () =>
+  vi.stubGlobal('window', {
+    matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+    navigator: {},
+    location: { pathname: '/' },
+  });
+
+describe('IssuePeek human work below', () => {
+  const below = (n: number) =>
+    Array.from({ length: n }, (_, i) => card({ key: `AER-${i + 10}`, title: `Person task ${i + 10}`, humanWork: 'human' }));
+
+  it('lists the cards first, before the title and the meta row', () => {
+    stubWindow();
+    const html = render(noop, {}, below(2));
+    expect(html).toContain('Human work below');
+    expect(html).toContain('href="/issues/AER-10"');
+    expect(html).toContain('href="/issues/AER-11"');
+    const at = html.indexOf('hatch-humanbelow');
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(html.indexOf('hatch-peek-title'));
+    expect(at).toBeLessThan(html.indexOf('hatch-peek-meta'));
+  });
+
+  it('draws no heading when there is none beneath', () => {
+    stubWindow();
+    expect(render()).not.toContain('Human work below');
+    expect(render(noop, {}, [])).not.toContain('Human work below');
+  });
+
+  it('folds past five into a line to the peeked card', () => {
+    stubWindow();
+    const html = render(noop, {}, below(6));
+    expect(html).toContain('and 1 more');
+    expect(html).toContain('href="/issues/AER-1"');
   });
 });

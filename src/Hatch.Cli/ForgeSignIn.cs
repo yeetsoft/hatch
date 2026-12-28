@@ -48,6 +48,14 @@ public sealed class ForgeSignInCache
         lock (_gate) return [.. _latest.Where(p => p.Key.StartsWith(prefix, comparison)).Select(p => p.Value.Answer)];
     }
 
+    /// <summary>The paths of every checkout under <paramref name="directory"/> that has an answer.</summary>
+    public IReadOnlyList<string> PathsUnder(string directory)
+    {
+        var prefix = Key(directory) + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        lock (_gate) return [.. _latest.Keys.Where(k => k.StartsWith(prefix, comparison))];
+    }
+
     /// <summary>
     /// Whether <paramref name="root"/> should be asked now: never inside <see cref="Between"/> of the
     /// last question, and at the top of a pass (<paramref name="passTop"/>) not while its answer is a
@@ -71,6 +79,27 @@ public sealed class ForgeSignInCache
             _asked[key] = now;
             return true;
         }
+    }
+
+    private readonly Dictionary<string, string?> _hosts =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    /// <summary>
+    /// The forge host of the checkout at <paramref name="path"/>: that of <paramref name="remote"/> where it
+    /// is known, else of the checkout's origin, which <c>git</c> is asked for once per path and remembered -
+    /// a beat reads it every time, so it must not run <c>git</c> every time. Null where none names a host.
+    /// </summary>
+    public string? HostOf(string path, string? remote)
+    {
+        var key = Key(path);
+        lock (_gate)
+        {
+            if (_hosts.TryGetValue(key, out var known)) return known;
+        }
+
+        var host = GhForge.HostOf(remote ?? Checkouts.Origin(path));
+        lock (_gate) _hosts[key] = host;
+        return host;
     }
 
     /// <summary>Keeps <paramref name="answer"/> unless it is no answer, which leaves what was held.</summary>
@@ -124,6 +153,9 @@ internal sealed class WatchedForge(IForge inner, Runtime runtime, string path, s
     public async Task<MergeAnswer> MergeAsync(string url, string sha, CancellationToken ct) =>
         await Watch(await inner.MergeAsync(url, sha, ct), a => a.Why, ct);
 
+    public async Task<CloseAnswer> CloseAsync(string url, CancellationToken ct) =>
+        await Watch(await inner.CloseAsync(url, ct), a => a.Why, ct);
+
     public async Task<PullRequestOpenAnswer> OpenPullRequestAsync(string head, string trunk, string title, string body, CancellationToken ct) =>
         await Watch(await inner.OpenPullRequestAsync(head, trunk, title, body, ct), a => a.Why, ct);
 
@@ -132,6 +164,9 @@ internal sealed class WatchedForge(IForge inner, Runtime runtime, string path, s
 
     public async Task<BodyEditAnswer> EditBodyAsync(string url, string body, CancellationToken ct) =>
         await Watch(await inner.EditBodyAsync(url, body, ct), a => a.Why, ct);
+
+    public async Task<CommentAnswer> CommentAsync(string url, string body, CancellationToken ct) =>
+        await Watch(await inner.CommentAsync(url, body, ct), a => a.Why, ct);
 
     // A conflict is the forge answering: it has read the branch and said no, which a refused sign-in cannot.
     // So is a workflow refusal: the sign-in works, and lacks one scope the merge needs.
@@ -148,7 +183,8 @@ internal sealed class WatchedForge(IForge inner, Runtime runtime, string path, s
 
     private async Task<T> Watch<T>(T answer, Func<T, string?> why, CancellationToken ct)
     {
-        if (why(answer) is { Length: > 0 }) await runtime.AskForgeAsync(path, canonical, ct);
+        // A held rate limit is no sign of a lost sign-in, and a check would be held too: the cache keeps its answer.
+        if (why(answer) is { Length: > 0 } reason && !ForgeLimit.IsHold(reason)) await runtime.AskForgeAsync(path, canonical, ct);
         return answer;
     }
 }
@@ -163,6 +199,12 @@ public sealed partial record Runtime
     /// reach <c>this</c>, so the default cannot be written here.
     /// </summary>
     public Func<string, string?, CancellationToken, Task<ForgeSignInAnswer>>? ForgeProbe { get; init; }
+
+    /// <summary>
+    /// Which forge hosts are held for a used-up rate limit. The forges <see cref="WithGit"/> makes and the beat
+    /// read this one store, so what the forge holds is what the board is told.
+    /// </summary>
+    public ForgeLimit ForgeLimits { get; init; } = new();
 
     /// <summary>
     /// The forge's answer to whether this runner is signed in to <paramref name="canonical"/>, held and
@@ -224,27 +266,61 @@ public sealed partial record Runtime
 
     /// <summary>
     /// Whether this runner is signed in to its forge, as the board is told on every beat: the worst over
-    /// the checkouts it serves that have an answer, and any clone made under the workspace since. Null
-    /// until one has - a runner with no checkout, or one whose forge has never been reachable. The reason
-    /// is one line, masked and at most <see cref="RunnerForge.MaxWhyLength"/> characters, beside
+    /// the checkouts it serves that have an answer, and any clone made under the workspace since - <c>fails</c>
+    /// first. Then <c>limited</c>, with the latest time among the hosts those checkouts use that are held for
+    /// a used-up rate limit, read from <see cref="ForgeLimits"/> at the clock. A hold is no sign-in answer, so
+    /// the sign-in answers held beneath it come back by themselves once it ends, with no new <c>gh</c> call.
+    /// Null until there is one - a runner with no checkout, or one whose forge has never been reachable. The
+    /// reason is one line, masked and at most <see cref="RunnerForge.MaxWhyLength"/> characters, beside
     /// <c>fails</c> only.
     /// </summary>
-    public (string State, string? Why)? ForgeAnswer()
+    public (string State, string? Why, DateTimeOffset? Until)? ForgeAnswer()
     {
         var served = Checkouts.Select(c => ForgeCache.Latest(c.Path)).OfType<ForgeSignInAnswer>();
         var cloned = Settings.Workspace is { } workspace && !Settings.IsWorkspaceOff(workspace)
             ? ForgeCache.LatestUnder(workspace)
             : [];
 
-        return FoldForge(served.Concat(cloned));
+        var folded = FoldForge(served.Concat(cloned));
+        if (folded is { State: RunnerForge.Fails }) return folded;
+
+        var now = Clock.GetUtcNow();
+        DateTimeOffset? latest = null;
+        foreach (var host in ForgeHosts())
+        {
+            if (ForgeLimits.Until(host, now) is { } until && (latest is null || until > latest)) latest = until;
+        }
+
+        return latest is { } held ? (RunnerForge.Limited, null, held) : folded;
+    }
+
+    /// <summary>The forge hosts this runner's checkouts use, each once: the served ones, and any clone made under the workspace since.</summary>
+    private IEnumerable<string> ForgeHosts()
+    {
+        var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in Checkouts)
+        {
+            if (ForgeCache.HostOf(c.Path, c.Remote) is { } host) hosts.Add(host);
+        }
+
+        if (Settings.Workspace is { } workspace && !Settings.IsWorkspaceOff(workspace))
+        {
+            foreach (var path in ForgeCache.PathsUnder(workspace))
+            {
+                if (ForgeCache.HostOf(path, null) is { } host) hosts.Add(host);
+            }
+        }
+
+        return hosts;
     }
 
     /// <summary>
-    /// The worst of some sign-in answers, as the board is told: <c>fails</c>, then <c>works</c>. Null with
+    /// The worst of some sign-in answers, as the board is told: <c>fails</c>, then <c>limited</c>, then <c>works</c>. Null with
     /// no answer. The reason, beside <c>fails</c> only, is one line, masked and at most
-    /// <see cref="RunnerForge.MaxWhyLength"/> characters.
+    /// <see cref="RunnerForge.MaxWhyLength"/> characters. There is never a time: that is a hold's, which
+    /// <see cref="ForgeAnswer"/> adds.
     /// </summary>
-    public static (string State, string? Why)? FoldForge(IEnumerable<ForgeSignInAnswer> answers)
+    public static (string State, string? Why, DateTimeOffset? Until)? FoldForge(IEnumerable<ForgeSignInAnswer> answers)
     {
         var answer = RunnerForge.Worst(answers.Select(a => (a.State, a.Why)));
         if (answer is not { } worst) return null;
@@ -253,7 +329,7 @@ public sealed partial record Runtime
         var first = (worst.Why ?? "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
         var why = worst.State == RunnerForge.Fails ? Scrub.Lines([first]).FirstOrDefault() : null;
         if (why is { Length: > RunnerForge.MaxWhyLength }) why = why[..RunnerForge.MaxWhyLength];
-        return (worst.State, why);
+        return (worst.State, why, null);
     }
 
     /// <summary>

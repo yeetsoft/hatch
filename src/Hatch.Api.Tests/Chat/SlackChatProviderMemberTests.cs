@@ -282,6 +282,7 @@ public class SlackChatProviderMemberTests
     [Theory]
     [InlineData("""{"ok":false,"error":"channel_not_found"}""")]
     [InlineData("""{"ok":true,"channel":{"id":"D1","is_im":true}}""")]
+    [InlineData("""{"ok":true,"channel":{"id":"G1","name":"mpdm-ada--grace-1","is_mpim":true,"is_private":true}}""")]
     public async Task NoChannel_OrOneWithNoName_IsANullChannel_NotARefusal(string body)
     {
         var found = await NewProvider(Stub(Ok(body)), out _).FindChannelAsync(Token, "C1", default);

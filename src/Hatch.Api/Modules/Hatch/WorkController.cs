@@ -32,13 +32,13 @@ public class WorkController(
     IOptions<HatchOptions> hatchOptions, RankService ranks, ICallerIdentity caller, Runners runners,
     IAuthService? keys = null, RunnerSessions? sessions = null, ChangelogMessages? chat = null,
     ChatOutbox? chatOutbox = null, ChatLinks? links = null, ReviewShare? reviewShare = null,
-    ISiteSettingsService? siteSettings = null) : ControllerBase
+    ISiteSettingsService? siteSettings = null, TreeShare? treeShare = null, LoadShare? loadShare = null) : ControllerBase
 {
-    private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners, siteSettings);
+    private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners, siteSettings, treeShare, loadShare);
 
     /// <summary>
     /// Null with no key service to elect against - the same guard
-    /// <see cref="TrainNotesAsync"/> reads before <see cref="Runners.DrivesAsync"/>.
+    /// <see cref="TrainNotesAsync"/> reads before <see cref="Runners.DrivenByAsync"/>.
     /// </summary>
     private readonly TrainActs? _trainActs = keys is null ? null : new TrainActs(db, runners, keys);
 
@@ -447,23 +447,33 @@ public class WorkController(
             (signs, forges) = await CallerAnswersAsync(signing, signingWhy, forge, forgeWhy, runner, ct);
         }
 
-        var load = await _dispatch.LoadAsync(ScanCaller.Queue, ct);
+        var load = await _dispatch.SharedLoadAsync(ScanCaller.Queue, ct);
 
         var scan = await _dispatch.ScanAsync(ScanCaller.Queue, offsetMinutes, ancestorKey, null, repos, mine, ct, principal, markDeadlocks: true, tags: tags, projects: projects,
             asking: Asking(string.IsNullOrWhiteSpace(asRunner) ? runner : asRunner), models: models, has: hasDeclared,
             refusal: asRefusal, signing: signs, forge: forges, load: load);
         if (scan.Failure is not null) return BadRequest(scan.Failure);
 
+        // The load's tree, with this caller's own scope laid over it: the one tree the whole request reads, for the
+        // rows' projection and for the idle sentences, rather than one built for each.
+        var reader = load.Tree.WithVisible(await PriorityTree.VisibleIdsAsync(db, ct));
+
         var taken = takers
             ? await _dispatch.TakersAsync(ScanCaller.Queue, offsetMinutes, runners.Cutoff(time.GetUtcNow()), ct, load)
             : null;
 
+        // The rows the answer carries whole. An idle read folds the rest to a stub
+        // that names no text, so only these are read for text and projected; any
+        // other read carries every row.
+        var projected = idle ? scan.Rows.Where(r => r.Blocked is null).ToList() : scan.Rows;
+
         // The scan's rows carry no description, or only the ones a brief limit
-        // asked for. The default answer carries every one, read once here.
+        // asked for. The default answer carries every one, read once here, and an
+        // idle read loads text for the whole rows only.
         // Without them, a row whose text the scan did read for its brief limit is
         // emptied too, so the field means one thing whichever rows were read.
         if (descriptions)
-            await ScanCandidates.LoadDescriptionsAsync(db, scan.Rows.Select(r => r.Issue).ToList(), ct);
+            await ScanCandidates.LoadDescriptionsAsync(db, projected.Select(r => r.Issue).ToList(), ct);
         else
             foreach (var row in scan.Rows)
             {
@@ -474,9 +484,8 @@ public class WorkController(
         // One projection for the whole list. The per-issue one would be three
         // queries a row, which is what makes a scan of a board a thing nobody
         // runs twice. An idle read projects only the rows nothing folded.
-        var projected = idle ? scan.Rows.Where(r => r.Blocked is null).ToList() : scan.Rows;
         var issues = await IssueProjection.ToDtosAsync(
-            db, actors, projected.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct);
+            db, actors, projected.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct, tree: reader);
 
         var notes = await TrainNotesAsync(scan, string.IsNullOrWhiteSpace(asRunner) ? runner : asRunner, ct);
 
@@ -504,7 +513,7 @@ public class WorkController(
 
         if (!idle) return scan.Rows.Select(Entry).ToList();
 
-        var tree = await PriorityTree.ForReaderAsync(db, actors, ct);
+        var tree = reader;
         return Ok((IReadOnlyList<IdleQueueRowDto>)scan.Rows.Select(r => r.Blocked is null
             ? new IdleQueueRowDto(
                 issues[r.Issue.Id].Key, r.Issue.Title, issues[r.Issue.Id].Priority, r.ProjectLevel, null, r.BlockedKind, Entry(r))
@@ -528,6 +537,8 @@ public class WorkController(
         if (Columns.Merges(scan.Statuses) is not { } merges) return notes;
 
         var now = time.GetUtcNow();
+        // One runner asks, so what it drives is read once, by the first row that needs it.
+        IReadOnlySet<string>? driven = null;
         foreach (var row in scan.Rows.Where(r => r.From.Id == merges.Id))
         {
             var issue = row.Issue;
@@ -540,7 +551,7 @@ public class WorkController(
             }
 
             if (!string.IsNullOrWhiteSpace(asking) && keys is not null
-                && !await runners.DrivesAsync(db, keys, asking, project.Key, now, ct))
+                && !(driven ??= await runners.DrivenByAsync(db, keys, asking, now, ct)).Contains(project.Key))
             {
                 notes[issue.Id] = $"this runner does not drive {project.Key}'s merge train, so it only reports a merge made by hand";
                 continue;
@@ -680,9 +691,10 @@ public class WorkController(
         // outside; the rest are read off the pull request, below.
         var contributionRows = await db.Contributions.AsNoTracking()
             .Where(c => (c.HeadBranch != null || c.PullRequestUrl != null) && checkIds.Contains(c.IssueId))
-            .Select(c => new { c.IssueId, c.HeadBranch, c.PullRequestUrl })
+            .Select(c => new { c.IssueId, c.HeadBranch, c.PullRequestUrl, PreApproved = c.PreApprovedFor != null })
             .ToListAsync(ct);
         var contributionsByIssue = contributionRows.ToDictionary(c => c.IssueId);
+        var preApprovedContributions = contributionRows.Where(c => c.PreApproved).Select(c => c.IssueId).ToHashSet();
         var contributionPullRequests = contributionRows.ToDictionary(c => c.IssueId, c => c.PullRequestUrl);
 
         // The pull request is the pointer to an issue's change: its contribution's
@@ -724,7 +736,7 @@ public class WorkController(
                 outages: outages, issueKey: IssueKey.Format(i.Project!.Key, i.Number)));
             var marked = merging.Where(i => i.BroughtCurrentAt is not null).Select(i => i.Id).ToList();
             var statusChanges = await BroughtCurrent.LatestStatusChangesAsync(db, marked, ct);
-            trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges, outages.FixIssueIds);
+            trainSlots = Dispatch.Train(merging.Select(MergesRow.Of).ToList(), judged, effective, verdicts, statusChanges, outages.FixIssueIds);
         }
 
         // The windows in the two judges that run out on their own, taken over
@@ -767,7 +779,8 @@ public class WorkController(
             var bringCurrent = reviewHeld.Contains(i)
                 && ReviewWork.Judge(
                     i, merged, built, recordedBranches.GetValueOrDefault(i.Id), trunks: reviewOutages,
-                    mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, RecordedBranches.OwnPullRequest(i.PullRequestUrl, contributionPullRequests.GetValueOrDefault(i.Id))))
+                    mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, RecordedBranches.OwnPullRequest(i.PullRequestUrl, contributionPullRequests.GetValueOrDefault(i.Id)),
+                        preApprovedContributions.Contains(i.Id)))
                     is { BringCurrent: true };
             var mergeWork = merges is not null && i.StatusId == merges.Id
                 ? MergeWork.Judge(
@@ -811,6 +824,101 @@ public class WorkController(
         }).ToList();
 
         return new ReviewShare.Built(answer, flips.Count > 0 ? flips.Min() : null);
+    }
+
+    /// <summary>How far back a finished ticket's open pull request is looked for. Older ones are a person's.</summary>
+    public static readonly TimeSpan FinishedPullRequestWindow = TimeSpan.FromDays(30);
+
+    /// <summary>The most rows <see cref="GetFinishedPullRequests"/> answers with, newest first - the runner reads an open-pull-request list of about this size.</summary>
+    public const int FinishedPullRequestLimit = 100;
+
+    /// <summary>
+    /// The tickets in a done column, finished lately, whose recorded pull request the board still holds as
+    /// open - what a runner looks up in the open-pull-request list it already reads, to close one that
+    /// changes no files.
+    /// </summary>
+    /// <remarks>
+    /// <para>The board cannot see the forge, so a merged pull request is listed too: a merge leaves
+    /// <see cref="EfHatchIssue.PullRequestClosedAt"/> empty. That is why the window is bounded, and why the
+    /// runner never reads a single pull request for a row: one the open list does not hold costs nothing.</para>
+    ///
+    /// <para>Left out: a pull request that came in as a contribution, one that any ticket outside a done
+    /// column also records, and a project that lands on the trunk or whose repositories the caller holds no
+    /// checkout of. Four statements however many rows, and no description, tree or share.</para>
+    /// </remarks>
+    [HttpGet("finished-pull-requests")]
+    public async Task<ActionResult<IReadOnlyList<FinishedPullRequestDto>>> GetFinishedPullRequests(
+        [FromQuery] List<string>? remote = null,
+        [FromQuery] bool? standing = null,
+        CancellationToken ct = default)
+    {
+        var repos = RepositoryDeclaration.From(remote, standing, null);
+        if (!repos.IsDeclared) return new List<FinishedPullRequestDto>();
+
+        var statuses = await _dispatch.OrderedStatusesAsync(ct);
+        var terminal = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToList();
+        if (terminal.Count == 0) return new List<FinishedPullRequestDto>();
+
+        var since = time.GetUtcNow() - FinishedPullRequestWindow;
+        var projects = (await db.Projects.BoardsOnly().AsNoTracking()
+                .Include(p => p.Repositories)
+                .Where(p => p.Kind == ProjectKinds.Board && p.Landing == Landings.PullRequest
+                    && db.Issues.Any(i => i.ProjectId == p.Id && terminal.Contains(i.StatusId) && i.ClosedAt >= since
+                        && i.PullRequestUrl != null && i.PullRequestClosedAt == null))
+                .ToListAsync(ct))
+            .Where(p => Dispatch.HoldsCheckout(p.Repositories, repos))
+            .ToDictionary(p => p.Id);
+        if (projects.Count == 0) return new List<FinishedPullRequestDto>();
+
+        var projectIds = projects.Keys.ToList();
+        var rows = await db.Issues.BoardsOnly().AsNoTracking()
+            .Where(i => projectIds.Contains(i.ProjectId) && terminal.Contains(i.StatusId) && i.ClosedAt >= since
+                && i.PullRequestUrl != null && i.PullRequestUrl != "" && i.PullRequestClosedAt == null)
+            .OrderByDescending(i => i.ClosedAt).ThenByDescending(i => i.Id)
+            .Select(i => new { i.Id, i.ProjectId, i.Number, i.PullRequestUrl, i.PullRequestHeadBranch })
+            .ToListAsync(ct);
+        if (rows.Count == 0) return new List<FinishedPullRequestDto>();
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var contributions = (await db.Contributions.AsNoTracking()
+                .Where(c => ids.Contains(c.IssueId))
+                .Select(c => new { c.IssueId, c.PullRequestUrl, c.HeadBranch })
+                .ToListAsync(ct))
+            .ToDictionary(c => c.IssueId);
+
+        // A pull request an unfinished ticket also records is that ticket's to decide.
+        var urls = rows.Select(r => r.PullRequestUrl!).Distinct().ToList();
+        var shared = (await db.Issues.BoardsOnly().AsNoTracking()
+                .Where(i => !terminal.Contains(i.StatusId) && i.PullRequestUrl != null && urls.Contains(i.PullRequestUrl))
+                .Select(i => i.PullRequestUrl!)
+                .Distinct()
+                .ToListAsync(ct))
+            .Select(u => u.Trim().TrimEnd('/'))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return rows
+            .Where(r =>
+            {
+                var c = contributions.GetValueOrDefault(r.Id);
+                return !RecordedBranches.SamePullRequest(r.PullRequestUrl, c?.PullRequestUrl)
+                    && !shared.Contains(r.PullRequestUrl!.Trim().TrimEnd('/'));
+            })
+            .Take(FinishedPullRequestLimit)
+            .Select(r =>
+            {
+                var project = projects[r.ProjectId];
+                var c = contributions.GetValueOrDefault(r.Id);
+                return new FinishedPullRequestDto(
+                    IssueKey.Format(project.Key, r.Number),
+                    project.Key,
+                    project.Repositories
+                        .OrderBy(x => x.SortOrder)
+                        .Select((x, at) => new WorkRepositoryDto(x.Remote, x.Canonical, x.BaseBranch, at == 0, repos.Match(x.Canonical)))
+                        .ToList(),
+                    r.PullRequestUrl!,
+                    RecordedBranches.Of(r.PullRequestUrl, c?.PullRequestUrl, c?.HeadBranch, r.PullRequestHeadBranch));
+            })
+            .ToList();
     }
 
     /// <summary>
@@ -1018,7 +1126,7 @@ public class WorkController(
         if (wip is not null) await Wip.ReadDecisionsAsync(db, wip, tree, ct);
         var parent = family.ParentOf(issue.Id);
         var sendBackStreak = Columns.Implementation(statuses) is { } implementation
-            ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, ct)
+            ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, claims.StallResumeLimit, ct)
             : 0;
         var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
         var (preApprovalLevel, preApprovalFromKey) = gate.EffectivePreApproval(issue.Id);
@@ -1374,7 +1482,8 @@ public class WorkController(
             if (chatOutbox is not null && links is not null)
             {
                 var content = QuestionChatContent.Build(
-                    links, question.Id, key, issue.Title, question.Body, null, QuestionLevels.Normalise(question.Level));
+                    links, question.Id, key, issue.Title, question.Body, null, QuestionLevels.Normalise(question.Level),
+                    settle: await QuestionSettleNotes.ReadAsync(db, now, question.Id, ct));
                 await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{question.Id}", issue.ProjectId, content, ct);
             }
         }
@@ -1441,6 +1550,13 @@ public class WorkController(
         var from = statuses.First(s => s.Id == issue.StatusId);
 
         var now = time.GetUtcNow();
+
+        // The guards the row and the columns answer alone come first, so a
+        // merge refused on them reads nothing more: the claim lineage below
+        // reads the whole board, and every runner reports a merge it sees.
+        if (MergedGate.RowRefusal(statuses, from, issue.PullRequestUrl, request.Url) is { } early)
+            return Conflict(early);
+
         var claimed = new ClaimGate(claims, now, null, await claims.LineageAsync(db, actors, now, ct));
 
         // The same guards the queue's train note runs on a read: one function,
@@ -1653,6 +1769,135 @@ public class WorkController(
     }
 
     /// <summary>
+    /// Declares a ticket whose open pull request changes no files finished with
+    /// no code. The pull request stays recorded, and the close hop carries the
+    /// ticket as it does any declared one. A ticket in the merge column goes
+    /// back to the review column in the same save, since nothing there is left
+    /// to merge and the close hop only reads the review column.
+    /// </summary>
+    /// <remarks>
+    /// The board cannot see the forge, so "open, and no changed files" is the
+    /// runner's word. Everything the board can see has to agree with it: every
+    /// bound repository's merge check reads <see cref="MergeVerdicts.None"/>,
+    /// and the one branch among them stands at the head the runner read. Two
+    /// named branches may mean code that merged in another repository, so that
+    /// is refused.
+    ///
+    /// <para>Takes no claim and posts no comment. A second call for a ticket
+    /// already declared judges the same refusals and then writes nothing.</para>
+    /// </remarks>
+    [HttpPost("{key}/emptied")]
+    public async Task<ActionResult<IssueDto>> EmptiedWork(
+        string key, PullRequestEmptiedRequest request, CancellationToken ct)
+    {
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
+            .Include(i => i.Contribution)
+            .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (issue is null) return NotFound();
+
+        var statuses = await _dispatch.OrderedStatusesAsync(ct);
+        var from = statuses.First(s => s.Id == issue.StatusId);
+
+        var review = Columns.AwaitingReview(statuses);
+        if (review is null)
+            return Conflict("there is no review column on this board, so there is nowhere for this to finish");
+        if (from.Id != review.Id && !from.MergesPullRequest)
+            return Conflict(
+                $"\"{from.Name}\" is neither the review column nor the merge column - an empty pull request only matters there");
+        if (issue.Project!.Landing == Landings.Trunk)
+            return Conflict("this project lands on the trunk, so there is no pull request to read as empty");
+
+        var recorded = issue.PullRequestUrl?.Trim();
+        if (string.IsNullOrEmpty(recorded))
+            return Conflict("no pull request is recorded on this issue, so there is nothing to read as empty");
+
+        var url = request.Url?.Trim() ?? "";
+        if (!string.Equals(url, recorded, StringComparison.Ordinal))
+            return Conflict($"\"{url}\" is not the pull request recorded on this issue");
+
+        if (RecordedBranches.SamePullRequest(recorded, issue.Contribution?.PullRequestUrl))
+            return Conflict("this pull request came in as a contribution, so a person decides what an empty one means");
+
+        var bound = issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList();
+        var merges = (await _dispatch.MergeChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []);
+        if (bound.FirstOrDefault(r => merges.All(m => m.Canonical != r.Canonical)) is { } unchecked_)
+            return Conflict($"no runner has checked {unchecked_.Canonical} for this issue's branch yet");
+
+        var counted = ReviewWork.Counted(bound, merges);
+        if (counted.FirstOrDefault(m => m.Verdict != MergeVerdicts.None) is { } holding)
+            return Conflict(
+                $"the merge check on {holding.Canonical} reads {holding.Verdict}, so the branch is not already in the trunk");
+
+        var named = counted.Where(m => m.Branch is { Length: > 0 }).ToList();
+        if (named.Count != 1)
+            return Conflict(named.Count == 0
+                ? "no merge check names a branch, so there is nothing to show the work is already in the trunk"
+                : $"{named.Count} repositories have a branch for this issue, and one of them may hold code that merged elsewhere");
+
+        var branch = named[0];
+        var head = request.HeadSha?.Trim() ?? "";
+        if (!string.Equals(branch.BranchSha, head, StringComparison.Ordinal))
+            return Conflict($"\"{head}\" is not where the merge check read {branch.Branch} - read it again");
+
+        // One tree for every gate below, as HopWork builds it.
+        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        var family = await FamilyGate.ForAsync(db, actors, statuses, ct, tree);
+        var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
+
+        if (family.OpenChildren(issue.Id).Count > 0)
+            return Conflict("this issue has children that are not done, so it has not finished");
+        if (gate.WaitingOn(issue.Id, statuses) is { } storyKey)
+            return Conflict($"this task's work is on {storyKey}'s branch, and it waits for that pull request");
+
+        var now = time.GetUtcNow();
+        var claimed = new ClaimGate(claims, now, null, await claims.LineageAsync(db, actors, now, ct, tree));
+        if (claimed.Held(issue) is { } holder) return Conflict(holder);
+
+        var letGo = await LetGo.ForIssueAsync(db, issue.Id, ct);
+        if (Dispatch.StalledFold(issue.Held, issue.StalledAt, issue.StalledWhy, letGo,
+                claims.StallResumeSeconds, claims.StallResumeLimit, now) is { } stalled)
+            return Conflict(stalled.Sentence);
+        if (gate.ProjectLevel(issue.Id) == ProjectPriorities.Paused)
+            return Conflict($"project {issue.Project!.Key} is paused - a person set it aside");
+        if (gate.Effective(issue.Id).Level == PriorityLevels.Paused)
+            return Conflict("this issue is paused - a person set it aside");
+        if (gate.EffectiveHumanWork(issue.Id).Human)
+            return Conflict("this issue is human work, so a person says when it is finished");
+        if (gate.EffectiveQuestion(issue.Id) is not null)
+            return Conflict("a question on this issue or above it is still open");
+
+        if (NoCode.Declared(issue))
+            return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
+
+        var actor = await caller.ActorNameAsync(ct);
+
+        if (from.Id != review.Id)
+        {
+            issue.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = actor,
+                Kind = EfHatchIssueEvent.StatusChanged,
+                Payload = JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, review, ("emptied", true))),
+                At = now,
+            });
+
+            issue.Rank = await ranks.BottomAsync(review.Id, ct);
+            issue.StatusId = review.Id;
+            issue.ClosedAt = Columns.ClosedAt(from, review, now, issue.ClosedAt);
+            foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, review, actor, now, ct))
+                issue.Events.Add(ended);
+        }
+
+        issue.Events.Add(NoCode.Declare(
+            issue, NoCode.EmptiedReason(recorded, branch.Branch!, branch.Trunk), recorded, actor, now));
+        await db.SaveChangesAsync(ct);
+
+        return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
+    }
+
+    /// <summary>
     /// The trunk-landing counterpart of <see cref="MergedWork"/>: a path into a
     /// terminal column without the operator pressing it, because the owner's
     /// choice to land on the trunk, judged landed and green, <em>is</em> the
@@ -1749,6 +1994,9 @@ public class WorkController(
     /// issue - a closed pull request is not a decision the forge made for the
     /// board, only a fact for a person to act on - so it only records when the
     /// close was first read.
+    /// A done column takes it too: the runner closes an empty pull request left
+    /// open on a finished ticket, and this takes the ticket off
+    /// <see cref="GetFinishedPullRequests"/>.
     /// </summary>
     /// <remarks>
     /// Takes no claim, and deliberately does not mirror <see cref="MergedWork"/>
@@ -1770,9 +2018,9 @@ public class WorkController(
         var statuses = await _dispatch.OrderedStatusesAsync(ct);
         var from = statuses.First(s => s.Id == issue.StatusId);
 
-        if (!from.MergesPullRequest)
+        if (!from.MergesPullRequest && !from.IsTerminal)
             return Conflict(
-                $"\"{from.Name}\" does not merge the pull request - a closed pull request only matters to the merge column");
+                $"\"{from.Name}\" neither merges the pull request nor finishes the ticket - a closed pull request only matters to the merge column and the done columns");
 
         var recorded = issue.PullRequestUrl?.Trim();
         if (string.IsNullOrEmpty(recorded))
@@ -2087,7 +2335,7 @@ public class WorkController(
         var hopParent = family.ParentOf(issue.Id);
         var implementationStatus = Columns.Implementation(statuses);
         var sendBackStreak = implementationStatus is { } implementation
-            ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, ct)
+            ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, claims.StallResumeLimit, ct)
             : 0;
         var lastCheckFindings = issue.StatusId == implementationStatus?.Id
             && await LastVerdict.ForIssueAsync(db, issue.Id, ct)
@@ -2139,11 +2387,15 @@ public class WorkController(
 
         var hopped = hop && blocked is null;
         var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, trunkOutages, fixOutages);
-        var asksReleaseNote = issue.ParentId is null && !hopped && kind == WorkKinds.Advance
+        var asksReleaseNote = issue.ParentId is null && EfHatchIssue.InChangelog(issue.Type) && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
         var verifies = issue.Type == "epic" && children.Count > 0 && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
         var serving = verifies ? await ServingAsync(issue, ct) : null;
+        // The area and level a climb filed the issue for. Not on a hop: no session is spawned for one.
+        var climb = !hopped && issueDto.ClimbLevel is { } climbLevel
+            ? await IssueClimbLevels.ForWorkAsync(db, climbLevel, issue.ProjectId, ct)
+            : null;
         var releaseNoteFor = await ReleaseNoteForAsync(issue.Id, ct);
         var offersNoCode = rowTo is null ? (bool?)null : rowTo.IsTerminal || rowTo.IsDeferred || Columns.AtOrPastReview(statuses, rowTo.Id);
 
@@ -2247,7 +2499,13 @@ public class WorkController(
             !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null,
             outages,
             modelChoice,
-            serving);
+            serving,
+            // Where in chat the ticket came from. Not on a hop: no session is spawned for one.
+            !hopped && issue.ChatProvider is { } chatProvider
+                ? new WorkChatOriginDto(chatProvider, issue.ChatChannelName)
+                : null,
+            issue.Project!.KeysPickModels,
+            climb);
     }
 
     /// <summary>
@@ -2569,7 +2827,7 @@ public class WorkController(
 
         return (
             signs ?? (judgeSigning ? RunnerDeclaration.SigningOf(name, live) : SigningDeclaration.Unjudged),
-            forges ?? RunnerDeclaration.ForgeDeclarationOf(name, live));
+            forges ?? RunnerDeclaration.ForgeDeclarationOf(name, live, now));
     }
 
     internal static List<string> ProjectKeys(IEnumerable<string>? raw) =>

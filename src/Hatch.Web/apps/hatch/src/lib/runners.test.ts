@@ -29,6 +29,7 @@ import {
   orderSentence,
   isControllable,
   liveLoopSessions,
+  sessionPassesLine,
   runnerActionable,
   sessionControllable,
   sessionOrder,
@@ -70,7 +71,7 @@ import {
   TOKEN_WARN_PERCENT,
   ACTIVITY_TONES,
 } from './runners';
-import type { Runner, RunnerFailure, RunnerSession, Status } from '../types';
+import type { Part, Runner, RunnerFailure, RunnerSession, RunnerTakenOver, Status } from '../types';
 import { resetClockWords } from './attention';
 import type { RunnerBounds } from './runners';
 import { agoPhrase } from './claim';
@@ -699,6 +700,29 @@ describe('forgeWords', () => {
     expect(forgeWords(runner({ forge: 'fails' }))).toBe('Forge sign-in fails');
   });
 
+  it('says until when a limited forge lifts its limit, in the way a failure says its time', () => {
+    const later = at(3_600_000);
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: later }), NOW)).toBe(
+      `Forge limited until ${resetClockWords(new Date(later), NOW)}`,
+    );
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: later }), NOW)).toMatch(/^Forge limited until \d{1,2}:\d{2}[ap]m$/);
+  });
+
+  it('names the day where the limit lifts on a later one', () => {
+    const tomorrow = at(30 * 3_600_000);
+    const words = forgeWords(runner({ forge: 'limited', forgeUntil: tomorrow }), NOW);
+    expect(words).toBe(`Forge limited until ${resetClockWords(new Date(tomorrow), NOW)}`);
+    expect(words).toContain(' at ');
+  });
+
+  it('says nothing of a limit that has passed, has no time, or has a time it cannot read', () => {
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: at(-1000) }), NOW)).toBeNull();
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: at(0) }), NOW)).toBeNull();
+    expect(forgeWords(runner({ forge: 'limited' }), NOW)).toBeNull();
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: null }), NOW)).toBeNull();
+    expect(forgeWords(runner({ forge: 'limited', forgeUntil: 'soon' }), NOW)).toBeNull();
+  });
+
   it('reads a word it does not know as no answer', () => {
     expect(forgeWords(runner({ forge: 'maybe' as never }))).toBeNull();
     expect(forgeFails(runner({ forge: 'maybe' as never }))).toBe(false);
@@ -709,6 +733,7 @@ describe('forgeFails', () => {
   it('is true only for a runner whose forge sign-in fails', () => {
     expect(forgeFails(runner({ forge: 'fails' }))).toBe(true);
     expect(forgeFails(runner({ forge: 'works' }))).toBe(false);
+    expect(forgeFails(runner({ forge: 'limited', forgeUntil: at(3_600_000) }))).toBe(false);
     expect(forgeFails(runner({ forge: null }))).toBe(false);
     expect(forgeFails(runner())).toBe(false);
   });
@@ -1893,5 +1918,104 @@ describe('releaseFailureWords', () => {
   it('draws a kind this build does not know as it came', () => {
     expect(releaseFailureWords('disk-full', 'build-box')).toBe('build-box hit a failure (disk-full)');
     expect(releaseFailureWords('board-paused', 'build-box')).toBe('build-box hit a failure (board-paused)');
+  });
+});
+
+describe('a taken-over runner', () => {
+  const held = (over: Partial<RunnerTakenOver> = {}): RunnerTakenOver => ({
+    by: 'Ada',
+    since: at(-3_600_000),
+    state: 'held',
+    canGiveBack: true,
+    conversationId: null,
+    conversationTitle: null,
+    ...over,
+  });
+  const quiet = at(-GONE_AFTER * 1000 - 1000);
+
+  it('is held over working, idle, paused, stopping and not started', () => {
+    const takenOver = held();
+
+    expect(runnerGlyphState(runner({ takenOver, sessions: [session({ id: 1, claimKey: 'AER-1' })] }), NOW)).toBe('held');
+    expect(runnerGlyphState(runner({ takenOver, sessions: [session({ id: 1 })] }), NOW)).toBe('held');
+    expect(runnerGlyphState(runner({ takenOver, sessions: [session({ id: 1, state: 'paused' })] }), NOW)).toBe('held');
+    expect(runnerGlyphState(runner({ takenOver, sessions: [session({ id: 1, state: 'stopping' })] }), NOW)).toBe('held');
+    expect(runnerGlyphState(runner({ takenOver, lastSeenAt: null }), NOW)).toBe('held');
+  });
+
+  it('loses to throttled, exhausted, agent-down and gone', () => {
+    const takenOver = held();
+    const states = (over: Partial<RunnerSession>) => runner({ takenOver, sessions: [session({ id: 1, ...over })] });
+
+    expect(runnerGlyphState(states({ throttledUntil: at(1000) }), NOW)).toBe('throttled');
+    expect(runnerGlyphState(states({ exhaustedUntil: at(1000) }), NOW)).toBe('exhausted');
+    expect(runnerGlyphState(states({ agentDownUntil: at(60_000), agentDownKind: 'signed-out' }), NOW)).toBe('agent-down');
+    expect(runnerGlyphState(states({ lastSeenAt: quiet }), NOW)).toBe('gone');
+    expect(runnerGlyphState(runner({ takenOver, sessions: [] }), NOW)).toBe('gone');
+  });
+
+  it('changes nothing for a runner no conversation holds', () => {
+    const sessions = [session({ id: 1, claimKey: 'AER-1' })];
+
+    expect(runnerGlyphState(runner({ sessions, takenOver: null }), NOW)).toBe('working');
+    expect(runnerGlyphState(runner({ sessions }), NOW)).toBe('working');
+  });
+
+  it('says who holds it and since when on the row', () => {
+    const since = at(-3_600_000);
+    const sessions = [session({ id: 1 })];
+    const clock = resetClockWords(new Date(since), NOW);
+
+    expect(rowSecondLine(runner({ sessions, takenOver: held({ since }) }), NOW)).toBe(`Taken over by Ada since ${clock}`);
+  });
+
+  it('says it is being given back while its loop puts its tree right', () => {
+    const since = at(-3_600_000);
+    const clock = resetClockWords(new Date(since), NOW);
+    const r = runner({ sessions: [session({ id: 1 })], takenOver: held({ since, state: 'returning' }) });
+
+    expect(runnerGlyphState(r, NOW)).toBe('held');
+    expect(rowSecondLine(r, NOW)).toBe(`Being given back - taken over by Ada since ${clock}`);
+  });
+
+  it('says a while ago for a time it cannot read', () => {
+    const r = runner({ sessions: [session({ id: 1 })], takenOver: held({ since: 'lately' }) });
+
+    expect(rowSecondLine(r, NOW)).toBe('Taken over by Ada since a while ago');
+  });
+});
+
+describe('sessionPassesLine', () => {
+  const r = runner({ name: 'Quill' });
+  const named: Pick<Part, 'runner'> = { runner: 'Quill' };
+
+  it('says why a session cannot take a pass', () => {
+    expect(sessionPassesLine(session({ passes: false, passesWhy: 'no sandbox here' }), r, named)).toBe(
+      'no passes: no sandbox here',
+    );
+  });
+
+  it('says nothing of a session that cannot and gives no reason', () => {
+    expect(sessionPassesLine(session({ passes: false, passesWhy: null }), r, named)).toBeNull();
+  });
+
+  it('says a session that never said is too old', () => {
+    expect(sessionPassesLine(session({ passes: null }), r, named)).toBe(
+      'named for the part, but too old to take a pass',
+    );
+    expect(sessionPassesLine(session(), r, named)).toBe('named for the part, but too old to take a pass');
+  });
+
+  it('says nothing of a session that takes passes', () => {
+    expect(sessionPassesLine(session({ passes: true }), r, named)).toBeNull();
+  });
+
+  it('says nothing where the part names another runner, none, or is not read', () => {
+    const cannot = session({ passes: false, passesWhy: 'no sandbox here' });
+
+    expect(sessionPassesLine(cannot, r, { runner: 'Other' })).toBeNull();
+    expect(sessionPassesLine(cannot, r, { runner: null })).toBeNull();
+    expect(sessionPassesLine(cannot, r, null)).toBeNull();
+    expect(sessionPassesLine(session({ passes: null }), r, null)).toBeNull();
   });
 });

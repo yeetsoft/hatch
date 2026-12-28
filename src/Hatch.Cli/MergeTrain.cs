@@ -41,6 +41,17 @@ public sealed class MergeTrain : IAsyncDisposable
     // passed, and a new sha is asked at once.
     private readonly Dictionary<(string Path, string Key), (string Sha, DateTimeOffset At)> _reviewAskedAt = [];
     private readonly HashSet<string> _seenClosed = [];
+
+    // When a project's rows were last read, for a runner that does not drive that project.
+    private readonly Dictionary<string, DateTimeOffset> _projectReadAt = [];
+
+    // An empty pull request's row: when it was last tried and at which head, and the head it was declared at.
+    private readonly Dictionary<(string Path, string Key), (string Sha, DateTimeOffset At)> _emptyTried = [];
+    private readonly Dictionary<(string Path, string Key), string> _emptyDeclared = [];
+
+    // A board without the emptied route is said once for the life of the train, not once a ticket.
+    private bool _saidNoEmptiedRoute;
+    private bool _saidNoFinishedRoute;
     private HashSet<string> _saidBefore = [];
     private readonly OutsideFiler _filer = new();
     private readonly PullRequestRepair _repair = new();
@@ -51,6 +62,14 @@ public sealed class MergeTrain : IAsyncDisposable
     // was written for; the same sentence twice running is not.
     private Dictionary<string, string> _walkedOn = [];
     private Dictionary<string, string> _walking = [];
+
+    // A merge the board has refused with the same sentence twice running, per issue: the row as it
+    // stood, the sentence, and when it was last reported. Every runner reports every merge it sees, on
+    // every tick, and each report costs the board a whole-board read before it can refuse it - so a
+    // refusal that is not going away is reported again only when its row changes or ReviewInterval has
+    // passed. A refusal the row does not show, such as a claim held on the issue, still clears within
+    // the interval.
+    private readonly Dictionary<string, (string Row, string Sentence, DateTimeOffset At)> _refusedMerge = [];
 
     private readonly CancellationTokenSource _stop = new();
     private Task? _clock;
@@ -124,14 +143,35 @@ public sealed class MergeTrain : IAsyncDisposable
         {
             while (!ct.IsCancellationRequested)
             {
+                // Read before the tick, so a project named while it runs ends the wait at once.
+                var named = runtime.Readout.ProjectNamed;
                 await TickAsync(runtime, ct);
-                await Task.Delay(interval, ct);
+
+                using var waking = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var wait = Task.Delay(WaitAfterTick(runtime.Readout, interval), runtime.Clock, waking.Token);
+                await Task.WhenAny(named, wait);
+
+                // Whichever ended first, the other must not leave a timer behind.
+                await waking.CancelAsync();
+                try { await wait; }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             }
         }
         catch (OperationCanceledException)
         {
         }
     }
+
+    /// <summary>How long a loop the board has told it drives nothing waits between looks, at the least.</summary>
+    public static readonly TimeSpan IdleInterval = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long the clock waits after a tick: <paramref name="interval"/>, or the longer of that and
+    /// <see cref="IdleInterval"/> when the board has told this loop it drives nothing. A loop not yet told
+    /// anything, and one whose drives have aged out, keeps <paramref name="interval"/>.
+    /// </summary>
+    internal static TimeSpan WaitAfterTick(ReadoutState readout, TimeSpan interval) =>
+        readout.DrivesTold && readout.DrivenProjects.Count == 0 && interval < IdleInterval ? IdleInterval : interval;
 
     /// <summary>Stops the clock first, then lets it go - the same order <see cref="Claim.ReleaseAsync"/> uses.</summary>
     public async ValueTask DisposeAsync()
@@ -152,8 +192,8 @@ public sealed class MergeTrain : IAsyncDisposable
     }
 
     /// <summary>
-    /// Takes the pull request, outside pull request, build, merge, update, pushback and landing
-    /// halves in that order, against what is in review right now. Nothing it does throws
+    /// Takes the pull request, outside pull request, build, empty pull request, merge, update, pushback
+    /// and landing halves in that order, against what is in review right now. Nothing it does throws
     /// out: a cause that persists across calls is said once and not every
     /// call.
     /// </summary>
@@ -234,13 +274,25 @@ public sealed class MergeTrain : IAsyncDisposable
         Drop(_seenSilentSkip, Mine);
         Drop(_seenBuild, Mine);
         Drop(_reviewAskedAt, Mine);
+        _projectReadAt.Remove(project);
+        Drop(_emptyTried, Mine);
+        Drop(_emptyDeclared, Mine);
         _seenClosed.RemoveWhere(k => Mine(k));
         foreach (var k in _walkedOn.Keys.Where(Mine).ToList()) _walkedOn.Remove(k);
         foreach (var k in _walking.Keys.Where(Mine).ToList()) _walking.Remove(k);
+        foreach (var k in _refusedMerge.Keys.Where(Mine).ToList()) _refusedMerge.Remove(k);
 
         var named = new System.Text.RegularExpressions.Regex($@"\b{System.Text.RegularExpressions.Regex.Escape(project)}-\d+\b");
         _saidBefore.RemoveWhere(line => named.IsMatch(line));
     }
+
+    /// <summary>
+    /// What a review row says that a refused merge could turn on: the pull request it names, the
+    /// head it is at, and the board's own merge judgement. A refusal remembered against one of these
+    /// is reported again as soon as any of them changes.
+    /// </summary>
+    private static string RowOf(ReviewCheckDto issue) =>
+        string.Join('\n', issue.PullRequestUrl, issue.PullRequestHeadSha, issue.MergeWork?.Kind, issue.MergeWork?.Sentence);
 
     /// <summary>
     /// A <c>409</c> from the merged route is walked on the first time: the row
@@ -304,7 +356,8 @@ public sealed class MergeTrain : IAsyncDisposable
         // PullRequestUrl is one field on one issue however many repositories
         // its project binds.
         var lists = new Dictionary<string, PullRequestListAnswer>();
-        await ReadPullRequestsAsync(runtime, complain, review, lists, ct);
+        var answers = new Dictionary<string, PullRequestAnswer>();
+        await ReadPullRequestsAsync(runtime, complain, review, lists, answers, ct);
 
         // A pull request recorded on the wrong ticket is put right before the filer looks, so the filer's own
         // live check finds it recorded and never files it as an outsider. Only the project's driver does it.
@@ -324,6 +377,15 @@ public sealed class MergeTrain : IAsyncDisposable
         // writes the board and touches no git but, rarely, one fetch of origin's refs (a waiting pull request
         // whose branch moved on), which moves no branch and no tree, so it never overlaps a session's work.
         await ReadBuildsAsync(runtime, complain, review, ct);
+
+        // Before the merge half, so an empty pull request is closed and not merged. The list is stale for a
+        // row this declares - the board has moved it - so no later half sees it.
+        var emptied = await CloseEmptyAsync(runtime, complain, review, answers, ct);
+        if (emptied.Count > 0) review = [.. review.Where(i => !emptied.Contains(i.Key))];
+
+        // A finished ticket's empty pull request is closed too. Its own read and its own failure: it touches
+        // no row of the review list, so nothing after it depends on it.
+        await CloseEmptyFinishedAsync(runtime, complain, lists, ct);
 
         await MergeApprovedAsync(runtime, complain, review, ct);
 
@@ -414,9 +476,15 @@ public sealed class MergeTrain : IAsyncDisposable
     /// </remarks>
     private async Task ReadPullRequestsAsync(
         Runtime runtime, Action<string> complain, IReadOnlyList<ReviewCheckDto> review,
-        Dictionary<string, PullRequestListAnswer> lists, CancellationToken ct)
+        Dictionary<string, PullRequestListAnswer> lists, Dictionary<string, PullRequestAnswer> answers, CancellationToken ct)
     {
         var failed = new HashSet<string>();
+        var readNow = new HashSet<string>();
+
+        // A remembered refusal goes with its row: an issue that has left review is forgotten.
+        foreach (var gone in _refusedMerge.Keys.Where(k => !review.Any(r => r.Key == k)).ToList())
+            _refusedMerge.Remove(gone);
+
         try
         {
             foreach (var issue in review)
@@ -436,6 +504,17 @@ public sealed class MergeTrain : IAsyncDisposable
                 }
 
                 if (failed.Contains(where.Path)) continue;
+
+                // A project this runner does not drive is read once per ReviewInterval, not every tick;
+                // readNow keeps a second row of the same project, in the tick that reads it, from being skipped.
+                var project = issue.ProjectKey;
+                if (!runtime.Readout.Drives(project) && !readNow.Contains(project))
+                {
+                    var at = runtime.Clock.GetUtcNow();
+                    if (_projectReadAt.TryGetValue(project, out var last) && at - last < ReviewInterval) continue;
+                    _projectReadAt[project] = at; // before the read, so a read that fails waits too
+                    readNow.Add(project);
+                }
 
                 var name = Path.GetFileName(where.Path.TrimEnd('/', '\\'));
                 var forge = runtime.Forge(where.Path, where.Canonical);
@@ -462,6 +541,8 @@ public sealed class MergeTrain : IAsyncDisposable
                     if (answer.Why is { } why) complain($"hatch: could not read pull requests in {name} - {why}");
                     continue;
                 }
+
+                answers[issue.Key] = answer;
 
                 // Reporting a merge somebody already made is every runner's; the closed record and
                 // the open put are the elected driver's alone.
@@ -498,6 +579,18 @@ public sealed class MergeTrain : IAsyncDisposable
 
                 if (state != PullRequestStates.Merged) continue;
 
+                // A refusal that stands is not reported again until its row changes or the interval
+                // passes. Carried into this tick's walk-ons all the same, so the line saying so stays
+                // one line while it lasts rather than lapsing on the ticks that skip.
+                var row = RowOf(issue);
+                var now = runtime.Clock.GetUtcNow();
+                if (_refusedMerge.TryGetValue(issue.Key, out var refused)
+                    && refused.Row == row && now - refused.At < ReviewInterval)
+                {
+                    NoteWalkOn(complain, issue.Key, refused.Sentence);
+                    continue;
+                }
+
                 (IssueDto? Issue, string? WalkOn) result;
                 try
                 {
@@ -512,9 +605,15 @@ public sealed class MergeTrain : IAsyncDisposable
 
                 if (result.WalkOn is not null)
                 {
+                    // The first 409 is a race and is asked again next tick, as it always was. The same
+                    // sentence a second time running is a refusal, and is remembered.
+                    if (_walkedOn.TryGetValue(issue.Key, out var before) && string.Equals(before, result.WalkOn, StringComparison.Ordinal))
+                        _refusedMerge[issue.Key] = (row, result.WalkOn, now);
                     NoteWalkOn(complain, issue.Key, result.WalkOn);
                     continue;
                 }
+
+                _refusedMerge.Remove(issue.Key);
 
                 var to = await ResolvedColumnNameAsync(runtime, result.Issue!.StatusId, ct);
                 runtime.Say.Line($"hatch: {PullRequestWords(issue.Key, to)}");
@@ -864,6 +963,14 @@ public sealed class MergeTrain : IAsyncDisposable
 
                 if (state == PullRequestStates.Closed) continue;
 
+                // Merging it would add nothing to the trunk. CloseEmptyAsync clears it where the board agrees;
+                // where it cannot, this says why the row stands.
+                if (state == PullRequestStates.Open && pr.ChangedFiles == 0)
+                {
+                    await SilentSkipAsync(runtime, EmptyPullRequestCause, issue, EmptyPullRequestSentence, ct);
+                    continue;
+                }
+
                 // Remembered at the branch's sha and the trunk's the verdict was read against: a project
                 // that merges a branch without bringing it current (UpdateBeforeMerge off) keeps the same
                 // branch sha while the trunk moves under it, and a refusal at one trunk - a conflict the
@@ -927,6 +1034,267 @@ public sealed class MergeTrain : IAsyncDisposable
             complain($"hatch: could not merge approved pull requests - {e.Message}");
         }
     }
+
+    private const string EmptyPullRequestCause = "empty pull request";
+
+    private const string EmptyPullRequestSentence = "Its pull request changes no files, so no runner merges it.";
+
+    /// <summary>
+    /// Finishes a ticket whose open pull request changes no files: declares it to the board, then closes
+    /// the pull request and keeps its branch. Only the project's driver does it. Returns the keys declared.
+    /// </summary>
+    /// <remarks>
+    /// The stored merge check is only where a row is picked from, and <c>clean</c> is picked as well as
+    /// <c>none</c>: the check written after bringing a branch current says <c>clean</c> of a branch that
+    /// adds nothing, and the poll trusts it. So the forge must say 0 changed files, at the head the check
+    /// read, and then git must say <c>none</c> in every checkout this runner holds of the project, after a
+    /// fetch. Anything that cannot be read leaves the row as it is. A row is tried at most once a
+    /// <see cref="ReviewInterval"/> at one head, and not again once declared, whether the forge closed the
+    /// pull request or would not.
+    /// </remarks>
+    private async Task<IReadOnlySet<string>> CloseEmptyAsync(
+        Runtime runtime, Action<string> complain, IReadOnlyList<ReviewCheckDto> review,
+        IReadOnlyDictionary<string, PullRequestAnswer> answers, CancellationToken ct)
+    {
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var issue in review)
+            {
+                if (issue.PullRequestUrl is not { Length: > 0 } url
+                    || issue.Landing == Landings.Trunk
+                    || !runtime.Readout.Drives(issue.ProjectKey)) continue;
+                ct.ThrowIfCancellationRequested();
+
+                var held = Checkouts.ToPoll(issue.Repositories, runtime.Checkouts, runtime.Settings.BaseBranch);
+                var where = Checkouts.ForPullRequest(url, issue.Repositories, held);
+                if (where?.Remote is null) continue;
+
+                if (StoredCheck(issue, where) is not { Verdict: MergeVerdicts.None or MergeVerdicts.Clean, BranchSha: { } sha })
+                    continue;
+                if (!answers.TryGetValue(issue.Key, out var answer) || !IsEmptyAt(answer, sha)) continue;
+
+                var key = (where.Path, issue.Key);
+                if (_emptyDeclared.TryGetValue(key, out var done) && done == sha) continue;
+
+                var now = runtime.Clock.GetUtcNow();
+                if (_emptyTried.TryGetValue(key, out var tried) && tried.Sha == sha && now - tried.At < ReviewInterval) continue;
+                _emptyTried[key] = (sha, now);
+
+                var forge = runtime.Forge(where.Path, where.Canonical);
+                if (await ConfirmEmptyAsync(runtime, issue.Key, held, where, issue.Branch ?? answer.HeadBranch, answer, sha, forge, url, ct)
+                        is not { } found) continue;
+
+                (IssueDto? Issue, string? WalkOn) result;
+                try
+                {
+                    // Written first, so the board holds the row instead of merging it, whatever follows.
+                    foreach (var (one, verdict) in found)
+                    {
+                        if (one.Remote is not { } remote) continue;
+                        if (StoredCheck(issue, one) is { } stored && stored.Verdict == verdict.Kind
+                            && stored.Branch == verdict.Branch && stored.BranchSha == verdict.BranchSha) continue;
+                        await runtime.QuietBoard.MergeCheckAsync(
+                            issue.Key, verdict.ToRequest(remote, runtime.RunnerName), ct);
+                    }
+
+                    result = await runtime.QuietBoard.EmptiedAsync(
+                        issue.Key, new PullRequestEmptiedRequest(url, sha, runtime.RunnerName), ct);
+                }
+                catch (HatchException e) when (e.Status == HttpStatusCode.NotFound)
+                {
+                    if (!_saidNoEmptiedRoute)
+                        runtime.Say.Complain($"hatch: {issue.Key} - the board cannot finish an empty pull request's ticket yet, so it is left open");
+                    _saidNoEmptiedRoute = true;
+                    continue;
+                }
+                catch (HatchException e)
+                {
+                    complain($"hatch: {issue.Key} - the board would not finish its empty pull request - {e.Message}");
+                    continue;
+                }
+
+                // A 409, or nothing back: the row is not one the board will finish.
+                if (result.Issue is null) continue;
+                declared.Add(issue.Key);
+
+                var closed = await forge.CloseAsync(url, ct);
+                _emptyDeclared[key] = sha;
+
+                if (closed.Closed)
+                {
+                    var link = $"[{issue.Key}]({runtime.QuietBoard.Client.Origin}/issues/{issue.Key})";
+                    var said = await forge.CommentAsync(
+                        url,
+                        $"{link}: this pull request changes no files, so there is nothing to merge. "
+                        + "The ticket is finished with no code. The branch is kept.",
+                        ct);
+                    if (!said.Commented) complain($"hatch: {issue.Key} - could not comment on its closed pull request - {said.Why}");
+                }
+
+                await runtime.QuietBoard.CommentAsync(
+                    issue.Key,
+                    closed.Closed
+                        ? $"Its pull request changed no files, so this ticket is finished with no code. {runtime.RunnerName} closed the pull request and kept its branch."
+                        : $"Its pull request changes no files, so this ticket is finished with no code. The forge would not close the pull request - {closed.Why}.",
+                    ct);
+                runtime.Say.Line($"hatch: {issue.Key} pull request changes no files - finished with no code, "
+                    + (closed.Closed ? "and closed" : $"but the forge would not close it - {closed.Why}"));
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            complain($"hatch: could not close empty pull requests - {e.Message}");
+        }
+
+        return declared;
+    }
+
+    /// <summary>
+    /// The checks both halves make before a pull request that changes no files is closed. Asked of git
+    /// again, in every checkout the runner holds of the project, after a fetch, since a branch in a second
+    /// repository may still hold work: each must say <c>none</c>, and the pull request's own branch, which
+    /// need not be named for the key, must stand at <paramref name="sha"/>. Then the forge is asked a
+    /// second time and must still say open, empty and at <paramref name="sha"/>. Null where anything
+    /// cannot be read or does not agree; otherwise what git said, per checkout.
+    /// </summary>
+    private async Task<List<(Checkouts.Polled Checkout, Verdict Verdict)>?> ConfirmEmptyAsync(
+        Runtime runtime, string key, IReadOnlyList<Checkouts.Polled> held, Checkouts.Polled where,
+        string? recordedBranch, PullRequestAnswer answer, string sha, IForge forge, string url, CancellationToken ct)
+    {
+        var found = new List<(Checkouts.Polled Checkout, Verdict Verdict)>();
+        foreach (var one in held)
+        {
+            var workspace = runtime.Workspace(one.Path, one.BaseBranch);
+            if (!workspace.Fetch() || workspace.Check(key) is not { Kind: MergeVerdicts.None } verdict) break;
+
+            if (one.Path == where.Path)
+            {
+                if (workspace.Check(key, recordedBranch: recordedBranch)
+                        is not { Kind: MergeVerdicts.None } own
+                    || own.BranchSha != sha
+                    || (answer.HeadBranch is { } head && own.Branch != head)) break;
+                verdict = own;
+            }
+
+            found.Add((one, verdict));
+        }
+
+        if (found.Count != held.Count) return null;
+
+        return IsEmptyAt(await forge.ReadPullRequestAsync(url, ct), sha) ? found : null;
+    }
+
+    /// <summary>
+    /// Closes an open pull request that changes no files on a ticket somebody already finished, and keeps
+    /// its branch. The ticket's column does not change, and no merge check or declaration is written: the
+    /// board is only told the pull request is closed, which takes the ticket off its list.
+    /// </summary>
+    /// <remarks>
+    /// <para>Only the project's driver acts, and the checks are the review half's own
+    /// (<see cref="ConfirmEmptyAsync"/>). A ticket whose pull request is not in the open-pull-request list this
+    /// tick reads anyway costs no forge call: the list is the only look, so a merged or already closed pull
+    /// request, and one past the list's limit, are left. Said once and not tried again at the same head: a
+    /// refusal from the forge, which the ticket is told. The memory is the process's.</para>
+    /// </remarks>
+    private async Task CloseEmptyFinishedAsync(
+        Runtime runtime, Action<string> complain, Dictionary<string, PullRequestListAnswer> lists, CancellationToken ct)
+    {
+        try
+        {
+            // A runner that drives nothing closes nothing, so it does not ask.
+            if (runtime.Readout.DrivenProjects.Count == 0) return;
+
+            IReadOnlyList<FinishedPullRequestDto> finished;
+            try
+            {
+                finished = await runtime.QuietBoard.FinishedPullRequestsAsync(runtime.Checkouts, ct);
+            }
+            catch (HatchException e) when (e.Status == HttpStatusCode.NotFound)
+            {
+                if (!_saidNoFinishedRoute)
+                    runtime.Say.Complain("hatch: the board cannot list finished tickets' open pull requests yet, so an empty one is left open");
+                _saidNoFinishedRoute = true;
+                return;
+            }
+            catch (HatchException e)
+            {
+                complain($"hatch: could not read finished tickets' open pull requests - {e.Message}");
+                return;
+            }
+
+            foreach (var row in finished)
+            {
+                if (!runtime.Readout.Drives(row.ProjectKey)) continue;
+                ct.ThrowIfCancellationRequested();
+
+                var held = Checkouts.ToPoll(row.Repositories, runtime.Checkouts, runtime.Settings.BaseBranch);
+                var where = Checkouts.ForPullRequest(row.PullRequestUrl, row.Repositories, held);
+                if (where?.Remote is null) continue;
+
+                var list = await PullRequestRepair.ReadListAsync(runtime, complain, where, lists, ct);
+                if (list.Find(row.PullRequestUrl) is not { } listed || listed.HeadSha is not { Length: > 0 } sha || !IsEmptyAt(listed, sha))
+                    continue;
+
+                var key = (where.Path, row.Key);
+                if (_emptyDeclared.TryGetValue(key, out var done) && done == sha) continue;
+
+                var now = runtime.Clock.GetUtcNow();
+                if (_emptyTried.TryGetValue(key, out var tried) && tried.Sha == sha && now - tried.At < ReviewInterval) continue;
+                _emptyTried[key] = (sha, now);
+
+                var forge = runtime.Forge(where.Path, where.Canonical);
+                if (await ConfirmEmptyAsync(runtime, row.Key, held, where, row.Branch ?? listed.HeadBranch, listed, sha, forge, row.PullRequestUrl, ct)
+                        is null) continue;
+
+                var closed = await forge.CloseAsync(row.PullRequestUrl, ct);
+                _emptyDeclared[key] = sha;
+
+                if (closed.Closed)
+                {
+                    var link = $"[{row.Key}]({runtime.QuietBoard.Client.Origin}/issues/{row.Key})";
+                    var said = await forge.CommentAsync(
+                        row.PullRequestUrl,
+                        $"{link}: this pull request changes no files and its ticket is finished, so it is closed with nothing merged. "
+                        + "The branch is kept.",
+                        ct);
+                    if (!said.Commented) complain($"hatch: {row.Key} - could not comment on its closed pull request - {said.Why}");
+
+                    try
+                    {
+                        await runtime.QuietBoard.ClosedAsync(row.Key, new PullRequestClosedRequest(row.PullRequestUrl, runtime.RunnerName), ct);
+                    }
+                    catch (HatchException e)
+                    {
+                        complain($"hatch: {row.Key} - the board would not take the closed pull request - {e.Message}");
+                    }
+                }
+
+                await runtime.QuietBoard.CommentAsync(
+                    row.Key,
+                    closed.Closed
+                        ? $"Its pull request changed no files, so {runtime.RunnerName} closed it and kept its branch."
+                        : $"Its pull request changes no files and is still open. The forge would not close it - {closed.Why}.",
+                    ct);
+                runtime.Say.Line($"hatch: {row.Key} pull request changes no files and its ticket is finished - "
+                    + (closed.Closed ? "closed" : $"the forge would not close it - {closed.Why}"));
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            complain($"hatch: could not close empty pull requests of finished tickets - {e.Message}");
+        }
+    }
+
+    /// <summary>Whether the forge says this pull request is open, changes no files, and stands at <paramref name="sha"/> in its own repository.</summary>
+    private static bool IsEmptyAt(PullRequestAnswer pr, string sha) =>
+        pr.State == PullRequestStates.Open && pr.ChangedFiles == 0 && pr.HeadSha == sha && pr.IsCrossRepository != true;
+
+    /// <summary>The merge check the board holds for one checkout: its repository's, or, where the project binds nothing, the only one.</summary>
+    private static MergeCheckDto? StoredCheck(ReviewCheckDto issue, Checkouts.Polled where) =>
+        where.Canonical is { } canonical
+            ? issue.MergeChecks.FirstOrDefault(c => c.Canonical == canonical)
+            : issue.MergeChecks is [var only] ? only : null;
 
     /// <summary>
     /// The update half: for every issue in the merges column the judge marked

@@ -1,4 +1,4 @@
-import type { MeChat, MeChatLink, MeChatMember, MeChatWorkspace } from '../types';
+import type { ConversationRunner, MeChat, MeChatLink, MeChatMember, MeChatWorkspace } from '../types';
 import { HttpError, message } from './errors';
 
 /**
@@ -136,6 +136,42 @@ export async function saveRunnerFailures(
 ): Promise<RunnerFailuresSave> {
   try {
     const updated = await send(link.id, { runnerFailures: on });
+    return { ok: true, link: updated };
+  } catch (err) {
+    return { ok: false, words: refusalWords(err) };
+  }
+}
+
+/** The label on the menu that picks the runner for Slack conversations. */
+export const ASSISTANT_RUNNER_LABEL = 'Runner for Slack conversations';
+
+/** The menu's first choice, and what clearing the choice reads as. */
+export const ASK_EACH_TIME = 'Ask me each time';
+
+/** The line under the menu: what the choice is for. */
+export const ASSISTANT_RUNNER_HINT = 'Which of your runners answers your conversations with Hatch in Slack.';
+
+/** Whether a runner menu is worth drawing: with one runner there is nothing to choose between. */
+export function runnerMenuApplies(runners: readonly unknown[] | null): boolean {
+  return runners !== null && runners.length >= 2;
+}
+
+/** A runner as an option reads: its name and where it stands. */
+export function runnerOption(runner: Pick<ConversationRunner, 'name' | 'state'>): string {
+  return `${runner.name} (${runner.state})`;
+}
+
+/** What choosing a runner comes to: the updated link, or a refusal's words. */
+export type AssistantRunnerSave = { ok: true; link: MeChatLink } | { ok: false; words: string };
+
+/** Saves the choice through `send`, the same way {@link saveStuckTickets} does. An empty `name` clears it. */
+export async function saveAssistantRunner(
+  link: MeChatLink,
+  name: string,
+  send: (linkId: number, body: { assistantRunner: string }) => Promise<MeChatLink>,
+): Promise<AssistantRunnerSave> {
+  try {
+    const updated = await send(link.id, { assistantRunner: name });
     return { ok: true, link: updated };
   } catch (err) {
     return { ok: false, words: refusalWords(err) };

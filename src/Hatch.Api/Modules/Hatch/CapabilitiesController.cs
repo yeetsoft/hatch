@@ -12,8 +12,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// The ambition's key gate applies only where an ambition drives the capability, and then as
-/// <see cref="IssueCapabilitiesController"/> applies it; a capability in an area is a person's to
-/// write whether or not one does (<see cref="CapabilityWrites.GateInAreaAsync"/>). A verdict is never gated. A write
+/// <see cref="IssueCapabilitiesController"/> applies it. A key's write to a capability in an area is refused where a level it
+/// touches is at or below the area's goal, ambition or none, and that check is in the write. A verdict is never gated. A write
 /// to a driven capability writes the ambition's issue event too, so a person's edit here
 /// opens the same change the ambition's own route would. Order is not here: it belongs to
 /// the ambition.
@@ -41,7 +41,8 @@ public class CapabilitiesController(HatchContext db, ICallerIdentity caller, Tim
         if (await LoadAsync(id, ct) is not { } row) return NotFound();
         if (await GateDrivenAsync(row, ct) is { } gated) return gated;
 
-        await CapabilityWrites.DeleteAsync(db, caller, time, row, row.Issue, ct);
+        var refused = await CapabilityWrites.DeleteAsync(db, caller, time, row, row.Issue, ct);
+        if (refused is not null) return refused;
 
         return NoContent();
     }
@@ -95,11 +96,7 @@ public class CapabilitiesController(HatchContext db, ICallerIdentity caller, Tim
         return row is { IssueId: not null, Issue: null } ? null : row;
     }
 
-    /// <summary>A key is refused a capability in an area, driven or not; where an ambition drives it, the ambition's gate applies too.</summary>
-    private async Task<ObjectResult?> GateDrivenAsync(EfHatchCapability row, CancellationToken ct)
-    {
-        if (await CapabilityWrites.GateInAreaAsync(caller, row, ct) is { } inArea) return inArea;
-
-        return row.Issue is null ? null : await CapabilityWrites.GateAsync(db, caller, row.Issue, ct);
-    }
+    /// <summary>Where an ambition drives the row, the ambition's gate; the area's goal is checked in the write itself.</summary>
+    private async Task<ObjectResult?> GateDrivenAsync(EfHatchCapability row, CancellationToken ct) =>
+        row.Issue is null ? null : await CapabilityWrites.GateAsync(db, caller, row.Issue, ct);
 }

@@ -338,6 +338,41 @@ public class ChatListenServiceTests
     }
 
     [Fact]
+    public async Task ACommand_ReachesTheCommandHandlers_AndNoOther()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var command = new ChatCommand("U1", "C1", "DEMO-12", "https://hooks.example/commands/1");
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Commands = [command], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Commanded.Count == 1 && h.Handled.Count == 2);
+
+        Assert.Equal((acme, command), Assert.Single(h.Commanded));
+        Assert.Empty(h.Mentioned);
+        Assert.Empty(h.Messaged);
+        Assert.All(h.Handled, s => Assert.Equal(Press, s.Press));
+    }
+
+    [Fact]
+    public async Task APastedLink_ReachesTheLinkHandlers_WithTheWorkspace_AndNoOther()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var link = new ChatLinkShared("C1", "1.5", ["https://hatch.example/issues/DEMO-12"]);
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Links = [link], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Linked.Count == 1 && h.Handled.Count == 2);
+
+        Assert.Equal((acme, link), Assert.Single(h.Linked));
+        Assert.Empty(h.Commanded);
+        Assert.Empty(h.Mentioned);
+        Assert.Empty(h.Messaged);
+        Assert.All(h.Handled, s => Assert.Equal(Press, s.Press));
+    }
+
+    [Fact]
     public async Task AThreadReply_ReachesTheMessageHandlers_AndNoOther()
     {
         await using var h = new Harness();
@@ -351,6 +386,191 @@ public class ChatListenServiceTests
         Assert.Equal((acme, message), Assert.Single(h.Messaged));
         Assert.Empty(h.Mentioned);
         Assert.All(h.Handled, s => Assert.Equal(Press, s.Press));
+    }
+
+    [Fact]
+    public async Task APostToAChannel_IsQueuedOnlyWhereItsRoomFilesMessages_AndAReplyAlways()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        await h.AddRoomAsync(acme, "C1", filesMessages: true);
+        await h.AddRoomAsync(acme, "C2", filesMessages: false);
+        var filing = new ChatMessagePosted("U1", "C1", "1.1", "1.1", "in a filing channel", []);
+        var off = new ChatMessagePosted("U1", "C2", "1.2", "1.2", "switched off", []);
+        var noRoom = new ChatMessagePosted("U1", "C3", "1.3", "1.3", "no room", []);
+        var reply = new ChatMessagePosted("U1", "C3", "1.9", "1.3", "a reply", []);
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Messages = [off, noRoom, filing, reply], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Handled.Count == 2);
+
+        Assert.Equal([(acme, filing), (acme, reply)], h.Messaged);
+    }
+
+    [Fact]
+    public async Task ADirectMessage_IsQueuedWithNoRoom()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var direct = new ChatMessagePosted("U1", "D1", "1.1", "1.1", "to the app", [], "im");
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Messages = [direct], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Handled.Count == 2);
+
+        Assert.Equal([(acme, direct)], h.Messaged);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AGroupPostSentAsAMessageAndAsAMention_IsQueuedOnce_InEitherOrder(bool messageFirst)
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        await h.OpenAsync(acme);
+        await h.UntilAsync(() => h.Provider.MentionedCallbacks.ContainsKey(FakeChatProvider.AcmeAppToken));
+        var messaged = h.Provider.MessagedCallbacks[FakeChatProvider.AcmeAppToken];
+        var mentioned = h.Provider.MentionedCallbacks[FakeChatProvider.AcmeAppToken];
+        var message = new ChatMessagePosted("U1", "G1", "1.1", "1.1", "hi", [], "mpim");
+        var mention = new ChatMention("U1", "G1", "1.1", "1.1", "hi", []);
+
+        if (messageFirst)
+        {
+            messaged(message);
+            mentioned(mention);
+        }
+        else
+        {
+            mentioned(mention);
+            messaged(message);
+        }
+
+        // Read after both, in order: once it has arrived, nothing of the pair is still waiting.
+        messaged(new ChatMessagePosted("U1", "G1", "1.9", "1.1", "a reply", [], "mpim"));
+        await h.UntilAsync(() => h.Messaged.Any(m => m.Message.MessageId == "1.9"));
+
+        Assert.Equal(1, h.Mentioned.Count + h.Messaged.Count(m => m.Message.MessageId == "1.1"));
+    }
+
+    [Fact]
+    public async Task AMentionSentTwice_IsQueuedOnce()
+    {
+        await using var h = new Harness();
+        await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var mention = new ChatMention("U1", "C1", "1.1", "1.1", "bug The page will not load", []);
+        var next = mention with { MessageId = "1.2", ThreadId = "1.2" };
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Mentions = [mention, mention, next] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Mentioned.Any(m => m.Mention.MessageId == "1.2"));
+
+        Assert.Equal(["1.1", "1.2"], h.Mentioned.Select(m => m.Mention.MessageId));
+    }
+
+    [Fact]
+    public async Task ASwitchedRoom_IsPickedUpWithNoReconnect()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        await h.AddRoomAsync(acme, "C1", filesMessages: false);
+        await h.OpenAsync(acme);
+        await h.UntilAsync(() => h.Provider.MessagedCallbacks.ContainsKey(FakeChatProvider.AcmeAppToken));
+        var messaged = h.Provider.MessagedCallbacks[FakeChatProvider.AcmeAppToken];
+
+        messaged(new ChatMessagePosted("U1", "C1", "1.1", "1.1", "before", []));
+        await h.SetFilesMessagesAsync("C1", true);
+        await h.Service.TickAsync(default);
+        messaged(new ChatMessagePosted("U1", "C1", "1.2", "1.2", "switched on", []));
+        await h.UntilAsync(() => h.Messaged.Count == 1);
+
+        await h.SetFilesMessagesAsync("C1", false);
+        await h.Service.TickAsync(default);
+        messaged(new ChatMessagePosted("U1", "C1", "1.3", "1.3", "switched off", []));
+        messaged(new ChatMessagePosted("U1", "C1", "1.9", "1.2", "a reply", []));
+        await h.UntilAsync(() => h.Messaged.Count == 2);
+
+        // No reconnect: the one listen call from OpenAsync is still the only one.
+        Assert.Equal([FakeChatProvider.AcmeAppToken], h.Provider.ListenCalls);
+        Assert.Equal(["1.2", "1.9"], h.Messaged.Select(m => m.Message.MessageId));
+    }
+
+    [Fact]
+    public async Task AReactionNamedTheFilingEmoji_ReachesTheReactionHandlers_AndAnyOther_IsNotQueued()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken, filingEmoji: "ticket");
+        var matching = new ChatReactionAdded("U1", "C1", "1.1", "ticket");
+        var other = new ChatReactionAdded("U1", "C1", "1.2", "thumbsup");
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Reactions = [matching, other], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Handled.Count == 2);
+
+        Assert.Equal((acme, matching), Assert.Single(h.Reacted));
+    }
+
+    [Fact]
+    public async Task AChangedFilingEmoji_IsPickedUpWithNoReconnect()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken, filingEmoji: "ticket");
+        await h.OpenAsync(acme);
+
+        await h.UpdateAsync(acme, row => row.FilingEmoji = "rocket");
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Provider.ReactedCallbacks.ContainsKey(FakeChatProvider.AcmeAppToken));
+
+        h.Provider.ReactedCallbacks[FakeChatProvider.AcmeAppToken](new ChatReactionAdded("U1", "C1", "1.1", "ticket"));
+        h.Provider.ReactedCallbacks[FakeChatProvider.AcmeAppToken](new ChatReactionAdded("U1", "C1", "1.2", "rocket"));
+        await h.UntilAsync(() => h.Reacted.Count == 1);
+
+        // No reconnect: the one listen call from OpenAsync is still the only one.
+        Assert.Equal([FakeChatProvider.AcmeAppToken], h.Provider.ListenCalls);
+        Assert.Equal("rocket", Assert.Single(h.Reacted).Reaction.Name);
+    }
+
+    [Fact]
+    public async Task AReactionNamedATypeEmoji_ReachesTheReactionHandlers_AndTheStandardOnesAreNot()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken, typeEmoji: "issue-{type}");
+        var matching = new ChatReactionAdded("U1", "C1", "1.1", "issue-bug");
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript
+        {
+            Reactions =
+            [
+                matching,
+                new ChatReactionAdded("U1", "C1", "1.2", "issue-todo"),
+                new ChatReactionAdded("U1", "C1", "1.3", "beetle"),
+                new ChatReactionAdded("U1", "C1", "1.4", "thumbsup"),
+            ],
+            Presses = [Press],
+        };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Handled.Count == 2);
+
+        Assert.Equal((acme, matching), Assert.Single(h.Reacted));
+    }
+
+    [Fact]
+    public async Task AChangedTypeEmoji_IsPickedUpWithNoReconnect()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken, typeEmoji: "issue-{type}");
+        await h.OpenAsync(acme);
+
+        await h.UpdateAsync(acme, row => row.TypeEmoji = "kind-{type}");
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Provider.ReactedCallbacks.ContainsKey(FakeChatProvider.AcmeAppToken));
+
+        h.Provider.ReactedCallbacks[FakeChatProvider.AcmeAppToken](new ChatReactionAdded("U1", "C1", "1.1", "issue-bug"));
+        h.Provider.ReactedCallbacks[FakeChatProvider.AcmeAppToken](new ChatReactionAdded("U1", "C1", "1.2", "kind-bug"));
+        await h.UntilAsync(() => h.Reacted.Count == 1);
+
+        Assert.Equal([FakeChatProvider.AcmeAppToken], h.Provider.ListenCalls);
+        Assert.Equal("kind-bug", Assert.Single(h.Reacted).Reaction.Name);
     }
 
     [Fact]
@@ -627,9 +847,9 @@ public class ChatListenServiceTests
     }
 
     /// <summary>One sweep of the two channels: the join, the pause, the join.</summary>
-    private static async Task SweptAsync(Harness h, int joins)
+    private static async Task SweptAsync(Harness h, int joins, bool tick = false)
     {
-        var pause = await h.NextWaitAsync();
+        var pause = tick ? await h.TickForNextWaitAsync() : await h.NextWaitAsync();
         Assert.Equal(ChatListen.JoinPause, pause.Span);
         Assert.Equal(joins - 1, h.Provider.Joins.Count);
 
@@ -653,8 +873,7 @@ public class ChatListenServiceTests
         Assert.Equal(2, h.Provider.Joins.Count);
 
         h.Time.Advance(TimeSpan.FromMinutes(1));
-        await h.Service.TickAsync(default);
-        await SweptAsync(h, joins: 4);
+        await SweptAsync(h, joins: 4, tick: true);
     }
 
     [Fact]
@@ -673,8 +892,7 @@ public class ChatListenServiceTests
         await h.UpdateAsync(acme, row => row.JoinPublicChannels = false);
         await h.Service.TickAsync(default);
         await h.UpdateAsync(acme, row => row.JoinPublicChannels = true);
-        await h.Service.TickAsync(default);
-        await SweptAsync(h, joins: 4);
+        await SweptAsync(h, joins: 4, tick: true);
     }
 
     [Fact]
@@ -740,7 +958,10 @@ public class ChatListenServiceTests
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("second", this, sp.GetRequiredService<ScopeMarker>()));
             collection.AddScoped<IChatMentionHandler>(_ => new RecordingMentionHandler(this));
             collection.AddScoped<IChatMessageHandler>(_ => new RecordingMessageHandler(this));
+            collection.AddScoped<IChatReactionHandler>(_ => new RecordingReactionHandler(this));
             collection.AddScoped<IChatChannelHandler>(_ => new RecordingChannelHandler(this));
+            collection.AddScoped<IChatCommandHandler>(_ => new RecordingCommandHandler(this));
+            collection.AddScoped<IChatLinkHandler>(_ => new RecordingLinkHandler(this));
             collection.AddSingleton(Protector);
             collection.AddSingleton<TimeProvider>(Time);
             collection.AddLogging();
@@ -772,7 +993,11 @@ public class ChatListenServiceTests
 
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatMessagePosted Message)> Messaged { get; } = new();
 
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatReactionAdded Reaction)> Reacted { get; } = new();
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatChannelEvent Channel)> Changed { get; } = new();
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatCommand Command)> Commanded { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatLinkShared Link)> Linked { get; } = new();
 
         /// <summary>The handler named <c>first</c> or <c>second</c> that throws, when set.</summary>
         public string? ThrowOn { get; init; }
@@ -782,17 +1007,36 @@ public class ChatListenServiceTests
 
         public HatchContext NewContext() => new(options);
 
-        public async Task<int> AddAsync(string externalId, string? appToken)
+        public async Task<int> AddAsync(string externalId, string? appToken, string? filingEmoji = null, string? typeEmoji = null)
         {
             await using var db = NewContext();
             var row = new EfHatchChatWorkspace
             {
-                Provider = "fake", ExternalId = externalId, Name = externalId, Token = "sealed", CreatedAt = Now, UpdatedAt = Now,
+                Provider = "fake", ExternalId = externalId, Name = externalId, Token = "sealed", FilingEmoji = filingEmoji, TypeEmoji = typeEmoji,
+                CreatedAt = Now, UpdatedAt = Now,
             };
             db.ChatWorkspaces.Add(row);
             await db.SaveChangesAsync();
             if (appToken is not null) await SetTokenAsync(row.Id, appToken);
             return row.Id;
+        }
+
+        public async Task AddRoomAsync(int workspace, string channel, bool filesMessages)
+        {
+            await using var db = NewContext();
+            db.ChatRooms.Add(new EfHatchChatRoom
+            {
+                WorkspaceId = workspace, ExternalId = channel, Name = channel, FilesMessages = filesMessages,
+                CreatedAt = Now, UpdatedAt = Now,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        public async Task SetFilesMessagesAsync(string channel, bool filesMessages)
+        {
+            await using var db = NewContext();
+            (await db.ChatRooms.SingleAsync(r => r.ExternalId == channel)).FilesMessages = filesMessages;
+            await db.SaveChangesAsync();
         }
 
         public async Task SetTokenAsync(int id, string? appToken)
@@ -853,6 +1097,28 @@ public class ChatListenServiceTests
         /// <summary>The next wait a connection makes, seen before it is released.</summary>
         public async Task<Wait> NextWaitAsync() =>
             await waits.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        /// <summary>Ticks until a connection makes its next wait: a tick while the last sweep's task is unfinished starts nothing.</summary>
+        public async Task<Wait> TickForNextWaitAsync()
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (true)
+            {
+                await Service.TickAsync(default);
+                using var slice = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+                try
+                {
+                    return await waits.Reader.ReadAsync(slice.Token);
+                }
+                catch (OperationCanceledException) when (DateTime.UtcNow < deadline)
+                {
+                }
+                catch (OperationCanceledException)
+                {
+                    throw new TimeoutException("No sweep started.\n" + Log.Text());
+                }
+            }
+        }
 
         public Task UntilAsync(Func<bool> condition) => UntilAsync(() => Task.FromResult(condition()));
 
@@ -916,11 +1182,38 @@ public class ChatListenServiceTests
         }
     }
 
+    internal sealed class RecordingCommandHandler(Harness h) : IChatCommandHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatCommand command, CancellationToken ct)
+        {
+            h.Commanded.Enqueue((workspaceId, command));
+            return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class RecordingLinkHandler(Harness h) : IChatLinkHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatLinkShared linked, CancellationToken ct)
+        {
+            h.Linked.Enqueue((workspaceId, linked));
+            return Task.CompletedTask;
+        }
+    }
+
     internal sealed class RecordingMessageHandler(Harness h) : IChatMessageHandler
     {
         public Task HandleAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct)
         {
             h.Messaged.Enqueue((workspaceId, message));
+            return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class RecordingReactionHandler(Harness h) : IChatReactionHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatReactionAdded reaction, CancellationToken ct)
+        {
+            h.Reacted.Enqueue((workspaceId, reaction));
             return Task.CompletedTask;
         }
     }

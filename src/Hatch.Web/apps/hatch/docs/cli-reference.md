@@ -54,13 +54,17 @@ without the flag.
 | `verdict` | No | Yes: records a verdict |
 | `depends` | No | Only with a second key |
 | `readiness` | No | No |
-| `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
+| `ladder` | No | Only `propose`, which files a proposal and changes nothing live |
+| `numbers` | No | Only `post` and `remove`, which store and remove numbers on a project's areas |
+| `waiting` | No | No |
+| `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `place`, `move`, `remove` or `judge` |
 | `serves` | No | Only with ids or `--none` |
 | `attachment` | No | Only `add`, which uploads a file onto an issue or into a project |
 | `change` | No | Only with `outcome` |
 | `one-pr` | No | Only with `on`, `off` or `inherit` |
 | `dangerous` | No | Only with a reason or `--clear` |
 | `stopgap` | No | Only with a reason, `--cause` or `--clear` |
+| `human-note` | No | Only with `--do`, `--minutes`, `--with` or `--clear` |
 | `pick` | No | Only with `--planning` or `--coding` |
 | `omit` | No | Only with a runner and reason, or `--lift` |
 | `recuse` | No | Yes: omits this runner's own name |
@@ -70,6 +74,7 @@ without the flag.
 | `ask` | No | Yes: adds a question |
 | `questions` | No | No |
 | `answer` | No | Yes: answers a question |
+| `takeover` | No | Yes: offers a takeover, or gives one back |
 | `api` | No | Whatever the route does |
 | `work` | Yes | Yes |
 | `go-to-work` | Yes | Yes |
@@ -637,9 +642,14 @@ list prints nothing extra.
 With neither `--mine` nor an ancestor key, one line per project whose feed is on
 follows the waiting lines and leads the rows, and is printed over an empty queue
 too: the feed's own sentence, such as `HA: 4 ideas waiting against a floor of 6, 3 of
-them on the Pitches page. HA-3600 is brainstorming.` An idea is an epic or a
+them under Proposals. HA-3600 is brainstorming.` An idea is an epic or a
 brainstorm's pitch still waiting; the second clause appears where a pitch waits. A project with its feed off prints none, and a server
 too old to answer, or a read that fails, prints nothing extra.
+The same run then prints one line per project with pitches unread, its own
+or from outside, after the feed lines and before the rows, and over an empty queue
+too: the screening job's own sentence, such as `AER: 12 pitches from outside
+unread. AER-40 is reading 25.` A project with nothing unread prints none, and a server too old to answer, or a read that fails,
+prints nothing extra.
 Run inside a checkout of a bound repository, with neither `--mine` nor an
 ancestor key, `queue` then lists each open pull request there that no issue
 records and that the project's driver would pass over rather than file as an
@@ -671,7 +681,7 @@ hatch changelog [--days <n>] [--before <date>] [--project <KEY>] [--json]
 hatch changelog --file [<path>] [--repo <remote>]
 ```
 
-What shipped, as markdown: a heading per day, a bullet per feature carrying how
+What shipped, as markdown (a screening ships nothing, so it is never listed): a heading per day, a bullet per feature carrying how
 much shipped beneath it, and an *Also* list of that day's fixes. A window with
 nothing in it prints one sentence saying so. Without `--file` it writes
 nothing. This is the agent-facing feed, unchanged; the web view is the
@@ -771,6 +781,8 @@ A runner's line also says which build it is on, `  build 6d2f2f0 #8264 behind th
 
 The `heard` column is the loop's own last word - its heartbeat or its sessions' last beat - and never the key's last use, so a key that still calls the board after its loop stopped beating reads `loop not beating` (below), and one that has not called either reads `gone`. A runner that never beat and never had a session, and whose key has not called within the bound, reads `gone` and `never heard from`. `--json` carries both: `lastSeenAt` (null for such a runner) is the loop's, and `lastUsedAt` is the key's.
 
+A runner a conversation holds reads `taken over` in the state column, and its last cell says who and how long, `by Ada, 12m ago`, or `by Ada, 12m ago, giving it back` once it has been given back and its loops are putting their trees right. A runner whose loop is not beating reads `loop not beating` instead. `--json` carries the same as `takenOver` on the runner's entry. It is read from `GET /api/runners`; giving it back is `DELETE /api/runners/{name}/takeover`, which the CLI does not call.
+
 The list also holds a runner whose key still calls the board though its loop is not beating: the key is not revoked and has called within the runner's own gone bound. That row reads `loop not beating` in the state column, and its heard column says when the loop last beat and when the key last called, `loop last beat 3h ago, key last called 2m ago`, or `loop never beat, key last called 2m ago` where it never beat. A key that has not called within the bound is left out, and a revoked key is never listed this way. The plain list asks `GET /api/runners?live=true&quiet=true&ended=false`, since it prints live sessions alone, and `--json` asks `GET /api/runners?live=true&quiet=true`, the endpoint's whole answer with ended sessions included. Both name the same runners. A board built before `quiet` ignores it and lists the live runners alone, and one built before `ended` sends every session, which the plain list leaves out itself.
 
 A runner whose own agent is not starting, or is signed out, reads `agent not
@@ -844,8 +856,10 @@ word this `hatch` does not know, prints nothing extra
 
 A runner that reports whether it is signed in to its forge adds
 `  signed in to its forge` or `  forge sign-in fails: <what gh said>` after the
-signing words and before any projects. A runner serving several checkouts reads
-as its worst: fails, then signed in. One that never said, or said a word this
+signing words and before any projects. A runner waiting out GitHub's rate limit
+adds `  forge limited until 21:15 UTC` (the time is the board's, in UTC; with none
+it prints `  forge limited`). A runner serving several checkouts reads as its worst:
+fails, then limited, then signed in. One that never said, or said a word this
 `hatch` does not know, prints nothing extra
 ([the runner](the-runner#forge-sign-in)).
 
@@ -906,7 +920,8 @@ hatch show AER-12 --brief
 The brief, its edges and where it is, followed by every comment on it. A ticket
 that was filed from another says so on a `filed from:` line, and one with
 tickets filed from it lists them on a `filed:` line; both are provenance only,
-and absent where they do not apply. A ticket with todos tied to it in the lists
+and absent where they do not apply. A ticket a [climb](readiness) filed names what
+it is for on a `filed for:` line: `filed for: <area name>, TRL <n> (<level name>)`. A ticket with todos tied to it in the lists
 you are in lists them on a `todos:` line, each key with how it is tied in
 brackets (`todos:    LLL-3 (pulled in), LLL-4 (filed, waits)`); a todo's own
 read never prints one, and neither does a ticket none of your lists reach. The
@@ -933,7 +948,8 @@ line. A ticket in an expedited, low or paused project also gets a
 `priority:  project <KEY> expedited`, `low` or `paused` line after its own, and a
 normal project prints nothing. A ticket whose parent is in a project outside your scope prints `parent:   in a project outside your scope`
 instead of a key, and one with a child there adds `children: some are in a project outside your scope`;
-neither names the hidden ticket. A ticket that is fixing a failing trunk prints a `trunk fix:` line for each trunk, with the sha cut to seven characters and the checks that have failed in it - `trunk fix:    main at 3f2a1b9 - failing: api, CI` - and nothing where no trunk names it. A ticket that requires a runner tag says so too, naming the project or
+one that waits on an issue there adds `depends:  some are in a project outside your scope`;
+none names the hidden ticket. A ticket that is fixing a failing trunk prints a `trunk fix:` line for each trunk, with the sha cut to seven characters and the checks that have failed in it - `trunk fix:    main at 3f2a1b9 - failing: api, CI` - and nothing where no trunk names it. A ticket that requires a runner tag says so too, naming the project or
 the ancestor issue each tag beyond its own came from. A ticket with omitted runners lists each one with its reason, who omitted it and how long ago, in the shape `hatch omit AER-12` reads, with `(from AER-3)` on one an ancestor carries, and says nothing of them when there are none. None of those can be set from here: the key is a key, and each is a
 person's write. A ticket a live runner holds says so on a `runner:` line - who
 holds it, since when, and how long ago it was last heard from, with what it
@@ -1136,6 +1152,10 @@ that declaration instead. With two it writes.
   the checkout's origin and the forge's first line as the reason, and the
   command prints `AER-12: the pull request is written and waits for a runner
   that can open it (<why>)` and exits `0`: the session carries on either way.
+  Where the host's rate limit is used up, no `gh` runs and the reason names when it
+  comes back (`GitHub's rate limit for this account is used up until 20:30 UTC`);
+  a refusal for the limit holds the host for every `hatch` command and loop on
+  this machine.
   A pull request already open on the branch is recorded, not duplicated, and
   leaves none waiting. A `409` from the board, a url recorded meanwhile, is the
   ordinary error exit.
@@ -1238,9 +1258,11 @@ the refusal puts as the other issue "is already waiting on this issue".
 hatch capability list <ambition>
 hatch capability list --project <key> [--loose]
 hatch capability add <ambition> "<statement>" --how "<how to tell>" [--name "<short name>"] [--at <position>]
-hatch capability add --project <key> "<statement>" --how "<how to tell>" [--name "<short name>"]
+hatch capability add --project <key> "<statement>" --how "<how to tell>" [--name "<short name>"] [--area <id> --level <n>]
 hatch capability edit <ambition> <id> [--statement "..."] [--how "..."] [--name "..."]
 hatch capability edit <id> [--statement "..."] [--how "..."] [--name "..."]
+hatch capability place <id> --area <id> --level <n>
+hatch capability place <id> --out
 hatch capability move <ambition> <id> <position>
 hatch capability remove <ambition> <id>
 hatch capability remove <id>
@@ -1276,6 +1298,7 @@ anything is sent.
   puts it back and sends the whole order. An id the ambition does not have, or
   a position past the count, is refused before that is sent.
 - `remove` takes a capability off the ambition.
+- `place` puts a capability, by its own id, in an area at a level (`--area` is the area's id, `--level` 1 to 9, both or neither), or moves it, or with `--out` takes it out of its area. `--out` is refused with the other two. `add` takes the same `--area` and `--level`. A key's placement is a draft: it never lifts the area's level until a verdict says it holds. A key is refused at or below the area's goal, and the server's sentence is printed as it came (*TRL 4 is within Billing's goal of TRL 6, so writing there is a person's call, not an agent's*), exit code 1. A move is checked at both ends. Where the area has no goal, any level is allowed.
 - `judge` records whether it holds, as of a commit: one of `holds`,
   `does_not_hold` or `cannot_tell`. `--looked-at` says what was read or run and
   is required. `--sha` names the commit and is sent as typed, and needs no git.
@@ -1329,9 +1352,11 @@ this.
 
 ```
 hatch area list [--project HA]
+hatch area add "<name>" [--project HA] [--under <id>] [--summary "..."]
+hatch area edit <id> [--name "..."] [--summary "..."]
 ```
 
-A project's areas, read only. `list` prints `<key> areas`, then each area as
+A project's areas. `list` prints `<key> areas`, then each area as
 `<name>  #<id>`, with `  (no capabilities)` after it where it holds none of its
 own. Under an area, indented two spaces, goes each capability placed in it,
 by level and then id: `level <n>  #<id>  <state>  <short name>`. An area under
@@ -1342,36 +1367,286 @@ area says `<key> has no areas`.
 project the key can see, and where there are several it refuses and says to pass
 `--project`.
 
-Area writes are a person's, in the browser. A key is refused them, and `add`,
-`rename`, `move`, `remove` and `order` are not verbs of this command.
+`add` makes an area, last among its siblings and with no goal, and prints
+`<key>: added area <full name>  #<id>`. `--under` takes the id `list` prints, of a
+top-level area; the server refuses a position, so the command has no flag for one.
+`edit` renames an area, sets its summary, or both, and prints
+`edited area <full name>  #<id>`; `--summary ""` clears the summary, and an edit
+with neither flag is refused. `edit` never sends a parent, so it cannot move an area.
+
+A key may add an area and rename one. It is refused, with a sentence from the server,
+adding under an area that has a goal and renaming one that has a goal. Removing, moving,
+ordering, notes and goals are a person's, in the browser, and `remove`, `move`,
+`order` and `rename` are not verbs of this command.
 
 ### readiness
 
 ```
-hatch readiness [--project HA]
+hatch readiness [--project HA] [--since <date>]
 ```
 
 Each area's [TRL](readiness), and what stops the next level, read only. It
 prints every project the key can see, or the one `--project` names by key, in
-any case. Areas come in the order the board keeps them:
+any case. `--since` takes a date or a time (`2026-12-01`, `2026-12-01T09:00:00Z`,
+read as UTC where it names no offset) and beside an area whose level moved after
+it adds the level it stood at then, as `from 4`; a time that does not parse is
+refused before anything is read. Areas come in the order the board keeps them:
 
 ```
 HA Alerts  TRL 4  Works in the lab
   next TRL 5  Works in a relevant setting: #12 does_not_hold Page the on-call; #14 not_checked Quiet hours
+  cost $12.4: TRL 3 $4.1, TRL 4 $8.1, no level $0.2, 1 unpriced
   HA Email alerts  TRL 9  Proven in operation
     at TRL 9
 Operations
   HA Stations  TRL 2  Concept
     nothing is written above TRL 2
+HA cost $310.55, 1 unpriced, each issue once
+HA a level usually costs: TRL 3 $4.1 over 5 areas, TRL 4 $9.8 over 1 area, in the last 90 days
 ```
 
 An area is a line of `<key> <name>  TRL <n>  <level name>`. The line under it
 names the next level and each capability that stops it, as
 `#<id> <state> <short name>`. Where nothing stops it, the line says the area is
 `at TRL 9` or that `nothing is written above TRL <n>`. An area under another is
-indented two spaces beneath the one above it. A heading prints its name alone.
+indented two spaces beneath the one above it. A heading prints its name alone. An area with a
+note prints it last, as `<who>, <day>: <note>` (`ada, 13 Dec 2026: Invite-only for now.`), the
+day read in UTC so a read prints the same on every machine; a heading's note, if it kept one,
+is not printed.
+A project with a [ladder](readiness#a-projects-ladder) shows its own level names, and says `Level`
+where the lines above say `TRL`, as in `PYC Pages  Level 3  Shipped`.
 A project with no area says `<key> has no areas`, and a key that can see none
 says `this key can see no project`.
+
+An area with [drafts](readiness#writing-capabilities-into-an-area), capabilities a key placed above the goal or where
+there is none, that do not hold, lists them on a line of their own under the next level, by level and then id,
+as `drafts: TRL 8 #31 Page the on-call; TRL 9 #32 Quiet hours`. An area with none prints no such line.
+
+A project with a ladder whose pitches wait ends with one line of [proposals](readiness#proposals): how many wait, how many at each level,
+and the first five titles, as `PYC proposals  9: 4 at Level 2 Sketched, 5 at Level 1 Idea  - Quiet hours; Weekly digest; Export; Dark mode; Search`.
+Where more wait than the 200 the read lists, the line adds how many were not listed and the level counts are of those listed. A project with none has no such line.
+
+After that, a project with a ladder says how much of its [agent allowance](pitches#what-an-agent-may-start) the last 24 hours used,
+as `PYC allowance  2 of 5 a day used in the last 24 hours`, ending `; holds nothing until an owner sets it again` where whoever set
+it no longer owns the project. The line is left out where the allowance is 0 and nothing was started in the day. Then one line
+for each pitch a key started in the last seven days, newest first: the title, the key and the key's reason, as
+`PYC started  Quiet hours  - ci: asked for twice`, or `PYC started  Quiet hours  - ci` where it gave none.
+
+With `--since`, an area that moved after that instant ends its line with the level it
+stood at then, as `HA Alerts  TRL 5  Works in a relevant setting  from 4`. An area
+that did not move, or went up and came back, and a heading, add nothing.
+
+An area with a goal, which a person sets in the browser, prints it under the next level.
+The goal line is `goal TRL <n>  <level name>`, then `by <day>` where the goal has a day,
+then `met` where the area has reached it, or `past its date` where it has not and the day is
+before today in UTC. Under it, one line for each capability between the area and the goal that
+does not hold, as `TRL <level>  #<id> <state> <stage>  <short name>`. Where nothing is written
+at the goal's level or above, a last line says so. The lines sit two spaces deeper than the
+area's own:
+
+```
+HA Alerts  TRL 4  Works in the lab
+  next TRL 5  Works in a relevant setting: #12 does_not_hold Page the on-call
+  goal TRL 7  Shown in operation  by 2027-06-30  past its date
+    TRL 5  #12 does_not_hold building  Page the on-call
+    nothing is written at TRL 7 or above, so the goal cannot be met
+```
+
+In a project with a ladder, one line after the goal says what the area's [climb](readiness#climbs)
+is doing, as one of:
+
+```
+  climb  Level 3  AER-9
+  climb  Level 3  work already on the board: AER-4, AER-7
+  climb  Level 3  not filed yet
+  climb  waiting, second in line
+  climb  waiting  Level 3 needs shaping first: write a capability there.
+  climb  at rest  still open: AER-3, AER-5
+```
+
+The last is for an area whose goal was lowered or cleared while issues of its climb were open, and
+it prints with a goal or without. The place is in words to tenth and in figures after. An area at
+rest with nothing left open prints no such line.
+
+An area asked for its [next levels](readiness#shaping-the-next-levels) says where that stands, after
+its goal and before its note, and a heading says it under its name. A waiting ask gives its place in
+the project's filing order, and one under way gives its ticket. Both end with who asked and the day in
+UTC. The place is in words to tenth and in figures after (`11th`). Where an ask waits, or the project's
+daily limit is not five, its block starts with a line for the limit and the count, and where the day's
+limit is filed, with when the next may be filed:
+
+```
+HA shaping  limit 5 a day  3 waiting  next may be filed after 2026-12-25 12:00 UTC
+HA Alerts  TRL 4  Works in the lab
+  nothing is written above TRL 4
+  shaping  waiting, third  asked by ada 13 Dec 2026
+  HA Email alerts  TRL 9  Proven in operation
+    at TRL 9
+    shaping  under way  HA-41  asked by a person 12 Dec 2026
+```
+
+An area with anything counted prints one cost line, after its shaping and before its note, and a
+heading prints it under its name. It is [what an area has cost](readiness#what-an-area-has-cost):
+the total, then each level's part as `TRL <n> $<spent>` (`Level` in a project with a ladder), then the
+part with no level, then `<k> unpriced` where sessions have no price. Money prints as the other commands
+print it, with no trailing zero (`$12.4`, `$310.55`). An area nothing has cost prints no such line.
+
+After a project's areas, `<key> cost $<spent>` is the project's total with each issue counted once, so
+an issue two areas share is not doubled. It adds `<k> unpriced` where sessions have no price and is left
+out where the project has no cost. The next line, `<key> a level usually costs`, is
+[what a level usually costs](readiness#what-a-level-usually-costs): each level's median and how many
+areas it was taken over, as `TRL 3 $4.1 over 5 areas`. The window is the last 90 days, whatever
+`--since` says. It is left out where no level has a median. Both come before the proposals line, which
+still ends the block.
+
+### ladder
+
+```
+hatch ladder [--project PYC]
+hatch ladder propose [--project PYC] --reason "..." [--issue PYC-2590] <file | ->
+hatch ladder proposals [--project PYC] [--state pending|approved|rejected|all]
+```
+
+A project's [ladder](readiness#a-projects-ladder), and a session's proposal to change it.
+`--project` names the project by key, in any case. Where the key sees one project it is
+the default; where it sees several, `--project` is needed.
+
+The bare form prints the ladder as the YAML the server answers. One line giving the
+project, the version and who last changed it, the day read in UTC, goes to standard error, so `hatch ladder > ladder.yaml` holds the YAML alone:
+
+```
+PYC ladder, version 3, last changed by ada on 13 Dec 2026   (standard error)
+stages:
+  concept: Idea
+```
+
+A project with none, never written or cleared, says `PYC has no ladder, and reads the house scale` on standard error and prints no YAML.
+
+`propose` reads a YAML ladder from the file, or from standard input with `-`, as UTF-8 on every
+machine, so a curly quote or a dash arrives as written. It reads the ladder's current version and
+files the YAML with `--reason` and, where there is one, the ticket named by `--issue`. It prints the
+proposal's id and says an owner decides it in the project dialog. Filing changes nothing live. A
+refusal prints each fault on its own line and exits non-zero. If the ladder changed while the
+proposal was being made, it says so, and to read the ladder again before proposing again.
+
+`proposals` lists the project's proposals, oldest first, one to a line: the id, the state,
+`out of date` where the ladder has moved on from the version it was based on, the author, the
+day, the ticket (`-` where there is none) and the reason. `--state` is `pending` unless it says
+`approved`, `rejected` or `all`; any other word is refused before anything is read.
+
+```
+#12  pending  out of date  ada  2026-12-23  PYC-2590  Name the stages
+```
+
+There is no command that writes a ladder or decides a proposal. An owner does both in the
+project dialog, in the browser.
+
+### numbers
+
+```
+hatch numbers [--project PYC]
+hatch numbers history <area> [--name <name>] [--from <day>] [--to <day>] [--project PYC]
+hatch numbers post <area> <name> <value> [--day <day>] [--project PYC]
+hatch numbers post --file <path | -> [--project PYC]
+hatch numbers remove <name> [--project PYC]
+```
+
+The [numbers on an area](readiness#numbers-on-an-area): read them, post them one at a time or from a
+file, and remove a name. An area is named as `hatch area list` prints it, in any case. `--project`
+names the project by key; where the key sees one project it is the default, and where it sees several,
+`--project` is needed. A person or a key may post. `hatch readiness` prints no numbers.
+
+The bare form prints one line for each area and name, areas in the board's order and names by name:
+the latest value, its day, and the values 7 and 28 days before that day where there are any. An area
+with no numbers prints nothing, and a project with none says so in one line.
+
+```
+Pricing  visits  412 on 2026-12-22  7 days before: 380  28 days before: 301
+PYC has no numbers
+```
+
+`history` prints every value of one area, oldest first, one to a line, with who posted it. `--name`,
+`--from` and `--to` narrow it; the days are `YYYY-MM-DD` and both ends are included.
+
+```
+2026-12-22  visits  412  by nightly
+Pricing has no numbers
+Pricing has no numbers that match
+```
+
+`post` stores one value. The day is today on this machine's clock unless `--day` says otherwise.
+The value is sent as typed, so a negative one is `-3.5` and the API says what is wrong with a value
+that is not a number. A value posted again for the same area, name and day replaces the first.
+
+```
+posted visits 412 on Pricing for 2026-12-22
+```
+
+`post --file` stores a CSV file, or standard input with `-`, in one call that writes all of it or
+none. The header names `name`, `day`, `value` and one of `area` or `areaId`, in any case and any
+order. Fields may be quoted, a blank line is skipped, and every field is trimmed.
+
+```
+area,name,day,value
+Pricing,visits,2026-12-22,412
+Pricing,visits,2026-12-21,"380"
+```
+
+```
+posted 12 numbers on PYC: 10 added, 2 replaced
+```
+
+A file of more than 1,000 rows is refused before anything is sent, and says to split it. So is a file
+with no rows, a wrong header, a row with the wrong number of fields, an `areaId` that is not a whole
+number and a quote that is never closed, each naming its line. Where the API refuses entries, each is
+printed with its line and its position in the file, and the command says nothing was written:
+
+```
+hatch: line 3 (position 2): a day is written YYYY-MM-DD
+hatch: nothing was written
+```
+
+`remove` takes a name off every area of the project and says how many values went. It cannot be undone.
+A name that is blank, `.` or `..` is refused before anything is sent.
+
+```
+removed 3 values of visits from PYC
+```
+
+A refusal is printed in the API's words and the command exits `1`.
+
+### waiting
+
+```
+hatch waiting [--mine] [--project PYC] [--json]
+```
+
+Everything that waits on a person, one line for each item, in the order `GET /api/waiting` sends them:
+the most work freed for the least time of a person's first. It reads and changes nothing.
+
+A line holds these, two spaces apart: the rank, the ticket, the kind of waiting, how many tickets it
+holds and frees, the minutes it takes a person, how long it has waited, and what to do.
+
+```
+1  PYC-2590  question-options  Holds 7 tickets, frees 5  1m  3d  Answer the question on PYC-2590.
+2  PYC-2601 +2 more  review  Holds 1 ticket, frees 1  10m  5h  Review the pull request for PYC-2601 and approve it, or send it back.
+3  backup  Holds 0 tickets, frees 0  5m  12m  Check the backup.
+```
+
+A group of human work tickets done in one sitting is one line named by all its keys, joined by `+`:
+`3  PYC-2610+PYC-2611  human-work  Holds 2 tickets, frees 2  40m  1d  Letters asking for written leave: PYC-2610, PYC-2611.`
+
+`+2 more` is two further reasons the same ticket waits. An item that is about no ticket shows its kind
+where the ticket would be. `Holds` and `frees` are the route's own numbers and are not worked out again.
+The time waited is in the largest whole unit, `d`, `h` or `m`, by this machine's clock. An empty list
+prints:
+
+```
+nothing waits on anyone
+```
+
+`--mine` keeps what you can clear, and for a key, what its owner can. `--project` names one project by
+key; without it every project is listed. `--json` prints the route's own answer and nothing else.
 
 ### attachment
 
@@ -1522,6 +1797,26 @@ person's own move of the ticket is untouched. `hatch show` prints a `stopgap:`
 line, with `(cause AER-6)` or `(no cause issue)` after the text, and nothing
 for an issue that is not marked.
 
+### human-note
+
+```
+hatch human-note AER-5 [--do "..."] [--minutes N] [--with "..."] | --clear
+```
+
+What a person will do on a human work ticket: the note beside it, read, set and cleared. With only the key it
+reads. With more it writes:
+
+- `--do` is what to do, one or two sentences, at most 300 characters.
+- `--minutes` is about how long it takes, a whole number from 1 to 480.
+- `--with` is at most 60 characters. Tickets of one project with the same words, in any case, are one item on the
+  waiting list, done in one sitting.
+- `--clear` removes the whole note. It stands alone.
+
+The route replaces the whole note, so the command lays the parts you name over the note the ticket holds and sends
+the whole: a part you leave out is kept, and a part given as `""` is emptied. Out of limits is refused by the board
+with a `400`, and nothing is written. Open to a key: the note is information and not permission, and a key that
+writes it still cannot set or lift a person's `human`. It prints the note after a write as after a read.
+
 ### pick
 
 ```
@@ -1544,10 +1839,10 @@ A model is `haiku`, `sonnet` or `opus`; an effort is `low`, `medium`, `high`,
 `xhigh` or `max`. The board judges the values. An empty value, or nothing after
 the colon, is refused and calls nothing.
 
-A key may write only where the project's owner turned
-[keys may set picks](people-roles-and-keys#owners-and-approvers) on, and then only
-to set a pick where there is none or to lower one. There is no clear, since a
-key cannot; a person clears a pick at the browser.
+A project's [keys may set picks](people-roles-and-keys#owners-and-approvers) is on
+by default, and an owner can turn it off. While it is on, a key may only set a
+pick where there is none or lower one. There is no clear, since a key cannot; a
+person clears a pick at the browser.
 
 ### omit
 
@@ -1675,6 +1970,9 @@ issue's to fix; see [*The trunk is failing*](what-a-session-is-told#the-trunk-is
 ```
 hatch ask AER-12 "the question" [--option "Label: what it means"]...
                                 [--recommend "Label: what it means"]
+                                [--undo easy|hard] [--chore]
+                                [--fallback "Label: what it means"]
+                                [--picture <image id or link>]
 ```
 
 Asks for a decision that is not yours to make. A question is a comment on the
@@ -1689,6 +1987,28 @@ from being dispatched at all.
   the answer's own text.
 - `--recommend "Label: what it means"` is the one you would take, in the same
   form. There may be one of these.
+- `--undo easy|hard` says how hard the recommendation is to undo. `easy` is one
+  a person could reverse in one change, with nothing outside the repository
+  touched; `hard` is anything else. Any other word is refused.
+- `--chore` says taking the recommendation needs a person to do something: run a
+  command by hand, make a secret, name the phones, sign in somewhere. It needs a
+  `--recommend`.
+- `--fallback "Label: what it means"` is the one option that goes on without a
+  person, in the same form. It needs `--chore`, there may be one of these, and
+  it is not the recommended option. The server refuses the same rules with a
+  `400`, so a direct call to the comment route is held to them too.
+- `--picture <image id or link>` ties an image to the option it follows: say it
+  straight after the `--option`, `--recommend` or `--fallback` it belongs to.
+  The value is the id of an image attachment, or an `/api/images/<id>` link,
+  relative or with the board's address. An option takes one picture, and no two
+  options share one. A `--picture` with no option before it, a second one for
+  the same option, or none after it is refused with the usage, and nothing is
+  sent. The server checks the picture itself: see [the comment
+  route](api-reference#the-thread).
+
+Each of the three is optional. A question asked without them is accepted and
+reads as nothing said, which the board treats as never settling on its own.
+Each refusal is one sentence with the usage, and nothing is sent.
 
 Name the choices wherever you can: a menu is answered in a press, and a
 paragraph has to be read twice and replied to. With no options the question is
@@ -1708,7 +2028,12 @@ hatch questions [AER-12]
 ```
 
 Everything waiting on an answer, or just that ticket's. Each question shows its
-level beside who asked it: `asked by <name>, <time> - level hold`. Reads only.
+level beside who asked it: `asked by <name>, <time> - level hold`. Where the asker
+gave them, it also shows `easy to undo` or `hard to undo` under the question, and
+`needs a person` or `goes on without a person` beside the option, after
+`(recommended)`. An option with a picture has `picture: <board address>/api/images/<id>`
+on its own line under it, so a terminal reader sees which picture goes with
+which choice. Reads only.
 
 ### answer
 
@@ -1721,7 +2046,9 @@ Walks every open question, or one ticket's, one at a time on this terminal. A
 number takes that option, Enter alone leaves the question open, a trailing `\`
 keeps typing, and `^D` stops. It is one at a time on purpose: six printed at
 once get answered in aggregate, which is how a wrong assumption gets in. Each
-answer is written under the key's name.
+answer is written under the key's name. Each question is shown as `questions`
+shows it, with the same undo line, the same marks beside its options and the same
+`picture:` line under an option that has one.
 
 It ends with `answered <n> of <total>` and, if any were answered, a `hatch work`
 line for the tickets that are now clear, since answering is only half of it.
@@ -1739,6 +2066,37 @@ is walked here like any other, and the option you pick is recorded the same
 way. It never files the rework a disagreement would need: overturning is only
 on [the Ballot](questions-and-decisions#looking-back). A look back on an issue a
 person moved to Done is not walked at all.
+
+### takeover
+
+```
+hatch takeover offer
+hatch takeover give-back
+```
+
+What the agent in a [conversation](the-runner#conversations) says about its
+runner's machine. Both need `HATCH_CONVERSATION`, which a runner sets on every
+turn it runs and a shell does not have, so anywhere else they are refused and
+send nothing.
+
+- `offer` tells the person, in the conversation, that what they asked needs
+  code changed, and offers them the machine. It changes nothing: taking over is
+  the person's own press, never the agent's, and there is no `start` verb. Only
+  a turn that reads is told to say it, and only one with a turn open may.
+- `give-back` hands the machine back to the runner's loop, which puts every
+  checkout on the trunk, stashes what was left uncommitted and goes on. The
+  agent runs it only when the person says so. The loop does the same when the
+  conversation ends, is cancelled or is gone, and when the loop itself is
+  stopped.
+
+Both print one line, `offered to take over` or `given back`. A refusal from the
+board, such as a takeover that is not open, is printed as it was said and exits
+1.
+
+While a conversation holds the machine, `start` behaves differently: it only
+moves the ticket, marks nothing local, refuses a ticket another runner's live
+claim holds, and tells the loop the key, which takes the claim that keeps every
+other runner off it until the machine is given back.
 
 ### api
 
@@ -1846,6 +2204,7 @@ hatch go-to-work [--mine] [--under <epic key>] [--project <key>]... [--once] [--
                  [--max-tokens <count>] [--until <HH:MM>] [--stop-file <path>] [--no-keys]
                  [--max-tokens-per-hour <count>]
                  [--restart-after <minutes> | --no-restart] [--abort-merge]
+                 [--no-conversations]
                  [--repo <path>]... [--workspace <dir>] [--runners <n>]
 ```
 
@@ -1885,7 +2244,9 @@ is simply never on the board this key reads.
   on a ticket in review, which happens during a session.
 - `--merge-interval <seconds>` is the merge train's own clock, separate from
   `--interval`: approved pull requests merge on it without waiting for an idle
-  pass. The default is 5. Its read of the review column is answered from one
+  pass. The default is 5, and at least 30 while the board has told the loop it
+  drives no project, so a loop with no train to drive looks about three times a
+  minute rather than twelve; a project named for it ends that wait at once. Its read of the review column is answered from one
   shared answer where several loops ask the same thing within
   `Hatch:ReviewShareSeconds` (5 by default) and nothing it reads has changed, so
   the clock is the same and a move or a passing build is still seen at the next tick.
@@ -1951,6 +2312,11 @@ is simply never on the board this key reads.
   The two front scripts, `scripts/hatch.sh` and `scripts\hatch.ps1`, hand every
   argument through to `go-to-work` whole and again on each restart, so neither
   needed a change to carry it the whole night.
+- `--no-conversations` never holds a conversation on this machine - the loop
+  opens no read against the board for one. Its heartbeat carries
+  `conversations: false` and says why (`switched off on this machine
+  (--no-conversations)`); the same fields read the same way when the agent
+  itself cannot converse, with its own reason. [Conversations](the-runner#conversations).
 
 **Pulling held models.** An Ollama runner pulls the models the board asks it to
 hold ([Hold](the-runner#hold)). It does so at the top of a pass, after the

@@ -233,7 +233,8 @@
       "remote": "git@forge.test:acme/widget.git",
       "runner": "runner-1",
       "why": "the forge was out of reach",
-      "at": "2026-03-10T09:00:00+00:00"
+      "at": "2026-03-10T09:00:00+00:00",
+      "canonical": "forge.test/acme/widget"
     },
     "bringCurrent": false,
     "approveHop": false

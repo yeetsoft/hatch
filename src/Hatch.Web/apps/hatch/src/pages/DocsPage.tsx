@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import { PageHeader, useTheme } from '@hatch/ui';
+import { useHolidayLook } from '@hatch/ui/holiday';
 import {
   CHANGELOG_LINK,
   DOC_PAGES,
@@ -115,6 +116,7 @@ function DocsArticle({ page }: { page: DocPage }) {
   const doc = useMemo(() => renderedDoc(page), [page]);
   const { previous, next } = docNeighbours(DOC_PAGES, page.slug);
   const { resolved, palette } = useTheme();
+  const look = useHolidayLook();
 
   // On a fresh load, on a hash change, and on moving from one docs page to another
   // - Back included. The route element is the same for every docs page, so
@@ -127,7 +129,7 @@ function DocsArticle({ page }: { page: DocPage }) {
     target?.scrollIntoView();
   }, [pathname, hash]);
 
-  // Draws (and, on a theme or palette change, redraws) every mermaid placeholder in the
+  // Draws (and, on a theme, palette or holiday-look change, redraws) every mermaid placeholder in the
   // article. A page with none asks for nothing - doc.mermaidCount gates the
   // import itself, not just the drawing, so mermaid's chunk is never fetched
   // by a route that has no diagram. The source <pre> is never removed, only
@@ -135,7 +137,7 @@ function DocsArticle({ page }: { page: DocPage }) {
   useEffect(() => {
     if (doc.mermaidCount === 0 || !pageRef.current) return;
     return drawMermaid(pageRef.current, (what, e) => clientLogger.error(what, { message: String(e) }));
-  }, [doc, resolved, palette]);
+  }, [doc, resolved, palette, look]);
 
   // One handler for the whole article. A link into the app goes through the router
   // (no page load, either address); fragments and external links stay the browser's.

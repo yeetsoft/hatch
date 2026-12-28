@@ -100,6 +100,9 @@ public class SlackChatProvider(
 
     public const string UpdateMessageEndpoint = "https://slack.com/api/chat.update";
 
+    /// <summary>Draws cards under the links in a message.</summary>
+    public const string UnfurlEndpoint = "https://slack.com/api/chat.unfurl";
+
     /// <summary>Puts a reaction on a message.</summary>
     public const string ReactionsAddEndpoint = "https://slack.com/api/reactions.add";
 
@@ -302,7 +305,7 @@ public class SlackChatProvider(
                 {
                     ["command"] = "/hatch",
                     ["description"] = "File a ticket, or show one",
-                    ["usage_hint"] = "a request, or a ticket key",
+                    ["usage_hint"] = "a request, a ticket key, mine, or search <words>",
                     ["should_escape"] = false,
                 },
             },
@@ -417,11 +420,29 @@ public class SlackChatProvider(
     public Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
         Action<ChatMessagePosted> messaged, CancellationToken ct) =>
-        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, ct);
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, _ => { }, ct);
+
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, channelChanged, ct);
+
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, _ => { }, ct);
+
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        Action<ChatCommand> commanded, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, commanded, _ => { }, ct);
 
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
-        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct)
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        Action<ChatCommand> commanded, Action<ChatLinkShared> linked, CancellationToken ct)
     {
         // Before any request, as CheckAppTokenAsync does: a token of the wrong kind is not sent.
         if (!appToken.StartsWith(AppTokenPrefix, StringComparison.Ordinal))
@@ -535,6 +556,21 @@ public class SlackChatProvider(
 
                                 break;
 
+                            case "slash_commands":
+                                if (CommandOf(root) is { } command)
+                                {
+                                    try
+                                    {
+                                        commanded(command);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's commanded callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
+
+                                break;
+
                             case "events_api":
                                 if (MentionOf(root) is { } mention)
                                 {
@@ -558,6 +594,17 @@ public class SlackChatProvider(
                                         logger.LogWarning("The Slack listener's messaged callback failed: {Kind}", ex.GetType().Name);
                                     }
                                 }
+                                else if (ReactionOf(root) is { } r)
+                                {
+                                    try
+                                    {
+                                        reacted(r);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's reacted callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
                                 else if (ChannelEventOf(root) is { } changed)
                                 {
                                     try
@@ -567,6 +614,31 @@ public class SlackChatProvider(
                                     catch (Exception ex)
                                     {
                                         logger.LogWarning("The Slack listener's channel callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
+                                else if (LinkSharedOf(root) is { } shared)
+                                {
+                                    try
+                                    {
+                                        linked(shared);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's linked callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
+
+                                // Not another branch of the chain: a message an app posts with a person's
+                                // token is also a person's message to MessageOf, and reads here as well.
+                                if (AppLinksOf(root) is { } posted)
+                                {
+                                    try
+                                    {
+                                        linked(posted);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's linked callback failed: {Kind}", ex.GetType().Name);
                                     }
                                 }
 
@@ -622,6 +694,28 @@ public class SlackChatProvider(
         return new ChatPress(member, channel, message, actionId, Str(action, "value"), replyUrl);
     }
 
+    /// <summary>The name of the one slash command the app answers.</summary>
+    public const string CommandName = "/hatch";
+
+    /// <summary>
+    /// The command of a <c>slash_commands</c> envelope, or null for one with another name and one missing
+    /// a part. Only the text may be missing, and is then empty. The text is read as a message's is, so a
+    /// mention in it is <c>@</c> and the member's id.
+    /// </summary>
+    private static ChatCommand? CommandOf(JsonElement envelope)
+    {
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (Str(payload, "command") != CommandName) return null;
+
+        var member = Str(payload, "user_id");
+        var channel = Str(payload, "channel_id");
+        var replyUrl = Str(payload, "response_url");
+        if (member is null || channel is null || replyUrl is null) return null;
+
+        var (plain, _) = PlainText(Str(payload, "text") ?? "", "");
+        return new ChatCommand(member, channel, plain, replyUrl);
+    }
+
     /// <summary>
     /// The <c>app_mention</c> event of an <c>events_api</c> envelope, or null for any other event, one
     /// a bot wrote, an edit, and one missing a part.
@@ -648,10 +742,106 @@ public class SlackChatProvider(
     }
 
     /// <summary>
-    /// A person's reply in a thread, from a <c>message</c> event of an <c>events_api</c> envelope, or
-    /// null for any other event: one that is not a reply, one a bot wrote, an edit or a deletion, one
-    /// with no words, one missing a part, and one that mentions the app, which Slack also sends as an
-    /// <c>app_mention</c> and which files a ticket of its own.
+    /// The <c>link_shared</c> event of an <c>events_api</c> envelope, with only the addresses that name a
+    /// ticket on this install (<see cref="ChatLinks.KeyOf"/>), as Slack sent them: they are the keys the
+    /// cards are drawn under. Null for any other event, where the app has no address to match, and where
+    /// no address is kept or a part is missing.
+    /// </summary>
+    private ChatLinkShared? LinkSharedOf(JsonElement envelope)
+    {
+        if (links is null) return null;
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != LinkSharedEvent) return null;
+
+        var channel = Str(e, "channel");
+        var ts = Str(e, "message_ts");
+        if (channel is null || ts is null) return null;
+        if (!e.TryGetProperty("links", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+
+        var urls = new List<string>();
+        foreach (var l in list.EnumerateArray())
+        {
+            if (l.ValueKind != JsonValueKind.Object) continue;
+            if (Str(l, "url") is { } url && links.KeyOf(url) is not null) urls.Add(url);
+        }
+
+        return urls.Count == 0 ? null : new ChatLinkShared(channel, ts, urls);
+    }
+
+    /// <summary>
+    /// The links to tickets on this install in a message another app posted: one with a <c>bot_id</c> or
+    /// an <c>app_id</c>, or the <c>bot_message</c> subtype. Slack sends no <c>link_shared</c> for these,
+    /// so they are read from the message's text, blocks and attachments. A file, a thread reply also
+    /// sent to the channel and a <c>/me</c> message are new messages and are read like any other. Null
+    /// for any other event, for any other subtype (an edit, a deletion), for the app's own message, and
+    /// where no address names a ticket or a part is missing. No word of the message is kept.
+    /// </summary>
+    private ChatLinkShared? AppLinksOf(JsonElement envelope)
+    {
+        if (links is null) return null;
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != MessageEvent) return null;
+
+        var subtype = Str(e, "subtype");
+        var appId = Str(e, "app_id");
+        if (Str(e, "bot_id") is null && appId is null && subtype != BotMessageSubtype) return null;
+        if (subtype is not null && subtype != BotMessageSubtype && !PeopleSubtypes.Contains(subtype)) return null;
+
+        if (SelfOf(payload) is { } self && Str(e, "user") == self) return null;
+        if (appId is not null && appId == Str(payload, "api_app_id")) return null;
+
+        var channel = Str(e, "channel");
+        var ts = Str(e, "ts");
+        if (channel is null || ts is null) return null;
+
+        var strings = new List<string>();
+        if (Str(e, "text") is { } text) strings.Add(text);
+        foreach (var part in new[] { "blocks", "attachments" })
+            if (e.TryGetProperty(part, out var found)) CollectStrings(found, strings);
+
+        var urls = new List<string>();
+        foreach (var s in strings)
+            foreach (var url in AddressesIn(s))
+                if (links.KeyOf(url) is not null && !urls.Contains(url)) urls.Add(url);
+
+        return urls.Count == 0 ? null : new ChatLinkShared(channel, ts, urls, Str(e, "thread_ts") ?? ts, ByApp: true);
+    }
+
+    private const string BotMessageSubtype = "bot_message";
+
+    private static void CollectStrings(JsonElement element, List<string> into)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                if (element.GetString() is { Length: > 0 } s) into.Add(s);
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray()) CollectStrings(item, into);
+                break;
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject()) CollectStrings(property.Value, into);
+                break;
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Address = new(
+        @"https?://[^\s<>|)\]]+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Every <c>http</c> or <c>https</c> address in a string, in order, with <c>&amp;amp;</c> read as <c>&amp;</c>.</summary>
+    private static IEnumerable<string> AddressesIn(string text) =>
+        Address.Matches(text).Select(m => m.Value.Replace("&amp;", "&", StringComparison.Ordinal));
+
+    /// <summary>
+    /// A person's message, from a <c>message</c> event of an <c>events_api</c> envelope: a reply in a
+    /// thread, a message posted to a public or private channel or sent to the app directly, or one in a
+    /// group direct message that mentions the app. Null for any other event: a group direct message's
+    /// post that does not mention the app, one a bot or the app itself wrote, an edit or a deletion, one
+    /// with no words, and one missing a part. Null too for one that mentions the app anywhere else,
+    /// which Slack also sends as an <c>app_mention</c> and which files a ticket of its own; a direct
+    /// message has no <c>app_mention</c>, and a group direct message's post may or may not.
     /// </summary>
     private static ChatMessagePosted? MessageOf(JsonElement envelope)
     {
@@ -667,20 +857,59 @@ public class SlackChatProvider(
         var thread = Str(e, "thread_ts");
         var text = Str(e, "text");
 
-        // Only replies may reach the listener's queue: every other message in every channel would crowd it.
-        if (member is null || channel is null || ts is null || thread is null || thread == ts || string.IsNullOrWhiteSpace(text))
-            return null;
+        if (member is null || channel is null || ts is null || string.IsNullOrWhiteSpace(text)) return null;
+
+        var channelType = Str(e, "channel_type");
+        var topLevel = thread is null || thread == ts;
+        if (topLevel && channelType is not ("channel" or "group" or "im" or "mpim")) return null;
 
         var self = SelfOf(payload);
-        if (self is not null
-            && (text.Contains($"<@{self}>", StringComparison.Ordinal) || text.Contains($"<@{self}|", StringComparison.Ordinal)))
-            return null;
+        if (self is not null && member == self) return null;
+
+        var namesSelf = self is not null
+            && (text.Contains($"<@{self}>", StringComparison.Ordinal) || text.Contains($"<@{self}|", StringComparison.Ordinal));
+
+        // Others are in a group direct message: only a post that mentions the app is for it.
+        if (topLevel && channelType == "mpim")
+        {
+            if (!namesSelf) return null;
+        }
+        else if (namesSelf && channelType != "im") return null;
 
         // Empty, never null: null would take the first mention out, and it is somebody else's.
         var (plain, members) = PlainText(text, self ?? "");
         if (plain.Length == 0) return null;
 
-        return new ChatMessagePosted(member, channel, ts, thread, plain, members);
+        return new ChatMessagePosted(member, channel, ts, thread ?? ts, plain, members, channelType);
+    }
+
+    /// <summary>
+    /// The <c>reaction_added</c> event of an <c>events_api</c> envelope, or null for any other event, a
+    /// reaction the app itself added, one added to the app's own message, and one missing a part. A
+    /// skin tone is cut: <c>+1::skin-tone-2</c> reads as <c>+1</c>.
+    /// </summary>
+    private static ChatReactionAdded? ReactionOf(JsonElement envelope)
+    {
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != "reaction_added") return null;
+
+        if (!e.TryGetProperty("item", out var item) || item.ValueKind != JsonValueKind.Object) return null;
+        if (Str(item, "type") != "message") return null;
+
+        var member = Str(e, "user");
+        var channel = Str(item, "channel");
+        var ts = Str(item, "ts");
+        var name = Str(e, "reaction");
+        if (member is null || channel is null || ts is null || name is null) return null;
+
+        var self = SelfOf(payload);
+        if (self is not null && (member == self || Str(e, "item_user") == self)) return null;
+
+        var skinTone = name.IndexOf("::", StringComparison.Ordinal);
+        if (skinTone >= 0) name = name[..skinTone];
+
+        return new ChatReactionAdded(member, channel, ts, name);
     }
 
     /// <summary>
@@ -953,8 +1182,10 @@ public class SlackChatProvider(
         if (reply.Code == "channel_not_found") return ChatChannelFound.Of(null);
         if (reply.Refusal is not null) return ChatChannelFound.Refused(reply.Refusal);
 
-        // A direct message has no name, and a name is the only thing asked for here.
-        if (!reply.Root!.Value.TryGetProperty("channel", out var channel) || channel.ValueKind != JsonValueKind.Object)
+        // A direct message has no name, and a name is the only thing asked for here. A group direct
+        // message has one that only lists who is in it, so it is no channel either.
+        if (!reply.Root!.Value.TryGetProperty("channel", out var channel) || channel.ValueKind != JsonValueKind.Object
+            || Bool(channel, "is_im") || Bool(channel, "is_mpim"))
             return ChatChannelFound.Of(null);
 
         var id = Str(channel, "id");
@@ -1059,6 +1290,46 @@ public class SlackChatProvider(
             }
 
         return new ChatThreadPost(Str(message, "user") ?? "", plain, members, files);
+    }
+
+    public async Task<ChatMessageRead> ReadMessageAsync(
+        string token, string channelId, string messageId, string? appMemberId, CancellationToken ct)
+    {
+        var reply = await CallAsync("conversations.replies", token,
+            () => new HttpRequestMessage(HttpMethod.Post, ConversationsRepliesEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["channel"] = channelId,
+                    ["ts"] = messageId,
+                    ["oldest"] = messageId,
+                    ["latest"] = messageId,
+                    ["inclusive"] = "true",
+                    ["limit"] = "1",
+                }),
+            }, ct);
+        if (reply.Refusal is not null) return ChatMessageRead.Refused(reply.Refusal);
+
+        var root = reply.Root!.Value;
+        if (!root.TryGetProperty("messages", out var list) || list.ValueKind != JsonValueKind.Array)
+            return ChatMessageRead.Refused("Slack named no message");
+
+        foreach (var item in list.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || Str(item, "ts") != messageId) continue;
+
+            var post = ThreadPostOf(item, Str(item, "text"), appMemberId);
+
+            var reactions = new List<string>();
+            if (item.TryGetProperty("reactions", out var rs) && rs.ValueKind == JsonValueKind.Array)
+                foreach (var r in rs.EnumerateArray())
+                    if (r.ValueKind == JsonValueKind.Object && Str(r, "name") is { } name)
+                        reactions.Add(name);
+
+            return ChatMessageRead.Of(post.AuthorId, post.Text, post.Members, post.Files, Str(item, "thread_ts") ?? messageId, reactions);
+        }
+
+        return ChatMessageRead.Refused("Slack did not return that message");
     }
 
     public async Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct)
@@ -1277,6 +1548,34 @@ public class SlackChatProvider(
     public Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
         ReactAsync(token, channelId, messageId, new ChatReaction(name, true), false, ct);
 
+    public Task<ChatReactOutcome> UnreactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        ReactAsync(token, channelId, messageId, new ChatReaction(name, false), true, ct);
+
+    /// <summary>Slack's code for links it will not draw cards under: it sent the app no <c>link_shared</c> for them, as for another app's message.</summary>
+    private const string CannotUnfurlCode = "cannot_unfurl_url";
+
+    public async Task<ChatUnfurlOutcome> UnfurlAsync(
+        string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct)
+    {
+        if (cards.Count == 0) return ChatUnfurlOutcome.Drawn;
+
+        var unfurls = JsonSerializer.Serialize(cards.ToDictionary(
+            c => c.Key, c => new Dictionary<string, object> { ["blocks"] = new object[] { Section(c.Value) } }));
+
+        // CallAsync logs a refusal by its code - an app made before links:write gets missing_scope - and nothing waits on it.
+        var reply = await CallAsync("chat.unfurl", token, () => new HttpRequestMessage(HttpMethod.Post, UnfurlEndpoint)
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["channel"] = channelId, ["ts"] = messageId, ["unfurls"] = unfurls,
+            }),
+        }, ct);
+
+        return reply.Refusal is null ? ChatUnfurlOutcome.Drawn
+            : reply.Code == CannotUnfurlCode ? ChatUnfurlOutcome.NotShared
+            : ChatUnfurlOutcome.Refused;
+    }
+
     public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
         SendAsync(UpdateMessageEndpoint, "chat.update", token,
             new Dictionary<string, string> { ["channel"] = channelId, ["ts"] = messageId }, content, ct);
@@ -1372,7 +1671,8 @@ public class SlackChatProvider(
             reply.Code == "missing_scope" ? MissingFileScopeSentence : reply.Refusal!);
     }
 
-    public async Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct)
+    public async Task<ChatSendResult> ReplyAsync(
+        string replyUrl, ChatMessageContent content, CancellationToken ct, bool replaceOriginal = false)
     {
         // The address came over Slack's own socket. It is the only credential this call has, so it is
         // never logged, never in a sentence, and never sent anywhere that is not https.
@@ -1382,12 +1682,18 @@ public class SlackChatProvider(
         try
         {
             var client = httpClientFactory.CreateClient(HttpClientName);
-            var payload = JsonSerializer.Serialize(new Dictionary<string, object>
+            var fields = new Dictionary<string, object>
             {
                 ["text"] = Format(content),
                 ["response_type"] = "ephemeral",
-                ["replace_original"] = false,
-            });
+                ["replace_original"] = replaceOriginal,
+            };
+            // Buttons are blocks. A replacement that has none says so, so the old ones do not stay.
+            if (content.Actions is { Count: > 0 })
+                fields["blocks"] = JsonSerializer.Deserialize<JsonElement>(Blocks(content));
+            else if (replaceOriginal)
+                fields["blocks"] = Array.Empty<object>();
+            var payload = JsonSerializer.Serialize(fields);
             using var request = new HttpRequestMessage(HttpMethod.Post, address)
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json"),
@@ -1534,15 +1840,19 @@ public class SlackChatProvider(
     /// own line, then the links on a last line. Everything that came from a
     /// ticket is escaped so it cannot mention, link or break the text; a URL is
     /// Hatch's own and goes in as it is. A message too long is cut at the body,
-    /// then the lines, and the links are always kept.
+    /// then the lines, and the links are always kept. A message with a blank
+    /// title and no prefix has no title line.
     /// </summary>
     internal static string Format(ChatMessageContent content, int max = MaxTextLength)
     {
         // The send job names the type by its workspace's pattern; anything else gets the standard emoji.
         content = ChatTypeEmoji.Apply(content, null);
-        var title = "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
+        var title = string.IsNullOrWhiteSpace(content.Title)
+            ? ""
+            : "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
         // A prefix goes before the bold, in the plain weight, and is never cut: it is a few words.
-        if (!string.IsNullOrWhiteSpace(content.TitlePrefix)) title = Escape(OneLine(content.TitlePrefix)) + " " + title;
+        if (!string.IsNullOrWhiteSpace(content.TitlePrefix))
+            title = Escape(OneLine(content.TitlePrefix)) + (title.Length == 0 ? "" : " " + title);
         var links = LinksLine(content.Links);
 
         // Rich lines are kept whole, as the links are: a cut could split a link or a mark.
@@ -1589,12 +1899,9 @@ public class SlackChatProvider(
             }
         }
 
-        var text = new StringBuilder(title);
-        foreach (var part in parts) text.Append('\n').Append(part);
-        foreach (var line in rich) text.Append('\n').Append(line);
-        if (links is not null) text.Append('\n').Append(links);
+        IEnumerable<string> all = [title, .. parts, .. rich, links ?? ""];
 
-        return text.ToString();
+        return string.Join('\n', all.Where(p => p.Length > 0));
     }
 
     /// <summary>
@@ -1625,14 +1932,17 @@ public class SlackChatProvider(
 
         return JsonSerializer.Serialize(new object[]
         {
-            new Dictionary<string, object>
-            {
-                ["type"] = "section",
-                ["text"] = new Dictionary<string, object> { ["type"] = "mrkdwn", ["text"] = Format(content, MaxBlockTextLength) },
-            },
+            Section(content),
             new Dictionary<string, object> { ["type"] = "actions", ["elements"] = buttons },
         });
     }
+
+    /// <summary>The block that shows a message's words: one section of mrkdwn, cut to what a block may hold.</summary>
+    internal static Dictionary<string, object> Section(ChatMessageContent content) => new()
+    {
+        ["type"] = "section",
+        ["text"] = new Dictionary<string, object> { ["type"] = "mrkdwn", ["text"] = Format(content, MaxBlockTextLength) },
+    };
 
     /// <summary>
     /// A label on one line, at most <paramref name="max"/> characters, ending in an ellipsis when

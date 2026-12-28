@@ -25,24 +25,52 @@ next for Peck**, opens this page.
 
 ## Open it from the board
 
-While Peck is on, the board's top bar has a **Peck** link. On a phone it is in
-the bar's menu, with the other pages. It opens Peck in the same window, as a
-new page: the board does not draw Peck inside itself, and it does not open a
-new tab.
+While Peck is on, the board's top bar has the Peck mark, an orange egg ticked in ink, right after the
+Hatch logo. It is named **Peck**, and its tooltip says so. Where the bar is
+short of room it is a **Peck** row behind the **Menu** button, with the other
+pages. It opens Peck in the same
+window, as a new page: the board does not draw Peck inside itself, and it does
+not open a new tab.
 
-While Peck is off, there is no link. If the board cannot tell whether Peck is
+While Peck is off, there is no mark and no link. If the board cannot tell whether Peck is
 on, there is no link either, and nothing else on the board changes.
 
 An installed Hatch stays in its own window when you follow the link, because
 its scope covers `/peck/`.
 
-While you are clocked in, a mark beside the **Peck** link says **Clocked in**
-and the time so far, such as `2h 5m`. On a phone it is in the bar's menu, with
-the **Peck** link. Pressing it opens Peck's note form in the same window, so a
+While you are clocked in, a mark right after the Peck mark says **Clocked in**
+and the time so far, such as `2h 5m`. On a phone it is behind the **Menu** button, with
+the **Peck** row. Pressing it opens Peck's note form in the same window, so a
 note on your work is one press from any page. The board asks Hatch when a page
 opens and when the window comes back into view, and the time moves on its own
 between the two. If you are not clocked in, or the board cannot tell, there is
 no mark. The public demo has none.
+
+## Open the board from Peck
+
+Peck's mastheads carry the Hatch mark too, right after the Peck mark,
+named **Hatch**: the list, the home screen, Sort, Time, a work session's page,
+the form that adds a session, a list's report, the note form and a todo's
+page. Pressing it opens the board, whether you are signed in, signed out, or a
+phone is holding another person's lists. With no signal the mark
+waits: it is dimmed, pressing it does nothing, and a screen reader reads it as
+"Hatch needs a connection" instead of as a link. It is a link again as soon as
+signal returns, with no reload.
+
+A todo's page has no Peck mark, so there the Hatch mark sits right after Back.
+The meeting screen and the review that ends it do not carry it: a meeting is
+run to its end, and a link out of Peck would lose the room's place, so Back is
+the way out. Focus has no masthead and carries nothing.
+
+In a browser tab the board opens in the same window. In an installed Peck it
+opens the board in the browser, in a new window, and the mark's name says so:
+**Hatch, opens in the browser**. Peck's window is scoped to `/peck/` and the
+board is outside it, so a link in the same window would hand Peck's window to
+the system and lose it.
+
+Peck's scope is not widened to `/` to avoid that. The board's own installed app
+claims `/`, two apps on one scope leave the browser to choose which window a
+link opens in, and Peck would capture every board address on the phone.
 
 ## The list
 

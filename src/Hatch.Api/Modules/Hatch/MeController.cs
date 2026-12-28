@@ -35,7 +35,8 @@ public class MeController(
     ISiteSettingsService settings,
     ICallerScope callerScope,
     IOptions<AuthOptions> options,
-    HatchContext db) : ControllerBase
+    HatchContext db,
+    TimeProvider? time = null) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<MeDto>> GetMe(CancellationToken ct)
@@ -47,12 +48,12 @@ public class MeController(
         if (await caller.ApiKeyAsync(ct) is { } key)
             return new MeDto("key", key.Name, key.Owner?.Role.ToString().ToLowerInvariant(),
                 true, false, false, key.Owner?.Name, scope, await HomeOfAsync(key.OwnerPersonId, ct),
-                await ClockOfAsync(key.OwnerPersonId, ct));
+                await ClockOfAsync(key.OwnerPersonId, ct), await AwayOfAsync(key.OwnerPersonId, ct));
 
         if (await caller.PersonAsync(ct) is { } signedIn)
             return new MeDto("person", signedIn.Name, signedIn.Role.ToString().ToLowerInvariant(), true, true, false,
                 Scope: scope, Home: await HomeOfAsync(signedIn.Id, ct),
-                Clock: await ClockOfAsync(signedIn.Id, ct));
+                Clock: await ClockOfAsync(signedIn.Id, ct), AwayUntil: await AwayOfAsync(signedIn.Id, ct));
 
         var local = await caller.LocalAsync(ct);
         if (local is not { Kind: ActorKind.Person } person)
@@ -63,7 +64,7 @@ public class MeController(
             // configured, so this caller can always sign in.
             if (!options.Value.Enabled && local is null)
                 return new MeDto("none", "", null, true, false, true, Scope: scope, Home: await HomeOfAsync(null, ct),
-                    Clock: await ClockOfAsync(null, ct));
+                    Clock: await ClockOfAsync(null, ct), AwayUntil: null);
 
             return NoContent();
         }
@@ -77,7 +78,23 @@ public class MeController(
 
         return new MeDto("local", person.Name, null, configured, false, options.Value.Google.Configured,
             Scope: scope, Home: await HomeOfAsync(person.Id, ct),
-            Clock: await ClockOfAsync(person.Id, ct));
+            Clock: await ClockOfAsync(person.Id, ct), AwayUntil: await AwayOfAsync(person.Id, ct));
+    }
+
+    /// <summary>
+    /// When the person is away until, or null for nobody, no row, or a time that has
+    /// passed: away is read against now, never kept as a state.
+    /// </summary>
+    private async Task<DateTimeOffset?> AwayOfAsync(Guid? personId, CancellationToken ct)
+    {
+        if (personId is not { } id)
+            return null;
+
+        var now = (time ?? TimeProvider.System).GetUtcNow();
+        return await db.PersonAways.AsNoTracking()
+            .Where(a => a.PersonId == id && a.Until > now)
+            .Select(a => (DateTimeOffset?)a.Until)
+            .FirstOrDefaultAsync(ct);
     }
 
     /// <summary>

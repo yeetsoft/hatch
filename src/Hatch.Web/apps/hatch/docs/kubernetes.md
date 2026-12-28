@@ -18,6 +18,11 @@ API expects of a cluster, and what an operator writes.
   - So on any Postgres but the `hatch-db` image, create the `quartz`
     database and run the part of `containers/hatch-db/pginit.sql` after its
     `\c quartz` line (line 11).
+  - The migration does add any column those tables are missing after an
+    upgrade. For that the Job needs `ConnectionStrings__Quartz`, with a role
+    that owns the tables. Otherwise it logs a warning and goes on, and you
+    run `src/Hatch.Api/Ef/quartz-columns.sql` on the `quartz` database
+    yourself ([Upgrading](upgrading#reading-its-log)).
   - For a managed Postgres instead of one you run yourself, see [Backup,
     restore and replication](backup-restore-and-replication).
   - Size it for the pools the API opens: [Sizing
@@ -35,19 +40,28 @@ API expects of a cluster, and what an operator writes.
     replication](backup-restore-and-replication)).
 - **The migration before every rollout.** The same image with
   `HATCH_MIGRATE=1`, run to completion before any `api` pod starts, on every
-  deploy (`Program.cs:368-422`). It migrates, logs, and exits `0`.
+  deploy (`Program.cs:272-322`). It migrates, logs, and exits `0`.
   - It needs the same `Auth__*` settings as the pods, because it is where
     the first-admin line is logged.
-  - The API exits rather than wait for a schema that is not there
-    (`compose.yaml:73-75`). A pod started before the migration finishes
-    crash-loops until the Job completes.
+  - A pod started before the migration finishes does not crash. It stays up,
+    answers `503` on `/health/ready` and `200` on `/health/live`, and takes
+    no traffic until the Job has applied every migration the build carries
+    (see Probes below).
 - **Probes.**
   - Liveness is `GET /health/live`. It has no checks, so it is up whenever
     the process is, and it stays up while the pod stops.
   - Readiness is `GET /health/ready`: the `hatch` database is reachable
     (`Common/DatabaseHealthCheck.cs`, with the `ready` tag), and the process
-    is not stopping (`Common/ShuttingDownHealthCheck.cs`). Quartz's database
-    is not checked.
+    is not stopping (`Common/ShuttingDownHealthCheck.cs`), and this build's
+    EF Core migrations are applied in every context (`Common/MigrationHealthCheck.cs`).
+    Quartz's database is not checked.
+  - **A copy waits for its migration.** Until the `hatch` database holds every
+    migration the build carries, `/health/ready` answers `503` and names what
+    is missing. A database ahead of the build is still ready: that is the old
+    copy during a rollout. A destructive contract step is not a migration and
+    does not hold readiness, since it waits for the old copies to leave and
+    holding for it would deadlock the rollout. `/health/live` stays `200`, so
+    the pod waits and is not restarted.
   - Both stay open with the wall up (`Services/Auth/AuthGate.cs`).
   - They are split so a database blip takes a pod out of the Service
     without restarting it.
@@ -57,11 +71,15 @@ API expects of a cluster, and what an operator writes.
     early. On an empty scratch board the process took 9 to 11 seconds from
     launch to the first `200` (three runs). It waits up to two minutes for a
     database that is not up yet, so size the start-up probe for that, not for
-    the 10 seconds:
+    the 10 seconds. Point it at `/health/live`, not `/health/ready`: readiness
+    now also waits for the migrate step, and that wait is unrelated to the
+    database wait the probe covers and has no upper bound. A startup probe on readiness would restart a pod
+    that is only waiting. Live answers `200` once the process is listening,
+    then readiness takes over to gate traffic for as long as migration takes:
 
     ```yaml
     startupProbe:
-      httpGet: { path: /health/ready, port: 8080 }
+      httpGet: { path: /health/live, port: 8080 }
       periodSeconds: 5
       failureThreshold: 30   # 150 s: the two-minute database wait, and the start
     ```
@@ -113,15 +131,23 @@ API expects of a cluster, and what an operator writes.
   a fleet. What a copy holds and what two copies at once do to it:
   - **Quartz.** Each copy generates its own scheduler instance id at start
     (`Jobs/QuartzInstanceId.cs`), so each has its own row in
-    `qrtz_scheduler_state` and a firing runs on one copy, never two.
-  - **The sign-in rate limiter** (`Program.cs:196-217`) is per process, so a
+    `qrtz_scheduler_state` and a firing runs on one copy, never two. The old
+    copy can pick up a job only the new build has, and sets its trigger to
+    `ERROR`. Every 30 seconds each copy resets the `ERROR` triggers of the
+    jobs it can load (`Jobs/StuckTriggerReset.cs`).
+  - **The sign-in rate limiter** (`Program.cs:198-225`) is per process, so a
     client gets up to twice the budget during the overlap. Safe: the budget
     is generous against a single-use, time-limited code, and the Warning
     logged on every refused redemption is the detector, not the limiter.
-  - **The board version** behind `GET /work/review`'s and the trains'
-    sharing (`BoardVersion.cs`, `ReviewShare.cs`): a write through the other
-    copy is seen within `Hatch__ReviewShareSeconds` (5 seconds by default;
-    `0` turns the sharing off).
+  - **The board version** behind the sharing of `GET /work/review` and the
+    trains, and of the one tree and one load that the board, its health strip,
+    the attention panel and the work queue read (`BoardVersion.cs`,
+    `ReviewShare.cs`): it keeps two counters, and a write through the other
+    copy moves neither, so it is seen within `Hatch__ReviewShareSeconds` (5
+    seconds by default; `0` turns the sharing off). A claim is not a write
+    either counter sees, on any copy, so the work-in-progress meter and the
+    holds a claim puts on its relatives may trail a take by that long; a take
+    itself reads fresh.
   - **The Slack listener, the goose sweep, chat send and the secret
     reseal** each take a Postgres advisory lock before doing their work
     (`ChatListenService.cs`, `Modules/Hatch/Goose.cs`, `SecretReseal.cs`):
@@ -235,7 +261,7 @@ expects](#what-the-api-expects)'s own probes bullet:
 
 ```yaml
 startupProbe:
-  httpGet: { path: /health/ready, port: 8080 }
+  httpGet: { path: /health/live, port: 8080 }
   periodSeconds: 5
   failureThreshold: 30   # 150 s: the two-minute database wait, and the start
 readinessProbe:
@@ -246,6 +272,11 @@ livenessProbe:
 
 9 to 11 seconds to the first `200` on an empty board (three runs); not
 measured on a big one.
+
+A new copy waits for its migration. Readiness answers `503` until the
+database holds every migration the build carries, so with `maxUnavailable: 0`
+the old copies stay until the migrate Job has run, however long that takes.
+The startup probe is on `/health/live` so that wait does not restart the pod.
 
 ### Stop
 
@@ -266,8 +297,16 @@ endpoint.
 
 ### Migrate Job before the rollout
 
-See [the migration before every rollout](#what-the-api-expects). A
-destructive contract step - dropping or renaming a column - holds until every
+See [the migration before every rollout](#what-the-api-expects). The gate is
+the copy's own readiness, not your deploy tool's ordering: a Helm hook or a
+Flux `dependsOn` may order the two and still not hold a new copy back. The
+trap is an image tag filled in from a ConfigMap, or anything else that is not
+carried in the Git source the Kustomization reads. When the tag moves, that
+source's revision does not, so the app's `dependsOn` on the migrate
+Kustomization is already met, and each applies the new tag on its own interval,
+in either order. Readiness catches it: the new copy answers `503` until the
+migration has run. Putting the tag in the Git source is the other fix, and each
+cluster's call. A destructive contract step - dropping or renaming a column - holds until every
 copy still serving carries it, so a `migrate` log that says a step is waiting
 during a rollout is the design, not a hang: see [Removing a
 column](upgrading#removing-a-column) and [Reading its
@@ -292,9 +331,15 @@ scripts/rollout-probe.sh https://<your-host>
 It asks the front page, `/api/hatch-revision` and the board's own JS bundle
 once a second and prints every answer that is not `2xx`, with a final count
 when you stop it. A clean rollout prints nothing while it runs and ends
-`sent N, failed 0`. The probe needs a front page that answers without
-signing in, so with the wall up it refuses to start - see the script's own
-usage.
+`sent N, failed 0`. On a stock board that is all it asks. With the wall up,
+`/` answers `401` or `302` to a caller who has not signed in. The probe counts
+that as Hatch answering when the refusal carries a `Hatch-Revision` header, as
+Hatch's own refusal does, and on `/` only. It cannot read the board's bundle
+from `/`, so it reads the bundle from the sign-in shell at `/auth/`, which the
+wall lets through, and asks for that. If it finds none it prints one line
+saying it skips the asset, and runs. A refused connection, a timeout, a `5xx`,
+or a `401` or `302` with no `Hatch-Revision` still fails, and the probe sends
+no key.
 
 ## The objects you would write
 

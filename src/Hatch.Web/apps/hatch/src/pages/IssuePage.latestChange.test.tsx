@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { LatestChange } from './IssuePage';
-import type { AmbitionChange, Board, ChangeEntry, ChangeOutcome, Issue, Status } from '../types';
+import type { AmbitionChange, ChangeEntry, ChangeOutcome, Issue, Status } from '../types';
 
 /* No DOM runner, the same reason IssuePage.passes.test.tsx gives. */
 vi.mock('../lib/clientLogger', () => ({ clientLogger: { info() {}, warn() {}, error() {} } }));
@@ -33,8 +33,6 @@ const statuses: Status[] = [
   status({ id: 2, name: 'Done', isTerminal: true }),
   status({ id: 3, name: 'Deferred', isDeferred: true }),
 ];
-
-const board: Board = { statuses, issues: [] };
 
 const entry = (over: Partial<ChangeEntry>): ChangeEntry => ({
   eventId: 1,
@@ -76,11 +74,11 @@ const change = (over: Partial<AmbitionChange>): AmbitionChange => ({
 
 const render = (
   changes: AmbitionChange[] | null,
-  { issue = ambition, error = null as string | null, boardOverride = board } = {},
+  { issue = ambition, error = null as string | null, statusesOverride = statuses } = {},
 ): string =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <LatestChange issue={issue} board={boardOverride} changes={changes} error={error} onDecided={async () => {}} />
+      <LatestChange issue={issue} statuses={statusesOverride} changes={changes} error={error} onDecided={async () => {}} />
     </MemoryRouter>,
   );
 

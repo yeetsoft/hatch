@@ -247,5 +247,113 @@ public class QuestionChatContentTests
         }
     }
 
+    private static readonly DateTimeOffset Written = new(2026, 11, 24, 13, 30, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Due = new(2026, 11, 24, 14, 20, 0, TimeSpan.Zero);
+
+    private static QuestionSettling.QuestionForecast Forecast(
+        DateTimeOffset? at, string option = "per-node", string? grade = QuestionUndo.Easy, bool needsPerson = false, string? why = null) =>
+        new(at, grade, 60, QuestionLevels.BuildName, option, needsPerson, why);
+
+    [Theory]
+    [InlineData(QuestionUndo.Easy, "per-node", false, "Goes ahead on \"per-node\" at 14:20 UTC. Easy to undo.")]
+    [InlineData(QuestionUndo.Hard, "per-node", false, "Goes ahead on \"per-node\" at 14:20 UTC. Hard to undo.")]
+    [InlineData(QuestionUndo.Easy, "skip", true,
+        "Goes ahead on \"skip\" at 14:20 UTC, since the recommendation needs a person. Easy to undo.")]
+    public void AQuestionThatWillSettle_SaysWhenAndOnWhat(string grade, string option, bool needsPerson, string line)
+    {
+        var note = QuestionSettleNotes.Open(Forecast(Due, option, grade, needsPerson), Written);
+
+        Assert.Equal([line], note.Lines);
+        Assert.True(note.Stoppable);
+    }
+
+    [Theory]
+    [InlineData(2026, 11, 23, 23, 59, "2026-11-24 14:20 UTC")]
+    [InlineData(2026, 11, 24, 0, 0, "14:20 UTC")]
+    [InlineData(2026, 11, 25, 9, 0, "2026-11-24 14:20 UTC")]
+    public void TheDate_IsSaid_WhereTheTimeIsOnAnotherDayThanTheEdit(int year, int month, int day, int hour, int minute, string when)
+    {
+        var note = QuestionSettleNotes.Open(Forecast(Due), new DateTimeOffset(year, month, day, hour, minute, 0, TimeSpan.Zero));
+
+        Assert.Equal([$"Goes ahead on \"per-node\" at {when}. Easy to undo."], note.Lines);
+    }
+
+    [Theory]
+    [InlineData(QuestionSettling.WhyCodes.Stopped, "The clock is stopped. It waits for you.")]
+    [InlineData(QuestionSettling.WhyCodes.LevelSet, "A person set its level, so it waits for you.")]
+    [InlineData(QuestionSettling.WhyCodes.NoWait, "No wait is set, so it waits for you.")]
+    [InlineData(QuestionSettling.WhyCodes.NoRecommendation, "Nothing is recommended, so it waits for you.")]
+    [InlineData(QuestionSettling.WhyCodes.NeedsPerson, "The recommendation needs a person, so it waits for you.")]
+    [InlineData(QuestionSettling.WhyCodes.Dangerous, "The ticket is flagged dangerous, so it waits for you.")]
+    [InlineData(QuestionSettling.WhyCodes.NoGrade, "Nobody said how hard it is to undo, so it waits for you.")]
+    public void AQuestionThatNeverSettles_SaysWhy_AndOffersNoStop(string why, string line)
+    {
+        var note = QuestionSettleNotes.Open(Forecast(null, why: why), Written);
+
+        Assert.Equal([line], note.Lines);
+        Assert.False(note.Stoppable);
+    }
+
+    [Fact]
+    public void AStoppableNote_PutsItsLineAboveTheLevel_AndItsButtonAfterTheOptions()
+    {
+        var note = QuestionSettleNotes.Open(Forecast(Due), Written);
+
+        var content = QuestionChatContent.Build(On(), 7, "HA-1", "Q", "which?", Two, QuestionLevels.HoldName, settle: note);
+
+        Assert.Equal(["hatch.answer:7:0", "hatch.answer:7:1", "hatch.clock:7"], content.Actions!.Select(a => a.Id));
+        Assert.Equal(new ChatAction("hatch.clock:7", "Stop the clock"), content.Actions![^1]);
+        Assert.Contains(
+            "which?\nGoes ahead on \"per-node\" at 14:20 UTC. Easy to undo.\n_⏸️ This ticket is paused until someone answers._",
+            Text(content));
+        Assert.DoesNotContain("Stop the clock", Text(content, buttons: false));
+    }
+
+    [Fact]
+    public void ANoteThatCannotBeStopped_AddsNoButton()
+    {
+        var note = QuestionSettleNotes.Open(Forecast(null, why: QuestionSettling.WhyCodes.Stopped), Written);
+
+        var content = QuestionChatContent.Build(On(), 7, "HA-1", "Q", "which?", Two, QuestionLevels.HoldName, settle: note);
+
+        Assert.Equal(["hatch.answer:7:0", "hatch.answer:7:1"], content.Actions!.Select(a => a.Id));
+        Assert.Contains("The clock is stopped. It waits for you.", Text(content));
+    }
+
+    [Theory]
+    [InlineData(60, QuestionUndo.Easy, QuestionLevels.BuildName, "after the 1-hour wait for easy questions, at build.")]
+    [InlineData(1440, QuestionUndo.Hard, QuestionLevels.MergeName, "after the 24-hour wait for hard questions, at merge.")]
+    [InlineData(90, QuestionUndo.Easy, QuestionLevels.BuildName, "after the 90-minute wait for easy questions, at build.")]
+    [InlineData(5, QuestionUndo.Easy, QuestionLevels.BuildName, "after the 5-minute wait for easy questions, at build.")]
+    public void ASettledQuestion_SaysWhatWentAhead_AfterWhichWait(int minutes, string grade, string level, string tail)
+    {
+        var note = QuestionSettleNotes.Settled(new QuestionSettling.Settling(grade, minutes, level, "per-node", false), Due);
+
+        Assert.Equal([$"The board went ahead on \"per-node\" at 14:20 UTC, {tail}"], note.Lines);
+        Assert.False(note.Stoppable);
+    }
+
+    [Fact]
+    public void ASettledQuestionWhoseRecommendationNeededAPerson_SaysSoOnASecondLine()
+    {
+        var note = QuestionSettleNotes.Settled(
+            new QuestionSettling.Settling(QuestionUndo.Easy, 60, QuestionLevels.BuildName, "skip", true), Due);
+
+        Assert.Equal("The recommendation needed a person, and nobody was there.", note.Lines[1]);
+        Assert.Equal(2, note.Lines.Count);
+    }
+
+    [Fact]
+    public void AnAnsweredQuestion_IgnoresTheNote()
+    {
+        var note = QuestionSettleNotes.Open(Forecast(Due), Written);
+
+        var content = QuestionChatContent.Build(
+            On(), 7, "HA-1", "Q", "which?", Two, QuestionLevels.HoldName, answeredBy: "ada", answerBody: "Five words", settle: note);
+
+        Assert.Null(content.Actions);
+        Assert.DoesNotContain("Goes ahead on", Text(content));
+    }
+
     private static ChatLinks On(string? baseUrl = null) => new(Options.Create(new HatchOptions { PublicBaseUrl = baseUrl! }));
 }

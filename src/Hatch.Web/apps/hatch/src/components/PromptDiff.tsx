@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, useTheme } from '@hatch/ui';
+import { useHolidayLook } from '@hatch/ui/holiday';
 import { clientLogger } from '../lib/clientLogger';
 
 type MonacoModule = typeof import('@hatch/ui/monaco');
@@ -59,9 +60,10 @@ export function PromptDiff({ defaultPrompt, prompt }: { defaultPrompt: string; p
 function MonacoDiff({ monaco, defaultPrompt, prompt }: { monaco: MonacoModule; defaultPrompt: string; prompt: string }) {
   const host = useRef<HTMLDivElement>(null);
   const { resolved, palette } = useTheme();
+  const look = useHolidayLook();
 
   // Passive, as in MarkdownEditor: the theme tokens are settled by then.
-  useEffect(() => monaco.applyTheme(resolved), [monaco, resolved, palette]);
+  useEffect(() => monaco.applyTheme(resolved), [monaco, resolved, palette, look]);
 
   useLayoutEffect(() => {
     const el = host.current;

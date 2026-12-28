@@ -271,6 +271,27 @@ public class ReportsControllerDecisionsTests
     }
 
     [Fact]
+    public async Task SettledAndOverturned_AreReadThroughTheRoute()
+    {
+        var h = await NewAsync();
+        var issue = await AddIssueAsync(h, h.ProjectId);
+        for (var i = 0; i < 3; i++)
+        {
+            var question = await AskAsync(h, issue, Now.AddDays(-3));
+            question.SettledAt = Now.AddDays(-2);
+            if (i == 0) question.OverturnedAt = Now.AddDays(-1);
+        }
+
+        await h.Db.SaveChangesAsync();
+
+        var decisions = Value(await h.Reports.GetDecisions(null, null, null, default));
+
+        var row = decisions.Projects.Single(p => p.Key == "AER").Window;
+        Assert.Equal((3, 1), (row.Settled, row.Overturned));
+        Assert.Equal((3, 1), (decisions.Board.Window.Settled, decisions.Board.Window.Overturned));
+    }
+
+    [Fact]
     public async Task ProjectsAreInKeyOrder_AndProjectId_NarrowsThemAndTheBoard()
     {
         var h = await NewAsync();

@@ -6,7 +6,7 @@
    been waiting are all pure functions of one answer from the server, and every
    one of them is pinned in attention.test.ts. */
 
-import type { Attention, AttentionFinding, AttentionGoose, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
+import type { Attention, AttentionFinding, AttentionGoose, PartState, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 /** Resting or loud. Named for what it is doing rather than for how it looks, so
     a later change to the loud state's colour is not a rename. `isWaiting` is
@@ -69,9 +69,13 @@ export type AttentionTone = 'rest' | 'asking';
  * project and is not honoured, so nothing dispatches until a person sets the
  * level on the issue or moves it.
  *
+ * `humanWork` counts every row: the issue is a person's to do and no runner
+ * will take it.
+ *
  * `findings` counts every open finding, and a stopped `goose` counts one more:
  * nothing dispatches at what the goose found, and a goose that has stopped
- * is a person's to restart, so each is a person's every time.
+ * is a person's to restart, so each is a person's every time. A stopped `part`
+ * (the Chief of Staiff) counts one more in the same way.
  *
  * `runnerFailures` counts every entry: a runner that cannot reach its forge,
  * sign its commits or start its agent does nothing until a person fixes the
@@ -92,8 +96,10 @@ export function attentionCount(attention: Attention | null): number {
   return (
     attention.reviews.length +
     attention.questions.length +
+    (attention.humanWork?.length ?? 0) +
     (attention.findings?.length ?? 0) +
     (attention.goose?.stopped ? 1 : 0) +
+    (attention.part?.stopped ? 1 : 0) +
     (attention.trunkBuilds?.length ?? 0) +
     (attention.approvedHeld?.length ?? 0) +
     (attention.landingHeld?.length ?? 0) +
@@ -110,29 +116,36 @@ export function attentionCount(attention: Attention | null): number {
   );
 }
 
-/**
- * What the bar's attention pills add up to at phone width, where they fold
- * into one count: exactly the four sections that draw a pill - deadlocked,
- * trunk, review and question. Deliberately not `attentionCount`, which also
- * counts `approvedHeld`, `landingHeld`, `noCodeHeld`, `waitingOnARunner`, `heldAtProjectLine`, `runnerCapacity` and `backup`: those light
- * the control and have a row in the panel, but no pill, so a total that included them would not
- * be the sum of the pills it stands in for.
- */
-export function pillCount(attention: Attention | null): number {
-  if (attention === null) return 0;
-  return (
-    (attention.deadlocked?.length ?? 0) +
-    (attention.trunkBuilds?.length ?? 0) +
-    attention.reviews.length +
-    attention.questions.length
-  );
-}
-
 /** Loud only when there is something a person can act on. Nothing read yet is
     resting, not a third state: "we have not asked yet" and "nothing is waiting"
     are the same thing to draw. */
 export const attentionTone = (attention: Attention | null): AttentionTone =>
   attentionCount(attention) > 0 ? 'asking' : 'rest';
+
+/** The colour of the one dot a phone draws on the attention control. */
+export type AttentionDotTone = 'danger' | 'warn' | 'neutral';
+
+/**
+ * The colour of the worst thing waiting, or null when nothing is.
+ *
+ * Danger is what is broken: a failing trunk build, a deadlock, a runner out of
+ * usage. Warn is a question, which holds a ticket until somebody answers. Every
+ * other section that lights the control - a review, a finding, the backup and
+ * the rest - is neutral. A runner out of usage lights the dot even when
+ * `attentionTone` is `rest`, since it has no row to count: it was always a dot.
+ */
+export function attentionDotTone(attention: Attention | null): AttentionDotTone | null {
+  if (attention === null) return null;
+  if (
+    (attention.trunkBuilds?.length ?? 0) > 0 ||
+    (attention.deadlocked?.length ?? 0) > 0 ||
+    (attention.exhaustedRunners?.length ?? 0) > 0
+  ) {
+    return 'danger';
+  }
+  if (attentionTone(attention) === 'rest') return null;
+  return attention.questions.length > 0 ? 'warn' : 'neutral';
+}
 
 /**
  * What the control is called, in words - which is the whole of what a screen
@@ -153,14 +166,18 @@ export function attentionLabel(attention: Attention | null): string {
   const stalledCount = attention.stalled?.filter((s) => s.kind === 'person' && !s.held).length ?? 0;
 
   const findings = attention.findings?.length ?? 0;
+  const humanWork = attention.humanWork?.length ?? 0;
 
   const parts: string[] = [];
   if (findings > 0) parts.push(count(findings, 'finding'));
   if (attention.goose?.stopped) parts.push('the goose has stopped');
+  if (attention.part?.stopped) parts.push('the Chief of Staiff has stopped');
   if (trunkBuilds > 0) parts.push(`${count(trunkBuilds, 'trunk build')} failing`);
   if (attention.backup) parts.push('backup needs attention');
   if (deadlocked > 0) parts.push(`${count(deadlocked, 'issue')} deadlocked`);
   if (attention.questions.length > 0) parts.push(`${count(attention.questions.length, 'question')} to answer`);
+  // "Human work" is a mass noun, so no `count()`: it would read "2 human works".
+  if (humanWork > 0) parts.push(`${humanWork} human work`);
   if (stalledCount > 0) parts.push(`${count(stalledCount, 'issue')} stalled`);
   if (attention.reviews.length > 0) parts.push(`${count(attention.reviews.length, 'pull request')} to review`);
 
@@ -323,6 +340,13 @@ export const waitingOnARunnerEmptyWords = (): string => 'Nothing is waiting on a
 /** The empty state of the "Waiting on another project's approver" section. */
 export const heldAtProjectLineEmptyWords = (): string => "Nothing is waiting on another project's approver.";
 
+/** The empty state of the "Human work" section. */
+export const humanWorkEmptyWords = (): string => 'No human work is waiting.';
+
+/** A human-work row's note on where its level comes from, or null when the
+    issue carries the level itself. One wording for the panel and its test. */
+export const humanWorkFromWords = (from: string | null): string | null => (from ? `from ${from}` : null);
+
 const NO_LIVE_RUNNER = 'no live runner ';
 
 /**
@@ -415,6 +439,27 @@ export function trainStalledReasonWords(t: TrainStalled): string | null {
 
 /** How long a finding has been true: `waitedWords` from when its condition began. */
 export const findingWords = (f: AttentionFinding, now: Date): string => waitedWords(f.beganAt, now);
+
+/**
+ * The findings section's row when the Chief of Staiff has stopped: the board's own
+ * sentence for why, or `The Chief of Staiff has stopped.` where it gave none.
+ */
+export function staiffStoppedWords(part: PartState): string {
+  const why = whySentence(part.why);
+  return why === '' ? 'The Chief of Staiff has stopped.' : `The Chief of Staiff has stopped. ${why}`;
+}
+
+/**
+ * The board's reason for a stop as a sentence: the server says it in a lower-case
+ * phrase with no full stop (`its runner is gone`), so the first letter is raised and
+ * a stop added where there is none. Empty where no reason was given.
+ */
+export function whySentence(why: string | null | undefined): string {
+  const text = why?.trim() ?? '';
+  if (text === '') return '';
+  const raised = text.charAt(0).toUpperCase() + text.slice(1);
+  return /[.!?]$/.test(raised) ? raised : `${raised}.`;
+}
 
 /**
  * The findings section's first row when the goose has stopped:
@@ -558,7 +603,7 @@ export function groupCollapsed(sectionRowCounts: number[]): boolean {
 /**
  * One row count per Human section, in the panel's own order, for
  * `groupCollapsed` to fold over: findings, trunk builds, backup, stalled merge trains,
- * deadlocked, questions, stalled, reviews, approved-held, landing-held,
+ * deadlocked, questions, human work, stalled, reviews, approved-held, landing-held,
  * no-code-held, contributions-held, runner capacity, waiting on a runner, waiting on another project's
  * approver.
  *
@@ -572,15 +617,16 @@ export function groupCollapsed(sectionRowCounts: number[]): boolean {
  * the first - a group holding only that must not fold away.
  */
 export function humanSectionRowCounts(attention: Attention | null): number[] {
-  if (attention === null) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  if (attention === null) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   return [
-    (attention.findings ?? []).length + (attention.goose?.stopped ? 1 : 0),
+    (attention.findings ?? []).length + (attention.goose?.stopped ? 1 : 0) + (attention.part?.stopped ? 1 : 0),
     (attention.trunkBuilds ?? []).length,
     attention.backup ? 1 : 0,
     (attention.trainStalled ?? []).length,
     (attention.unelectedDrivers ?? []).length,
     (attention.deadlocked ?? []).length,
     (attention.questions ?? []).length,
+    (attention.humanWork ?? []).length,
     (attention.stalled ?? []).length,
     Math.max((attention.reviews ?? []).length, reviewWordsCarryAFact(attention) ? 1 : 0),
     (attention.approvedHeld ?? []).length,

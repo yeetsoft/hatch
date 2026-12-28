@@ -114,14 +114,17 @@ public class BoardHealthTrailTests
                 At = Since.AddDays(-10).AddMinutes(-i * 15), Payload = "{\"from\":\"none\",\"to\":\"express\"}",
             });
 
-        // Runner states: x has rows either side of the window, y only before, z only inside, w none.
+        // Runner states and idle reasons: x has rows either side of the window, y only before, z only inside, w none.
         foreach (var (runner, at) in new[]
                  {
                      ("x", Since.AddDays(-5)), ("x", Since.AddDays(-2)), ("x", Since.AddHours(1)), ("x", Since.AddHours(2)),
                      ("y", Since.AddDays(-4)), ("y", Since.AddDays(-3)),
                      ("z", Since.AddHours(3)),
                  })
+        {
             db.RunnerStates.Add(new EfHatchRunnerState { Runner = runner, At = at, State = RunnerStateRule.Running });
+            db.RunnerIdleReasons.Add(new EfHatchRunnerIdleReason { Runner = runner, At = at, Why = RunnerLanes.IdleWip });
+        }
 
         await db.SaveChangesAsync();
         await db.Database.OpenConnectionAsync();
@@ -365,6 +368,67 @@ public class BoardHealthTrailTests
     }
 
     [SkippableFact]
+    public async Task RunnerIdleReasons_AreTheRowsTheFilterReturned_InTimeOrder()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the rows come from a real Postgres.");
+        var trail = await SeedAsync();
+        await using var db = Open(trail.ConnectionString);
+
+        List<string>[] nameSets = [["x", "y", "z", "w"], ["x"], ["y", "z"], ["w"], ["x", "x"], []];
+        foreach (var names in nameSets)
+        {
+            var expected = await db.RunnerIdleReasons.AsNoTracking()
+                .Where(s => names.Contains(s.Runner))
+                .Where(s => s.At >= Since
+                    || s.Id == db.RunnerIdleReasons
+                        .Where(x => x.Runner == s.Runner && x.At < Since)
+                        .OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
+                        .Select(x => (long?)x.Id)
+                        .FirstOrDefault())
+                .OrderBy(s => s.At).ThenBy(s => s.Id)
+                .Select(s => s.Id)
+                .ToListAsync();
+
+            var actual = (await BoardHealthTrail.RunnerIdleReasonsAsync(db, names, Since, default)).Select(s => s.Id).ToList();
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [SkippableFact]
+    public async Task TheRunnerReads_SendTheSameStatementsForThreeRunnersAndForThirty()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the rows come from a real Postgres.");
+        var trail = await SeedAsync();
+
+        var counts = new List<(int States, int Reasons)>();
+        foreach (var size in new[] { 3, 30 })
+        {
+            var names = Enumerable.Range(0, size).Select(i => i < 3 ? new[] { "x", "y", "z" }[i] : $"runner-{i}").ToList();
+            var states = await PlanProbe.CaptureAllAsync(
+                trail.ConnectionString, async db => await BoardHealthTrail.RunnerStatesAsync(db, names, Since, default));
+            var reasons = await PlanProbe.CaptureAllAsync(
+                trail.ConnectionString, async db => await BoardHealthTrail.RunnerIdleReasonsAsync(db, names, Since, default));
+            counts.Add((states.Count, reasons.Count));
+        }
+
+        Assert.Equal((1, 1), counts[0]);
+        Assert.Equal(counts[0], counts[1]);
+    }
+
+    [SkippableFact]
+    public async Task TheClaimProbes_OfEveryKind_AreOneStatement()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the rows come from a real Postgres.");
+        var trail = await SeedAsync();
+
+        var sent = await PlanProbe.CaptureAllAsync(
+            trail.ConnectionString,
+            async db => await BoardHealthTrail.ReadAsync(db, [.. ClaimKinds, EfHatchIssueEvent.PreApprovalChanged], Since, null, null, default));
+
+        Assert.Equal(1, sent.Count(s => s.Sql.Contains("max(")));
+    }
+
+    [SkippableFact]
     public async Task TheEarlierEvents_AreReadFromTheIssueKindIndex_WithoutSortingTheSet()
     {
         Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");
@@ -375,9 +439,13 @@ public class BoardHealthTrailTests
             async db => await BoardHealthTrail.ReadAsync(
                 db, ClaimKinds, Since, null, null, default, olderOnlyIf: EfHatchIssueEvent.ClaimTaken));
 
-        // The window read, a probe per kind from Issues, and the read of the rows at the instants they found.
+        // The window read, one statement for the probe of every kind from Issues, and the read of the rows
+        // at the instants they found.
         var probes = sent.Where(s => s.Sql.Contains("max(")).ToList();
-        Assert.True(ClaimKinds.Length == probes.Count, string.Join("\n----\n", sent.Select(s => s.Sql)));
+        Assert.True(1 == probes.Count, string.Join("\n----\n", sent.Select(s => s.Sql)));
+        Assert.True(
+            ClaimKinds.Length == System.Text.RegularExpressions.Regex.Matches(probes[0].Sql, @"max\(").Count,
+            probes[0].Sql);
 
         foreach (var probe in probes)
         {

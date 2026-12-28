@@ -5,6 +5,7 @@
    newly-added entry has no `canonical` yet. No DOM. */
 
 import { normalizeProjectKey, rekeyObjection } from './projectKey';
+import { minutesFromWait, waitFromMinutes, type QuestionLevel, type Wait } from './questionWaits';
 import { runnerTagsDraft, runnerTagsRequest, sameTags } from './runnerTags';
 import type { Priority } from '../components/PriorityControl';
 import type { PreApproval } from '../components/PreApprovalControl';
@@ -20,6 +21,7 @@ import type {
   ProjectAllowsUnsignedCommitsWriteRequest,
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectQuestionClockWriteRequest,
   ProjectFeedWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectLandingWriteRequest,
@@ -30,6 +32,7 @@ import type {
   ProjectRepoSourcedWriteRequest,
   ProjectRepositoryWriteRequest,
   ProjectRunnerTagsWriteRequest,
+  ProjectScreeningWriteRequest,
 } from '../types';
 
 export interface ProjectDraft {
@@ -59,11 +62,15 @@ export interface ProjectDraft {
     filesContributions: boolean;
     allowsUnsignedCommits: boolean;
     keysPickModels: boolean;
+    /** Absent reads as on - see Project.screensPitches. */
+    screensPitches?: boolean;
     onePullRequestPolicy: OnePullRequestPolicy;
     runnerTags: string[];
     reflectionCadenceDays: number | null;
     /** Absent reads as no limit - see Project.decisionsLimit. */
     decisionsLimit?: number | null;
+    /** Absent reads as nothing set - see Project.questionClockEasyMinutes. */
+    questionClock?: ProjectQuestionClockWriteRequest;
     /** Absent reads as off - see Project.feedFloor. */
     feedFloor: number | null;
     feedBatchSize: number;
@@ -97,12 +104,16 @@ export interface ProjectDraft {
   filesContributions: boolean;
   allowsUnsignedCommits: boolean;
   keysPickModels: boolean;
+  /** Absent reads as on - see Project.screensPitches. */
+  screensPitches?: boolean;
   onePullRequestPolicy: OnePullRequestPolicy;
   runnerTags: string;
   /** Held as text, so a blank box reads as off rather than as 0. */
   reflectionCadenceDays: string;
   /** Held as text, so a blank box reads as no limit. Absent reads as blank. */
   decisionsLimit?: string;
+  /** How long each kind of question waits, as typed. Absent reads as nothing set. */
+  questionWaits?: { easy: Wait; hard: Wait; awayEasy: Wait; awayHard: Wait; level: QuestionLevel };
   /** Held as text, so a blank box reads as no feed. */
   feedFloor: string;
   feedBatchSize: string;
@@ -159,10 +170,18 @@ export function openProjectDraft(project: Project): ProjectDraft {
       filesContributions: project.filesContributions,
       allowsUnsignedCommits: project.allowsUnsignedCommits,
       keysPickModels: project.keysPickModels,
+      screensPitches: project.screensPitches ?? true,
       onePullRequestPolicy: project.onePullRequestPolicy,
       runnerTags,
       reflectionCadenceDays: project.reflectionCadenceDays,
       decisionsLimit: project.decisionsLimit ?? null,
+      questionClock: {
+        easyMinutes: project.questionClockEasyMinutes ?? null,
+        hardMinutes: project.questionClockHardMinutes ?? null,
+        level: project.questionClockLevel ?? null,
+        awayEasyMinutes: project.questionClockAwayEasyMinutes ?? null,
+        awayHardMinutes: project.questionClockAwayHardMinutes ?? null,
+      },
       feedFloor: project.feedFloor ?? null,
       feedBatchSize: project.feedBatchSize ?? 10,
       feedColumnIds: [...(project.feedColumnIds ?? [])].sort((a, b) => a - b),
@@ -193,10 +212,18 @@ export function openProjectDraft(project: Project): ProjectDraft {
     filesContributions: project.filesContributions,
     allowsUnsignedCommits: project.allowsUnsignedCommits,
     keysPickModels: project.keysPickModels,
+    screensPitches: project.screensPitches ?? true,
     onePullRequestPolicy: project.onePullRequestPolicy,
     runnerTags: runnerTagsDraft(runnerTags),
     reflectionCadenceDays: project.reflectionCadenceDays === null ? '' : String(project.reflectionCadenceDays),
     decisionsLimit: project.decisionsLimit == null ? '' : String(project.decisionsLimit),
+    questionWaits: {
+      easy: waitFromMinutes(project.questionClockEasyMinutes, 'hours'),
+      hard: waitFromMinutes(project.questionClockHardMinutes, 'days'),
+      awayEasy: waitFromMinutes(project.questionClockAwayEasyMinutes, 'hours'),
+      awayHard: waitFromMinutes(project.questionClockAwayHardMinutes, 'days'),
+      level: project.questionClockLevel ?? 'build',
+    },
     feedFloor: project.feedFloor == null ? '' : String(project.feedFloor),
     feedBatchSize: String(project.feedBatchSize ?? 10),
     feedColumnIds: [...(project.feedColumnIds ?? [])].sort((a, b) => a - b),
@@ -331,6 +358,34 @@ export function projectDecisionsLimitDiff(draft: ProjectDraft): ProjectDecisions
   return decisionsLimit === (draft.known.decisionsLimit ?? null) ? null : { decisionsLimit };
 }
 
+/** The question waits, or null when they were not changed. Its own route and
+    request shape, an object so no change (null) is told from clearing them
+    (all five null). The write is the whole setting, so all four waits and the
+    level are sent every time: leaving the away pair out would clear it. Four
+    blank waits send all five null, whatever the level says: a level with no
+    wait is no clock, and the server refuses it. Only the away pair set is
+    valid and still sends the level. */
+export function projectQuestionClockDiff(draft: ProjectDraft): ProjectQuestionClockWriteRequest | null {
+  const waits = draft.questionWaits;
+  if (!waits) return null;
+  const easyMinutes = minutesFromWait(waits.easy);
+  const hardMinutes = minutesFromWait(waits.hard);
+  const awayEasyMinutes = minutesFromWait(waits.awayEasy);
+  const awayHardMinutes = minutesFromWait(waits.awayHard);
+  const request: ProjectQuestionClockWriteRequest =
+    easyMinutes === null && hardMinutes === null && awayEasyMinutes === null && awayHardMinutes === null
+      ? { easyMinutes: null, hardMinutes: null, level: null, awayEasyMinutes: null, awayHardMinutes: null }
+      : { easyMinutes, hardMinutes, level: waits.level, awayEasyMinutes, awayHardMinutes };
+  const known = draft.known.questionClock ?? { easyMinutes: null, hardMinutes: null, level: null };
+  return request.easyMinutes === known.easyMinutes &&
+    request.hardMinutes === known.hardMinutes &&
+    request.level === known.level &&
+    request.awayEasyMinutes === (known.awayEasyMinutes ?? null) &&
+    request.awayHardMinutes === (known.awayHardMinutes ?? null)
+    ? null
+    : request;
+}
+
 /** Parses a feed box the way projectDecisionsLimitDiff parses its own: text that
     is no whole number is sent as 0, which the server refuses in its own
     sentence, rather than being dropped. */
@@ -400,6 +455,21 @@ export function feedWaitsForPerson(draft: Pick<ProjectDraft, 'feedFloor' | 'noCo
   const trimmed = draft.feedFloor.trim();
   const floor = Number(trimmed);
   return trimmed !== '' && Number.isFinite(floor) && floor > 0 && !draft.noCodeCloses;
+}
+
+/** True while a no-code declaration cannot close the ticket: each screening then
+    waits in review for a person. The screening switch plays no part, since a
+    project's own pitches are screened either way. Read from the draft, like
+    reflectionWaitsForPerson, so the line it drives comes and goes as the box is
+    ticked. */
+export function screeningWaitsForPerson(draft: Pick<ProjectDraft, 'noCodeCloses'>): boolean {
+  return !draft.noCodeCloses;
+}
+
+/** Its own route and its own request shape - null while the box stands as it was opened. */
+export function projectScreeningDiff(draft: ProjectDraft): ProjectScreeningWriteRequest | null {
+  const on = draft.screensPitches ?? true;
+  return on === (draft.known.screensPitches ?? true) ? null : { on };
 }
 
 /** Its own route and its own request shape, like projectRepoSourcedDiff -

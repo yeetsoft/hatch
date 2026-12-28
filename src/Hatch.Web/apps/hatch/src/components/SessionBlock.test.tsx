@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { SessionBlock } from './SessionBlock';
-import type { Runner, RunnerSession } from '../types';
+import type { Part, Runner, RunnerSession } from '../types';
 
 const NOW = new Date('2026-09-08T12:00:00Z');
 
@@ -106,11 +106,11 @@ const actions = {
   stopAll: async () => null,
 };
 
-const draw = (session_: RunnerSession, runner_: Runner = runner()) =>
+const draw = (session_: RunnerSession, runner_: Runner = runner(), part?: Pick<Part, 'runner'> | null) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <ul>
-        <SessionBlock session={session_} runner={runner_} now={NOW} actions={actions} onRefusal={() => {}} />
+        <SessionBlock session={session_} runner={runner_} part={part} now={NOW} actions={actions} onRefusal={() => {}} />
       </ul>
     </MemoryRouter>,
   );
@@ -154,6 +154,51 @@ describe('SessionBlock', () => {
   it('shows no probe-off line when the probe is not off', () => {
     expect(draw(session({ usageProbeOff: null }))).not.toContain('probe off');
     expect(draw(session())).not.toContain('probe off');
+  });
+
+  it('says why a session offers no conversation', () => {
+    expect(draw(session({ conversations: false, conversationsWhy: 'no sandbox here' }))).toContain(
+      'no conversations: no sandbox here',
+    );
+  });
+
+  it('says nothing of conversations where the session holds them, or never said', () => {
+    expect(draw(session({ conversations: true }))).not.toContain('no conversations');
+    expect(draw(session())).not.toContain('no conversations');
+  });
+
+  describe('passes', () => {
+    const named: Pick<Part, 'runner'> = { runner: runner().name };
+    const other: Pick<Part, 'runner'> = { runner: 'Someone else' };
+
+    it('says why a session cannot take a pass, where the part names its runner', () => {
+      expect(draw(session({ passes: false, passesWhy: 'no sandbox here' }), runner(), named)).toContain(
+        'no passes: no sandbox here',
+      );
+    });
+
+    it('says a session that never said is too old, where the part names its runner', () => {
+      expect(draw(session({ passes: null }), runner(), named)).toContain(
+        'named for the part, but too old to take a pass',
+      );
+      expect(draw(session(), runner(), named)).toContain('named for the part, but too old to take a pass');
+    });
+
+    it('says nothing where the session takes passes', () => {
+      const html = draw(session({ passes: true }), runner(), named);
+
+      expect(html).not.toContain('no passes');
+      expect(html).not.toContain('too old');
+    });
+
+    it('says nothing where the part names another runner, or there is no part', () => {
+      for (const part of [other, null, undefined]) {
+        const html = draw(session({ passes: false, passesWhy: 'no sandbox here' }), runner(), part);
+
+        expect(html).not.toContain('no passes');
+        expect(draw(session({ passes: null }), runner(), part)).not.toContain('too old');
+      }
+    });
   });
 
   it('omits rows for an older CLI that never reported them, but still shows a set ip', () => {

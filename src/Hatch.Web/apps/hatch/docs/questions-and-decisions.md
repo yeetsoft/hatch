@@ -25,6 +25,31 @@ A label is short enough to press and reads as a decision on its own:
 text, so it is worth getting right. Prose is for the answer that is genuinely
 open-ended, where no short list of choices covers it.
 
+A session that recommends also says two things about its recommendation, so the
+board can later tell which questions are safe to settle without a person. How
+hard it is to undo: `--undo easy` is one a person could reverse in one change,
+with nothing outside the repository touched, and `--undo hard` is anything
+else. And whether it needs a person to do something - run a command by hand,
+make a secret, name the phones, sign in somewhere - which is `--chore`. Where
+it does, `--fallback "Label: what it means"` names the one option that goes on
+without a person. There is at most one, it is never the recommended option, and
+it is only allowed beside a recommendation that needs a person. Each is a
+refusal with a sentence and nothing written when it breaks those rules. A question
+asked with none of them is accepted as it always was, and reads as nothing said;
+the board treats that as never settling on its own. The marks are shown, *easy to
+undo* or *hard to undo* under the question and *needs a person* or *goes on
+without a person* beside an option, and the board reads them [when a question
+waits too long](#when-a-question-waits-too-long).
+
+An option can carry a picture, too. `--picture <image id or link>`, said straight
+after the `--option`, `--recommend` or `--fallback` it belongs to, ties an
+image attachment to that choice, so a decision about how something looks can be
+shown rather than described. The value is an image's id or its `/api/images/<id>`
+link. An option takes one picture, no two options share one, and the image has to
+be on this board and either stored under no project or under the ticket's own.
+`hatch questions` and `hatch answer` print `picture: <address>` under an option
+that has one.
+
 A fault of the runner's own machine is not a question either: a tool or a
 sign-in the runner lacks is not a choice between named things. The session is
 told to open its pull request with `hatch pr` anyway (the text waits on the
@@ -195,7 +220,8 @@ all read it, and `hatch questions` shows it beside who asked.
   merged.
 - `merge` - the work merges, and the answer is looked over after.
 
-Every question reads `hold` until a person sets another level. Whoever may answer
+Every question reads `hold` until a person sets another level, or the board settles
+it (see [when a question waits too long](#when-a-question-waits-too-long)). Whoever may answer
 a question may set its level, with `PUT /api/issues/{key}/questions/{id}/level`;
 no owner or approver role is needed, because it only loosens what that same person
 could end by answering. A key cannot: asking with a level is refused, and so is the
@@ -205,6 +231,120 @@ route, because a session cannot decide how far its own question lets it go.
 session would have nothing to build on. A person may always lower an open question
 back to `hold`, and an answered question's level cannot be changed at all. A change is on the
 ticket's trail as `question_level_changed`, with both levels and the person's name.
+
+## When a question waits too long
+
+A project's owner may set a question clock: how many minutes an easy and a hard
+question wait before the board settles them, and whether they settle to `build` or
+`merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`).
+A project with no clock never settles anything, however long a question waits.
+
+An owner sets it on Manage → Projects, under **Edit**, in **Question waits**: a
+wait for questions that are easy to undo, one for hard ones, each a number of
+minutes, hours or days, and whether the work is then built or also merged. An
+empty wait means that kind of question is never settled, and clearing both
+waits clears the clock. Nothing changes until **Save**. A wait the server
+refuses, such as one over 30 days, is shown in the server's own words beside
+the waits, and the dialog stays open with what was typed. Anyone else reads the
+waits and who set them there, with no control, or *Questions wait for a person*
+where none is set.
+
+**While every owner is away.** The same section holds a second pair, **While every
+owner is away**: an easy and a hard wait that replace the usual ones for as long as
+every owner of the project has an away date in the future (a project with no owner
+is never away). Each box left empty means the usual wait applies to that kind, so
+the pair can name one grade alone. The away pair uses the same level, and it may be
+set with the usual pair empty. It is saved with the rest of the waits as one
+setting: a save sends all four waits and the level, so changing only the usual pair
+keeps a saved away pair, and emptying all four clears the clock. Anyone who cannot
+edit the project reads the away pair in the one sentence the dialog already shows.
+When an owner is back, by clearing their away date or by its time passing, the
+next sweep judges the question by the usual wait again, counted from when it was
+asked. A question already settled stays settled. A person sets their own away
+date on Settings, under **Away**; see [people, roles and keys](people-roles-and-keys).
+
+Once a minute the board sweeps for questions that have waited past their project's
+time and settles each one. It moves the question to the clock's level, stamps when it
+did (`settledAt` on the question), writes one `question_level_changed` event, and
+sends the question's chat message again at the new level. The board settles a
+question only when all of this holds:
+
+- It is unanswered and at `hold`. A level a person set, `build` or `merge`, is
+  left as it is, and so is a question already settled once, and so is a question a
+  person has set a level on since, settled or not.
+- The project's wait for its grade has passed since it was asked, counted in plain
+  elapsed time. The grade is the question's `undo`: an easy question waits the easy
+  time, a hard one the hard time. A grade with no time set never settles, and a
+  question with no grade never does.
+- Its ticket stands outside a terminal and a deferred column.
+- It has a recommended option that needs no person, or one that does and another
+  option that goes on without one. A recommendation marked as needing a person is
+  never taken: the board takes the fallback instead, and where there is none the
+  question holds.
+- Neither the ticket nor any ancestor above it is flagged dangerous.
+
+Nothing else changes about how work is sent. The dispatcher already reads a
+question's stored level, so what a level lets go ahead is what it always was: at
+`build` the work is built and stands in review, and its merge stays held until a
+person presses; at `merge` it merges too. A question a person lowers back to
+`hold` afterwards stays there. It is then no longer a look back, and the board does
+not list it as its decision: a level a person sets is theirs, whatever level it is
+set to next.
+
+The option the board goes ahead on is the recommendation, or the fallback where the
+recommendation needs a person. The wait is the grade's either way, although the
+grade was given for the recommendation. The ticket's history and the chat message
+name the option, and say so where the recommendation needed a person.
+
+The event's actor is the board, not a person, and its payload is
+`{ questionId, from: "hold", to, settled: true, grade, waitMinutes, option, needsPerson }`:
+`option` is the label taken, and `needsPerson` is true where the recommendation needed
+a person. A person setting a level writes the same event with only the first three
+fields.
+
+From then on the question is a [look back](#looking-back): the board decided, and
+a person may keep or overturn it. A settled question at `build` is still on the
+waiting list (`GET /api/waiting`), since its merge waits on that press; one at `merge` is
+not, as nothing waits on it.
+
+Overturning a question stamps it (`overturnedAt` on the question). The
+[decisions owed report](watching-the-loop.md) counts, of the questions settled in
+its window, the ones that carry that mark.
+
+Every open question's own read carries the forecast the sweep itself decides by, in
+`settle`: where it will settle, `at` and `option` (the recommendation, or the fallback where
+the recommendation needs a person); where it never will, `why`, a
+sentence (`whyText`) saying so, and `stoppedAt` where a person stopped the clock. Either
+way it carries `needsPerson`, the recommended option's own flag, true whether or not this
+settles. `why` is one of `stopped` (a person has stopped the clock), `level-set` (a person set its level), `no-wait` (the
+project has no clock, or none for this grade), `no-recommendation`, `needs-person` (the
+recommendation needs a person and there is no fallback),
+`dangerous` (the ticket or an ancestor is flagged) or `no-grade` (nobody said how hard the
+recommendation is to undo) - the first of these that applies. A question already settled
+carries only the wait it settled on and `needsPerson`; an answered question carries none
+of this, since there is nothing left to forecast.
+
+A person can stop a question's clock, with `PUT
+/api/issues/{key}/questions/{id}/clock`, `{ "stopped": true }`, or with **Stop the clock**
+on the question's [Slack message](hatch-in-slack#the-questions-clock); a key cannot. A stopped
+clock never settles - its forecast reads `stopped` - and is never restarted: the only way
+past it is an answer. Stopping an already-stopped clock writes nothing a second time. The
+event is `question_clock_stopped`, payload `{ questionId }`, with the person as actor, and
+it requeues the question's chat message at its current level, the same as a level change
+does.
+
+The Ballot card of an open question reads that forecast as one line under the pills: `Goes ahead on
+"per-node" at 14:20, in 40 minutes. Easy to undo.` The time is the reader's own, and "Easy" or
+"Hard" comes from the question's `undo`. Where the recommendation needs a person, the board goes
+ahead on the fallback, and the line says why: `Goes ahead on "skip" at 14:20, in 40 minutes, since
+the recommendation needs a person. Easy to undo.` Where the question never settles the line is
+`whyText`. **Stop the clock** sits beside the
+level control, only where a clock is running; pressing it calls the route above, the card reads
+again and the line becomes `The clock is stopped. It waits for you.` A refusal shows as a sentence
+under the button. A question the board has settled says so in its look back: `The board went ahead
+on "per-node" at 14:20, after the 1-hour wait for easy questions, at build.` Where `waitMinutes` is
+null, because it settled before the wait was recorded, the sentence leaves the wait out. The list by
+issue says the same under a look back.
 
 ## What a session may answer
 
@@ -253,7 +393,10 @@ ambition's tree in a fifth:
   from the **Waiting on you** tile on the Ambitions page, and with **Go to Ballot** in
   the console. It shows one question at a time,
   the one holding the most work first, as a card: the issue it is on, what it
-  holds and its level, its options with the recommended one first, and **Say
+  holds and its level - the open tickets on it and beneath it, and every open ticket that
+  waits on any of those by `hatch depends`, followed to the end, counted the way the
+  [waiting list](api-reference#the-thread) counts them, so a ticket you cannot see can add to the
+  number but is never named, its options with the recommended one first, and **Say
   something else** for the rest. A question the loop decided without you is
   drawn differently: see [looking back](#looking-back). **Skip** moves to the next without writing
   anything, and a skipped question comes round again after the last. A switch
@@ -290,6 +433,32 @@ ambition's tree in a fifth:
   Ambitions page](ambitions#the-ambitions-page), in the **Waiting on you** tile
   above the rows, each line linking to the Ballot.
 
+Where the ticket links pictures, a row of small ones sits under the question in
+each of those places that asks for an answer: the Ballot's card and its list by
+issue, the **Waiting on you** card and the peek. A ticket's pictures are the
+images its Specification links, then those its description links: each once, in
+order of first appearance, at most 12. A picture is a link to
+`/api/images/<id>`, relative or absolute, and its name is the link's alt text,
+or `Picture 1`, `Picture 2` and so on where that is empty. An attachment link is
+not one. A ticket with none shows no row.
+
+Pressing a picture opens it in a viewer over the page: the picture as large as
+the window allows, its name, **Previous**, **Next** and **Close**. The left and
+right arrow keys step too. Escape closes the viewer alone, so over the peek the
+peek stays open and the answer is as you left it. On a phone the viewer fills
+the screen.
+
+A question whose options carry pictures is a design choice, and draws as cards:
+each option's picture over its label and detail, three to a row (two where there
+are two or four options), one to a row on a phone. An option with no picture has
+an empty frame the same size. Pressing the label does what pressing an option
+does anywhere. Pressing a picture opens the viewer on that option, with its
+label and detail, and **Previous** and **Next** step through every option,
+including one with no picture. **Choose** in the viewer presses that option. The
+thread draws the same cards under an answered question, with no **Choose**. A
+picture shown on an option is left out of the row of ticket pictures, and with
+none left there is no row.
+
 Under each question's options, on the Ballot, the issue page's card and the
 peek alike, a line says its level in words - *nothing moves until this is
 answered*, *built but not merged until this is answered* or *merges now; the
@@ -322,7 +491,7 @@ suggests no answer and answers none.
 
 ## Looking back
 
-A look-back question is one of two kinds, each already decided without you:
+A look-back question is one of three kinds, each already decided without you:
 
 - Asked at `merge` on an issue the board has since closed, with nobody
   answering: the work went ahead on the recommended option, and the question
@@ -331,12 +500,17 @@ A look-back question is one of two kinds, each already decided without you:
   person - whatever column its issue stands in, open or closed. A session's
   own answer to a question of its own kind reads the same way, by design: the
   mark is the author's kind, not how the answer was given.
+- Settled by the board ([when a question waits too long](#when-a-question-waits-too-long)):
+  at `build` or `merge` with nobody answering, because the board moved it there
+  after it waited past its project's time. The work went ahead, or at `build` was
+  built, on the recommended option, or on the fallback where the recommendation
+  needed a person.
 
-The Ballot draws either apart from an open one. Where a session answered,
+The Ballot draws any of them apart from an open one. Where a session answered,
 *Answered by a session* names it, then the decision - the first line of its
 answer - then *Found in*, with the rest of that answer rendered as markdown.
-Where nobody answered at all, *Decided without you* names the recommended
-option instead. Either way, a line under it says what has happened since: the
+Where nobody answered at all, closed or settled, *Decided without you* names the option the
+board settled on, or else the recommended one. Either way, a line under it says what has happened since: the
 column the issue stands in, the day it closed, and whether its pull request
 merged or its work landed on the trunk. A clause the board has nothing for is
 left out. The pill still reads what it holds, as any question's does - usually
@@ -346,16 +520,27 @@ still open, and still holding live work beneath it.
 Two presses, on both Ballot views: the card, and the list by issue.
 
 - **Keep** agrees with the loop. It records the decision - the session's own
-  answer where one gave it, else the recommended option - as your own answer,
+  answer where one gave it, else the option the board settled on, else the
+  recommended one - as your own answer,
   exactly as pressing that option on an open question would, and the card
   moves on. It is disabled only where neither a session answered nor an option
   was recommended, since there is then nothing to keep.
 - **Overturn** disagrees. It shows the other options, where the question
-  offered any, and the box. Choosing one, or typing your own, and pressing
+  offered any - the recommendation among them where the board took the fallback -
+  and the box. Choosing one, or typing your own, and pressing
   **Overturn** records that as your answer and files one task to bring the
   work in line. The card names the task as a link, and **Next** moves on. A
   refused overturn shows the server's sentence on the card and keeps what you
   chose and typed.
+
+**Keep all**, one button on the one message a person is sent on
+[return from being away](hatch-in-slack#while-you-are-away), does what Keep
+does, once each, for every look back that message listed and that is still
+open to it: in the person's own name, as their own answer. A decision
+somebody else already answered by the time of the press is left as it is -
+it is a person's answer already - and one overturned since the message was
+sent is left alone too. The message is edited afterward to say how many it
+kept; the rest still wait on the Ballot.
 
 The task goes under the issue the question was on, or under its nearest
 ancestor that can take a task where that issue cannot, since a task cannot

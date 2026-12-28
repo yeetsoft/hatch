@@ -18,7 +18,8 @@ import { useTimeMonth, type TimeState } from '../lib/useTimeMonth';
 import { ClockInButton } from './ClockInButton';
 import { DownloadMonthCsv } from './DownloadMonthCsv';
 import { MonthTickets } from './MonthTickets';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
+import { HatchEntry } from './HatchEntry';
 import { SessionItem } from './SessionItem';
 import { StatusStrip } from './StatusStrip';
 import { TimeCalendar } from './TimeCalendar';
@@ -235,6 +236,7 @@ export function TimeScreen() {
               ‹ Back
             </button>
             <PeckMark className="peck-mark" size={20} />
+            <HatchEntry size={20} />
             <p className="peck-list-masthead-name">Time</p>
           </div>
           <h1>{periodWords(month, now)}</h1>

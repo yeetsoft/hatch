@@ -90,4 +90,24 @@ describe('useUtilization', () => {
     await refresh();
     expect(getUtilization).toHaveBeenCalledTimes(1);
   });
+
+  it('reads nothing while the frame is held back', () => {
+    stubDocument('visible');
+    useUtilization(false);
+    vi.advanceTimersByTime(HOUR);
+    expect(getUtilization).not.toHaveBeenCalled();
+  });
+
+  it('lets an explicit refresh ask while the frame is held back', async () => {
+    stubDocument('visible');
+    const { refresh } = useUtilization(false);
+    await refresh();
+    expect(getUtilization).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads at once when enabled, which is the default', () => {
+    stubDocument('visible');
+    useUtilization(true);
+    expect(getUtilization).toHaveBeenCalledTimes(1);
+  });
 });

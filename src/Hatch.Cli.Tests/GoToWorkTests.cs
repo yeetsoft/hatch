@@ -1941,6 +1941,11 @@ public sealed class GoToWorkTests
 
         public Task<int> AttachAsync(SessionRequest request, CancellationToken ct) => Inner.AttachAsync(request, ct);
 
+        public Task<TurnResult> RunTurnAsync(ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct) =>
+            Inner.RunTurnAsync(request, onPiece, ct);
+
+        public Task<TurnResult> RunPassAsync(PassRequest request, CancellationToken ct) => Inner.RunPassAsync(request, ct);
+
         public bool CanSpawn(out string refusal) => Inner.CanSpawn(out refusal);
     }
 
@@ -3413,7 +3418,7 @@ public sealed class GoToWorkTests
     /// loop would have written had a restart come between a failed check and the
     /// next one.
     /// </summary>
-    private static NightState PausedAt(DateTimeOffset start) => new()
+    internal static NightState PausedAt(DateTimeOffset start) => new()
     {
         UnstartedStreak = 2,
         UnstartedRuns = 2,
@@ -4047,7 +4052,7 @@ public sealed class GoToWorkTests
     // ---- Coming back as a newer version of itself ----
 
     /// <summary>The totals one incarnation left for the next.</summary>
-    private static void Carrying(Harness h, NightState state) => Assert.True(state.Write(h.NightState));
+    internal static void Carrying(Harness h, NightState state) => Assert.True(state.Write(h.NightState));
 
     [Fact]
     public async Task A_loop_whose_own_source_changed_at_the_reset_comes_back_as_the_new_one()
@@ -4093,7 +4098,7 @@ public sealed class GoToWorkTests
 
     // ---- Under a downloaded build's launcher ----
 
-    private static LauncherLink Launched(int version = 1) =>
+    internal static LauncherLink Launched(int version = 1) =>
         LauncherLink.From(new Dictionary<string, string?> { [Launcher.VersionVariable] = version.ToString(CultureInfo.InvariantCulture) })!;
 
     /// <summary>A child that is this loop, run in this process: a launcher starts it and reads what it exits with.</summary>
@@ -6916,12 +6921,12 @@ public sealed class GoToWorkTests
 
     private static readonly string BoardRevision = new('b', 40);
 
-    private static RunnerInstructionDto OnBuild(
+    internal static RunnerInstructionDto OnBuild(
         string compare = RunnerBuildComparisons.Behind, string? revision = null, int? maxRuns = 1,
         string? download = "/api/runner/download/linux-x64", string? sha = "abc123") =>
         new("running", null, maxRuns, null, null, BoardBuild: new RunnerBoardBuildDto(revision ?? BoardRevision, 4127, compare, download, sha));
 
-    private static Runtime Downloaded(Harness h, int version = Launcher.Version) =>
+    internal static Runtime Downloaded(Harness h, int version = Launcher.Version) =>
         h.Supervised with { Launcher = Launched(version), CliRevision = new FakeCliRevision(new string('a', 40), 4000) };
 
     private static bool Claimed(Harness h) => h.Wire.To("POST", "/api/issues/AER-1/claim").Count > 0;
@@ -7243,5 +7248,182 @@ public sealed class GoToWorkTests
             try { Directory.Delete(root, recursive: true); }
             catch (IOException) { }
         }
+    }
+
+    // ---- HA-3653: the loop answers conversations ----
+
+    private const string ConversationsNext = "/api/conversation-turns/next";
+
+    private static string Pieces(Guid turnId) => $"/api/conversation-turns/{turnId}/pieces";
+
+    private static string End(Guid turnId) => $"/api/conversation-turns/{turnId}/end";
+
+    /// <summary>
+    /// One queued turn, taken on the first poll and nothing on every one after -
+    /// an idle queue too, so the pass itself never has anything to claim.
+    /// </summary>
+    private static Guid OneTurn(Harness h, string prompt = "what's left on this ticket?")
+    {
+        h.Wire.Replace("GET", Queue, HttpStatusCode.OK, "[]");
+
+        var turnId = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
+        h.Wire.Once(
+            "GET", ConversationsNext, HttpStatusCode.OK,
+            System.Text.Json.JsonSerializer.Serialize(new ConversationTurnDto(turnId, conversationId, prompt, null), Fixtures.Json));
+        h.Wire.Reply("GET", ConversationsNext, HttpStatusCode.NoContent);
+        h.Wire.Json("POST", Pieces(turnId), new ConversationPiecesResponse(false));
+        h.Wire.Reply("POST", End(turnId), HttpStatusCode.OK);
+
+        return turnId;
+    }
+
+    private static Runtime Conversing(Harness h) => h.Runtime with { Adapter = new FakeAdapter { ConverseAnswer = (true, "") } };
+
+    [Fact]
+    public async Task A_turn_is_taken_and_its_pieces_and_end_are_posted()
+    {
+        using var h = new Harness();
+        var turnId = OneTurn(h);
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(Conversing(h)).RunAsync(["--interval", "3600"], cts.Token);
+
+        await Harness.Eventually(() => h.Wire.To("POST", End(turnId)).Count > 0, "the turn's own end");
+        cts.Cancel();
+        await running;
+
+        var posted = Assert.Single(h.Wire.To("POST", Pieces(turnId)));
+        var pieces = posted.Read<ConversationPiecesRequest>();
+        Assert.Contains(pieces.Pieces!, p => p.Kind == TurnPiece.Text && p.Body == "hello");
+
+        var ended = Assert.Single(h.Wire.To("POST", End(turnId))).Read<ConversationEndRequest>();
+        Assert.Equal("done", ended.Outcome);
+        Assert.Equal(10, ended.Tokens);
+        Assert.Equal(0.01m, ended.Cost);
+    }
+
+    [Fact]
+    public async Task An_agent_that_makes_its_own_session_id_has_none_posted_for_it()
+    {
+        using var h = new Harness();
+        var turnId = OneTurn(h);
+        h.Sessions.TurnBehaviour = (_, onPiece, _) =>
+        {
+            onPiece(new TurnPiece(TurnPiece.Text, "hello"));
+            return Task.FromResult(new TurnResult(0, "thread-1", 10, null, null));
+        };
+        var runtime = h.Runtime with { Adapter = new FakeAdapter { ConverseAnswer = (true, ""), TakesSessionId = false } };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(runtime).RunAsync(["--interval", "3600"], cts.Token);
+
+        await Harness.Eventually(() => h.Wire.To("POST", End(turnId)).Count > 0, "the turn's own end");
+        cts.Cancel();
+        await running;
+
+        // The board keeps the first id it is given, so a made-up one would stick.
+        Assert.Null(Assert.Single(h.Wire.To("POST", Pieces(turnId))).Read<ConversationPiecesRequest>().AgentSessionId);
+        Assert.Equal("thread-1", Assert.Single(h.Wire.To("POST", End(turnId))).Read<ConversationEndRequest>().AgentSessionId);
+    }
+
+    [Fact]
+    public async Task A_paused_loop_still_answers_a_conversation()
+    {
+        using var h = new Harness();
+        var turnId = OneTurn(h);
+        h.Wire.Json("POST", Beat, new RunnerInstructionDto("paused", null, null, null, null));
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(Conversing(h)).RunAsync(["--interval", "3600"], cts.Token);
+
+        await Harness.Eventually(() => h.Wire.To("POST", End(turnId)).Count > 0, "the turn's own end, while paused");
+        Assert.Empty(h.Wire.To("GET", Queue));
+
+        cts.Cancel();
+        await running;
+    }
+
+    [Fact]
+    public async Task No_conversations_opens_no_read_and_says_why_on_the_beat()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        Assert.Equal(0, await new GoToWorkCommand(Conversing(h)).RunAsync(["--no-conversations", "--max-runs", "1"], default));
+
+        Assert.Empty(h.Wire.To("GET", ConversationsNext));
+        var last = h.Wire.To("POST", Beat).Last().Read<RunnerHeartbeatRequest>();
+        Assert.Equal(false, last.Conversations);
+        Assert.Equal("switched off on this machine (--no-conversations)", last.ConversationsWhy);
+    }
+
+    [Fact]
+    public async Task An_agent_that_cannot_converse_says_why_on_the_beat_and_opens_no_read()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        Assert.Equal(0, await new GoToWorkCommand(h.Runtime with { Adapter = new FakeAdapter() }).RunAsync(["--max-runs", "1"], default));
+
+        Assert.Empty(h.Wire.To("GET", ConversationsNext));
+        var last = h.Wire.To("POST", Beat).Last().Read<RunnerHeartbeatRequest>();
+        Assert.Equal(false, last.Conversations);
+        Assert.Equal("Fake Agent cannot hold a conversation yet", last.ConversationsWhy);
+    }
+
+    [Fact]
+    public async Task Stop_true_cancels_the_turn_and_it_ends_stopped()
+    {
+        using var h = new Harness();
+        var turnId = OneTurn(h);
+        h.Wire.Replace("POST", Pieces(turnId), HttpStatusCode.OK,
+            System.Text.Json.JsonSerializer.Serialize(new ConversationPiecesResponse(true), Fixtures.Json));
+
+        h.Sessions.TurnBehaviour = async (request, onPiece, ct) =>
+        {
+            onPiece(new TurnPiece(TurnPiece.Activity, "doing a thing"));
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return new TurnResult(143, request.AgentSessionId, 5, 0.02m, null);
+            }
+
+            return new TurnResult(0, request.AgentSessionId, 5, 0.02m, null);
+        };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(Conversing(h)).RunAsync(["--interval", "3600"], cts.Token);
+
+        await Harness.Eventually(() => h.Wire.To("POST", End(turnId)).Count > 0, "the stopped turn's own end");
+        cts.Cancel();
+        await running;
+
+        var ended = Assert.Single(h.Wire.To("POST", End(turnId))).Read<ConversationEndRequest>();
+        Assert.Equal("stopped", ended.Outcome);
+    }
+
+    [Fact]
+    public async Task A_turns_tokens_and_cost_are_carried_on_the_next_beat_and_no_run_is_counted()
+    {
+        using var h = new Harness();
+        var turnId = OneTurn(h);
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(Conversing(h)).RunAsync(["--interval", "1"], cts.Token);
+
+        await Harness.Eventually(() => h.Wire.To("POST", End(turnId)).Count > 0, "the turn's own end");
+        await Harness.Eventually(() => h.Wire.To("POST", Beat).Last().Read<RunnerHeartbeatRequest>().TokensUsed == 10, "a beat after the turn", withinMs: 10_000);
+
+        cts.Cancel();
+        await running;
+
+        var last = h.Wire.To("POST", Beat).Last().Read<RunnerHeartbeatRequest>();
+        Assert.Equal(0, last.Runs);
+        Assert.Equal(10, last.TokensUsed);
+        Assert.Equal(0.01m, last.Spent);
     }
 }

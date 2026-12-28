@@ -61,6 +61,14 @@ public class IssuesController(
     /// </summary>
     private const int MaxBulkKeys = 500;
 
+    /// <summary>
+    /// How many cards a listing answers when it names no <c>limit</c>, and the most
+    /// it will answer when it does. A client that means every match reads pages
+    /// until one is shorter than the limit it asked for.
+    /// </summary>
+    private const int DefaultSearchLimit = 500;
+    private const int MaxSearchLimit = 2000;
+
     // ---- Reading ----
 
     [HttpGet("{key}")]
@@ -78,10 +86,12 @@ public class IssuesController(
     /// under this epic" is the set it means.
     ///
     /// Every parameter is optional and they combine with AND. No parameters at
-    /// all is the whole board, which is the honest answer to an empty filter -
-    /// there is no page size here, because a household's tracker holds hundreds
-    /// of rows and a paged answer would be a second thing for every caller to
-    /// get right.
+    /// all is the first page of the board, in project key then number order. The
+    /// board grows without bound, and one request should not read and hold all of
+    /// it. A filter that means one epic's tree still fits in one page. The answer
+    /// stays a bare array, which older clients parse, and a page shorter than the
+    /// limit is the last one: a client that means every match asks again with the
+    /// next <paramref name="offset"/> until it gets a short page.
     /// </summary>
     /// <param name="parentKey">
     /// The direct parent. The empty string means "no parent at all", which is
@@ -115,6 +125,8 @@ public class IssuesController(
     /// has no origin.
     /// </param>
     /// <param name="originKey">Exact match against the key a contribution record names on its origin instance. Usually given with <paramref name="originInstance"/>, since a key means nothing without it.</param>
+    /// <param name="limit">How many cards one page holds, from 1 to 2000. Five hundred when not given.</param>
+    /// <param name="offset">How many cards to skip, in the order above. Not negative; past the end answers an empty array.</param>
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> SearchIssues(
         [FromQuery] List<int>? projectId,
@@ -127,8 +139,16 @@ public class IssuesController(
         CancellationToken ct,
         [FromQuery] string? pullRequestUrl = null,
         [FromQuery] string? originInstance = null,
-        [FromQuery] string? originKey = null)
+        [FromQuery] string? originKey = null,
+        [FromQuery] int limit = DefaultSearchLimit,
+        [FromQuery] int offset = 0)
     {
+        if (limit is < 1 or > MaxSearchLimit)
+            return BadRequest($"a limit is between 1 and {MaxSearchLimit} - not {limit}");
+
+        if (offset < 0)
+            return BadRequest($"an offset is not negative - not {offset}");
+
         if (type is not null && !EfHatchIssue.IsBoardType(type))
             return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
@@ -215,162 +235,16 @@ public class IssuesController(
             query = query.Where(i => i.Title.ToLower().Contains(needle) || (named != null && i.Id == named));
         }
 
-        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number), ct);
+        // Project key plus number is unique, so the order is total and pages do not overlap.
+        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number).Skip(offset).Take(limit), ct);
     }
 
     /// <summary>
     /// The cards for a query, in the order the query gives them. What a search answers,
     /// and what a list answers for its todos, so a card reads the same wherever it is drawn.
     /// </summary>
-    internal async Task<List<IssueCardDto>> CardsAsync(IQueryable<EfHatchIssue> query, CancellationToken ct)
-    {
-        var rows = await query
-            .Select(i => new
-            {
-                i.Id,
-                i.ProjectId,
-                ProjectKey = i.Project!.Key,
-                i.Number,
-                i.Type,
-                i.Title,
-                i.StatusId,
-                i.Rank,
-                ParentProjectKey = i.Parent == null ? null : i.Parent.Project!.Key,
-                ParentNumber = i.Parent == null ? (int?)null : i.Parent.Number,
-                i.ReadyAt,
-                i.ReadyAtHasTime,
-                i.DueAt,
-                i.DueAtHasTime,
-                i.AssigneePersonId,
-                i.AssigneeApiKeyId,
-                i.GivenByPersonId,
-                i.GivenByApiKeyId,
-                i.GivenAt,
-                i.GivenCommentId,
-                i.Priority,
-                i.PreApproval,
-                i.LocalModel,
-                i.Design,
-                i.DesignedAt,
-                i.DesignDoneAt,
-                i.RunnerTags,
-                i.Dangerous,
-                i.StalledAt,
-                i.StalledWhy,
-                i.Held,
-                i.PullRequestUrl,
-                i.PullRequestRecordedBy,
-                i.PullRequestRecordedByKind,
-                i.ClosedAt,
-                i.InboxAt,
-                i.NoCode,
-                i.CreatedBy,
-                Claim = new ClaimSnapshot(
-                    i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
-                    i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
-                    i.ClaimQuietLimitSeconds, i.ClaimMaxRunSeconds),
-            })
-            .ToListAsync(ct);
-
-        var now = time.GetUtcNow();
-        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
-
-        var contributions = await IssueContributions.ForIssuesAsync(db, rows.Select(r => r.Id).ToList(), ct);
-        var trunkFixes = await TrunkOutages.FixesAsync(db, rows.Select(r => r.Id).ToList(), ct);
-        var columns = rows.Any(r => r.Type == EfHatchIssue.Todo)
-            ? await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct)
-            : new Dictionary<int, EfHatchStatus>();
-
-        // A todo held by a key reads as nobody's once the key no longer reaches its list; asked once for the whole page.
-        var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
-            rows.Select(r => new IssueProjection.AssigneeRow(r.Id, r.ProjectId, r.Type == EfHatchIssue.Todo, r.AssigneePersonId, r.AssigneeApiKeyId)), ct);
-
-        var cards = new List<IssueCardDto>(rows.Count);
-        foreach (var i in rows)
-        {
-            var (effective, effectiveFrom) = priorities.Effective(i.Id);
-            var (effectivePreApproval, effectivePreApprovalFrom) = priorities.EffectivePreApproval(i.Id);
-            var passedOver = priorities.PassedOver(i.Id);
-            var (effectiveLocalModel, effectiveLocalModelFrom) = priorities.EffectiveLocalModel(i.Id);
-            var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.HumanWorkNames(i.Id);
-            var (onePr, onePrOwn, onePrFrom) = priorities.EffectiveOnePr(i.Id);
-            var (effectiveRunnerTags, effectiveRunnerTagsFrom) = priorities.EffectiveRunnerTags(i.Id);
-            var (dangerous, dangerousFrom) = priorities.EffectiveDangerous(i.Id);
-            var omittedRunnersOwn = priorities.OwnOmittedRunners(i.Id);
-            var omittedRunners = priorities.EffectiveOmittedRunners(i.Id);
-            var disclosed = priorities.Disclose(i.Id);
-
-            cards.Add(new IssueCardDto(
-                IssueKey.Format(i.ProjectKey, i.Number),
-                i.ProjectKey,
-                i.Type,
-                i.Title,
-                i.StatusId,
-                i.Rank,
-                i.ParentNumber is { } n ? IssueKey.Format(i.ParentProjectKey!, n) : null,
-                IssueMoment.Format(i.ReadyAt, i.ReadyAtHasTime),
-                IssueMoment.Format(i.DueAt, i.DueAtHasTime),
-                // A search result is a card, and a card that read one way here
-                // and another on the board is the divergence IssueCardDto's own
-                // docstring exists to prevent.
-                Assignee: assignees[i.Id],
-                Given: await IssueProjection.ToGivenAsync(
-                    actors, assignees[i.Id] is not null,
-                    i.GivenByPersonId, i.GivenByApiKeyId, i.GivenAt, i.GivenCommentId, ct),
-                Claim: claims.Project(i.Claim, now),
-                Expedited: effective >= PriorityLevels.Expedited,
-                Express: effectivePreApproval >= PreApprovalLevels.Express,
-                Priority: PriorityLevels.Name(effective),
-                PriorityOwn: PriorityLevels.OwnName(i.Priority),
-                RunnerTagsOwn: RunnerTagColumn.Read(i.RunnerTags),
-                RunnerTags: effectiveRunnerTags,
-                RunnerTagsFrom: disclosed.Tags(effectiveRunnerTagsFrom),
-                DangerousOwn: i.Dangerous,
-                Dangerous: dangerous,
-                DangerousFrom: disclosed.Key(DisclosedValues.Dangerous, dangerousFrom),
-                OmittedRunnersOwn: omittedRunnersOwn,
-                OmittedRunners: disclosed.Omissions(omittedRunners),
-                PriorityFrom: disclosed.Key(DisclosedValues.Priority, effectiveFrom),
-                PreApproval: PreApprovalLevels.Name(effectivePreApproval),
-                PreApprovalOwn: PreApprovalLevels.OwnName(i.PreApproval),
-                PreApprovalFrom: disclosed.Key(DisclosedValues.PreApproval, effectivePreApprovalFrom),
-                PreApprovalPassedOver: disclosed.Key(DisclosedValues.PreApprovalPassedOver, passedOver.PreApproval?.Key),
-                PriorityPassedOver: disclosed.Key(DisclosedValues.PriorityPassedOver, passedOver.Priority?.Key),
-                PullPassedOver: disclosed.Key(DisclosedValues.PullPassedOver, priorities.PullPassedOver(i.Id)),
-                PreApprovalPassedOverLevel: passedOver.PreApproval is { } pa ? PreApprovalLevels.Name(pa.Level) : null,
-                PriorityPassedOverLevel: passedOver.Priority is { } pr ? PriorityLevels.Name(pr.Level) : null,
-                LocalModel: LocalModelLevels.Name(effectiveLocalModel),
-                LocalModelOwn: LocalModelLevels.Name(i.LocalModel),
-                LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
-                HumanWork: humanWork,
-                HumanWorkOwn: humanWorkOwn,
-                HumanWorkFrom: disclosed.Key(DisclosedValues.HumanWork, humanWorkFrom),
-                StalledAt: i.StalledAt,
-                StalledWhy: i.StalledWhy,
-                Held: i.Held,
-                PullRequestUrl: i.PullRequestUrl,
-                PullRequestRecordedBy: i.PullRequestRecordedBy,
-                PullRequestRecordedByKind: i.PullRequestRecordedByKind,
-                OnePr: onePr,
-                OnePrOwn: onePrOwn,
-                OnePrFrom: disclosed.Key(DisclosedValues.OnePr, onePrFrom),
-                ClosedAt: i.ClosedAt,
-                NoCode: NoCode.OnCard(i.NoCode, i.Id, priorities),
-                Contribution: contributions.GetValueOrDefault(i.Id),
-                TrunkFix: trunkFixes.GetValueOrDefault(i.Id),
-                CreatedBy: i.CreatedBy,
-                ParentBeyondScope: disclosed.ParentBeyondScope,
-                ChildBeyondScope: disclosed.ChildBeyondScope,
-                FromBeyondScope: disclosed.FromBeyondScope,
-                State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null,
-                InboxAt: i.InboxAt,
-                Design: i.Design,
-                DesignedAt: i.DesignedAt,
-                DesignDoneAt: i.DesignDoneAt));
-        }
-
-        return cards;
-    }
+    internal Task<List<IssueCardDto>> CardsAsync(IQueryable<EfHatchIssue> query, CancellationToken ct)
+        => IssueCardProjection.ForAsync(db, actors, claims, time, query, ct);
 
     // ---- Creating ----
 
@@ -439,6 +313,10 @@ public class IssuesController(
         var humanWorkLocal = false;
         if (request.HumanWork is { } humanWorkName && !HumanWorkValues.TryParse(humanWorkName, out humanWork, out humanWorkLocal))
             return BadRequest(IssueHumanWorkController.UnknownValue(humanWorkName));
+
+        // The note is information, not permission: a key may send it as a person may, judged by the route's own limits.
+        if (!HumanNoteWrites.TryNormalise(request.HumanNote, out _, out var humanNoteRefusal))
+            return BadRequest(humanNoteRefusal);
 
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
@@ -617,6 +495,10 @@ public class IssuesController(
                 UpdatedAt = now,
             };
 
+            // Born with the issue and with no human_note_changed event, as its human work is. The caller that
+            // reached here by CreateIssue has had it judged; any other sends none.
+            if (HumanNoteWrites.TryNormalise(request.HumanNote, out var humanNote, out _)) HumanNoteWrites.Set(issue, humanNote);
+
             IssueTextWriters.SetDescription(issue, writer, issue.Description);
             if (!boardWrote) IssueTextWriters.SetSpecification(issue, writer, issue.Specification);
 
@@ -626,10 +508,10 @@ public class IssuesController(
             // index on (ProjectId, Number) is the backstop under that.
             project.NextIssueNumber++;
             object createdPayload = new { type = issue.Type, title = issue.Title };
-            issue.Events.Add(Event(actor, EfHatchIssueEvent.Created, createdPayload, now));
+            issue.Events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.Created, createdPayload, now));
             // Staged on this attempt's own issue, so a retried mint stages it again.
             if (picks is not null) PickWrites.Stage(issue, picks, actor, now);
-            if (design) issue.Events.Add(Event(actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
+            if (design) issue.Events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
             db.Issues.Add(issue);
             IssueTextWriters.RecordFiled(db, issue);
 
@@ -1061,7 +943,7 @@ public class IssuesController(
             var statusProject = targetProject ?? issue.Project!;
             if (await ProtectedMoveRefusalAsync(statusProject, status, ct) is { } forbidden)
                 return (false, null, null, null, [], forbidden);
-            if (MergeColumnRefusal(issue, status) is { } mergeRefusal)
+            if (IssueMoves.MergeColumnRefusal(issue, status) is { } mergeRefusal)
                 return (false, mergeRefusal, null, null, [], null);
         }
 
@@ -1147,13 +1029,13 @@ public class IssuesController(
 
         if (edit.Title is { Length: > 0 } title && title != issue.Title)
         {
-            events.Add(Event(actor, EfHatchIssueEvent.Retitled, new { from = issue.Title, to = title }, now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.Retitled, new { from = issue.Title, to = title }, now));
             issue.Retitle(title);
         }
 
         if (edit.Description is { } description && description != issue.Description)
         {
-            events.Add(Event(actor, EfHatchIssueEvent.Redescribed, new { from = issue.Description, to = description }, now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.Redescribed, new { from = issue.Description, to = description }, now));
             issue.Description = description;
             IssueTextWriters.SetDescription(issue, writer, description);
             // A person's change to the description takes the left-whole mark
@@ -1168,7 +1050,7 @@ public class IssuesController(
         // never a redescribed one, and neither a key nor a person is refused.
         if (edit.Specification is { } specification && specification != issue.Specification)
         {
-            events.Add(Event(actor, EfHatchIssueEvent.Respecified, new { from = issue.Specification, to = specification }, now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.Respecified, new { from = issue.Specification, to = specification }, now));
             issue.Specification = specification;
             IssueTextWriters.SetSpecification(issue, writer, specification);
 
@@ -1192,7 +1074,7 @@ public class IssuesController(
 
         if (edit.Type is { } type && type != issue.Type)
         {
-            events.Add(Event(actor, EfHatchIssueEvent.Retyped, new { from = issue.Type, to = type }, now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.Retyped, new { from = issue.Type, to = type }, now));
             issue.Type = type;
         }
 
@@ -1204,7 +1086,7 @@ public class IssuesController(
             // the issue - one query rather than three for the same move.
             var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
             var from = statuses.FirstOrDefault(s => s.Id == issue.StatusId);
-            events.Add(Event(actor, EfHatchIssueEvent.StatusChanged, IssueEventPayload.StatusChanged(from, status), now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.StatusChanged, IssueEventPayload.StatusChanged(from, status), now));
 
             Starts.Record(issue, from is not null && Columns.CrossesStart(statuses, from.Id, status.Id), who, now);
 
@@ -1221,7 +1103,7 @@ public class IssuesController(
 
             if (wip is { Kind: WipVerdictKind.Overridden } overridden)
                 foreach (var over in overridden.Overrides)
-                    events.Add(Event(actor, EfHatchIssueEvent.WipOverridden, WipOverriddenPayload(over, status.Name), now));
+                    events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.WipOverridden, IssueMoves.WipOverriddenPayload(over, status.Name), now));
 
             // Newly shelved - not shuffled between two deferred columns. See
             // Deferrals: the issues waiting on this one are about to wait
@@ -1245,7 +1127,7 @@ public class IssuesController(
 
             if (to != from)
             {
-                events.Add(Event(actor, EfHatchIssueEvent.ReadyChanged, new { from, to }, now));
+                events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.ReadyChanged, new { from, to }, now));
                 issue.ReadyAt = edit.ReadyAt?.At;
                 issue.ReadyAtHasTime = edit.ReadyAt?.HasTime ?? false;
             }
@@ -1258,7 +1140,7 @@ public class IssuesController(
 
             if (to != from)
             {
-                events.Add(Event(actor, EfHatchIssueEvent.DueChanged, new { from, to }, now));
+                events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.DueChanged, new { from, to }, now));
                 issue.DueAt = edit.DueAt?.At;
                 issue.DueAtHasTime = edit.DueAt?.HasTime ?? false;
             }
@@ -1273,7 +1155,7 @@ public class IssuesController(
             if (edit.AskedBy?.Name != issue.AskedByName || edit.AskedBy?.PersonId != heldPerson)
             {
                 var from = TodoOrigin.AskedByPayload(issue.AskedByName is { } was ? new(was, issue.AskedByPersonId) : null);
-                events.Add(Event(actor, EfHatchIssueEvent.AskedByChanged, new { from, to = TodoOrigin.AskedByPayload(edit.AskedBy) }, now));
+                events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.AskedByChanged, new { from, to = TodoOrigin.AskedByPayload(edit.AskedBy) }, now));
                 issue.AskedByName = edit.AskedBy?.Name;
                 issue.AskedByPersonId = edit.AskedBy?.PersonId;
             }
@@ -1285,7 +1167,7 @@ public class IssuesController(
 
             if (edit.Source != held)
             {
-                events.Add(Event(
+                events.Add(IssueMoves.Event(
                     actor, EfHatchIssueEvent.SourceChanged,
                     new { from = TodoOrigin.SourcePayload(held), to = TodoOrigin.SourcePayload(edit.Source) }, now));
                 issue.SourceKind = edit.Source?.Kind;
@@ -1297,13 +1179,13 @@ public class IssuesController(
 
         if (edit.SetNeedsTicket && edit.NeedsTicket != issue.NeedsTicket)
         {
-            events.Add(Event(actor, EfHatchIssueEvent.NeedsTicketChanged, new { from = issue.NeedsTicket, to = edit.NeedsTicket }, now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.NeedsTicketChanged, new { from = issue.NeedsTicket, to = edit.NeedsTicket }, now));
             issue.NeedsTicket = edit.NeedsTicket;
         }
 
         if (edit.SetLeftOutOfReport && edit.LeftOutOfReport != issue.LeftOutOfReport)
         {
-            events.Add(Event(actor, EfHatchIssueEvent.LeftOutOfReportChanged, new { from = issue.LeftOutOfReport, to = edit.LeftOutOfReport }, now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.LeftOutOfReportChanged, new { from = issue.LeftOutOfReport, to = edit.LeftOutOfReport }, now));
             issue.LeftOutOfReport = edit.LeftOutOfReport;
         }
 
@@ -1313,7 +1195,7 @@ public class IssuesController(
         // cleared on inherit.
         if (edit.SetPriority && edit.Priority != issue.Priority)
         {
-            events.Add(Event(
+            events.Add(IssueMoves.Event(
                 actor, EfHatchIssueEvent.PriorityChanged,
                 new { from = PriorityLevels.OwnName(issue.Priority), to = PriorityLevels.OwnName(edit.Priority) }, now));
             issue.Priority = edit.Priority;
@@ -1322,7 +1204,7 @@ public class IssuesController(
 
         if (edit.SetPreApproval && edit.PreApproval != issue.PreApproval)
         {
-            events.Add(Event(
+            events.Add(IssueMoves.Event(
                 actor, EfHatchIssueEvent.PreApprovalChanged,
                 new { from = PreApprovalLevels.OwnName(issue.PreApproval), to = PreApprovalLevels.OwnName(edit.PreApproval) }, now));
             issue.PreApproval = edit.PreApproval;
@@ -1331,7 +1213,7 @@ public class IssuesController(
 
         if (edit.SetHumanWork && (edit.HumanWork != issue.HumanWork || edit.HumanWorkLocal != (issue.HumanWorkLocal == true)))
         {
-            events.Add(Event(
+            events.Add(IssueMoves.Event(
                 actor, EfHatchIssueEvent.HumanWorkChanged,
                 new { from = HumanWorkValues.Name(issue.HumanWork, issue.HumanWorkLocal == true), to = HumanWorkValues.Name(edit.HumanWork, edit.HumanWorkLocal) }, now));
             issue.HumanWork = edit.HumanWork;
@@ -1343,7 +1225,7 @@ public class IssuesController(
         // column holds the one it is being reviewed at now.
         if (edit.SetPullRequest && edit.PullRequestUrl != issue.PullRequestUrl)
         {
-            events.Add(Event(
+            events.Add(IssueMoves.Event(
                 actor,
                 EfHatchIssueEvent.PullRequestChanged,
                 new { from = issue.PullRequestUrl, to = edit.PullRequestUrl },
@@ -1396,7 +1278,7 @@ public class IssuesController(
         {
             var from = issue.ParentId is null ? null : await KeyOfAsync(issue.ParentId.Value, ct);
             var to = parent.Issue is null ? null : await KeyOfAsync(parent.Issue, ct);
-            events.Add(Event(actor, EfHatchIssueEvent.ParentChanged, new { from, to }, now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.ParentChanged, new { from, to }, now));
             issue.ParentId = parent.Issue?.Id;
         }
 
@@ -1404,7 +1286,7 @@ public class IssuesController(
         {
             var from = issue.FiledFromId is null ? null : await KeyOfAsync(issue.FiledFromId.Value, ct);
             var to = filedFrom.Issue is null ? null : await KeyOfAsync(filedFrom.Issue, ct);
-            events.Add(Event(actor, EfHatchIssueEvent.FiledFromChanged, new { from, to }, now));
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.FiledFromChanged, new { from, to }, now));
             issue.FiledFromId = filedFrom.Issue?.Id;
         }
 
@@ -1446,7 +1328,7 @@ public class IssuesController(
                 object payload = m.Id == issue.Id
                     ? new { from = oldKeys[m.Id], to = newKey, descendants = moving.Count - 1 }
                     : new { from = oldKeys[m.Id], to = newKey };
-                m.Events.Add(Event(actor, EfHatchIssueEvent.ProjectChanged, payload, now));
+                m.Events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.ProjectChanged, payload, now));
                 rekeyed.Add((oldKeys[m.Id], newKey));
             }
 
@@ -1545,7 +1427,6 @@ public class IssuesController(
     [TodoAct(TodoKeyRefusals.Move)]
     public async Task<ActionResult<IssueDto>> MoveIssue(string key, IssueMoveRequest request, CancellationToken ct)
     {
-        justClosed.Clear();
         var issue = await LoadAsync(key, ct);
         if (issue is null) return NotFound();
 
@@ -1556,65 +1437,31 @@ public class IssuesController(
         var status = await db.Statuses.FirstOrDefaultAsync(s => s.Id == request.StatusId, ct);
         if (status is null) return BadRequest($"there is no column {request.StatusId}");
 
-        if (request.FromStatusId is { } expected && issue.StatusId != expected)
-        {
-            var current = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == issue.StatusId, ct);
-            return Conflict($"{key} is in {current?.Name ?? "another column"} now - nothing moved");
-        }
-
         var after = await NeighbourIdAsync(request.AfterKey, ct);
         var before = await NeighbourIdAsync(request.BeforeKey, ct);
 
-        var changedColumn = issue.StatusId != status.Id;
-        if (changedColumn)
+        // Who is moving it is read only for a move that changes the column: a drag within one reads none of it.
+        var who = issue.StatusId == status.Id
+            ? MovingPerson.Of("", null, false)
+            : new MovingPerson(
+                await caller.ActorNameAsync(ct),
+                await SetterAuthority.CallerAsync(actors, ct),
+                token => access.CanApproveAsync(issue.ProjectId, token),
+                await caller.IsProgramAsync(ct));
+
+        var moved = await new IssueMoves(db, actors, claims, ranks, time, chat, dispatch)
+            .MoveAsync(issue, status, request.FromStatusId, who, request.WipOverride, after, before, ct, key);
+        switch (moved)
         {
-            if (await ProtectedMoveRefusalAsync(issue.Project!, status, ct) is { } forbidden)
-                return new ObjectResult(forbidden) { StatusCode = StatusCodes.Status403Forbidden };
-            if (MergeColumnRefusal(issue, status) is { } mergeRefusal) return BadRequest(mergeRefusal);
-
-            var now = time.GetUtcNow();
-            var gate = new WipGate(db, actors, claims, now, dispatch);
-            var wip = await gate.AdmitAsync(issue, status.Id, issue.Type, issue.ParentId, request.WipOverride, ct);
-            if (wip.Kind == WipVerdictKind.Refused) return Conflict(wip.Refusal);
-
-            var actor = await caller.ActorNameAsync(ct);
-            var who = await SetterAuthority.CallerAsync(actors, ct);
-            var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
-            var from = statuses.FirstOrDefault(s => s.Id == issue.StatusId);
-            issue.Events.Add(Event(actor, EfHatchIssueEvent.StatusChanged, IssueEventPayload.StatusChanged(from, status), now));
-            if (wip.Kind == WipVerdictKind.Overridden)
-                foreach (var over in wip.Overrides)
-                    issue.Events.Add(Event(actor, EfHatchIssueEvent.WipOverridden, WipOverriddenPayload(over, status.Name), now));
-            issue.UpdatedAt = now;
-
-            Starts.Record(issue, from is not null && Columns.CrossesStart(statuses, from.Id, status.Id), who, now);
-
-            issue.StatusId = status.Id;
-            issue.ClosedAt = Columns.ClosedAt(from, status, now, issue.ClosedAt);
-            if (ChangelogTasks.JustClosed(from, status, issue)) justClosed.Add(issue);
-            if (NoCode.ClearOnMove(issue, status, statuses, actor, now) is { } cleared)
-                issue.Events.Add(cleared);
-            foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, status, actor, now, ct))
-                issue.Events.Add(ended);
-
-            // The board has no deferred column to drop onto, so this endpoint
-            // is not how a ticket is usually shelved - but it is an endpoint,
-            // and a note owed to whoever is waiting is not owed less because
-            // the move came in through a different door. Same call, same rule.
-            if (status.IsDeferred && from?.IsDeferred != true)
-                await Deferrals.NoteAsync(db, [issue.Id], status, actor, now, ct);
-
-            // Same door-independent rule: landing sends back the todos that waited on this ticket.
-            await TodoReturns.StageAsync(db, [(issue.Id, from, status)], actor, now, ct);
+            case MoveResult.Stale stale:
+                return Conflict(stale.Words);
+            case MoveResult.Refused { Status: StatusCodes.Status403Forbidden } forbidden:
+                return new ObjectResult(forbidden.Body) { StatusCode = StatusCodes.Status403Forbidden };
+            case MoveResult.Refused { Status: StatusCodes.Status400BadRequest } invalid:
+                return BadRequest(invalid.Body);
+            case MoveResult.Refused refused:
+                return Conflict(refused.Body);
         }
-
-        // The rank is computed after the column is set, and both are saved in
-        // one call - so a renumbered column and the card that caused it can
-        // never land separately.
-        issue.Rank = await ranks.PlaceAsync(status.Id, issue.Id, after, before, ct);
-        if (chat is not null) await chat.QueueClosedAsync(justClosed, ct);
-        await db.SaveChangesAsync(ct);
-        await ChangelogTasks.FileForAsync(db, actors, ranks, time, justClosed, ct);
 
         return await ToDtoAsync(issue, ct);
     }
@@ -1727,9 +1574,9 @@ public class IssuesController(
     /// an epic, an ambition becoming a type its epics cannot hang under, and an
     /// issue under an ambition becoming a type that cannot, and an ambition that
     /// holds capabilities becoming anything else. A type that takes no parent
-    /// (an ambition, a brainstorm) is refused to an issue that has one, and a
-    /// brainstorm, which takes no children, to an issue that has any. Other retypes are
-    /// left to the person making them. Null when none of these applies.
+    /// (an ambition, a brainstorm, a screening, a shaping) is refused to an issue that has one, and a
+    /// brainstorm, a screening or a shaping, which take no children, to an issue that has any. Other
+    /// retypes are left to the person making them. Null when none of these applies.
     /// </summary>
     /// <param name="parentKey">The patch's own <c>parentKey</c>: null keeps the parent, empty clears it, else <paramref name="named"/> is the one it is given.</param>
     private async Task<string?> RetypeRefusalAsync(
@@ -1750,7 +1597,7 @@ public class IssuesController(
         if (EfHatchIssue.LegalParentTypes.TryGetValue(newType, out var noParents) && noParents.Length == 0 && parentAfter is not null)
             return $"{Article(newType)} {newType} takes no parent, and {await KeyOfAsync(parentAfter, ct)} is above {await KeyOfAsync(issue, ct)}";
 
-        if (newType == "ambition" || newType == "brainstorm" || issue.Type == "ambition")
+        if (newType == "ambition" || newType == "brainstorm" || newType == "screening" || newType == "shaping" || issue.Type == "ambition")
         {
             var children = await db.Issues.Include(i => i.Project)
                 .Where(i => i.ParentId == issue.Id).OrderBy(i => i.Number).ToListAsync(ct);
@@ -2077,12 +1924,6 @@ public class IssuesController(
         return $"only an owner or approver of {project.Key} may move work into \"{target.Name}\"";
     }
 
-    /// <summary>400 for a move into a column that merges the pull request, when the issue carries none.</summary>
-    private static string? MergeColumnRefusal(EfHatchIssue issue, EfHatchStatus target) =>
-        target.MergesPullRequest && string.IsNullOrWhiteSpace(issue.PullRequestUrl)
-            ? $"\"{target.Name}\" merges the pull request, and this issue has none recorded"
-            : null;
-
     // ---- Mapping ----
 
     /// <summary>
@@ -2092,28 +1933,6 @@ public class IssuesController(
     /// </summary>
     private static string Article(string noun) =>
         noun.Length > 0 && "aeiou".Contains(char.ToLowerInvariant(noun[0])) ? "an" : "a";
-
-    private static EfHatchIssueEvent Event(string actor, string kind, object? payload, DateTimeOffset at) => new()
-    {
-        Actor = actor,
-        Kind = kind,
-        Payload = payload is null ? null : JsonSerializer.Serialize(payload),
-        At = at,
-    };
-
-    /// <summary>
-    /// One <c>wip_overridden</c> event's payload for one limit stepped over -
-    /// <c>epic</c> present only when <paramref name="over"/> names one, so the
-    /// section's own event never carries a null <c>epic</c> where it could
-    /// simply carry none. A project's decisions limit writes <c>owed</c> and
-    /// <c>project</c> in place of <c>load</c> and <c>epic</c>.
-    /// </summary>
-    private static object WipOverriddenPayload(WipOverride over, string to) =>
-        over.Project is { } project
-            ? new { limit = over.Limit, owed = over.Load, to, project }
-            : over.Epic is { } epic
-                ? new { limit = over.Limit, load = over.Load, to, epic }
-                : new { limit = over.Limit, load = over.Load, to };
 
     private async Task<string> KeyOfAsync(EfHatchIssue issue, CancellationToken ct) =>
         IssueKey.Format(

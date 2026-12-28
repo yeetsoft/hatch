@@ -685,3 +685,16 @@ describe('<TodoBody> an agent’s draft', () => {
     expect(markup).toContain('<p class="peck-todo-given">Draft from Mary’s agent, ');
   });
 });
+
+describe('<TodoBody> the way back to the board', () => {
+  it('carries the Hatch mark at 20 between Back and the list name', () => {
+    const markup = body();
+    const back = markup.indexOf('peck-todo-back');
+    const hatch = markup.indexOf('href="/" class="peck-hatch-entry" aria-label="Hatch" title="Hatch"');
+
+    expect(back).toBeGreaterThanOrEqual(0);
+    expect(hatch).toBeGreaterThan(back);
+    expect(markup.indexOf('peck-todo-masthead-text')).toBeGreaterThan(hatch);
+    expect(markup).toMatch(/class="peck-hatch-entry"[^>]*><svg[^>]*width="20" height="20"/);
+  });
+});

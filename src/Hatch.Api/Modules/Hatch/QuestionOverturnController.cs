@@ -70,7 +70,8 @@ public class QuestionOverturnController(
         if (answer.Length > EfHatchComment.MaxBodyLength)
             return BadRequest($"an answer is at most {EfHatchComment.MaxBodyLength} characters");
 
-        var question = await db.Comments.AsNoTracking().FirstOrDefaultAsync(
+        // Tracked: the overturn stamps it, in the same save as the answer.
+        var question = await db.Comments.FirstOrDefaultAsync(
             c => c.Id == id && c.IssueId == issue.Id && c.Kind == EfHatchComment.Question, ct);
         if (question is null) return BadRequest($"comment {id} is not a question on {key}");
 
@@ -80,7 +81,7 @@ public class QuestionOverturnController(
             .Select(a => new { a.AuthorKind, a.Body })
             .ToListAsync(ct);
 
-        if (!Questions.IsLookBack(question.Level, issue.Status!.IsTerminal, answers.Select(a => a.AuthorKind).ToList()))
+        if (!Questions.IsLookBack(question.Level, issue.Status!.IsTerminal, answers.Select(a => a.AuthorKind).ToList(), question.SettledAt is not null))
         {
             if (answers.Any(a => a.AuthorKind != ActorKind.Key))
                 return BadRequest($"question {id} is already answered, so there is nothing to overturn");
@@ -102,10 +103,12 @@ public class QuestionOverturnController(
         var authorKind = await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person;
         var now = time.GetUtcNow();
 
-        var recommended = Questions.ReadOptions(question.Options)?.FirstOrDefault(o => o.Recommended)?.Label;
+        // What the board went ahead on where it settled the question, else the recommendation.
+        var wentAheadOn = question.SettledOn
+            ?? Questions.ReadOptions(question.Options)?.FirstOrDefault(o => o.Recommended)?.Label;
         var programAnswer = answers.Count > 0 ? Questions.FirstLine(answers[0].Body) : null;
         var title = $"Bring {key} in line with the answer";
-        var description = Describe(key, id, question.Body, recommended, programAnswer, answer, actor, now);
+        var description = Describe(key, id, question.Body, wentAheadOn, programAnswer, answer, actor, now);
 
         if (chatOutbox is not null && links is not null)
         {
@@ -169,6 +172,7 @@ public class QuestionOverturnController(
             // concurrency token, so a second request that read the same number
             // fails here rather than writing a second AER-12.
             project.NextIssueNumber++;
+            question.OverturnedAt = now;
             db.Comments.Add(comment);
             db.IssueEvents.Add(answered);
             db.Issues.Add(task);
@@ -190,7 +194,7 @@ public class QuestionOverturnController(
                 return Conflict("could not mint an issue number - try again");
             }
 
-            var read = (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct))[0];
+            var read = (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
             return Ok(new QuestionOverturnDto(read, IssueKey.Format(project.Key, taskNumber)));
         }
     }
@@ -234,13 +238,13 @@ public class QuestionOverturnController(
     }
 
     private static string Describe(
-        string key, long questionId, string body, string? recommended, string? programAnswer, string answer, string actor, DateTimeOffset now)
+        string key, long questionId, string body, string? wentAheadOn, string? programAnswer, string answer, string actor, DateTimeOffset now)
     {
         var decided = programAnswer is not null
             ? $"The loop decided: {programAnswer}"
-            : recommended is null
+            : wentAheadOn is null
                 ? "No option was recommended, so the work went ahead without a recommendation."
-                : $"The loop decided: {recommended}";
+                : $"The loop decided: {wentAheadOn}";
 
         var quoted = string.Join('\n', body.Replace("\r\n", "\n").Split('\n').Select(l => $"> {l}"));
 

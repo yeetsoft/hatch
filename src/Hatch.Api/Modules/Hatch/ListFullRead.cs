@@ -133,6 +133,7 @@ public static class ListFullRead
                 .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
                 .ToListAsync(ct);
         var eventsByIssue = events.GroupBy(e => e.IssueId).ToDictionary(g => g.Key, g => g.ToList());
+        var eventFor = await ConversationStamps.NamesAsync(actors, events, ct);
 
         // One grouped read for the whole list: what each person has counted on each todo, and in how many stretches.
         var timeRows = allIds.Count == 0
@@ -186,9 +187,7 @@ public static class ListFullRead
                 ownComments.Select(c => new CommentDto(
                     c.Id, c.Author, c.Body, c.Kind, c.AnswersId, Questions.ReadOptions(c.Options), c.CreatedAt, c.DeliveredAt, c.DeliveredTo,
                     c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind, SentAt: c.SentAt, SentBy: c.SentBy)).ToList(),
-                ownEvents.Select(e => new IssueEventDto(
-                    e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At,
-                    e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList(),
+                ownEvents.Select(e => ConversationStamps.Dto(e, eventFor)).ToList(),
                 ownTime.Sum(t => t.CountedSeconds),
                 TimeShares.Order(ownTime.Select(t => new TodoTimePersonDto(t.PersonId, timeNames[t.PersonId], t.CountedSeconds))),
                 await IssueProjection.ToGivenAsync(

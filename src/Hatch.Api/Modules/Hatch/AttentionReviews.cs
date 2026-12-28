@@ -10,7 +10,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// reads them: which ones wait on a person, which are held back by a conflict or
 /// a failed build, and the rest of what that one read finds.
 ///
-/// <see cref="AttentionController"/> and <see cref="BoardHealthController"/> both
+/// <see cref="AttentionRead"/> and <see cref="BoardHealthController"/> both
 /// call this, so the panel's count and the board health's last bar cannot
 /// disagree about which rows are a person's.
 /// </summary>
@@ -36,6 +36,7 @@ internal static class AttentionReviews
         public bool NoCodeCloses { get; init; }
         public bool RunnersWorkContributions { get; init; }
         public string? ContributionPullRequestUrl { get; init; }
+        public bool ContributionPreApproved { get; init; }
         public string? ContributionOriginInstance { get; init; }
         public string? ContributionOriginKey { get; init; }
         public string? PullRequestMergeState { get; init; }
@@ -90,6 +91,7 @@ internal static class AttentionReviews
                 NoCodeCloses = i.Project.NoCodeCloses,
                 RunnersWorkContributions = i.Project.RunnersWorkContributions,
                 ContributionPullRequestUrl = i.Contribution != null ? i.Contribution.PullRequestUrl : null,
+                ContributionPreApproved = i.Contribution != null && i.Contribution.PreApprovedFor != null,
                 ContributionOriginInstance = i.Contribution != null ? i.Contribution.OriginInstance : null,
                 ContributionOriginKey = i.Contribution != null ? i.Contribution.OriginKey : null,
                 PullRequestMergeState = i.PullRequestMergeState,
@@ -192,7 +194,7 @@ internal static class AttentionReviews
                 buildsByIssue.TryGetValue(i.Id, out var heldBuilds) ? heldBuilds : []);
 
             var own = RecordedBranches.OwnPullRequest(i.PullRequestUrl, i.ContributionPullRequestUrl);
-            if (!ReviewWork.HeldContribution(i.RunnersWorkContributions, own, judged)) continue;
+            if (!ReviewWork.HeldContribution(i.RunnersWorkContributions, own, judged, i.ContributionPreApproved)) continue;
 
             heldIds.Add(i.Id);
             contributionsHeld.Add(new ContributionHeldDto(
@@ -213,7 +215,7 @@ internal static class AttentionReviews
             .ToDictionary(g => g.Key, g => (IReadOnlyList<BuildCheckDto>)g.Select(IssueBuildChecks.Project).ToList());
 
         var failingBuilds = inReview
-            .Where(i => failed.ContainsKey(i.Id) && !heldIds.Contains(i.Id))
+            .Where(i => failed.ContainsKey(i.Id) && !heldIds.Contains(i.Id) && !NoCode.Declared(i.NoCode))
             .Select(i => new FailingBuildDto(
                 IssueKey.Format(i.ProjectKey, i.Number), i.Title, i.Type, i.PullRequestUrl, failed[i.Id]))
             .ToList();
@@ -224,9 +226,11 @@ internal static class AttentionReviews
         // worth saying out loud without being worth lighting the strip up for.
         // One held back by a conflict or a failed build is not a row here
         // either - it is the loop's to clear, not a person's - so it is
-        // counted towards ReviewsHeldBack instead, never both.
+        // counted towards ReviewsHeldBack instead, never both. A declared one
+        // is listed as finished with no code, or closed by the board.
         var reviewCandidates = inReview
             .Where(i => !string.IsNullOrWhiteSpace(i.PullRequestUrl)
+                && !NoCode.Declared(i.NoCode)
                 && !conflicted.ContainsKey(i.Id)
                 && !failed.ContainsKey(i.Id))
             .ToList();

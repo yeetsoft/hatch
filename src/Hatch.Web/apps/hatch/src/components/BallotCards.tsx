@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
-import { addComment, setQuestionLevel } from '../api/client';
+import { addComment, setQuestionLevel, stopQuestionClock } from '../api/client';
 import { LookBackPresses } from './LookBackPresses';
+import { PictureRow } from './PictureRow';
 import { QuestionLevelControl, QuestionOptions } from './OpenQuestions';
 import { questionEmptyWords } from '../lib/attention';
-import { cardQueue, holdsWords, optionsRecommendedFirst, outcomeWords, programAnswer, rootOf, thenWords } from '../lib/ballotCards';
+import { cardQueue, holdsWords, optionsRecommendedFirst, otherOptions, outcomeWords, programAnswer, rootOf, settledWords, settleWords, thenWords } from '../lib/ballotCards';
 import { message } from '../lib/errors';
 import { renderMarkdown } from '../lib/markdown';
 import { canRaise, fromQuestion, LEVEL_WORDS } from '../lib/questions';
+import { picturesOffOptions } from '../lib/ticketPictures';
 import type { BallotNode, BallotQuestion, QuestionLevel } from '../types';
 
 /**
@@ -96,6 +98,9 @@ function BallotCard({
   const [error, setError] = useState<string | null>(null);
   const [leveling, setLeveling] = useState(false);
   const [levelError, setLevelError] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
+  const [overturnOpen, setOverturnOpen] = useState(false);
 
   async function send(text: string) {
     setSaving(true);
@@ -123,6 +128,29 @@ function BallotCard({
     }
   }
 
+  async function stopClock() {
+    setStopping(true);
+    setStopError(null);
+    try {
+      await stopQuestionClock(question.issueKey, question.id);
+      onAnswered();
+    } catch (err) {
+      setStopError(message(err));
+    } finally {
+      setStopping(false);
+    }
+  }
+
+  // The options the card draws, whose pictures the row then leaves out. A look
+  // back draws none until Overturn is pressed.
+  const optionsDrawn = !question.lookBack
+    ? question.options
+    : overturnOpen
+      ? otherOptions(question.options, item.wentAheadOn)
+      : null;
+  const settle = question.lookBack ? '' : settleWords(question, new Date());
+  const settledLine = question.lookBack ? settledWords(question) : '';
+
   return (
     <section className="hatch-ballot-card" aria-label="Question">
       <header className="hatch-ballot-card-bar">
@@ -145,10 +173,14 @@ function BallotCard({
         dangerouslySetInnerHTML={{ __html: renderMarkdown(question.body) }}
       />
 
+      <PictureRow pictures={picturesOffOptions(item.pictures, optionsDrawn)} />
+
       <div className="hatch-ballot-card-pills">
         <span className="hatch-ballot-card-pill">{holdsWords(item.holds)}</span>
         <span className="hatch-ballot-card-pill">{LEVEL_WORDS[question.level]}</span>
       </div>
+
+      {settle && <p className="hatch-ballot-card-settle">{settle}</p>}
 
       {question.lookBack ? (
         <>
@@ -177,6 +209,7 @@ function BallotCard({
                 {item.wentAheadOn !== null && <>: {item.wentAheadOn}</>}
               </p>
             )}
+            {settledLine && <p className="text-muted">{settledLine}</p>}
             <p className="text-muted">{outcomeWords(item)}</p>
           </div>
           <LookBackPresses
@@ -186,6 +219,7 @@ function BallotCard({
             wentAheadOn={item.wentAheadOn}
             ambitionKey={question.ambitionKey}
             onDone={onAnswered}
+            onOpenOverturn={() => setOverturnOpen(true)}
           />
         </>
       ) : (
@@ -221,6 +255,13 @@ function BallotCard({
             </Button>
           )}
           {error && <p className="text-danger">{error}</p>}
+
+          {question.settle?.at && (
+            <Button className="hatch-ballot-card-stop" loading={stopping} onClick={() => void stopClock()}>
+              Stop the clock
+            </Button>
+          )}
+          {stopError && <p className="text-danger">{stopError}</p>}
 
           <QuestionLevelControl
             level={question.level}

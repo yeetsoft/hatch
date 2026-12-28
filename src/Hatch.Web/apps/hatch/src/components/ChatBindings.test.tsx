@@ -52,6 +52,29 @@ describe('the binding list', () => {
     expect(html).toContain('text-danger');
   });
 
+  it('draws Saved beside the project just saved, and only there', () => {
+    const html = renderToStaticMarkup(
+      <BindingList workspace={workspace([2])} projects={PROJECTS} disabled={false} failure={null} savedId={2} onToggle={noop} />,
+    );
+    expect(html.match(/>Saved</g)).toHaveLength(1);
+    const labels = html.split('<label').slice(1);
+    expect(labels[1]).toContain('Saved');
+    expect(labels[0]).not.toContain('Saved');
+    expect(labels[2]).not.toContain('Saved');
+  });
+
+  it('draws no Saved without a saved project, and a refusal keeps its sentence and no Saved', () => {
+    const html = renderToStaticMarkup(
+      <BindingList workspace={workspace([2])} projects={PROJECTS} disabled={false} failure={null} onToggle={noop} />,
+    );
+    expect(html).not.toContain('Saved');
+    const refused = renderToStaticMarkup(
+      <BindingList workspace={workspace([2])} projects={PROJECTS} disabled={false} failure="refused" onToggle={noop} />,
+    );
+    expect(refused).toContain('refused');
+    expect(refused).not.toContain('Saved');
+  });
+
   it('says so, and draws no checkbox, where there is no project to bind', () => {
     const html = renderToStaticMarkup(
       <BindingList workspace={workspace([])} projects={[]} disabled={false} failure={null} onToggle={noop} />,

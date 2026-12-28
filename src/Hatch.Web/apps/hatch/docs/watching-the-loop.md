@@ -39,15 +39,17 @@ Each row opens that runner's detail, and has three lines:
   it has sent none), `Paused`, `Stopping`,
   `Over 200k tokens/hour until 3:40am`, `Out of usage until …`, `Agent not
   starting until … - <what it said>`, `Agent needs signing in - <what it
-  said>`, `Gone - last seen …`, or `Not started`. The full line is its tooltip.
+  said>`, `Taken over by Ada since 12:58pm` (`Being given back - taken over by
+  Ada since 12:58pm` while its loop puts its tree right), `Gone - last seen …`,
+  or `Not started`. The full line is its tooltip.
 - Its owner, or `no owner`, then the machine it runs on - or `{n} machines` when
   its live sessions are on several. A runner with a column rule closes the same
   line with it too, as `only Breakdown, In Review` or `skips In Progress,
   Testing`.
 
 **The glyph** is the runner's most urgent state among its live sessions, ranked
-gone, agent down, out of usage, throttled, paused or stopping, working, idle,
-none. Its shape carries the state, so colour is never the only signal:
+gone, agent down, out of usage, throttled, taken over, paused or stopping,
+working, idle, none. Its shape carries the state, so colour is never the only signal:
 
 | State | Shape |
 | --- | --- |
@@ -55,6 +57,7 @@ none. Its shape carries the state, so colour is never the only signal:
 | Agent down | ring with an exclamation mark, red |
 | Out of usage | solid disc with a bar cut out, red |
 | Throttled | half-filled disc, amber |
+| Taken over | ring with a filled centre, amber |
 | Paused, stopping | two vertical bars, blue |
 | Working | solid disc, green |
 | Idle | hollow ring, grey |
@@ -69,6 +72,16 @@ Throttled is amber, not red, because it heals itself when the hour turns and
 nobody has to act. **Not started** is a runner that has never had a session, and
 it is never drawn as **Gone**: a runner that has not started has not gone
 missing. **Gone** is a runner that has had sessions and has none live now.
+
+**Taken over** is a runner a conversation holds: its loop takes no ticket until it
+is given back, so it counts as not available, as the API already counts it. It
+outranks paused, working, idle and not started, and every state above it in the
+ranking still wins - a runner that is gone, out of usage or throttled shows that
+instead. Its page opens with an amber band saying who holds it and since when, with
+a link to the conversation where you are that conversation's person. **Give back** is
+on the band for the runner's owner and for an admin, never for anyone else, and
+pressing it also stops the conversation's open turn. While the loop is putting its
+tree right the row reads `Being given back` and the band says so, with no button.
 
 A quiet loop is gone, and a gone runner holds no work back: the board judges it by its own beats - its heartbeat and its sessions - and never by its key still calling the board. A key that has never beat and never had a session has no last-heard time at all; where a runner's last-heard time is drawn, such as the runner strip in the queue, it says `never heard from`.
 
@@ -496,7 +509,7 @@ dollars and runner time, the epic's own and everything beneath it - one row to
 an epic. It opens on the last three months, with the same window controls -
 **Earlier**, **Today**, **Later** and a **Length**. **Projects** (drawn only
 where there is more than one) is the same checkbox per project, with **All** and
-**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, brainstorm, story,
+**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, brainstorm, screening, shaping, story,
 task, bug, or **All**; **Status** keeps the issues now standing in one column,
 **Any** to begin with. The table is sorted by clicking a column head - **Tokens**,
 **Notional USD**, **Runner time** or **Last session**, the most recent first to
@@ -563,10 +576,16 @@ value for the whole window, and a window from before the limit was set still
 shows it.
 
 Under the chart, a table has a row for each project and one for the board:
-questions asked, answered and lapsed in the window, the median and 90th
-percentile wait from asked to answered, and the pull requests approved. A lapse
-is not an answer, so it is counted apart and its wait is not in the median. A
-wait with no answer behind it reads "none", never 0. A second table names who
+questions asked, answered and lapsed in the window, the questions settled and
+overturned, the median and 90th percentile wait from asked to answered, and the
+pull requests approved. A lapse is not an answer, so it is counted apart and its
+wait is not in the median. **Settled** counts the questions the board let go
+ahead in the window because they
+[waited too long](questions-and-decisions.md#when-a-question-waits-too-long).
+**Overturned** counts how many of those a person has since overturned. An
+overturn made after the window ends still counts, so an old window's figure can
+rise. A settled question whose level a person then changed no longer counts as
+settled. A wait with no answer behind it reads "none", never 0. A second table names who
 answered and who approved, each marked as a person, a key, the board or
 unknown, with a count; it reads for the chosen projects together. The tables
 scroll sideways where the screen is narrow.
@@ -683,6 +702,10 @@ off: ` and the reason; a reading that has not said where from shows neither.
 The page itself re-reads every thirty seconds while the tab is on screen.
 A tab nobody is looking at asks nothing, and asks once when it is brought
 forward, so it follows a runner within about a minute.
+The first reading waits for the page you opened to draw from its own read, or for three seconds, whichever comes first; the bar below waits the same way.
+Where the top bar is short of room the battery is a square of its colour with
+the glyph and no percentage; pressing it still opens the same windows, and its name and tooltip
+are unchanged.
 [Flow, WIP and the battery](flow-wip-and-the-battery) covers what the board
 does with this reading.
 
@@ -692,9 +715,18 @@ The control at the right of the bar is board-wide, not per person. At rest it
 reads **Clear**; the moment anything needs a person or the loop is stuck, it
 lights and opens a panel in two groups.
 
+Where the top bar is short of room the control is the robot alone in a square,
+with no word and no counts. While anything waits, one dot sits at its top right, in the colour of
+the worst thing waiting: red for a failing trunk build, a deadlock or a runner
+out of usage (even with a review or a question beside it), amber for a
+question, and white for a review or any other section that lights the control.
+At rest there is no dot. Where there is no room even for that, the control leaves the bar altogether: it is a row at the top of the gear's panel, and the gear carries the dot ([the order the bar folds in](getting-started#the-top-bar)). The control's name still reads the full sentence, and
+the panel is the same as on a desk.
+
 **Human** - things only a person can clear, in the order to work through
 them: **Findings**, **Trunk builds that fail**, **Backups**, **Stalled merge trains**,
-**Unelected drivers**, **Deadlocked**, **Questions to answer**, **Stalled issues**,
+**Unelected drivers**, **Deadlocked**, **Questions to answer**, **Human work**,
+**Stalled issues**,
 **Pull requests to review**,
 **Approved, not merging**, **Landed, not done**, **Finished with no code**,
 **Contributions runners will not work**, **Runner capacity**,
@@ -733,6 +765,11 @@ take for want of a model, a tool, a dependency its project declares, or - where
 the project allows only signed commits - a runner that signs them, and links to the Runners page, where each runner shows what it offers
 ([the runner](the-runner#what-a-runner-advertises) covers what that is); like
 **Backups**, it lights the control and adds no pill to the bar.
+**Human work** lists each open issue a person does themselves: its
+[human-work level](issues#human-work) is human, set on it or inherited. Each
+row is the issue's key and title, and "from KEY" where the level is inherited
+from that ancestor, and it opens the issue. It lights the control, adds no pill,
+and an issue at the local-work level is not listed.
 **Waiting on another project's approver** lists each issue that a level or a
 pull from another project would carry, but that the loop does not honour,
 because the person who set it has no say in this project. Each row is the

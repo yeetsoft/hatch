@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   hasOwner,
   openProjectMembersDraft,
+  preApprovalObjection,
   projectMembersDiff,
   removeObjection,
   reroled,
   roleObjection,
+  withForgeLogin,
   withMember,
   withoutMember,
+  withPreApproval,
 } from './projectMembers';
 import type { Project, ProjectMember } from '../types';
 
@@ -159,5 +162,99 @@ describe('hasOwner', () => {
 
   it('is false with none', () => {
     expect(hasOwner([approver])).toBe(false);
+  });
+});
+
+describe('projectMembersDiff with a forge account', () => {
+  const withAccount: ProjectMember = { ...approver, forgeLogin: 'bea-dev', preApprovesPullRequests: true };
+  const diff = (known: ProjectMember[], members: ProjectMember[]) => projectMembersDiff({ known, members });
+
+  it('an account change sends the account alone', () => {
+    expect(diff([approver], [{ ...approver, forgeLogin: 'bea' }]).puts).toEqual([
+      { personId: 'b', role: 'approver', forgeLogin: 'bea' },
+    ]);
+  });
+
+  it('a switch change sends the switch alone', () => {
+    expect(diff([{ ...approver, forgeLogin: 'bea' }], [{ ...approver, forgeLogin: 'bea', preApprovesPullRequests: true }]).puts).toEqual([
+      { personId: 'b', role: 'approver', preApprovesPullRequests: true },
+    ]);
+  });
+
+  it('both changing send both in one put', () => {
+    expect(diff([approver], [{ ...approver, forgeLogin: 'bea', preApprovesPullRequests: true }]).puts).toEqual([
+      { personId: 'b', role: 'approver', forgeLogin: 'bea', preApprovesPullRequests: true },
+    ]);
+  });
+
+  it('a clear sends an empty account and the switch off in one put', () => {
+    const cleared = withForgeLogin([withAccount], 'b', '');
+    expect(diff([withAccount], cleared).puts).toEqual([
+      { personId: 'b', role: 'approver', forgeLogin: '', preApprovesPullRequests: false },
+    ]);
+  });
+
+  it('a change of trimming alone sends nothing', () => {
+    expect(diff([withAccount], [{ ...withAccount, forgeLogin: '  bea-dev ' }]).puts).toEqual([]);
+  });
+
+  it('null and blank are the same account', () => {
+    expect(diff([{ ...approver, forgeLogin: null }], [{ ...approver, forgeLogin: '  ' }]).puts).toEqual([]);
+  });
+
+  it('no change sends nothing', () => {
+    expect(diff([withAccount], [withAccount]).puts).toEqual([]);
+  });
+
+  it('a new member with an account sends it, and one without sends the role alone', () => {
+    expect(diff([owner], [owner, { ...approver, forgeLogin: 'bea', preApprovesPullRequests: true }]).puts).toEqual([
+      { personId: 'b', role: 'approver', forgeLogin: 'bea', preApprovesPullRequests: true },
+    ]);
+    expect(diff([owner], [owner, approver]).puts).toEqual([{ personId: 'b', role: 'approver' }]);
+  });
+
+  it('a role change alone sends the role alone', () => {
+    expect(diff([withAccount], [{ ...withAccount, role: 'owner' }]).puts).toEqual([{ personId: 'b', role: 'owner' }]);
+  });
+});
+
+describe('withForgeLogin', () => {
+  it('stores the text as typed', () => {
+    expect(withForgeLogin([approver], 'b', ' bea ')[0].forgeLogin).toBe(' bea ');
+  });
+
+  it('switches pre-approval off when the text trims to nothing', () => {
+    const on = { ...approver, forgeLogin: 'bea', preApprovesPullRequests: true };
+    expect(withForgeLogin([on], 'b', '   ')[0].preApprovesPullRequests).toBe(false);
+  });
+
+  it('leaves the switch alone while there is an account', () => {
+    const on = { ...approver, forgeLogin: 'bea', preApprovesPullRequests: true };
+    expect(withForgeLogin([on], 'b', 'bea2')[0].preApprovesPullRequests).toBe(true);
+  });
+
+  it('leaves the other members alone', () => {
+    expect(withForgeLogin([owner, approver], 'b', 'x')[0]).toBe(owner);
+  });
+});
+
+describe('withPreApproval and preApprovalObjection', () => {
+  it('objects while there is no account, or only blanks', () => {
+    expect(preApprovalObjection(approver)).toBe('Needs a forge account.');
+    expect(preApprovalObjection({ ...approver, forgeLogin: '  ' })).toBe('Needs a forge account.');
+    expect(preApprovalObjection({ ...approver, forgeLogin: 'bea' })).toBeNull();
+  });
+
+  it('leaves members unchanged when switching on with no account', () => {
+    const members = [approver];
+    expect(withPreApproval(members, 'b', true)).toBe(members);
+  });
+
+  it('switches on with an account, and off with or without one', () => {
+    const members = [{ ...approver, forgeLogin: 'bea' }];
+    const on = withPreApproval(members, 'b', true);
+    expect(on[0].preApprovesPullRequests).toBe(true);
+    expect(withPreApproval(on, 'b', false)[0].preApprovesPullRequests).toBe(false);
+    expect(withPreApproval([approver], 'b', false)[0].preApprovesPullRequests).toBe(false);
   });
 });

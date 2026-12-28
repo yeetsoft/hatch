@@ -1,5 +1,6 @@
+import { Suspense } from 'react';
 import { useMe } from '../lib/useMe';
-import { AmbitionsPage } from './AmbitionsPage';
+import { AmbitionsPage, ReadinessPage } from '../lazyPages';
 import { BoardPage } from './BoardPage';
 
 /* What `/` and the unknown-route fallback both mount. Drawing nothing until
@@ -8,5 +9,19 @@ import { BoardPage } from './BoardPage';
 export function HomeRoute() {
   const { me, settled } = useMe();
   if (!settled) return null;
-  return me?.home === 'ambitions' ? <AmbitionsPage /> : <BoardPage />;
+  if (me?.home === 'ambitions') {
+    return (
+      <Suspense fallback={null}>
+        <AmbitionsPage />
+      </Suspense>
+    );
+  }
+  if (me?.home === 'readiness') {
+    return (
+      <Suspense fallback={null}>
+        <ReadinessPage />
+      </Suspense>
+    );
+  }
+  return <BoardPage />;
 }

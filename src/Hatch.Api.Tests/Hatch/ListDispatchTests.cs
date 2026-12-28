@@ -255,7 +255,8 @@ public class ListDispatchTests
         var w = await NewAsync();
         await w.StaysAsync(ColumnNormals.MinimumStays, 600, w.ListId);
 
-        var normals = await new ColumnNormals().ForAsync(w.Db, w.Statuses, Now, default);
+        var tree = await PriorityTree.ForAsync(w.Db, new StubActorDirectory(), default, ignoreFilters: true);
+        var normals = await new ColumnNormals().ForAsync(w.Db, w.Statuses, Now, tree, default);
 
         Assert.All(normals, n => Assert.Null(n.Seconds));
     }
@@ -266,7 +267,8 @@ public class ListDispatchTests
         var w = await NewAsync();
         await w.StaysAsync(ColumnNormals.MinimumStays, 600, w.ProjectId);
 
-        var normals = await new ColumnNormals().ForAsync(w.Db, w.Statuses, Now, default);
+        var tree = await PriorityTree.ForAsync(w.Db, new StubActorDirectory(), default, ignoreFilters: true);
+        var normals = await new ColumnNormals().ForAsync(w.Db, w.Statuses, Now, tree, default);
 
         Assert.Equal(600, normals.Single(n => n.StatusId == w.InProgress).Seconds);
     }

@@ -47,14 +47,19 @@ internal sealed class PressWorld
     public ChatPress PressRecommended(string member = Member) =>
         new(member, ChannelOne, MessageOne, ChatPressAction.WriteRecommended(QuestionId), null, "https://hooks.example/reply-address");
 
+    /// <summary>The press the <em>Stop the clock</em> button on the first room's message makes.</summary>
+    public ChatPress PressClock(string member = Member) =>
+        new(member, ChannelOne, MessageOne, ChatClockAction.Write(QuestionId), null, "https://hooks.example/reply-address");
+
     public static QuestionPresses Presses(HatchContext db, AppDbContext appDb, bool wallOn = false)
     {
         var options = Options.Create(new AuthOptions { Enabled = wallOn });
         var time = new FakeTimeProvider(Now);
         var links = new ChatLinks(Options.Create(new HatchOptions()));
-        var answers = new QuestionAnswers(db, time, new ChatOutbox(db, time), links);
+        var outbox = new ChatOutbox(db, time);
+        var answers = new QuestionAnswers(db, time, outbox, links);
 
-        return new QuestionPresses(db, RosterSeed.For(db, appDb, wallOn), answers, options);
+        return new QuestionPresses(db, RosterSeed.For(db, appDb, wallOn), answers, options, time, outbox, links);
     }
 
     /// <summary>

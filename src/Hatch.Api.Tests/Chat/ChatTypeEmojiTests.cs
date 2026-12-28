@@ -14,6 +14,8 @@ public class ChatTypeEmojiTests
     [InlineData("bug", "🪲")]
     [InlineData("reflection", "💭")]
     [InlineData("brainstorm", "💡")]
+    [InlineData("screening", "🔍")]
+    [InlineData("shaping", "📐")]
     public void WithNoPattern_EachTypeIsItsStandardEmoji_AndItsName(string type, string emoji)
     {
         Assert.Equal($"{emoji} {type}", ChatTypeEmoji.For(type, null));
@@ -36,6 +38,20 @@ public class ChatTypeEmojiTests
     public void ATypeWithNoStandardName_AndNoPattern_HasNoReaction()
     {
         Assert.Null(ChatTypeEmoji.ReactionName("mystery", null));
+    }
+
+    [Theory]
+    [InlineData("issue-bug", "issue-{type}", "bug")]
+    [InlineData("issue-story", "issue-{type}", "story")]
+    [InlineData("issue-todo", "issue-{type}", null)]
+    [InlineData("issue-mystery", "issue-{type}", null)]
+    [InlineData("beetle", "issue-{type}", null)]
+    [InlineData("beetle", null, null)]
+    [InlineData("issue-bug", null, null)]
+    [InlineData("issue-bug", "", null)]
+    public void AReactionName_IsReadBackToItsType_OnlyUnderAPattern(string name, string? pattern, string? expected)
+    {
+        Assert.Equal(expected, ChatTypeEmoji.TypeOfReaction(name, pattern));
     }
 
     [Fact]

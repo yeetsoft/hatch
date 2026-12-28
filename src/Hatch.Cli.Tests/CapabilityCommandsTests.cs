@@ -539,6 +539,18 @@ public sealed class CapabilityCommandsTests : RepoFixture
     [InlineData("list", "--project", "AER", "--loose", "--loose")]
     [InlineData("list", "AER-1", "--loose")]
     [InlineData("list", "AER-1", "--project", "AER")]
+    [InlineData("add", "--project", "AER", "x", "--how", "y", "--area", "4")]
+    [InlineData("add", "--project", "AER", "x", "--how", "y", "--level", "4")]
+    [InlineData("add", "--project", "AER", "x", "--how", "y", "--area", "four", "--level", "4")]
+    [InlineData("add", "--project", "AER", "x", "--how", "y", "--area", "4", "--level", "zero")]
+    [InlineData("place", "41")]
+    [InlineData("place", "41", "--area", "4")]
+    [InlineData("place", "41", "--level", "4")]
+    [InlineData("place", "41", "--out", "--area", "4", "--level", "4")]
+    [InlineData("place", "41", "--out", "--out")]
+    [InlineData("place", "AER-1", "--out")]
+    [InlineData("place", "--out")]
+    [InlineData("place", "41", "--area", "4", "--level", "4", "--nope", "1")]
     [InlineData("edit", "7")]
     [InlineData("move", "7", "1")]
     [InlineData("remove", "7", "8")]
@@ -595,6 +607,86 @@ public sealed class CapabilityCommandsTests : RepoFixture
             Capability(h, "edit", "AER-1", "7", "--how", "y"));
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
         Assert.Contains("AER-1 is past planning", refused.Message);
+    }
+
+    // ---- placing ----
+
+    [Fact]
+    public async Task Add_to_a_project_with_an_area_and_a_level_sends_the_placement()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Reply("POST", ProjectCaps, HttpStatusCode.Created,
+            System.Text.Json.JsonSerializer.Serialize(Cap(41, null, "It pages", projectId: 3), Fixtures.Json));
+
+        Assert.Equal(0, await Capability(h, "add", "--project", "AER", "It pages", "--how", "Page it", "--area", "12", "--level", "7"));
+
+        var body = Assert.Single(h.Wire.To("POST", ProjectCaps)).Body;
+        Assert.Contains("\"areaId\":12", body);
+        Assert.Contains("\"level\":7", body);
+    }
+
+    [Fact]
+    public async Task Add_to_a_project_without_a_placement_sends_none()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Reply("POST", ProjectCaps, HttpStatusCode.Created,
+            System.Text.Json.JsonSerializer.Serialize(Cap(41, null, "It pages", projectId: 3), Fixtures.Json));
+
+        Assert.Equal(0, await Capability(h, "add", "--project", "AER", "It pages", "--how", "Page it"));
+
+        var body = Assert.Single(h.Wire.To("POST", ProjectCaps)).Body;
+        Assert.DoesNotContain("areaId", body);
+        Assert.DoesNotContain("level", body);
+    }
+
+    [Fact]
+    public async Task Place_puts_a_capability_in_an_area_at_a_level_by_its_id()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PATCH", "/api/capabilities/41", Cap(41, null, "It pages"));
+
+        Assert.Equal(0, await Capability(h, "place", "41", "--area", "12", "--level", "7"));
+
+        var body = Assert.Single(h.Wire.To("PATCH", "/api/capabilities/41")).Body;
+        Assert.Contains("\"areaId\":12", body);
+        Assert.Contains("\"level\":7", body);
+        Assert.DoesNotContain("statement", body);
+        Assert.StartsWith("#41  not_checked  It pages", h.Said);
+    }
+
+    [Fact]
+    public async Task Place_out_sends_both_as_null_so_the_server_takes_it_out()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PATCH", "/api/capabilities/41", Cap(41, null, "It pages"));
+
+        Assert.Equal(0, await Capability(h, "place", "41", "--out"));
+
+        var body = Assert.Single(h.Wire.To("PATCH", "/api/capabilities/41")).Body;
+        Assert.Equal("{\"areaId\":null,\"level\":null}", body);
+    }
+
+    [Fact]
+    public async Task A_placement_at_or_below_a_goal_prints_the_servers_sentence()
+    {
+        using var h = new CliHarness();
+        const string Sentence = "TRL 4 is within Billing's goal of TRL 6, so writing there is a person's call, not an agent's";
+        h.Wire.Reply("PATCH", "/api/capabilities/41", HttpStatusCode.Forbidden, $"\"{Sentence}\"");
+        WireProject(h);
+        h.Wire.Reply("POST", ProjectCaps, HttpStatusCode.Forbidden, $"\"{Sentence}\"");
+
+        var placed = await Assert.ThrowsAsync<HatchException>(() => Capability(h, "place", "41", "--area", "12", "--level", "4"));
+        var taken = await Assert.ThrowsAsync<HatchException>(() => Capability(h, "place", "41", "--out"));
+        var added = await Assert.ThrowsAsync<HatchException>(() =>
+            Capability(h, "add", "--project", "AER", "x", "--how", "y", "--area", "12", "--level", "4"));
+
+        Assert.All(new[] { placed, taken, added }, e =>
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, e.Status);
+            Assert.Contains(Sentence, e.Message);
+        });
     }
 
     // ---- serves ----

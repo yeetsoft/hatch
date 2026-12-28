@@ -176,4 +176,51 @@ public sealed class ReadoutStateTests
 
         Assert.Empty(state.TakeRestarts());
     }
+
+    [Fact]
+    public void ProjectNamed_EndsWhenNoneBecomesOne_FromNotToldAndFromTold()
+    {
+        var fresh = new ReadoutState();
+        var before = fresh.ProjectNamed;
+        fresh.SetDrives(["AER"]);
+        Assert.True(before.IsCompleted);
+
+        var told = new ReadoutState();
+        told.SetDrives([]);
+        var waiting = told.ProjectNamed;
+        Assert.False(waiting.IsCompleted);
+        told.SetDrives(["AER"]);
+        Assert.True(waiting.IsCompleted);
+    }
+
+    [Fact]
+    public void ProjectNamed_DoesNotEndForOneToOneOrNoneToNone()
+    {
+        var state = new ReadoutState();
+        state.SetDrives([]);
+        var none = state.ProjectNamed;
+        state.SetDrives([]);
+        Assert.False(none.IsCompleted);
+
+        state.SetDrives(["AER"]);
+        var one = state.ProjectNamed;
+        Assert.NotSame(none, one);
+        state.SetDrives(["AER", "HA"]);
+        state.SetDrives(["HA"]);
+        Assert.False(one.IsCompleted);
+    }
+
+    [Fact]
+    public void ProjectNamed_IsFreshAfterEachNaming()
+    {
+        var state = new ReadoutState();
+        state.SetDrives(["AER"]);
+        state.SetDrives([]);
+        var again = state.ProjectNamed;
+        Assert.False(again.IsCompleted);
+
+        state.SetDrives(["AER"]);
+
+        Assert.True(again.IsCompleted);
+    }
 }

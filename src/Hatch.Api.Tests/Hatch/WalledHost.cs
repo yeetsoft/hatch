@@ -103,8 +103,15 @@ internal sealed class WalledHost : IAsyncDisposable
 
     /// <param name="webRoot">The directory the host serves bundles out of, for a case about a page rather than a route. Left out, it serves none.</param>
     /// <param name="services">Applied after the host's own registrations, for a case that needs something more than the host that ships - a controller of its own, say.</param>
+    /// <param name="board">
+    /// Run with the scratch database's connection string after the scope seed is written and before the host starts,
+    /// for a case that counts what a route reads off a board of its own: it empties the Hatch tables
+    /// (<see cref="HatchDatabase.EmptyAsync"/>) and writes that board. Nothing the scope seed made is left,
+    /// so <see cref="Seed"/> and <see cref="Ids"/> name rows that are gone; the people and keys are not Hatch's and stay.
+    /// </param>
     public static async Task<WalledHost> StartAsync(
-        Deadline deadline, CapturedLogs logs, string? webRoot = null, Action<IServiceCollection>? services = null)
+        Deadline deadline, CapturedLogs logs, string? webRoot = null, Action<IServiceCollection>? services = null,
+        Func<string, Task>? board = null)
     {
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateMigratedAsync);
 
@@ -112,6 +119,7 @@ internal sealed class WalledHost : IAsyncDisposable
         try
         {
             var (seed, ids, none, some, all) = await deadline.BoundAsync("seeding", () => SeedAsync(hatch));
+            if (board is not null) await deadline.BoundAsync("writing the board", () => board(hatch));
 
             // The report PDF route would need a browser, which not every machine has; its file is
             // answered as the text of the report it would print, so a body check reads what a file carries.

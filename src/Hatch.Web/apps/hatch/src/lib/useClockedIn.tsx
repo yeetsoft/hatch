@@ -8,7 +8,7 @@ import { usePeck } from './usePeck';
 const ClockedInContext = createContext<number | null>(null);
 
 /**
- * Holds when the person's running work session started, so the bar and the phone menu read one answer. It asks
+ * Holds when the person's running work session started, so the bar and the phone's menu read one answer. It asks
  * only while Peck is on - the public demo answers Peck as off, so it never asks - when Peck turns out to be on,
  * and when the window comes back into view. No timer asks; the clock is drawn from the start held here.
  */

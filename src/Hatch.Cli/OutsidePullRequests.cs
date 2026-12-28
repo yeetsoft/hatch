@@ -122,13 +122,15 @@ public static class OutsidePullRequests
     /// <summary>
     /// Which parents each mirrored type may hang under. A copy of <c>EfHatchIssue.LegalParentTypes</c> in
     /// <c>Hatch.Api</c>, which this is a port of - the CLI cannot reference that assembly, so keep the two in
-    /// step by hand. Nothing here ever mirrors as <c>reflection</c>, <c>ambition</c> or <c>brainstorm</c> (see
+    /// step by hand. Nothing here ever mirrors as <c>reflection</c>, <c>ambition</c>, <c>brainstorm</c>, <c>screening</c> or <c>shaping</c> (see
     /// <see cref="FoldType"/>), but the rows are kept anyway since this is meant as a faithful copy.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string[]> LegalParents = new Dictionary<string, string[]>
     {
         ["ambition"] = [],
         ["brainstorm"] = [],
+        ["screening"] = [],
+        ["shaping"] = [],
         ["epic"] = ["epic", "reflection", "ambition"],
         ["reflection"] = ["epic"],
         ["story"] = ["epic", "reflection"],
@@ -142,8 +144,8 @@ public static class OutsidePullRequests
     /// The type a mirrored issue is created as: <c>reflection</c> and <c>ambition</c> fold to <c>epic</c>, since
     /// a reflection is its own board's cadence artefact and an ambition sits above this board's epics, and
     /// neither has standing as an ancestor elsewhere; anything this board does
-    /// not know folds to <c>task</c>, the type that hangs under the most other types. A <c>brainstorm</c> is
-    /// not mirrorable, so it is one of those: it folds to <c>task</c>.
+    /// not know folds to <c>task</c>, the type that hangs under the most other types. A <c>brainstorm</c>, a <c>screening</c> or a
+    /// <c>shaping</c> is not mirrorable, so it is one of those: it folds to <c>task</c>.
     /// </summary>
     public static string FoldType(string? type) =>
         type is "reflection" or "ambition" ? "epic" : type is not null && MirrorableTypes.Contains(type) ? type : "task";
@@ -368,8 +370,21 @@ public sealed class OutsideFiler
 {
     private enum Stage { Created, Recorded }
 
+    /// <summary>The most ticks a link is tried on, where the forge refuses both ways of writing it, before it is said to be not linked.</summary>
+    private const int LinkAttempts = 3;
+
+    /// <summary>
+    /// Where one pull request has got to. <paramref name="Moved"/> is the move into review, and
+    /// <paramref name="Linked"/> is the link back to the ticket having been settled, whichever way - they are
+    /// independent, so neither waits on the other. <paramref name="Pending"/> is a ticket comment written but
+    /// not yet posted. <paramref name="PreApprovedFor"/> is the name the board pre-approved the ticket for, where it did.
+    /// </summary>
+    private sealed record Filing(
+        string Key, Stage Stage, string Association, bool Moved = false, int LinkTries = 0, bool Linked = false, string? Pending = null,
+        string? PreApprovedFor = null);
+
     private readonly HashSet<string> _settled = [];
-    private readonly Dictionary<string, (string Key, Stage Stage, string Association)> _filing = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Filing> _filing = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Association, DateTimeOffset At)> _strangers = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -435,7 +450,8 @@ public sealed class OutsideFiler
             foreach (var (url, pr) in list.Open.OrderBy(p => p.Value.Number))
             {
                 ct.ThrowIfCancellationRequested();
-                if (pr.State != PullRequestStates.Open || recorded.Contains(url)) continue;
+                // One already in review is skipped - unless its link back to the ticket is still to be made.
+                if (pr.State != PullRequestStates.Open || (recorded.Contains(url) && !_filing.ContainsKey(url))) continue;
 
                 try
                 {
@@ -456,7 +472,7 @@ public sealed class OutsideFiler
         // Half filed on an earlier tick: resumed, and not looked up again - the lookup would find it now.
         if (_filing.ContainsKey(url))
         {
-            await FinishAsync(runtime, complain, url, pr, ct);
+            await FinishAsync(runtime, complain, forge, url, pr, ct);
             return;
         }
 
@@ -496,7 +512,7 @@ public sealed class OutsideFiler
 
         if (reason is null)
         {
-            await FileOneAsync(runtime, complain, home, url, pr, association!, ct);
+            await FileOneAsync(runtime, complain, forge, home, url, pr, association!, ct);
             return;
         }
 
@@ -504,7 +520,7 @@ public sealed class OutsideFiler
     }
 
     private async Task FileOneAsync(
-        Runtime runtime, Action<string> complain, OutsidePullRequests.Home home, string url, PullRequestAnswer pr,
+        Runtime runtime, Action<string> complain, IForge forge, OutsidePullRequests.Home home, string url, PullRequestAnswer pr,
         string association, CancellationToken ct)
     {
         var outcome = OutsidePullRequests.ReadEnvelope(pr);
@@ -548,8 +564,8 @@ public sealed class OutsideFiler
             new IssueCreateRequest(home.Project.Id, type, title, description, parentKey, null, null), ct);
         if (created is null) return;
 
-        _filing[url] = (created.Key, Stage.Created, association);
-        await FinishAsync(runtime, complain, url, pr, ct);
+        _filing[url] = new Filing(created.Key, Stage.Created, association);
+        await FinishAsync(runtime, complain, forge, url, pr, ct);
     }
 
     /// <summary>
@@ -609,11 +625,12 @@ public sealed class OutsideFiler
 
     /// <summary>The writes after the issue exists, from whichever one has not been made.</summary>
     private async Task FinishAsync(
-        Runtime runtime, Action<string> complain, string url, PullRequestAnswer pr, CancellationToken ct)
+        Runtime runtime, Action<string> complain, IForge forge, string url, PullRequestAnswer pr, CancellationToken ct)
     {
-        var (key, stage, association) = _filing[url];
+        var filing = _filing[url];
+        var key = filing.Key;
 
-        if (stage == Stage.Created)
+        if (filing.Stage == Stage.Created)
         {
             var outcome = OutsidePullRequests.ReadEnvelope(pr);
             (IssueDto? Issue, string? Conflict) put;
@@ -622,7 +639,7 @@ public sealed class OutsideFiler
                 put = await runtime.QuietBoard.ContributionAsync(
                     key,
                     new ContributionRequest(
-                        url, pr.HeadBranch, pr.AuthorLogin, association,
+                        url, pr.HeadBranch, pr.AuthorLogin, filing.Association,
                         outcome.Instance, outcome.OriginProjectKey, outcome.OriginKey,
                         EnvelopeVersion: outcome.Version, EnvelopeNote: outcome.Note),
                     ct);
@@ -643,7 +660,22 @@ public sealed class OutsideFiler
                 return;
             }
 
-            _filing[url] = (key, Stage.Recorded, association);
+            // Only where the board says so: the issue it answers reads preapproved and its record names who for.
+            var preApprovedFor = put.Issue?.PreApproval == PreApprovalLevels.PreApprovedName
+                ? put.Issue.Contribution?.PreApprovedFor
+                : null;
+            _filing[url] = filing = filing with { Stage = Stage.Recorded, PreApprovedFor = preApprovedFor };
+        }
+
+        // Before the move, and never in its way: whatever the link did, the move below runs.
+        if (!filing.Linked || filing.Pending is not null)
+            await LinkAsync(runtime, complain, forge, url, ct);
+        filing = _filing[url];
+
+        if (filing.Moved)
+        {
+            if (filing.Linked && filing.Pending is null) _filing.Remove(url);
+            return;
         }
 
         IReadOnlyList<StatusDto> statuses;
@@ -673,9 +705,111 @@ public sealed class OutsideFiler
             return;
         }
 
-        _filing.Remove(url);
-        runtime.Say.Line($"hatch: {key} filed from pull request #{pr.Number} ({url}) -> {review.Name}");
+        // Kept while the link is still to be settled, so a later tick can finish it; the line is said now, once.
+        filing = _filing[url] with { Moved = true };
+        if (filing.Linked && filing.Pending is null) _filing.Remove(url);
+        else _filing[url] = filing;
+        var approved = filing.PreApprovedFor is { Length: > 0 } member ? $", pre-approved for {member}" : "";
+        runtime.Say.Line($"hatch: {key} filed from pull request #{pr.Number} ({url}) -> {review.Name}{approved}");
     }
+
+    /// <summary>
+    /// Puts a link to the ticket on the first line of the pull request's description, or - where the
+    /// description cannot be read or edited, or would pass the forge's limit - in a comment on the pull request,
+    /// and says on the ticket which. Never throws: a failure is kept in <c>_filing</c> to be tried on a later tick.
+    /// </summary>
+    private async Task LinkAsync(Runtime runtime, Action<string> complain, IForge forge, string url, CancellationToken ct)
+    {
+        var filing = _filing[url];
+        var key = filing.Key;
+        var sentence = filing.Pending;
+
+        if (sentence is null)
+        {
+            var line = $"[{key}]({runtime.QuietBoard.Client.Origin}/issues/{key})";
+
+            string? firstWhy = null;
+            var settled = false;
+            var done = "";
+
+            var read = await forge.ReadBodyAsync(url, ct);
+            if (read.Body is { } body)
+            {
+                if (FirstLine(body) == line)
+                {
+                    _filing[url] = filing with { Linked = true };
+                    return;
+                }
+
+                var next = body.Length == 0 ? line : line + "\n\n" + body;
+                if (next.Length <= PullRequestEnvelopeWriter.GitHubBodyLimit)
+                {
+                    var edit = await forge.EditBodyAsync(url, next, ct);
+                    if (edit.Edited)
+                    {
+                        settled = true;
+                        done = "Linked from the first line of the pull request's description.";
+                    }
+                    else
+                    {
+                        firstWhy = $"The description could not be edited ({edit.Why})";
+                    }
+                }
+                else
+                {
+                    firstWhy = $"The description is too long to add a line to (the forge takes {PullRequestEnvelopeWriter.GitHubBodyLimit} characters)";
+                }
+            }
+            else
+            {
+                firstWhy = $"The description could not be read ({read.Why})";
+            }
+
+            if (!settled)
+            {
+                var comment = await forge.CommentAsync(url, line, ct);
+                if (comment.Commented)
+                {
+                    settled = true;
+                    done = $"{firstWhy}, so the link is in a comment on the pull request.";
+                }
+                else
+                {
+                    var tries = filing.LinkTries + 1;
+                    if (tries < LinkAttempts)
+                    {
+                        _filing[url] = filing with { LinkTries = tries };
+                        return;
+                    }
+
+                    done = $"Not linked: {Lower(firstWhy)}, and the comment on the pull request was refused too ({comment.Why}).";
+                }
+            }
+
+            sentence = done;
+            _filing[url] = filing = filing with { Linked = true, Pending = sentence };
+        }
+
+        try
+        {
+            await runtime.QuietBoard.CommentAsync(key, sentence, ct);
+            _filing[url] = filing with { Pending = null };
+        }
+        catch (HatchException e)
+        {
+            complain($"hatch: {key} - could not say on the ticket how the pull request was linked - {e.Message}");
+        }
+    }
+
+    /// <summary>The first line of <paramref name="body"/>, trimmed - empty for an empty body.</summary>
+    private static string FirstLine(string body)
+    {
+        var end = body.IndexOf('\n');
+        return (end < 0 ? body : body[..end]).Trim();
+    }
+
+    private static string Lower(string? s) =>
+        string.IsNullOrEmpty(s) ? "" : char.ToLowerInvariant(s[0]) + s[1..];
 
     /// <summary>The pull request's title as an issue's: at most what the board takes, and never empty.</summary>
     private static string Title(PullRequestAnswer pr)

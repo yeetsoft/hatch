@@ -1,10 +1,12 @@
 /* What waited on a person over a window, and who answered. Counted from the
    sample's own questions, comments and column moves: a question waits from when
    it was asked to its first answer, and a pull request waits while its issue
-   stands in the review column. The demo keeps no pre-approvals, so none is
-   left out of the count - which is not the server's answer, only the one the
-   sample can honestly give. The limit is the project's setting, which the
-   sample has none of unless a project carries one, and then it is null. */
+   stands in the review column. A question counts as settled by when it was
+   settled, and as overturned where it carries the mark. The demo keeps no
+   pre-approvals, so none is left out of the count - which is not the server's
+   answer, only the one the sample can honestly give. The limit is the project's
+   setting, which the sample has none of unless a project carries one, and then
+   it is null. */
 
 import type {
   DecisionActor,
@@ -123,12 +125,16 @@ function windowOf(state: DemoState, issues: Issue[], questions: Question[], wind
     .map(({ question, answer }) => Math.round((Date.parse(answer!.createdAt) - Date.parse(question.askedAt)) / 1000))
     .sort((a, b) => a - b);
 
+  const settled = questions.filter((question) => question.settledAt != null && within(Date.parse(question.settledAt)));
+
   const approved = issues.flatMap((issue) => approvals(state, issue)).filter(({ at }) => within(at));
 
   return {
     asked: asked.length,
     answered: answered.length,
     lapsed: 0,
+    settled: settled.length,
+    overturned: settled.filter((question) => question.overturnedAt != null).length,
     medianWaitSeconds: quantile(waits, 0.5),
     p90WaitSeconds: quantile(waits, 0.9),
     answeredBy: actorsOf(

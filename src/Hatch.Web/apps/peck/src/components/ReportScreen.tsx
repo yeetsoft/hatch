@@ -16,7 +16,8 @@ import { ClientReport } from './ClientReport';
 import { CopyAsText } from './CopyAsText';
 import { DownloadPdf } from './DownloadPdf';
 import { noticeFor } from './ListScreen';
-import { PeckMark } from './PeckMark';
+import { PeckMark } from '@hatch/ui/peckMarkIcon';
+import { HatchEntry } from './HatchEntry';
 import { ReportBody } from './ReportBody';
 import { ReportSwitch } from './ReportSwitch';
 import { SendPanel } from './SendPanel';
@@ -223,6 +224,7 @@ export function ReportScreen({ listKey }: { listKey: string }) {
               ‹ Back
             </button>
             <PeckMark className="peck-mark" size={20} />
+            <HatchEntry size={20} />
             <p className="peck-list-masthead-name">{listName} · Report</p>
           </div>
           <h1>{periodWords(period, now)}</h1>

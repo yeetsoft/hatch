@@ -85,16 +85,17 @@ public class RootHomeScreenTests(ITestOutputHelper output)
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"home-{profileName}-ambitions")}");
             Assert.Equal("Ambitions", ambitions.GetProperty("brandLabel").GetString());
 
-            // HA-2838: the board is still one click away. Ambitions has left the bar for the Board link, in the bar on the desk and in the phone menu.
+            // HA-2838: the board is still one click away. Ambitions has left Track for a Board row, in the Track menu on the desk and behind the menu button on a phone.
             if (profile is null)
             {
-                Assert.False(await harness.IsVisibleAsync(deadline, ".hatch-primary-nav a:text-is(\"Ambitions\")"));
-                await harness.ClickAsync(deadline, ".hatch-primary-nav a:text-is(\"Board\")");
+                await harness.ClickAsync(deadline, ".hatch-primary-nav button:text-is(\"Track\")");
+                Assert.False(await harness.IsVisibleAsync(deadline, ".hatch-primary-nav .hatch-menu__item:text-is(\"Ambitions\")"));
+                await harness.ClickAsync(deadline, ".hatch-primary-nav .hatch-menu__item:text-is(\"Board\")");
             }
             else
             {
-                await harness.ClickAsync(deadline, E2eHarness.GearSelector);
-                await harness.ClickAsync(deadline, ".hatch-phone-menu a:text-is(\"Board\")");
+                await harness.ClickAsync(deadline, E2eHarness.MenuSelector);
+                await harness.ClickAsync(deadline, ".hatch-main-menu a:text-is(\"Board\")");
             }
 
             await harness.WaitForFirstColumnAsync(deadline);

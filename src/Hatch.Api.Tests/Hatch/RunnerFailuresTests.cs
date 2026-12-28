@@ -64,6 +64,22 @@ public partial class RunnerFailuresTests
     }
 
     [SkippableFact]
+    public async Task AForgeThatIsLimited_EndsTheRowAndOpensNone()
+    {
+        var h = await NewAsync(await ConnectAsync());
+        await h.BeatAsync(Forge("fails", "no"));
+
+        h.Time.Advance(TimeSpan.FromSeconds(30));
+        await h.BeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: Tree, Forge: "limited", ForgeUntil: Now.AddHours(1)));
+
+        var row = Assert.Single(await h.RowsAsync());
+        Assert.Equal(Now.AddSeconds(30), row.EndedAt);
+
+        await h.BeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: "here:/fresh", Forge: "limited", ForgeUntil: Now.AddHours(1)));
+        Assert.Single(await h.RowsAsync());
+    }
+
+    [SkippableFact]
     public async Task ABeatWithoutTheFact_LeavesItsRow_AndAOnceBeatLeavesEveryRow()
     {
         var h = await NewAsync(await ConnectAsync());
@@ -539,7 +555,7 @@ public partial class RunnerFailuresTests
         var runners = new RunnersController(
             db, rule, claims, caller, actors, time, Options.Create(new AuthOptions { Enabled = false }), new StubSiteSettings(), keys,
             sessions, new Dispatch(db, actors, claims, time), new StubHatchRevision(), new StubRunnerBuilds(),
-            new RunnerStateLog(rule), messages, NullLogger<RunnersController>.Instance);
+            new RunnerStateLog(rule), messages, new RunnerTakeovers(db, new RunnerSessions(rule), time), NullLogger<RunnersController>.Instance);
 
         var harness = new Harness
         {

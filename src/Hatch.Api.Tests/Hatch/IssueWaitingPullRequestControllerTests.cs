@@ -7,6 +7,7 @@ using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -39,6 +40,7 @@ public class IssueWaitingPullRequestControllerTests
         Assert.Equal("ha-1-thing", waiting.Branch);
         Assert.Equal(Sha, waiting.Sha);
         Assert.Equal(Remote, waiting.Remote);
+        Assert.Equal("forge.example/owner/repo", waiting.Canonical);
         Assert.Equal("a person", waiting.Runner);
         Assert.Equal("the forge refused the push", waiting.Why);
         Assert.Equal(Now, waiting.At);
@@ -83,7 +85,22 @@ public class IssueWaitingPullRequestControllerTests
         Assert.Equal("b", waiting.Branch);
         Assert.Equal(Sha, waiting.Sha);
         Assert.Null(waiting.Remote);
+        Assert.Null(waiting.Canonical);
         Assert.Equal("w", waiting.Why);
+    }
+
+    [Fact]
+    public async Task ARemoteThatDoesNotFold_IsStoredAsWritten_WithNoCanonical()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var written = Value(await h.Controller.PutWaitingPullRequest(
+            issue.Key, Request() with { Remote = "nowhere" }, default));
+
+        var waiting = written.WaitingPullRequest!;
+        Assert.Equal("nowhere", waiting.Remote);
+        Assert.Null(waiting.Canonical);
     }
 
     [Fact]
@@ -435,7 +452,8 @@ public class IssueWaitingPullRequestControllerTests
             Caller = caller,
             Controller = new IssueWaitingPullRequestController(db, actors, TestClaims.With(), caller, time),
             Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors), runners: runners, keys: keys),
-            Contribution = new IssueContributionController(db, actors, TestClaims.With(), caller, time),
+            Contribution = new IssueContributionController(
+                db, actors, TestClaims.With(), caller, new Runners(Options.Create(new HatchOptions()), Options.Create(new AuthOptions()), new StubHatchRevision()), time),
             Thread = new IssueThreadController(db, caller, time),
             Time = time,
             ProjectId = project.Id,

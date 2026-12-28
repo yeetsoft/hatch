@@ -167,6 +167,26 @@ describe('RunnerRow', () => {
     expect(draw(runner({ sessions: [session({ state: 'paused' })] }))).toContain('aria-label="Paused"');
   });
 
+  it('reads a taken-over runner as held, and labels it with that line over what its session says', () => {
+    const takenOver = { by: 'Ada', since: at(-3_600_000), state: 'held' as const, canGiveBack: true, conversationId: null, conversationTitle: null };
+    const html = draw(runner({ takenOver, sessions: [session({ claimKey: 'AER-1', line: 'reading the brief' })] }));
+
+    expect(html).toContain('hatch-runner-glyph--held');
+    expect(html).toMatch(/aria-label="Taken over by Ada since [^"]+"/);
+    expect(html).not.toContain('aria-label="Working"');
+    expect(html).toMatch(/title="Taken over by Ada since [^"]+"/);
+    expect(html).not.toContain('reading the brief');
+  });
+
+  it('words a runner being given back, and keeps a gone one gone', () => {
+    const takenOver = { by: 'Ada', since: at(-3_600_000), state: 'returning' as const, canGiveBack: true, conversationId: null, conversationTitle: null };
+
+    expect(draw(runner({ takenOver, sessions: [session()] }))).toMatch(/>Being given back - taken over by Ada since [^<]+<\/span>/);
+    const gone = draw(runner({ takenOver, sessions: [session({ lastSeenAt: at(-GONE_AFTER * 1000 - 1000) })] }));
+    expect(gone).toContain('aria-label="Gone"');
+    expect(gone).not.toContain('Taken over');
+  });
+
   it('labels a runner that went missing Gone, and one that never started Not started', () => {
     const quiet = session({ lastSeenAt: at(-GONE_AFTER * 1000 - 1000) });
 

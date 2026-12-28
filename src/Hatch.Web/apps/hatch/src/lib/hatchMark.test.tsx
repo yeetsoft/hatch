@@ -26,13 +26,48 @@ describe('HatchMark', () => {
     expect(html).not.toContain('linearGradient');
   });
 
-  it('paints from --primary to --chrome-end when gradient is set', () => {
+  it('paints from --primary to --fill-to when gradient is set', () => {
     const html = renderToStaticMarkup(<HatchMark gradient />);
 
     expect(html).toMatch(/fill="url\(#[^)]+\)"/);
     expect(html).toContain('<linearGradient');
     expect(html).toContain('stop-color:var(--primary)');
-    expect(html).toContain('stop-color:var(--chrome-end)');
+    expect(html).toContain('stop-color:var(--fill-to)');
+  });
+
+  it('paints from --hatch-mark-from to --hatch-mark-to over the whole egg when gradient is "bar"', () => {
+    const html = renderToStaticMarkup(<HatchMark gradient="bar" />);
+
+    expect(html).toMatch(/fill="url\(#[^)]+\)"/);
+    expect(html).toContain('stop-color:var(--hatch-mark-from)');
+    expect(html).toContain('stop-color:var(--hatch-mark-to)');
+    expect(html).not.toContain('var(--primary)');
+    expect(html).toContain('gradientUnits="userSpaceOnUse"');
+    expect(html).toContain('class="hatch-mark--bar"');
+    expect(html.match(/<linearGradient/g)).toHaveLength(1);
+  });
+
+  it('gives two bar eggs on one page two gradients', () => {
+    const html = renderToStaticMarkup(
+      <>
+        <HatchMark gradient="bar" />
+        <HatchMark gradient="bar" />
+      </>,
+    );
+    const ids = [...html.matchAll(/<linearGradient id="([^"]+)"/g)].map((match) => match[1]);
+
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it('keeps the sign-in egg and the default off the bar paint', () => {
+    expect(renderToStaticMarkup(<HatchMark gradient />)).not.toContain('hatch-mark--bar');
+    expect(renderToStaticMarkup(<HatchMark />)).not.toContain('hatch-mark--bar');
+  });
+
+  it('carries the bar stops as the dark theme\'s gradient-ink pair', () => {
+    expect(lightToken('--hatch-mark-from')).toBe('#66b3ff');
+    expect(lightToken('--hatch-mark-to')).toBe('#c4b5ff');
   });
 
   it('matches the generated assets gradients, light values, since both are kept in step with tokens.css', () => {

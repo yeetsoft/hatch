@@ -53,6 +53,15 @@ public sealed class RequestScope(IHttpContextAccessor? accessor = null)
     public VisibleProjects? Current { get; set; }
 
     /// <summary>
+    /// The conversation this request is a turn of, set by <see cref="ConversationStamps"/> only where its runner key is the
+    /// calling key. <see cref="HatchContext"/> stamps each event it adds with it. Null everywhere else.
+    /// </summary>
+    public Guid? ConversationId { get; set; }
+
+    /// <summary>The conversation's person; null where the wall is off. Set with <see cref="ConversationId"/>.</summary>
+    public Guid? ForPersonId { get; set; }
+
+    /// <summary>
     /// True while <see cref="CallerScope"/> is reading its own rows through
     /// the context, so that read sees every project instead of asking for the
     /// answer it is in the middle of finding.

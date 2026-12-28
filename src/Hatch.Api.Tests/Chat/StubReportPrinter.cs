@@ -14,6 +14,9 @@ internal sealed class StubReportPrinter : IReportPrinter
     /// <summary>Every job handed to the other overload - a list's client report among them, which is never a <see cref="PrintedReport"/>.</summary>
     public List<(PrintJob Job, string? Zone)> HandedJobs { get; } = [];
 
+    /// <summary>Every picture asked for, with the zone and the width.</summary>
+    public List<(PrintJob Job, string? Zone, int Width)> HandedPictures { get; } = [];
+
     /// <summary>Why every print fails, or null for one that works.</summary>
     public string? Sentence { get; set; }
 
@@ -44,6 +47,19 @@ internal sealed class StubReportPrinter : IReportPrinter
 
         return Sentence is null ? PrintResult.Of(Pdf(number)) : PrintResult.Failed(Sentence);
     }
+
+    public async Task<PictureResult> RenderPictureAsync(PrintJob job, string? timeZoneId, int width, CancellationToken cancellationToken = default)
+    {
+        HandedPictures.Add((job, timeZoneId, width));
+
+        if (While is not null) await While();
+        if (Throws is not null) throw Throws;
+
+        return Sentence is null ? PictureResult.Of(Png) : PictureResult.Failed(Sentence);
+    }
+
+    /// <summary>What every picture answers: the PNG signature and nothing after it.</summary>
+    public static byte[] Png { get; } = [0x89, (byte)'P', (byte)'N', (byte)'G'];
 
     /// <summary>The bytes the <paramref name="number"/>th print answers.</summary>
     public static byte[] Pdf(int number) => Encoding.ASCII.GetBytes($"%PDF-stub-{number}");

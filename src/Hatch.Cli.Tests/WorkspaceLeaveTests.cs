@@ -29,6 +29,143 @@ public sealed class WorkspaceLeaveTests : RepoFixture
         Assert.Equal("main", Current(_work));
     }
 
+    // ---- Giving back (HA-3605) ----
+
+    [Fact]
+    public void Giving_back_stashes_what_a_conversation_left_uncommitted_and_returns_to_the_trunk()
+    {
+        var ws = Ws();
+        ws.Prepare();
+        File.WriteAllText(Path.Combine(_work, "a.txt"), "changed\n");
+        File.WriteAllText(Path.Combine(_work, "new.txt"), "new\n");
+
+        var notes = ws.GiveBack("takeover");
+
+        Assert.Contains(notes, n => n.StartsWith("2 uncommitted file(s)") && n.Contains("hatch: takeover left uncommitted at "));
+        Assert.Contains("hatch: takeover left uncommitted at", G(_work, "stash", "list"));
+        Assert.Equal("", G(_work, "status", "--porcelain").Trim());
+        Assert.Equal("main", Current(_work));
+
+        // Nothing lost: the stash holds both the edit and the new file.
+        Git(_work, "stash", "pop", "--quiet");
+        Assert.Equal("changed\n", File.ReadAllText(Path.Combine(_work, "a.txt")).Replace("\r\n", "\n"));
+        Assert.True(File.Exists(Path.Combine(_work, "new.txt")));
+    }
+
+    [Fact]
+    public void Giving_back_pushes_the_branch_it_was_left_on_where_that_names_a_ticket()
+    {
+        var ws = Ws();
+        ws.Prepare();
+        G(_work, "checkout", "--quiet", "-b", "ha-31-thing");
+        File.WriteAllText(Path.Combine(_work, "more.txt"), "more");
+        Commit(_work, "Conversation work");
+        var local = Tip(_work, "ha-31-thing");
+
+        var notes = ws.GiveBack("takeover");
+
+        Assert.Contains(notes, n => n.Contains("ha-31-thing has 1 commit(s)") && n.Contains("the runner pushed them"));
+        Assert.Equal(local, Tip(_origin, "ha-31-thing"));
+        Assert.Equal("main", Current(_work));
+    }
+
+    [Fact]
+    public void Giving_back_pushes_nothing_from_a_branch_that_names_no_ticket()
+    {
+        var ws = Ws();
+        ws.Prepare();
+        G(_work, "checkout", "--quiet", "-b", "my-own-idea");
+        File.WriteAllText(Path.Combine(_work, "more.txt"), "more");
+        Commit(_work, "Somebody's own work");
+
+        var notes = ws.GiveBack("takeover");
+
+        Assert.DoesNotContain(notes, n => n.Contains("pushed"));
+        Assert.Equal("", G(_origin, "branch", "--list", "my-own-idea").Trim());
+        Assert.Equal("main", Current(_work));
+        Assert.NotEqual("", G(_work, "branch", "--list", "my-own-idea").Trim());
+    }
+
+    [Fact]
+    public void Giving_back_aborts_a_merge_left_half_done()
+    {
+        Publish("ha-31-thing", "a.txt", "one\nBRANCH\nthree\n");
+        MoveMain("a.txt", "one\nTRUNK\nthree\n");
+        var ws = Ws();
+        ws.Prepare();
+        G(_work, "checkout", "--quiet", "-B", "ha-31-thing", "origin/ha-31-thing");
+        Git(_work, "merge", "--no-edit", "origin/main");
+
+        var notes = ws.GiveBack("takeover");
+
+        Assert.Contains(notes, n => n.Contains("merge was left in progress and has been aborted"));
+        Assert.False(File.Exists(Path.Combine(_work, ".git", "MERGE_HEAD")));
+        Assert.Equal("main", Current(_work));
+    }
+
+    [Fact]
+    public void Giving_back_moves_commits_left_on_the_local_trunk_to_a_branch_of_their_own()
+    {
+        var ws = Ws();
+        ws.Prepare();
+        File.WriteAllText(Path.Combine(_work, "stranded.txt"), "stranded");
+        Commit(_work, "Left on main");
+        var stranded = Tip(_work, "main");
+
+        var notes = ws.GiveBack("takeover");
+
+        Assert.Contains(notes, n => n.Contains("1 commit(s) were left on the local main and are now on"));
+        Assert.Contains("takeover-rescued-", G(_work, "branch", "--list", "*-rescued-*"));
+        Assert.Equal(G(_work, "rev-parse", "origin/main").Trim(), G(_work, "rev-parse", "main").Trim());
+        Assert.NotEqual(stranded, G(_work, "rev-parse", "main").Trim());
+    }
+
+    [Fact]
+    public void Giving_back_keeps_commits_made_on_a_detached_head()
+    {
+        var ws = Ws();
+        ws.Prepare();
+        G(_work, "checkout", "--quiet", "--detach");
+        File.WriteAllText(Path.Combine(_work, "loose.txt"), "loose");
+        Commit(_work, "Made on no branch");
+        var loose = G(_work, "rev-parse", "HEAD").Trim();
+
+        var notes = ws.GiveBack("takeover");
+
+        Assert.Contains(notes, n => n.Contains("1 commit(s) were left on a detached HEAD and are now on takeover-rescued-"));
+        Assert.Equal("main", Current(_work));
+        Assert.Contains(loose, G(_work, "rev-parse", "--branches=takeover-rescued-*").Trim());
+    }
+
+    [Fact]
+    public void Giving_back_asks_nothing_of_a_pull_request()
+    {
+        Publish("ha-31-thing", "x.txt", "x");
+        var ws = Ws();
+        ws.Prepare();
+        MoveMain("a.txt", "one\nTRUNK\nthree\n");
+        ws.Fetch();
+        var before = Tip(_origin, "ha-31-thing");
+
+        ws.GiveBack("takeover");
+
+        // Leave would merge the trunk into the pull request's branch on origin; a give-back leaves it be.
+        Assert.Equal(before, Tip(_origin, "ha-31-thing"));
+    }
+
+    [Fact]
+    public void Giving_back_a_clean_tree_on_the_trunk_says_nothing_and_changes_nothing()
+    {
+        var ws = Ws();
+        ws.Prepare();
+
+        var notes = ws.GiveBack("takeover");
+
+        Assert.Empty(notes);
+        Assert.Equal("main", Current(_work));
+        Assert.Equal("", G(_work, "stash", "list").Trim());
+    }
+
     [Fact]
     public void Leaving_aborts_a_merge_the_session_left_and_says_so()
     {

@@ -47,7 +47,7 @@ public class MeHomeController(
             };
 
         if (body?.Home is not { } home || !PersonHomeValue.IsKnown(home))
-            return BadRequest($"a home screen is one of {PersonHomeValue.Board}, {PersonHomeValue.Ambitions}");
+            return BadRequest($"a home screen is one of {PersonHomeValue.Board}, {PersonHomeValue.Ambitions}, {PersonHomeValue.Readiness}");
 
         var now = time.GetUtcNow();
 
@@ -63,7 +63,7 @@ public class MeHomeController(
         await db.SaveChangesAsync(ct);
 
         // One place composes the answer: the same call GET /api/me makes.
-        return await new MeController(caller, settings, callerScope, options, db).GetMe(ct);
+        return await new MeController(caller, settings, callerScope, options, db, time).GetMe(ct);
     }
 
     // ---- The one narrowing ----

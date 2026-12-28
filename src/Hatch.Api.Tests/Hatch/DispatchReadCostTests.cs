@@ -59,7 +59,7 @@ public class DispatchReadCostTests
     private static readonly int[] Fleets = [1, 4];
 
     /// <summary>The tag only <c>runner-0</c> declares.</summary>
-    private const string Gpu = "gpu";
+    private const string Gpu = DispatchBoard.Gpu;
 
     // ---- The table ----
     // Statements per call: (read, issues on the board, live runners) -> count.
@@ -113,6 +113,15 @@ public class DispatchReadCostTests
         // project, read once by the election's walk, whatever the board or the fleet.
         // One statement more since HA-3529: the pitch the one issue it answers with
         // was filed from. The queue, whose cards never carry it, pays nothing.
+        // Two statements fewer since HA-3797: the one issue it answers with reads its
+        // own family - itself, its ancestors and its direct children - rather than
+        // every issue on the board, the same change that makes GET /api/issues/{key}
+        // cheaper. The queue, which projects a whole batch rather than one issue,
+        // keeps the whole-board tree and pays nothing more.
+        // One statement more since HA-3816: the dependencies whose far end the reader's scope does not
+        // return, read once for the batch, for the one beyond-scope line. Every read that projects rises by it.
+        // One statement more since HA-4066: whether a climb filed the one issue it answers with. The queue,
+        // whose cards never carry it, pays nothing.
         [(Next, 100, 1)] = 74,
         [(Next, 100, 4)] = 74,
         [(Next, 1000, 1)] = 74,
@@ -132,28 +141,30 @@ public class DispatchReadCostTests
         // every load (measured: LegacyRunners x1, RunnerSessions x1; the key list and the configs
         // were already read). Constant, whatever the board or the fleet - and a peer read takes the
         // join from the load, so the other reads, which already made it, pay nothing more.
-        [(Queue, 100, 1)] = 43,
-        [(Queue, 100, 4)] = 43,
-        [(Queue, 1000, 1)] = 43,
-        [(Queue, 1000, 4)] = 43,
+        // Seven statements fewer since HA-3890: the rows' projection reads the load's own tree, with the
+        // caller's scope laid over it, where it built a second one (the issues, statuses, members, scopes,
+        // questions and omissions that read once for each tree).
+        [(Queue, 100, 1)] = 37,
+        [(Queue, 100, 4)] = 37,
+        [(Queue, 1000, 1)] = 37,
+        [(Queue, 1000, 4)] = 37,
 
-        // queue?takers=true: the queue (43), and every live runner's own fold
+        // queue?takers=true: the queue (37), and every live runner's own fold
         // from the one load - no further statement, whatever the fleet. Unchanged by HA-3456: it
         // made the runner join itself before, and now takes it from the load.
-        [(Takers, 100, 1)] = 43,
-        [(Takers, 100, 4)] = 43,
-        [(Takers, 1000, 1)] = 43,
-        [(Takers, 1000, 4)] = 43,
+        [(Takers, 100, 1)] = 37,
+        [(Takers, 100, 4)] = 37,
+        [(Takers, 1000, 1)] = 37,
+        [(Takers, 1000, 4)] = 37,
 
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting
-        // on a runner - plus what the route reads besides. It still grows with
-        // the board: see GrowsWithBoardSize. One statement more since HA-2950: the
+        // on a runner - plus what the route reads besides. One statement more since HA-2950: the
         // Projects read that finds a train an unelected runner is driving. It
         // is one read whatever the board or the fleet; a project it lists adds
         // the elected-driver and ticket-key reads, which this board has none of.
         // Eleven statements fewer on the large board since HA-3265: a question on a
-        // deferred ticket is no longer waiting, so the ambition walk skips its issue.
+        // deferred ticket is no longer waiting, so the ambition walk skipped its issue.
         // One statement more since HA-3300: the read of which closed tickets hold a
         // look-back, so one a person closed can drop out. It is one read whatever the
         // board; the read of who closed them follows only where it finds any, which
@@ -165,10 +176,18 @@ public class DispatchReadCostTests
         // Three statements more since the trains answer learned who set a runner aside and who
         // chose a driver (HA-3403, HA-3404): attention builds that answer, so it pays them too,
         // flat in board size and fleet.
-        [(Attention, 100, 1)] = 72,
-        [(Attention, 100, 4)] = 72,
-        [(Attention, 1000, 1)] = 176,
-        [(Attention, 1000, 4)] = 176,
+        // One statement more since HA-3761: the open issues that are human work, read once for
+        // the whole request, whatever the board or the fleet; the walk that names each one is
+        // made over this request's own load, so it asks nothing further.
+        // Thirteen statements fewer on the small board and 117 on the large since HA-3812: a
+        // waiting question finds its ambition by walking the request's own tree, not by one
+        // statement a level (12 and 116 of them), and the human-work read and the stalled read
+        // are one read of the few ids they are made of (one statement). The two boards now cost
+        // the same: see FlatInBoardSize.
+        [(Attention, 100, 1)] = 60,
+        [(Attention, 100, 4)] = 60,
+        [(Attention, 1000, 1)] = 60,
+        [(Attention, 1000, 4)] = 60,
     };
 
     // ---- The shape ----
@@ -176,17 +195,16 @@ public class DispatchReadCostTests
     // read moves its name from one list to another: one line, not sixteen numbers.
 
     /// <summary>Reads whose count is the same on a board of 100 and a board of 1,000, at each fleet.</summary>
-    private static readonly string[] FlatInBoardSize = [Next, Queue, Takers];
+    private static readonly string[] FlatInBoardSize = [Next, Queue, Takers, Attention];
 
     /// <summary>
-    /// Reads whose count is greater on the larger board, at each fleet.
-    /// <para><c>/api/attention</c>: <c>Questions.ProjectAsync</c> asks which ambition each waiting
-    /// question hangs under, and <c>IssueServesController.AmbitionAboveAsync</c> does it by
-    /// walking up the parents of the question's issue, one statement a level. A board of 100 sends 12
-    /// of those statements and a board of 1,000 sends 116, because a question in twenty is open on
-    /// both. It is the only statement that differs between the two boards.</para>
+    /// Reads whose count is greater on the larger board, at each fleet. Empty since HA-3812:
+    /// <c>/api/attention</c> was the only one, because <c>Questions.ProjectAsync</c> found the
+    /// ambition each waiting question hangs under by walking up the parents of its issue, one
+    /// statement a level (12 on a board of 100, 116 on a board of 1,000). It now walks the
+    /// request's own tree, so the two boards cost the same.
     /// </summary>
-    private static readonly string[] GrowsWithBoardSize = [Attention];
+    private static readonly string[] GrowsWithBoardSize = [];
 
     /// <summary>Reads whose count is greater at four runners than at one, on each board. HA-2797 left this empty: see <see cref="FlatInFleet"/>.</summary>
     private static readonly string[] GrowsWithFleet = [];
@@ -216,7 +234,7 @@ public class DispatchReadCostTests
         foreach (var board in Boards)
         {
             var (connectionString, _) = await ReadCostSeed.SeedAsync(
-                ReadCostSeed.Small, Now, board, async (db, columns, issues) => await SeedDispatchAsync(db, columns, issues));
+                ReadCostSeed.Small, Now, board, async (db, columns, issues) => await DispatchBoard.SeedAsync(db, columns, issues, Now));
 
             foreach (var fleet in Fleets)
             {
@@ -311,7 +329,7 @@ public class DispatchReadCostTests
             "or point the variable at a scratch database that may be dropped.");
 
         var (connectionString, _) = await ReadCostSeed.SeedAsync(
-            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await SeedDispatchAsync(db, columns, issues));
+            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await DispatchBoard.SeedAsync(db, columns, issues, Now));
         var keyIds = await SetFleetAsync(connectionString, 1);
 
         await AssertOneScanAsync(connectionString, keyIds, asking: null, foldLetGo: true);
@@ -337,7 +355,7 @@ public class DispatchReadCostTests
             "or point the variable at a scratch database that may be dropped.");
 
         var (connectionString, _) = await ReadCostSeed.SeedAsync(
-            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await SeedDispatchAsync(db, columns, issues));
+            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await DispatchBoard.SeedAsync(db, columns, issues, Now));
         var keyIds = await SetFleetAsync(connectionString, 1);
 
         var counter = new ReadCounter();
@@ -380,7 +398,7 @@ public class DispatchReadCostTests
             "or point the variable at a scratch database that may be dropped.");
 
         var (connectionString, _) = await ReadCostSeed.SeedAsync(
-            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await SeedDispatchAsync(db, columns, issues));
+            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await DispatchBoard.SeedAsync(db, columns, issues, Now));
         var keyIds = await SetFleetAsync(connectionString, fleet);
 
         await using var takersDb = new HatchContext(new ReadCounter().Options(connectionString, StatementCounter.Instance));
@@ -428,6 +446,278 @@ public class DispatchReadCostTests
             if (table == "Issues" || UnboundedPerProject.Contains(table)) continue;
             Assert.True(count <= 1, $"{table} was read {count} times in one scan (asking: {asking ?? "nobody"}) - read by table: {Detail()}");
         }
+    }
+
+    // ---- What grows with history (HA-3889) ----
+
+    /// <summary>The queue asks which projects the runner drives once, not once a row waiting to merge.</summary>
+    [SkippableFact]
+    public async Task Queue_SendsTheSameStatements_WithOneAndTwentyRowsWaitingToMerge()
+    {
+        SkipWithoutPostgres();
+
+        var (connectionString, board) = await ReadCostSeed.SeedAsync(
+            ReadCostSeed.Small, Now, Boards[0], async (db, columns, issues) => await DispatchBoard.SeedAsync(db, columns, issues, Now));
+        var keyIds = await SetFleetAsync(connectionString, 1);
+
+        await using var seed = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+        var merging = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        var (canonical, _) = RemoteIdentity.Canonical("https://example.com/o/r");
+        seed.AddRange(merging, new EfHatchProjectRepository
+        {
+            ProjectId = board.ProjectA, Remote = "https://example.com/o/r", Canonical = canonical!, CreatedAt = Now,
+        });
+        await seed.SaveChangesAsync();
+
+        async Task<int> StatementsWithAsync(int rows)
+        {
+            var have = await seed.Issues.CountAsync(i => i.StatusId == merging.Id);
+            seed.Issues.AddRange(Enumerable.Range(have, rows - have).Select(n => Filed(
+                board.ProjectA, 10_000 + n, merging.Id, issue => issue.PullRequestUrl = $"https://example.com/o/r/pull/{n + 1}")));
+            await seed.SaveChangesAsync();
+
+            var (result, sent) = await MeasuredAsync(connectionString, keyIds, h => h.Work.GetQueue(runner: RunnerName(0)));
+            var notes = result.Value!.Where(r => r.TrainNote is not null).Select(r => r.TrainNote).ToList();
+            Assert.Equal(rows, notes.Count);
+            Assert.All(notes, note => Assert.Contains("does not drive", note));
+            return sent.Count;
+        }
+
+        var one = await StatementsWithAsync(1);
+        Assert.Equal(one, await StatementsWithAsync(20));
+    }
+
+    /// <summary>The send-back count reads the newest few status changes of each issue, and counts what the whole trail counts up to one past the limit.</summary>
+    [SkippableFact]
+    public async Task SendBackStreaks_ReadTheNewestFewStatusChanges_AndCountAsTheWholeTrailDoes()
+    {
+        SkipWithoutPostgres();
+
+        const int limit = 3;
+        var (connectionString, issues) = await SeedSmallBoardAsync(async (db, b) =>
+        {
+            var trails = Enumerable.Range(1, 6).Select(n => Filed(b.ProjectA.Id, n, b.Doing.Id)).ToList();
+            db.Issues.AddRange(trails);
+            await db.SaveChangesAsync();
+
+            var minute = 0;
+            void Log(EfHatchIssue issue, string kind, object payload) => db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issue.Id, Actor = "Hatch", Kind = kind, Payload = System.Text.Json.JsonSerializer.Serialize(payload),
+                At = Now.AddDays(-30).AddMinutes(++minute),
+            });
+            void SendBack(EfHatchIssue i) => Log(i, EfHatchIssueEvent.StatusChanged, new { from = "doing", to = "todo", sendback = true });
+            void Return(EfHatchIssue i) => Log(i, EfHatchIssueEvent.StatusChanged, new { from = "todo", to = "doing" });
+            void RoundTrips(EfHatchIssue i, int count)
+            {
+                for (var n = 0; n < count; n++) { SendBack(i); Return(i); }
+            }
+
+            // Long, long and caught mid-trip, short, broken by a real advance, never moved, and noisy.
+            RoundTrips(trails[0], 20);
+            RoundTrips(trails[1], 20);
+            SendBack(trails[1]);
+            RoundTrips(trails[2], 1);
+            RoundTrips(trails[3], 20);
+            Log(trails[3], EfHatchIssueEvent.StatusChanged, new { from = "doing", to = "review" });
+            Return(trails[3]);
+            RoundTrips(trails[3], 2);
+            for (var n = 0; n < 20; n++)
+            {
+                RoundTrips(trails[5], 1);
+                Log(trails[5], EfHatchIssueEvent.Commented, new { });
+            }
+
+            return trails;
+        });
+
+        var ids = issues.Select(i => i.Id).ToList();
+        var counter = new ReadCounter();
+        await using var db = new HatchContext(counter.Options(connectionString));
+
+        var expected = new Dictionary<long, int>();
+        foreach (var id in ids)
+        {
+            var whole = await db.IssueEvents.AsNoTracking().Where(e => e.IssueId == id)
+                .OrderByDescending(e => e.At).ThenByDescending(e => e.Id).ToListAsync();
+            if (whole.Count > 0) expected[id] = Math.Min(SendBackStreak.Count(whole.Select(e => (e.Kind, e.Payload)), "doing"), limit + 1);
+        }
+        Assert.Equal([4, 4, 1, 2, 4], ids.Where(expected.ContainsKey).Select(id => expected[id]));
+
+        counter.Reset();
+        var counts = await SendBackStreak.CountsAsync(db, ids, "doing", limit, default);
+
+        Assert.Equal(expected.OrderBy(e => e.Key), counts.OrderBy(c => c.Key));
+        Assert.InRange(Assert.Single(counter.Statements).Rows, 1, ids.Count * (2 * limit + 2));
+
+        foreach (var id in ids)
+        {
+            counter.Reset();
+            Assert.Equal(expected.GetValueOrDefault(id), await SendBackStreak.ForIssueAsync(db, id, "doing", limit, default));
+            Assert.InRange(Assert.Single(counter.Statements).Rows, 0, 2 * limit + 2);
+        }
+    }
+
+    /// <summary>Attention's stalled and human-work rows are what a search of every issue finds, read by id.</summary>
+    [SkippableFact]
+    public async Task Attention_ReadsStalledAndHumanWorkRowsById()
+    {
+        SkipWithoutPostgres();
+
+        var (connectionString, expected) = await SeedSmallBoardAsync(async (db, b) =>
+        {
+            var number = 0;
+            EfHatchIssue File(int statusId, Action<EfHatchIssue>? with = null)
+            {
+                var issue = Filed(b.ProjectA.Id, ++number, statusId, with);
+                // Board order is not the order they were filed in.
+                issue.Rank = 1024L * (100 - number);
+                db.Issues.Add(issue);
+                return issue;
+            }
+            void Stall(EfHatchIssue i) { i.StalledAt = Now.AddMinutes(-1); i.StalledWhy = "stuck"; }
+
+            var live = File(b.Doing.Id, Stall);
+            var held = File(b.Todo.Id, i => i.Held = true);
+            var both = File(b.Todo.Id, i => { Stall(i); i.Held = true; });
+            var humanStalled = File(b.Doing.Id, i => { Stall(i); i.HumanWork = true; });
+            var human = File(b.Todo.Id, i => i.HumanWork = true);
+            File(b.Done.Id, Stall);
+            File(b.Done.Id, i => i.Held = true);
+            File(b.Later.Id, Stall);
+            File(b.Later.Id, i => i.Held = true);
+            File(b.Done.Id, i => i.HumanWork = true);
+            File(b.Todo.Id);
+            await db.SaveChangesAsync();
+            var child = File(b.Todo.Id, i => i.ParentId = human.Id);
+            await db.SaveChangesAsync();
+
+            string[] Keys(params EfHatchIssue[] rows) => rows
+                .OrderBy(i => i.StatusId == b.Todo.Id ? 0 : 1).ThenBy(i => i.Rank)
+                .Select(i => IssueKey.Format(b.ProjectA.Key, i.Number)).ToArray();
+
+            return (Stalled: Keys(live, held, both, humanStalled), Human: Keys(humanStalled, human, child));
+        });
+
+        var (result, sent) = await MeasuredAsync(connectionString, [], h => h.Attention.GetAttention(default));
+
+        Assert.Equal(expected.Stalled, result.Value!.Stalled!.Select(s => s.Key));
+        Assert.Equal(expected.Human, result.Value.HumanWork!.Select(s => s.Key));
+        Assert.DoesNotContain(sent, s => s.Sql.Contains("\"StalledAt\" IS NOT NULL"));
+    }
+
+    /// <summary>A stalled train reads back one pass-over and one comment for each head, however long it has been stalling.</summary>
+    [SkippableFact]
+    public async Task Attention_ReadsBackOnePassOverAndOneCommentForEachStalledTrain()
+    {
+        SkipWithoutPostgres();
+
+        var (connectionString, expected) = await SeedSmallBoardAsync(async (db, b) =>
+        {
+            var offRoster = new EfHatchProject { Key = "CCC", Name = "Gamma", CreatedAt = Now };
+            db.Projects.Add(offRoster);
+            await db.SaveChangesAsync();
+
+            var rows = new List<TrainStalledDto>();
+            foreach (var project in new[] { b.ProjectA, b.ProjectB, offRoster })
+            {
+                project.TrainStalledDrivers = RunnerTagColumn.Write(["here:/one", "here:/two"]);
+                var old = Filed(project.Id, 1, b.Todo.Id);
+                var head = Filed(project.Id, 2, b.Todo.Id);
+                db.Issues.AddRange(old, head);
+                await db.SaveChangesAsync();
+
+                void PassOver(EfHatchIssue on, string runner, DateTimeOffset at) => db.IssueEvents.Add(new EfHatchIssueEvent
+                {
+                    IssueId = on.Id, Actor = "Hatch", Kind = EfHatchIssueEvent.DriverStalled,
+                    Payload = System.Text.Json.JsonSerializer.Serialize(new { passedOver = runner, elected = "here:/next" }), At = at,
+                });
+
+                if (project != offRoster)
+                {
+                    for (var n = 0; n < 30; n++) PassOver(old, "here:/one", Now.AddDays(-20).AddMinutes(n));
+                    // Two at one instant: the later one written is the newest.
+                    PassOver(old, "here:/one", Now.AddHours(-1));
+                    PassOver(head, "here:/two", Now.AddHours(-1));
+                }
+                for (var n = 0; n < 30; n++) PassOver(old, "here:/gone", Now.AddMinutes(n));
+
+                for (var n = 0; n < 40; n++)
+                    db.Comments.Add(new EfHatchComment { IssueId = head.Id, Author = "ann", Body = $"reason {n}", CreatedAt = Now.AddDays(-9).AddMinutes(n) });
+                foreach (var body in new[] { "first of two", "second of two" })
+                {
+                    db.Comments.Add(new EfHatchComment { IssueId = head.Id, Author = "ann", Body = body, CreatedAt = Now });
+                    await db.SaveChangesAsync();
+                }
+
+                if (project != offRoster)
+                    rows.Add(new TrainStalledDto(project.Key, project.Name, "here:/two", "here:/next",
+                        IssueKey.Format(project.Key, head.Number), Now.AddHours(-1), "second of two"));
+            }
+
+            return rows;
+        });
+
+        var (result, sent) = await MeasuredAsync(connectionString, [], h => h.Attention.GetAttention(default));
+
+        Assert.Equal(expected, result.Value!.TrainStalled);
+        foreach (var table in new[] { "IssueEvents", "Comments" })
+            Assert.Equal(2, sent.Where(s => s.Sql.Contains($"\"{table}\"")).Max(s => s.Rows));
+    }
+
+    private static void SkipWithoutPostgres() => Skip.IfNot(
+        HatchDatabase.Available,
+        "HATCH_TEST_DATABASE_URL is unset - these read a real Postgres. Run `make test-api-db`, " +
+        "or point the variable at a scratch database that may be dropped.");
+
+    private sealed record SmallBoard(
+        EfHatchProject ProjectA, EfHatchProject ProjectB,
+        EfHatchStatus Todo, EfHatchStatus Doing, EfHatchStatus Done, EfHatchStatus Later);
+
+    /// <summary>An empty scratch database with two projects and a short board, and whatever <paramref name="extend"/> files on it.</summary>
+    private static async Task<(string ConnectionString, T Seeded)> SeedSmallBoardAsync<T>(Func<HatchContext, SmallBoard, Task<T>> extend)
+    {
+        var connectionString = await HatchDatabase.PrepareAsync();
+        await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+
+        var board = new SmallBoard(
+            new EfHatchProject { Key = "AAA", Name = "Alpha", CreatedAt = Now },
+            new EfHatchProject { Key = "BBB", Name = "Beta", CreatedAt = Now },
+            new EfHatchStatus { Name = "todo", SortOrder = 20 },
+            new EfHatchStatus { Name = "doing", SortOrder = 30, IsWip = true, IsImplementation = true },
+            new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true },
+            new EfHatchStatus { Name = "later", SortOrder = 50, IsDeferred = true });
+        db.AddRange(board.ProjectA, board.ProjectB, board.Todo, board.Doing, board.Done, board.Later);
+        await db.SaveChangesAsync();
+
+        var seeded = await extend(db, board);
+        await db.SaveChangesAsync();
+        return (connectionString, seeded);
+    }
+
+    private static EfHatchIssue Filed(int projectId, int number, int statusId, Action<EfHatchIssue>? with = null)
+    {
+        var issue = new EfHatchIssue
+        {
+            ProjectId = projectId, Number = number, Type = "task", Title = $"issue {number}", StatusId = statusId,
+            Rank = 1_000_000L + number, CreatedBy = ReadCostSeed.Actor, CreatedAt = Now.AddDays(-30), UpdatedAt = Now,
+        };
+        with?.Invoke(issue);
+        return issue;
+    }
+
+    /// <summary>One call on a fresh context, and the statements it sent.</summary>
+    private static async Task<(T Result, IReadOnlyList<ReadCounter.Statement> Sent)> MeasuredAsync<T>(
+        string connectionString, Dictionary<string, Guid> keyIds, Func<Harness, Task<T>> call)
+    {
+        var counter = new ReadCounter();
+        await using var db = new HatchContext(counter.Options(connectionString, StatementCounter.Instance));
+        var h = Harness.On(db, new FakeTimeProvider(Now), keyIds);
+
+        counter.Reset();
+        using var scope = ScanTally.Begin("measured");
+        var result = await call(h);
+        return (result, counter.Statements);
     }
 
     // ---- One call ----
@@ -516,113 +806,6 @@ public class DispatchReadCostTests
 
         return new Call(read, board, fleet, statements, scope.Tally.Scans, picked, sent, problems);
     }
-
-    // ---- The board ----
-
-    /// <summary>What dispatch reads that a report does not. Everything is a function of an issue's place in the list, so both boards are built the same way.</summary>
-    private static async Task SeedDispatchAsync(HatchContext db, ReadCostSeed.Board board, IReadOnlyList<EfHatchIssue> issues)
-    {
-        // Without playbooks every row is blocked at once and a scan stops early.
-        db.Playbooks.AddRange(Playbook(board.Todo, board.Doing), Playbook(board.Doing, board.Review));
-
-        var tasks = issues.Select((issue, index) => (issue, index)).Where(t => t.issue.Type == "task").ToList();
-
-        // A tag only runner-0 has, on a third of the tasks in progress: the rows a
-        // task can be pulled from. A task in to do waits for its story to start,
-        // and is never judged for a peer.
-        foreach (var (issue, _) in tasks.Where(t => t.issue.StatusId == board.Doing).Where((_, n) => n % 3 == 0))
-            issue.RunnerTags = RunnerTagColumn.Write([Gpu]);
-
-        // A dependency on a tenth of the tasks, onto an earlier issue in another column.
-        var made = new HashSet<(long, long)>();
-        foreach (var (issue, index) in tasks.Where((_, n) => n % 10 == 5))
-        {
-            for (var j = index - 1 - index % 7; j >= 0; j--)
-            {
-                if (issues[j].StatusId == issue.StatusId) continue;
-                db.Dependencies.Add(new EfHatchIssueDependency { IssueId = issue.Id, DependsOnId = issues[j].Id, CreatedBy = ReadCostSeed.Actor, CreatedAt = Now });
-                made.Add((issue.Id, issues[j].Id));
-                break;
-            }
-        }
-
-        // One ring, so the attention read has a deadlock to find: a story A in to
-        // do waits on a story B in progress, B waits on its own open child C, and
-        // C waits on A. Made from issues already on the board, in the first
-        // project, which the seed leaves in none of these places: A loses its
-        // parent, B moves to in progress, and C moves under B.
-        // Members that nothing else holds: a question or a date on the issue or
-        // above it is judged before a dependency is, and would hide the ring.
-        var position = issues.Select((issue, n) => (issue.Id, n)).ToDictionary(t => t.Id, t => t.n);
-        var byId = issues.ToDictionary(i => i.Id);
-        bool Free(EfHatchIssue issue)
-        {
-            for (EfHatchIssue? at = issue; at is not null; at = at.ParentId is { } up ? byId[up] : null)
-                if (position[at.Id] % 20 is 7 or 13) return false;
-            return true;
-        }
-
-        var inA = issues.Where(i => i.ProjectId == board.ProjectA).ToList();
-        var a = inA.First(i => i.Type == "story" && i.StatusId == board.Todo && position[i.Id] % 20 is not (7 or 13));
-        var b = inA.First(i => i.Type == "story" && i.StatusId == board.Inbox && Free(i));
-        var c = inA.First(i => i.Type == "task" && i.StatusId == board.Todo && position[i.Id] % 20 is not (7 or 13) && !made.Any(m => m.Item1 == i.Id));
-        a.ParentId = null;
-        b.StatusId = board.Doing;
-        c.ParentId = b.Id;
-        foreach (var (waiting, waitedOn) in new[] { (a, b), (c, a) })
-            db.Dependencies.Add(new EfHatchIssueDependency { IssueId = waiting.Id, DependsOnId = waitedOn.Id, CreatedBy = ReadCostSeed.Actor, CreatedAt = Now });
-
-        for (var i = 0; i < issues.Count; i++)
-        {
-            // The report seed notes only the first hundred issues, and a brief
-            // reads an issue's notes, so the row a read picks would cost more on
-            // the small board for want of anything but size. One note on every
-            // issue the seed left without one makes the boards alike.
-            if (i >= ReadCostSeed.Small.OldComments)
-                db.Comments.Add(new EfHatchComment
-                {
-                    IssueId = issues[i].Id, Author = "ann", Body = "a note", Kind = EfHatchComment.Note, CreatedAt = Now.AddDays(-100).AddHours(i),
-                });
-
-            // An open question on one issue in twenty, never answered.
-            if (i % 20 == 7)
-                db.Comments.Add(new EfHatchComment
-                {
-                    IssueId = issues[i].Id, Author = ReadCostSeed.Actor, Body = "which of the two?", Kind = EfHatchComment.Question,
-                    CreatedAt = Now.AddDays(-2),
-                });
-
-            // Not ready yet, on one in twenty.
-            if (i % 20 == 13) issues[i].ReadyAt = Now.AddDays(3);
-        }
-
-        // The report seed asks its sixty questions of the sixty issues after the
-        // epics, whatever the size of the board, so on a small board the first
-        // task in progress has one and on a large board it has none - and a
-        // read that resolves it reads its questions. Every task in progress that
-        // has none is given one, answered, so the row a read picks looks the same
-        // on both boards.
-        var asked = (await db.Comments.Where(c => c.Kind == EfHatchComment.Question).Select(c => c.IssueId).ToListAsync()).ToHashSet();
-        var questions = tasks.Select(t => t.issue)
-            .Where(t => t.StatusId == board.Doing && !asked.Contains(t.Id))
-            .Select(t => new EfHatchComment
-            {
-                IssueId = t.Id, Author = ReadCostSeed.Actor, Body = "which way?", Kind = EfHatchComment.Question, CreatedAt = Now.AddDays(-5),
-            }).ToList();
-        db.Comments.AddRange(questions);
-        await db.SaveChangesAsync();
-
-        db.Comments.AddRange(questions.Select(q => new EfHatchComment
-        {
-            IssueId = q.IssueId, Author = "ann", Body = "that way", Kind = EfHatchComment.Answer, AnswersId = q.Id, CreatedAt = Now.AddDays(-5).AddMinutes(30),
-        }));
-    }
-
-    private static EfHatchPlaybook Playbook(int from, int to) => new()
-    {
-        FromStatusId = from, ToStatusId = to, Types = "", Shape = "any", Prompt = "do the thing", Model = "sonnet", Effort = "high",
-        DeniedTools = EfHatchPlaybook.WriteDeniedTools(null), CreatedAt = Now, UpdatedAt = Now,
-    };
 
     // ---- The fleet ----
 

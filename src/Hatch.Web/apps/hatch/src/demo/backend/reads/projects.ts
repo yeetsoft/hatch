@@ -1,6 +1,13 @@
 /* The project, its playbooks and the files a repository holds for them. */
 
-import type { ChangelogFilesDto, DependencyFilesDto, KnownFailure, PlaybookFilesDto, ProjectReportNote } from '../../../types';
+import type {
+  ChangelogFilesDto,
+  DependencyFilesDto,
+  KnownFailure,
+  PlaybookFilesDto,
+  ProjectLadder,
+  ProjectReportNote,
+} from '../../../types';
 import { get, json, notFound, type Route } from '../router';
 
 export const routes: Route[] = [
@@ -10,10 +17,10 @@ export const routes: Route[] = [
     const note: ProjectReportNote = { note: null, writtenBy: null, writtenAt: null };
     return json(note);
   }),
-  get('/api/projects/:id/capabilities', ({ state, params }) => {
+  get('/api/projects/:id/capabilities', ({ state, params, query }) => {
     if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
     // Every demo capability is driven by an ambition, so none is loose.
-    return json([]);
+    return json(query.get('loose') === 'true' ? [] : Object.values(state.capabilities).flat());
   }),
   get('/api/projects/:id/known-failures', ({ state, params, query }) => {
     if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
@@ -22,6 +29,16 @@ export const routes: Route[] = [
       .filter((f) => filter === 'all' || (filter === 'true') === (f.retiredAt !== null))
       .sort((a, b) => Date.parse(b.confirmedAt) - Date.parse(a.confirmedAt));
     return json(rows);
+  }),
+  // The demo project has no ladder of its own, so it reads the house scale, and nobody has proposed one.
+  get('/api/projects/:id/ladder', ({ state, params }) => {
+    if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
+    const ladder: ProjectLadder = { version: 0, stages: {}, levels: {}, yaml: '', updatedAt: null, updatedBy: null };
+    return json(ladder);
+  }),
+  get('/api/projects/:id/ladder/proposals', ({ state, params }) => {
+    if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
+    return json([]);
   }),
   get('/api/playbooks', ({ state }) => json(state.playbooks)),
   get('/api/playbook-proposals', () => json([])),
@@ -35,6 +52,7 @@ export const routes: Route[] = [
     return json(files);
   }),
   get('/api/projects/feeds', () => json([])),
+  get('/api/projects/screenings', () => json([])),
   get('/api/changelog-files', () => {
     const files: ChangelogFilesDto = { path: '', elected: [], files: [], electedRemotes: null };
     return json(files);

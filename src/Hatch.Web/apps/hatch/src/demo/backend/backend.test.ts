@@ -114,7 +114,7 @@ describe('what it says', () => {
   });
 
   it('refuses every write, and an unknown route, in words', async () => {
-    for (const [method, path] of [['POST', '/api/projects'], ['DELETE', '/api/issues/CAFE-1'], ['GET', '/api/nothing']]) {
+    for (const [method, path] of [['POST', '/api/projects'], ['DELETE', '/api/issues/CAFE-1'], ['PUT', '/api/projects/1/question-clock'], ['GET', '/api/nothing']]) {
       const res = await fetch(path, { method });
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({ error: 'The demo does not do this.' });
@@ -182,6 +182,15 @@ describe('the issue filters', () => {
 
   it('answers every issue with no filter', async () => {
     expect(sorted(await keys(''))).toEqual(sorted(resolved.issues.map((issue) => issue.key)));
+  });
+
+  it('answers a page at a time: limit sets the size, offset skips, and past the end is empty', async () => {
+    const all = await keys('');
+    expect(all.length).toBeGreaterThan(4);
+    expect(await keys('?limit=2')).toEqual(all.slice(0, 2));
+    expect(await keys('?limit=2&offset=2')).toEqual(all.slice(2, 4));
+    expect(await keys(`?offset=${all.length}`)).toEqual([]);
+    expect(await keys(`?limit=2&offset=${all.length + 10}`)).toEqual([]);
   });
 
   it('narrows by type', async () => {
@@ -279,6 +288,14 @@ describe('the cards', () => {
       const move = (resolved.events[card.key] ?? []).find((event) => event.kind === 'status_changed' && event.payload?.toId === card.statusId);
       const issue = resolved.issues.find((candidate) => candidate.key === card.key);
       expect(card.enteredColumnAt, card.key).toBe(move?.at ?? issue?.createdAt);
+    }
+  });
+
+  it('carry the time anything last happened on their issue', async () => {
+    const board = await read<Board>('/api/board');
+    for (const card of board.issues) {
+      const issue = resolved.issues.find((candidate) => candidate.key === card.key);
+      expect(card.activityAt, card.key).toBe(issue?.updatedAt);
     }
   });
 

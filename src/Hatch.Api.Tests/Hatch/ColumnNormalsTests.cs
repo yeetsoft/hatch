@@ -164,6 +164,13 @@ public class ColumnNormalsTests
     private static HatchContext NewDb() =>
         new(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
+    private static Task<PriorityTree> TreeAsync(HatchContext db) =>
+        PriorityTree.ForAsync(db, new StubActorDirectory(), default, ignoreFilters: true);
+
+    private static async Task<IReadOnlyList<ColumnNormals.Normal>> ReadNormalsAsync(
+        ColumnNormals normals, HatchContext db, List<EfHatchStatus> statuses, DateTimeOffset now) =>
+        await normals.ForAsync(db, statuses, now, await TreeAsync(db), default);
+
     private static async Task<List<EfHatchStatus>> SeedBoardAsync(HatchContext db)
     {
         db.Projects.Add(new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now });
@@ -222,9 +229,9 @@ public class ColumnNormalsTests
         await AddStaysAsync(db, statuses, 10, 600);
         var normals = new ColumnNormals();
 
-        var first = await normals.ForAsync(db, statuses, Now, default);
+        var first = await ReadNormalsAsync(normals, db, statuses, Now);
         await AddStaysAsync(db, statuses, 20, 6000);
-        var second = await normals.ForAsync(db, statuses, Now.AddMinutes(4), default);
+        var second = await ReadNormalsAsync(normals, db, statuses, Now.AddMinutes(4));
 
         Assert.Equal(600, SecondsOf(first, statuses[2].Id));
         Assert.Equal(600, SecondsOf(second, statuses[2].Id));
@@ -238,9 +245,9 @@ public class ColumnNormalsTests
         await AddStaysAsync(db, statuses, 10, 600);
         var normals = new ColumnNormals();
 
-        await normals.ForAsync(db, statuses, Now, default);
+        await ReadNormalsAsync(normals, db, statuses, Now);
         await AddStaysAsync(db, statuses, 20, 6000);
-        var later = await normals.ForAsync(db, statuses, Now.AddMinutes(5), default);
+        var later = await ReadNormalsAsync(normals, db, statuses, Now.AddMinutes(5));
 
         Assert.Equal(6000, SecondsOf(later, statuses[2].Id));
     }
@@ -253,11 +260,11 @@ public class ColumnNormalsTests
         await AddStaysAsync(db, statuses, 10, 600);
         var normals = new ColumnNormals();
 
-        var first = await normals.ForAsync(db, statuses, Now, default);
+        var first = await ReadNormalsAsync(normals, db, statuses, Now);
         Assert.Contains(first, n => n.StatusId == statuses[2].Id);
 
         statuses[2].IsDeferred = true;
-        var second = await normals.ForAsync(db, statuses, Now.AddSeconds(1), default);
+        var second = await ReadNormalsAsync(normals, db, statuses, Now.AddSeconds(1));
 
         Assert.DoesNotContain(second, n => n.StatusId == statuses[2].Id);
     }
@@ -270,12 +277,127 @@ public class ColumnNormalsTests
         await AddStaysAsync(db, statuses, 10, 600);
         var normals = new ColumnNormals();
 
+        var tree = await TreeAsync(db);
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => normals.ForAsync(db, statuses, Now, cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => normals.ForAsync(db, statuses, Now, tree, cancelled.Token));
 
-        var answer = await normals.ForAsync(db, statuses, Now.AddSeconds(1), default);
+        var answer = await ReadNormalsAsync(normals, db, statuses, Now.AddSeconds(1));
 
         Assert.Equal(600, SecondsOf(answer, statuses[2].Id));
+    }
+
+    // ---- ForAsync: paused time ----
+
+    private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
+
+    /// <summary>One finished stay in <c>doing</c>, from <paramref name="entered"/> to <paramref name="left"/>.</summary>
+    private static async Task<EfHatchIssue> AddStayAsync(
+        HatchContext db, List<EfHatchStatus> statuses, DateTimeOffset entered, DateTimeOffset left, long? parentId = null)
+    {
+        var project = await db.Projects.SingleAsync();
+        var issue = new EfHatchIssue
+        {
+            ProjectId = project.Id, Number = project.NextIssueNumber++, Type = "task", Title = "a task",
+            StatusId = statuses[3].Id, Rank = 100, ParentId = parentId, CreatedBy = "hatch",
+            CreatedAt = entered.AddDays(-1), UpdatedAt = left,
+        };
+        db.Issues.Add(issue);
+        await db.SaveChangesAsync();
+        db.IssueEvents.Add(Moved(issue.Id, entered, statuses[1], statuses[2]));
+        db.IssueEvents.Add(Moved(issue.Id, left, statuses[2], statuses[3]));
+        await db.SaveChangesAsync();
+        return issue;
+    }
+
+    /// <summary>Paused at <paramref name="from"/> and set back at <paramref name="to"/>, so the row sets no level today.</summary>
+    private static async Task PauseAsync(HatchContext db, long issueId, DateTimeOffset from, DateTimeOffset to)
+    {
+        EfHatchIssueEvent Changed(string was, string now, DateTimeOffset at) => new()
+        {
+            IssueId = issueId, Actor = "someone", Kind = EfHatchIssueEvent.PriorityChanged, At = at,
+            Payload = $"{{\"from\":\"{was}\",\"to\":\"{now}\"}}",
+        };
+
+        db.IssueEvents.Add(Changed("inherit", "paused", from));
+        db.IssueEvents.Add(Changed("paused", "inherit", to));
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<long?> DoingNormalAsync(HatchContext db, List<EfHatchStatus> statuses) =>
+        SecondsOf(await ReadNormalsAsync(new ColumnNormals(), db, statuses, Now), statuses[2].Id);
+
+    // Two paused stays of ten move the ninetieth percentile, so it cannot pass by being an outlier.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task APausedStay_CountsOnlyItsUnpausedTime(int paused)
+    {
+        var db = NewDb();
+        var statuses = await SeedBoardAsync(db);
+        var left = Now.AddDays(-1);
+        for (var i = 0; i < 10; i++)
+        {
+            if (i >= paused)
+            {
+                await AddStayAsync(db, statuses, left - Hour, left);
+                continue;
+            }
+
+            var issue = await AddStayAsync(db, statuses, left - TimeSpan.FromDays(10) - Hour, left);
+            await PauseAsync(db, issue.Id, left - TimeSpan.FromDays(10), left);
+        }
+
+        Assert.Equal(3600, await DoingNormalAsync(db, statuses));
+    }
+
+    [Fact]
+    public async Task APauseTakenBeforeTheWindow_IsLeftOutToo()
+    {
+        var db = NewDb();
+        var statuses = await SeedBoardAsync(db);
+        for (var i = 0; i < 10; i++)
+        {
+            var issue = await AddStayAsync(db, statuses, Now.AddDays(-50), Now.AddDays(-29));
+            await PauseAsync(db, issue.Id, Now.AddDays(-50) + Hour, Now.AddDays(-31));
+        }
+
+        // The hour before the pause and the two days after it.
+        Assert.Equal(49 * 3600, await DoingNormalAsync(db, statuses));
+    }
+
+    [Fact]
+    public async Task APauseFromAnEpicAbove_CountsLikeTheIssuesOwn()
+    {
+        var db = NewDb();
+        var statuses = await SeedBoardAsync(db);
+        var epic = new EfHatchIssue
+        {
+            ProjectId = (await db.Projects.SingleAsync()).Id, Number = 1000, Type = "epic", Title = "an epic",
+            StatusId = statuses[0].Id, Rank = 1, CreatedBy = "hatch", CreatedAt = Now.AddDays(-30), UpdatedAt = Now,
+        };
+        db.Issues.Add(epic);
+        await db.SaveChangesAsync();
+
+        var left = Now.AddDays(-1);
+        for (var i = 0; i < 10; i++)
+            await AddStayAsync(db, statuses, left - TimeSpan.FromDays(10) - Hour, left, epic.Id);
+        await PauseAsync(db, epic.Id, left - TimeSpan.FromDays(10), left);
+
+        Assert.Equal(3600, await DoingNormalAsync(db, statuses));
+    }
+
+    [Fact]
+    public async Task AStayPausedFromEntryToExit_IsNotOneOfTheTen()
+    {
+        var db = NewDb();
+        var statuses = await SeedBoardAsync(db);
+        var left = Now.AddDays(-1);
+        for (var i = 0; i < 9; i++)
+            await AddStayAsync(db, statuses, left - Hour, left);
+        var issue = await AddStayAsync(db, statuses, left - Hour, left);
+        await PauseAsync(db, issue.Id, left - Hour, left);
+
+        Assert.Null(await DoingNormalAsync(db, statuses));
     }
 }

@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Text.Json;
+using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Chat;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Hatch.Api.Tests.Chat;
 
@@ -502,15 +504,9 @@ public class SlackChatProviderListenTests
 
     public static TheoryData<string> EventsNothingHandlesYet() => new()
     {
-        Message("channel"),
-        Message("group"),
-        Message("im"),
-        Message("mpim"),
         Event($"\"type\":\"reaction_added\",\"user\":\"U1\",\"reaction\":\"{Unread}\",\"item\":{{\"channel\":\"C1\",\"ts\":\"1.5\"}}"),
         Event($"\"type\":\"member_joined_channel\",\"user\":\"U1\",\"channel\":\"{Unread}\""),
         Event($"\"type\":\"link_shared\",\"user\":\"U1\",\"channel\":\"C1\",\"links\":[{{\"url\":\"https://hatch.example/{Unread}\"}}]"),
-        "{\"envelope_id\":\"env-e\",\"type\":\"slash_commands\",\"payload\":{\"command\":\"/hatch\",\"user_id\":\"U1\","
-            + $"\"channel_id\":\"C1\",\"text\":\"{Unread}\"}}}}",
     };
 
     [Theory]
@@ -525,6 +521,98 @@ public class SlackChatProviderListenTests
         Assert.Equal(0, handed);
         Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
         Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
+    }
+
+    // ---- a slash command ----
+
+    private const string CommandUrl = "https://hooks.example/commands/secret-address";
+
+    private static string Command(string payload) =>
+        "{\"envelope_id\":\"env-c\",\"type\":\"slash_commands\",\"payload\":{" + payload + "}}";
+
+    private static string HatchCommand(string text, string extra = "") =>
+        $"\"command\":\"/hatch\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"{CommandUrl}\",\"text\":\"{text}\"{extra}";
+
+    private static async Task<(IReadOnlyList<ChatCommand> Seen, FakeSocketConnector Sockets, CapturedLogs Logs)> Commands(params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var (provider, _, sockets, logs) = Build(script.ToArray());
+        var seen = new List<ChatCommand>();
+
+        await provider.ListenAsync(
+            AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, seen.Add, default);
+
+        return (seen, sockets, logs);
+    }
+
+    [Fact]
+    public async Task ACommand_IsReadAndAcknowledged_WithItsWordsAndItsAddress()
+    {
+        var (seen, sockets, _) = await Commands(Command(HatchCommand("bug The export page will not load")));
+
+        var command = Assert.Single(seen);
+        Assert.Equal(("U1", "C1", "bug The export page will not load", CommandUrl), (command.MemberId, command.ChannelId, command.Text, command.ReplyUrl));
+        Assert.Equal(["{\"envelope_id\":\"env-c\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task ACommandWithNoText_IsStillACommand_WithEmptyWords()
+    {
+        var (seen, _, _) = await Commands(Command(
+            $"\"command\":\"/hatch\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"{CommandUrl}\""));
+
+        Assert.Equal("", Assert.Single(seen).Text);
+    }
+
+    [Theory]
+    [InlineData("\"command\":\"/other\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"https://hooks.example/a\",\"text\":\"x\"")]
+    [InlineData("\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"https://hooks.example/a\",\"text\":\"x\"")]
+    [InlineData("\"command\":\"/hatch\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"text\":\"x\"")]
+    [InlineData("\"command\":\"/hatch\",\"channel_id\":\"C1\",\"response_url\":\"https://hooks.example/a\",\"text\":\"x\"")]
+    [InlineData("\"command\":\"/hatch\",\"user_id\":\"U1\",\"response_url\":\"https://hooks.example/a\",\"text\":\"x\"")]
+    public async Task ACommandWithAnotherName_OrMissingAPart_IsAcknowledgedAndDropped(string payload)
+    {
+        var (seen, sockets, _) = await Commands(Command(payload));
+
+        Assert.Empty(seen);
+        Assert.Equal(["{\"envelope_id\":\"env-c\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task NoLogLine_HoldsACommandsWordsOrItsAddress()
+    {
+        var (_, _, logs) = await Commands(
+            Command(HatchCommand(Unread)),
+            Command("\"command\":\"/other\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"" + CommandUrl + $"\",\"text\":\"{Unread}\""));
+        var all = string.Join("\n", logs.Messages);
+
+        Assert.DoesNotContain(Unread, all);
+        Assert.DoesNotContain("secret-address", all);
+    }
+
+    [Fact]
+    public async Task ACommandsCallbackThatThrows_IsLoggedByItsType_AndListeningGoesOn()
+    {
+        var script = new[] { Frame.Text(Hello), Frame.Text(Command(HatchCommand(Unread))), Frame.Text(Command(HatchCommand("two"))), Frame.Close() };
+        var (provider, _, _, logs) = Build(script);
+        var texts = new List<string>();
+
+        await provider.ListenAsync(
+            AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, _ => { }, _ => { },
+            c =>
+            {
+                texts.Add(c.Text);
+                if (c.Text == Unread) throw new InvalidOperationException(Unread + CommandUrl);
+            },
+            default);
+
+        Assert.Equal([Unread, "two"], texts);
+        var all = string.Join("\n", logs.Messages);
+        Assert.Contains("InvalidOperationException", all);
+        Assert.DoesNotContain(Unread, all);
+        Assert.DoesNotContain("secret-address", all);
     }
 
     [Fact]
@@ -575,6 +663,17 @@ public class SlackChatProviderListenTests
     [InlineData(ReplyFields)]
     [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.9\",\"text\":\"secret-unread-words\"")]
     [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"thread_ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData(DirectFields + ",\"bot_id\":\"B1\",\"text\":\"secret-unread-words\"")]
+    [InlineData("\"channel_type\":\"im\",\"user\":\"UBOT\",\"channel\":\"D1\",\"ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData(DirectFields + ",\"subtype\":\"message_changed\",\"text\":\"secret-unread-words\"")]
+    [InlineData(DirectFields + ",\"text\":\"\"")]
+    [InlineData("\"channel_type\":\"mpim\",\"user\":\"U1\",\"channel\":\"G1\",\"ts\":\"1.9\",\"thread_ts\":\"1.5\",\"text\":\"<@UBOT> secret-unread-words\"")]
+    [InlineData("\"channel_type\":\"mpim\",\"user\":\"U1\",\"channel\":\"G1\",\"ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData(PostFields + ",\"bot_id\":\"B1\",\"text\":\"secret-unread-words\"")]
+    [InlineData(PostFields + ",\"subtype\":\"message_changed\",\"text\":\"secret-unread-words\"")]
+    [InlineData(PostFields + ",\"subtype\":\"channel_join\",\"text\":\"secret-unread-words\"")]
+    [InlineData(PostFields + ",\"text\":\"<@UBOT> secret-unread-words\"")]
+    [InlineData(PostFields + ",\"text\":\"\"")]
     [InlineData("\"channel\":\"C1\",\"ts\":\"1.9\",\"thread_ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
     public async Task AnyOtherMessage_IsAcknowledgedAndDropped_AndItsWordsAreNotLogged(string fields)
     {
@@ -586,6 +685,53 @@ public class SlackChatProviderListenTests
         Assert.Equal(0, handed);
         Assert.Equal(["{\"envelope_id\":\"env-r\"}"], sockets.Connection.Sent);
         Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
+    }
+
+    private const string PostFields = "\"channel_type\":\"channel\",\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\"";
+
+    [Theory]
+    [InlineData("channel", "")]
+    [InlineData("channel", ",\"thread_ts\":\"1.5\"")]
+    [InlineData("group", "")]
+    [InlineData("group", ",\"subtype\":\"file_share\"")]
+    public async Task APersonsPostToAChannel_IsRead_AsItsOwnThread(string channelType, string more)
+    {
+        var got = Assert.Single(await Replies(Reply(
+            $"\"channel_type\":\"{channelType}\",\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"text\":\"the menu\"{more}")));
+
+        Assert.Equal("1.5", got.MessageId);
+        Assert.Equal("1.5", got.ThreadId);
+        Assert.Equal(channelType, got.ChannelType);
+        Assert.Equal("the menu", got.Text);
+    }
+
+    private const string DirectFields = "\"channel_type\":\"im\",\"user\":\"U1\",\"channel\":\"D1\",\"ts\":\"1.5\"";
+
+    [Theory]
+    [InlineData("im", "the menu", "the menu")]
+    [InlineData("im", "<@UBOT> the menu", "the menu")]
+    [InlineData("mpim", "<@UBOT> the menu", "the menu")]
+    [InlineData("mpim", "the menu <@UBOT|hatch>", "the menu")]
+    public async Task APersonsDirectMessage_IsRead_AsItsOwnThread(string channelType, string text, string read)
+    {
+        var got = Assert.Single(await Replies(Reply(
+            $"\"channel_type\":\"{channelType}\",\"user\":\"U1\",\"channel\":\"D1\",\"ts\":\"1.5\",\"text\":\"{text}\"")));
+
+        Assert.Equal("1.5", got.MessageId);
+        Assert.Equal("1.5", got.ThreadId);
+        Assert.Equal(channelType, got.ChannelType);
+        Assert.Equal(read, got.Text);
+        Assert.Empty(got.Members);
+    }
+
+    [Fact]
+    public async Task AReplyInADirectMessage_IsReadAsAReply()
+    {
+        var got = Assert.Single(await Replies(Reply(
+            "\"channel_type\":\"im\",\"user\":\"U1\",\"channel\":\"D1\",\"ts\":\"1.9\",\"thread_ts\":\"1.5\",\"text\":\"more detail\"")));
+
+        Assert.Equal("1.9", got.MessageId);
+        Assert.Equal("1.5", got.ThreadId);
     }
 
     [Fact]
@@ -602,6 +748,60 @@ public class SlackChatProviderListenTests
         Assert.Equal(2, seen);
         Assert.Equal(ChatListenEndKind.Reopen, end.Kind);
         Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
+    }
+
+    // ---- a reaction ----
+
+    private static string Reaction(string eventFields) =>
+        "{\"envelope_id\":\"env-x\",\"type\":\"events_api\",\"payload\":{\"type\":\"event_callback\","
+        + "\"authorizations\":[{\"user_id\":\"UBOT\",\"is_bot\":true}],"
+        + "\"event\":{\"type\":\"reaction_added\"," + eventFields + "}}}";
+
+    private const string ReactionFields = "\"user\":\"U1\",\"reaction\":\"ticket\",\"item\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+    [Fact]
+    public async Task AReactionIsRead_IntoEveryPart()
+    {
+        var got = Assert.Single(await Reactions(Reaction(ReactionFields)));
+
+        Assert.Equal("U1", got.MemberId);
+        Assert.Equal("C1", got.ChannelId);
+        Assert.Equal("1.5", got.MessageId);
+        Assert.Equal("ticket", got.Name);
+    }
+
+    [Fact]
+    public async Task TheAppsOwnReaction_IsDropped()
+    {
+        var fields = "\"user\":\"UBOT\",\"reaction\":\"ticket\",\"item\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+        Assert.Empty(await Reactions(Reaction(fields)));
+    }
+
+    [Fact]
+    public async Task AReactionOnTheAppsOwnMessage_IsDropped()
+    {
+        var fields = "\"user\":\"U1\",\"item_user\":\"UBOT\",\"reaction\":\"ticket\",\"item\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+        Assert.Empty(await Reactions(Reaction(fields)));
+    }
+
+    [Fact]
+    public async Task ASkinTone_IsCutFromTheName()
+    {
+        var fields = "\"user\":\"U1\",\"reaction\":\"+1::skin-tone-2\",\"item\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+        var got = Assert.Single(await Reactions(Reaction(fields)));
+
+        Assert.Equal("+1", got.Name);
+    }
+
+    [Fact]
+    public async Task AReactionOnAFileItem_IsDropped()
+    {
+        var fields = "\"user\":\"U1\",\"reaction\":\"ticket\",\"item\":{\"type\":\"file\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+        Assert.Empty(await Reactions(Reaction(fields)));
     }
 
     [Fact]
@@ -672,6 +872,251 @@ public class SlackChatProviderListenTests
         await provider.ListenAsync(AppToken, _ => Task.CompletedTask, seen.Add, default);
 
         return seen;
+    }
+
+    private static async Task<IReadOnlyList<ChatReactionAdded>> Reactions(params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var (provider, _, _, _) = Build(script.ToArray());
+        var seen = new List<ChatReactionAdded>();
+
+        await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, seen.Add, _ => { }, default);
+
+        return seen;
+    }
+
+    // ---- a link to a ticket pasted into a message ----
+
+    private const string Home = "https://hatch.example";
+
+    private static string LinkShared(params string[] urls) => Event(
+        "\"type\":\"link_shared\",\"user\":\"U1\",\"channel\":\"C1\",\"message_ts\":\"1700000000.000100\",\"links\":["
+        + string.Join(",", urls.Select(u => $"{{\"domain\":\"hatch.example\",\"url\":\"{u}\"}}")) + "]");
+
+    private static async Task<(IReadOnlyList<ChatLinkShared> Seen, FakeSocketConnector Sockets, CapturedLogs Logs)> Links(
+        bool withLinks, Action<ChatLinkShared>? linked, params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var http = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, OpenReply));
+        var sockets = new FakeSocketConnector(new FakeConnection(script.ToArray()));
+        var logs = new CapturedLogs();
+        var chatLinks = withLinks ? new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Home })) : null;
+        var provider = new SlackChatProvider(
+            new StubHttpClientFactory(http), new LoggerFactory([logs]).CreateLogger<SlackChatProvider>(), sockets, chatLinks);
+        var seen = new List<ChatLinkShared>();
+
+        await provider.ListenAsync(
+            AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { },
+            linked ?? seen.Add, default);
+
+        return (seen, sockets, logs);
+    }
+
+    [Fact]
+    public async Task APastedLink_IsReadInFull_AndAcknowledged_WithOnlyTheAddressesThatNameATicket()
+    {
+        var ticket = $"{Home}/issues/DEMO-12?tab=1";
+        var (seen, sockets, _) = await Links(true, null, LinkShared(ticket, $"{Home}/board", "https://other.example/issues/DEMO-1", $"{Home}/issues/HA-3#c-4"));
+
+        var shared = Assert.Single(seen);
+        Assert.Equal(("C1", "1700000000.000100"), (shared.ChannelId, shared.MessageId));
+        Assert.Equal([ticket, $"{Home}/issues/HA-3#c-4"], shared.Urls);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task APastedLink_ToNoTicket_IsAcknowledgedAndHandsNothingOn()
+    {
+        var (seen, sockets, _) = await Links(true, null, LinkShared($"{Home}/board", $"{Home}/issues/DEMO-12/edit"));
+
+        Assert.Empty(seen);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task APastedLink_WithNoAddressForTheInstall_HandsNothingOn()
+    {
+        var (seen, sockets, _) = await Links(false, null, LinkShared($"{Home}/issues/DEMO-12"));
+
+        Assert.Empty(seen);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task APastedLink_WithAPartMissing_HandsNothingOn()
+    {
+        var noMessage = Event($"\"type\":\"link_shared\",\"channel\":\"C1\",\"links\":[{{\"url\":\"{Home}/issues/DEMO-12\"}}]");
+        var noLinks = Event("\"type\":\"link_shared\",\"channel\":\"C1\",\"message_ts\":\"1.5\"");
+
+        var (seen, _, _) = await Links(true, null, noMessage, noLinks);
+
+        Assert.Empty(seen);
+    }
+
+    [Fact]
+    public async Task ALinkedCallbackThatThrows_IsLoggedByItsTypeAlone_AndTheListenGoesOn()
+    {
+        var calls = 0;
+        var (_, sockets, logs) = await Links(
+            true, _ => { calls++; throw new InvalidOperationException("secret-words-in-here"); },
+            LinkShared($"{Home}/issues/DEMO-12"), LinkShared($"{Home}/issues/DEMO-13"));
+
+        Assert.Equal(2, calls);
+        Assert.Equal(2, sockets.Connection.Sent.Count);
+        var logged = string.Join("\n", logs.Messages);
+        Assert.Contains("linked callback failed: InvalidOperationException", logged);
+        Assert.DoesNotContain("secret-words-in-here", logged);
+    }
+
+    // ---- a link to a ticket in another app's message ----
+
+    private static string AppMessage(string fields) => Event(
+        "\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1700000000.000200\"," + fields);
+
+    /// <summary>An envelope that names the app's own id and member id, for the cases that must tell it apart.</summary>
+    private static string AppMessageOfApp(string fields) =>
+        "{\"envelope_id\":\"env-e\",\"type\":\"events_api\",\"payload\":{\"type\":\"event_callback\",\"api_app_id\":\"A1\","
+        + "\"authorizations\":[{\"is_bot\":true,\"user_id\":\"UAPP\"}],"
+        + "\"event\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1700000000.000200\"," + fields + "}}}";
+
+    private static string Ticket(int n = 12) => $"{Home}/issues/DEMO-{n}";
+
+    private static async Task<(IReadOnlyList<ChatLinkShared> Seen, IReadOnlyList<ChatMessagePosted> Messaged, FakeSocketConnector Sockets, CapturedLogs Logs)> AppLinks(
+        bool withLinks, Action<ChatLinkShared>? linked, params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var http = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, OpenReply));
+        var sockets = new FakeSocketConnector(new FakeConnection(script.ToArray()));
+        var logs = new CapturedLogs();
+        var chatLinks = withLinks ? new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Home })) : null;
+        var provider = new SlackChatProvider(
+            new StubHttpClientFactory(http), new LoggerFactory([logs]).CreateLogger<SlackChatProvider>(), sockets, chatLinks);
+        var seen = new List<ChatLinkShared>();
+        var messaged = new List<ChatMessagePosted>();
+
+        await provider.ListenAsync(
+            AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, messaged.Add, _ => { }, _ => { }, _ => { },
+            linked ?? seen.Add, default);
+
+        return (seen, messaged, sockets, logs);
+    }
+
+    public static TheoryData<string> AnotherAppsMessages() => new()
+    {
+        AppMessage($"\"bot_id\":\"B9\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"app_id\":\"A9\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"subtype\":\"bot_message\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"app_id\":\"A9\",\"subtype\":\"file_share\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"app_id\":\"A9\",\"subtype\":\"thread_broadcast\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"app_id\":\"A9\",\"subtype\":\"me_message\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"bot_id\":\"B9\",\"subtype\":\"bot_message\",\"text\":\"see <{Ticket()}|DEMO-12>\""),
+    };
+
+    [Theory]
+    [MemberData(nameof(AnotherAppsMessages))]
+    public async Task ALinkInAnotherAppsMessage_IsRead_AndAcknowledged(string frame)
+    {
+        var (seen, _, sockets, _) = await AppLinks(true, null, frame);
+
+        var shared = Assert.Single(seen);
+        Assert.Equal(("C1", "1700000000.000200"), (shared.ChannelId, shared.MessageId));
+        Assert.Equal([Ticket()], shared.Urls);
+        Assert.Equal("1700000000.000200", shared.ThreadId);
+        Assert.True(shared.ByApp);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task ALinkInAnotherAppsMessage_InAThread_NamesTheThread()
+    {
+        var (seen, _, _, _) = await AppLinks(true, null, AppMessage($"\"bot_id\":\"B9\",\"thread_ts\":\"1700000000.000100\",\"text\":\"{Ticket()}\""));
+
+        Assert.Equal("1700000000.000100", Assert.Single(seen).ThreadId);
+    }
+
+    [Fact]
+    public async Task ALinkInAnotherAppsThreadBroadcast_NamesTheThreadItBelongsTo()
+    {
+        var (seen, _, _, _) = await AppLinks(true, null, AppMessage($"\"bot_id\":\"B9\",\"subtype\":\"thread_broadcast\",\"thread_ts\":\"1700000000.000100\",\"text\":\"{Ticket()}\""));
+
+        Assert.Equal("1700000000.000100", Assert.Single(seen).ThreadId);
+    }
+
+    [Fact]
+    public async Task Links_InTheTextBlocksAndAttachments_AreEachRead_OnceAndInOrder_WithAmpersandsRestored()
+    {
+        var inText = $"{Ticket(1)}?a=1&amp;b=2";
+        var frame = AppMessage(
+            $"\"bot_id\":\"B9\",\"text\":\"<{inText}|one> and {Ticket(2)}) not {Home}/board\","
+            + $"\"blocks\":[{{\"type\":\"section\",\"text\":{{\"type\":\"mrkdwn\",\"text\":\"<{Ticket(3)}>\"}}}},"
+            + $"{{\"type\":\"actions\",\"elements\":[{{\"type\":\"button\",\"url\":\"{Ticket(2)}\"}}]}}],"
+            + $"\"attachments\":[{{\"title_link\":\"{Ticket(4)}\",\"fields\":[{{\"value\":\"[{Ticket(5)}]\"}}]}}]");
+
+        var (seen, _, _, _) = await AppLinks(true, null, frame);
+
+        Assert.Equal([$"{Ticket(1)}?a=1&b=2", Ticket(2), Ticket(3), Ticket(4), Ticket(5)], Assert.Single(seen).Urls);
+    }
+
+    [Fact]
+    public async Task AMessageAnAppPostsWithAPersonsToken_IsHandedToBoth_EachOnce()
+    {
+        var frame = AppMessage($"\"channel_type\":\"channel\",\"user\":\"U1\",\"app_id\":\"A9\",\"text\":\"look {Ticket()}\"");
+
+        var (seen, messaged, _, _) = await AppLinks(true, null, frame);
+
+        Assert.Single(seen);
+        Assert.Single(messaged);
+    }
+
+    public static TheoryData<string> MessagesThatGiveNoCard() => new()
+    {
+        AppMessageOfApp($"\"user\":\"UAPP\",\"bot_id\":\"B1\",\"text\":\"{Ticket()}\""),
+        AppMessageOfApp($"\"app_id\":\"A1\",\"bot_id\":\"B1\",\"text\":\"{Ticket()}\""),
+        AppMessage($"\"bot_id\":\"B9\",\"subtype\":\"message_changed\",\"message\":{{\"text\":\"{Ticket()}\"}}"),
+        AppMessage($"\"bot_id\":\"B9\",\"subtype\":\"message_deleted\",\"text\":\"{Ticket()}\""),
+        AppMessage($"\"channel_type\":\"channel\",\"user\":\"U1\",\"text\":\"{Ticket()}\""),
+        AppMessage($"\"channel_type\":\"channel\",\"user\":\"U1\",\"subtype\":\"file_share\",\"text\":\"{Ticket()}\""),
+        AppMessage($"\"bot_id\":\"B9\",\"text\":\"{Home}/board and {Home}/issues/DEMO-1/edit\""),
+    };
+
+    [Theory]
+    [MemberData(nameof(MessagesThatGiveNoCard))]
+    public async Task AMessageThatIsNotAnotherAppsWithATicketLink_GivesNothing(string frame)
+    {
+        var (seen, _, sockets, _) = await AppLinks(true, null, frame);
+
+        Assert.Empty(seen);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task AnAppsMessage_WithNoAddressForTheInstall_GivesNothing()
+    {
+        var (seen, _, _, _) = await AppLinks(false, null, AppMessage($"\"bot_id\":\"B9\",\"text\":\"{Ticket()}\""));
+
+        Assert.Empty(seen);
+    }
+
+    [Fact]
+    public async Task AnAppsLinkedCallbackThatThrows_IsLoggedByItsTypeAlone_AndNoAddress()
+    {
+        var calls = 0;
+        var (_, _, sockets, logs) = await AppLinks(
+            true, _ => { calls++; throw new InvalidOperationException("secret-words-in-here"); },
+            AppMessage($"\"bot_id\":\"B9\",\"text\":\"{Ticket()}\""), AppMessage($"\"bot_id\":\"B9\",\"text\":\"{Ticket(13)}\""));
+
+        Assert.Equal(2, calls);
+        Assert.Equal(2, sockets.Connection.Sent.Count);
+        var logged = string.Join("\n", logs.Messages);
+        Assert.Contains("linked callback failed: InvalidOperationException", logged);
+        Assert.DoesNotContain("secret-words-in-here", logged);
+        Assert.DoesNotContain("hatch.example", logged);
     }
 
     private static (SlackChatProvider Provider, StubHttpMessageHandler Http, FakeSocketConnector Sockets, CapturedLogs Logs) Build(

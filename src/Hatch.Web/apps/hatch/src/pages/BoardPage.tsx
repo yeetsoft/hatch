@@ -12,7 +12,7 @@ import {
 } from '@dnd-kit/core';
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Callout, EmptyState } from '@hatch/ui';
+import { Callout, EmptyState, type FlowRole } from '@hatch/ui';
 import { deleteIssue, getAssignees, moveIssue } from '../api/client';
 import { BoardCard, CardPreview } from '../components/BoardCard';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
@@ -38,7 +38,7 @@ import { closeOffer } from '../lib/closeSubtree';
 import type { CloseOffer } from '../lib/closeSubtree';
 import { cascadeEntries, dropConfirmation } from '../lib/confirmations';
 import type { CascadeEntry } from '../lib/confirmations';
-import { boardColumns, columnTracks, narrowColumns } from '../lib/columns';
+import { boardColumns, columnTracks, flowRoles, narrowColumns } from '../lib/columns';
 import { message } from '../lib/errors';
 import {
   DEFAULT_FILTER,
@@ -59,9 +59,11 @@ import {
   writeBoardTypes,
 } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
+import { awaitingHuman, humanWorkBeneath } from '../lib/awaitsHuman';
 import { OPEN_QUEUE, OPEN_TRAINS, OPEN_TRAINS_AT, cardsInScope, withoutOpenQueue, withoutOpenTrains } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
+import { countsOf, fullCount } from '../lib/terminalCounts';
 import type { FlowBoard } from '../lib/flowViz';
 import { whereOnBoard } from '../lib/goTo';
 import { planGoToWork, statusLine } from '../lib/goToWork';
@@ -89,6 +91,7 @@ import { useRemand } from '../lib/useRemand';
 import { dreamHref, remandOffer, remandedSentence, showCloud } from '../lib/remand';
 import type { RemandOffer } from '../lib/remand';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
+import { useFrameDrawn } from '../lib/useFrameGateContext';
 import { useLoaded } from '../lib/useLoaded';
 import { useRunners } from '../lib/useRunners';
 import { readStripShown, writeStripShown } from '../lib/boardStrip';
@@ -138,6 +141,12 @@ function BoardContent() {
   // layout's own PhoneColumn never gets a rows map, so a band would have
   // nowhere to land.
   const [flowViz, setFlowViz] = useState(false);
+  /* The page asks for each Done column's newest cards and each Draft,
+     Breakdown and Backlog column's first. A "Show all" press adds that one
+     column here, and nothing resets it: it holds through reloads and polls
+     until the page is left. The loader changes, so the read goes at once, and
+     useLoaded keeps the old cards on screen until the answer lands. */
+  const [fullColumns, setFullColumns] = useState<ReadonlySet<number>>(() => new Set());
   /* Whether the health strip is drawn. Above the early returns with the other
      state; the strip reads only while it is mounted, so hidden means no read. */
   const [stripShown, setStripShown] = useState(readStripShown);
@@ -160,7 +169,7 @@ function BoardContent() {
   // band or a card holding keyboard focus, whichever last changed it.
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
-  // Above the loader, which reads `filter.blocked`: a hook cannot be called
+  // Above the loader, which reads `filter.needsPerson`: a hook cannot be called
   // before the state it takes its argument from.
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -172,7 +181,7 @@ function BoardContent() {
      initialProject) on the way into local state, rather than off `params`
      or storage on every render - a pasted link's `?project=` wins over
      storage when it names one. The write-back lives in its own
-     effect, below. The rest - the box, Needs me, Blocked, the assignee and Filed
+     effect, below. The rest - the box, Needs a person, the assignee and Filed
      by - is the page's own and is lost when it unmounts, except that Open in
      Search leaves it on the history entry (`onBeforeOpen`), so Back reads it
      here (readBoardFilterState). */
@@ -184,11 +193,11 @@ function BoardContent() {
     project: initialProject(params.get(PROJECT)),
   }));
 
-  // The queue is read for the flow view and for the Blocked switch, which
+  // The queue is read for the flow view and for the Needs a person switch, which
   // works at phone width too, so unlike `flowing` this has no `!stacked`.
-  const queueing = flowing || filter.blocked;
+  const queueing = flowing || filter.needsPerson;
   // A changed `load` re-runs useLoaded's effect, so pressing FlowVizControl
-  // or Blocked reads at once rather than waiting for the next 30s tick - see
+  // or Needs a person reads at once rather than waiting for the next 30s tick - see
   // lib/flowViz.ts. Board and queue land under one ledger this way, so the
   // drag/move pause below holds both.
   const {
@@ -197,10 +206,12 @@ function BoardContent() {
     error,
     setError,
     reload,
-  } = useLoaded<FlowBoard>(boardLoader(queueing), {
+  } = useLoaded<FlowBoard>(boardLoader(queueing, fullColumns), {
     everyMs: POLL_MS,
     paused: dragging !== null || moving > 0,
   });
+  // The frame's own reads (the attention bar, the battery) start once the board has drawn.
+  useFrameDrawn(board !== null);
   const { projects, byKey: projectsByKey, loaded } = useProjects();
   const showProjectMark = hasMultipleProjects(projects);
   const scope = useScope();
@@ -370,13 +381,39 @@ function BoardContent() {
   );
 
   const cards = cardsInScope(board?.issues ?? [], scope.keys);
+  /* Which cards have open human work somewhere beneath them. Worked out on `cards`
+     - scoped, never filtered - so a filter hiding the human card does not take
+     the border off the epic it is holding up. */
+  const awaiting = useMemo(() => awaitingHuman(cards, board?.statuses ?? []), [cards, board?.statuses]);
   /* Decided on the whole board, never on `vis`: a story is carried because of
      where its epic stands, not because a filter happens to show it, so the
      type filter hiding an epic hides the stories it carries too. */
-  const { carried: carriedKeys, storiesByEpic } = useMemo(
-    () => carried(cards, cardsInScope(board?.pastHorizon ?? [], scope.keys), board?.statuses ?? [], projectsByKey),
+  const {
+    carried: carriedKeys,
+    storiesByEpic,
+    trimmedByEpic,
+  } = useMemo(
+    () =>
+      carried(
+        cards,
+        cardsInScope(board?.pastHorizon ?? [], scope.keys),
+        board?.statuses ?? [],
+        projectsByKey,
+        board?.trimmedStories ?? {},
+      ),
     [board, cards, projectsByKey, scope.keys],
   );
+  /* How many of a limited column's cards (Done, Draft, Breakdown, Backlog) a
+     limited read left out, and how many it holds in all. Worked out against the cards *loaded* into the column
+     (`cards`: scoped, before the carry and the filter), never the ones drawn:
+     the carry and the filter both take drawn cards away, and a press offered
+     over a column with nothing left out would load nothing. */
+  const leftOut = (status: Status): { unloaded: number; total: number } => {
+    const total = fullCount(countsOf(board), status.id, scope.keys);
+    if (total === null) return { unloaded: 0, total: 0 };
+    const loaded = cards.filter((i) => i.statusId === status.id).length;
+    return { unloaded: Math.max(0, total - loaded), total };
+  };
   /* Which epics have folded their stories away, kept per browser. */
   const [collapsedEpics, setCollapsedEpics] = useState(readCollapsedEpics);
   const toggleEpic = useCallback((key: string) => {
@@ -401,8 +438,8 @@ function BoardContent() {
   }, [filter, filers]);
   /* The work queue keyed by `row.issue.key`, for a lookup rather than a scan:
      null before the queue has landed or when its read failed, and while
-     neither the flow view nor Blocked is asking for it. Cards the Blocked
-     switch reads, and (through `rows`) the bands the flow view draws. */
+     neither the flow view nor Needs a person is asking for it. Cards the
+     Needs a person switch reads, and (through `rows`) the bands the flow view draws. */
   const queueRows = useMemo(
     () => (board?.queue ? new Map(board.queue.map((row) => [row.issue.key, row])) : null),
     [board?.queue],
@@ -415,12 +452,12 @@ function BoardContent() {
      the whole board, exactly as lib/lineage.ts's docstring requires, so a
      parent hidden by the type filter still costs its children no depth. */
   const visible: LineageCard[] = useMemo(() => {
-    const vis = filterCards(cards, shown, storiesByEpic, filter.blocked ? queueRows : null);
+    const vis = filterCards(cards, shown, storiesByEpic, filter.needsPerson ? queueRows : null);
     const carriedCards = vis.filter((c) => !carriedKeys.has(c.key));
     const statusIds: number[] = [];
     for (const c of carriedCards) if (!statusIds.includes(c.statusId)) statusIds.push(c.statusId);
     return statusIds.flatMap((id) => lineage(cards, carriedCards.filter((c) => c.statusId === id)));
-  }, [cards, shown, carriedKeys, storiesByEpic, filter.blocked, queueRows]);
+  }, [cards, shown, carriedKeys, storiesByEpic, filter.needsPerson, queueRows]);
   const visibleKeys = useMemo(() => new Set(visible.map((c) => c.key)), [visible]);
 
   /* The board's own columns. The API sends every status - the issue page needs
@@ -430,6 +467,7 @@ function BoardContent() {
      shelving something, and they are still a click away by key or from their
      parent's Filed under list. */
   const columns = useMemo(() => boardColumns(board?.statuses ?? []), [board?.statuses]);
+  const flow = useMemo(() => flowRoles(board?.statuses ?? []), [board?.statuses]);
   /* A column that shows no card is drawn at half width. Measured over
      `visible` - after the filter, before Column's own waiting fold - so a
      column holding only folded cards keeps its width. Recomputed every render
@@ -555,15 +593,20 @@ function BoardContent() {
 
       try {
         await moveIssue(placed.key, request);
-        await reload();
-        // After the reload, so the board the chicklet sits over already shows the move.
+        // Confirmed as soon as the server accepts it: the repaint above already
+        // shows the move, so the chicklet needs no board read behind it. The
+        // reload is not waited on; its answer replaces the board when it lands.
         if (move) moved(move);
         (onOffer ?? ask)(offer);
+        void reload();
         return 'moved';
       } catch (err) {
+        // The card goes back at once, from the board as it stood before the
+        // drag; the reload that follows is the honest correction.
+        setBoard(board);
         const refusal = wipRefusal(err);
         if (refusal && !override) {
-          await reload();
+          void reload();
           wip.ask(placed.key, refusal, async () => {
             await commitRef.current(placed, fromStatusId, true);
           });
@@ -582,6 +625,14 @@ function BoardContent() {
     commitRef.current = commit;
   }, [commit]);
 
+  /* The columns with cards not loaded, which a drop on the foot of must send to
+     the true bottom (lib/place.ts). Same arithmetic as the header's press. */
+  const limitedIds = columns
+    .filter((s) => leftOut(s).unloaded > 0)
+    .map((s) => s.id)
+    .join(',');
+  const limited = useMemo(() => new Set(limitedIds === '' ? [] : limitedIds.split(',').map(Number)), [limitedIds]);
+
   const onDragEnd = useCallback(
     async (event: DragEndEvent) => {
       setDragging(null);
@@ -596,7 +647,7 @@ function BoardContent() {
         return;
       }
 
-      const placed = place(board.issues, visible, String(event.active.id), event.over ? String(event.over.id) : null);
+      const placed = place(board.issues, visible, String(event.active.id), event.over ? String(event.over.id) : null, limited);
       if (!placed) return;
 
       const drop = async () => {
@@ -613,7 +664,7 @@ function BoardContent() {
         } catch (err) {
           // Nothing is asked here: a move the server refused closed nothing.
           setError(message(err));
-          await reload();
+          void reload();
         } finally {
           setLanding(null);
         }
@@ -624,7 +675,7 @@ function BoardContent() {
       if (sentence) askContribution(placed.key, sentence, drop);
       else await drop();
     },
-    [board, visible, commit, setError, reload, zoneIds, askContribution, askRemand],
+    [board, visible, limited, commit, setError, reload, zoneIds, askContribution, askRemand],
   );
 
   /** The peek's status picker, sending a card to a column by a press rather
@@ -755,6 +806,7 @@ function BoardContent() {
             // with the card drawn.
             await reload();
           },
+          closePeek,
           openQueue: () => queue.current?.open(),
           openTrains: () => trains.current?.open(),
           filters: { filter: shown, projects: offered, onChange: changeFilter },
@@ -969,12 +1021,17 @@ function BoardContent() {
                 projectsByKey={projectsByKey}
                 showProjectMark={showProjectMark}
                 doneHorizonHours={board.doneHorizonHours ?? null}
+                flow={flow.get(status.id)}
                 normals={board.normals ?? []}
                 at={board.at}
                 statuses={board.statuses}
                 stories={storiesByEpic}
                 collapsedEpics={collapsedEpics}
                 onToggleEpic={toggleEpic}
+                awaiting={awaiting}
+                trimmedByEpic={trimmedByEpic}
+                {...leftOut(status)}
+                onShowAll={() => setFullColumns((prev) => new Set(prev).add(status.id))}
               />
             ))}
           </div>
@@ -987,6 +1044,8 @@ function BoardContent() {
                 project={showProjectMark ? (projectsByKey.get(dragging.projectKey) ?? null) : null}
                 statuses={board.statuses}
                 stories={storiesByEpic.get(dragging.key)}
+                trimmed={trimmedByEpic.get(dragging.key) ?? 0}
+                awaitsHuman={awaiting.has(dragging.key)}
               />
             )}
           </DragOverlay>
@@ -1024,6 +1083,7 @@ function BoardContent() {
                   projectsByKey={projectsByKey}
                   showProjectMark={showProjectMark}
                   doneHorizonHours={board.doneHorizonHours ?? null}
+                  flow={flow.get(status.id)}
                   normals={board.normals ?? []}
                   at={board.at}
                   rows={rows}
@@ -1032,6 +1092,10 @@ function BoardContent() {
                   stories={storiesByEpic}
                   collapsedEpics={collapsedEpics}
                   onToggleEpic={toggleEpic}
+                  awaiting={awaiting}
+                  trimmedByEpic={trimmedByEpic}
+                  {...leftOut(status)}
+                  onShowAll={() => setFullColumns((prev) => new Set(prev).add(status.id))}
                 />
               ))}
             </div>
@@ -1052,6 +1116,8 @@ function BoardContent() {
                 project={showProjectMark ? (projectsByKey.get(dragging.projectKey) ?? null) : null}
                 statuses={board.statuses}
                 stories={storiesByEpic.get(dragging.key)}
+                trimmed={trimmedByEpic.get(dragging.key) ?? 0}
+                awaitsHuman={awaiting.has(dragging.key)}
               />
             )}
           </DragOverlay>
@@ -1063,6 +1129,7 @@ function BoardContent() {
         status={peeked ? board.statuses.find((s) => s.id === peeked.statusId) : undefined}
         statuses={board.statuses}
         directory={directory}
+        humanBelow={peeked ? humanWorkBeneath(cards, board.statuses, peeked.key) : []}
         project={peeked && showProjectMark ? (projectsByKey.get(peeked.projectKey) ?? null) : null}
         projectsByKey={projectsByKey}
         onExpedited={() => void reload()}
@@ -1138,6 +1205,39 @@ function contributionSentence(board: Board, placed: Placement): string | null {
 const terminalOf = (statuses: Status[], statusId: number) =>
   statuses.find((s) => s.id === statusId)?.isTerminal ?? false;
 
+const NO_TRIMMED = new Map<string, number>();
+
+/**
+ * What a column says when a limited read left cards out of it: that a filter
+ * may match some of them, if one is on, and the press that loads them. A
+ * filter only sees the cards that are loaded, so without the sentence a short
+ * result over a Done column would read as the whole answer.
+ */
+function ShowAll({
+  unloaded,
+  total,
+  filtering,
+  onShowAll,
+}: {
+  unloaded: number;
+  total: number;
+  filtering: boolean;
+  onShowAll?: () => void;
+}) {
+  if (unloaded <= 0 || !onShowAll) return null;
+
+  return (
+    <>
+      {filtering && (
+        <p className="hatch-column-hidden">The filter may match some of the {unloaded} cards not loaded.</p>
+      )}
+      <button type="button" className="hatch-column-fold hatch-column-showall" onClick={onShowAll}>
+        Show all {total}
+      </button>
+    </>
+  );
+}
+
 /**
  * One column, and the fold that keeps it honest.
  *
@@ -1165,6 +1265,7 @@ export function Column({
   projectsByKey,
   showProjectMark,
   doneHorizonHours,
+  flow,
   normals,
   at,
   rows,
@@ -1173,6 +1274,11 @@ export function Column({
   stories,
   collapsedEpics,
   onToggleEpic,
+  awaiting,
+  trimmedByEpic = NO_TRIMMED,
+  unloaded = 0,
+  total = 0,
+  onShowAll,
 }: {
   status: Status;
   /** The column shows no card and is drawn at half width. */
@@ -1203,6 +1309,8 @@ export function Column({
   showProjectMark: boolean;
   /** The board's done-fold horizon, or null where the fold is off. */
   doneHorizonHours: number | null;
+  /** The column's part in the flow, for the icon a winter look sets where its dot stands. */
+  flow?: FlowRole;
   /** Each column's normal stay, for the chip on a card the server calls aged. */
   normals: ColumnNormal[];
   /** The server's clock at the read, which the time in a column is worked out against. */
@@ -1221,6 +1329,16 @@ export function Column({
   collapsedEpics: Set<string>;
   /** Fold or unfold one epic's stories. */
   onToggleEpic: (key: string) => void;
+  /** The keys of the cards with open human work beneath them - they wear the border. */
+  awaiting: Set<string>;
+  /** Each epic's stories the limited read left out, by epic key; none has no entry. */
+  trimmedByEpic?: Map<string, number>;
+  /** How many of this column's cards the limited read left out - 0 where none, or where the read was not limited. */
+  unloaded?: number;
+  /** What the column holds in all, which "Show all" names. Meaningful only where `unloaded` is above 0. */
+  total?: number;
+  /** Press "Show all": read every card the column holds. */
+  onShowAll?: () => void;
 }) {
   const [showWaiting, setShowWaiting] = useState(false);
 
@@ -1260,7 +1378,13 @@ export function Column({
       ref={setNodeRef}
     >
       <header className="hatch-column-head">
-        <ColumnHead status={status} count={workable.length} asking={asking} doneHorizonHours={doneHorizonHours} />
+        <ColumnHead
+          status={status}
+          count={filtering ? workable.length : workable.length + unloaded}
+          asking={asking}
+          doneHorizonHours={doneHorizonHours}
+          flow={flow}
+        />
       </header>
 
       <div className="hatch-column-cards">
@@ -1285,8 +1409,10 @@ export function Column({
                 spot={spots.get(card.key)}
                 statuses={statuses}
                 stories={stories.get(card.key)}
+                trimmed={trimmedByEpic.get(card.key) ?? 0}
                 collapsed={collapsedEpics.has(card.key)}
                 onToggle={onToggleEpic}
+                awaitsHuman={awaiting.has(card.key)}
               />
             );
           })}
@@ -1302,6 +1428,7 @@ export function Column({
             identical otherwise - and a card that is not where it was left is
             the fastest way to distrust a board. */}
         {filtering && hidden > 0 && <p className="hatch-column-hidden">{hidden} hidden by the filter</p>}
+        <ShowAll unloaded={unloaded} total={total} filtering={filtering} onShowAll={onShowAll} />
       </div>
 
       {/* The drop target, drawn in the column's own colour so the answer to
@@ -1336,12 +1463,18 @@ export function PhoneColumn({
   projectsByKey,
   showProjectMark,
   doneHorizonHours,
+  flow,
   normals,
   at,
   statuses,
   stories,
   collapsedEpics,
   onToggleEpic,
+  awaiting,
+  trimmedByEpic = NO_TRIMMED,
+  unloaded = 0,
+  total = 0,
+  onShowAll,
 }: {
   status: Status;
   cards: LineageCard[];
@@ -1362,6 +1495,8 @@ export function PhoneColumn({
   showProjectMark: boolean;
   /** The board's done-fold horizon, or null where the fold is off. */
   doneHorizonHours: number | null;
+  /** The column's part in the flow, for the icon a winter look sets where its dot stands. */
+  flow?: FlowRole;
   /** Each column's normal stay, for the chip on a card the server calls aged. */
   normals: ColumnNormal[];
   /** The server's clock at the read, which the time in a column is worked out against. */
@@ -1374,6 +1509,16 @@ export function PhoneColumn({
   collapsedEpics: Set<string>;
   /** Fold or unfold one epic's stories. */
   onToggleEpic: (key: string) => void;
+  /** The keys of the cards with open human work beneath them - they wear the border. */
+  awaiting: Set<string>;
+  /** Each epic's stories the limited read left out, by epic key; none has no entry. */
+  trimmedByEpic?: Map<string, number>;
+  /** How many of this column's cards the limited read left out - 0 where none, or where the read was not limited. */
+  unloaded?: number;
+  /** What the column holds in all, which "Show all" names. Meaningful only where `unloaded` is above 0. */
+  total?: number;
+  /** Press "Show all": read every card the column holds. */
+  onShowAll?: () => void;
 }) {
   const [showWaiting, setShowWaiting] = useState(false);
   const [open, setOpen] = useState(() => !startsCollapsed(status));
@@ -1403,7 +1548,13 @@ export function PhoneColumn({
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="hatch-column-head">
-        <ColumnHead status={status} count={workable.length} asking={asking} doneHorizonHours={doneHorizonHours} />
+        <ColumnHead
+          status={status}
+          count={filtering ? workable.length : workable.length + unloaded}
+          asking={asking}
+          doneHorizonHours={doneHorizonHours}
+          flow={flow}
+        />
         {wip && <span className={`hatch-column-wip-note hatch-wip-${wip.tint}`}>{wip.text}</span>}
       </summary>
 
@@ -1423,8 +1574,10 @@ export function PhoneColumn({
                 project={project}
                 statuses={statuses}
                 stories={stories.get(card.key)}
+                trimmed={trimmedByEpic.get(card.key) ?? 0}
                 collapsed={collapsedEpics.has(card.key)}
                 onToggle={onToggleEpic}
+                awaitsHuman={awaiting.has(card.key)}
               />
             );
           })}
@@ -1437,6 +1590,7 @@ export function PhoneColumn({
         )}
 
         {filtering && hidden > 0 && <p className="hatch-column-hidden">{hidden} hidden by the filter</p>}
+        <ShowAll unloaded={unloaded} total={total} filtering={filtering} onShowAll={onShowAll} />
       </div>
     </details>
   );

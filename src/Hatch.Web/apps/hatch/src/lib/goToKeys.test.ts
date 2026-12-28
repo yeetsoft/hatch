@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { GO_TO_LIMIT } from './goTo';
 import { listEntries, listedKeys, mergeAnswer, narrows, needsLookup, scopeToken } from './goToKeys';
-import type { GoToAnswered, GoToEntry, GoToListing } from './goToKeys';
+import type { GoToAnswered, GoToListing } from './goToKeys';
 import type { GoToRowDto, IssueCard, Project } from '../types';
 
 /* Only what the listing reads; the rest of a Project is not its business. */
 const project = (id: number, key: string, lastIssueNumber: number): Project =>
   ({ id, key, name: key, lastIssueNumber }) as Project;
 
-const card = (key: string, title = 'A title'): IssueCard =>
-  ({ key, projectKey: key.slice(0, key.lastIndexOf('-')), type: 'task', title, statusId: 1 }) as IssueCard;
+const card = (key: string, title = 'A title', activityAt?: string): IssueCard =>
+  ({ key, projectKey: key.slice(0, key.lastIndexOf('-')), type: 'task', title, statusId: 1, activityAt }) as IssueCard;
+
+/** A time `days` into 2026, so a larger number is more recent. */
+const day = (days: number): string => new Date(Date.UTC(2026, 0, 1 + days)).toISOString();
 
 const row = (key: string, over: Partial<GoToRowDto> = {}): GoToRowDto => {
   const hyphen = key.lastIndexOf('-');
@@ -23,6 +26,7 @@ const row = (key: string, over: Partial<GoToRowDto> = {}): GoToRowDto => {
     statusId: 2,
     statusName: 'Done',
     statusColor: '#336699',
+    activityAt: '2026-01-01T00:00:00Z',
     ...over,
   };
 };
@@ -35,7 +39,7 @@ const list = (
   allProjects: Project[] = projects,
 ): GoToListing => listEntries({ cards, projects, allProjects, scopeKeys, query });
 
-const keysOf = (listing: GoToListing) => listing.entries.map((entry) => entry.key);
+const keysOf = (listing: Pick<GoToListing, 'entries'>) => listing.entries.map((entry) => entry.key);
 
 const answered = (query: string, rows: string[], more = false, scope = ''): GoToAnswered => ({
   query,
@@ -121,8 +125,8 @@ describe('listEntries', () => {
   it('lists 455 across three projects with the one that fell short left out', () => {
     const { entries, total } = list('455', projects);
 
-    expect(keysOf({ entries, total })[0]).toBe('AER-455');
-    expect(keysOf({ entries, total })).not.toContain('BEN-455');
+    expect(keysOf({ entries })[0]).toBe('AER-455');
+    expect(keysOf({ entries })).not.toContain('BEN-455');
     expect(total).toBe(12);
     expect(entries.every((entry) => !entry.card && !entry.looked)).toBe(true);
     // The three digits are lit in the number, after the hyphen.
@@ -149,7 +153,7 @@ describe('listEntries', () => {
     const cards = [card('AER-7', 'Fix 455 rendering'), card('AER-455', 'Fix 455 rendering')];
     const { entries, total } = list('455', projects, cards);
 
-    const keys = keysOf({ entries, total });
+    const keys = keysOf({ entries });
     expect(keys.filter((key) => key === 'AER-455')).toHaveLength(1);
     expect(keys.indexOf('AER-7')).toBeGreaterThan(keys.indexOf('AER-455'));
     expect(entries.find((entry) => entry.key === 'AER-7')?.field).toBe('title');
@@ -159,14 +163,14 @@ describe('listEntries', () => {
   it('finds title words alone when no key is named', () => {
     const { entries } = list('login bug', projects, [card('AER-7', 'Login bug on mobile'), card('AER-8', 'Other')]);
 
-    expect(keysOf({ entries, total: 0 })).toEqual(['AER-7']);
+    expect(keysOf({ entries })).toEqual(['AER-7']);
   });
 
   it('lists a card past a stale last number, so the page loses nothing it can see', () => {
     const stale = [project(1, 'AER', 3)];
     const { entries, total } = list('7', stale, [card('AER-7', 'Seen already')]);
 
-    expect(keysOf({ entries, total })).toEqual(['AER-7']);
+    expect(keysOf({ entries })).toEqual(['AER-7']);
     expect(total).toBe(1);
     expect(entries[0].card).toBeDefined();
   });
@@ -179,8 +183,81 @@ describe('listEntries', () => {
     expect(entries[0]).toMatchObject({ key: 'FIL-1', outOfScope: true });
   });
 
+  it('lists the issues held most recently active first, and an old key of another project below them', () => {
+    const cards = [
+      card('HA-123', 'Old', day(1)),
+      card('HA-1230', 'Newest', day(30)),
+      card('HA-1231', 'Middle', day(20)),
+      card('ITEM-123', 'Another project', day(2)),
+    ];
+    const both = [project(1, 'HA', 5000), project(2, 'ITEM', 500)];
+    const { entries } = list('123', both, cards);
+
+    // Held cards by activity; the placeholders (none here: every named key is held
+    // except HA-1232 to HA-1239) after the dated ones, by number.
+    expect(keysOf({ entries }).slice(0, 4)).toEqual(['HA-1230', 'HA-1231', 'ITEM-123', 'HA-123']);
+    expect(entries[4].card).toBeUndefined();
+    expect(entries[4].key).toBe('HA-1232');
+  });
+
+  it('puts a card with no time after the dated ones, with the placeholders, by number', () => {
+    const solo = [project(1, 'HA', 40)];
+    const { entries } = list('1', solo, [card('HA-12'), card('HA-13', 'x', day(1))]);
+
+    expect(keysOf({ entries }).slice(0, 4)).toEqual(['HA-13', 'HA-1', 'HA-10', 'HA-11']);
+    expect(keysOf({ entries })).toContain('HA-12');
+  });
+
+  it('lists the issue whose whole key was typed first, then the rest by activity', () => {
+    const solo = [project(1, 'HA', 500)];
+    const cards = [card('HA-4', 'Old', day(1)), card('HA-45', 'New', day(9)), card('HA-40', 'Mid', day(5))];
+
+    expect(keysOf(list('ha4', solo, cards)).slice(0, 3)).toEqual(['HA-4', 'HA-45', 'HA-40']);
+  });
+
+  it('lists a whole key outside the scope before the key typed whole in it', () => {
+    const all = [project(1, 'HA', 40), project(2, 'FIL', 12)];
+    const cards = [card('HA-4', 'In', day(9)), card('FIL-4', 'Out', day(1))];
+    const { entries } = list('ha4', [all[0]], cards, ['HA'], all);
+
+    // Held HA-4 leads the keys it names; HA-40 is a placeholder after it.
+    expect(keysOf({ entries }).slice(0, 2)).toEqual(['HA-4', 'HA-40']);
+    const reverse = list('fil4', [all[0]], cards, ['HA'], all);
+    expect(keysOf(reverse)).toEqual(['FIL-4']);
+    expect(reverse.entries[0].outOfScope).toBe(true);
+  });
+
+  it('lists the title rows most recently active first', () => {
+    const cards = [
+      card('AER-7', 'Fix 455 rendering', day(1)),
+      card('AER-8', 'Fix 455 layout', day(9)),
+      card('AER-9', 'Fix 455 colours', day(5)),
+    ];
+    const { entries } = list('fix 455', projects, cards);
+
+    expect(keysOf({ entries })).toEqual(['AER-8', 'AER-9', 'AER-7']);
+  });
+
+  it('lists a held card past the first fifty keys, since the board’s own come at once', () => {
+    const big = [project(1, 'HA', 100000)];
+    const { entries, unheld } = list('1', big, [card('HA-19991', 'Far', day(3))]);
+
+    expect(entries[0].key).toBe('HA-19991');
+    expect(entries).toHaveLength(GO_TO_LIMIT);
+    expect(unheld).toBeGreaterThan(0);
+  });
+
+  it('counts the keys the numbers name that no card is held for', () => {
+    const solo = [project(1, 'HA', 500)];
+
+    expect(list('455', solo).unheld).toBe(1);
+    expect(list('455', solo, [card('HA-455')]).unheld).toBe(0);
+    // A card past a stale number is no key the numbers name.
+    expect(list('7', [project(1, 'HA', 3)], [card('HA-7')]).unheld).toBe(0);
+  });
+
   it('lists nothing for a blank query', () => {
-    expect(list('  ', projects)).toEqual({ entries: [], total: 0 });
+    expect(list('  ', projects)).toEqual({ entries: [], total: 0, unheld: 0 });
   });
 });
 
@@ -204,15 +281,60 @@ describe('mergeAnswer', () => {
     expect(merged.total).toBe(3);
   });
 
-  it('keeps a key past the end of an incomplete answer, and drops one inside it', () => {
-    const merged = mergeAnswer(list('1', projects), answered('1', ['HA-1', 'HA-12'], true), '1', '');
+  it('drops a placeholder an incomplete answer lacks, since its rows are the most recent', () => {
+    const reply = { ...answered('1', [], true), rows: [row('HA-1', { activityAt: day(1) }), row('HA-12', { activityAt: day(2) })] };
+    const cut = mergeAnswer(list('1', projects), reply, '1', '');
 
-    // HA-10 and HA-11 sit before the last row and are not in it; none sits after.
-    expect(keysOf(merged)).toEqual(['HA-1', 'HA-12']);
+    expect(keysOf(cut)).toEqual(['HA-12', 'HA-1']);
+    expect(cut.total).toBe(2);
+  });
 
-    const cut = mergeAnswer(list('1', projects), answered('1', ['HA-1', 'HA-10'], true), '1', '');
-    expect(keysOf(cut)).toEqual(['HA-1', 'HA-10', 'HA-11', 'HA-12']);
-    expect(cut.total).toBe(4);
+  it('orders the rows as the answer does, most recently active first', () => {
+    const reply: GoToAnswered = {
+      query: '1',
+      scope: '',
+      more: false,
+      rows: [
+        row('HA-1', { activityAt: day(1) }),
+        row('HA-10', { activityAt: day(9) }),
+        row('HA-11', { activityAt: day(5) }),
+        row('HA-12', { activityAt: '2026-01-04T12:00:00+05:00' }),
+      ],
+    };
+    const merged = mergeAnswer(list('1', projects), reply, '1', '');
+
+    // HA-12's offset makes it 07:00 UTC that day: later than day(3) but before day(5).
+    expect(keysOf(merged)).toEqual(['HA-10', 'HA-11', 'HA-12', 'HA-1']);
+  });
+
+  it('keeps the issue typed whole first, after an out-of-scope whole key', () => {
+    const reply: GoToAnswered = {
+      query: 'ha1',
+      scope: '',
+      more: false,
+      rows: [row('HA-10', { activityAt: day(9) }), row('HA-1', { activityAt: day(1) })],
+    };
+
+    expect(keysOf(mergeAnswer(list('ha1', projects), reply, 'ha1', ''))).toEqual(['HA-1', 'HA-10']);
+  });
+
+  it('puts a card’s own time over the answer’s, and the answer’s time where the card has none', () => {
+    const cards = [card('HA-1', 'x', day(20)), card('HA-10')];
+    const reply: GoToAnswered = {
+      query: '1',
+      scope: '',
+      more: false,
+      rows: [row('HA-1', { activityAt: day(1) }), row('HA-10', { activityAt: day(10) }), row('HA-11', { activityAt: day(15) })],
+    };
+
+    expect(keysOf(mergeAnswer(list('1', projects, cards), reply, '1', ''))).toEqual(['HA-1', 'HA-11', 'HA-10']);
+  });
+
+  it('lists the title rows most recently active first after an answer', () => {
+    const cards = [card('AER-7', 'Fix 455 a', day(1)), card('AER-8', 'Fix 455 b', day(9))];
+    const merged = mergeAnswer(list('fix 455', projects, cards), { query: 'fix 455', scope: '', more: false, rows: [] }, 'fix 455', '');
+
+    expect(keysOf(merged)).toEqual(['AER-8', 'AER-7']);
   });
 
   it('never drops a card the page holds', () => {
@@ -226,7 +348,7 @@ describe('mergeAnswer', () => {
     const reply = answered('4', ['HA-4', 'HA-40', 'HA-41', 'HA-45', 'HA-400', 'HA-450']);
     const merged = mergeAnswer(list('45', wide), reply, '45', '');
 
-    // HA-45 and HA-450 exist; the other numbers starting 45 were deleted.
+    // HA-45 and HA-450 exist, the same time, so by number; the others starting 45 were deleted.
     expect(keysOf(merged)).toEqual(['HA-45', 'HA-450']);
     expect(merged.total).toBe(2);
   });
@@ -278,41 +400,52 @@ describe('mergeAnswer', () => {
 
 describe('needsLookup', () => {
   const projects = [project(1, 'HA', 500)];
-  const entries = (query: string, cards: IssueCard[] = []): GoToEntry[] => list(query, projects, cards).entries;
+  const unheld = (query: string, cards: IssueCard[] = []): number => list(query, projects, cards).unheld;
 
   it('asks for a key the page holds no card for', () => {
-    expect(needsLookup(entries('455'), '455', '', null)).toBe(true);
+    expect(needsLookup(unheld('455'), '455', '', null)).toBe(true);
   });
 
-  it('sends nothing when every row to be drawn already has a card', () => {
+  it('sends nothing when every key the numbers name has a card', () => {
     const cards = [card('HA-4'), ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => card(`HA-4${n}`))];
-    const rows = entries('4', cards).slice(0, 11);
+    const solo = [project(1, 'HA', 49)];
 
-    expect(rows.every((entry) => entry.card)).toBe(true);
-    expect(needsLookup(rows, '4', '', null)).toBe(false);
+    expect(list('4', solo, cards).unheld).toBe(0);
+    expect(needsLookup(list('4', solo, cards).unheld, '4', '', null)).toBe(false);
+  });
+
+  it('asks when a key the numbers name has no card, though the first fifty all do', () => {
+    const big = [project(1, 'HA', 1000)];
+    const cards = Array.from({ length: GO_TO_LIMIT }, (_, n) => card(`HA-${n + 1}`));
+    const listing = list('', big, cards);
+
+    expect(listing.unheld).toBe(0);
+    const ones = list('1', big, cards.filter((c) => /^HA-(1|1\d)$/.test(c.key)));
+    expect(ones.entries.slice(0, 11).every((e) => e.card)).toBe(true);
+    expect(needsLookup(ones.unheld, '1', '', null)).toBe(true);
   });
 
   it('sends nothing for a query that names no key', () => {
-    expect(needsLookup(entries('login bug', [card('HA-1', 'Login bug')]), 'login bug', '', null)).toBe(false);
-    expect(needsLookup([], '4', '', null)).toBe(false);
+    expect(needsLookup(unheld('login bug', [card('HA-1', 'Login bug')]), 'login bug', '', null)).toBe(false);
+    expect(needsLookup(0, '4', '', null)).toBe(false);
   });
 
   it('sends nothing for a narrowing query after a complete answer, and asks after an incomplete one', () => {
     const complete = { query: '4', scope: '', more: false };
 
-    expect(needsLookup(entries('45'), '45', '', complete)).toBe(false);
-    expect(needsLookup(entries('45'), '45', '', { ...complete, more: true })).toBe(true);
+    expect(needsLookup(unheld('45'), '45', '', complete)).toBe(false);
+    expect(needsLookup(unheld('45'), '45', '', { ...complete, more: true })).toBe(true);
   });
 
   it('asks again when the query is not narrowed, or the scope has changed', () => {
     const complete = { query: '4', scope: '', more: false };
 
-    expect(needsLookup(entries('5'), '5', '', complete)).toBe(true);
-    expect(needsLookup(entries('45'), '45', '1', complete)).toBe(true);
+    expect(needsLookup(unheld('5'), '5', '', complete)).toBe(true);
+    expect(needsLookup(unheld('45'), '45', '1', complete)).toBe(true);
   });
 
   it('sends nothing for a query that was just answered, complete or not', () => {
-    expect(needsLookup(entries('4'), '4', '', { query: '4', scope: '', more: true })).toBe(false);
+    expect(needsLookup(unheld('4'), '4', '', { query: '4', scope: '', more: true })).toBe(false);
   });
 });
 

@@ -7,13 +7,15 @@ summary: Take an idea to a running ambition in the browser, then every part of h
 
 An ambition is the largest aim Hatch tracks: what you are driving at, written as a few capabilities that each say how anyone would tell it is true. Sessions carve epics under it, a pass at a time, and check every capability against the trunk until all of them hold. Take an ambition when the aim is bigger than one epic and you cannot yet say which epics it needs; take an epic when you already know the work.
 
+An ambition can also begin from a gap on the [Portfolio](readiness) page: **Put on the board** on an area's goal files one ambition for the capabilities in the gap that have nothing behind them.
+
 ## From an idea to a running ambition
 
 Every step below is a press in the browser. Each ends with a link to the part further down that holds the detail. A person who works from a terminal has `hatch capability` and `hatch serves` too, and [the CLI reference](cli-reference) lists them.
 
 ### Say what you want
 
-Open **Ambitions** on the nav bar, or in the phone menu, and press **New ambition**. Pick the project if the dialog has not already, write what you want in plain words, and add images or videos if they help. Say what you are driving at, not how to build it.
+Open **Ambitions** in the Track menu on the nav bar, or behind the **Menu** button on a phone or a narrow window, and press **New ambition**. Pick the project if the dialog has not already, write what you want in plain words, and add images or videos if they help. Say what you are driving at, not how to build it.
 
 Press **Shape**. Hatch files a draft ambition and opens its page. Only a person can press it, because shaping spends a session. It needs a project with a row on the Playbooks page that shapes ambitions, and says so by name where there is none. The form is described in [Shaping an ambition](dreams#shaping-an-ambition), and [A draft ambition](#a-draft-ambition) says what happens next.
 
@@ -85,6 +87,10 @@ A capability is one thing an ambition says has to be true, written as a
 statement and a line saying how anyone would tell. An ambition holds an
 ordered list of them. Each is a row of its own, not text in the description or the
 Specification, so it can be counted and, later, judged.
+
+A capability that sits in an area of [Portfolio](readiness) shows the area and
+the level under its statement, e.g. *Billing, TRL 6* or
+*Alerts › Email alerts, TRL 6*. One in no area shows neither.
 
 A capability belongs to a project, and an ambition may drive it. A person or a
 session can also add one to a project with no ambition, from the project's own
@@ -491,7 +497,8 @@ An open question on the draft holds it the way it holds any ticket, with the
 question's own sentence.
 
 **Starting it.** Starting an ambition is a person's move into the implementation
-column, offered as **Start it** on a `ready` row's Ambitions line and on its own
+column, save for one a [climb](readiness#climbs) files on a level the ladder
+pre-approves, which the board starts. The press is offered as **Start it** on a `ready` row's Ambitions line and on its own
 page header. Unlike Shape it, the press asks first: it names how many
 capabilities a pass will check, how many epics run at once, the budget or that
 none is set, and the pre-approval level, each read fresh when the press is made.
@@ -499,6 +506,11 @@ Confirming is the same plain move a drag already makes, and the row then reads
 `running`. From there [a pass](#passes) runs exactly as it does for any ambition.
 A person who moves a shaped draft back into the from-column gets it shaped
 again.
+
+**A climb's ambition is not shaped before it starts.** The board files it with
+its capabilities already on it, so no session is aimed at it for shaping, even
+where it stands in the from-column of the row that shapes, and it reads `ready`
+there. Once it has been started it is shaped again like any other.
 
 **Both presses are a person's.** Neither is a new route or a new permission -
 each is the ordinary move route, gated the way a drag into that column already
@@ -644,16 +656,18 @@ API is shown beside the field as its own sentence. If the budget cannot be read,
 
 ## The Ambitions page
 
-The Ambitions page, at `/ambitions`, is a top-level link after the magnifying
-glass on the nav bar, and in the phone menu, except for a person who made it
-their home screen (below): the logo is theirs to Ambitions, and a **Board** link
-stands in its place on the bar and in the phone menu. It lists every ambition across every
+The Ambitions page, at `/ambitions`, is the first row of the Track menu on the nav
+bar, and sits under Track behind the **Menu** button on a phone or a narrow
+window, except for a person who made it
+their home screen (below): the logo is theirs to Ambitions, and a **Board** row
+stands in its place in Track, in the bar or behind that button. It lists every ambition across every
 project, in one read, each with the stage it is at and what it needs next. It
 follows the tab's project scope the same way Plan and Ballot do, and nothing is
 stored for it.
 
 A person may make this page their home screen, in the **Home screen** card
-on the Settings page. The root address (`/`) then opens Ambitions, and the
+on the Settings page, where [Portfolio](readiness#the-portfolio-page) is the
+other page offered beside the board. The root address (`/`) then opens Ambitions, and the
 **Hatch** logo leads here too; the board is the default, and what a person
 who has chosen nothing gets. The board is never lost to the choice: it has
 its own address, `/board`, which the **Board** link, the console's
@@ -839,8 +853,9 @@ is a link:
   epic that already existed and was moved under an ambition later is not a
   line.
 - **Decided without you.** A [question](questions-and-decisions) beneath an
-  ambition was answered by a session, or went ahead on its recommendation: the
-  key and what the work went ahead on. It links to the Ballot, under the
+  ambition was answered by a session, went ahead on its recommendation, or was
+  settled by the board after waiting too long: the key and what the work went
+  ahead on. It links to the Ballot, under the
   tab's scope.
 - **Asked you.** A question at the hold level was asked beneath an ambition
   and is still open: the key and the question's first line. Several on one

@@ -33,6 +33,9 @@ Outside `Development` the API logs JSON, one object per line, and Compose sets
 `DOTNET_ENVIRONMENT=Docker` on `migrate` and `api`. So their logs read as JSON
 lines, not as the plain text of a `dotnet run`.
 
+An `api` that came up and then keeps restarting may be running out of memory:
+[a copy runs out of memory](#a-copy-runs-out-of-memory).
+
 ## Docker is not running
 
 - **`the system cannot find the file specified`, naming a pipe or a socket.**
@@ -88,6 +91,9 @@ nothing yet for `docker compose logs` to show.
   ```
   docker compose logs api
   ```
+
+  For a restart after the board has been up, see [a copy runs out of
+  memory](#a-copy-runs-out-of-memory).
 - **`db` is not healthy.** Nothing after it starts. Read:
 
   ```
@@ -802,8 +808,47 @@ and a meter for anything that reads numbers.
   and is what this story (HA-2797) exists to have stopped.
 
 - **Read the meter.** The same numbers are published on the `Hatch.Dispatch`
-  meter, for whatever exporter the installation runs. Hatch ships no exporter and
-  no `/metrics` route. To look at it by hand, install
+  meter. Hatch has no `/metrics` route. It can push them, with the heap, the
+  pools and request time, to a collector; it does so only when asked.
+
+  To turn that on, set `HATCH_OTLP_ENDPOINT` in your shell or the `.env` beside
+  `compose.yaml`, to a full address with a scheme, such as
+  `http://<collector>:4317`, and run `docker compose up -d`. Outside compose the
+  variable is `OTEL_EXPORTER_OTLP_ENDPOINT`. Empty or unset, the API sends
+  nothing and runs no exporter. Four meters are sent, and nothing else:
+
+  - `Microsoft.AspNetCore.Hosting`: `http.server.request.duration`, tagged with
+    the route pattern (`http.route`), the method and the status.
+  - `Npgsql`: the database pool, as `db.client.connection.count` and the wait
+    and pending-request figures beside it.
+  - `System.Runtime`: the .NET heap and the garbage collector, as
+    `dotnet.gc.collections`, `dotnet.gc.heap.total_allocated` and the rest.
+  - `Hatch.Dispatch`: the instruments listed below.
+
+  They arrive as service `hatch-api`, or as `OTEL_SERVICE_NAME` where that is
+  set. No API key's name is in any of them.
+
+  - A bad value does not stop the API; it falls back to `http://localhost:4317`.
+    Give the address in full.
+  - Inside the container, `localhost` is the container itself. Name the
+    collector by its host or its compose service name.
+  - The default protocol is gRPC. Prometheus's OTLP receiver speaks HTTP, so it
+    needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and an address ending
+    `/api/v1/otlp`.
+  - Compose passes only the address. Any other `OTEL_*` variable goes on `api` in
+    a `compose.override.yaml`:
+
+    ```yaml
+    services:
+      api:
+        environment:
+          OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    ```
+
+  - A collector that cannot be reached leaves nothing in the API's log. If
+    nothing arrives, check the address and protocol from the collector's side.
+
+  To look at the meter by hand instead, install
   [`dotnet-counters`](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-counters)
   where the API runs and point it at the process:
 
@@ -819,7 +864,7 @@ and a meter for anything that reads numbers.
   from inside the container needs the tool added to it.
 
 - **Expect no scan from the merge-train poll.** Every runner polls
-  `GET /work/review` every few seconds, so it is built to cost the same on a
+  `GET /work/review` every few seconds (every 30 for one that drives no project), so it is built to cost the same on a
   board of fifty issues and on one of two thousand. It runs no scan and builds no
   priority tree: with nothing in review or merging for the caller it sends two
   statements, and with rows there it reads only those rows and the issues above
@@ -830,6 +875,18 @@ and a meter for anything that reads numbers.
   to anything it reads. If a row moved into merges or a build that passes is not
   acted on within a tick, set that to `0` and say so on the ticket: it turns the
   sharing off.
+- **Expect one tree for the board page.** The board, `GET /board/health`,
+  `GET /attention` and `GET /work/queue` each read every issue to build a
+  priority tree, and opening the board asks three of them together. They share
+  one tree, and the last two one scan load, for up to `Hatch__ReviewShareSeconds`
+  (5 by default), until a write to anything either reads. A second read inside
+  that time builds no tree, so a `TreeBuilds` count of 0 on one of them is
+  right; a count of 1 on every call means the share is off or a write keeps
+  ending it. A question, a dependency, a playbook, a limit or a runner's
+  bounds ends it; a runner's beat does not. A claim does not end it, so the
+  work-in-progress meter may trail one by that long, and a take is never
+  served from it. If a row you changed does not show at the next read, set the
+  setting to `0` and say so on the ticket.
 
 ### Asking Postgres
 
@@ -903,9 +960,13 @@ For example, one row of the answer:
 ```
 { "startedAt": "2026-12-11T04:10:00+00:00", "machine": "api-1",
   "rows": [ { "method": "GET", "route": "api/work/queue", "count": 412,
-              "totalMs": 61800.4, "maxMs": 910, "p50Ms": 100, "p95Ms": 250,
+              "totalMs": 61800.4, "dbMs": 52310.7, "connectionWaitMs": 410.2,
+              "maxMs": 910, "p50Ms": 100, "p95Ms": 250,
               "statements": 7416, "bytes": 3190440, "errors5xx": 0,
-              "scans": 824, "loads": 412 } ] }
+              "scans": 824, "loads": 412, "rows": 5120, "errors4xx": 2 } ],
+  "keys": [ { "key": "runner-a", "count": 3120, "totalMs": 48210.3,
+              "statements": 56160, "rows": 41200, "errors4xx": 12,
+              "errors5xx": 0 } ] }
 ```
 
 The table says which route is slow, not why. [Sizing the
@@ -917,8 +978,34 @@ CPU, memory, threads or database connections.
   far above the median is a route that is sometimes slow, and one with both
   high is slow every time. Then `statements` over `count`: eighteen a request
   is an ordinary dispatch read, and a number that grows with the board or the
-  fleet is a query run in a loop. `errors5xx` over `count` says whether the
-  slow route is also failing.
+  fleet is a query run in a loop. `rows` over `count` is the rows an ordinary
+  request reads, and a number that grows with the board is a read that does not
+  stop. `errors4xx` is the answers from 400 to 499 and `errors5xx` is 500 and
+  up, so over `count` they say whether the slow route is also being refused or
+  failing. A client that went away part-way is counted as neither.
+- **Read `dbMs` and `connectionWaitMs` against `totalMs`.** `dbMs` over
+  `totalMs` is the share of the route's time spent in the database: the
+  commands, from sent until their rows were read. `connectionWaitMs` is the
+  time spent getting a connection - a wait for a free one in the pool, or the
+  opening of a new one - so a number that grows with load says the pool is too
+  small or held too long ([Sizing the API](deployment-overview#sizing-the-api)).
+  Time outside both is the API's own work, or a wait on something else, such as
+  a call to another service. Each is summed over every command and every open,
+  so a route that sends statements at the same moment can show more than
+  `totalMs`. Both are `0` for a route that touches no database, and work
+  outside a request, such as a background job, is not counted.
+- **Find which key sends the load.** `keys` is the same table by the API key
+  a request came with: one row per key name, largest total time first, with
+  `count`, `totalMs`, `statements`, `rows`, `errors4xx` and `errors5xx`. A
+  runner's name is its key's, so the top row names the runner that costs the
+  most, and `statements` over `count` says whether it asks for much each time
+  or asks very often. A request with no key, and every browser request, counts
+  under `no key`; past 256 names the rest count under `other`. It is not a
+  route-by-key table: read `rows` for the route, then `keys` for who, and look
+  at the log lines below to join a slow request to its key. Only a key's name
+  is kept, never its secret, its prefix or its owner, and `top` cuts `keys` as
+  it cuts `rows`. A request that nothing asked about its key counts under `no
+  key` even if it carried one, since counting never checks a key.
 - **The percentiles are buckets.** `p50Ms` and `p95Ms` are the upper edge of a
   fixed bucket (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000 and 10000
   milliseconds), never above `maxMs`. They place a route within a bucket, not
@@ -939,9 +1026,209 @@ CPU, memory, threads or database connections.
   docker compose logs api | grep "Slow request"
   ```
 
-  For example: *Slow request api/work/queue: 1243 ms, 31 statements, 18204
-  bytes*. It names the route pattern and never the path, and the bytes are those
+  For example: *Slow request api/work/queue: 200, 1243 ms, 31 statements, 5120
+  rows, 18204 bytes, 1090 ms in the database, 12 ms waiting for a connection,
+  key runner-a*. It names the route pattern and never the path, and the key's
+  name, or `no key`, it gives the status the
+  request answered (a request that threw reads 500), and the bytes are those
   sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Find one that has not finished.** The line above is written when a request
+  ends, so a request that never ends writes none. One still running past
+  `Hatch__LongRequestMs` (default `10000`, `0` for none) writes one Warning
+  line while it runs, within about a second of passing it, and never a second:
+
+  ```
+  docker compose logs api | grep "Request still running"
+  ```
+
+  For example: *Request still running api/board: GET, 12040 ms so far, 3
+  statements, 48210 rows read, key runner-a*. It names the route pattern and
+  never the path, and the key's name or `no key`, and the statements and rows are those read so far, so a count that is still
+  climbing when you look again is a request that is working, and one that is
+  not is waiting. A request that waits on purpose, a conversation's events or a
+  runner's turns or takeover poll, which wait up to 25 seconds, gets that wait
+  on top, so it writes no line until it has run past 25 seconds plus the bound.
+  The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Find the request that fills the heap.** A request that uses memory until
+  the copy is killed never ends, and writes neither line above. When the heap
+  reaches `Hatch__HeapWarnPercent` (default `80`, `0` for none) of its
+  ceiling, the API writes one Warning line naming every request in flight at
+  that moment, longest-running first:
+
+  ```
+  docker compose logs api | grep "Heap at"
+  ```
+
+  For example: *Heap at 82% of its ceiling (943718400 of 1150844928 bytes), 7
+  requests in flight: POST api/issues/{key}/move 8410 ms 120344 rows 6
+  statements key runner-a; GET api/work/next 210 ms 40 rows 18 statements key
+  no key; ...*. Each request names its key, or `no key`. The
+  ceiling is the limit the runtime holds the heap to, which under a container
+  memory limit is 75% of that limit by default. It is looked at each second
+  and after each full collection, and written once per crossing: it is
+  written again only after the heap has fallen 10 points below the setting and
+  risen back. At most 50 requests are named, then "and N more". The oldest
+  request is not always the one filling the heap, but a request that is both
+  old and reading many rows is the first to look at. The line is written below
+  the ceiling on purpose: the console logger writes from a background queue, so
+  a line logged an instant before a crash may never reach the log. The setting
+  is in [what the API reads](deployment-overview#what-the-api-reads).
+- **Read how the copy stood before a crash.** Every minute the API writes one
+  Information line (`Hatch__PressureLogSeconds`, default `60`, `0` for none),
+  so the log shows how it stood up to the moment it died, though its memory
+  died with it:
+
+  ```
+  docker compose logs api | grep "Pressure:"
+  ```
+
+  For example: *Pressure: heap 943718400 bytes (82%), GC paused 3.5%, pool 30
+  of 30 in use, 0 idle, 12 waiting, quartz 1 in use, 2 idle, 41 threads, 0
+  queued, 7 in flight, 1840 requests in 60s: GET api/board=900; GET
+  api/issues=410; ..., by key: runner-a=1200; runner-b=380; ...*. The fields, by their structured-log names:
+  `HeapBytes` and `HeapPercent` (of the ceiling the runtime holds the heap to,
+  as in the line above); `GcPausePercent`, the share of the interval, not of
+  the time since start, so an interval with no pause reads `0`; `PoolSize`,
+  `PoolInUse`, `PoolIdle` and `PoolWaiting` for the main database pool, where
+  `PoolWaiting` is the requests held for a connection now; `QuartzInUse` and
+  `QuartzIdle` for the scheduler's pool; `Threads` and `Queued` for the thread
+  pool; `InFlight`, the requests running now; `Requests` and `Seconds`, the
+  requests made since the line before and how long ago that was; `Routes`; and
+  `Keys`.
+  `Routes` names the ten routes with the most requests in the interval as
+  `METHOD route=count`, then `and N more=count` for the rest, so `Requests`
+  is always the sum of every route, fast ones included. Routes are named by
+  pattern and never by path. `Keys` is the same count by API key: the ten
+  keys with the most requests in the interval as `name=count`, then `and N
+  more=count` for the rest, and `none` when no request was made; a request with
+  no key counts under `no key`. Only a key's name is written. A pool the API has not opened reads `0`. The
+  first line covers the time since the API started. The setting is in [what the
+  API reads](deployment-overview#what-the-api-reads).
+- **Rows are counted as they are read.** `rows` is the rows the request's
+  commands handed back, added as each is read and not when the reader closes,
+  so a request that was cancelled or threw part-way shows the rows it read
+  before it stopped. Like `statements`, it counts commands sent through
+  Hatch's own Entity Framework contexts: a raw Npgsql command is not counted,
+  and nor are the rows a save reads back.
+
+## A copy runs out of memory
+
+The table of requests [the API keeps](#where-the-time-goes) is in memory, so it
+dies with the copy. What is left of a crash is the log. The commands here read
+Compose's. Under Kubernetes, pipe `kubectl logs --previous <pod>` into the same
+`grep`. The API's own lines are JSON; the examples show only the sentence, which
+is each line's `Message`. Add `-t` to `docker compose logs`, or `--timestamps`
+to `kubectl logs`, to see when each was written.
+
+1. **Know it was memory.** A copy that restarted shows in `docker compose ps -a`
+   as `Restarting`, or as up for much less time than `db`. Under Kubernetes,
+   the `RESTARTS` column of `kubectl get pods` counts them. Read how it ended:
+
+   ```
+   docker compose logs api
+   ```
+
+   It is one of three:
+
+   - `Out of memory.`
+   - `Unhandled exception. System.OutOfMemoryException: ...`. The same cause:
+     the runtime writes one or the other, and exits with code 134. Both are
+     plain text, not JSON.
+   - Nothing at all: the kernel killed the process. The exit code is 137, and
+     `kubectl describe pod <pod>` says `OOMKilled`. The limit the kernel holds
+     also counts memory outside the heap, such as the browser that [prints a
+     report](#the-report-will-not-print), so there may be no heap line.
+
+2. **Find the last heap line before it.** The API writes one when the heap
+   reaches
+   [`Hatch__HeapWarnPercent`](deployment-overview#what-the-api-reads) of its
+   ceiling, naming every request in flight:
+
+   ```
+   docker compose logs api | grep "Heap at"
+   ```
+
+   For example: *Heap at 82% of its ceiling (943718400 of 1150844928 bytes), 2
+   requests in flight: GET api/board 14210 ms 120344 rows 6 statements key
+   runner-1; GET api/work/next 210 ms 40 rows 18 statements key runner-2*.
+
+   The longest-running request is first. The first to suspect is one that is
+   both old and has read many rows. Pass over one that waits on purpose, a
+   conversation's events or a runner's polls, and has read next to nothing.
+   With no heap line (the heap jumped past it, or the line never left the log's
+   queue), go on to steps 3 and 4.
+
+3. **Confirm with that route's own lines.** A request still running past
+   [`Hatch__LongRequestMs`](deployment-overview#what-the-api-reads) writes one:
+
+   ```
+   docker compose logs api | grep "Request still running api/board"
+   ```
+
+   For example: *Request still running api/board: GET, 10480 ms so far, 4
+   statements, 81200 rows read, key runner-1*. A request that died sooner than
+   that has no line of its own.
+
+   One that finished, and took longer than
+   [`Hatch__SlowRequestMs`](deployment-overview#what-the-api-reads), wrote
+   another. It says what the route usually costs:
+
+   ```
+   docker compose logs api | grep "Slow request api/board"
+   ```
+
+   For example: *Slow request api/board: 200, 6120 ms, 6 statements, 118900
+   rows, 2480113 bytes, 4310 ms in the database, 0 ms waiting for a connection,
+   key runner-1*.
+
+4. **Read the pressure lines for the minutes before.** The API writes one every
+   [`Hatch__PressureLogSeconds`](deployment-overview#what-the-api-reads):
+
+   ```
+   docker compose logs api | grep "Pressure:"
+   ```
+
+   For example: *Pressure: heap 943718400 bytes (82%), GC paused 3.5%, pool 30
+   of 30 in use, 0 idle, 12 waiting, quartz 1 in use, 2 idle, 41 threads, 0
+   queued, 7 in flight, 1840 requests in 60s: GET api/board=900; GET
+   api/issues=410; ..., by key: runner-1=1200; runner-2=380; ...*.
+
+   Ask of them: did the heap's share climb over several lines, or jump after
+   the last one? Was `waiting` above 0? Which routes, and which names after `by
+   key:`, grew? [Where the time goes](#where-the-time-goes) says what each
+   figure is.
+
+5. **Name the caller.** The `key` on the lines above is who asked. A runner's
+   name is its key's. `no key` is a browser, or a request without one. To see
+   whether the same caller is still at it:
+
+   ```
+   hatch api GET "/api/diagnostics/requests?top=10"
+   ```
+
+   Its `keys` count only since this copy started, so they do not show what the
+   dead copy saw. With more than one copy, each answers for itself.
+
+6. **With metrics on, look back over days.** Where
+   [`HATCH_OTLP_ENDPOINT`](environment-variables#every-variable) is set, read
+   these, as the meters name them:
+
+   ```
+   dotnet.gc.last_collection.heap.size
+   dotnet.process.memory.working_set
+   dotnet.gc.pause.time
+   http.server.request.duration
+   db.client.connection.count
+   db.client.connection.npgsql.pending_requests
+   ```
+
+   Compare the first, summed over the generations, with the second. Read the
+   request duration by `http.route`. No metric names a key or counts rows.
+   [A busy database](#a-busy-database) says how to turn them on.
+
+7. **Decide what next.** File a ticket with the route, the rows, the key and
+   the heap line. A bigger memory limit buys time, since by default the heap's
+   ceiling is 75% of it. A read that grows with the board grows past that too.
 
 ## A psql shell
 

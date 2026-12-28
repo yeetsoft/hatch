@@ -14,7 +14,9 @@ import {
 import { useRunnersOutlet } from './RunnersLayout';
 import { RunnerBoundsForm } from './RunnerBoundsForm';
 import { RunnerKeyActions } from './RunnerKeyActions';
+import { RunnerConversationsCard } from './RunnerConversationsCard';
 import { RunnerFailures } from './RunnerFailures';
+import { RunnerTakeoverCard } from './RunnerTakeoverCard';
 import { RunnerSettingsForm } from './RunnerSettingsForm';
 import { SecretPanel } from './SecretPanel';
 import {
@@ -36,7 +38,7 @@ import { useMe } from '../lib/useMe';
 import { usePhone } from '../lib/viewport';
 import { RecentSessions } from './RecentSessions';
 import { SessionBlock } from './SessionBlock';
-import type { Runner, RunnerPatchRequest, RunnerSession, Status } from '../types';
+import type { Part, Runner, RunnerPatchRequest, RunnerSession, Status } from '../types';
 
 /** The detail's two sessions cards - "Live sessions" and "Recent sessions" in
     docs/runners-page-design.md - shared between the phone and desk branches
@@ -46,6 +48,7 @@ import type { Runner, RunnerPatchRequest, RunnerSession, Status } from '../types
 function SessionsCards({
   runner,
   runners,
+  part,
   live,
   now,
   reload,
@@ -53,6 +56,7 @@ function SessionsCards({
   runner: Runner;
   /** Every runner on the page, so a session's detail can name who is elected where this one last acted. */
   runners: readonly Runner[];
+  part: Part | null;
   live: RunnerSession[];
   now: Date;
   reload: () => Promise<void>;
@@ -113,6 +117,7 @@ function SessionsCards({
                 session={session}
                 runner={runner}
                 runners={runners}
+                part={part}
                 now={now}
                 actions={actions}
                 onRefusal={setRefusal}
@@ -223,14 +228,16 @@ export function IdentityCard({
   actions,
   refusal,
   ownerEditable,
+  now = new Date(),
 }: {
   runner: Runner;
   actions?: ReactNode;
   refusal?: string | null;
   ownerEditable?: boolean;
+  now?: Date;
 }) {
   const signing = signingWords(runner);
-  const forge = forgeWords(runner);
+  const forge = forgeWords(runner, now);
   return (
     <Card>
       <h2 className="hatch-section-title">Identity and key</h2>
@@ -270,7 +277,7 @@ export function IdentityCard({
     layout". */
 export function RunnerDetail() {
   const { name } = useParams();
-  const { runners, picked, statuses, reload, secret, setSecret } = useRunnersOutlet();
+  const { runners, picked, statuses, part, reload, secret, setSecret } = useRunnersOutlet();
   const { me, isAdmin } = useMe();
   const phone = usePhone();
   const now = new Date();
@@ -334,9 +341,11 @@ export function RunnerDetail() {
         <PageHeader title={name} actions={badges} level={1} />
         {secretPanel}
         <RunnerFailures runner={runner} />
-        <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} />
+        <RunnerTakeoverCard runner={runner} reload={reload} />
+        <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} now={now} />
         <RunnerConfigCards runner={runner} live={live} statuses={statuses} reload={reload} />
-        <SessionsCards runner={runner} runners={runners} live={live} now={now} reload={reload} />
+        <RunnerConversationsCard runner={runner} live={live} reload={reload} />
+        <SessionsCards runner={runner} runners={runners} part={part} live={live} now={now} reload={reload} />
       </>
     );
   }
@@ -346,9 +355,11 @@ export function RunnerDetail() {
       <PageHeader title={name} actions={badges} level={2} />
       {secretPanel}
       <RunnerFailures runner={runner} />
-      <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} />
+      <RunnerTakeoverCard runner={runner} reload={reload} />
+      <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} now={now} />
       <RunnerConfigCards runner={runner} live={live} statuses={statuses} reload={reload} />
-      <SessionsCards runner={runner} runners={runners} live={live} now={now} reload={reload} />
+      <RunnerConversationsCard runner={runner} live={live} reload={reload} />
+      <SessionsCards runner={runner} runners={runners} part={part} live={live} now={now} reload={reload} />
     </>
   );
 }

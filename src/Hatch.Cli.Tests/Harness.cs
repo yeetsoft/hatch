@@ -129,6 +129,39 @@ public sealed class FakeSessions : ISessionRunner
         return Task.FromResult(0);
     }
 
+    /// <summary>Every turn asked for, in order - so a test can assert what it was given.</summary>
+    public List<ConversationTurnRequest> Turns { get; } = [];
+
+    /// <summary>
+    /// What a turn does. The default says one line and ends well, with the
+    /// request's own agent session id kept.
+    /// </summary>
+    public Func<ConversationTurnRequest, Action<TurnPiece>, CancellationToken, Task<TurnResult>> TurnBehaviour { get; set; } =
+        (request, onPiece, _) =>
+        {
+            onPiece(new TurnPiece(TurnPiece.Text, "hello"));
+            return Task.FromResult(new TurnResult(0, request.AgentSessionId, 10, 0.01m, null));
+        };
+
+    public Task<TurnResult> RunTurnAsync(ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct)
+    {
+        Turns.Add(request);
+        return TurnBehaviour(request, onPiece, ct);
+    }
+
+    /// <summary>The passes put to this runner, in order.</summary>
+    public List<PassRequest> Passes { get; } = [];
+
+    /// <summary>What a pass answers. The default says one word and ends well.</summary>
+    public Func<PassRequest, CancellationToken, Task<TurnResult>> PassBehaviour { get; set; } =
+        (_, _) => Task.FromResult(new TurnResult(0, "", 10, 0.01m, null, Said: "hello"));
+
+    public Task<TurnResult> RunPassAsync(PassRequest request, CancellationToken ct)
+    {
+        Passes.Add(request);
+        return PassBehaviour(request, ct);
+    }
+
     public bool CanSpawn(out string refusal)
     {
         refusal = Missing ?? "";
@@ -158,6 +191,47 @@ public sealed class FakeAdapter : IAgentAdapter
     public string Id => "fake-agent";
 
     public string DisplayName => "Fake Agent";
+
+    /// <summary>
+    /// What <see cref="CanConverse"/> answers; null takes the interface's own
+    /// default (false, "cannot hold a conversation yet"), the same as every
+    /// agent that has not said otherwise.
+    /// </summary>
+    public (bool Can, string Why)? ConverseAnswer { get; set; }
+
+    /// <summary>False for an agent that makes its own session ids, as Codex does.</summary>
+    public bool TakesSessionId { get; set; } = true;
+
+    public bool CanConverse(out string refusal)
+    {
+        if (ConverseAnswer is { } answer)
+        {
+            refusal = answer.Why;
+            return answer.Can;
+        }
+
+        refusal = $"{DisplayName} cannot hold a conversation yet";
+        return false;
+    }
+
+    /// <summary>
+    /// What <see cref="CanTakePass"/> answers; null takes the interface's own
+    /// default (false, naming this agent as unable to take a pass), the same
+    /// as every agent but Claude.
+    /// </summary>
+    public (bool Can, string Why)? PassAnswer { get; set; }
+
+    public bool CanTakePass(out string refusal)
+    {
+        if (PassAnswer is { } answer)
+        {
+            refusal = answer.Why;
+            return answer.Can;
+        }
+
+        refusal = $"{DisplayName} cannot take a pass: only Claude can be started with no tools, no settings files and no connector";
+        return false;
+    }
 
     public IHookOutputWriter HookOutput { get; } = new FakeHookOutputWriter();
 
@@ -568,6 +642,12 @@ public sealed class FakeWorkspace
     /// <summary>What <c>MergeBlocked</c> reads, for every checkout - null unless a test says what the reset stopped on.</summary>
     public MergeBlock? MergeBlockAnswer { get; set; }
 
+    /// <summary>Every <c>GiveBack</c>: the checkout and what the stash would say left the tree as it was.</summary>
+    public List<(string Path, string Left)> GivenBack { get; } = [];
+
+    /// <summary>The notes every <c>GiveBack</c> answers with.</summary>
+    public List<string> GiveBackNotes { get; } = [];
+
     public IWorkspace For(string path, string? baseBranch) => new Bound(this, path);
 
     private sealed class Bound(FakeWorkspace owner, string path) : IWorkspace
@@ -619,6 +699,13 @@ public sealed class FakeWorkspace
             owner.Left.Add((path, key, syncPullRequest, recordedBranch));
             owner.LeftCarrying.Add(carry);
             return new Leaving(path, [.. owner.LeaveNotes], owner.FoundFor.GetValueOrDefault(path));
+        }
+
+        public IReadOnlyList<string> GiveBack(string left)
+        {
+            owner.Calls.Add($"give-back {path}");
+            owner.GivenBack.Add((path, left));
+            return [.. owner.GiveBackNotes];
         }
 
         public RemoteHeads? Heads()
@@ -779,6 +866,12 @@ public sealed class FakeForge
     /// <summary>What a merge of one pull request's url answers.</summary>
     public Dictionary<string, MergeAnswer> MergeFor { get; } = [];
 
+    /// <summary>Every close asked for, in order.</summary>
+    public List<(string Path, string Url)> CloseCalls { get; } = [];
+
+    /// <summary>What every close attempt answers. By default it closes.</summary>
+    public CloseAnswer CloseAnswer { get; set; } = new(true, null);
+
     /// <summary>The body each pull request holds, by url. A url with none reads as empty; a successful edit stores here.</summary>
     public Dictionary<string, string> Bodies { get; } = [];
 
@@ -793,6 +886,15 @@ public sealed class FakeForge
 
     /// <summary>When set, what every body edit answers instead of storing the body.</summary>
     public BodyEditAnswer? EditAnswer { get; set; }
+
+    /// <summary>Every comment on a pull request asked for, in order.</summary>
+    public List<(string Path, string Url, string Body)> Comments { get; } = [];
+
+    /// <summary>When set, what every pull request comment answers instead of storing it.</summary>
+    public CommentAnswer? CommentAnswer { get; set; }
+
+    /// <summary>When set, what the next pull request comments answer, one each, before <see cref="CommentAnswer"/> is looked at.</summary>
+    public Queue<CommentAnswer> CommentAnswers { get; } = new();
 
     /// <summary>Every pull request asked to be opened, in order.</summary>
     public List<(string Path, string Head, string Trunk, string Title, string Body)> Opened { get; } = [];
@@ -884,6 +986,12 @@ public sealed class FakeForge
             return Task.FromResult(owner.MergeFor.GetValueOrDefault(url, owner.MergeAnswer));
         }
 
+        public Task<CloseAnswer> CloseAsync(string url, CancellationToken ct)
+        {
+            owner.CloseCalls.Add((path, url));
+            return Task.FromResult(owner.CloseAnswer);
+        }
+
         public Task<PullRequestBodyAnswer> ReadBodyAsync(string url, CancellationToken ct)
         {
             owner.BodyReads.Add(url);
@@ -897,6 +1005,15 @@ public sealed class FakeForge
 
             owner.Bodies[url] = body;
             return Task.FromResult(new BodyEditAnswer(true, null));
+        }
+
+        public Task<CommentAnswer> CommentAsync(string url, string body, CancellationToken ct)
+        {
+            owner.Comments.Add((path, url, body));
+            if (owner.CommentAnswers.TryDequeue(out var next)) return Task.FromResult(next);
+            if (owner.CommentAnswer is { } answer) return Task.FromResult(answer);
+
+            return Task.FromResult(new CommentAnswer(true, null));
         }
 
         public Task<PullRequestOpenAnswer> OpenPullRequestAsync(
@@ -1087,6 +1204,8 @@ public sealed class Harness : IDisposable
         {
             Readout = new ReadoutState(Clock),
             Workspace = (path, baseBranch) => Workspace.For(path, baseBranch),
+            // In memory, so no test reads a hold the developer's own forge-limits.json keeps.
+            ForgeLimits = ForgeLimit.InMemory(),
             MakeForge = (path, canonical) => Forge.For(path, canonical),
             ForgeProbe = (path, canonical, _) =>
             {

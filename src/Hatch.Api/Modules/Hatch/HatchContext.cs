@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -94,16 +95,177 @@ public class HatchContext : DbContext, IModuleContext
     /// </summary>
     internal DateTimeOffset? HappenedAt { get; set; }
 
+    /// <summary>
+    /// Saves, and where an issue's <see cref="EfHatchIssue.ActivityAt"/> has something to lift - an issue above one this
+    /// save touched, or one it added an event to without loading - lifts it in the same transaction, one begun here
+    /// unless the caller has one open. See <see cref="ApplyActivity"/>.
+    /// </summary>
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         ApplyHappenedAt();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        ApplyConversation();
+        var activity = ApplyActivity();
+        if (!activity.Any || !Database.IsNpgsql()) return base.SaveChanges(acceptAllChangesOnSuccess);
+
+        using var own = Database.CurrentTransaction is null ? Database.BeginTransaction() : null;
+        var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+        if (Seeds(activity) is { Count: > 0 } seeds) Database.ExecuteSql(Climb(seeds));
+        own?.Commit();
+        return saved;
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    /// <inheritdoc cref="SaveChanges(bool)"/>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ApplyHappenedAt();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        ApplyConversation();
+        var activity = ApplyActivity();
+        if (!activity.Any || !Database.IsNpgsql()) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        await using var own = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (Seeds(activity) is { Count: > 0 } seeds) await Database.ExecuteSqlAsync(Climb(seeds), cancellationToken);
+        if (own is not null) await own.CommitAsync(cancellationToken);
+        return saved;
+    }
+
+    /// <summary>
+    /// What a save has left to lift once it is written: the issues this context tracks whose parents have to hear of
+    /// them, and the times for issues an event was added to that it does not track.
+    /// </summary>
+    private readonly record struct Activity(List<EfHatchIssue> Climbers, Dictionary<long, DateTimeOffset> Untracked)
+    {
+        public bool Any => Climbers.Count > 0 || Untracked.Count > 0;
+    }
+
+    /// <summary>
+    /// Keeps <see cref="EfHatchIssue.ActivityAt"/>: for every issue this save adds, changes <see cref="EfHatchIssue.UpdatedAt"/>
+    /// on, or adds an event for, it becomes the greatest of what it holds and that change's time - so it never moves backward,
+    /// and a new issue has its creation time. Runs after <see cref="ApplyHappenedAt"/>, so it sees the time an event keeps.
+    /// About ninety places build an event; none of them knows. Returns what <see cref="Climb"/> writes with one statement
+    /// once the save has gone through: every issue above one that is new, moved in time or reparented takes its time, and so
+    /// does an issue this context does not track.
+    /// </summary>
+    private Activity ApplyActivity()
+    {
+        var issues = new Dictionary<long, EfHatchIssue>();
+        var saving = new List<(EntityEntry Entry, EfHatchIssue Issue)>();
+        var lifts = new List<(EfHatchIssue? Issue, long IssueId, DateTimeOffset At)>();
+
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            switch (entry.Entity)
+            {
+                case EfHatchIssue added when entry.State == EntityState.Added:
+                    issues[added.Id] = added;
+                    saving.Add((entry, added));
+                    if (added.ActivityAt < added.CreatedAt) added.ActivityAt = added.CreatedAt;
+                    break;
+                case EfHatchIssue modified when entry.State is EntityState.Modified or EntityState.Unchanged:
+                    issues[modified.Id] = modified;
+                    saving.Add((entry, modified));
+                    if (entry.State == EntityState.Modified
+                        && entry.OriginalValues.GetValue<DateTimeOffset>(nameof(EfHatchIssue.UpdatedAt)) != modified.UpdatedAt
+                        && modified.ActivityAt < modified.UpdatedAt)
+                    {
+                        modified.ActivityAt = modified.UpdatedAt;
+                    }
+
+                    break;
+                case EfHatchIssueEvent addedEvent when entry.State == EntityState.Added:
+                    lifts.Add((addedEvent.Issue, addedEvent.IssueId, addedEvent.At));
+                    break;
+            }
+        }
+
+        var untracked = new Dictionary<long, DateTimeOffset>();
+        foreach (var (issue, issueId, at) in lifts)
+        {
+            // The issue the event names first: new issues share an id of 0 until the save.
+            if ((issue ?? issues.GetValueOrDefault(issueId)) is { } tracked)
+            {
+                if (tracked.ActivityAt < at) tracked.ActivityAt = at;
+            }
+            else if (issueId > 0)
+            {
+                Latest(untracked, issueId, at);
+            }
+        }
+
+        // Read after the events have lifted, so an event alone climbs too. It is the times that are compared, not the
+        // state: an issue lifted just now still says Unchanged.
+        var climbers = new List<EfHatchIssue>();
+        foreach (var (entry, issue) in saving)
+        {
+            if (issue.ParentId is null && issue.Parent is null) continue;
+            if (entry.State == EntityState.Added
+                || entry.OriginalValues.GetValue<DateTimeOffset>(nameof(EfHatchIssue.ActivityAt)) != issue.ActivityAt
+                || entry.Property(nameof(EfHatchIssue.ParentId)).IsModified)
+            {
+                climbers.Add(issue);
+            }
+        }
+
+        return new Activity(climbers, untracked);
+    }
+
+    /// <summary>
+    /// Where the climb starts, built after the save: a new issue's parent, or a new parent's id, is only real by then.
+    /// A tracked issue starts at its parent, an untracked one at itself, each id once with its greatest time.
+    /// </summary>
+    private Dictionary<long, DateTimeOffset> Seeds(Activity activity)
+    {
+        var seeds = new Dictionary<long, DateTimeOffset>(activity.Untracked);
+        foreach (var issue in activity.Climbers)
+        {
+            if (Entry(issue).Property(i => i.ParentId).CurrentValue is { } parentId) Latest(seeds, parentId, issue.ActivityAt);
+        }
+
+        return seeds;
+    }
+
+    private static void Latest(Dictionary<long, DateTimeOffset> times, long id, DateTimeOffset at)
+    {
+        if (!times.TryGetValue(id, out var held) || held < at) times[id] = at;
+    }
+
+    /// <summary>
+    /// The one statement that moves each seed and every issue above it forward to the seed's time, never back and never
+    /// downward. The climb passes through an ancestor already ahead, and <c>UNION</c> ends it on a parent cycle. Where the
+    /// provider is not Postgres there is no such statement and nothing is lifted.
+    /// </summary>
+    private static FormattableString Climb(Dictionary<long, DateTimeOffset> seeds)
+    {
+        var ids = seeds.Keys.ToArray();
+        var times = seeds.Values.ToArray();
+        return $"""
+            WITH RECURSIVE climb(id, at) AS (
+                SELECT v.id, v.at FROM unnest({ids}::bigint[], {times}::timestamptz[]) AS v(id, at)
+              UNION
+                SELECT i."ParentId", c.at FROM climb AS c JOIN hatch."Issues" AS i ON i."Id" = c.id
+                WHERE i."ParentId" IS NOT NULL
+            )
+            UPDATE hatch."Issues" AS i SET "ActivityAt" = l.at
+            FROM (SELECT id, max(at) AS at FROM climb GROUP BY id) AS l
+            WHERE i."Id" = l.id AND i."ActivityAt" < l.at
+            """;
+    }
+
+    /// <summary>
+    /// Stamps every event this save adds with the conversation the request named, where
+    /// <see cref="ConversationStamps"/> found it to be the calling key's own. A context built by hand, or a request outside a
+    /// conversation, has none and changes nothing. About ninety places build an event; none of them knows.
+    /// </summary>
+    private void ApplyConversation()
+    {
+        if (request?.ConversationId is not { } conversationId) return;
+
+        foreach (var entry in ChangeTracker.Entries<EfHatchIssueEvent>())
+        {
+            if (entry.State != EntityState.Added) continue;
+            entry.Entity.ConversationId = conversationId;
+            entry.Entity.ForPersonId = request.ForPersonId;
+        }
     }
 
     /// <summary>
@@ -158,12 +320,18 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPersonScope> PersonScopes => Set<EfHatchPersonScope>();
     public DbSet<EfHatchPersonScopeProject> PersonScopeProjects => Set<EfHatchPersonScopeProject>();
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
+    public DbSet<EfHatchPersonReadinessView> PersonReadinessViews => Set<EfHatchPersonReadinessView>();
+    public DbSet<EfHatchPersonReadinessOpens> PersonReadinessOpens => Set<EfHatchPersonReadinessOpens>();
+    public DbSet<EfHatchPersonAway> PersonAways => Set<EfHatchPersonAway>();
+    public DbSet<EfHatchAwayReturnDecision> AwayReturnDecisions => Set<EfHatchAwayReturnDecision>();
     public DbSet<EfHatchPersonClock> PersonClocks => Set<EfHatchPersonClock>();
     public DbSet<EfHatchPersonRounding> PersonRoundings => Set<EfHatchPersonRounding>();
     public DbSet<EfHatchPersonVisit> PersonVisits => Set<EfHatchPersonVisit>();
     public DbSet<EfHatchWorkSession> WorkSessions => Set<EfHatchWorkSession>();
     public DbSet<EfHatchWorkSessionEntry> WorkSessionEntries => Set<EfHatchWorkSessionEntry>();
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
+    public DbSet<EfHatchProjectLadder> ProjectLadders => Set<EfHatchProjectLadder>();
+    public DbSet<EfHatchLadderProposal> LadderProposals => Set<EfHatchLadderProposal>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchProjectKnownFailure> ProjectKnownFailures => Set<EfHatchProjectKnownFailure>();
     public DbSet<EfHatchProjectEvent> ProjectEvents => Set<EfHatchProjectEvent>();
@@ -172,6 +340,10 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchStatus> Statuses => Set<EfHatchStatus>();
     public DbSet<EfHatchIssue> Issues => Set<EfHatchIssue>();
     public DbSet<EfHatchComment> Comments => Set<EfHatchComment>();
+    public DbSet<EfHatchConversation> Conversations => Set<EfHatchConversation>();
+    public DbSet<EfHatchConversationTurn> ConversationTurns => Set<EfHatchConversationTurn>();
+    public DbSet<EfHatchConversationEvent> ConversationEvents => Set<EfHatchConversationEvent>();
+    public DbSet<EfHatchRunnerTakeover> RunnerTakeovers => Set<EfHatchRunnerTakeover>();
     public DbSet<EfHatchDream> Dreams => Set<EfHatchDream>();
     public DbSet<EfHatchIssueEvent> IssueEvents => Set<EfHatchIssueEvent>();
     public DbSet<EfHatchPlaybook> Playbooks => Set<EfHatchPlaybook>();
@@ -187,7 +359,13 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPitch> Pitches => Set<EfHatchPitch>();
     public DbSet<EfHatchPitchVerdict> PitchVerdicts => Set<EfHatchPitchVerdict>();
     public DbSet<EfHatchPitchSeed> PitchSeeds => Set<EfHatchPitchSeed>();
+    public DbSet<EfHatchScreeningPitch> ScreeningPitches => Set<EfHatchScreeningPitch>();
+    public DbSet<EfHatchAreaShaping> AreaShapings => Set<EfHatchAreaShaping>();
     public DbSet<EfHatchArea> Areas => Set<EfHatchArea>();
+    public DbSet<EfHatchAreaLevel> AreaLevels => Set<EfHatchAreaLevel>();
+    public DbSet<EfHatchAreaNumber> AreaNumbers => Set<EfHatchAreaNumber>();
+    public DbSet<EfHatchAreaClimb> AreaClimbs => Set<EfHatchAreaClimb>();
+    public DbSet<EfHatchAreaClimbIssue> AreaClimbIssues => Set<EfHatchAreaClimbIssue>();
     public DbSet<EfHatchCapability> Capabilities => Set<EfHatchCapability>();
     public DbSet<EfHatchCapabilityLink> CapabilityLinks => Set<EfHatchCapabilityLink>();
     public DbSet<EfHatchCapabilityVerdict> CapabilityVerdicts => Set<EfHatchCapabilityVerdict>();
@@ -206,6 +384,27 @@ public class HatchContext : DbContext, IModuleContext
 
     /// <summary>The goose's record of its sweeps. Belongs to no project, so it has no query filter.</summary>
     public DbSet<EfHatchGooseRun> GooseRuns => Set<EfHatchGooseRun>();
+
+    /// <summary>The board's part. Belongs to no project, so it has no query filter.</summary>
+    public DbSet<EfHatchPart> Parts => Set<EfHatchPart>();
+
+    /// <summary>What the part is watching - see <see cref="EfHatchPartThread"/>. Filtered by its ticket's project, where it has one.</summary>
+    public DbSet<EfHatchPartThread> PartThreads => Set<EfHatchPartThread>();
+
+    /// <summary>Each time the part was due to think - see <see cref="EfHatchPartPass"/>.</summary>
+    public DbSet<EfHatchPartPass> PartPasses => Set<EfHatchPartPass>();
+
+    /// <summary>The looks that made no pass - see <see cref="EfHatchPartLook"/>.</summary>
+    public DbSet<EfHatchPartLook> PartLooks => Set<EfHatchPartLook>();
+
+    /// <summary>How far the part may go on its own with each kind of action - see <see cref="EfHatchPartLevel"/>.</summary>
+    public DbSet<EfHatchPartLevel> PartLevels => Set<EfHatchPartLevel>();
+
+    /// <summary>What the part proposed a person could do, and what came of it - see <see cref="EfHatchPartProposal"/>. Filtered by its ticket's project.</summary>
+    public DbSet<EfHatchPartProposal> PartProposals => Set<EfHatchPartProposal>();
+
+    /// <summary>The kept figures of finished weeks - see <see cref="EfHatchWaitWeek"/>.</summary>
+    public DbSet<EfHatchWaitWeek> WaitWeeks => Set<EfHatchWaitWeek>();
 
     /// <summary>When a <see cref="FindingCheck"/>'s condition began, before it stands long enough to open a <see cref="GooseFindings"/> row.</summary>
     public DbSet<EfHatchGooseSighting> GooseSightings => Set<EfHatchGooseSighting>();
@@ -256,17 +455,47 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>When a room's progress report posts - see <see cref="EfHatchChatRoomReportSchedule"/>.</summary>
     public DbSet<EfHatchChatRoomReportSchedule> ChatRoomReportSchedules => Set<EfHatchChatRoomReportSchedule>();
 
+    /// <summary>When a room's flow report posts - see <see cref="EfHatchChatRoomFlowSchedule"/>.</summary>
+    public DbSet<EfHatchChatRoomFlowSchedule> ChatRoomFlowSchedules => Set<EfHatchChatRoomFlowSchedule>();
+
     /// <summary>Each scheduled progress report, and the period it covered - see <see cref="EfHatchChatRoomReportPost"/>.</summary>
     public DbSet<EfHatchChatRoomReportPost> ChatRoomReportPosts => Set<EfHatchChatRoomReportPost>();
 
+    /// <summary>When a room's readiness posts - see <see cref="EfHatchChatRoomReadinessSchedule"/>.</summary>
+    public DbSet<EfHatchChatRoomReadinessSchedule> ChatRoomReadinessSchedules => Set<EfHatchChatRoomReadinessSchedule>();
+
+    /// <summary>The areas a room's readiness schedule leaves out - see <see cref="EfHatchChatRoomReadinessArea"/>.</summary>
+    public DbSet<EfHatchChatRoomReadinessArea> ChatRoomReadinessAreas => Set<EfHatchChatRoomReadinessArea>();
+
+    /// <summary>Each scheduled readiness message, and the instants it read and was composed - see <see cref="EfHatchChatRoomReadinessPost"/>.</summary>
+    public DbSet<EfHatchChatRoomReadinessPost> ChatRoomReadinessPosts => Set<EfHatchChatRoomReadinessPost>();
+
     /// <summary>Things Hatch has announced to chat, heard by any room or none - see <see cref="EfHatchChatSubject"/>.</summary>
     public DbSet<EfHatchChatSubject> ChatSubjects => Set<EfHatchChatSubject>();
+
+    /// <summary>Direct messages not sent because their person was away - see <see cref="EfHatchChatHeldMessage"/>.</summary>
+    public DbSet<EfHatchChatHeldMessage> ChatHeldMessages => Set<EfHatchChatHeldMessage>();
 
     /// <summary>The threads a ticket was lately filed from - see <see cref="EfHatchChatFiledThread"/>.</summary>
     public DbSet<EfHatchChatFiledThread> ChatFiledThreads => Set<EfHatchChatFiledThread>();
 
     /// <summary>The replies to tickets filed from chat, found by a button press - see <see cref="EfHatchChatFilingReply"/>.</summary>
     public DbSet<EfHatchChatFilingReply> ChatFilingReplies => Set<EfHatchChatFilingReply>();
+
+    /// <summary>The chat threads that carry on a conversation - see <see cref="EfHatchChatConversation"/>.</summary>
+    public DbSet<EfHatchChatConversation> ChatConversations => Set<EfHatchChatConversation>();
+
+    /// <summary>Each turn's answer in such a thread - see <see cref="EfHatchChatConversationAnswer"/>.</summary>
+    public DbSet<EfHatchChatConversationAnswer> ChatConversationAnswers => Set<EfHatchChatConversationAnswer>();
+
+    /// <summary>The runs a person starts in a direct message thread by saying how long they have - see <see cref="EfHatchChatWaitingRun"/>.</summary>
+    public DbSet<EfHatchChatWaitingRun> ChatWaitingRuns => Set<EfHatchChatWaitingRun>();
+
+    /// <summary>The messages of such a run, each the proof a button on it is Hatch's - see <see cref="EfHatchChatWaitingRunItem"/>.</summary>
+    public DbSet<EfHatchChatWaitingRunItem> ChatWaitingRunItems => Set<EfHatchChatWaitingRunItem>();
+
+    /// <summary>The message in such a thread that offers a takeover and follows it - see <see cref="EfHatchChatTakeoverMessage"/>.</summary>
+    public DbSet<EfHatchChatTakeoverMessage> ChatTakeoverMessages => Set<EfHatchChatTakeoverMessage>();
 
     /// <summary>The channels somebody removed the app from - see <see cref="EfHatchChatLeftChannel"/>.</summary>
     public DbSet<EfHatchChatLeftChannel> ChatLeftChannels => Set<EfHatchChatLeftChannel>();
@@ -304,6 +533,14 @@ public class HatchContext : DbContext, IModuleContext
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.ConfigureWarnings(w =>
             w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
+
+    /// <summary>
+    /// Every <see cref="DateTimeOffset"/> is written at offset zero, whatever a
+    /// caller sent: Npgsql refuses any other offset (HA-3772). Here rather than in
+    /// a JSON converter so no route, query string or job can meet it again.
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<UtcDateTimeOffsetConverter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -372,10 +609,31 @@ public class HatchContext : DbContext, IModuleContext
         issue.HasIndex(i => i.Priority)
             .HasFilter($"\"Priority\" = {(global::Hatch.Contracts.PriorityLevels.Emergency)}");
 
+        // Runners.HeldAsync reads the claims in force - a handful of rows among every issue - on every runner
+        // read, so the index holds only claimed rows. A claim heartbeat writes neither column, so it costs a
+        // beat nothing. The query filters ClaimRunner for not-null as well: that is what lets the planner use it.
+        issue.HasIndex(i => i.ClaimRunner)
+            .HasFilter("\"ClaimToken\" IS NOT NULL")
+            .IsCreatedConcurrently();
+
         // Mirrors EfHatchProject.RunnerTags' own default below, for the same
         // reason: EnsureCreated must leave the same empty-array default a
         // migrated row carries.
         issue.Property(i => i.RunnerTags).HasColumnType("jsonb").HasDefaultValue("[]");
+
+        // Go to lists issues most recently active first: "ORDER BY ActivityAt DESC, Id DESC LIMIT n" walks this index
+        // for a number or a key prefix, and for a common title word. The default keeps a row the old build inserts
+        // non-null while a migration is running; the save (ApplyActivity) sets it for every row the new build writes.
+        issue.Property(i => i.ActivityAt).HasDefaultValueSql("now()");
+        issue.HasIndex(i => new { i.ActivityAt, i.Id })
+            .IsDescending(true, true)
+            .IsCreatedConcurrently();
+
+        // The same order within one project: without it, Go to reads a project nobody has touched lately by walking
+        // the whole board past every newer issue (GoToController.OfOne, which says how the query has to be written).
+        issue.HasIndex(i => new { i.ProjectId, i.ActivityAt, i.Id })
+            .IsDescending(false, true, true)
+            .IsCreatedConcurrently();
 
         modelBuilder.Entity<EfHatchStatus>(e =>
         {
@@ -427,6 +685,52 @@ public class HatchContext : DbContext, IModuleContext
                 .HasFilter("\"AnswersId\" IS NOT NULL");
         });
 
+        // One row per decision shown on a return message, keyed by the message's own subject so a second
+        // AwayReturnJob run for the same spell never doubles a row, and Keep all reads back exactly what was shown.
+        modelBuilder.Entity<EfHatchAwayReturnDecision>()
+            .HasIndex(d => new { d.Subject, d.QuestionId })
+            .IsUnique();
+
+        // A conversation's turns and lines go with it. Its person and its key are
+        // not foreign keys: a key lives in another store, and a person's id is
+        // only ever compared, as the runners' owner ids are.
+        modelBuilder.Entity<EfHatchConversationTurn>(e =>
+        {
+            e.HasOne(t => t.Conversation)
+                .WithMany()
+                .HasForeignKey(t => t.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.Property(t => t.Cost).HasPrecision(18, 8);
+
+            // The database holds the refusal of a second send: one open turn
+            // per conversation, however two requests race.
+            e.HasIndex(t => t.ConversationId)
+                .IsUnique()
+                .HasFilter($"\"State\" <> '{EfHatchConversationTurn.Ended}'");
+        });
+
+        modelBuilder.Entity<EfHatchRunnerTakeover>(e =>
+        {
+            e.HasOne(t => t.Conversation)
+                .WithMany()
+                .HasForeignKey(t => t.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // One open takeover per runner, however two presses race.
+            e.HasIndex(t => t.ApiKeyId)
+                .IsUnique()
+                .HasFilter("\"EndedAt\" IS NULL");
+        });
+
+        modelBuilder.Entity<EfHatchConversation>().Property(c => c.Cost).HasPrecision(18, 8);
+
+        modelBuilder.Entity<EfHatchConversationEvent>()
+            .HasOne<EfHatchConversation>()
+            .WithMany()
+            .HasForeignKey(x => x.ConversationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<EfHatchIssueEvent>(e =>
         {
             e.HasOne(x => x.Issue)
@@ -449,6 +753,12 @@ public class HatchContext : DbContext, IModuleContext
                 .HasMethod("gin")
                 .HasOperators("jsonb_path_ops")
                 .HasFilter($"\"Kind\" = '{EfHatchIssueEvent.ClaimReleased}'");
+
+            // What a conversation wrote, read by the conversation. Most events have none,
+            // so the index holds only the ones that do. Concurrent: the table has rows.
+            e.HasIndex(x => x.ConversationId)
+                .HasFilter("\"ConversationId\" IS NOT NULL")
+                .IsCreatedConcurrently();
         });
 
         // Restrict for the same reason issues restrict: a column is deleted
@@ -615,6 +925,57 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // A part's thread goes with its part, and with its ticket where it has
+        // one. A free-standing thing has no ticket and no cascade from one.
+        modelBuilder.Entity<EfHatchPartThread>(e =>
+        {
+            e.HasOne(t => t.Part)
+                .WithMany()
+                .HasForeignKey(t => t.PartId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(t => t.Issue)
+                .WithMany()
+                .HasForeignKey(t => t.IssueId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A part's passes and looks go with it. At most one open pass a part,
+        // which the database holds, so two servers cannot each make one.
+        modelBuilder.Entity<EfHatchPartPass>(e =>
+        {
+            e.HasOne(p => p.Part)
+                .WithMany()
+                .HasForeignKey(p => p.PartId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasIndex(p => p.PartId).IsUnique().HasFilter("\"EndedAt\" IS NULL");
+        });
+
+        // A proposal goes with its ticket. Its pass is not a foreign key: passes are pruned by age.
+        modelBuilder.Entity<EfHatchPartProposal>().Property(p => p.Args).HasDefaultValue("{}");
+        modelBuilder.Entity<EfHatchPartProposal>().HasOne(p => p.Issue)
+            .WithMany()
+            .HasForeignKey(p => p.IssueId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<EfHatchPartLook>().HasOne(l => l.Part)
+            .WithMany()
+            .HasForeignKey(l => l.PartId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // One row a project and week, and it goes with its project.
+        modelBuilder.Entity<EfHatchWaitWeek>(e =>
+        {
+            e.HasKey(w => new { w.ProjectId, w.WeekStart });
+
+            e.HasOne(w => w.Project)
+                .WithMany()
+                .HasForeignKey(w => w.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         // Cascade both ways, as for a thread: a remand means nothing without
         // the dream or the issue. Deleting the dream removes the rows and moves
         // no issue; deleting an issue removes its row and leaves the dream.
@@ -761,6 +1122,8 @@ public class HatchContext : DbContext, IModuleContext
             e.Property(p => p.TrainStalledDrivers).HasColumnType("jsonb").HasDefaultValue("[]");
             e.Property(p => p.FeedBatchSize).HasDefaultValue(ProjectFeed.DefaultBatchSize);
             e.Property(p => p.FeedDailyLimit).HasDefaultValue(ProjectFeed.DefaultDailyLimit);
+            e.Property(p => p.ShapingDailyLimit).HasDefaultValue(ProjectShaping.DefaultDailyLimit);
+            e.Property(p => p.AreasClimbingAtOnce).HasDefaultValue(ProjectClimbs.DefaultAtOnce);
             e.Property(p => p.FeedBrief).HasDefaultValue("");
             e.Property(p => p.FeedColumnIds).HasColumnType("jsonb").HasDefaultValue("[]");
             e.Property(p => p.TrainRestartHeard).HasDefaultValue("[]");
@@ -770,7 +1133,8 @@ public class HatchContext : DbContext, IModuleContext
             e.Property(p => p.RunnersWorkContributions).HasDefaultValue(false);
             e.Property(p => p.FilesContributions).HasDefaultValue(false);
             e.Property(p => p.AllowsUnsignedCommits).HasDefaultValue(true);
-            e.Property(p => p.KeysPickModels).HasDefaultValue(false);
+            e.Property(p => p.KeysPickModels).HasDefaultValue(true);
+            e.Property(p => p.ScreensPitches).HasDefaultValue(true);
 
             e.Property(p => p.AutoHealBugEnabled).HasDefaultValue(false);
             e.Property(p => p.AutoHealBugPriority).HasDefaultValue(global::Hatch.Contracts.PriorityLevels.Emergency);
@@ -814,6 +1178,34 @@ public class HatchContext : DbContext, IModuleContext
             .HasForeignKey<EfHatchProjectLogo>(l => l.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // A ladder goes with its project, as the logo does. Stages and Levels
+        // are jsonb for the same reason ProjectEvents.Payload is.
+        modelBuilder.Entity<EfHatchProjectLadder>(e =>
+        {
+            e.Property(x => x.Stages).HasColumnType("jsonb");
+            e.Property(x => x.Levels).HasColumnType("jsonb");
+            e.HasOne(l => l.Project)
+                .WithOne()
+                .HasForeignKey<EfHatchProjectLadder>(l => l.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A ladder proposal goes with its project. SetNull on the ticket: a proposal is a record of what was
+        // asked for, and it outlives the issue that prompted it.
+        modelBuilder.Entity<EfHatchLadderProposal>(e =>
+        {
+            e.Property(x => x.Proposed).HasColumnType("jsonb");
+            e.Property(x => x.Before).HasColumnType("jsonb");
+            e.HasOne(p => p.Project)
+                .WithMany()
+                .HasForeignKey(p => p.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.Issue)
+                .WithMany()
+                .HasForeignKey(p => p.IssueId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
         // A report note goes with its project, as the logo does.
         modelBuilder.Entity<EfHatchProjectReportNote>()
             .HasOne(n => n.Project)
@@ -844,6 +1236,12 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(p => p.IssueId)
                 .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(p => p.FiledDuringIssue)
+                .WithMany()
+                .HasForeignKey(p => p.FiledDuringIssueId)
+                .OnDelete(DeleteBehavior.SetNull);
+            // The table holds rows, so the index is built without blocking writes.
+            e.HasIndex(p => p.FiledDuringIssueId).IsCreatedConcurrently();
             // A pitch put once has been asked once, including every one that
             // was there before the column was.
             e.Property(p => p.Asked).HasDefaultValue(1);
@@ -881,6 +1279,40 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(l => l.SeedId)
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(l => l.SeedId);
+        });
+
+        // A row goes with the screening or the pitch it joins. It never changes the pitch.
+        modelBuilder.Entity<EfHatchScreeningPitch>(e =>
+        {
+            e.HasKey(l => new { l.IssueId, l.PitchId });
+            e.HasOne(l => l.Issue)
+                .WithMany()
+                .HasForeignKey(l => l.IssueId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.Pitch)
+                .WithMany()
+                .HasForeignKey(l => l.PitchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(l => l.PitchId);
+        });
+
+        // A row goes with its area or its ticket, and with its project.
+        modelBuilder.Entity<EfHatchAreaShaping>(e =>
+        {
+            e.HasOne(s => s.Project)
+                .WithMany()
+                .HasForeignKey(s => s.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(s => s.Area)
+                .WithMany()
+                .HasForeignKey(s => s.AreaId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(s => s.Issue)
+                .WithMany()
+                .HasForeignKey(s => s.IssueId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => s.AreaId);
+            e.HasIndex(s => s.IssueId);
         });
 
         // A runner set aside goes with its project. One row per project and
@@ -951,6 +1383,17 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // A deleted column sends the workspace back to the column marked for filing.
+        modelBuilder.Entity<EfHatchChatWorkspace>(e =>
+        {
+            e.HasOne<EfHatchStatus>()
+                .WithMany()
+                .HasForeignKey(w => w.FilingStatusId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            e.HasIndex(w => w.FilingStatusId).IsCreatedConcurrently();
+        });
+
         // Cascade both ways: a follow-up reply has nothing to land on once the
         // workspace or the ticket is gone.
         modelBuilder.Entity<EfHatchChatFiledThread>(e =>
@@ -978,6 +1421,73 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(r => r.IssueId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A thread's row goes with its workspace or its conversation, and its answers with it.
+        modelBuilder.Entity<EfHatchChatConversation>(e =>
+        {
+            e.HasOne(t => t.Workspace)
+                .WithMany()
+                .HasForeignKey(t => t.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(t => t.Conversation)
+                .WithMany()
+                .HasForeignKey(t => t.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EfHatchChatWaitingRun>(e =>
+        {
+            e.HasOne(r => r.Workspace)
+                .WithMany()
+                .HasForeignKey(r => r.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(r => r.Link)
+                .WithMany()
+                .HasForeignKey(r => r.LinkId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EfHatchChatWaitingRunItem>(e =>
+        {
+            e.HasOne(i => i.Run)
+                .WithMany(r => r.Items)
+                .HasForeignKey(i => i.RunId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EfHatchChatConversationAnswer>(e =>
+        {
+            e.HasOne(a => a.ChatConversation)
+                .WithMany()
+                .HasForeignKey(a => a.ChatConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Said, or the filtered index below would stand in for it and cover only chat-sent turns.
+            e.HasIndex(a => a.ChatConversationId);
+
+            // One chat message is one turn, so an event the service repeats is taken once.
+            e.HasIndex(a => new { a.ChatConversationId, a.SourceMessageId })
+                .IsUnique()
+                .HasFilter("\"SourceMessageId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<EfHatchChatTakeoverMessage>(e =>
+        {
+            e.HasOne(m => m.ChatConversation)
+                .WithMany()
+                .HasForeignKey(m => m.ChatConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // One message per offer, and one per takeover; a null is a row not yet tied to either.
+            e.HasIndex(m => new { m.ChatConversationId, m.OfferEventId })
+                .IsUnique()
+                .HasFilter("\"OfferEventId\" IS NOT NULL");
+            e.HasIndex(m => m.TakeoverId)
+                .IsUnique()
+                .HasFilter("\"TakeoverId\" IS NOT NULL");
         });
 
         modelBuilder.Entity<EfHatchChatLeftChannel>()
@@ -1024,12 +1534,66 @@ public class HatchContext : DbContext, IModuleContext
                 "CK_ChatRoomReportSchedules_Every", "\"Every\" IN (1, 2, 4)"));
         });
 
+        // A room's flow schedule goes with its room, as its report schedule does.
+        modelBuilder.Entity<EfHatchChatRoomFlowSchedule>(e =>
+        {
+            e.HasOne(r => r.Room)
+                .WithOne()
+                .HasForeignKey<EfHatchChatRoomFlowSchedule>(r => r.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_ChatRoomFlowSchedules_EveryHours", "\"EveryHours\" IN (1, 2, 3, 4, 6, 8, 12, 24)"));
+        });
+
         // A scheduled post goes with its room, as its schedule does.
         modelBuilder.Entity<EfHatchChatRoomReportPost>(e =>
         {
             e.HasOne(p => p.Room)
                 .WithMany()
                 .HasForeignKey(p => p.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A room's readiness schedule goes with its room, as its report schedule does.
+        modelBuilder.Entity<EfHatchChatRoomReadinessSchedule>(e =>
+        {
+            e.HasOne(r => r.Room)
+                .WithOne()
+                .HasForeignKey<EfHatchChatRoomReadinessSchedule>(r => r.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_ChatRoomReadinessSchedules_Every", "\"Every\" IN (1, 2, 4)"));
+        });
+
+        // A left-out area goes with its room, and with the area: removing an area takes it off every list.
+        modelBuilder.Entity<EfHatchChatRoomReadinessArea>(e =>
+        {
+            e.HasKey(a => new { a.RoomId, a.AreaId });
+
+            e.HasOne(a => a.Room)
+                .WithMany()
+                .HasForeignKey(a => a.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(a => a.Area)
+                .WithMany()
+                .HasForeignKey(a => a.AreaId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A scheduled readiness message goes with its room, and with its project.
+        modelBuilder.Entity<EfHatchChatRoomReadinessPost>(e =>
+        {
+            e.HasOne(p => p.Room)
+                .WithMany()
+                .HasForeignKey(p => p.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(p => p.Project)
+                .WithMany()
+                .HasForeignKey(p => p.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -1053,6 +1617,15 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(m => m.LinkId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            // A reply outlives its parent's row: where that is deleted, it is only no longer a reply.
+            e.HasOne<EfHatchChatMessage>()
+                .WithMany()
+                .HasForeignKey(m => m.ParentId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // Built without blocking the table's writes: it holds rows (docs/migrations.md).
+            e.HasIndex(m => m.ParentId).IsCreatedConcurrently();
 
             e.ToTable(t => t.HasCheckConstraint(
                 "CK_ChatMessages_OneDestination", "(\"RoomId\" IS NULL) <> (\"LinkId\" IS NULL)"));
@@ -1299,6 +1872,8 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(c => c.AreaId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            e.Property(c => c.PlacedByKey).HasDefaultValue(false);
+
             e.ToTable(t => t.HasCheckConstraint(
                 "CK_Capabilities_AreaAndLevel",
                 "(\"AreaId\" IS NULL) = (\"Level\" IS NULL) AND (\"Level\" IS NULL OR \"Level\" BETWEEN 1 AND 9)"));
@@ -1322,6 +1897,61 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(a => a.ParentId)
                 .OnDelete(DeleteBehavior.NoAction);
+
+            e.HasOne(a => a.Pitch)
+                .WithMany()
+                .HasForeignKey(a => a.PitchId)
+                .OnDelete(DeleteBehavior.SetNull);
+            // A pitch makes one area. The table holds rows, so the index is built without blocking writes.
+            e.HasIndex(a => a.PitchId).IsUnique().IsCreatedConcurrently();
+        });
+
+        // An area's level history goes with the area. The capability it names is a plain id.
+        modelBuilder.Entity<EfHatchAreaLevel>(e =>
+        {
+            e.HasOne(l => l.Area)
+                .WithMany()
+                .HasForeignKey(l => l.AreaId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasIndex(l => new { l.AreaId, l.At, l.Id });
+        });
+
+        // An area's numbers go with the area, and so with its project: ProjectId is a plain id.
+        // One row per area, name and day; the other index is for counting a project's names.
+        modelBuilder.Entity<EfHatchAreaNumber>(e =>
+        {
+            e.HasOne(n => n.Area)
+                .WithMany()
+                .HasForeignKey(n => n.AreaId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.Property(n => n.Value).HasPrecision(19, 4);
+            e.HasIndex(n => new { n.AreaId, n.Name, n.Day }).IsUnique();
+            e.HasIndex(n => new { n.ProjectId, n.Name });
+        });
+
+        // An area's climbs go with the area. One is open at a time: the filtered unique index holds that.
+        // ProjectId is a plain id, as on the level history.
+        modelBuilder.Entity<EfHatchAreaClimb>(e =>
+        {
+            e.HasOne(c => c.Area)
+                .WithMany()
+                .HasForeignKey(c => c.AreaId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasIndex(c => c.AreaId).IsUnique().HasFilter("\"EndedAt\" IS NULL");
+        });
+
+        // The issues a climb filed go with the climb. The issue is a plain id: its own life is its own.
+        modelBuilder.Entity<EfHatchAreaClimbIssue>(e =>
+        {
+            e.HasOne(i => i.Climb)
+                .WithMany()
+                .HasForeignKey(i => i.ClimbId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasIndex(i => new { i.ClimbId, i.Level }).IsUnique();
         });
 
         // History goes with its project, and with nothing narrower: the capability
@@ -1425,12 +2055,14 @@ public class HatchContext : DbContext, IModuleContext
         // navigation: the rule should read the same whichever way EF composes
         // it.
         //
-        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
+        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonReadinessViews, PersonReadinessOpens, PersonAways, AwayReturnDecisions, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
         // (a line is the person's own and must survive its todo leaving their sight, so a filter would hide it; the title is read through the filtered Issues),
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
-        // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
-        // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
-        // ChatLinkSends and ServingBuilds and ContractSteps (none names a project), PersonScopes and
+        // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomFlowSchedules and ChatRoomReportPosts and
+        // ChatRoomReadinessSchedules and ChatRoomReadinessPosts (ids and instants; a slot is a fact about the room) and
+        // ChatSubjects and ChatHeldMessages and ChatMessageFiles and ChatProblems and ChatLinks and
+        // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatWaitingRuns and ChatWaitingRunItems and ChatTakeoverMessages and ServingBuilds and
+        // ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
         const string Board = global::Hatch.Contracts.ProjectKinds.Board;
         const string List = global::Hatch.Contracts.ProjectKinds.List;
@@ -1456,6 +2088,12 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchProjectLogo>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectLadder>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchLadderProposal>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectReportNote>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
@@ -1468,15 +2106,43 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchArea>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchWaitWeek>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        // No navigation to its project (the area's is the same one), so the rule is asked of the project's own row.
+        modelBuilder.Entity<EfHatchAreaLevel>().HasQueryFilter(e =>
+            Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
+        modelBuilder.Entity<EfHatchAreaNumber>().HasQueryFilter(e =>
+            Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
+        modelBuilder.Entity<EfHatchAreaClimb>().HasQueryFilter(e =>
+            Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
+        modelBuilder.Entity<EfHatchAreaClimbIssue>().HasQueryFilter(e =>
+            Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
         modelBuilder.Entity<EfHatchPitch>().HasQueryFilter(e =>
             e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchPitchVerdict>().HasQueryFilter(e =>
             e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
         modelBuilder.Entity<EfHatchPitchSeed>().HasQueryFilter(e =>
             e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
+        modelBuilder.Entity<EfHatchScreeningPitch>().HasQueryFilter(e =>
+            e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
+        modelBuilder.Entity<EfHatchAreaShaping>().HasQueryFilter(e =>
+            e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectRunnerAside>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        // A left-out area is read through its area, so a caller reads, and replaces, only the areas of projects they may see.
+        modelBuilder.Entity<EfHatchChatRoomReadinessArea>().HasQueryFilter(e =>
+            (e.Area!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Area!.ProjectId)))
+            || (e.Area!.Project!.Kind == List && Lists.Contains(e.Area!.ProjectId)));
         modelBuilder.Entity<EfHatchChatWorkspaceProject>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
@@ -1556,6 +2222,15 @@ public class HatchContext : DbContext, IModuleContext
             || (e.Issue!.Project!.Kind == List && (Lists.Contains(e.Issue!.ProjectId) || HeldTodos.Contains(e.IssueId))));
         modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        // A proposal about a project, a runner or a finding has no ticket, so no project to filter by. Every route that reads one already asks for the unbounded caller.
+        modelBuilder.Entity<EfHatchPartProposal>().HasQueryFilter(e =>
+            e.IssueId == null
+            || (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchPartThread>().HasQueryFilter(e =>
+            e.IssueId == null
+            || (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         // A capability belongs to a project; an older build's row has none and reads as its ambition's.
         modelBuilder.Entity<EfHatchCapability>().HasQueryFilter(e =>
@@ -1679,58 +2354,96 @@ public class HatchContext : DbContext, IModuleContext
         //
         // Guarded by provider because a tsvector has no InMemory equivalent,
         // and this module's unit tests run on InMemory.
+        //
+        // The vectors sit on split entities, mapped to the same table as the
+        // entity they belong to (EF table splitting, one-to-one on the key), so
+        // a whole load of the main entity never selects them: only a search
+        // reads one, through the main entity's Search navigation. The computed
+        // SQL, index names and index method are those the column always had,
+        // so the table does not change. The navigation is marked required: EF then
+        // sends a plain primary-key LEFT JOIN of the table to itself for a read of a
+        // vector, not a guarded subquery. EF has no join-free read of a split
+        // column; Postgres 18 drops that join where the match must be true, and the
+        // searches that cannot rely on it (a title clause under an "or", a rank
+        // order) are written to read the table once. SearchIndexPlanTests holds the
+        // plans (HA-3880).
         if (Database.IsNpgsql())
         {
-            modelBuilder.Entity<EfHatchIssue>()
-                .Property(i => i.SearchVector)
-                .HasComputedColumnSql(
-                    """setweight(to_tsvector('english', "Title"), 'A') || setweight(to_tsvector('english', "Description"), 'B') || setweight(to_tsvector('english', "PreviousTitles"), 'B') || setweight(to_tsvector('english', "Specification"), 'B')""",
-                    stored: true);
-            modelBuilder.Entity<EfHatchIssue>()
-                .HasIndex(i => i.SearchVector)
-                .HasMethod("GIN");
+            modelBuilder.Entity<EfHatchIssueSearch>(e =>
+            {
+                e.ToTable("Issues");
+                e.HasKey(s => s.Id);
+                e.HasOne<EfHatchIssue>().WithOne(i => i.Search).HasForeignKey<EfHatchIssueSearch>(s => s.Id);
+                modelBuilder.Entity<EfHatchIssue>().Navigation(i => i.Search).IsRequired();
 
-            modelBuilder.Entity<EfHatchIssue>()
-                .Property(i => i.TitleVector)
-                .HasComputedColumnSql("""to_tsvector('english', "Title")""", stored: true);
-            modelBuilder.Entity<EfHatchIssue>()
-                .HasIndex(i => i.TitleVector)
-                .HasMethod("GIN");
+                e.Property(s => s.SearchVector)
+                    .HasComputedColumnSql(
+                        """setweight(to_tsvector('english', "Title"), 'A') || setweight(to_tsvector('english', "Description"), 'B') || setweight(to_tsvector('english', "PreviousTitles"), 'B') || setweight(to_tsvector('english', "Specification"), 'B')""",
+                        stored: true);
+                e.HasIndex(s => s.SearchVector)
+                    .HasMethod("GIN");
 
-            modelBuilder.Entity<EfHatchComment>()
-                .Property(c => c.SearchVector)
-                .HasComputedColumnSql(
-                    """setweight(to_tsvector('english', "Body"), 'C')""",
-                    stored: true);
-            modelBuilder.Entity<EfHatchComment>()
-                .HasIndex(c => c.SearchVector)
-                .HasMethod("GIN");
+                e.Property(s => s.TitleVector)
+                    .HasComputedColumnSql("""to_tsvector('english', "Title")""", stored: true);
+                e.HasIndex(s => s.TitleVector)
+                    .HasMethod("GIN");
+            });
 
-            modelBuilder.Entity<EfHatchWorkLogEntry>()
-                .Property(w => w.SearchVector)
-                .HasComputedColumnSql(
-                    """setweight(to_tsvector('english', coalesce("Title", '')), 'D') || setweight(to_tsvector('english', coalesce("Summary", '')), 'D')""",
-                    stored: true);
-            modelBuilder.Entity<EfHatchWorkLogEntry>()
-                .HasIndex(w => w.SearchVector)
-                .HasMethod("GIN");
+            modelBuilder.Entity<EfHatchCommentSearch>(e =>
+            {
+                e.ToTable("Comments");
+                e.HasKey(s => s.Id);
+                e.HasOne<EfHatchComment>().WithOne(c => c.Search).HasForeignKey<EfHatchCommentSearch>(s => s.Id);
+                modelBuilder.Entity<EfHatchComment>().Navigation(c => c.Search).IsRequired();
 
-            modelBuilder.Entity<EfHatchDream>()
-                .Property(d => d.SearchVector)
-                .HasComputedColumnSql(
-                    """setweight(to_tsvector('english', "Body"), 'A')""",
-                    stored: true);
-            modelBuilder.Entity<EfHatchDream>()
-                .HasIndex(d => d.SearchVector)
-                .HasMethod("GIN");
+                e.Property(s => s.SearchVector)
+                    .HasComputedColumnSql(
+                        """setweight(to_tsvector('english', "Body"), 'C')""",
+                        stored: true);
+                e.HasIndex(s => s.SearchVector)
+                    .HasMethod("GIN");
+            });
+
+            modelBuilder.Entity<EfHatchWorkLogSearch>(e =>
+            {
+                e.ToTable("WorkLogEntries");
+                e.HasKey(s => s.Id);
+                e.HasOne<EfHatchWorkLogEntry>().WithOne(w => w.Search).HasForeignKey<EfHatchWorkLogSearch>(s => s.Id);
+                modelBuilder.Entity<EfHatchWorkLogEntry>().Navigation(w => w.Search).IsRequired();
+
+                e.Property(s => s.SearchVector)
+                    .HasComputedColumnSql(
+                        """setweight(to_tsvector('english', coalesce("Title", '')), 'D') || setweight(to_tsvector('english', coalesce("Summary", '')), 'D')""",
+                        stored: true);
+                e.HasIndex(s => s.SearchVector)
+                    .HasMethod("GIN");
+            });
+
+            modelBuilder.Entity<EfHatchDreamSearch>(e =>
+            {
+                e.ToTable("Dreams");
+                e.HasKey(s => s.Id);
+                e.HasOne<EfHatchDream>().WithOne(d => d.Search).HasForeignKey<EfHatchDreamSearch>(s => s.Id);
+                modelBuilder.Entity<EfHatchDream>().Navigation(d => d.Search).IsRequired();
+
+                e.Property(s => s.SearchVector)
+                    .HasComputedColumnSql(
+                        """setweight(to_tsvector('english', "Body"), 'A')""",
+                        stored: true);
+                e.HasIndex(s => s.SearchVector)
+                    .HasMethod("GIN");
+            });
         }
         else
         {
-            modelBuilder.Entity<EfHatchIssue>().Ignore(i => i.SearchVector);
-            modelBuilder.Entity<EfHatchIssue>().Ignore(i => i.TitleVector);
-            modelBuilder.Entity<EfHatchComment>().Ignore(c => c.SearchVector);
-            modelBuilder.Entity<EfHatchWorkLogEntry>().Ignore(w => w.SearchVector);
-            modelBuilder.Entity<EfHatchDream>().Ignore(d => d.SearchVector);
+            modelBuilder.Ignore<EfHatchIssueSearch>();
+            modelBuilder.Ignore<EfHatchCommentSearch>();
+            modelBuilder.Ignore<EfHatchWorkLogSearch>();
+            modelBuilder.Ignore<EfHatchDreamSearch>();
+            modelBuilder.Entity<EfHatchIssue>().Ignore(i => i.Search);
+            modelBuilder.Entity<EfHatchComment>().Ignore(c => c.Search);
+            modelBuilder.Entity<EfHatchWorkLogEntry>().Ignore(w => w.Search);
+            modelBuilder.Entity<EfHatchDream>().Ignore(d => d.Search);
         }
 
         base.OnModelCreating(modelBuilder);

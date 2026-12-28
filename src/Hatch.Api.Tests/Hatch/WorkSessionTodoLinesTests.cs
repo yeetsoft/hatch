@@ -357,7 +357,8 @@ public class WorkSessionTodoLinesTests
 
         // Straight at the table, past the controller's own cleanup, so it is the foreign key that is tested.
         await using (var db = new HatchContext(w.Options))
-            await db.Issues.IgnoreQueryFilters().Where(i => i.Number == 1 && i.Type == EfHatchIssue.Todo).ExecuteDeleteAsync();
+            Assert.Equal(1, await db.Database.ExecuteSqlAsync(
+                $"DELETE FROM hatch.\"Issues\" WHERE \"Number\" = 1 AND \"Type\" = {EfHatchIssue.Todo}"));
 
         Assert.Empty(await LinesAsync(w));
     }

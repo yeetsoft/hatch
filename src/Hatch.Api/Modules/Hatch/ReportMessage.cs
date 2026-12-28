@@ -237,6 +237,14 @@ public static class ReportMessage
         if (projects.Count == 1) return projects[0].Name;
         if (read.ProjectIds.Count == 0 || projects.Count == 0) return "Every project";
 
+        return NamesOf(projects);
+    }
+
+    /// <summary>One project by name, several listed with "and" before the last. Needs at least one.</summary>
+    internal static string NamesOf(IReadOnlyList<Project> projects)
+    {
+        if (projects.Count == 1) return projects[0].Name;
+
         var names = projects.Select(p => p.Name).ToList();
 
         return $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";

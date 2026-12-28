@@ -9,7 +9,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// <summary>
 /// The <c>question</c> field of HQL against the Postgres that ships: the union under
 /// <see cref="Questions.WaitingAsync"/> is not one the in-memory provider translates, and that call is the
-/// one rule for waiting the field and the board's Needs me both read.
+/// one rule for waiting the field and the board's Needs a person both read.
 ///
 /// <para>Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.</para>
 /// </summary>

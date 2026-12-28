@@ -16,7 +16,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// The last bar's waiting-on-you is the attention panel's own count - this reads
 /// <see cref="AttentionReviews"/> and <see cref="Questions.WaitingAsync"/> exactly as
-/// <see cref="AttentionController"/> does - and the bands are the cumulative
+/// <see cref="AttentionRead"/> does - and the bands are the cumulative
 /// flow's, so the three reads agree. The answer names the issues in flight now, and only those: the
 /// route is open to a caller who may see them, `db.Issues` carries the caller's project filter, and
 /// `project` narrows the list as it narrows every count. Titles are read for the listed ids alone.
@@ -36,7 +36,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class BoardHealthController(
     HatchContext db, IActorDirectory actors, Runners runners, Dispatch dispatch, TimeProvider time, ColumnNormals normals,
-    WaitHistory waits, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys, RunnerStateLog stateLog, RunnerSessions sessions) : ControllerBase
+    WaitHistory waits, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys, RunnerStateLog stateLog, RunnerSessions sessions, TreeShare? treeShare = null) : ControllerBase
 {
     private const string DefaultWindow = "8h";
 
@@ -81,7 +81,11 @@ public class BoardHealthController(
         // strip's rows are its rows kept to the projects the caller can see (a parent outside
         // the scope still carries a level down), the column normals take all of them, and the
         // wait history takes the strip's.
-        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        // The tree the board and the attention panel read too, kept for a few seconds (HA-3890): the whole of Issues is
+        // read once for them all, not once for each.
+        var tree = treeShare is null
+            ? await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true)
+            : (await treeShare.ReadAsync(db, actors, ct)).Tree;
         var issues = BoardHealthTrail.IssuesFrom(tree, db);
 
         var moves = await BoardHealthTrail.MovesAsync(db, previous, scope, ct);
@@ -98,7 +102,7 @@ public class BoardHealthController(
 
         var questions = await QuestionTrail.ReadAsync(db, axis.From, axis.To, ct);
 
-        var table = await normals.ForAsync(db, statuses, now, ct, BoardHealthTrail.RowsFrom(tree));
+        var table = await normals.ForAsync(db, statuses, now, tree, ct, BoardHealthTrail.RowsFrom(tree));
         var normalOf = table.Where(n => n.Seconds is not null).ToDictionary(n => n.StatusId, n => n.Seconds!.Value);
 
         // Leaf-ness is taken for every scoped row, not only those in flight now:
@@ -126,9 +130,17 @@ public class BoardHealthController(
             windowWaited, keptWaited, attention.PullRequests + attention.Questions,
             scopedIssues.Count == 0 ? null : scopedIssues.Min(i => i.Row.CreatedAt), now);
 
+        // Paused time is left out of every age, so the level changes are read for the issues in
+        // flight at some bar, their ancestors and their projects, from the earliest entry any bar
+        // reads. Nothing in flight, nothing read.
+        var needs = BoardHealthReport.PauseNeeds(issues, moves, statuses, hours, now, scope, leaves);
+        var pauses = needs.Count == 0
+            ? BoardHealthReport.Pauses.None
+            : await PauseTrail.ForAsync(db, tree, needs.Keys.ToList(), ct, needs.Values.Min());
+
         var result = BoardHealthReport.Fold(
             issues, moves, claims, levels, records, questions, statuses,
-            hours, now, scope, leaves, normalOf, attention);
+            hours, now, scope, leaves, normalOf, attention, pauses);
 
         // Titles for the issues listed and no others; `db.Issues` already keeps to what the caller may see.
         var listedIds = result.InFlightNow.Select(r => r.Row.Id).ToList();

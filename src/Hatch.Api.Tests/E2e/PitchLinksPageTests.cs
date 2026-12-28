@@ -10,8 +10,8 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-3574: the link between a seed and the pitch that drew on it, rendered. A seed that was drawn on
 /// names the pitch that drew on it, and the epic once filed; the pitch lists the seed it drew on; a pitch
-/// with neither shows nothing extra. Each holds on the card, on the decided list's row and on
-/// <c>/pitches?pitch=ID</c>, and at the phone profile the page is never wider than the screen.
+/// with neither shows nothing extra. Each holds on the card, on the decided list's row and on an old
+/// <c>/pitches?pitch=ID</c> link, and at the phone profile the page is never wider than the screen.
 ///
 /// <para>The real API and bundle against the harness's own scratch databases, never a real board. Each look
 /// is saved as a PNG beside the case's artifacts. The titles are long and unbroken on purpose: the page must
@@ -82,7 +82,7 @@ public class PitchLinksPageTests(ITestOutputHelper output)
             var card = page.Locator(".hatch-pitch-card");
             var drawnOnBy = card.GetByRole(AriaRole.List, new() { Name = "Drawn on by" });
             await deadline.BoundAsync("reading the seed's title", () => Assertions.Expect(card.Locator(".hatch-pitch-title")).ToHaveTextAsync(SeedTitle));
-            await deadline.BoundAsync("reading who drew on the seed", () => Assertions.Expect(drawnOnBy.Locator($"a[href='/pitches?pitch={ids.Drawing}']")).ToHaveTextAsync(LongTitle));
+            await deadline.BoundAsync("reading who drew on the seed", () => Assertions.Expect(drawnOnBy.Locator($"a[href='/portfolio?filter=has-proposal&pitch={ids.Drawing}']")).ToHaveTextAsync(LongTitle));
             await deadline.BoundAsync("reading the epic link", () => Assertions.Expect(drawnOnBy.Locator($"a[href='/issues/{ids.EpicKey}']")).ToHaveCountAsync(1));
             await deadline.BoundAsync("reading the seed's own seeds", () => Assertions.Expect(card.GetByRole(AriaRole.List, new() { Name = "Drew on" })).ToHaveCountAsync(0));
             await Shot("seed-card");
@@ -92,7 +92,7 @@ public class PitchLinksPageTests(ITestOutputHelper output)
             var row = page.Locator(".hatch-pitch-row");
             var drewOn = row.GetByRole(AriaRole.List, new() { Name = "Drew on" });
             await deadline.BoundAsync("reading the drawing pitch's row", () => Assertions.Expect(row).ToHaveCountAsync(1));
-            await deadline.BoundAsync("reading the seed it drew on", () => Assertions.Expect(drewOn.Locator($"a[href='/pitches?pitch={ids.Seed}']")).ToHaveTextAsync(SeedTitle));
+            await deadline.BoundAsync("reading the seed it drew on", () => Assertions.Expect(drewOn.Locator($"a[href='/portfolio?filter=has-proposal&pitch={ids.Seed}']")).ToHaveTextAsync(SeedTitle));
             await deadline.BoundAsync("reading no pitch drew on it", () => Assertions.Expect(row.GetByRole(AriaRole.List, new() { Name = "Drawn on by" })).ToHaveCountAsync(0));
             await Shot("drawing-row");
 
@@ -108,11 +108,11 @@ public class PitchLinksPageTests(ITestOutputHelper output)
 
             // The decided list: the row of the pitch that drew on the seed.
             await harness.GoToAsync(deadline, "/pitches");
-            await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-card");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ballot-switch");
             await deadline.BoundAsync("opening the decided list", () => page.Locator("body").GetByRole(AriaRole.Button, new() { Name = "Decided", Exact = true }).ClickAsync());
             var listed = page.Locator(".hatch-pitch-row");
             await deadline.BoundAsync("counting the decided", () => Assertions.Expect(listed).ToHaveCountAsync(1));
-            await deadline.BoundAsync("reading the seed link on the list", () => Assertions.Expect(listed.Locator($".hatch-pitch-links a[href='/pitches?pitch={ids.Seed}']")).ToHaveCountAsync(1));
+            await deadline.BoundAsync("reading the seed link on the list", () => Assertions.Expect(listed.Locator($".hatch-pitch-links a[href='/portfolio?filter=has-proposal&pitch={ids.Seed}']")).ToHaveCountAsync(1));
             await Shot("decided-list");
 
             harness.AssertNoPageErrors();

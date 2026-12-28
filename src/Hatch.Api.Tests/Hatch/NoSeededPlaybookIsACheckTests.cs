@@ -35,9 +35,12 @@ public class NoSeededPlaybookIsACheckTests
 
         var denying = Migrations.Where(m => m.Forward.Any(s => s.Contains("DeniedTools"))).ToList();
         Assert.Equal(
-            [nameof(SeedReflectionPlaybook), nameof(SeedAmbitionPassPlaybook), nameof(SeedQuestionAnsweringPlaybook), nameof(SeedWorksOutChangesPlaybook), nameof(SeedAmbitionShapingPlaybook), nameof(SeedBrainstormPlaybook)],
+            [nameof(SeedReflectionPlaybook), nameof(SeedAmbitionPassPlaybook), nameof(SeedQuestionAnsweringPlaybook), nameof(SeedWorksOutChangesPlaybook), nameof(SeedAmbitionShapingPlaybook), nameof(SeedBrainstormPlaybook), nameof(SeedScreeningPlaybook), nameof(SeedAreaShapingPlaybook)],
             denying.Select(m => m.Name));
-        Assert.All(denying, m => Assert.Contains($"'{ExpectedDeniedTools}'::jsonb", string.Join("\n", m.Forward)));
+        // The screening row denies the same tools and four more, so it holds its own list.
+        Assert.All(denying.Where(m => m.Name != nameof(SeedScreeningPlaybook)),
+            m => Assert.Contains($"'{ExpectedDeniedTools}'::jsonb", string.Join("\n", m.Forward)));
+        Assert.Contains($"'{ScreeningDeniedTools}'::jsonb", string.Join("\n", denying.Single(m => m.Name == nameof(SeedScreeningPlaybook)).Forward));
     }
 
     [SkippableFact]
@@ -80,7 +83,7 @@ public class NoSeededPlaybookIsACheckTests
         Assert.All(rows, p =>
         {
             Assert.False(p.IsCheck);
-            if (p.Types != "reflection" && p.Types != "ambition" && p.Types != "brainstorm")
+            if (p.Types != "reflection" && p.Types != "ambition" && p.Types != "brainstorm" && p.Types != "screening" && p.Types != "shaping")
                 Assert.Null(p.DeniedTools);
         });
 
@@ -91,6 +94,16 @@ public class NoSeededPlaybookIsACheckTests
         Assert.Equal(reflection.FromStatusId, brainstorm.FromStatusId);
         Assert.NotEqual(brainstorm.FromStatusId, brainstorm.ToStatusId);
         Assert.Equal(ExpectedRules, EfHatchPlaybook.ReadDeniedTools(brainstorm.DeniedTools));
+
+        var screening = rows.Single(p => p.Types == "screening");
+        Assert.Equal(reflection.FromStatusId, screening.FromStatusId);
+        Assert.Equal(brainstorm.ToStatusId, screening.ToStatusId);
+        Assert.Equal([.. ExpectedRules, "WebFetch", "WebSearch", "Bash(curl *)", "Bash(wget *)"], EfHatchPlaybook.ReadDeniedTools(screening.DeniedTools));
+
+        var shaping = rows.Single(p => p.Types == "shaping");
+        Assert.Equal(reflection.FromStatusId, shaping.FromStatusId);
+        Assert.Equal(brainstorm.ToStatusId, shaping.ToStatusId);
+        Assert.Equal(ExpectedRules, EfHatchPlaybook.ReadDeniedTools(shaping.DeniedTools));
 
         var ambition = rows.Single(p => p.Types == "ambition" && !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition);
         Assert.Equal(ambition.FromStatusId, ambition.ToStatusId);
@@ -144,12 +157,17 @@ public class NoSeededPlaybookIsACheckTests
         (nameof(SeedAmbitionShapingPlaybook), Sql(new SeedAmbitionShapingPlaybookProbe().Forward)),
         (nameof(SeedDesignPlaybook), Sql(new SeedDesignPlaybookProbe().Forward)),
         (nameof(SeedBrainstormPlaybook), Sql(new SeedBrainstormPlaybookProbe().Forward)),
+        (nameof(SeedScreeningPlaybook), Sql(new SeedScreeningPlaybookProbe().Forward)),
+        (nameof(SeedAreaShapingPlaybook), Sql(new SeedAreaShapingPlaybookProbe().Forward)),
     ];
 
     // Held here rather than read off the migration, so an edit to the migration
     // alone fails a test; SeedReflectionPlaybookTests, SeedAmbitionPassPlaybookTests, SeedQuestionAnsweringPlaybookTests, SeedWorksOutChangesPlaybookTests and SeedAmbitionShapingPlaybookTests hold the same list.
     private const string ExpectedDeniedTools =
         """["Edit","Write","NotebookEdit","Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(git checkout *)","Bash(git switch *)","Bash(git reset *)","Bash(git restore *)","Bash(git stash *)","Bash(git merge *)","Bash(git rebase *)","Bash(git cherry-pick *)","Bash(git clean *)"]""";
+
+    private const string ScreeningDeniedTools =
+        """["Edit","Write","NotebookEdit","Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(git checkout *)","Bash(git switch *)","Bash(git reset *)","Bash(git restore *)","Bash(git stash *)","Bash(git merge *)","Bash(git rebase *)","Bash(git cherry-pick *)","Bash(git clean *)","WebFetch","WebSearch","Bash(curl *)","Bash(wget *)"]""";
 
     private static readonly string[] ExpectedRules =
     [
@@ -200,6 +218,16 @@ public class NoSeededPlaybookIsACheckTests
     }
 
     private sealed class SeedBrainstormPlaybookProbe : SeedBrainstormPlaybook
+    {
+        public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
+    }
+
+    private sealed class SeedScreeningPlaybookProbe : SeedScreeningPlaybook
+    {
+        public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
+    }
+
+    private sealed class SeedAreaShapingPlaybookProbe : SeedAreaShapingPlaybook
     {
         public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
     }

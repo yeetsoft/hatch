@@ -10,9 +10,9 @@
    reach "Go to Board". Pure and tested in node. */
 
 import type { ThemeChoice } from '@hatch/ui';
-import { DEFAULT_FILTER, isFiltering, toggleBlocked, toggleWaiting } from './filter';
+import { DEFAULT_FILTER, isFiltering, toggleNeedsPerson } from './filter';
 import type { CardFilter } from './filter';
-import { BOARD, HOME_LABEL, navRows } from './nav';
+import { BOARD, DOCS_ROW, HOME_LABEL, navRows } from './nav';
 import { PERMISSION_TITLE, PRE_APPROVAL_OWN_LEVELS, approvalLocked } from './preApproval';
 import type { PreApprovalLevel, PreApprovalOwn } from './preApproval';
 import { PRIORITY_OWN_LEVELS } from './priority';
@@ -74,6 +74,9 @@ export interface CommandEnv {
   openQueue: () => void;
   /** Opens the merge trains: on the board itself, or by landing on the board with them open. */
   openTrains: () => void;
+  /** Opens the docked Assistant panel on a new conversation about the issue
+      in view, and goes nowhere. */
+  askAssistant: () => void;
   /** Asks for the New issue dialog: the board's own on the board, the
       console's elsewhere. */
   newIssue: () => void;
@@ -129,16 +132,10 @@ export function filterCommands(filters?: FilterHandle): Command[] {
 
   const commands: Command[] = [
     {
-      id: 'filter:blocked',
-      name: 'Filter → Blocked',
-      hint: onOff(filter.blocked),
-      run: (env) => env.changeFilter(toggleBlocked(filter)),
-    },
-    {
-      id: 'filter:waiting',
-      name: 'Filter → Needs me',
-      hint: onOff(filter.waiting),
-      run: (env) => env.changeFilter(toggleWaiting(filter)),
+      id: 'filter:needs-person',
+      name: 'Filter → Needs a person',
+      hint: onOff(filter.needsPerson),
+      run: (env) => env.changeFilter(toggleNeedsPerson(filter)),
     },
   ];
   /* One row per project, drawn only when there is a choice, as the picker is,
@@ -269,10 +266,19 @@ export function commandList(ctx: CommandContext): Command[] {
         step: 'preapproval',
         run: (env) => env.openStep('preapproval'),
       },
+      {
+        id: 'ask-assistant',
+        name: 'Ask the Assistant',
+        hint: 'issue',
+        when: (c) => c.view !== null,
+        run: (env) => env.askAssistant(),
+      },
       goTo(BOARD, HOME_LABEL),
       // The Ballot has no nav row, but stays one search away.
       goTo('/ballot', 'Ballot'),
       ...navRows(ctx.isAdmin).map((row) => goTo(row.to, row.label)),
+      // Docs is the gear's row rather than one of the nav's.
+      goTo(DOCS_ROW.to, DOCS_ROW.label),
       goTo('/settings', 'Settings'),
       { id: 'new-issue', name: 'New issue', hint: 'issue', run: (env) => env.newIssue() },
       { id: 'queue', name: 'Open the work queue', hint: 'queue', run: (env) => env.openQueue() },

@@ -22,8 +22,9 @@ public sealed class RunnersCommandTests
         int? acceleratorDeviceCount = null, string? acceleratorBackend = null,
         string statusMode = RunnerStatusMode.All, IReadOnlyList<int>? statusIds = null,
         string? signing = null, string? signingWhy = null, bool preferred = false,
-        string? forge = null, string? forgeWhy = null, IReadOnlyList<RunnerFailureDto>? failures = null,
-        string? revision = null, int? sequence = null, RunnerBoardDrift boardDrift = RunnerBoardDrift.Unknown) =>
+        string? forge = null, string? forgeWhy = null, DateTimeOffset? forgeUntil = null, IReadOnlyList<RunnerFailureDto>? failures = null,
+        string? revision = null, int? sequence = null, RunnerBoardDrift boardDrift = RunnerBoardDrift.Unknown,
+        RunnerTakenOverDto? takenOver = null) =>
         new(
             Name: name, Kind: "loop", FirstSeenAt: DateTimeOffset.UnixEpoch,
             LastSeenAt: lastSeenAt ?? Now - TimeSpan.FromSeconds(10),
@@ -37,7 +38,7 @@ public sealed class RunnersCommandTests
             AcceleratorDeviceCount: acceleratorDeviceCount, AcceleratorBackend: acceleratorBackend,
             StatusMode: statusMode, StatusIds: statusIds ?? [], Signing: signing, SigningWhy: signingWhy, Preferred: preferred,
             Forge: forge, ForgeWhy: forgeWhy, Failures: failures,
-            Revision: revision, Sequence: sequence, BoardDrift: boardDrift);
+            Revision: revision, Sequence: sequence, BoardDrift: boardDrift, TakenOver: takenOver, ForgeUntil: forgeUntil);
 
     private static RunnerSessionDto ASession(
         string where = "Fry:/code/hatch", string? agent = "claude", string? os = "Darwin 23.6.0",
@@ -381,6 +382,9 @@ public sealed class RunnersCommandTests
             ARunner(name: "in", forge: "works"),
             ARunner(name: "locked", forge: "fails", forgeWhy: "token expired"),
             ARunner(name: "unexplained", forge: "fails"),
+            ARunner(name: "held", forge: "limited", forgeUntil: new DateTimeOffset(2026, 12, 23, 21, 15, 0, TimeSpan.Zero)),
+            ARunner(name: "timeless", forge: "limited"),
+            ARunner(name: "stale", forge: "works", forgeUntil: new DateTimeOffset(2026, 12, 23, 21, 15, 0, TimeSpan.Zero)),
             ARunner(name: "unknown", forge: "maybe"),
             ARunner(name: "silent"),
             ARunner(name: "all", projects: ["HA"], acceleratorBackend: "cuda", signing: "works", forge: "works"),
@@ -394,6 +398,10 @@ public sealed class RunnersCommandTests
         Assert.EndsWith("  signed in to its forge", Row("in"));
         Assert.EndsWith("  forge sign-in fails: token expired", Row("locked"));
         Assert.EndsWith("  forge sign-in fails", Row("unexplained"));
+        Assert.EndsWith("  forge limited until 21:15 UTC", Row("held"));
+        Assert.EndsWith("  forge limited", Row("timeless"));
+        Assert.EndsWith("  signed in to its forge", Row("stale"));
+        Assert.DoesNotContain("21:15", Row("stale"));
         Assert.DoesNotContain("forge", Row("unknown"));
         Assert.DoesNotContain("forge", Row("silent"));
         Assert.EndsWith("  accelerator cuda  signs its commits  signed in to its forge  projects HA", Row("all"));
@@ -873,6 +881,43 @@ public sealed class RunnersCommandTests
         var lines = h.Said.Split('\n');
         var stale = lines.Single(l => l.StartsWith("stale", StringComparison.Ordinal));
         Assert.DoesNotContain("only", stale);
+    }
+
+    [Fact]
+    public async Task A_runner_a_conversation_holds_reads_taken_over_with_who_and_how_long()
+    {
+        var held = new RunnerTakenOverDto("Ada", Now.AddMinutes(-12), "held", true, null, null);
+        var returning = held with { State = "returning" };
+
+        var lines = (await RenderedAsync(
+            ARunner(name: "held", takenOver: held),
+            ARunner(name: "going", takenOver: returning),
+            ARunner(name: "free"))).Split('\n');
+        string Row(string name) => lines.Single(l => l.StartsWith(name, StringComparison.Ordinal));
+
+        Assert.Contains("  taken over  ", Row("held"));
+        Assert.EndsWith("10s ago  by Ada, 12m ago", Row("held"));
+        Assert.Contains("  taken over  ", Row("going"));
+        Assert.EndsWith("10s ago  by Ada, 12m ago, giving it back", Row("going"));
+
+        // No change for a runner nothing holds.
+        Assert.DoesNotContain("taken over", Row("free"));
+        Assert.DoesNotContain("by ", Row("free"));
+        Assert.Equal(4, lines.Length);
+    }
+
+    [Fact]
+    public async Task A_taken_over_runner_whose_loop_is_not_beating_reads_loop_not_beating_alone()
+    {
+        var held = new RunnerTakenOverDto("Ada", Now.AddMinutes(-12), "held", false, null, null);
+        var quiet = ARunner(name: "quiet", goneAfterSeconds: 90, lastSeenAt: Now - TimeSpan.FromHours(3), takenOver: held)
+            with { LastUsedAt = Now - TimeSpan.FromMinutes(1) };
+
+        var row = (await RenderedAsync(quiet)).Split('\n')[1];
+
+        Assert.Contains("loop not beating", row);
+        Assert.DoesNotContain("taken over", row);
+        Assert.DoesNotContain("by Ada", row);
     }
 
     [Fact]

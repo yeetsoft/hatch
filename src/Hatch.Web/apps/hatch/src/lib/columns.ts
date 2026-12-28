@@ -11,6 +11,7 @@
    for every issue (docs/hatch.md, "Non-goals"); this only says which of them
    the board is made of. */
 
+import type { FlowRole } from '@hatch/ui';
 import type { Status } from '../types';
 import type { TileFill } from '../components/TypeGlyph';
 
@@ -27,6 +28,32 @@ import type { TileFill } from '../components/TypeGlyph';
  * between the two, and every board-shaped list goes through it.
  */
 export const boardColumns = (statuses: Status[]): Status[] => statuses.filter((s) => !s.isDeferred);
+
+/**
+ * Which drawn columns take a flow icon on a winter holiday, by the column's id:
+ * `delivered` on each terminal column, `inFlight` on the implementation column,
+ * and `waiting` on the drawn column just left of it, where there is one and it
+ * is not itself terminal.
+ *
+ * Measured, never named - an operator renames columns. A deferred column is not
+ * drawn, so it is stepped over. With no implementation column only the delivered
+ * icons show, and a terminal column keeps `delivered` even where it also stands
+ * just left of the implementation column.
+ */
+export function flowRoles(statuses: Status[]): Map<number, FlowRole> {
+  const board = boardColumns(statuses);
+  const roles = new Map<number, FlowRole>();
+  const impl = implementation(statuses);
+  const at = impl ? board.findIndex((s) => s.id === impl.id) : -1;
+
+  if (impl && at >= 0) {
+    roles.set(impl.id, 'inFlight');
+    const before = board[at - 1];
+    if (before && !before.isTerminal) roles.set(before.id, 'waiting');
+  }
+  for (const s of board) if (s.isTerminal) roles.set(s.id, 'delivered');
+  return roles;
+}
 
 /**
  * The drawn columns that show no card: the ids of the columns none of `shown`

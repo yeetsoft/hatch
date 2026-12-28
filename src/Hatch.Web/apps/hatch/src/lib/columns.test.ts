@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   awaitingReview,
   columnTracks,
+  flowRoles,
   fromImplementation,
   implementation,
   isObviated,
@@ -325,5 +326,77 @@ describe('fromImplementation', () => {
     expect(implementation(short)).toBeNull();
     expect(fromImplementation(short, 1)).toBe(false);
     expect(fromImplementation(short, 2)).toBe(false);
+  });
+});
+
+describe('flowRoles', () => {
+  const roles = (statuses: Status[]) => Object.fromEntries(flowRoles(statuses));
+
+  it('puts waiting, in flight and delivered on the stock board', () => {
+    const todo = status(1, 0);
+    const progress = status(2, 1, { isImplementation: true });
+    const review = status(3, 2, { isProtected: true });
+    const done = status(4, 3, { isTerminal: true });
+
+    expect(roles([todo, progress, review, done])).toEqual({ 1: 'waiting', 2: 'inFlight', 4: 'delivered' });
+  });
+
+  it('reads no name, so a renamed board gets the same icons', () => {
+    const todo = status(1, 0, { name: 'Queue' });
+    const progress = status(2, 1, { name: 'Cooking', isImplementation: true });
+    const done = status(3, 2, { name: 'Shipped', isTerminal: true });
+
+    expect(roles([todo, progress, done])).toEqual({ 1: 'waiting', 2: 'inFlight', 3: 'delivered' });
+  });
+
+  it('measures the implementation column when none is ticked', () => {
+    const todo = status(1, 0);
+    const progress = status(2, 1);
+    const review = status(3, 2);
+    const done = status(4, 3, { isTerminal: true });
+
+    expect(roles([todo, progress, review, done])).toEqual({ 2: 'inFlight', 1: 'waiting', 4: 'delivered' });
+  });
+
+  it('has no waiting icon where the implementation column is drawn first', () => {
+    const progress = status(1, 0, { isImplementation: true });
+    const review = status(2, 1);
+    const done = status(3, 2, { isTerminal: true });
+
+    expect(roles([progress, review, done])).toEqual({ 1: 'inFlight', 3: 'delivered' });
+  });
+
+  it('shows only the delivered icon where there is no implementation column', () => {
+    expect(roles([status(1, 0, { isTerminal: true })])).toEqual({ 1: 'delivered' });
+    expect(roles([status(1, 0), status(2, 1, { isTerminal: true })])).toEqual({ 2: 'delivered' });
+  });
+
+  it('gives each shipped column the delivered icon', () => {
+    const todo = status(1, 0);
+    const progress = status(2, 1, { isImplementation: true });
+    const done = status(3, 2, { isTerminal: true });
+    const released = status(4, 3, { isTerminal: true });
+
+    expect(roles([todo, progress, done, released])).toEqual({ 1: 'waiting', 2: 'inFlight', 3: 'delivered', 4: 'delivered' });
+  });
+
+  it('steps over a deferred column between the waiting column and the implementation column', () => {
+    const todo = status(1, 0);
+    const shelved = status(2, 1, { isDeferred: true });
+    const progress = status(3, 2, { isImplementation: true });
+    const done = status(4, 3, { isTerminal: true });
+
+    expect(roles([todo, shelved, progress, done])).toEqual({ 1: 'waiting', 3: 'inFlight', 4: 'delivered' });
+  });
+
+  it('gives a shipped column just left of the implementation column the delivered icon, not waiting', () => {
+    const done = status(1, 0, { isTerminal: true });
+    const progress = status(2, 1, { isImplementation: true });
+
+    expect(roles([done, progress])).toEqual({ 1: 'delivered', 2: 'inFlight' });
+  });
+
+  it('gives a deferred column nothing', () => {
+    expect(flowRoles([status(1, 0, { isDeferred: true })]).size).toBe(0);
   });
 });

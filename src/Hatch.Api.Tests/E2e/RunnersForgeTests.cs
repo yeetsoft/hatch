@@ -9,9 +9,9 @@ namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
 /// HA-2714: the Runners page says whether each runner is signed in to its
-/// forge. Three runners beat the real host's session route under their own
+/// forge. Four runners beat the real host's session route under their own
 /// keys - one that is signed in, one whose sign-in fails with a reason holding
-/// a long unbroken line, and one that never said - and the page is read on the
+/// a long unbroken line, one whose forge is rate limited until two hours on, and one that never said - and the page is read on the
 /// list and on each runner's own page. Nothing is stubbed: the board stores the
 /// answer on the session and folds it up to the runner. A screenshot of the
 /// list and of each runner's page is saved beside the case's other artifacts,
@@ -28,9 +28,11 @@ public class RunnersForgeTests(ITestOutputHelper output)
     private const string SignedIn = "Works Runner";
     private const string Failing = "Failing Runner";
     private const string Silent = "Silent Runner";
+    private const string Limited = "Limited Runner";
 
     private const string SignedInWords = "Signed in to its forge";
     private const string FailsWords = "Forge sign-in fails";
+    private const string LimitedWords = "Forge limited until";
 
     /// <summary>One line at the board's own limit, with a stretch no space breaks.</summary>
     private static readonly string LongWhy =
@@ -85,6 +87,7 @@ public class RunnersForgeTests(ITestOutputHelper output)
                 await BeatAsync(baseUrl, SignedIn, "works", null);
                 await BeatAsync(baseUrl, Failing, "fails", LongWhy);
                 await BeatAsync(baseUrl, Silent, null, null);
+                await BeatAsync(baseUrl, Limited, "limited", null, DateTimeOffset.UtcNow.AddHours(2));
             });
 
             // The list: one failing badge, on the runner whose forge sign-in fails.
@@ -100,9 +103,10 @@ public class RunnersForgeTests(ITestOutputHelper output)
             AssertNoOverflow(await Overflows(harness, deadline), "the list");
 
             // Each runner's own page.
-            await AssertPageAsync(harness, deadline, baseUrl, SignedIn, where, screenshot, expects: SignedInWords, forbids: [FailsWords]);
-            await AssertPageAsync(harness, deadline, baseUrl, Silent, where, screenshot, expects: null, forbids: [SignedInWords, FailsWords]);
-            var failing = await AssertPageAsync(harness, deadline, baseUrl, Failing, where, screenshot, expects: $"{FailsWords}: error: gh auth status", forbids: [SignedInWords]);
+            await AssertPageAsync(harness, deadline, baseUrl, SignedIn, where, screenshot, expects: SignedInWords, forbids: [FailsWords, LimitedWords]);
+            await AssertPageAsync(harness, deadline, baseUrl, Limited, where, screenshot, expects: LimitedWords, forbids: [SignedInWords, FailsWords]);
+            await AssertPageAsync(harness, deadline, baseUrl, Silent, where, screenshot, expects: null, forbids: [SignedInWords, FailsWords, LimitedWords]);
+            var failing = await AssertPageAsync(harness, deadline, baseUrl, Failing, where, screenshot, expects: $"{FailsWords}: error: gh auth status", forbids: [SignedInWords, LimitedWords]);
             Assert.Contains("token rejected for this checkout", failing);
 
             // The board's answer, read straight off the wire: one line, at most 200 characters.
@@ -148,7 +152,7 @@ public class RunnersForgeTests(ITestOutputHelper output)
         Assert.False(overflows, $"the document scrolls sideways on {what}");
 
     /// <summary>Mints a runner and has its loop beat the session route under its own key.</summary>
-    private static async Task BeatAsync(string baseUrl, string runner, string? forge, string? why)
+    private static async Task BeatAsync(string baseUrl, string runner, string? forge, string? why, DateTimeOffset? until = null)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
         var minted = await PostAsync<CreateRunnerRequest, RunnerMintedDto>(http, "/api/runners", new(runner));
@@ -157,7 +161,7 @@ public class RunnersForgeTests(ITestOutputHelper output)
         asRunner.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", minted.Secret);
         await PostAsync<RunnerHeartbeatRequest, RunnerInstructionDto>(
             asRunner, "/api/runners/sessions",
-            new(Kind: "loop", Fresh: true, Where: $"host:/checkouts/{runner.Split(' ')[0].ToLowerInvariant()}", Forge: forge, ForgeWhy: why));
+            new(Kind: "loop", Fresh: true, Where: $"host:/checkouts/{runner.Split(' ')[0].ToLowerInvariant()}", Forge: forge, ForgeWhy: why, ForgeUntil: until));
     }
 
     private static async Task<TResponse> PostAsync<TRequest, TResponse>(HttpClient http, string path, TRequest body)

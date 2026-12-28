@@ -33,9 +33,18 @@ export function RunnerRow({
 }) {
   const state = runnerGlyphState(runner, now);
   const speaking = speakingSession(runner, now);
-  const label = speaking ? sessionParts(speaking, runner, now).words : state === 'gone' ? 'Gone' : 'Not started';
-  const sessions = liveSessions(runner, now).length;
   const second = rowSecondLine(runner, now);
+  // A held runner may still have a speaking session, whose words would
+  // otherwise win: the takeover is what the row is about.
+  const label =
+    state === 'held'
+      ? second
+      : speaking
+        ? sessionParts(speaking, runner, now).words
+        : state === 'gone'
+          ? 'Gone'
+          : 'Not started';
+  const sessions = liveSessions(runner, now).length;
   const third = rowThirdLine(runner, now, statuses);
 
   return (

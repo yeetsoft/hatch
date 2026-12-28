@@ -74,6 +74,23 @@ public static class DecisionsOwed
         return limited.ToDictionary(p => p.Id, p => new ProjectDecisions(p.Key, p.Limit, questions[p.Id], pullRequests[p.Id]));
     }
 
+    /// <summary>One issue in the review column, as the count needs it.</summary>
+    private sealed record ReviewRow
+    {
+        public long Id { get; init; }
+        public int ProjectId { get; init; }
+        public string ProjectKey { get; init; } = "";
+        public int Number { get; init; }
+        public string? NoCode { get; init; }
+        public string? WaitingPrTitle { get; init; }
+        public string? PullRequestUrl { get; init; }
+        public string? PullRequestHeadBranch { get; init; }
+        public List<EfHatchProjectRepository> Repositories { get; init; } = [];
+
+        /// <summary>The branch the recorded pull request is on. The contribution record is not read here.</summary>
+        public string? RecordedBranch => RecordedBranches.Of(PullRequestUrl, null, null, PullRequestHeadBranch);
+    }
+
     /// <summary>
     /// The tickets in review that the review judge marks as waiting on an
     /// approver, by project, as <see cref="TrainsRead"/> judges the same rows.
@@ -88,9 +105,20 @@ public static class DecisionsOwed
         if (Columns.AwaitingReview(statuses) is not { } review) return found;
 
         var rows = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-            .Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .Where(i => i.StatusId == review.Id && projectIds.Contains(i.ProjectId))
             .OrderBy(i => i.ProjectId).ThenBy(i => i.Number)
+            .Select(i => new ReviewRow
+            {
+                Id = i.Id,
+                ProjectId = i.ProjectId,
+                ProjectKey = i.Project!.Key,
+                Number = i.Number,
+                NoCode = i.NoCode,
+                WaitingPrTitle = i.WaitingPrTitle,
+                PullRequestUrl = i.PullRequestUrl,
+                PullRequestHeadBranch = i.PullRequestHeadBranch,
+                Repositories = i.Project!.Repositories.ToList(),
+            })
             .ToListAsync(ct);
         if (rows.Count == 0) return found;
 
@@ -120,18 +148,18 @@ public static class DecisionsOwed
         foreach (var issue in rows)
         {
             if (tree.WaitingOn(issue.Id, statuses) is not null) continue;
-            if (WaitingPullRequest.Has(issue) && string.IsNullOrWhiteSpace(issue.PullRequestUrl)) continue;
+            if (WaitingPullRequest.Has(issue.WaitingPrTitle) && string.IsNullOrWhiteSpace(issue.PullRequestUrl)) continue;
 
-            var key = IssueKey.Format(issue.Project!.Key, issue.Number);
+            var key = IssueKey.Format(issue.ProjectKey, issue.Number);
             var judged = ReviewWork.Judge(
                 issue.NoCode,
-                issue.Project.Repositories.OrderBy(r => r.SortOrder).ToList(),
+                issue.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 merges.GetValueOrDefault(issue.Id, []),
                 builds.GetValueOrDefault(issue.Id, []),
                 issue.RecordedBranch,
                 tree.EffectivePreApproval(issue.Id).Level,
                 new ReviewWork.Carry(
-                    key, !string.IsNullOrWhiteSpace(issue.PullRequestUrl) || WaitingPullRequest.Has(issue),
+                    key, !string.IsNullOrWhiteSpace(issue.PullRequestUrl) || WaitingPullRequest.Has(issue.WaitingPrTitle),
                     tree.HasChildren(issue.Id), advance),
                 outages,
                 issue.Id);

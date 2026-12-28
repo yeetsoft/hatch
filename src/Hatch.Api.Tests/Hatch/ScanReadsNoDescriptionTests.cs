@@ -5,6 +5,7 @@ using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -179,6 +180,64 @@ public class ScanReadsNoDescriptionTests
         var readers = measured.Statements.Where(IsTextRead).ToList();
         var reader = Assert.Single(readers);
         Assert.Equal(queue.Count, reader.Rows);
+    }
+
+    [SkippableFact]
+    public async Task TheQueue_Idle_ReadsTextOnlyForTheClearRows()
+    {
+        Skip.IfNot(HatchDatabase.Available, SkipReason);
+        var seeded = await SeedAsync(Limit);
+
+        IReadOnlyList<IdleQueueRowDto>? idle = null;
+        var measured = await ReadCounter.MeasureAsync(seeded.ConnectionString, async db =>
+        {
+            using var scope = ScanTally.Begin("GET /api/work/queue");
+            var result = await NewController(db).GetQueue(descriptions: true, idle: true);
+            idle = Assert.IsAssignableFrom<IReadOnlyList<IdleQueueRowDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        });
+
+        Assert.NotNull(idle);
+        Assert.Equal(Rows.Length, idle.Count);
+        var whole = idle.Where(r => r.Entry is not null).ToList();
+        Assert.InRange(whole.Count, 1, Rows.Length - 1);
+        Assert.All(idle.Where(r => r.Blocked is not null), r => Assert.Null(r.Entry));
+        foreach (var row in whole)
+        {
+            Assert.Equal(seeded.Descriptions[row.Key], row.Entry!.Issue.Description);
+            Assert.Equal(seeded.Specifications[row.Key], row.Entry.Issue.Specification);
+        }
+
+        // The scan reads text first, for the rows a brief limit could fold. The route's own read
+        // comes after it, and it read exactly the rows the answer carries whole.
+        var readers = measured.Statements.Where(s => IsTextRead(s) && NamesSpecification(s)).ToList();
+        Assert.Equal(2, readers.Count);
+        var reader = readers[^1];
+        Assert.Equal(whole.Count, reader.Rows);
+    }
+
+    [SkippableFact]
+    public async Task TheQueue_IdleWithDescriptionsFalse_ReadsNoText()
+    {
+        Skip.IfNot(HatchDatabase.Available, SkipReason);
+        var seeded = await SeedAsync(Limit);
+
+        IReadOnlyList<IdleQueueRowDto>? idle = null;
+        var measured = await ReadCounter.MeasureAsync(seeded.ConnectionString, async db =>
+        {
+            using var scope = ScanTally.Begin("GET /api/work/queue");
+            var result = await NewController(db).GetQueue(descriptions: false, idle: true);
+            idle = Assert.IsAssignableFrom<IReadOnlyList<IdleQueueRowDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        });
+
+        Assert.NotNull(idle);
+        Assert.All(idle.Where(r => r.Entry is not null), r =>
+        {
+            Assert.Equal("", r.Entry!.Issue.Description);
+            Assert.Equal("", r.Entry.Issue.Specification);
+        });
+        // Only the scan's own read, for its brief limit: the route reads nothing after it.
+        var reader = Assert.Single(measured.Statements.Where(s => IsTextRead(s) && NamesSpecification(s)));
+        Assert.Equal(Rows.Count(r => 2 * r.Description.EnumerateRunes().Count() > Limit), reader.Rows);
     }
 
     [SkippableFact]

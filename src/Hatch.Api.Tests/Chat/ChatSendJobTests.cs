@@ -543,6 +543,99 @@ public class ChatSendJobTests
     }
 
     [Fact]
+    public async Task ARefusedReadinessPost_IsTriedAgainOnTheBackoff_AndDelivered_OnceTheRefusalStops()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        var refusing = true;
+        h.Provider.Script = _ => refusing
+            ? ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "that channel is archived")
+            : ChatSendResult.Sent("ts-ok");
+        await h.QueueReadinessAsync("readiness:now:a:1", room, "AER readiness");
+
+        await h.TickAsync();
+
+        var row = await h.OnlyRowAsync();
+        Assert.Equal(("readiness", 1), (row.Kind, row.Attempts));
+        Assert.Equal(Now + TimeSpan.FromSeconds(10), row.NextAttemptAt);
+
+        refusing = false;
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.TickAsync();
+
+        row = await h.OnlyRowAsync();
+        Assert.Equal((1, 0, "ts-ok"), (row.SentRevision, row.Attempts, row.ExternalId));
+    }
+
+    [Fact]
+    public async Task ARefusedReadinessFile_LeavesTheMessageSent_AndTheRetryUploadsTheSameBytes()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReadinessAsync("readiness:now:a:1", room, "AER readiness", ChatFile.Of("AER readiness 2026-11-23.pdf", Pdf));
+        h.Provider.UploadScript = _ => ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "the upload was refused");
+
+        await h.TickAsync();
+
+        Assert.Equal(1, (await h.OnlyRowAsync()).SentRevision);
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal((1, "the upload was refused"), (file.Attempts, file.LastRefusal));
+
+        h.Provider.UploadScript = null;
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.TickAsync();
+
+        Assert.Equal(2, h.Provider.Uploads.Count);
+        Assert.All(h.Provider.Uploads, u =>
+        {
+            Assert.Equal("AER readiness 2026-11-23.pdf", u.FileName);
+            Assert.Equal(Pdf, u.Bytes);
+        });
+        Assert.Empty(await h.FilesAsync());
+        Assert.Single(h.Provider.Sends);
+    }
+
+    [Fact]
+    public async Task AThrottledReadinessPost_WaitsAsLongAsSlackSays()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        h.Provider.Script = _ => ChatSendResult.Throttled(TimeSpan.FromSeconds(42), "slow down");
+        await h.QueueReadinessAsync("readiness:now:a:1", room, "AER readiness");
+
+        await h.TickAsync();
+
+        var row = await h.OnlyRowAsync();
+        Assert.Equal(0, row.SentRevision);
+        Assert.Null(row.DroppedAt);
+
+        h.Provider.Script = null;
+        h.Provider.Sends.Clear();
+        h.Time.Advance(TimeSpan.FromSeconds(41));
+        await h.TickAsync();
+        Assert.Empty(h.Provider.Sends);
+
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+        await h.TickAsync();
+        Assert.Single(h.Provider.Sends);
+        Assert.Equal(1, (await h.OnlyRowAsync()).SentRevision);
+    }
+
+    [Fact]
+    public async Task AReadinessPostThatWaitedADay_IsDropped_NotSent()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        h.Provider.Script = _ => ChatSendResult.Failed(ChatSendOutcome.Unreachable, "down");
+        await h.QueueReadinessAsync("readiness:now:a:1", room, "AER readiness");
+        await h.TickAsync();
+
+        h.Provider.Script = null;
+        h.Provider.Sends.Clear();
+        h.Time.Advance(TimeSpan.FromDays(1));
+        await h.TickAsync();
+
+        Assert.Equal(h.Time.GetUtcNow(), (await h.OnlyRowAsync()).DroppedAt);
+        Assert.Empty(h.Provider.Sends);
+    }
+
+    [Fact]
     public async Task ADirectMessage_GoesToTheConversation_AndAnEditUsesTheStoredId()
     {
         var h = await WithOneLinkAsync();
@@ -1283,6 +1376,92 @@ public class ChatSendJobTests
         return (h, room);
     }
 
+    // ---- A reply goes in its parent's thread ----
+
+    private static async Task<(Harness H, long Parent, int Link)> WithAParentAsync()
+    {
+        var h = await WithOneLinkAsync();
+        await h.QueueDirectAsync("ticket:1", "Stuck");
+        return (h, (await h.Db.ChatMessages.SingleAsync()).Id, h.Links[0]);
+    }
+
+    private static async Task QueueReplyAsync(Harness h, long parent, int link, string title = "Do it")
+    {
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:1", [link], ChatOutboxTests.Content(title), default, parent);
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AReply_WaitsForItsParentToBeSent_ThenPostsInItsThread()
+    {
+        var (h, parent, link) = await WithAParentAsync();
+        (await h.Db.ChatMessages.SingleAsync()).NextAttemptAt = Now.AddHours(1);
+        await QueueReplyAsync(h, parent, link);
+
+        await h.TickAsync();
+        Assert.Empty(h.Provider.Sends);
+        Assert.Empty(h.Provider.ThreadPosts);
+
+        // The parent's turn comes: it is posted alone, and the reply goes the tick after.
+        h.Time.Advance(TimeSpan.FromHours(2));
+        await h.TickAsync();
+        Assert.Equal(["post"], h.Provider.Sends.Select(s => s.Kind));
+        Assert.Empty(h.Provider.ThreadPosts);
+
+        await h.TickAsync();
+
+        var thread = Assert.Single(h.Provider.ThreadPosts);
+        Assert.Equal((FakeChatProvider.AcmeToken, "D-U1", "ts-1", "Do it"), (thread.Token, thread.ChannelId, thread.ThreadId, thread.Content.Title));
+        Assert.Single(h.Provider.Sends);
+        var reply = await h.Db.ChatMessages.SingleAsync(m => m.Subject == "proposal:1");
+        Assert.Equal(("ts-thread-1", 1), (reply.ExternalId, reply.SentRevision));
+    }
+
+    [Fact]
+    public async Task AnEditOfAReply_IsAnUpdateOfItsOwnMessage_NeverAnotherPost()
+    {
+        var (h, parent, link) = await WithAParentAsync();
+        await QueueReplyAsync(h, parent, link);
+        await h.TickAsync();
+        await h.TickAsync();
+
+        await h.Outbox.QueueToLinksAsync(ChatMessageKind.Direct, "proposal:1", [], ChatOutboxTests.Content("Done"), default);
+        await h.Db.SaveChangesAsync();
+        await h.TickAsync();
+
+        Assert.Single(h.Provider.ThreadPosts);
+        var edit = h.Provider.Sends.Last();
+        Assert.Equal(("update", "ts-thread-1", "Done"), (edit.Kind, edit.MessageId, edit.Content.Title));
+    }
+
+    [Fact]
+    public async Task AReplyWhoseParentWasGivenUpOn_IsDropped_WithASentence_AndNothingIsPosted()
+    {
+        var (h, parent, link) = await WithAParentAsync();
+        (await h.Db.ChatMessages.SingleAsync()).DroppedAt = Now;
+        await QueueReplyAsync(h, parent, link);
+
+        await h.TickAsync();
+
+        var reply = await h.Db.ChatMessages.SingleAsync(m => m.Subject == "proposal:1");
+        Assert.NotNull(reply.DroppedAt);
+        Assert.Contains("replies to", reply.LastRefusal);
+        Assert.Empty(h.Provider.Sends);
+        Assert.Empty(h.Provider.ThreadPosts);
+    }
+
+    [Fact]
+    public async Task AReplyWithNoParent_IsPostedOnItsOwn()
+    {
+        var h = await WithOneLinkAsync();
+        await h.QueueDirectAsync("proposal:1", "Do it");
+
+        await h.TickAsync();
+
+        Assert.Equal(["post"], h.Provider.Sends.Select(s => s.Kind));
+        Assert.Empty(h.Provider.ThreadPosts);
+    }
+
     private static async Task<Harness> WithOneLinkAsync()
     {
         var h = await NewHarnessAsync();
@@ -1333,6 +1512,12 @@ public class ChatSendJobTests
         public async Task QueueReportAsync(string subject, int room, string title, ChatFile? file = null)
         {
             await Outbox.QueueToRoomAsync(ChatMessageKind.Report, subject, room, ChatOutboxTests.Content(title), default, file);
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task QueueReadinessAsync(string subject, int room, string title, ChatFile? file = null)
+        {
+            await Outbox.QueueToRoomAsync(ChatMessageKind.Readiness, subject, room, ChatOutboxTests.Content(title), default, file, Project);
             await Db.SaveChangesAsync();
         }
 

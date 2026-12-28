@@ -150,6 +150,68 @@ public class SlackChatProviderThreadTests
         Assert.Contains("U1", text);
     }
 
+    // ---- conversations.replies, one message ----
+
+    [Fact]
+    public async Task AMessage_IsAskedForByItsOwnTs_InAPostBody()
+    {
+        var handler = Stub(Ok("""{"ok":true,"messages":[{"ts":"1.1","user":"U1","text":"hi"}]}"""));
+
+        var read = await ReadMessage(handler);
+
+        Assert.Equal("hi", read.Text);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("https://slack.com/api/conversations.replies", request.Url);
+        Assert.Equal(new Dictionary<string, string>
+        {
+            ["channel"] = "C1", ["ts"] = "1.1", ["oldest"] = "1.1", ["latest"] = "1.1", ["inclusive"] = "true", ["limit"] = "1",
+        }, handler.LastForm);
+    }
+
+    [Fact]
+    public async Task AMessage_CarriesItsOwnThread_OrItsOwnTsWhereItHasNone()
+    {
+        var inThread = await ReadMessage(Stub(Ok("""{"ok":true,"messages":[{"ts":"1.1","thread_ts":"0.9","user":"U1","text":"hi"}]}""")));
+        var alone = await ReadMessage(Stub(Ok("""{"ok":true,"messages":[{"ts":"1.1","user":"U1","text":"hi"}]}""")));
+
+        Assert.Equal("0.9", inThread.ThreadId);
+        Assert.Equal("1.1", alone.ThreadId);
+    }
+
+    [Fact]
+    public async Task TheReactionsAreNamed()
+    {
+        var handler = Stub(Ok("""
+            {"ok":true,"messages":[{"ts":"1.1","user":"U1","text":"hi","reactions":[{"name":"ticket","count":1},{"name":"white_check_mark","count":2}]}]}
+            """));
+
+        var read = await ReadMessage(handler);
+
+        Assert.Equal(["ticket", "white_check_mark"], read.Reactions);
+    }
+
+    [Fact]
+    public async Task AMessageMissingFromTheAnswer_IsRefused()
+    {
+        var handler = Stub(Ok("""{"ok":true,"messages":[{"ts":"9.9","user":"U1","text":"other"}]}"""));
+
+        var read = await ReadMessage(handler);
+
+        Assert.NotNull(read.Refusal);
+    }
+
+    [Fact]
+    public async Task AMissingScope_OnAMessageRead_IsASentence()
+    {
+        var handler = Stub(Ok("""{"ok":false,"error":"missing_scope"}"""));
+
+        var read = await NewProvider(handler, out var logs).ReadMessageAsync(Token, "C1", "1.1", null, default);
+
+        Assert.Contains("permission", read.Refusal);
+        Assert.DoesNotContain("xoxb", read.Refusal);
+        Assert.DoesNotContain(logs.Messages, line => line.Contains("secret-value"));
+    }
+
     // ---- chat.getPermalink ----
 
     [Fact]
@@ -181,6 +243,9 @@ public class SlackChatProviderThreadTests
 
     private static Task<ChatThreadRead> Read(StubHttpMessageHandler handler) =>
         NewProvider(handler, out _).ReadThreadAsync(Token, "C1", "1.1", "1.9", "UBOT", default);
+
+    private static Task<ChatMessageRead> ReadMessage(StubHttpMessageHandler handler) =>
+        NewProvider(handler, out _).ReadMessageAsync(Token, "C1", "1.1", null, default);
 
     private static StubHttpMessageHandler Stub(params HttpResponseMessage[] responses) => new(responses);
 

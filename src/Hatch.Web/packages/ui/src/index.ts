@@ -22,6 +22,7 @@ export {
   writePalette,
   themeColorFor,
   applyThemeColor,
+  refreshThemeColor,
 } from './theme/themeStore';
 export {
   LAST_PALETTE_STORAGE_KEY,
@@ -32,9 +33,10 @@ export {
   type SeedCheck,
 } from './theme/randomPalette';
 export { paletteCss } from './theme/palette/sheet';
+export * from './theme/holiday';
 export { SEED_PARAM, applySharedSeed, seedFromHref, shareLink } from './theme/sharedSeed';
 export type { ThemeChoice, ResolvedTheme, ThemeContextValue } from './theme/themeContext';
-export { ThemeSwitch } from './components/ThemeSwitch';
+export { HolidaysLine, ThemeSwitch } from './components/ThemeSwitch';
 export type { ThemeSwitchTone } from './components/ThemeSwitch';
 export { PaletteBoard } from './components/PaletteBoard';
 export type { PaletteBoardProps } from './components/PaletteBoard';
@@ -50,6 +52,11 @@ export { TopBar } from './components/TopBar';
 export type { TopBarProps } from './components/TopBar';
 export { HatchMark } from './components/HatchMark';
 export type { HatchMarkProps } from './components/HatchMark';
+export { ColumnMark } from './components/ColumnMark';
+export type { ColumnMarkProps } from './components/ColumnMark';
+export { AssistantMark } from './components/AssistantMark';
+export type { AssistantMarkProps } from './components/AssistantMark';
+export { ASSISTANT_MARK_VIEWBOX, ASSISTANT_MARK_SHARDS, ASSISTANT_MARK_SPARK } from './brand/assistantMark';
 export {
   HATCH_MARK_VIEWBOX,
   HATCH_MARK_CAP,

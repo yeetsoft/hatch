@@ -165,6 +165,28 @@ public class AttentionControllerTests : IDisposable
         Assert.Equal(0, attention.InReviewWithoutPullRequest);
     }
 
+    /// <summary>An emptied ticket keeps its pull request, and a build that failed before the declaration is still stored.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Attention_ListsADeclaredNoCodeRowWithAPullRequestOnce(bool failedBuild)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "an empty pull request", h.Review, pullRequestUrl: "https://forge.example/pulls/1");
+        issue.NoCode = "pull request #1 changes no files: everything on ha-1-thing is already in main";
+        issue.NoCodeAt = Now;
+        await h.Db.SaveChangesAsync();
+        if (failedBuild) await h.BuildAsync(issue, BuildVerdicts.Failed, ["api"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Equal(Key(issue), Assert.Single(attention.NoCodeHeld!).Key);
+        Assert.Empty(attention.Reviews);
+        Assert.Empty(attention.FailingBuilds!);
+        Assert.Equal(0, attention.ReviewsHeldBack);
+        Assert.Equal(0, attention.InReviewWithoutPullRequest);
+    }
+
     [Fact]
     public async Task Attention_LeavesAPreApprovedDeclaredNoCodeRowOutOfNoCodeHeld_ItIsTheCloseHops()
     {
@@ -749,6 +771,34 @@ public class AttentionControllerTests : IDisposable
         Assert.Empty(attention.ContributionsHeld!);
         Assert.Equal(Key(issue), Assert.Single(attention.Conflicts).Key);
         Assert.Equal(1, attention.ReviewsHeldBack);
+    }
+
+    [Fact]
+    public async Task Attention_ListsAPreApprovedConflictedContributionUnderConflicts_NotContributionsHeld()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "from outside", h.Review, pullRequestUrl: "https://forge.example/pulls/1");
+        await h.ContributionAsync(issue, "https://forge.example/pulls/1", preApproved: true);
+        await h.CheckAsync(issue, MergeVerdicts.Conflicted, ["a.cs"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.ContributionsHeld!);
+        Assert.Equal(Key(issue), Assert.Single(attention.Conflicts).Key);
+    }
+
+    [Fact]
+    public async Task Attention_ListsAPreApprovedContributionWithAFailedBuildUnderFailingBuilds_NotContributionsHeld()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "from outside", h.Review, pullRequestUrl: "https://forge.example/pulls/1");
+        await h.ContributionAsync(issue, "https://forge.example/pulls/1", preApproved: true);
+        await h.BuildAsync(issue, BuildVerdicts.Failed, ["api"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.ContributionsHeld!);
+        Assert.Equal(Key(issue), Assert.Single(attention.FailingBuilds).Key);
     }
 
     [Fact]
@@ -2156,6 +2206,21 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task WaitingOnARunner_ALoopStoodDownForATakeover_IsNotALiveRunner()
+    {
+        var h = await NewAsync();
+        await WaitingBoardAsync(h, "sonnet");
+        await SignedOnlyAsync(h);
+        await h.FileAsync("task", "signed only", h.Todo);
+        await h.RunnerAsync("host:/one", null, models: ["sonnet"], agent: "claude");
+        var signs = await h.AddKeyAsync("signs");
+        await h.AddSessionAsync(signs, "host:/signs", signing: "works", holding: Guid.NewGuid());
+
+        var row = Assert.Single(Value(await h.Attention.GetAttention(default)).WaitingOnARunner!);
+        Assert.Equal("no live runner signs its commits", row.Missing);
+    }
+
+    [Fact]
     public async Task WaitingOnARunner_AProjectThatAllowsUnsignedCommits_NeverNamesSigning()
     {
         var h = await NewAsync();
@@ -2515,6 +2580,28 @@ public class AttentionControllerTests : IDisposable
         Assert.Equal(
             [new RunnerReasonDto("host:/a", NeedsSentence(third, "dotnet 10 or newer", repo.Canonical, "dotnet 8"))],
             row.Reasons);
+    }
+
+    [Fact]
+    public async Task RunnerCapacity_DoesNotCountARunnerWhoseLoopHasStoodDownForATakeover()
+    {
+        var h = await NewAsync();
+        await NeedingDotnetTenAsync(h);
+        await h.FileAsync("task", "one", h.InProgress);
+        var first = await h.AddKeyAsync("host:/a");
+        var second = await h.AddKeyAsync("host:/b");
+        await h.AddSessionAsync(first, "host:/a", has: ["dotnet@10"], clones: true);
+        await h.AddSessionAsync(second, "host:/b", has: ["dotnet@10"], clones: true);
+
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).RunnerCapacity!);
+
+        // The second loop still beats as running, but a conversation holds its machine.
+        var session = await h.Db.RunnerSessions.SingleAsync(x => x.ApiKeyId == second.Id);
+        session.HoldingTakeoverId = Guid.NewGuid();
+        await h.Db.SaveChangesAsync();
+
+        var row = Assert.Single(Value(await h.Attention.GetAttention(default)).RunnerCapacity!);
+        Assert.Equal(["host:/a"], row.Takers);
     }
 
     [Fact]
@@ -3713,6 +3800,168 @@ public class AttentionControllerTests : IDisposable
         Assert.DoesNotContain("OTH", System.Text.Json.JsonSerializer.Serialize(seen));
     }
 
+    // ---- HumanWork: every open issue a person does ----
+
+    private static async Task SetHumanWorkAsync(Harness h, EfHatchIssue issue, bool human, bool local = false)
+    {
+        issue.HumanWork = human;
+        issue.HumanWorkLocal = local ? true : null;
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task HumanWork_ListsAnIssueSetToHumanAndOneThatInheritsIt_NamingWhereItCameFrom()
+    {
+        var h = await NewAsync();
+        var parent = await h.FileAsync("epic", "a person's epic", h.Todo, rank: 1024);
+        var child = await h.FileAsync("story", "inherits it", h.Todo, rank: 2048, parentId: parent.Id);
+        await h.FileAsync("story", "nobody's", h.Todo, rank: 3072);
+        await SetHumanWorkAsync(h, parent, true);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(parent), Key(child)], rows.Select(r => r.Key));
+        Assert.Equal("a person's epic", rows[0].Title);
+        Assert.Equal("epic", rows[0].Type);
+        Assert.Null(rows[0].From);
+        Assert.Equal("story", rows[1].Type);
+        Assert.Equal(Key(parent), rows[1].From);
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutAChildSetToAgentUnderAHumanParent()
+    {
+        var h = await NewAsync();
+        var parent = await h.FileAsync("epic", "a person's epic", h.Todo);
+        var child = await h.FileAsync("story", "opts back out", h.Todo, parentId: parent.Id);
+        await SetHumanWorkAsync(h, parent, true);
+        await SetHumanWorkAsync(h, child, false);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(parent)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutADoneIssueAndADeferredOne()
+    {
+        var h = await NewAsync();
+        var shelf = await h.ShelfAsync(37);
+        var open = await h.FileAsync("story", "open", h.Todo);
+        var done = await h.FileAsync("story", "done", h.Done);
+        var shelved = await h.FileAsync("story", "shelved", shelf);
+        foreach (var i in new[] { open, done, shelved })
+            await SetHumanWorkAsync(h, i, true);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(open)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutALocalIssueAndAChildUnderOne()
+    {
+        var h = await NewAsync();
+        var local = await h.FileAsync("epic", "worked locally", h.Todo, rank: 1024);
+        await h.FileAsync("story", "under the local one", h.Todo, rank: 2048, parentId: local.Id);
+        var human = await h.FileAsync("story", "a person's", h.Todo, rank: 3072);
+        await SetHumanWorkAsync(h, local, true, local: true);
+        await SetHumanWorkAsync(h, human, true);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(human)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_IsInBoardOrder_ColumnThenRankThenId()
+    {
+        var h = await NewAsync();
+        var inReview = await h.FileAsync("story", "in review", h.Review, rank: 1);
+        var lateRank = await h.FileAsync("story", "late rank", h.Todo, rank: 4096);
+        var tieFirst = await h.FileAsync("story", "tie, filed first", h.Todo, rank: 2048);
+        var tieSecond = await h.FileAsync("story", "tie, filed second", h.Todo, rank: 2048);
+        var early = await h.FileAsync("story", "early rank", h.Todo, rank: 1024);
+        foreach (var i in new[] { inReview, lateRank, tieFirst, tieSecond, early })
+            await SetHumanWorkAsync(h, i, true);
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+
+        Assert.Equal([Key(early), Key(tieFirst), Key(tieSecond), Key(lateRank), Key(inReview)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_ForAReaderWhoCannotSeeTheAncestor_StillListsTheIssue_AndNamesNothingOfTheOtherProject()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var parent = await h.FileAsync("epic", "another project's epic", h.Todo, projectId: other);
+        var child = await h.FileAsync("story", "inherits across the line", h.Todo, parentId: parent.Id);
+        await SetHumanWorkAsync(h, parent, true);
+
+        var whole = Value(await h.Attention.GetAttention(default)).HumanWork!;
+        var seen = Value(await h.AttentionFor(h.ProjectId).GetAttention(default)).HumanWork!;
+
+        Assert.Equal(2, whole.Count);
+        Assert.Equal(IssueKey.Format("OTH", parent.Number), Assert.Single(whole, r => r.Key == Key(child)).From);
+
+        var row = Assert.Single(seen);
+        Assert.Equal(Key(child), row.Key);
+        Assert.Null(row.From);
+        Assert.DoesNotContain("OTH", System.Text.Json.JsonSerializer.Serialize(seen));
+    }
+
+    // ---- Questions: the ambition each one hangs under ----
+
+    [Fact]
+    public async Task Questions_NameTheAmbitionTheyHangUnder_AtAnyDepth_AndItselfWhenAskedOnIt()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition", "an ambition", h.Todo, rank: 1024);
+        var epic = await h.FileAsync("epic", "under it", h.Todo, rank: 2048, parentId: ambition.Id);
+        var task = await h.FileAsync("task", "two levels down", h.Todo, rank: 3072, parentId: epic.Id);
+        var loose = await h.FileAsync("story", "under none", h.Todo, rank: 4096);
+        await h.AskAsync(task, "on the task", at: Now.AddHours(1));
+        await h.AskAsync(loose, "on the loose one", at: Now.AddHours(2));
+        await h.AskAsync(ambition, "on the ambition", at: Now.AddHours(3));
+
+        var questions = Value(await h.Attention.GetAttention(default)).Questions;
+
+        Assert.Equal(Key(ambition), Assert.Single(questions, q => q.IssueKey == Key(task)).AmbitionKey);
+        Assert.Null(Assert.Single(questions, q => q.IssueKey == Key(loose)).AmbitionKey);
+        Assert.Equal(Key(ambition), Assert.Single(questions, q => q.IssueKey == Key(ambition)).AmbitionKey);
+    }
+
+    [Fact]
+    public async Task Questions_ForAReaderWhoCannotSeeAParentOnTheWay_NameNoAmbition()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var ambition = await h.FileAsync("ambition", "an ambition", h.Todo, rank: 1024);
+        var epic = await h.FileAsync("epic", "another project's epic", h.Todo, rank: 2048, parentId: ambition.Id, projectId: other);
+        var task = await h.FileAsync("task", "asked on", h.Todo, rank: 3072, parentId: epic.Id);
+        await h.AskAsync(task, "which way?");
+
+        var whole = Assert.Single(Value(await h.Attention.GetAttention(default)).Questions);
+        var seen = Assert.Single(Value(await h.AttentionFor(h.ProjectId).GetAttention(default)).Questions);
+
+        Assert.Equal(Key(ambition), whole.AmbitionKey);
+        Assert.Null(seen.AmbitionKey);
+    }
+
+    [Fact]
+    public async Task HumanWork_IsAnEmptyList_OnABoardWithNone_AndOnABoardWithNoReviewColumn()
+    {
+        var h = await NewAsync();
+        await h.FileAsync("story", "an agent's", h.Todo);
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).HumanWork!);
+
+        var bare = await OneColumnAsync();
+        var issue = await bare.FileAsync("story", "done and human", bare.Done);
+        await SetHumanWorkAsync(bare, issue, true);
+        Assert.Empty(Value(await bare.Attention.GetAttention(default)).HumanWork!);
+    }
+
     // ---- The goose: findings and whether it has stopped ----
 
     private static async Task<EfHatchGooseFinding> AddFindingAsync(
@@ -3855,6 +4104,65 @@ public class AttentionControllerTests : IDisposable
         Assert.Equal(Now.AddSeconds(-interval), goose.LastSweepAt);
     }
 
+    // ---- The part's state ----
+
+    /// <summary>A part with a live runner, whose last look is <paramref name="looked"/>.</summary>
+    private static async Task PartOnAsync(Harness h, DateTimeOffset looked)
+    {
+        var key = await h.AddKeyAsync("part-runner");
+        var part = new EfHatchPart { Name = EfHatchPart.Board, ApiKeyId = key.Id, GlanceModel = "small", LookModel = "large" };
+        h.Db.Parts.Add(part);
+        await h.Db.SaveChangesAsync();
+        h.Db.PartLooks.Add(new EfHatchPartLook { PartId = part.Id, FirstAt = looked, LastAt = looked, Looks = 1 });
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Part_IsReadByAnAdminWhoseScopeIsNotNarrowed_AndStopsPastThreeMinutes()
+    {
+        var h = await NewAsync();
+        SignedInAs(h, Guid.NewGuid(), PersonRole.Admin);
+        await PartOnAsync(h, Now);
+
+        h.Time.Advance(TimeSpan.FromSeconds(179));
+        var running = Value(await h.Attention.GetAttention(default)).Part!;
+        h.Time.Advance(TimeSpan.FromSeconds(2));
+        var stopped = Value(await h.Attention.GetAttention(default)).Part!;
+
+        Assert.Equal(new PartStateDto(true, false, null, Now, null), running);
+        Assert.True(stopped.Stopped);
+        Assert.Equal("the job has not looked for 3 minutes", stopped.Why);
+    }
+
+    [Fact]
+    public async Task Part_IsReadAsOff_ByAnAdmin_WhenThereIsNoPartRow()
+    {
+        var h = await NewAsync();
+        SignedInAs(h, Guid.NewGuid(), PersonRole.Admin);
+
+        Assert.Equal(PartWatch.Off(), Value(await h.Attention.GetAttention(default)).Part);
+    }
+
+    [Fact]
+    public async Task Part_IsNullForAPersonWhoIsNotAnAdmin()
+    {
+        var h = await NewAsync();
+        SignedInAs(h, Guid.NewGuid(), PersonRole.User);
+        await PartOnAsync(h, Now);
+
+        Assert.Null(Value(await h.Attention.GetAttention(default)).Part);
+    }
+
+    [Fact]
+    public async Task Part_IsNullForAnAdminWhoseScopeIsNarrowed()
+    {
+        var h = await NewAsync();
+        SignedInAs(h, Guid.NewGuid(), PersonRole.Admin);
+        await PartOnAsync(h, Now);
+
+        Assert.Null(Value(await h.AttentionFor(h.ProjectId).GetAttention(default)).Part);
+    }
+
     [Fact]
     public async Task Goose_WithNoRunStored_IsStoppedOnceTheServerHasBeenUpThreeIntervals()
     {
@@ -3889,9 +4197,9 @@ public class AttentionControllerTests : IDisposable
 
     // ---- Harness ----
 
-    private static readonly DateTimeOffset Now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public required HatchContext Db { get; init; }
         public required IAuthService Keys { get; init; }
@@ -3979,6 +4287,26 @@ public class AttentionControllerTests : IDisposable
             await Db.SaveChangesAsync();
         }
 
+        private Waiting? waiting;
+
+        /// <summary>The waiting list's reader, built beside <see cref="Attention"/> and over the same context.</summary>
+        public Waiting Waiting => waiting ??= NewWaiting(Db);
+
+        /// <summary>The same reader, for one whose scope holds only <paramref name="projects"/>.</summary>
+        public Waiting WaitingFor(params int[] projects) => NewWaiting(ScopeSeed.Request(Options, ScopeSeed.Only(projects)));
+
+        /// <summary>A reader over <paramref name="db"/>, with a dispatch of its own, as a request or a job's scope has one.</summary>
+        internal Waiting NewWaiting(HatchContext db)
+        {
+            var claims = TestClaims.With();
+            var dispatch = new Dispatch(db, Actors, claims, Time, Keys, Sessions);
+            var options = Microsoft.Extensions.Options.Options.Create(new HatchOptions());
+            var attention = new AttentionRead(db, Actors, RunnerList, Time, dispatch, Backup, Keys, Watch, options, Caller, Sessions, Microsoft.Extensions.Options.Options.Create(Auth));
+            var stuck = new StuckList(db, new ReadyWork(dispatch, db, RunnerList, claims, Time), Time);
+
+            return new Waiting(db, Actors, Time, dispatch, attention, stuck, Caller, Keys);
+        }
+
         /// <summary>The same controller, for a reader whose scope holds only <paramref name="projects"/>.</summary>
         public AttentionController AttentionFor(params int[] projects)
         {
@@ -4008,10 +4336,13 @@ public class AttentionControllerTests : IDisposable
         /// <summary>A live loop session for a key, placed directly - the session-carrying counterpart to <see cref="RunnerAsync"/>.</summary>
         public async Task AddSessionAsync(
             EfApiKey key, string? where = null, string? agent = null, bool standing = true, string? signing = null,
-            string? forge = null, string? forgeWhy = null, string? models = null)
+            string? forge = null, string? forgeWhy = null, string? models = null, string[]? has = null, Guid? holding = null, bool? clones = null)
         {
             Db.RunnerSessions.Add(new EfHatchRunnerSession
             {
+                Has = has is null ? null : string.Join('\n', has),
+                HoldingTakeoverId = holding,
+                Clones = clones,
                 ApiKeyId = key.Id,
                 Kind = EfHatchRunner.LoopKind,
                 State = EfHatchRunner.Running,
@@ -4132,13 +4463,14 @@ public class AttentionControllerTests : IDisposable
         }
 
         public async Task ContributionAsync(
-            EfHatchIssue issue, string? pullRequestUrl, string? originInstance = null, string? originKey = null)
+            EfHatchIssue issue, string? pullRequestUrl, string? originInstance = null, string? originKey = null, bool preApproved = false)
         {
             Db.Contributions.Add(new EfHatchContribution
             {
                 IssueId = issue.Id, PullRequestUrl = pullRequestUrl, HeadBranch = "feature/thing",
                 AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
                 OriginInstance = originInstance, OriginKey = originKey,
+                PreApprovedFor = preApproved ? Guid.NewGuid() : null,
             });
 
             await Db.SaveChangesAsync();
@@ -4323,7 +4655,7 @@ public class AttentionControllerTests : IDisposable
     }
 
     /// <summary>A board with the shape the Playbooks migration leaves behind.</summary>
-    private static async Task<Harness> NewAsync(string backupPath = "", IssueClaims? claims = null)
+    internal static async Task<Harness> NewAsync(string backupPath = "", IssueClaims? claims = null)
     {
         var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var db = new HatchContext(options);
@@ -4452,7 +4784,7 @@ public class AttentionControllerTests : IDisposable
         return (service, status, process);
     }
 
-    private sealed class FakeBackupProcess : IBackupProcess
+    internal sealed class FakeBackupProcess : IBackupProcess
     {
         public byte[] Stdout { get; set; } = [];
         public int ExitCode { get; set; }
@@ -4466,8 +4798,8 @@ public class AttentionControllerTests : IDisposable
     }
 
     /// <summary>The display key of an issue these tests filed directly.</summary>
-    private static string Key(EfHatchIssue issue) => IssueKey.Format("AER", issue.Number);
+    internal static string Key(EfHatchIssue issue) => IssueKey.Format("AER", issue.Number);
 
-    private static T Value<T>(ActionResult<T> result) =>
+    internal static T Value<T>(ActionResult<T> result) =>
         result.Value ?? throw new InvalidOperationException($"expected a value, got {result.Result?.GetType().Name ?? "nothing"}");
 }

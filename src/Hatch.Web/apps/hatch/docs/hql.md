@@ -219,13 +219,13 @@ assignee = me and question is not empty
 ```
 
 `question is not empty` lists every issue holding a question nobody has
-answered, and `question is empty` every issue that holds none. The first is the
-board's **Needs me**, read by the same rule: a question a person has answered
+answered, and `question is empty` every issue that holds none. The first reads
+a question by the rule the board's **Needs a person** uses for its questions: a question a person has answered
 does not count, nor one on an issue in a deferred column, nor a look back on an
 issue a person closed; a question only a program has answered still counts. The
 last example is a morning query for what waits on you. The field takes no value,
 so `question = x` is refused. An epic is not grouped with its stories here: the
-field is per issue, so Search may list more issues than the board's **Needs me**
+field is per issue, so Search may list more issues than the board's **Needs a person**
 count.
 
 ### Dates
@@ -440,10 +440,10 @@ HQL** link beside the control opens this page.
 
 The board's **Open in Search** arrives at `/search?q=…&from=board`, with one
 `left=` for each part of the board's filter that Search cannot ask: only
-`blocked`. The reading line then ends with
+`needs-person`. The reading line then ends with
 **Carried from the board.**, and says what stayed behind and why, so a search
 that came from the board reads **Read as HQL. Carried from the board.** With an
-empty `q` (only **Blocked** was set) that sentence stands alone. Neither is a
+empty `q` (only **Needs a person** was set) that sentence stands alone. Neither is a
 filter: the first change to the search drops both, **Reset** included, while
 turning **Bulk edit** on or off keeps them. Any other `left` is ignored.
 
