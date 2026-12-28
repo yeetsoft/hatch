@@ -7,7 +7,7 @@
 //
 //   dotnet run ./scripts/old-code-check.cs [--base <rev>]
 //
-// Called by `make old-code` and the `old-code` job in .github/workflows/ci.yml.
+// Called by `make old-code` and the `migration-safety` job in .github/workflows/ci.yml.
 // docs/migrations.md says what it proves and how to read a failure. The server
 // comes from HATCH_TEST_DATABASE_URL, as the api job's does; two scratch
 // databases are made off its name and dropped again. Nothing it names is the

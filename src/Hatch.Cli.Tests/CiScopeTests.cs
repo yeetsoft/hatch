@@ -58,8 +58,32 @@ public sealed class CiScopeTests
 
         Assert.Equal(dotnet, scope.Dotnet);
         Assert.Equal(docker, scope.Docker);
-        // The hatch-cli job publishes for the Docker jobs, so they never run without it.
+        // The cli job publishes for the Docker jobs, so they never run without it.
         Assert.True(scope.Dotnet || !scope.Docker);
+        // The CI gate refuses this pair, so the script must never say it.
+        Assert.True(scope.Dotnet || !scope.Migrations);
+    }
+
+    [Theory]
+    [InlineData("src/Hatch.Api/Modules/Hatch/Migrations/20261228000000_X.cs", true)]
+    [InlineData("src/Hatch.Api/Migrations/20261228000000_X.cs", true)]
+    [InlineData("src/Hatch.Api/Modules/Hatch/ContractSteps.cs", true)]
+    [InlineData("src/Hatch.Api/Modules/IModuleContractStep.cs", true)]
+    [InlineData("containers/hatch-db/pginit.sql", true)]
+    [InlineData("scripts/old-code-check.cs", true)]
+    [InlineData(".github/workflows/ci.yml", true)]
+    [InlineData(".github/ci-scope.sh", true)]
+    [InlineData("docs/ethos.md\nsrc/Hatch.Api/Migrations/20261228000000_X.cs", true)]
+    [InlineData("\"src/Hatch.Api/Migrations/caf\\303\\251.cs\"", true)]
+    [InlineData("", true)]
+    [InlineData("src/Hatch.Api/x.cs", false)]
+    [InlineData("src/Hatch.Web/apps/hatch/src/pages/Board.tsx", false)]
+    [InlineData("docs/migrations.md", false)]
+    public void A_change_runs_the_migration_check_when_it_could_break_it(string paths, bool migrations)
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        Assert.Equal(migrations, Run(paths).Migrations);
     }
 
     [Fact]
@@ -132,7 +156,7 @@ public sealed class CiScopeTests
         }
     }
 
-    private static (bool Dotnet, bool Docker) Run(string paths)
+    private static (bool Dotnet, bool Docker, bool Migrations) Run(string paths)
     {
         var info = new ProcessStartInfo("/bin/bash")
         {
@@ -154,11 +178,13 @@ public sealed class CiScopeTests
         Assert.True(process.ExitCode == 0, $"ci-scope.sh exited {process.ExitCode}: {error.Result}");
 
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(2, lines.Length);
+        Assert.Equal(3, lines.Length);
         Assert.StartsWith("dotnet=", lines[0], StringComparison.Ordinal);
         Assert.StartsWith("docker=", lines[1], StringComparison.Ordinal);
 
-        return (Flag(lines[0]), Flag(lines[1]));
+        Assert.StartsWith("migrations=", lines[2], StringComparison.Ordinal);
+
+        return (Flag(lines[0]), Flag(lines[1]), Flag(lines[2]));
 
         static bool Flag(string line) => line[(line.IndexOf('=') + 1)..] switch
         {
