@@ -96,6 +96,24 @@ public class BallotProgramAnswerLookBackPressesTests(ITestOutputHelper output)
             await deadline.BoundAsync("reading the filed task", () => Assertions.Expect(filed).ToHaveCountAsync(1));
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"program-answer-overturned-{profileName}")}");
 
+            // The page reads the ballot again on its own, and the server no longer lists this question. The
+            // card stays until Next, or the link to the filed task goes before it is read (HA-4095). Leaving
+            // the tab and coming back is what makes it read now.
+            await deadline.BoundAsync("reading the ballot again", () => harness.Page!.RunAndWaitForResponseAsync(
+                () => harness.Page!.EvaluateAsync("""
+                    () => {
+                      let state = 'hidden';
+                      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+                      document.dispatchEvent(new Event('visibilitychange'));
+                      state = 'visible';
+                      document.dispatchEvent(new Event('visibilitychange'));
+                      delete document.visibilityState;
+                    }
+                    """),
+                response => new Uri(response.Url).AbsolutePath == "/api/ballot" && response.Ok));
+            await Task.Delay(500);
+            await deadline.BoundAsync("reading the filed task again", () => Assertions.Expect(filed).ToHaveCountAsync(1));
+
             await deadline.BoundAsync("pressing Next", () => card.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync());
             await harness.WaitForVisibleAsync(deadline, ".hatch-ballot-clear");
 

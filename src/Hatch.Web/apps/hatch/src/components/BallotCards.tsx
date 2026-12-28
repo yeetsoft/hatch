@@ -6,7 +6,7 @@ import { LookBackPresses } from './LookBackPresses';
 import { PictureRow } from './PictureRow';
 import { QuestionLevelControl, QuestionOptions } from './OpenQuestions';
 import { questionEmptyWords } from '../lib/attention';
-import { cardQueue, holdsWords, optionsRecommendedFirst, otherOptions, outcomeWords, programAnswer, rootOf, settledWords, settleWords, thenWords } from '../lib/ballotCards';
+import { cardQueue, holdsWords, optionsRecommendedFirst, otherOptions, outcomeWords, programAnswer, rootOf, settledWords, shownCard, settleWords, thenWords } from '../lib/ballotCards';
 import { message } from '../lib/errors';
 import { renderMarkdown } from '../lib/markdown';
 import { canRaise, fromQuestion, LEVEL_WORDS } from '../lib/questions';
@@ -19,6 +19,9 @@ import type { BallotNode, BallotQuestion, QuestionLevel } from '../types';
  * Skip is page state only. A skipped question goes to the back of the queue and
  * comes round again after the last; nothing is written, so a reload starts the
  * queue over in the server's order.
+ *
+ * A card is held from an answer that leaves something to read until Next, since
+ * the page reads again on its own and the server no longer lists the question.
  */
 export function BallotCards({
   questions,
@@ -36,9 +39,11 @@ export function BallotCards({
   onList: () => void;
 }) {
   const [skipped, setSkipped] = useState<number[]>([]);
+  const [held, setHeld] = useState<{ item: BallotQuestion; root: BallotNode | null; position: string } | null>(null);
   const queue = cardQueue(questions, skipped);
+  const current = shownCard(queue, held?.item ?? null);
 
-  if (queue.length === 0) {
+  if (current === null) {
     return (
       <div className="hatch-ballot-card hatch-ballot-clear">
         <p className="hatch-attention-empty">{questionEmptyWords()}</p>
@@ -47,22 +52,31 @@ export function BallotCards({
     );
   }
 
-  const current = queue[0];
   const id = current.question.id;
-  const rest = queue.slice(1);
+  const rest = queue.filter((q) => q.question.id !== id);
   const index = questions.findIndex((q) => q.question.id === id);
+  // Neither is known any more for a held card the server has stopped listing.
+  const root = rootOf(roots, current.question.issueKey) ?? held?.root ?? null;
+  const position = index < 0 && held ? held.position : `${index + 1} of ${questions.length}, most blocking first`;
 
   return (
     <BallotCard
       key={id}
       item={current}
-      root={rootOf(roots, current.question.issueKey)}
-      position={`${index + 1} of ${questions.length}, most blocking first`}
+      root={root}
+      position={position}
       open={rest.filter((q) => !q.question.lookBack).length}
       lookBack={rest.filter((q) => q.question.lookBack).length}
       canSkip={rest.length > 0}
-      onSkip={() => setSkipped([...skipped.filter((i) => i !== id), id])}
-      onAnswered={onAnswered}
+      onSkip={() => {
+        setHeld(null);
+        setSkipped([...skipped.filter((i) => i !== id), id]);
+      }}
+      onHold={() => setHeld({ item: current, root, position })}
+      onAnswered={() => {
+        setHeld(null);
+        onAnswered();
+      }}
       onClose={onClose}
     />
   );
@@ -76,6 +90,7 @@ function BallotCard({
   lookBack,
   canSkip,
   onSkip,
+  onHold,
   onAnswered,
   onClose,
 }: {
@@ -86,6 +101,8 @@ function BallotCard({
   lookBack: number;
   canSkip: boolean;
   onSkip: () => void;
+  /** An answer is on its way that leaves something to read: keep this card until Next. */
+  onHold: () => void;
   onAnswered: () => void;
   onClose: () => void;
 }) {
@@ -218,6 +235,7 @@ function BallotCard({
             options={question.options}
             wentAheadOn={item.wentAheadOn}
             ambitionKey={question.ambitionKey}
+            onHold={onHold}
             onDone={onAnswered}
             onOpenOverturn={() => setOverturnOpen(true)}
           />
