@@ -86,6 +86,57 @@ public sealed class CiScopeTests
         Assert.Equal(migrations, Run(paths).Migrations);
     }
 
+    [Theory]
+    [InlineData("docs/hatch.md", false)]
+    [InlineData("README.md\nCLAUDE.md", false)]
+    [InlineData("src/Hatch.Web/apps/hatch/docs/cli-reference.md", false)]
+    [InlineData("src/Hatch.Web/apps/site/src/main.ts", false)]
+    [InlineData("src/Hatch.Web/apps/hatch/src/lib/a.test.ts", false)]
+    [InlineData("src/Hatch.Cli/Program.cs\nsrc/Hatch.Cli.Tests/CiScopeTests.cs", false)]
+    [InlineData("containers/hatch-runner/Dockerfile", false)]
+    [InlineData("src/Hatch.Web/apps/hatch/docs/the-runner.md", true)]
+    [InlineData("src/Hatch.Web/apps/hatch/src/pages/Board.tsx", true)]
+    [InlineData("src/Hatch.Web/packages/ui/src/index.ts", true)]
+    [InlineData("src/Hatch.Web/package-lock.json", true)]
+    [InlineData("src/Hatch.Api/x.cs", true)]
+    [InlineData("src/Hatch.Contracts/Dtos.cs", true)]
+    [InlineData("src/Hatch.Api.Tests/E2e/E2eHarness.cs", true)]
+    [InlineData("src/Hatch.Api.Tests/Deadline.cs", true)]
+    [InlineData(".github/workflows/ci.yml", true)]
+    [InlineData("Makefile", true)]
+    [InlineData("docs/hatch.md\nsrc/Hatch.Api/x.cs", true)]
+    [InlineData("\"src/Hatch.Web/apps/hatch/src/caf\\303\\251.ts\"", true)]
+    [InlineData("", true)]
+    public void A_change_runs_the_browser_tests_unless_no_screen_is_drawn_from_it(string paths, bool browser)
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        Assert.Equal(browser, Run(paths).Browser);
+    }
+
+    [Fact]
+    public void A_help_page_a_browser_test_opens_runs_the_browser_tests()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var root = Root();
+        var pages = Directory.EnumerateFiles(Path.Combine(root, "src", "Hatch.Api.Tests", "E2e"), "*.cs")
+            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "[\"/]docs/([a-z][a-z0-9-]*)", RegexOptions.CultureInvariant))
+            .Select(match => $"src/Hatch.Web/apps/hatch/docs/{match.Groups[1].Value}.md")
+            .Distinct(StringComparer.Ordinal)
+            .Where(path => File.Exists(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar))))
+            .ToList();
+
+        // The guard has to find something, or a changed pattern would pass it empty.
+        Assert.Contains("src/Hatch.Web/apps/hatch/docs/the-runner.md", pages);
+
+        var skipped = pages.Where(path => !Run(path).Browser).ToList();
+        Assert.True(
+            skipped.Count == 0,
+            $".github/ci-scope.sh would skip the browser tests for a change to: {string.Join(", ", skipped)}. " +
+            "A browser test opens each of them. Add it to the help pages listed there.");
+    }
+
     [Fact]
     public void Carriage_returns_do_not_change_the_answer()
     {
@@ -156,7 +207,7 @@ public sealed class CiScopeTests
         }
     }
 
-    private static (bool Dotnet, bool Docker, bool Migrations) Run(string paths)
+    private static (bool Dotnet, bool Docker, bool Migrations, bool Browser) Run(string paths)
     {
         var info = new ProcessStartInfo("/bin/bash")
         {
@@ -178,13 +229,15 @@ public sealed class CiScopeTests
         Assert.True(process.ExitCode == 0, $"ci-scope.sh exited {process.ExitCode}: {error.Result}");
 
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(3, lines.Length);
+        Assert.Equal(4, lines.Length);
         Assert.StartsWith("dotnet=", lines[0], StringComparison.Ordinal);
         Assert.StartsWith("docker=", lines[1], StringComparison.Ordinal);
 
         Assert.StartsWith("migrations=", lines[2], StringComparison.Ordinal);
 
-        return (Flag(lines[0]), Flag(lines[1]), Flag(lines[2]));
+        Assert.StartsWith("browser=", lines[3], StringComparison.Ordinal);
+
+        return (Flag(lines[0]), Flag(lines[1]), Flag(lines[2]), Flag(lines[3]));
 
         static bool Flag(string line) => line[(line.IndexOf('=') + 1)..] switch
         {

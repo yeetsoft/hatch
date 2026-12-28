@@ -43,6 +43,9 @@ public class AttachmentListTests
     /// <summary>Runs in the page: whether <c>.hatch-attachments li</c> has settled at <c>expected</c> rows.</summary>
     private const string RowCountScript = "(expected) => document.querySelectorAll('.hatch-attachments li').length === expected";
 
+    /// <summary>Runs in the page: whether the three files that exist have their links, and the one that is gone says so.</summary>
+    private const string LinkedRowsScript = "() => document.querySelectorAll('.hatch-attachments li a').length === 3 && [...document.querySelectorAll('.hatch-attachments li')].pop().textContent === '(deleted)'";
+
     /// <summary>
     /// Runs in the page against the editor host: its current text,
     /// reconstructed from Monaco's rendered lines - one <c>.view-line</c> div
@@ -81,6 +84,9 @@ public class AttachmentListTests
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForVisibleAsync(deadline, E2eHarness.DescriptionSection);
             await harness.WaitForFunctionAsync(deadline, "waiting for the four attachment rows", RowCountScript, 4);
+
+            // A row is drawn before its file has been read, and says neither until then.
+            await harness.WaitForFunctionAsync(deadline, "waiting for every row's file to be read", LinkedRowsScript);
 
             var rows = await harness.EvaluateAsync<JsonElement>(deadline, "reading the attachment rows", RowsScript);
             var rowList = rows.EnumerateArray().ToList();

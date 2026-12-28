@@ -1,6 +1,7 @@
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.Playwright;
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Xunit.Abstractions;
@@ -97,22 +98,25 @@ public class IssueSaveConfirmTests(ITestOutputHelper output)
             };
 
             // ---- A priority press ----------------------------------------------------
+            // Counted from the press, once the page has stopped asking: on a busy machine one of the page's own reads
+            // can start after the network went quiet above, and that read is not the save's.
             await harness.ClickAsync(deadline, Pill);
             await harness.WaitForVisibleAsync(deadline, Band);
+            var pressed = await QuietAsync(deadline, seen);
             await harness.ClickAsync(deadline, $"{Band} .hatch-priority-step:text-is(\"Low\")");
             await harness.WaitForFunctionAsync(
                 deadline,
                 "waiting for the pill to say Low while the reads are held",
                 "() => (document.querySelector('.hatch-status-bar button.hatch-priority-pill-press')?.getAttribute('aria-label') ?? '').startsWith('Priority: Low')");
             output.WriteLine($"{profileName} after the priority draw: {string.Join(" | ", Snapshot(seen))}");
-            AssertNothingReadBeforeTheAnswer(seen, $"PUT /api/issues/{key}/priority");
+            AssertNothingReadBeforeTheAnswer(seen, $"PUT /api/issues/{key}/priority", after: pressed);
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"priority-drawn-{profileName}")}");
 
             // ---- The ready date -------------------------------------------------------
             await harness.ClickAsync(deadline, ".hatch-section-head:has(h2:text-is(\"Details\")) button");
             var ready = page.Locator("[role=group][aria-label=Ready] input[type=date]");
             await deadline.BoundAsync("waiting for the Ready date", () => ready.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
-            var before = Snapshot(seen).Length;
+            var before = await QuietAsync(deadline, seen);
             await deadline.BoundAsync("filling the Ready date", () => ready.FillAsync("2027-01-05"));
             await harness.WaitForFunctionAsync(
                 deadline,
@@ -232,6 +236,23 @@ public class IssueSaveConfirmTests(ITestOutputHelper output)
         var sent = all.Skip(after).Take(answered - after).ToArray();
         Assert.Equal([write], sent);
     }
+
+    /// <summary>Waits until the page has asked for nothing new for a second and a half, and returns how much it has asked for.</summary>
+    private static Task<int> QuietAsync(Deadline deadline, List<string> seen) =>
+        deadline.BoundAsync("waiting for the page to stop asking", async () =>
+        {
+            var count = Snapshot(seen).Length;
+            for (var since = Stopwatch.StartNew(); since.Elapsed < TimeSpan.FromSeconds(1.5);)
+            {
+                await Task.Delay(100);
+                var now = Snapshot(seen).Length;
+                if (now == count) continue;
+                count = now;
+                since.Restart();
+            }
+
+            return count;
+        });
 
     private static string[] Snapshot(List<string> seen)
     {
