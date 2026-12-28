@@ -64,6 +64,10 @@ public class BoardHealthDialogTests(ITestOutputHelper output)
                 // A press on the sparkline opens the dialog, titled with the tile and the window.
                 await harness.ClickAsync(deadline, Spark(tile));
                 await harness.WaitForVisibleAsync(deadline, $"{Dialog}[data-dialog='{tile}']");
+                // The press left the pointer on the tile, which the dialog now covers. The browser says the pointer
+                // left the tile when it next gets to it, and that clears the marked bar the tile and the dialog
+                // share, so on a busy machine it could undo the arrow key below (HA-4094). Leave the tile now.
+                await deadline.BoundAsync("moving the pointer off the tile", () => page.Mouse.MoveAsync(1, 1));
                 Assert.Equal($"{title}, last 8h", Assert.Single(await Texts(harness, deadline, "[role='dialog'] h3")));
                 Assert.Equal("8h", Assert.Single(await Texts(harness, deadline, $"{Dialog} .hatch-health-window[aria-pressed='true']")));
                 Assert.Equal(address, page.Url);
