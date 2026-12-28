@@ -72,6 +72,13 @@ public class IssueSaveConfirmTests(ITestOutputHelper output)
             {
                 var request = route.Request;
                 var path = new Uri(request.Url).AbsolutePath;
+                // The page posts its own log lines on a timer, which is neither a read nor part of a save.
+                if (path == "/api/ui-logs")
+                {
+                    await route.ContinueAsync();
+                    return;
+                }
+
                 lock (seen) seen.Add($"{request.Method} {path}");
                 if (request.Method is "PUT" or "PATCH")
                 {
