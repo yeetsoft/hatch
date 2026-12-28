@@ -202,13 +202,16 @@ another project. The one exception is a task under a story or bug that shares
 [one pull request](#one-pull-request): the task has to stay in that story's
 project, since one pull request is one branch in one repository, and the
 refusal names the story. The web picker - the issue page's Details card and
-the New issue dialog - lists candidates from every project you can see, the
-issue's own project first. Both Parent pickers also ask the server for what is
-typed, after a short pause, and list any issue of a legal type by key, number
-or title words, closed ones included, below the board's own - the dialog asks
-once a project is chosen. On the issue page the picker holds no candidates of
-its own and lists only what the server finds once something is typed: the page
-does not read the whole board. Moving an issue to another project carries only the
+the New issue dialog - lists candidates from every project you can see. Both
+Parent pickers also ask the server for what is typed, after a short pause, and
+list any issue of a legal type by key, number or title words, closed ones
+included - the dialog asks once a project is chosen. The board's rows and the
+server's make one list, in this order: the issue whose whole key you typed
+(`AER-4`, `aer-4` or `aer4`); then the issue's own project before the others;
+within each, key matches before title matches; and the most recently active
+first. On the issue page the picker holds no candidates of its own and lists
+only what the server finds once something is typed: the page does not read the
+whole board. Moving an issue to another project carries only the
 children that are in its own project, and the parent stays: the moved issue
 keeps its own parent, and a child in another project, or one left behind with
 `moveDescendants: false`, stays where it is and keeps its link to the moved
@@ -441,8 +444,10 @@ too.
 Add a dependency's picker asks the server for what is typed, after a short
 pause, and lists what it finds - any issue by key, number or title words,
 closed ones included, without the issue itself, what is above or under it, and
-what it already waits on. Nothing is listed until something is typed. Each row
-above it is read by its key, so the page does not read the whole board.
+what it already waits on. The issue whose whole key you typed comes first, then
+key matches before title matches, and the most recently active first. Nothing is
+listed until something is typed. Each row above it is read by its key, so the
+page does not read the whole board.
 
 ## One pull request
 
