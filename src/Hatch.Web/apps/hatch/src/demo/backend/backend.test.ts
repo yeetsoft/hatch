@@ -291,6 +291,14 @@ describe('the cards', () => {
     }
   });
 
+  it('carry the time anything last happened on their issue', async () => {
+    const board = await read<Board>('/api/board');
+    for (const card of board.issues) {
+      const issue = resolved.issues.find((candidate) => candidate.key === card.key);
+      expect(card.activityAt, card.key).toBe(issue?.updatedAt);
+    }
+  });
+
   it('put columns in order, and an expedited card first in its column', async () => {
     const board = await read<Board>('/api/board');
     const place = new Map(resolved.statuses.map((status) => [status.id, status.sortOrder]));

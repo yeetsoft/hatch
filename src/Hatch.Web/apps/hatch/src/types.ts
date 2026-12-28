@@ -501,6 +501,8 @@ export interface IssueCard {
   /** Seconds it was paused since it entered the column, which its age leaves
       out. The server works it out only for a card that may be aged. */
   pausedSeconds?: number;
+  /** When anything last happened on the issue, ISO 8601, or absent. */
+  activityAt?: string | null;
   /** Who owns this card, or null for nobody - which is most of the board, and
       why the card draws no element at all rather than an empty chip. */
   assignee: Assignee | null;

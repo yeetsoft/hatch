@@ -226,6 +226,26 @@ public class BoardControllerTests
     }
 
     [Fact]
+    public async Task Cards_CarryTheirIssuesActivityTime_OnTheBoardAndPastTheHorizon()
+    {
+        var h = await NewAsync();
+        var bug = await h.IssueAsync("bug", h.InProgress, null);
+        bug.UpdatedAt = Now.AddHours(1);
+        var epic = await h.IssueAsync("epic", h.InProgress, closedAt: null);
+        var story = await h.IssueAsync("story", h.Done, closedAt: Now.AddHours(-49), parentId: epic.Id);
+        story.UpdatedAt = Now.AddHours(2);
+        await h.Db.SaveChangesAsync();
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        var onBoard = Assert.Single(board.Issues, i => i.Key == IssueKey.Format(h.ProjectKey, bug.Number));
+        Assert.Equal(Now.AddHours(1), onBoard.ActivityAt);
+        Assert.NotEqual(bug.CreatedAt, onBoard.ActivityAt);
+        var past = Assert.Single(board.PastHorizon, i => i.Key == IssueKey.Format(h.ProjectKey, story.Number));
+        Assert.Equal(Now.AddHours(2), past.ActivityAt);
+    }
+
+    [Fact]
     public async Task PastHorizon_EpicItselfPastTheHorizon_DropsTheStoryFromBoth()
     {
         var h = await NewAsync();
