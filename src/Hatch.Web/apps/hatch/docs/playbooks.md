@@ -497,15 +497,17 @@ nothing puts it back.
 Three of these rows ask a session to lower the model for work that does not need
 the big one, with a [pick](#when-one-issue-says-the-matrix-is-wrong-about-it)
 and one line in the Specification saying why. The epic and story breakdown rows
-give each ticket they file a planning pick: `haiku` where it is trivial and
-already fully specified, `sonnet` where it is clear and contained, and none for
-anything else, such as dispatch, permissions, migrations, money, security,
-several areas at once or an open question. The final analysis sets the coding
-pick on a ticket it did not cut into tasks: `haiku` where the plan names every
-file and what changes in it, the change is mechanical and the tests are named,
-and `sonnet` for the ordinary case. A hard ticket gets no pick, and its
-Specification says it needs `opus` or more, for a person to raise. An effort is
-added only where the case is plainly small, and `fable` is never picked. A
+give each ticket they file a planning pick: `sonnet` at `medium` effort where
+it is trivial and already fully specified, `sonnet` where it is clear and
+contained, and none for anything else, such as dispatch, permissions,
+migrations, money, security, several areas at once or an open question. They
+never pick `haiku` for planning. The final analysis sets the coding pick on a
+ticket it did not cut into tasks: `haiku` where the plan names every file and
+what changes in it, the change is mechanical and the tests are named, and
+`sonnet` for the ordinary case. A hard ticket gets no pick, and its
+Specification says it needs `opus` or more, for a person to raise. The final
+analysis adds an effort only where the case is plainly small. No row picks
+`fable`. A
 session picks only where the prompt says the project
 [lets keys set picks](people-roles-and-keys#owners-and-approvers). A row a
 person reworded keeps its words and does not ask until somebody adds the line.
