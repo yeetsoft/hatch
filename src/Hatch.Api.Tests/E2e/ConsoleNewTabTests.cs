@@ -88,6 +88,7 @@ public class ConsoleNewTabTests(ITestOutputHelper output)
             await page.Keyboard.PressAsync("Escape");
             await harness.WaitForHiddenAsync(deadline, Panel);
 
+            // The rows run most recently active first, and `second` was filed after `first`.
             // Each modifier opens the highlighted issue, in the tab's scope.
             foreach (var chord in new[] { "Meta+Enter", "Control+Enter", "Shift+Enter", "Alt+Enter" })
             {
@@ -95,16 +96,16 @@ public class ConsoleNewTabTests(ITestOutputHelper output)
                 var tab = await ChordAsync(chord);
                 var url = new Uri(tab.Url);
                 output.WriteLine($"{chord}: {url.PathAndQuery}");
-                Assert.Equal($"/issues/{first.Key}", url.AbsolutePath);
+                Assert.Equal($"/issues/{second.Key}", url.AbsolutePath);
                 Assert.Equal($"?scope={project.Key}", url.Query);
                 await AssertThisTabLeftAloneAsync();
                 await tab.CloseAsync();
             }
 
             // A whole key, typed: that issue, even though the list would put another first.
-            await OpenConsoleAsync(second.Key);
+            await OpenConsoleAsync(first.Key);
             var typed = await ChordAsync("Control+Enter");
-            Assert.Equal($"/issues/{second.Key}", new Uri(typed.Url).AbsolutePath);
+            Assert.Equal($"/issues/{first.Key}", new Uri(typed.Url).AbsolutePath);
             await AssertThisTabLeftAloneAsync();
             await typed.CloseAsync();
 
@@ -112,7 +113,7 @@ public class ConsoleNewTabTests(ITestOutputHelper output)
             await OpenConsoleAsync("dashboard");
             await page.Keyboard.PressAsync("ArrowDown");
             var moved = await ChordAsync("Control+Enter");
-            Assert.Equal($"/issues/{second.Key}", new Uri(moved.Url).AbsolutePath);
+            Assert.Equal($"/issues/{first.Key}", new Uri(moved.Url).AbsolutePath);
             await AssertThisTabLeftAloneAsync();
             await moved.CloseAsync();
 
