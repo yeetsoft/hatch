@@ -33,6 +33,7 @@ jobs:
       dotnet: ${{ steps.scope.outputs.dotnet }}
       docker: ${{ steps.scope.outputs.docker }}
       migrations: ${{ steps.scope.outputs.migrations }}
+      browser: ${{ steps.scope.outputs.browser }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -46,7 +47,7 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git diff --name-only --no-renames HEAD^1 HEAD | bash .github/ci-scope.sh >> "$GITHUB_OUTPUT"
           else
-            printf 'dotnet=true\ndocker=true\nmigrations=true\n' >> "$GITHUB_OUTPUT"
+            printf 'dotnet=true\ndocker=true\nmigrations=true\nbrowser=true\n' >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
 
@@ -556,69 +557,43 @@ jobs:
           npm run test --if-present -w apps/chrome
           npm run build -w apps/chrome
 
-  # The board, rendered in a real headless Chromium, on every PR.
+  # The board, rendered in a real headless Chromium and WebKit, on every PR
+  # that could change a screen (`browser` in .github/ci-scope.sh) and every push
+  # to the trunk.
   #
   # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api legs,
   # where it skips - no browser, no bundle - and a skipped case is a green job.
-  # So here it is a job of its own, with the browser installed and the hatch
-  # bundle built, and a step after the test that fails the job unless every case
-  # that matched actually passed. Its own job, rather than two more steps in
-  # api, so the red check names a rendering rather than a unit test and the api
-  # legs' time stays what it is.
+  # So here it is jobs of its own, with the browser present and the bundles
+  # built, and a step after the test that fails the job unless every case that
+  # matched actually passed. A red check then names a rendering rather than a
+  # unit test, and the api legs' time stays what it is.
   #
-  # No cache for Playwright's download: `--with-deps` installs apt packages
-  # outside any directory worth caching, so the step runs on a hit as well and
-  # the saving would be the download alone - against a key derived from the
-  # package version and one more thing to go stale. The download has turned
-  # out to dominate the job, twice in one day (HA-1819): not a sustained
-  # outage but the Ubuntu mirror stalling on the ~181 shared-library packages
-  # `--with-deps` pulls, past this job's old 15-minute timeout before a test
-  # ever ran. A bounded retry on the install step is the fix for a slow single
-  # attempt; it is orthogonal to caching, not a substitute for it - caching
-  # still would not touch the apt packages that are the slow part.
+  # Both jobs run in Playwright's own image, so there is no browser install: the
+  # image carries Chromium, Firefox and WebKit with their shared libraries, the
+  # .NET SDK and git. The tag is the Playwright package's version
+  # (Hatch.Api.csproj), because a Playwright build only drives the browser
+  # builds its own release was made for. PlaywrightImageTagTests fails the api
+  # job when a tag and the package disagree, so a bump touches them all. Node is
+  # not in the image, and `npm ci` needs it, so setup-node stays.
+  # `--ipc=host` is Playwright's own advice for Chromium in a container: the
+  # default shared memory is small enough to crash a page.
   #
-  # Off on push and pull_request for now: between the apt mirror stalling the
-  # browser install and a ~10 minute Test step on every run, the job was
-  # costing more CI time and dev time than it caught. It still runs on a
-  # manual dispatch (see `on:` above). A skipped job is neither a failure nor
-  # a cancellation, so the CI gate below passes over it.
-  e2e:
-    if: github.event_name == 'workflow_dispatch'
-    timeout-minutes: 30
+  # Runners that each built for themselves spent 4 of their 8 to 11 minutes on
+  # setup and the same build, so `e2e-build` builds once and hands the result
+  # on, and eight `e2e` runners share the cases (HA-2980). Not more, since the
+  # plan runs 20 jobs at once for everybody and this run has others; and not
+  # fewer, since six took up to 9.5 minutes each.
+  e2e-build:
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
+    timeout-minutes: 12
     runs-on: ubuntu-latest
-    env:
-      # The same variable, and the same stock image, as the api job. The harness
-      # makes its own scratch databases with CREATE DATABASE (MinimalDatabases),
-      # which the image's POSTGRES_USER, a superuser, is allowed to; the image
-      # needs nothing from containers/hatch-db.
-      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@localhost:5432/hatch_test
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: hatch
-          POSTGRES_PASSWORD: hatch
-          POSTGRES_DB: hatch_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+    container:
+      image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
+      options: --ipc=host
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "10.0.x"
-          cache: true
-          cache-dependency-path: |
-            src/Hatch.Api/Hatch.Api.csproj
-            src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
-            src/Hatch.Contracts/Hatch.Contracts.csproj
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -665,81 +640,232 @@ jobs:
       # The test project, which pulls Hatch.Api in with it; the Cli suite is the
       # api job's business. The auth, chrome and Peck targets run before every
       # build: this job never serves the sign-in shell, and the other two
-      # bundles are built above.
+      # bundles are built above. No analyzers: the api legs run them over the same
+      # code, and every e2e runner waits for this build.
       - name: Build
         timeout-minutes: 5
         run: |
           dotnet build src/Hatch.Api.Tests/Hatch.Api.Tests.csproj \
             --no-restore --configuration Release \
-            -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SkipPeckBuild=true
+            -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SkipPeckBuild=true \
+            -p:RunAnalyzers=false
 
-      # After the build, because the installer is copied beside the test binary
-      # by the Playwright package itself. Chromium and WebKit, as `make
-      # browsers` installs them; --with-deps for the shared libraries a bare
-      # runner lacks. The browser is the one Playwright puts there, not one the
-      # runner image happens to carry.
-      # Retried, bounded to 5 minutes per attempt: a stalled apt mirror (the
-      # ~181 shared-library packages `--with-deps` pulls for webkit) has twice
-      # cost the whole job before a test ran, while a genuinely broken install
-      # still fails every attempt and so still fails the job (HA-1819).
-      - name: Install browsers
-        timeout-minutes: 18
+      # What a run needs and a checkout does not hold: the built tests, the
+      # bundles, and the compressed copies of them the host serves, which its
+      # static asset manifest names by their place under obj. The paths in that
+      # manifest are absolute, so the jobs below have to run in the same image,
+      # where the checkout is in the same place. The image has no zstd.
+      - name: Pack the build
+        timeout-minutes: 2
         run: |
-          for attempt in 1 2 3; do
-            if timeout 5m pwsh src/Hatch.Api.Tests/bin/Release/net10.0/playwright.ps1 install chromium webkit --with-deps; then
-              exit 0
-            fi
-            echo "::warning::Install browsers attempt $attempt did not finish within 5 minutes; retrying"
-            # A timed-out attempt's own apt-get can still be running past the
-            # timeout, holding the dpkg lock, which fails every later attempt
-            # instantly rather than ever reaching the mirror again. Clear it.
-            sudo pkill -9 -f apt-get || true
-            sudo pkill -9 -f dpkg || true
-            sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
-            sudo dpkg --configure -a || true
-          done
-          exit 1
+          tar -czf e2e-build.tar.gz \
+            src/Hatch.Api.Tests/bin/Release \
+            src/Hatch.Api/wwwroot \
+            src/Hatch.Api/obj/Release/net10.0/compressed
+
+      - name: Hand the build on
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-build
+          path: e2e-build.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # Each runner has two lanes side by side. The wide lane runs four classes at
+  # once; eight made cases fail by chance. WebKit takes one case at a time (docs/browser-testing.md), so
+  # phone cases beside each other only wait for it and spend their own budgets
+  # doing so. They have a lane of their own, one class at a time.
+  #
+  # The slice is chosen by the test project itself, as in the api legs
+  # (HATCH_TEST_SHARD, src/Hatch.Api.Tests/TestShard.cs): whole classes, dealt so
+  # each runner has about as many cases of each lane. Each reports how many it ran of how
+  # many there are, and the `CI` job fails the run unless those add up. A new
+  # case lands in a slice with no edit here. To change how many there are, change
+  # the list and E2E_SHARDS here, and the number the `CI` job expects.
+  e2e:
+    needs: [changes, e2e-build]
+    if: needs.changes.outputs.browser == 'true'
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5, 6, 7, 8]
+    container:
+      image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
+      options: --ipc=host
+    env:
+      # The same variable, and the same stock image, as the api job. The harness
+      # makes its own scratch databases with CREATE DATABASE (MinimalDatabases),
+      # which the image's POSTGRES_USER, a superuser, is allowed to; the image
+      # needs nothing from containers/hatch-db. A job in a container reaches its
+      # service by the service's label, not by localhost.
+      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
+      E2E_SHARDS: 8
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hatch
+          POSTGRES_PASSWORD: hatch
+          POSTGRES_DB: hatch_test
+          # The api job's "skip the disk" settings, given when the database is
+          # made because this image has no psql. Every case makes databases of
+          # its own, and nothing here outlives the job. Each case is also a host
+          # with its own connections, and the default 100 is for fewer of them.
+          POSTGRES_INITDB_ARGS: -c max_connections=400 -c fsync=off -c full_page_writes=off -c synchronous_commit=off
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download the build
+        timeout-minutes: 3
+        uses: actions/download-artifact@v7
+        with:
+          name: e2e-build
+
+      - name: Unpack the build
+        timeout-minutes: 2
+        run: tar -xzf e2e-build.tar.gz && rm e2e-build.tar.gz
 
       # Blame's limit is past the longest an e2e case may run (the run
       # watchdog's 210 s case limit), so a case's own deadline, then the
       # watchdog, name a stall before blame does (HA-3485; E2E_TEST_CLAMP in
-      # the Makefile is the same number). The trx is what the next step reads.
+      # the Makefile is the same number). The trx file is what the next step
+      # reads. The console logger at normal verbosity prints each case as it
+      # finishes, so a run that goes quiet and hits the step's cap shows in its
+      # log which case it stopped after; the trx is only written at the end.
+      #
+      # Up to three failed cases are run once more, and a case that then passes
+      # is a warning on the run that names it, not a red check. There are over
+      # 800 cases with real browsers and real timing, and this check holds every
+      # merge, so one that fails by chance would hold work that has nothing to do
+      # with it. A broken case fails both times. More than three is not chance,
+      # and neither is a host that died without a report. The first pass records
+      # no trace, which took a fifth of the CPU; the second does, so a case that
+      # fails twice leaves one.
       - name: Test
-        timeout-minutes: 22
+        timeout-minutes: 10
+        shell: bash
         run: |
-          dotnet test src/Hatch.Api.Tests/Hatch.Api.Tests.csproj \
-            --no-build --configuration Release \
-            --filter "FullyQualifiedName~E2e" \
-            --blame-hang-timeout 4m \
-            --blame-hang-dump-type mini \
-            --logger "trx;LogFileName=e2e.trx" \
-            --results-directory "${{ runner.temp }}/test-results"
+          set -euo pipefail
+          results="${{ runner.temp }}/test-results"
+          run() { # <trx name> <filter> <classes at once>
+            dotnet test src/Hatch.Api.Tests/bin/Release/net10.0/Hatch.Api.Tests.dll \
+              --filter "$2" \
+              --blame-hang-timeout 4m \
+              --blame-hang-dump-type mini \
+              --logger "trx;LogFileName=$1" \
+              --logger "console;verbosity=normal" \
+              --results-directory "$results/${1%.trx}" \
+              -- xUnit.MaxParallelThreads="$3"
+          }
+          lane() { # <name> <filter> <classes at once>
+            HATCH_TEST_TRACE=off \
+            HATCH_TEST_SHARD="${{ matrix.group }}/$E2E_SHARDS" \
+            HATCH_TEST_SHARD_REPORT="$PWD/$1-shard.txt" \
+              run "$1.trx" "$2" "$3"
+          }
+
+          lane phone "FullyQualifiedName~E2e&FullyQualifiedName~Phone" 1 &
+          phone=$!
+          code=0
+          lane wide "FullyQualifiedName~E2e&FullyQualifiedName!~Phone" 4 || code=$?
+          wait "$phone" || code=$?
+          [ "$code" -ne 0 ] || exit 0
+
+          for name in phone wide; do
+            [ -f "$results/$name/$name.trx" ] || { echo "The $name lane's test host left no report."; exit "$code"; }
+            # A host that dies partway still leaves a report, of the cases it got to.
+            given=$(grep -o 'ran=[0-9]*' "$name-shard.txt" | grep -o '[0-9]*')
+            total=$(grep -m1 -o '<Counters [^>]*>' "$results/$name/$name.trx" | grep -o ' total="[0-9]*"' | grep -o '[0-9]*')
+            [ "$total" -ge "$given" ] || { echo "The $name lane's test host stopped after $total of its $given cases."; exit 1; }
+          done
+          # A theory's arguments are not part of its full name.
+          failed=$(cat "$results"/{phone,wide}/*.trx | grep -o '<UnitTestResult [^>]*outcome="Failed"[^>]*>' \
+            | sed 's/.* testName="\([^"(]*\).*/\1/' | sort -u || true)
+          count=$(grep -c . <<<"$failed" || true)
+          if [ "$count" -lt 1 ] || [ "$count" -gt 3 ]; then
+            echo "$count cases failed, so none is run again."
+            exit "$code"
+          fi
+
+          filter=$(sed 's/^/FullyQualifiedName=/' <<<"$failed" | paste -sd '|' -)
+          run again.trx "$filter" 1
+          while read -r name; do
+            echo "::warning title=Passed on the second try::$name"
+          done <<<"$failed"
+
+      # For the CI job to add up. Always, so a red one still says what it held.
+      - name: Upload the shard report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-shard-${{ matrix.group }}
+          path: |
+            phone-shard.txt
+            wide-shard.txt
+          if-no-files-found: warn
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
-      # passed. So read the counters: at least one case passed, and every case
-      # the filter matched is one of them. A red Test step has already failed
-      # the job, so this one only runs after a clean exit.
+      # passed. So read the counters: at least one case passed, and every one
+      # passed, on the first try or on the second. The report only counts the
+      # cases the host got to, so it is held to the number the shard was given. A
+      # red Test step has already failed the job, so this one only runs after a
+      # clean exit.
       - name: Check that the cases ran, and passed
+        shell: bash
         run: |
           set -euo pipefail
-          counters=$(grep -m1 -o '<Counters [^>]*>' "${{ runner.temp }}/test-results/e2e.trx")
-          echo "$counters"
-          total=$(grep -o ' total="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
-          passed=$(grep -o ' passed="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
-          if [ "$passed" -lt 1 ] || [ "$passed" -ne "$total" ]; then
-            echo "Only $passed of $total e2e cases passed: a skip is not a pass here."
-            exit 1
+          cd "${{ runner.temp }}/test-results"
+          number() { # <trx> <counter>
+            grep -m1 -o '<Counters [^>]*>' "$1" | grep -o " $2=\"[0-9]*\"" | grep -o '[0-9]*'
+          }
+          failed=0
+          for lane in phone wide; do
+            total=$(number $lane/$lane.trx total)
+            passed=$(number $lane/$lane.trx passed)
+            lost=$(number $lane/$lane.trx failed)
+            given=$(grep -o 'ran=[0-9]*' "$GITHUB_WORKSPACE/$lane-shard.txt" | grep -o '[0-9]*')
+            echo "$lane: $passed of $total passed, $lost failed"
+            if [ "$passed" -lt 1 ] || [ $((passed + lost)) -ne "$total" ]; then
+              echo "Only $((passed + lost)) of $total $lane cases ran: a skip is not a pass here."
+              exit 1
+            fi
+            if [ "$total" -lt "$given" ]; then
+              echo "The $lane lane reported $total of the $given cases it was given."
+              exit 1
+            fi
+            failed=$((failed + lost))
+          done
+          if [ "$failed" -gt 0 ]; then
+            again=$(number again/again.trx total)
+            echo "$(number again/again.trx passed) of $again passed on the second try"
+            if [ "$again" -lt "$failed" ] || [ "$(number again/again.trx passed)" -ne "$again" ]; then
+              echo "The cases that failed did not all pass on the second try."
+              exit 1
+            fi
           fi
 
       # The harness leaves its screenshot and trace under the repository, not
       # under --results-directory, so both places are named. Only on failure: a
-      # green run leaves nothing worth keeping.
+      # green run leaves nothing worth keeping. The matrix group is in the name
+      # since all eight run in the same workflow run, and upload-artifact refuses
+      # two uploads sharing a name there.
       - name: Upload evidence
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-evidence
+          name: e2e-evidence-${{ matrix.group }}
           path: |
             src/Hatch.Api.Tests/TestResults/e2e/
             ${{ runner.temp }}/test-results
@@ -752,7 +878,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: scope-control-screenshots
+          name: scope-control-screenshots-${{ matrix.group }}
           path: src/Hatch.Api.Tests/TestResults/e2e/ScopeControl*/*.png
           if-no-files-found: ignore
 
@@ -765,7 +891,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ambition-page-screenshots
+          name: ambition-page-screenshots-${{ matrix.group }}
           path: src/Hatch.Api.Tests/TestResults/e2e/Ambition*/*.png
           if-no-files-found: ignore
 
@@ -1031,12 +1157,11 @@ jobs:
   # that passes (HA-3649): each job below must say `success` when its scope is
   # `true` and `skipped` when it is `false`. A scope that is neither, which is
   # what a broken `changes` job would leave, fails, since it would otherwise
-  # read as every job skipped on purpose. `web` always runs;
-  # `e2e` runs on a manual dispatch only and is passed over otherwise.
+  # read as every job skipped on purpose. `web` always runs.
   ci:
     name: CI
     if: always()
-    needs: [changes, api, cli, migration-safety, hatch-cli, web, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
+    needs: [changes, api, cli, migration-safety, hatch-cli, web, e2e-build, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
@@ -1051,6 +1176,9 @@ jobs:
           MIGRATION_SAFETY: ${{ needs.migration-safety.result }}
           HATCH_CLI: ${{ needs.hatch-cli.result }}
           WEB: ${{ needs.web.result }}
+          BROWSER: ${{ needs.changes.outputs.browser }}
+          E2E_BUILD: ${{ needs.e2e-build.result }}
+          E2E: ${{ needs.e2e.result }}
           RUNNER_IMAGE: ${{ needs.hatch-runner-image.result }}
           RUNNER_RECIPES: ${{ needs.hatch-runner-recipes.result }}
           IMAGE_CLI: ${{ needs.hatch-image-cli.result }}
@@ -1092,6 +1220,8 @@ jobs:
           esac
 
           expect web "$WEB" success
+          expect e2e-build "$E2E_BUILD" "$(wanted "$BROWSER")"
+          expect e2e "$E2E" "$(wanted "$BROWSER")"
           expect hatch-cli "$HATCH_CLI" "$(wanted "$DOTNET")"
           expect api "$API" "$(wanted "$DOTNET")"
           expect cli "$CLI" "$(wanted "$DOTNET")"
@@ -1105,11 +1235,11 @@ jobs:
             exit 1
           fi
 
-      # The api legs each run a slice of the Api suite, and a slice that no leg
-      # holds is a case that never ran under a green run. Each leg wrote
-      # `shard=i/4 ran=N of=M`: M, the cases there are, is the same on every
-      # leg, and the N add up to it. Only after the legs all passed; a red run
-      # is already red.
+      # The api legs and the e2e runners each run a slice of their cases, and a
+      # slice nobody holds is a case that never ran under a green run. Each wrote
+      # `shard=i/n ran=N of=M`: M, the cases there are, is the same on every one,
+      # and the N add up to it. Only after they all passed; a red run is already
+      # red.
       - name: Download the api shard reports
         if: needs.api.result == 'success'
         uses: actions/download-artifact@v7
@@ -1117,34 +1247,49 @@ jobs:
           pattern: api-shard-*
           path: ${{ runner.temp }}/shards
 
-      - name: Add up the api legs
-        if: needs.api.result == 'success'
+      - name: Download the e2e shard reports
+        if: needs.e2e.result == 'success'
+        uses: actions/download-artifact@v7
+        with:
+          pattern: e2e-shard-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Add up the shards
+        if: needs.api.result == 'success' || needs.e2e.result == 'success'
         run: |
           set -euo pipefail
           cd "${{ runner.temp }}/shards"
           shopt -s nullglob
-          files=(api-shard-*/shard.txt)
-          reports=${#files[@]}
-          if [ "$reports" -ne 4 ]; then
-            echo "Expected four shard reports and found ${reports}." >&2
-            find . >&2
-            exit 1
+          # add_up <suite> <how many shards it has> <the reports, a path in each>
+          add_up() {
+            local files=($3)
+            if [ "${#files[@]}" -ne "$2" ]; then
+              echo "Expected $2 $1 shard reports and found ${#files[@]}." >&2
+              find . >&2
+              return 1
+            fi
+            cat "${files[@]}"
+            for f in "${files[@]}"; do
+              [ "$(wc -l < "$f")" -eq 1 ] || { echo "$f should hold one line." >&2; return 1; }
+            done
+            awk -v suite="$1" -v count="$2" '
+              {
+                if ($1 !~ /^shard=[0-9]+\/[0-9]+$/ || $2 !~ /^ran=[0-9]+$/ || $3 !~ /^of=[0-9]+$/) { print "malformed report: " $0 > "/dev/stderr"; bad = 1; next }
+                split($1, s, "[=/]"); seen[s[2]]++
+                if (s[3] != count) { print "a report of " s[3] " shards, not " count > "/dev/stderr"; bad = 1 }
+                ran += substr($2, 5); of[substr($3, 4)]++
+              }
+              END {
+                if (bad) exit 1
+                for (i = 1; i <= count; i++) if (seen[i] != 1) { print suite " shard " i " reported " seen[i] + 0 " times, not once" > "/dev/stderr"; exit 1 }
+                distinct = 0; for (k in of) { distinct++; total = k }
+                if (distinct != 1) { print "the " suite " shards disagree on how many cases there are" > "/dev/stderr"; exit 1 }
+                if (ran != total) { print "the " suite " shards ran " ran " cases of " total > "/dev/stderr"; exit 1 }
+                print "The " count " " suite " shards ran " ran " of " total " cases."
+              }' "${files[@]}"
+          }
+          if [ "${{ needs.api.result }}" = success ]; then add_up api 4 'api-shard-*/shard.txt'; fi
+          if [ "${{ needs.e2e.result }}" = success ]; then
+            add_up phone 8 'e2e-shard-*/phone-shard.txt'
+            add_up wide 8 'e2e-shard-*/wide-shard.txt'
           fi
-          cat api-shard-*/shard.txt
-          for f in api-shard-*/shard.txt; do
-            [ "$(wc -l < "$f")" -eq 1 ] || { echo "$f should hold one line." >&2; exit 1; }
-          done
-          cat api-shard-*/shard.txt | awk '
-            {
-              if ($1 !~ /^shard=[1-4]\/4$/ || $2 !~ /^ran=[0-9]+$/ || $3 !~ /^of=[0-9]+$/) { print "malformed report: " $0 > "/dev/stderr"; bad = 1; next }
-              split($1, s, "[=/]"); seen[s[2]]++
-              ran += substr($2, 5); of[substr($3, 4)]++; n++
-            }
-            END {
-              if (bad) exit 1
-              for (i = 1; i <= 4; i++) if (seen[i] != 1) { print "shard " i " reported " seen[i] + 0 " times, not once" > "/dev/stderr"; exit 1 }
-              distinct = 0; for (k in of) { distinct++; total = k }
-              if (distinct != 1) { print "the legs disagree on how many cases there are" > "/dev/stderr"; exit 1 }
-              if (ran != total) { print "the legs ran " ran " cases of " total > "/dev/stderr"; exit 1 }
-              print "The four legs ran " ran " of " total " cases."
-            }'

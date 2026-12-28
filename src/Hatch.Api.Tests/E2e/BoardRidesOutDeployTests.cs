@@ -1,3 +1,4 @@
+using Microsoft.Playwright;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
@@ -44,7 +45,8 @@ public class BoardRidesOutDeployTests(ITestOutputHelper output)
             await deadline.BoundAsync("overriding a playbook's wording", () => OverrideAPromptAsync(baseUrl));
 
             var chunkRequests = 0;
-            await harness.OpenAsync(deadline, baseUrl, "/playbooks", context => context.RouteAsync(MonacoChunk, async route =>
+            var loads = 0;
+            await harness.OpenAsync(deadline, baseUrl, "/playbooks", context => CountingLoads(context, () => Interlocked.Increment(ref loads)).RouteAsync(MonacoChunk, async route =>
             {
                 // The first ask is the old tab's, for a file the new copy does not have. Later ones meet the real host.
                 if (Interlocked.Increment(ref chunkRequests) == 1)
@@ -52,8 +54,6 @@ public class BoardRidesOutDeployTests(ITestOutputHelper output)
                 else
                     await route.ContinueAsync();
             }));
-            var navigations = 0;
-            harness.Page!.FrameNavigated += (_, frame) => { if (frame.ParentFrame is null) Interlocked.Increment(ref navigations); };
 
             await harness.WaitForVisibleAsync(deadline, OverriddenRow);
             Assert.Null(await harness.EvaluateAsync<string?>(deadline, "reading the reload mark", ReloadedAt));
@@ -71,10 +71,10 @@ public class BoardRidesOutDeployTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, DiffEditor);
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "deploy-diff-shows"));
 
-            Assert.Equal(1, navigations);
+            Assert.Equal(2, loads);
             Assert.Equal(2, chunkRequests);
             Assert.False(await harness.IsVisibleAsync(deadline, Notice));
-            output.WriteLine($"navigations after the first load: {navigations}; chunk asked for {chunkRequests} times; desktop profile");
+            output.WriteLine($"page loads: {loads}; chunk asked for {chunkRequests} times; desktop profile");
 
             harness.AssertNoPageErrors();
         }
@@ -109,15 +109,14 @@ public class BoardRidesOutDeployTests(ITestOutputHelper output)
             var asked = new TaskCompletionSource();
             var typed = new TaskCompletionSource();
             var chunkRequests = 0;
-            await harness.OpenAsync(deadline, baseUrl, $"/issues/{key}", context => context.RouteAsync(MonacoChunk, async route =>
+            var loads = 0;
+            await harness.OpenAsync(deadline, baseUrl, $"/issues/{key}", context => CountingLoads(context, () => Interlocked.Increment(ref loads)).RouteAsync(MonacoChunk, async route =>
             {
                 Interlocked.Increment(ref chunkRequests);
                 asked.TrySetResult();
                 await typed.Task;
                 await route.FulfillAsync(new() { Status = 404, ContentType = "text/plain", Body = "gone" });
             }));
-            var navigations = 0;
-            harness.Page!.FrameNavigated += (_, frame) => { if (frame.ParentFrame is null) Interlocked.Increment(ref navigations); };
 
             var edit = "details:has-text(\"Saved words.\") .hatch-section-actions button:text-is(\"Edit\")";
             await harness.WaitForVisibleAsync(deadline, edit);
@@ -135,12 +134,12 @@ public class BoardRidesOutDeployTests(ITestOutputHelper output)
 
             var notice = (await harness.Page!.Locator(Notice).InnerTextAsync()).Trim();
             Assert.Contains("A newer Hatch is running", notice);
-            Assert.Equal(0, navigations);
+            Assert.Equal(1, loads);
             Assert.Null(await harness.EvaluateAsync<string?>(deadline, "reading the reload mark", ReloadedAt));
             Assert.Equal("Saved words.Words that are not saved yet.",
                 await harness.EvaluateOnAsync<string>(deadline, "reading the box", DescriptionBox, "(el) => el.value"));
             Assert.Equal(1, chunkRequests);
-            output.WriteLine($"navigations after the first load: {navigations}; notice: {notice}; desktop profile");
+            output.WriteLine($"page loads: {loads}; notice: {notice}; desktop profile");
 
             harness.AssertNoPageErrors();
         }
@@ -183,5 +182,19 @@ public class BoardRidesOutDeployTests(ITestOutputHelper output)
         var text = await filed.Content.ReadAsStringAsync();
         Assert.True(filed.IsSuccessStatusCode, $"POST /api/issues answered {(int)filed.StatusCode}: {text}");
         return JsonSerializer.Deserialize<JsonElement>(text, Web).GetProperty("key").GetString()!;
+    }
+
+    /// <summary>
+    /// Calls <paramref name="count"/> for each load of the page itself, the first included. A request is
+    /// counted as it is made; the event for a finished navigation can arrive after the case has gone on, and then
+    /// the first load was counted as a reload.
+    /// </summary>
+    private static IBrowserContext CountingLoads(IBrowserContext context, Action count)
+    {
+        context.Request += (_, request) =>
+        {
+            if (request.IsNavigationRequest) count();
+        };
+        return context;
     }
 }
