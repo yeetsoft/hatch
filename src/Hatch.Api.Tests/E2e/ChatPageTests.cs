@@ -1161,6 +1161,7 @@ public class ChatPageTests(ITestOutputHelper output)
         await harness.ClickAsync(deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Edit\")");
         await harness.WaitForVisibleAsync(deadline, pdfBox);
         Assert.Equal(pdfTo, await CheckedAsync(harness, deadline, pdfBox));
+        await WaitForNextPostAsync(harness, deadline, Scheduled);
         await harness.ClickAsync(deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Cancel\")");
         await harness.WaitForHiddenAsync(deadline, pdfBox);
 
@@ -1179,6 +1180,7 @@ public class ChatPageTests(ITestOutputHelper output)
         Assert.DoesNotContain("Last post", await TextAsync(harness, deadline, Words(Unscheduled)));
 
         await harness.ClickAsync(deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Edit\")");
+        await WaitForNextPostAsync(harness, deadline, Unscheduled);
         await harness.ClickAsync(deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Remove schedule\")");
         await harness.WaitForFunctionAsync(
             deadline, "waiting for the second room to read none again",
@@ -1414,6 +1416,7 @@ public class ChatPageTests(ITestOutputHelper output)
         // Edit opens on what was saved, with the area still left out, and Remove schedule takes the line away.
         await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Edit\")");
         await harness.WaitForVisibleAsync(deadline, everyBox);
+        await WaitForReadinessNextAsync(harness, deadline, Scheduled);
         Assert.Equal(every, await harness.EvaluateOnAsync<string>(deadline, "reading every", everyBox, "(e) => e.value"));
         Assert.Equal(at, await harness.EvaluateOnAsync<string>(deadline, "reading at", atBox, "(e) => e.value"));
         Assert.Equal("101", await AreaTicksAsync(harness, deadline, Scheduled, areas));
@@ -1438,6 +1441,7 @@ public class ChatPageTests(ITestOutputHelper output)
             Assert.False((await ReadinessSchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("schedule").GetProperty("attachPdf").GetBoolean());
             await harness.ClickAsync(deadline, $"{ReadinessGroup(Scheduled)} button:text-is(\"Edit\")");
             await harness.WaitForVisibleAsync(deadline, everyBox);
+            await WaitForReadinessNextAsync(harness, deadline, Scheduled);
             Assert.False(await CheckedAsync(harness, deadline, pdfBox), "the unticked PDF is ticked on reopen");
         }
 
@@ -1655,6 +1659,7 @@ public class ChatPageTests(ITestOutputHelper output)
         // Edit opens on what was saved, and Remove schedule takes the line away.
         await harness.ClickAsync(deadline, $"{FlowGroup(Scheduled)} button:text-is(\"Edit\")");
         await harness.WaitForVisibleAsync(deadline, everyBox);
+        await WaitForFlowNextAsync(harness, deadline, Scheduled);
         Assert.Equal(every, await harness.EvaluateOnAsync<string>(deadline, "reading how often", everyBox, "(e) => e.value"));
         Assert.Equal(from, await harness.EvaluateOnAsync<string>(deadline, "reading from", fromBox, "(e) => e.value"));
         var editing = await MeasureCardAsync(harness, deadline, Scheduled, "Flow report");
