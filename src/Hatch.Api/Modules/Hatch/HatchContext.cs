@@ -629,6 +629,12 @@ public class HatchContext : DbContext, IModuleContext
             .IsDescending(true, true)
             .IsCreatedConcurrently();
 
+        // The same order within one project: without it, Go to reads a project nobody has touched lately by walking
+        // the whole board past every newer issue (GoToController.OfOne, which says how the query has to be written).
+        issue.HasIndex(i => new { i.ProjectId, i.ActivityAt, i.Id })
+            .IsDescending(false, true, true)
+            .IsCreatedConcurrently();
+
         modelBuilder.Entity<EfHatchStatus>(e =>
         {
             // Mirrors EfHatchProject.RunnerTags' own default below, for the same

@@ -284,13 +284,32 @@ public class SearchIndexPlanTests
 
         var sent = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db =>
             new GoToController(db).GetGoTo("sprocket housing", null, 10, default));
-        var title = sent.First(c => c.Sql.Contains("TitleVector"));
+        // The window of recent issues matches first; the exact read, fenced by its OFFSET, follows when that is short.
+        var title = sent.First(c => c.Sql.Contains("TitleVector") && c.Sql.Contains("OFFSET"));
 
         var plan = await PlanProbe.ExplainAsync(seeded.ConnectionString, title);
 
         Assert.Contains("IX_Issues_TitleVector", plan);
         Assert.DoesNotContain("Issues", PlanProbe.SeqScans(plan));
         AssertReadsOnce(plan, "Issues");
+    }
+
+    [SkippableFact]
+    public async Task AGoToKeyLookupNarrowedToOneProject_ReadsThatProjectsActivityIndex()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");
+        var seeded = await SeedAsync();
+        await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(seeded.ConnectionString).Options);
+        var project = await db.Projects.Where(p => p.Key == "SRC").Select(p => p.Id).SingleAsync();
+
+        var sent = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, context =>
+            new GoToController(context).GetGoTo("src", [project], 10, default));
+        var key = sent.First(c => c.Sql.Contains("\"ProjectId\" >="));
+
+        var plan = await PlanProbe.ExplainAsync(seeded.ConnectionString, key);
+
+        Assert.Contains("IX_Issues_ProjectId_ActivityAt_Id", plan);
+        Assert.DoesNotContain("Issues", PlanProbe.SeqScans(plan));
     }
 
     [SkippableFact]

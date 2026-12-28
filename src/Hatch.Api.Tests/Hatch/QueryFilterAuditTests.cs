@@ -651,6 +651,12 @@ public class QueryFilterAuditTests
             + "is narrowed to the caller's own person id and selects only a todo id, a start and a counted length. "
             + "List: it reads the caller's own stretches in a list's todos for their times; what leaves is a number of seconds, "
             + "and the todo's name once a second, filtered read finds it is one the caller still sees."),
+        ["GoToController.RecentAsync"] = (1, ListRule.Reads,
+            "The newest issues of the board, read without the scope filter, because that filter's join to the projects makes "
+            + "Postgres gather and sort a whole small project before it takes the newest (HA-4092). The read yields ids only, as "
+            + "candidates for a go-to lookup: they are read again through the caller's own filters, which apply every scope rule, "
+            + "and nothing is listed or counted from the window itself, so an id outside the caller's scope never leaves. "
+            + "List: ids alone are read and each is read back through the filters, so a list's issue the caller cannot see is dropped there."),
     };
 
     private static readonly Regex Call = new(@"\.IgnoreQueryFilters\(", RegexOptions.Compiled);

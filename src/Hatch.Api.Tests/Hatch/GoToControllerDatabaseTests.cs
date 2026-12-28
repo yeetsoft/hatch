@@ -107,7 +107,7 @@ public class GoToControllerDatabaseTests
         await using var db = h.Connect();
 
         // 123 is 3 digits to 10: eight reads, seven joins.
-        var sql = GoToController.NumberQueryString(db.Issues, "123", 51);
+        var sql = GoToController.NumberQueryString(db.Issues, "123", 51, [1]);
 
         Assert.Equal(7, sql.Split("UNION ALL").Length - 1);
     }
@@ -118,13 +118,21 @@ public class GoToControllerDatabaseTests
         await using var h = await NewAsync();
         await using var db = h.Connect();
 
-        // 4000 is one number across a few projects: it can hold few rows, so the read is bounded by number inside.
-        var narrow = GoToController.NumberQueryString(db.Issues, "4000", 51, projects: 3);
-        Assert.Contains("ORDER BY i.\"Number\"", narrow);
+        // EF numbers the table's alias branch by branch (i, i0, i1), so a read by number is found by its shape.
+        const string byNumber = @"ORDER BY i\d*\.""Number""";
 
-        // 4 across ten thousand projects can hold more than the bound: no inner read by number.
-        var broad = GoToController.NumberQueryString(db.Issues, "4", 51, projects: 10_000);
-        Assert.DoesNotContain("ORDER BY i.\"Number\"", broad.Split("UNION ALL")[^1]);
+        // 4000 is one number across a few projects: it can hold few rows, so the read is bounded by number inside.
+        var narrow = GoToController.NumberQueryString(db.Issues, "4000", 51, [int.MaxValue, int.MaxValue, int.MaxValue]);
+        Assert.Matches(byNumber, narrow);
+
+        // 4 across projects that have handed out every number can hold more than the bound in its last, widest range:
+        // no inner read by number.
+        var broad = GoToController.NumberQueryString(db.Issues, "4", 51, [int.MaxValue]);
+        Assert.DoesNotMatch(byNumber, broad.Split("UNION ALL")[^1]);
+
+        // The same prefix on projects that have handed out few numbers holds few rows: every range is read by number.
+        var small = GoToController.NumberQueryString(db.Issues, "4", 51, [500, 500]);
+        Assert.All(small.Split("UNION ALL"), branch => Assert.Matches(byNumber, branch));
     }
 
     // ---- Keys ----
@@ -732,6 +740,107 @@ public class GoToControllerDatabaseTests
         Assert.Equal(["HA-34"], result.Rows.Select(r => r.Key));
     }
 
+    // ---- The recent window ----
+
+    /// <summary>
+    /// The window these cases search. A page of two is read three at a time, so it is the window's when the three
+    /// newest issues it reaches all match, and the exact read's when they do not.
+    /// </summary>
+    private const int Window = 3;
+
+    /// <summary>
+    /// Matches older than a filler that is all the window holds, and, when <paramref name="matchesInWindow"/>, three
+    /// newer ones of HA that fill it. Every number has been handed out, so no range is small enough to skip the window.
+    /// </summary>
+    private static async Task<Harness> WindowBoardAsync(bool matchesInWindow)
+    {
+        var h = await NewAsync();
+        await h.FileAsync(h.Ha, 4, 40);
+        await h.FileAsync(h.Zz, 41);
+        await h.FileTitledAsync(h.Ha, "Sprocket alpha");
+        await h.FileTitledAsync(h.Zz, "Sprocket beta");
+        await h.FileAsync(h.Ha, 7, 8, 9);
+        await h.FileAsync(h.Zz, 7, 8, 9);
+
+        if (matchesInWindow)
+            foreach (var number in new[] { 42, 43, 44 })
+                await h.FileTitledAsync(h.Ha, $"Sprocket {number}", number: number);
+
+        await h.MintedAsync(int.MaxValue);
+        return h;
+    }
+
+    [SkippableTheory]
+    [InlineData("4", false, false, "ZZ-41,HA-40")]
+    [InlineData("4", true, false, "HA-40,HA-4")]
+    [InlineData("ha4", false, false, "HA-4,HA-40")]
+    [InlineData("ha4", true, false, "HA-4,HA-40")]
+    [InlineData("sprocket", false, false, "ZZ-9001,HA-9000")]
+    [InlineData("sprocket", true, false, "HA-9000")]
+    [InlineData("4", false, true, "HA-44,HA-43")]
+    [InlineData("4", true, true, "HA-44,HA-43")]
+    [InlineData("ha4", false, true, "HA-4,HA-44")]
+    [InlineData("ha4", true, true, "HA-4,HA-44")]
+    [InlineData("sprocket", false, true, "HA-44,HA-43")]
+    [InlineData("sprocket", true, true, "HA-44,HA-43")]
+    public async Task MatchesInsideTheWindow_AndOlderThanIt_AreTheSameRowsInTheSameOrder(
+        string typed, bool narrowed, bool inside, string expected)
+    {
+        await using var h = await WindowBoardAsync(inside);
+
+        var (result, sent) = await h.WindowedAsync(typed, narrowed ? h.Ha : null, limit: 2);
+
+        Assert.Equal(expected.Split(','), result.Rows.Select(r => r.Key));
+
+        // The exact read is the union of a number's ranges, or the fenced title match: sent only when the window
+        // holds too few.
+        var exact = typed == "sprocket" ? "OFFSET" : "UNION ALL";
+        Assert.Equal(!inside, sent.Any(sql => sql.Contains(exact)));
+    }
+
+    [SkippableFact]
+    public async Task AScopedCaller_GetsNothingHidden_ThroughTheWindow()
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync(h.Ha, 4, 40);
+        await h.FileAsync(h.Ha3, 41);
+        await h.FileTitledAsync(h.Ha, "Sprocket 42", number: 42);
+        await h.FileTitledAsync(h.Zz, "Sprocket 43", number: 43);
+        await h.FileTitledAsync(h.Ha, "Sprocket 44", number: 44);
+        await h.MintedAsync(int.MaxValue);
+
+        // One project in reach is a window of its own; two are a window of the board, which holds a hidden issue.
+        foreach (var scope in new[] { new[] { h.Ha }, [h.Ha, h.Ha3] })
+        {
+            foreach (var typed in new[] { "4", "43", "zz", "zz4", "zz-43", "sprocket" })
+            {
+                foreach (var limit in new[] { 1, 2, 50 })
+                {
+                    var (seen, _) = await h.WindowedAsync(typed, narrowedTo: null, limit, scope);
+                    Assert.DoesNotContain(seen.Rows, r => r.ProjectKey == "ZZ");
+                }
+            }
+
+            var (first, _) = await h.WindowedAsync("4", narrowedTo: null, limit: 1, scope);
+            Assert.Equal(["HA-44"], first.Rows.Select(r => r.Key));
+            Assert.True(first.More);
+        }
+    }
+
+    [SkippableFact]
+    public async Task NarrowedToOneProject_AKeyOfAnother_ListsOnlyTheWholeKeyOutsideIt()
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync(h.Ha, 4, 40, 41);
+        await h.FileAsync(h.Zz, 4);
+        await h.MintedAsync(int.MaxValue);
+
+        var (result, _) = await h.WindowedAsync("ha-4", h.Zz, limit: 2);
+
+        Assert.Equal(["HA-4"], result.Rows.Select(r => r.Key));
+        Assert.True(Assert.Single(result.Rows).OutOfScope);
+    }
+
     // ---- Harness ----
 
     private static async Task<Harness> NewAsync()
@@ -905,6 +1014,39 @@ public class GoToControllerDatabaseTests
             await db.SaveChangesAsync();
         }
 
+        /// <summary>Says every project has handed out numbers below <paramref name="next"/>.</summary>
+        public async Task MintedAsync(int next)
+        {
+            var db = Connect();
+            foreach (var project in await db.Projects.ToListAsync()) project.NextIssueNumber = next;
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// The lookup with a window of <see cref="Window"/> issues, and the statements it sent - none are noted for a
+        /// caller scoped to <paramref name="scopedTo"/>, whose context is not the probe's.
+        /// </summary>
+        public async Task<(GoToDto Result, List<string> Sent)> WindowedAsync(
+            string q, int? narrowedTo, int limit, int[]? scopedTo = null)
+        {
+            GoToDto? result = null;
+            var sent = await PlanProbe.CaptureAllAsync(ConnectionString, async probed =>
+            {
+                var db = probed;
+                if (scopedTo is not null)
+                {
+                    db = ScopeSeed.Request(options, ScopeSeed.Only(scopedTo));
+                    open.Add(db);
+                }
+
+                List<int>? projectIds = narrowedTo is { } n ? [n] : null;
+                var answer = await new GoToController(db) { RecentRows = Window }.GetGoTo(q, projectIds, limit, default);
+                result = answer.Value ?? throw new InvalidOperationException("expected rows, got a refusal");
+            });
+
+            return (result!, [.. sent.Select(s => s.Sql)]);
+        }
+
         /// <summary>
         /// An issue with a title, and optionally a description or previous titles,
         /// for the title-word tests. Its number is its own counter, away from the
@@ -913,21 +1055,21 @@ public class GoToControllerDatabaseTests
         /// </summary>
         public async Task<int> FileTitledAsync(
             int projectId, string title, string description = "", string previousTitles = "", bool closed = false,
-            DateTimeOffset? at = null)
+            DateTimeOffset? at = null, int? number = null)
         {
             var db = Connect();
-            var number = nextTitledNumber++;
+            var filed = number ?? nextTitledNumber++;
             var filedAt = at ?? Next();
             db.Issues.Add(new EfHatchIssue
             {
                 ProjectId = projectId,
-                Number = number,
+                Number = filed,
                 Type = "story",
                 Title = title,
                 Description = description,
                 PreviousTitles = previousTitles,
                 StatusId = closed ? DoneId : TodoId,
-                Rank = 1024L * number,
+                Rank = 1024L * filed,
                 CreatedBy = "operator",
                 CreatedAt = filedAt,
                 UpdatedAt = filedAt,
@@ -935,7 +1077,7 @@ public class GoToControllerDatabaseTests
             });
 
             await db.SaveChangesAsync();
-            return number;
+            return filed;
         }
 
         /// <summary>
