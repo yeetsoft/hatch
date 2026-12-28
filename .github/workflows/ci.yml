@@ -566,6 +566,10 @@ jobs:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch
           POSTGRES_DB: hatch_test
+          # The api job's "skip the disk" settings, given when the database is
+          # made because this image has no psql. Every case makes databases of
+          # its own, and nothing here outlives the job.
+          POSTGRES_INITDB_ARGS: -c fsync=off -c full_page_writes=off -c synchronous_commit=off
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
