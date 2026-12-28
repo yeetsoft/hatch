@@ -118,8 +118,8 @@ public class ReportReadCostTests
         // at both sizes, and the large board reads no more of any table than the small one. The claims
         // read sends its probes for every kind as one statement (HA-3813), not one a kind.
         ["BoardHealthTrail.MovesAsync"] = (
-            new(3, 1, 908, 704, "IssueEvents=704;Issues=612;Projects=4"),
-            new(3, 1, 908, 704, "IssueEvents=704;Issues=612;Projects=4")),
+            new(3, 1, 908, 704, "IssueEvents=704;Issues=408;Projects=4"),
+            new(3, 1, 908, 704, "IssueEvents=704;Issues=408;Projects=4")),
         ["BoardHealthTrail.ReadAsync (claims)"] = (
             new(2, 1, 558, 150, "IssueEvents=150;Issues=612;Projects=2"),
             new(2, 1, 558, 150, "IssueEvents=150;Issues=612;Projects=2")),
@@ -128,11 +128,11 @@ public class ReportReadCostTests
         // that the pre-approval column is nullable and the seed leaves it unset, where it scanned it a time
         // more at the large size before. A planner choice on few rows; see the note above the other list.
         ["BoardHealthTrail.LevelsAsync"] = (
-            new(3, 1, 454, 250, "IssueEvents=250;Issues=612;Projects=4"),
-            new(3, 1, 454, 250, "IssueEvents=250;Issues=612;Projects=4")),
+            new(3, 1, 454, 250, "IssueEvents=250;Issues=408;Projects=4"),
+            new(3, 1, 454, 250, "IssueEvents=250;Issues=408;Projects=4")),
         ["BoardHealthTrail.RecordsAsync"] = (
-            new(3, 1, 454, 250, "IssueEvents=250;Issues=612;Projects=4"),
-            new(3, 1, 454, 250, "IssueEvents=250;Issues=612;Projects=4")),
+            new(3, 1, 454, 250, "IssueEvents=250;Issues=408;Projects=4"),
+            new(3, 1, 454, 250, "IssueEvents=250;Issues=408;Projects=4")),
         // One statement whatever the number of runners (HA-3813): the window and a lateral probe of the newest
         // row before it for each name. It was one for the window and one more for each runner.
         ["BoardHealthTrail.RunnerStatesAsync"] = (
@@ -142,8 +142,8 @@ public class ReportReadCostTests
         // it per issue, and for an issue that has not moved by its end the first one after. Two loads
         // of Issues: the report's rows, and BoardHealthTrail's probe, one row per issue each.
         ["GET /api/reports/cumulative-flow"] = (
-            new(5, 2, 1118, 710, "IssueEvents=704;Issues=816;Projects=6;Statuses=6"),
-            new(5, 2, 1118, 710, "IssueEvents=704;Issues=816;Projects=6;Statuses=6")),
+            new(5, 2, 1118, 710, "IssueEvents=704;Issues=612;Projects=6;Statuses=6"),
+            new(5, 2, 1118, 710, "IssueEvents=704;Issues=612;Projects=6;Statuses=6")),
         // Read for its window alone (HA-2785): the moves the window needs, the questions asked in it or
         // answered in it, and the drops and the sessions as counts, a row for each of the two. Rows
         // returned are the same at both sizes, and so is what Postgres reads of every table but the
@@ -157,22 +157,22 @@ public class ReportReadCostTests
         // project's time stays out of a dwell. Two more rows of Projects, the project read's own, and no more
         // of anything else: the seed holds no project level change.
         ["GET /api/reports/flow"] = (
-            new(16, 3, 1450, 838, "Comments=568;IssueEvents=704;Issues=1633;Projects=18;Statuses=6;WorkLogEntries=506"),
-            new(16, 3, 1450, 838, "Comments=245;IssueEvents=704;Issues=1633;Projects=18;Statuses=6;WorkLogEntries=306")),
+            new(16, 3, 1450, 838, "Comments=568;IssueEvents=704;Issues=1429;Projects=18;Statuses=6;WorkLogEntries=506"),
+            new(16, 3, 1450, 838, "Comments=245;IssueEvents=704;Issues=1429;Projects=18;Statuses=6;WorkLogEntries=306")),
         // The decisions-owed read (HA-3492) is the board health trail's own five reads and the flow
         // report's question read, each bounded in the query to the window and the newest event before
         // it, so it does not grow with history: the rows are the same at both sizes. Comments reads
         // less at the large size for the planner's reason given on the flow report above, not the read's.
         // The figures are from a Postgres run (make test-api-db).
         ["GET /api/reports/decisions"] = (
-            new(15, 4, 2151, 1335, "Comments=568;IssueEvents=1204;Issues=2449;Projects=22;Statuses=6"),
-            new(15, 4, 2151, 1335, "Comments=245;IssueEvents=1204;Issues=2449;Projects=22;Statuses=6")),
+            new(15, 4, 2151, 1335, "Comments=568;IssueEvents=1204;Issues=1837;Projects=22;Statuses=6"),
+            new(15, 4, 2151, 1335, "Comments=245;IssueEvents=1204;Issues=1837;Projects=22;Statuses=6")),
         // Three statements, none of them a scan of history: the first issue's creation, for the clamp, the
         // issues closed in the range off the (status, close) index, and which of those are anyone's parent.
         // Rows returned are the closed issues and their parents, the same at both sizes.
         ["GET /api/reports/velocity"] = (
-            new(3, 3, 27, 0, "Issues=408;Projects=3;Statuses=6"),
-            new(3, 3, 27, 0, "Issues=408;Projects=3;Statuses=6")),
+            new(3, 3, 27, 0, "Issues=225;Projects=3;Statuses=6"),
+            new(3, 3, 27, 0, "Issues=225;Projects=3;Statuses=6")),
         // The column normals read the thirty days' moves alone (HA-2786): the issues once for the rows,
         // and the trail's probe, which reads them again. The same rows at both sizes. Unlike the flow
         // report, the read opts out of the query filters; since HA-3101 it keeps the board rows by a join to
@@ -222,22 +222,22 @@ public class ReportReadCostTests
         // priority tree, which reads Issues, both with no range. Four loads of Issues: the report's
         // rows, BoardHealthTrail's probe, the cards and the priority tree.
         ["GET /api/reports/timeline"] = (
-            new(13, 4, 1513, 717, "Comments=223;IssueEvents=704;Issues=1632;Projects=13;Statuses=24"),
-            new(13, 4, 1513, 717, "Comments=723;IssueEvents=704;Issues=1632;Projects=13;Statuses=24")),
+            new(13, 4, 1513, 717, "Comments=223;IssueEvents=704;Issues=1428;Projects=13;Statuses=24"),
+            new(13, 4, 1513, 717, "Comments=723;IssueEvents=704;Issues=1428;Projects=13;Statuses=24")),
         // The cards' read of waiting questions, with no range (HA-2816): the card load goes through the
         // priority tree to Questions.WaitingLevelsAsync, and the changelog's rollup reads
         // Questions.WaitingCountsAsync, which both join Comments to Issues and Statuses. The changelog does
         // not read QuestionTrail. It loads the priority tree for each entry's effective priority (HA-2984),
         // so the epic read costs a tree load more than it did.
         ["GET /api/reports/changelog (epic level)"] = (
-            new(21, 6, 639, 22, "Comments=1466;Issues=2189;Projects=27;Statuses=68"),
-            new(21, 6, 639, 22, "Comments=3144;Issues=2189;Projects=27;Statuses=68")),
+            new(21, 6, 639, 22, "Comments=1466;Issues=1985;Projects=25;Statuses=68"),
+            new(21, 6, 639, 22, "Comments=3144;Issues=1985;Projects=25;Statuses=68")),
         ["GET /api/reports/changelog (story level)"] = (
             new(23, 8, 847, 22, "Comments=1466;Issues=2415;Projects=32;Statuses=74"),
             new(23, 8, 847, 22, "Comments=3144;Issues=2415;Projects=32;Statuses=74")),
         ["GET /api/reports/changelog (loose=true)"] = (
-            new(23, 8, 643, 22, "Comments=1466;Issues=2214;Projects=32;Statuses=74"),
-            new(23, 8, 643, 22, "Comments=3144;Issues=2214;Projects=32;Statuses=74")),
+            new(23, 8, 643, 22, "Comments=1466;Issues=2010;Projects=30;Statuses=74"),
+            new(23, 8, 643, 22, "Comments=3144;Issues=2010;Projects=30;Statuses=74")),
         // The actor's events in the range, and the first event for the start clamp, read off the index as
         // one row (HA-2817): IssueEvents is no longer what grows, and the large board reads fewer of it.
         // It stays here for the cards, which read Comments and Issues through the same waiting-question
@@ -272,11 +272,11 @@ public class ReportReadCostTests
         // are one statement and not one a kind. The rows are the same. The loop's cost grew with the fleet; this
         // seed's three runners understate it by about two statements a runner.
         ["GET /api/board/health"] = (
-            new(57, 11, 5152, 2652, "Comments=2319;IssueEvents=2759;Issues=7124;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
-            new(57, 11, 5152, 2652, "Comments=2790;IssueEvents=2647;Issues=7124;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
+            new(57, 11, 5152, 2652, "Comments=2319;IssueEvents=2759;Issues=6163;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
+            new(57, 11, 5152, 2652, "Comments=2790;IssueEvents=2647;Issues=6163;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(61, 12, 5116, 2601, "Comments=2319;IssueEvents=2803;Issues=7358;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
-            new(61, 12, 5116, 2601, "Comments=2790;IssueEvents=2691;Issues=7358;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
+            new(61, 12, 5116, 2601, "Comments=2319;IssueEvents=2803;Issues=6746;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
+            new(61, 12, 5116, 2601, "Comments=2790;IssueEvents=2691;Issues=6746;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
@@ -286,8 +286,8 @@ public class ReportReadCostTests
         // back to its ambition's, so its reads touch Projects more often.
         // Do not move it to Same unless it is measured the same at both sizes.
         ["GET /api/ambitions/changes"] = (
-            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=2588;Projects=53;Statuses=22"),
-            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=2588;Projects=52;Statuses=17")),
+            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=1983;Projects=54;Statuses=22"),
+            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=1983;Projects=53;Statuses=17")),
         // Where each area stands on the readiness scale (HA-3642, HA-3650, HA-3929, HA-3945): forty statements at one area and at
         // twenty. Eleven are the read's own - the projects, the areas, their newest numbers (HA-3948), the capabilities, the newest verdicts, when
         // each that does not hold stopped holding, the epics serving them, the columns, the shaping asks (HA-4063), every area's level history

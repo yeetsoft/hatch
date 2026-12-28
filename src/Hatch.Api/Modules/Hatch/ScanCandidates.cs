@@ -140,6 +140,7 @@ internal static class ScanCandidates
         CreatedBy = i.CreatedBy,
         CreatedAt = i.CreatedAt,
         UpdatedAt = i.UpdatedAt,
+        ActivityAt = i.ActivityAt,
     };
 
     /// <summary>The columns, and the description's length as the database counts it - characters, not UTF-16 units.</summary>
