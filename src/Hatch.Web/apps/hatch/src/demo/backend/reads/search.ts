@@ -71,6 +71,18 @@ function goTo(state: DemoState, query: URLSearchParams): GoToAnswer {
     const start = q.toLowerCase();
     return issue.key.toLowerCase().startsWith(start) || number.startsWith(start) || holds(issue.title, q);
   });
+  // Most recently active first, as the server lists them; the same instant, the newer issue (the demo has no ids,
+  // and a later key is a later issue).
+  const numberOf = (key: string) => Number(key.slice(key.lastIndexOf('-') + 1));
+  // The issue whose whole key was typed goes first, as it does on the server.
+  const typed = q.replace('-', '').toLowerCase();
+  const whole = (key: string) => key.replace('-', '').toLowerCase() === typed;
+  found.sort(
+    (a, b) =>
+      Number(whole(b.key)) - Number(whole(a.key)) ||
+      Date.parse(b.updatedAt) - Date.parse(a.updatedAt) ||
+      numberOf(b.key) - numberOf(a.key),
+  );
 
   return {
     rows: found.slice(0, GO_TO_ROWS).map((issue) => ({
@@ -83,6 +95,7 @@ function goTo(state: DemoState, query: URLSearchParams): GoToAnswer {
       statusId: issue.statusId,
       statusName: columns.get(issue.statusId)?.name ?? '',
       statusColor: columns.get(issue.statusId)?.color ?? '',
+      activityAt: issue.updatedAt,
     })),
     more: found.length > GO_TO_ROWS,
   };

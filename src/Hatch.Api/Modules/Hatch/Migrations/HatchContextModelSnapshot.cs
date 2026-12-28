@@ -2542,6 +2542,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTimeOffset>("ActivityAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
                     b.Property<string>("AskedByName")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
@@ -2935,6 +2940,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasFilter("\"Priority\" = 2");
 
                     b.HasIndex("StopgapCauseId");
+
+                    b.HasIndex("ActivityAt", "Id")
+                        .IsDescending()
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("ProjectId", "Number")
                         .IsUnique();

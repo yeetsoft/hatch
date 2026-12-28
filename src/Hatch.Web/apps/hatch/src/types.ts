@@ -2563,6 +2563,8 @@ export interface GoToRowDto {
   statusName: string;
   /** The column's colour, as #rrggbb. */
   statusColor: string;
+  /** When anything last happened on the issue, ISO 8601: the order the server lists rows in. */
+  activityAt: string;
 }
 
 /** The server's answer to a go-to query - mirrors GoToDto. There is no total:
