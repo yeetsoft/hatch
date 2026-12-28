@@ -688,7 +688,7 @@ jobs:
   e2e:
     needs: [changes, e2e-build]
     if: needs.changes.outputs.browser == 'true'
-    timeout-minutes: 15
+    timeout-minutes: 22
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -752,8 +752,12 @@ jobs:
       # and neither is a host that died without a report. The first pass records
       # no trace, which took a fifth of the CPU; the second does, so a case that
       # fails twice leaves one.
+      #
+      # The cap holds a slow lane (7 minutes), a case that stalls for its whole
+      # limit in it (3 and a half) and the same again on the second try. At 10
+      # minutes, one stalled case left its second try 47 seconds.
       - name: Test
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
