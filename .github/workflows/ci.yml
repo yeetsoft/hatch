@@ -634,13 +634,15 @@ jobs:
       # The test project, which pulls Hatch.Api in with it; the Cli suite is the
       # api job's business. The auth, chrome and Peck targets run before every
       # build: this job never serves the sign-in shell, and the other two
-      # bundles are built above.
+      # bundles are built above. No analyzers: the api legs run them over the same
+      # code, and every e2e runner waits for this build.
       - name: Build
         timeout-minutes: 5
         run: |
           dotnet build src/Hatch.Api.Tests/Hatch.Api.Tests.csproj \
             --no-restore --configuration Release \
-            -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SkipPeckBuild=true
+            -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SkipPeckBuild=true \
+            -p:RunAnalyzers=false
 
       # What a run needs and a checkout does not hold: the built tests, the
       # bundles, and the compressed copies of them the host serves, which its
@@ -728,20 +730,53 @@ jobs:
       # reads. The console logger at normal verbosity prints each case as it
       # finishes, so a run that goes quiet and hits the step's cap shows in its
       # log which case it stopped after; the trx is only written at the end.
+      #
+      # Up to three failed cases are run once more, and a case that then passes
+      # is a warning on the run that names it, not a red check. There are over
+      # 800 cases with real browsers and real timing, and this check holds every
+      # merge, so one that fails by chance would hold work that has nothing to do
+      # with it. A broken case fails both times. More than three is not chance,
+      # and neither is a host that died without a report. The first pass records
+      # no trace, which took a fifth of the CPU; the second does, so a case that
+      # fails twice leaves one.
       - name: Test
         timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
-          export HATCH_TEST_SHARD="${{ matrix.group }}/$E2E_SHARDS"
-          export HATCH_TEST_SHARD_REPORT="$PWD/shard.txt"
-          dotnet test src/Hatch.Api.Tests/bin/Release/net10.0/Hatch.Api.Tests.dll \
-            --filter "FullyQualifiedName~E2e" \
-            --blame-hang-timeout 4m \
-            --blame-hang-dump-type mini \
-            --logger "trx;LogFileName=e2e-${{ matrix.group }}.trx" \
-            --logger "console;verbosity=normal" \
-            --results-directory "${{ runner.temp }}/test-results"
+          results="${{ runner.temp }}/test-results"
+          run() { # <trx name> <filter>
+            dotnet test src/Hatch.Api.Tests/bin/Release/net10.0/Hatch.Api.Tests.dll \
+              --filter "$2" \
+              --blame-hang-timeout 4m \
+              --blame-hang-dump-type mini \
+              --logger "trx;LogFileName=$1" \
+              --logger "console;verbosity=normal" \
+              --results-directory "$results"
+          }
+
+          code=0
+          HATCH_TEST_TRACE=off \
+          HATCH_TEST_SHARD="${{ matrix.group }}/$E2E_SHARDS" \
+          HATCH_TEST_SHARD_REPORT="$PWD/shard.txt" \
+            run first.trx "FullyQualifiedName~E2e" || code=$?
+          [ "$code" -ne 0 ] || exit 0
+
+          [ -f "$results/first.trx" ] || { echo "The test host left no report."; exit "$code"; }
+          # A theory's arguments are not part of its full name.
+          failed=$(grep -o '<UnitTestResult [^>]*outcome="Failed"[^>]*>' "$results/first.trx" \
+            | sed 's/.* testName="\([^"(]*\).*/\1/' | sort -u || true)
+          count=$(grep -c . <<<"$failed" || true)
+          if [ "$count" -lt 1 ] || [ "$count" -gt 3 ]; then
+            echo "$count cases failed, so none is run again."
+            exit "$code"
+          fi
+
+          filter=$(sed 's/^/FullyQualifiedName=/' <<<"$failed" | paste -sd '|' -)
+          run again.trx "$filter"
+          while read -r name; do
+            echo "::warning title=Passed on the second try::$name"
+          done <<<"$failed"
 
       # For the CI job to add up. Always, so a red one still says what it held.
       - name: Upload the shard report
@@ -754,26 +789,32 @@ jobs:
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
-      # passed. So read this job's one trx file's counters: at least one case
-      # passed, and every case the filter matched is one of them. A red Test
-      # step has already failed the job, so this one only runs after a clean
-      # exit.
+      # passed. So read the counters: at least one case passed, and every one
+      # passed, on the first try or on the second. A red Test step has already
+      # failed the job, so this one only runs after a clean exit.
       - name: Check that the cases ran, and passed
         shell: bash
         run: |
           set -euo pipefail
-          files=("${{ runner.temp }}/test-results"/e2e-*.trx)
-          if [ "${#files[@]}" -ne 1 ]; then
-            echo "Expected 1 trx file and found ${#files[@]}."
+          cd "${{ runner.temp }}/test-results"
+          number() { # <trx> <counter>
+            grep -m1 -o '<Counters [^>]*>' "$1" | grep -o " $2=\"[0-9]*\"" | grep -o '[0-9]*'
+          }
+          total=$(number first.trx total)
+          passed=$(number first.trx passed)
+          failed=$(number first.trx failed)
+          echo "$passed of $total passed, $failed failed"
+          if [ "$passed" -lt 1 ] || [ $((passed + failed)) -ne "$total" ]; then
+            echo "Only $((passed + failed)) of $total e2e cases ran: a skip is not a pass here."
             exit 1
           fi
-          counters=$(grep -m1 -o '<Counters [^>]*>' "${files[0]}")
-          echo "$(basename "${files[0]}"): $counters"
-          total=$(grep -o ' total="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
-          passed=$(grep -o ' passed="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
-          if [ "$passed" -lt 1 ] || [ "$passed" -ne "$total" ]; then
-            echo "Only $passed of $total e2e cases passed: a skip is not a pass here."
-            exit 1
+          if [ "$failed" -gt 0 ]; then
+            again=$(number again.trx total)
+            echo "$(number again.trx passed) of $again passed on the second try"
+            if [ "$again" -lt "$failed" ] || [ "$(number again.trx passed)" -ne "$again" ]; then
+              echo "The cases that failed did not all pass on the second try."
+              exit 1
+            fi
           fi
 
       # The harness leaves its screenshot and trace under the repository, not

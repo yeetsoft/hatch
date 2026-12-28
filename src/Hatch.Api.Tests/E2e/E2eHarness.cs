@@ -194,6 +194,14 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     private readonly List<string> pageErrors = [];
     private string? openedAt;
 
+    /// <summary>
+    /// Set to <c>off</c>, no case records a trace. CI's first pass sets it: recording took about a fifth of the
+    /// CPU, and a trace is thrown away unless the case fails. A case that fails there is run again with one.
+    /// </summary>
+    public const string TraceVariable = "HATCH_TEST_TRACE";
+
+    private static readonly bool Traces = Environment.GetEnvironmentVariable(TraceVariable) != "off";
+
     private string? hatch;
     private string? quartz;
     private MinimalFactory? factory;
@@ -319,7 +327,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
             // A WebKit trace keeps its snapshots and has no filmstrip: the screencast frames of a
             // device-scale-3 phone page, encoded for the whole case across a shared browser's many
             // cases, are what the page was dying under in the Linux container (HA-3418).
-            await context.Tracing.StartAsync(new() { Screenshots = profile?.Engine != "webkit", Snapshots = true });
+            if (Traces) await context.Tracing.StartAsync(new() { Screenshots = profile?.Engine != "webkit", Snapshots = true });
 
             // In a try: an init script also runs on about:blank, where localStorage throws.
             if (!holidays) await context.AddInitScriptAsync("try { localStorage.setItem('hatch.holidays', 'off'); } catch { }");
@@ -801,7 +809,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
         if (!failed)
         {
-            await deadline.BoundAsync("stopping the trace", () => context.Tracing.StopAsync());
+            if (Traces) await deadline.BoundAsync("stopping the trace", () => context.Tracing.StopAsync());
             return;
         }
 
@@ -817,7 +825,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
         await SaveEvidenceAsync(
             page is null ? null : () => deadline.BoundAsync("taking the screenshot", () => page.ScreenshotAsync(new() { Path = Path.Combine(directory, "page.png"), FullPage = fullPage })),
-            () => deadline.BoundAsync("saving the trace", () => context.Tracing.StopAsync(new() { Path = Path.Combine(directory, "trace.zip") })),
+            () => Traces ? deadline.BoundAsync("saving the trace", () => context.Tracing.StopAsync(new() { Path = Path.Combine(directory, "trace.zip") })) : Task.CompletedTask,
             message => note.LogWarning("{Message}", message));
     }
 

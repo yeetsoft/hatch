@@ -97,15 +97,18 @@ public class IssueSaveConfirmTests(ITestOutputHelper output)
             };
 
             // ---- A priority press ----------------------------------------------------
+            // Counted from the press: on a busy machine one of the page's own reads can start after the network
+            // went quiet above, and what was asked before the press is not the save's.
             await harness.ClickAsync(deadline, Pill);
             await harness.WaitForVisibleAsync(deadline, Band);
+            var pressed = Snapshot(seen).Length;
             await harness.ClickAsync(deadline, $"{Band} .hatch-priority-step:text-is(\"Low\")");
             await harness.WaitForFunctionAsync(
                 deadline,
                 "waiting for the pill to say Low while the reads are held",
                 "() => (document.querySelector('.hatch-status-bar button.hatch-priority-pill-press')?.getAttribute('aria-label') ?? '').startsWith('Priority: Low')");
             output.WriteLine($"{profileName} after the priority draw: {string.Join(" | ", Snapshot(seen))}");
-            AssertNothingReadBeforeTheAnswer(seen, $"PUT /api/issues/{key}/priority");
+            AssertNothingReadBeforeTheAnswer(seen, $"PUT /api/issues/{key}/priority", after: pressed);
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"priority-drawn-{profileName}")}");
 
             // ---- The ready date -------------------------------------------------------

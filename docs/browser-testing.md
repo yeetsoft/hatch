@@ -229,6 +229,10 @@ CI runs the cases in Playwright's own image (`mcr.microsoft.com/playwright/dotne
 tagged with the version of the `Microsoft.Playwright` package). `e2e-build` builds
 the tests and the bundles once, and ten `e2e` jobs each run a tenth of the cases.
 To run one of them here, set `HATCH_TEST_SHARD=3/10` on the `dotnet test` command.
+The first pass sets `HATCH_TEST_TRACE=off`, so it records no trace. Up to three cases
+that fail are run once more, with a trace. One that then passes leaves the check green
+and a warning on the run, "Passed on the second try", that names it: that case has a
+fault of timing, and is worth a bug.
 `make browsers` is for a developer's machine only.
 
 ## When the test host stalls
