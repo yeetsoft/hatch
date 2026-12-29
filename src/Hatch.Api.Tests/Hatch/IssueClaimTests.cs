@@ -1348,9 +1348,10 @@ public class IssueClaimTests : IssueClaimTestBase
             ShouldListenTo = source => source.Name == "Npgsql",
             Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) =>
                 System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = _ =>
+            ActivityStopped = activity =>
             {
-                if (ReferenceEquals(ScanTally.Current, probe.Tally)) Interlocked.Increment(ref sent);
+                // Opening a fresh connection is an activity too, and carries no command text.
+                if (activity.GetTagItem("db.query.text") is not null && ReferenceEquals(ScanTally.Current, probe.Tally)) Interlocked.Increment(ref sent);
             },
         };
         System.Diagnostics.ActivitySource.AddActivityListener(listener);

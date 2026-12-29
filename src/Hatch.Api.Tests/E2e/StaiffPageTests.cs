@@ -161,8 +161,10 @@ public class StaiffPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, $"{Settings} select");
             Assert.Equal(Runner, await harness.EvaluateAsync<string>(deadline, "reading the runner box", $"() => document.querySelector('{Settings} select').value"));
             await harness.FillAsync(deadline, $"{Settings} label:has-text(\"Most passes in a day\") input", "48");
-            await harness.ClickAsync(deadline, $"{Settings} button:text-is(\"Save\")");
-            await harness.WaitForHiddenAsync(deadline, $"{Settings} button:text-is(\"Save\"):not([disabled])");
+            // The button is disabled before the save has landed, so the wait is on the save's own answer.
+            await deadline.BoundAsync("saving the settings", () => harness.Page!.RunAndWaitForResponseAsync(
+                () => harness.ClickAsync(deadline, $"{Settings} button:text-is(\"Save\")"),
+                r => r.Request.Method == "PUT" && r.Url.EndsWith("/api/parts/board")));
             await harness.ClickAsync(deadline, "button:text-is(\"Look now\")");
             await harness.WaitForVisibleAsync(deadline, ".hatch-staiff-note:has-text(\"Mary Maple asked for a look\")");
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"asked-{profileName}")}");

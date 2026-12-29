@@ -121,6 +121,10 @@ public class PeckClockTests(ITestOutputHelper output)
         await harness.EvaluateAsync<object?>(deadline, "waiting for the worker", "() => navigator.serviceWorker.ready.then(() => null)");
         await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
         await harness.WaitForVisibleAsync(deadline, Today);
+        // Today draws before the list has reached the phone, and a case may go offline next.
+        foreach (var title in Titles)
+            await harness.WaitForVisibleAsync(deadline, $"text={title}");
+        await harness.WaitForVisibleAsync(deadline, "a.peck-focus-button");
         await harness.SetViewportAsync(deadline, 390, 844);
         return (harness, deadline, keys);
     }

@@ -246,7 +246,8 @@ public class PeckSortTests(ITestOutputHelper output)
             for (var attempt = 0; attempt < 40; attempt++)
             {
                 full = new(await harness.EvaluateAsync<JsonElement>(deadline, "reading Hatch", ReadHatchScript, ListKey));
-                if (full.StateOf(keys[Titles[3]]) == "open" && full.InInboxOf(keys[Titles[3]]) == true && full.StateOf(keys[Titles[4]]) == "dropped") break;
+                if (full.StateOf(keys[Titles[3]]) == "open" && full.InInboxOf(keys[Titles[3]]) == true && full.StateOf(keys[Titles[4]]) == "dropped"
+                    && full.TodayAfterKey() == keys[Titles[0]] && full.PlacedTitles(Titles).SequenceEqual([Titles[1], Titles[0], Titles[2]])) break;
                 await Task.Delay(250);
             }
 
