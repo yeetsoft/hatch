@@ -230,7 +230,7 @@ public class DreamsScopeTests(ITestOutputHelper output)
 
         var read = await harness.EvaluateAsync<JsonElement>(deadline, $"reading the {label} dreams", ReadScript);
         output.WriteLine($"{profileName} {label}: {read}");
-        output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"{label}-{profileName}")}");
+        output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"{label}-{profileName}", cssPixels: profileName == "phone")}");
         return read;
     }
 

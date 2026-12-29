@@ -94,6 +94,13 @@ WebKit `trace.zip` opens with its DOM snapshots, actions and network, but no fil
 screenshots; the viewport `page.png` a failed case leaves is the picture. Chromium's
 trace is unchanged.
 
+`DreamsScopeTests` saves its phone screenshots at CSS pixels (`E2eHarness.ScreenshotAsync`'s
+`cssPixels`), not the device-scaled 1179x2556 a plain screenshot would take at `iPhone 14 Pro`'s
+scale of 3, since a full-page capture at that scale has already crashed a WebKit page twice
+(above); the case's phone screenshots are now 393 pixels wide (HA-4113). `E2eHarness.OpenAsync`
+also logs "the page crashed" when WebKit's own `Crash` event fires, so a `TargetClosedException`
+after that line is a crash and one with no such line is some other close.
+
 `make test-api API_FILTER=<fragment>` and `make test-api-db API_FILTER=<fragment>`
 narrow the API suite the same way, to the classes whose full name contains the
 fragment; a coding session runs the tests its change needs this way and leaves the
