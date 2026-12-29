@@ -2538,6 +2538,47 @@ public sealed partial class MergeTrainTests
     }
 
     [Fact]
+    public async Task A_review_row_whose_pull_request_reads_closed_is_not_read()
+    {
+        using var rig = Taking(new Rig().Board(InReview(head: Tip2)));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Closed, null, HeadSha: Tip2);
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.Reads);
+        Assert.Empty(rig.H.Wire.To("PUT", BuildPut("AER-1")));
+    }
+
+    [Fact]
+    public async Task A_closed_pull_requests_frozen_head_leaves_one_build_check_through_restarts()
+    {
+        using var rig = Taking(new Rig().Board(InReview(head: Tip2)));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Closed, null, HeadSha: Tip2);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Workspace.Verdicts[(rig.H.Root, "AER-1")] = Clean();
+
+        async Task PassAsync()
+        {
+            await new Poll().RunAsync(rig.Runtime, Interval, default);
+            await using var train = new MergeTrain();
+            await train.TickAsync(rig.Runtime, default);
+            rig.Later();
+        }
+
+        await PassAsync();
+        var put = Assert.Single(rig.H.Wire.To("PUT", BuildPut("AER-1"))).Read<BuildCheckRequest>();
+        Assert.Equal(Tip, put.Sha);
+
+        var held = InReview(head: Tip2, builds: [Fixtures.Build(BuildVerdicts.Passed, MergeCanonical, Tip)]);
+        rig.H.Wire.Replace("GET", Review, HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(new[] { held }, Fixtures.Json));
+        await PassAsync();
+        await PassAsync();
+
+        Assert.Single(rig.H.Wire.To("PUT", BuildPut("AER-1")));
+        Assert.Equal([$"{rig.H.Root} {Tip}"], rig.H.Forge.Reads);
+    }
+
+    [Fact]
     public async Task A_review_row_of_a_project_this_runner_does_not_drive_is_not_read()
     {
         using var rig = Taking(new Rig().Board(InReview()));

@@ -263,6 +263,160 @@ public sealed partial class MergeTrainTests
         AssertLeftAlone(rig);
     }
 
+    // ---- A pull request closed unmerged ----
+
+    /// <summary>A closed pull request as the forge keeps it: the head it closed at and the files it had then.</summary>
+    private static PullRequestAnswer ClosedUnmerged() =>
+        new(PullRequestStates.Closed, null, HeadSha: Moved, HeadBranch: Branch, IsCrossRepository: false, ChangedFiles: 3);
+
+    /// <summary>A row whose pull request is closed and whose branch the board holds as adding nothing.</summary>
+    private static ReviewCheckDto ClosedRow(
+        string? kind = null, string stored = MergeVerdicts.None, bool? declared = false) =>
+        EmptyRow(kind: kind, stored: stored) with { NoCodeDeclared = declared, PullRequestHeadSha = Moved };
+
+    private static Rig ClosedRig(ReviewCheckDto row)
+    {
+        var rig = EmptyRig(row);
+        rig.H.Forge.PullRequestAnswer = ClosedUnmerged();
+        rig.H.Wire.Json("POST", Closed(row.Key), Fixtures.Issue(row.Key));
+        return rig;
+    }
+
+    private static List<string> TicketComments(Rig rig) =>
+        rig.H.Wire.To("POST", Comments("AER-1")).Select(c => c.Read<CommentCreateRequest>().Body).ToList();
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(WorkKinds.Merge)]
+    public async Task A_closed_pull_request_on_a_branch_that_adds_nothing_is_declared_and_said_on_the_ticket(string? kind)
+    {
+        using var rig = ClosedRig(ClosedRow(kind));
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        var request = Assert.Single(rig.H.Wire.To("POST", Emptied("AER-1"))).Read<PullRequestEmptiedRequest>();
+        Assert.Equal((PrUrl, Tip, true), (request.Url, request.HeadSha, request.Closed));
+        Assert.Empty(rig.H.Forge.CloseCalls);
+        Assert.Empty(rig.H.Forge.Comments);
+        Assert.Empty(rig.H.Forge.MergeCalls);
+        Assert.Contains(
+            "Its pull request was closed without merging and its branch adds nothing to main, so this ticket is finished with no code. The branch is kept.",
+            TicketComments(rig));
+        Assert.Single(TicketComments(rig), c => c.Contains("finished with no code", StringComparison.Ordinal));
+        Assert.Contains("hatch: AER-1 pull request was closed unmerged and its branch adds nothing - finished with no code", rig.H.Say.Said);
+
+        // A merge-column row is still reported closed, as before.
+        Assert.Equal(kind is null, rig.H.Wire.To("POST", Closed("AER-1")).Count == 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task A_closed_pull_request_already_declared_or_on_a_board_that_does_not_say_is_left(bool? declared)
+    {
+        using var rig = ClosedRig(ClosedRow(declared: declared));
+
+        await rig.RunAsync();
+
+        AssertLeftAlone(rig);
+        Assert.Empty(TicketComments(rig));
+    }
+
+    [Fact]
+    public async Task A_closed_pull_request_on_a_clean_check_is_left_without_a_fetch()
+    {
+        using var rig = ClosedRig(ClosedRow(stored: MergeVerdicts.Clean));
+
+        await rig.RunAsync();
+
+        AssertLeftAlone(rig);
+        Assert.DoesNotContain(rig.H.Workspace.Calls, c => c.StartsWith("fetch ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_closed_pull_request_whose_branch_git_says_holds_work_is_left()
+    {
+        using var rig = ClosedRig(ClosedRow());
+        rig.H.Workspace.Verdicts[(rig.H.Root, "AER-1")] = Clean();
+
+        await rig.RunAsync();
+
+        AssertLeftAlone(rig);
+    }
+
+    [Fact]
+    public async Task A_closed_pull_request_with_work_in_a_second_checkout_is_left()
+    {
+        var one = Fixtures.Repository("https://example.test/one.git", "example.test/one", primary: true, matchedRemote: "https://example.test/one.git");
+        var two = Fixtures.Repository("https://example.test/two.git", "example.test/two", matchedRemote: "https://example.test/two.git");
+        const string Url = "https://example.test/one/pull/1";
+        var row = Fixtures.Review(
+            "AER-1", [one, two], [ClosedRow().MergeChecks[0] with { Canonical = "example.test/one" }], [], Url) with { NoCodeDeclared = false };
+        using var rig = ClosedRig(row);
+        rig.H.Workspace.Verdicts[("/checkouts/one", "AER-1")] = Nothing();
+        rig.H.Workspace.Verdicts[("/checkouts/two", "AER-1")] = Clean();
+
+        var runtime = rig.Runtime with
+        {
+            Checkouts =
+            [
+                new CheckoutEntry("/checkouts/one", "https://example.test/one.git", Standing: true),
+                new CheckoutEntry("/checkouts/two", "https://example.test/two.git", Standing: false),
+            ],
+        };
+        await rig.Train.TickAsync(runtime, default);
+
+        AssertLeftAlone(rig);
+    }
+
+    [Fact]
+    public async Task A_closed_pull_request_reopened_by_the_second_read_is_left()
+    {
+        using var rig = ClosedRig(ClosedRow());
+        rig.H.Forge.PullRequestReading = (_, _, call) => call == 1 ? ClosedUnmerged() : Empty();
+
+        await rig.RunAsync();
+
+        AssertLeftAlone(rig);
+        Assert.Equal(2, rig.H.Forge.PullRequestReads.Count);
+    }
+
+    [Fact]
+    public async Task A_closed_pull_request_of_a_project_this_runner_does_not_drive_is_left()
+    {
+        using var rig = ClosedRig(ClosedRow());
+        rig.H.Runtime.Readout.SetDrives([]);
+
+        await rig.RunAsync();
+
+        AssertLeftAlone(rig);
+    }
+
+    [Fact]
+    public async Task A_closed_pull_requests_ticket_the_board_will_not_finish_gets_no_comment()
+    {
+        using var rig = ClosedRig(ClosedRow());
+        rig.H.Wire.Replace("POST", Emptied("AER-1"), HttpStatusCode.Conflict, "\"AER-1 is human work\"");
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Empty(TicketComments(rig));
+        Assert.Empty(rig.H.Say.Complained);
+    }
+
+    [Fact]
+    public async Task A_new_train_over_a_declared_closed_row_writes_no_comment()
+    {
+        using var rig = ClosedRig(ClosedRow(declared: true));
+
+        await new MergeTrain().TickAsync(rig.Runtime, default);
+
+        AssertLeftAlone(rig);
+        Assert.Empty(TicketComments(rig));
+    }
+
     // ---- A finished ticket's empty pull request ----
 
     private const string FinishedRoute = "/api/work/finished-pull-requests";

@@ -730,6 +730,22 @@ public sealed class PollTests
     }
 
     [Fact]
+    public async Task A_review_row_whose_recorded_head_differs_is_read_at_the_tip()
+    {
+        var row = Fixtures.Review("AER-1") with { PullRequestHeadSha = new string('c', 40) };
+        using var rig = new Rig().Board(row);
+        rig.Keeps("AER-1", Fixtures.Build(BuildVerdicts.Passed, "example.test/repo", sha: Tip));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Workspace.Verdicts[(rig.H.Root, "AER-1")] = Clean();
+        rig.H.Forge.Answer = Read(BuildVerdicts.Passed);
+
+        await rig.RunAsync();
+
+        Assert.Equal([$"{rig.H.Root} {Tip}"], rig.H.Forge.Reads);
+        Assert.Equal(Tip, Assert.Single(rig.H.Wire.To("PUT", PutBuild("AER-1"))).Read<BuildCheckRequest>().Sha);
+    }
+
+    [Fact]
     public async Task A_branch_in_review_gets_the_build_on_its_tip_read_and_reported_without_a_fetch_of_its_own()
     {
         using var rig = Building(kept: Fixtures.Build(BuildVerdicts.Failed, "example.test/repo", Tip, failing: ["api", "CI"]));

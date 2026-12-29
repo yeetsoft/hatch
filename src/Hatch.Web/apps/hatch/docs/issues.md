@@ -901,11 +901,13 @@ origin in a repository its project counts: it answers 409 with a sentence
 naming the ticket and what it has, and `hatch pr --none` exits `1` with the
 same sentence. A reason over 200 characters is a 400.
 
-One case declares a ticket that does have a pull request: a pull request that
-changes no files. A runner reports it with `POST /api/work/{key}/emptied`, and
-the board declares the ticket with a reason naming the pull request, the branch
-and the trunk. The pull request stays on the ticket, and a ticket in the merge
-column goes back to review. The board refuses where its own merge checks
+One case declares a ticket that does have a pull request: a pull request with
+nothing to merge. Either it is open and changes no files, or it was closed
+without merging and its branch adds nothing to the trunk. A runner reports it
+with `POST /api/work/{key}/emptied`, and the board declares the ticket with a
+reason naming the pull request, the branch and the trunk. The pull request
+stays on the ticket, and a ticket in the merge column goes back to review. The
+board refuses where its own merge checks
 disagree, or where the ticket is claimed, held, stalled, paused, human work, or
 has an open question or open children.
 
