@@ -149,6 +149,8 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(PullRequestMergedRequest))]
 [JsonSerializable(typeof(PullRequestClosedRequest))]
 [JsonSerializable(typeof(PullRequestStateRequest))]
+[JsonSerializable(typeof(SecondTriesRequest))]
+[JsonSerializable(typeof(List<SecondTryOutcomeDto>))]
 [JsonSerializable(typeof(BroughtCurrentRequest))]
 [JsonSerializable(typeof(PullRequestPushbackRequest))]
 [JsonSerializable(typeof(PullRequestEmptiedRequest))]

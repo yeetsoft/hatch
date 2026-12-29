@@ -834,6 +834,21 @@ public sealed class FakeForge
     /// <summary>Every list of open pull requests asked for, as the path, in order.</summary>
     public List<string> PullRequestListReads { get; } = [];
 
+    /// <summary>Every list of finished runs asked for, as the path, in order.</summary>
+    public List<string> FinishedRunReads { get; } = [];
+
+    /// <summary>What every read of finished runs answers.</summary>
+    public FinishedRunsAnswer FinishedRuns { get; set; } = new([], null);
+
+    /// <summary>Every read of a run's marks, as <c>path suite</c>, in order.</summary>
+    public List<string> RunMarkReads { get; } = [];
+
+    /// <summary>What every read of a run's marks answers, unless <see cref="RunMarksFor"/> says otherwise.</summary>
+    public RunMarksAnswer RunMarks { get; set; } = new([], null);
+
+    /// <summary>What a read of one check suite's marks answers.</summary>
+    public Dictionary<long, RunMarksAnswer> RunMarksFor { get; } = [];
+
     /// <summary>What every list of open pull requests answers. By default it accounts for no row, so each falls back to its own read.</summary>
     public PullRequestListAnswer PullRequestList { get; set; } = new(new Dictionary<string, PullRequestAnswer>(), null);
 
@@ -972,6 +987,18 @@ public sealed class FakeForge
         {
             owner.PullRequestListReads.Add(path);
             return Task.FromResult(owner.PullRequestList);
+        }
+
+        public Task<FinishedRunsAnswer> ReadFinishedRunsAsync(CancellationToken ct)
+        {
+            owner.FinishedRunReads.Add(path);
+            return Task.FromResult(owner.FinishedRuns);
+        }
+
+        public Task<RunMarksAnswer> ReadRunMarksAsync(long suite, CancellationToken ct)
+        {
+            owner.RunMarkReads.Add($"{path} {suite}");
+            return Task.FromResult(owner.RunMarksFor.GetValueOrDefault(suite, owner.RunMarks));
         }
 
         public Task<AssociationAnswer> ReadAssociationAsync(long number, CancellationToken ct)

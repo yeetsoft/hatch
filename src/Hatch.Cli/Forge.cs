@@ -55,6 +55,25 @@ public sealed record PullRequestAnswer(
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Association"/> was read.</param>
 public sealed record AssociationAnswer(string? Association, string? Why);
 
+/// <summary>One finished workflow run of a repository, as <see cref="IForge.ReadFinishedRunsAsync"/> reads it.</summary>
+/// <param name="Id">The forge's id for the run. A re-run keeps it.</param>
+/// <param name="Suite">The check suite the run's checks belong to.</param>
+/// <param name="Attempt">Which try of the run this is, from 1.</param>
+/// <param name="Url">The run's own page.</param>
+/// <param name="Branch">The branch the run was on, where the forge says.</param>
+/// <param name="RanAt">When the run started, or was created where it has no start.</param>
+public sealed record FinishedRun(long Id, long Suite, int Attempt, string Url, string? Branch, DateTimeOffset RanAt);
+
+/// <summary>The finished runs the forge listed, or why they could not be read.</summary>
+/// <param name="Runs">The runs, newest first as the forge gives them. Null where they were not read.</param>
+/// <param name="Why">One line, for a sentence. Null where <paramref name="Runs"/> was read.</param>
+public sealed record FinishedRunsAnswer(IReadOnlyList<FinishedRun>? Runs, string? Why);
+
+/// <summary>The messages of a run's <c>Passed on the second try</c> annotations, or why they could not be read.</summary>
+/// <param name="Messages">One per annotation. Null where they were not read.</param>
+/// <param name="Why">One line, for a sentence. Null where <paramref name="Messages"/> was read.</param>
+public sealed record RunMarksAnswer(IReadOnlyList<string>? Messages, string? Why);
+
 /// <summary>
 /// What a forge answered about every open pull request of a checkout at once: the
 /// open ones by url, or why it could not say. Absence means nothing - see
@@ -195,6 +214,18 @@ public interface IForge
     /// <see cref="ReadPullRequestAsync"/> can.
     /// </summary>
     Task<PullRequestListAnswer> ReadOpenPullRequestsAsync(CancellationToken ct);
+
+    /// <summary>
+    /// The newest finished workflow runs of the checkout's repository that were made from the repository
+    /// itself - one page of up to 100, a fork's run left out.
+    /// </summary>
+    Task<FinishedRunsAnswer> ReadFinishedRunsAsync(CancellationToken ct);
+
+    /// <summary>
+    /// The messages of every annotation titled <see cref="GhForge.SecondTryTitle"/> on the checks of check suite
+    /// <paramref name="suite"/>. Any call of the several it takes failing fails the whole answer.
+    /// </summary>
+    Task<RunMarksAnswer> ReadRunMarksAsync(long suite, CancellationToken ct);
 
     /// <summary>
     /// How the author of pull request <paramref name="number"/> relates to the repository, in the forge's
@@ -423,6 +454,116 @@ public sealed partial class GhForge(
         {
             return new PullRequestListAnswer(null, "gh answered with something that is not a list of pull requests");
         }
+    }
+
+    /// <summary>The title a case's annotation carries when it failed its first try and passed its second.</summary>
+    public const string SecondTryTitle = "Passed on the second try";
+
+    /// <summary>The most runs one <see cref="ReadFinishedRunsAsync"/> asks for - one page, with no <c>--paginate</c>.</summary>
+    public const int FinishedRunLimit = 100;
+
+    public async Task<FinishedRunsAnswer> ReadFinishedRunsAsync(CancellationToken ct)
+    {
+        // A local path has no host, and nothing to ask a forge about.
+        if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
+            return new FinishedRunsAnswer(null, "its repository is a local path, so there is no forge to read runs from");
+
+        var ran = await RunAsync([
+            "api", .. HostArgs(),
+            $"repos/{{owner}}/{{repo}}/actions/runs?status=completed&per_page={FinishedRunLimit}",
+            "--jq", ".workflow_runs[] | {id,suite:.check_suite_id,attempt:.run_attempt,url:.html_url,branch:.head_branch,"
+                + "at:(.run_started_at // .created_at),head:.head_repository.full_name,repo:.repository.full_name}",
+        ], ct);
+        if (ran.Code != 0) return new FinishedRunsAnswer(null, Why(ran));
+
+        try
+        {
+            var runs = new List<FinishedRun>();
+            foreach (var line in ran.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                using var doc = JsonDocument.Parse(line);
+                var o = doc.RootElement;
+                if (o.ValueKind != JsonValueKind.Object) continue;
+
+                // A run from a fork has a head repository that is not this one; one with no head repository
+                // (a deleted fork) cannot be told from one, and is left out as well.
+                var head = Text(o, "head");
+                if (head is not { Length: > 0 } || !string.Equals(head, Text(o, "repo"), StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (!o.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number || !id.TryGetInt64(out var runId)) continue;
+                if (!o.TryGetProperty("suite", out var suite) || suite.ValueKind != JsonValueKind.Number || !suite.TryGetInt64(out var suiteId)) continue;
+                if (Text(o, "url") is not { Length: > 0 } url) continue;
+                if (!DateTimeOffset.TryParse(Text(o, "at"), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AssumeUniversal, out var at)) continue;
+
+                var attempt = o.TryGetProperty("attempt", out var a) && a.ValueKind == JsonValueKind.Number && a.TryGetInt32(out var n) ? n : 1;
+                var branch = Text(o, "branch");
+                runs.Add(new FinishedRun(runId, suiteId, attempt, url, string.IsNullOrWhiteSpace(branch) ? null : branch, at));
+            }
+
+            return new FinishedRunsAnswer(runs, null);
+        }
+        catch (JsonException)
+        {
+            return new FinishedRunsAnswer(null, "gh answered with something that is not a list of runs");
+        }
+    }
+
+    public async Task<RunMarksAnswer> ReadRunMarksAsync(long suite, CancellationToken ct)
+    {
+        // A local path has no host, and nothing to ask a forge about.
+        if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.')))
+            return new RunMarksAnswer(null, "its repository is a local path, so there is no forge to read annotations from");
+
+        var hostArgs = HostArgs();
+
+        var checks = await RunAsync([
+            "api", "--paginate", .. hostArgs,
+            $"repos/{{owner}}/{{repo}}/check-suites/{suite}/check-runs?per_page=100&filter=all",
+            "--jq", ".check_runs[] | {id,count:.output.annotations_count}",
+        ], ct);
+        if (checks.Code != 0) return new RunMarksAnswer(null, Why(checks));
+
+        var messages = new List<string>();
+        try
+        {
+            var annotated = new List<long>();
+            foreach (var line in checks.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                using var doc = JsonDocument.Parse(line);
+                var o = doc.RootElement;
+                if (o.ValueKind != JsonValueKind.Object) continue;
+                if (o.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var checkId)
+                    && o.TryGetProperty("count", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt64(out var many) && many > 0)
+                    annotated.Add(checkId);
+            }
+
+            foreach (var checkId in annotated)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var notes = await RunAsync([
+                    "api", "--paginate", .. hostArgs,
+                    $"repos/{{owner}}/{{repo}}/check-runs/{checkId}/annotations?per_page=100",
+                    "--jq", ".[] | {title,message}",
+                ], ct);
+                if (notes.Code != 0) return new RunMarksAnswer(null, Why(notes));
+
+                foreach (var line in notes.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    var o = doc.RootElement;
+                    if (o.ValueKind == JsonValueKind.Object && Text(o, "title") == SecondTryTitle && Text(o, "message") is { } message)
+                        messages.Add(message);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return new RunMarksAnswer(null, "gh answered with something that is not a list of annotations");
+        }
+
+        return new RunMarksAnswer(messages, null);
     }
 
     /// <summary>

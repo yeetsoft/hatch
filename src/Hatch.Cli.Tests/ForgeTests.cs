@@ -1776,6 +1776,116 @@ public sealed class ForgeTests
         Assert.DoesNotContain(runs.Calls, c => c.Args.Contains("rate_limit"));
     }
 
+    // ---- ReadFinishedRunsAsync and ReadRunMarksAsync ----
+
+    private static string RunLine(long id, string? head = "forge.example/owner/repo", string repo = "forge.example/owner/repo", string at = "2026-12-01T10:00:00Z", int attempt = 1) =>
+        $$"""{"id":{{id}},"suite":{{id + 1000}},"attempt":{{attempt}},"url":"https://forge.example/owner/repo/actions/runs/{{id}}","branch":"feature/x","at":"{{at}}","head":{{(head is null ? "null" : $"\"{head}\"")}},"repo":"{{repo}}"}""";
+
+    [Fact]
+    public async Task Finished_runs_are_one_page_of_a_hundred_asked_of_the_host_the_board_named()
+    {
+        var runs = new Runs { Answer = _ => new GhForge.Ran(0, RunLine(7) + "\n" + RunLine(8, at: "2026-12-02T10:00:00Z", attempt: 2) + "\n", "") };
+
+        var answer = await runs.Forge().ReadFinishedRunsAsync(default);
+
+        Assert.Null(answer.Why);
+        var call = Assert.Single(runs.Calls);
+        Assert.Equal("api", call.Args[0]);
+        Assert.DoesNotContain("--paginate", call.Args);
+        Assert.Equal(["--hostname", "forge.example"], call.Args[1..3]);
+        Assert.Equal("repos/{owner}/{repo}/actions/runs?status=completed&per_page=100", call.Args[3]);
+        Assert.Equal("forge.example/owner/repo", call.Env["GH_REPO"]);
+
+        Assert.Equal(2, answer.Runs!.Count);
+        var first = answer.Runs[0];
+        Assert.Equal(7, first.Id);
+        Assert.Equal(1007, first.Suite);
+        Assert.Equal(1, first.Attempt);
+        Assert.Equal("https://forge.example/owner/repo/actions/runs/7", first.Url);
+        Assert.Equal("feature/x", first.Branch);
+        Assert.Equal(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero), first.RanAt);
+        Assert.Equal(2, answer.Runs[1].Attempt);
+    }
+
+    [Fact]
+    public async Task A_run_from_a_fork_or_with_no_head_repository_is_left_out()
+    {
+        var out_ = RunLine(1) + "\n" + RunLine(2, head: "someone/repo") + "\n" + RunLine(3, head: null) + "\n" + RunLine(4);
+        var runs = new Runs { Answer = _ => new GhForge.Ran(0, out_, "") };
+
+        var answer = await runs.Forge().ReadFinishedRunsAsync(default);
+
+        Assert.Equal([1L, 4L], answer.Runs!.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task A_failed_call_or_something_that_is_not_json_is_a_reason_and_no_runs()
+    {
+        var failed = await new Runs { Answer = _ => new GhForge.Ran(1, "", "HTTP 502") }.Forge().ReadFinishedRunsAsync(default);
+        Assert.Null(failed.Runs);
+        Assert.Equal("HTTP 502", failed.Why);
+
+        var garbled = await new Runs { Answer = _ => new GhForge.Ran(0, "not json", "") }.Forge().ReadFinishedRunsAsync(default);
+        Assert.Null(garbled.Runs);
+        Assert.NotNull(garbled.Why);
+    }
+
+    [Fact]
+    public async Task A_local_path_has_no_runs_to_read_and_nothing_is_asked()
+    {
+        var runs = new Runs();
+        var forge = runs.Forge(canonical: "/srv/git/repo.git");
+
+        Assert.NotNull((await forge.ReadFinishedRunsAsync(default)).Why);
+        Assert.NotNull((await forge.ReadRunMarksAsync(1, default)).Why);
+        Assert.Empty(runs.Calls);
+    }
+
+    [Fact]
+    public async Task Marks_are_the_messages_titled_exactly_passed_on_the_second_try_of_the_checks_that_have_annotations()
+    {
+        var runs = new Runs
+        {
+            Answer = args => args.Any(a => a.Contains("/check-suites/", StringComparison.Ordinal))
+                ? new GhForge.Ran(0, "{\"id\":11,\"count\":2}\n{\"id\":12,\"count\":0}\n{\"id\":13,\"count\":null}\n", "")
+                : new GhForge.Ran(0,
+                    "{\"title\":\"Passed on the second try\",\"message\":\"A.B.Case\\nit broke\"}\n"
+                    + "{\"title\":\"Passed on the second try (again)\",\"message\":\"nope\"}\n"
+                    + "{\"title\":null,\"message\":\"untitled\"}\n", ""),
+        };
+
+        var answer = await runs.Forge().ReadRunMarksAsync(5, default);
+
+        Assert.Null(answer.Why);
+        Assert.Equal(["A.B.Case\nit broke"], answer.Messages);
+
+        Assert.Equal(2, runs.Calls.Count);
+        var suites = runs.Calls[0].Args;
+        Assert.Contains("--paginate", suites);
+        Assert.Equal(["--hostname", "forge.example"], suites.Where(a => a is "--hostname" or "forge.example"));
+        Assert.Contains("repos/{owner}/{repo}/check-suites/5/check-runs?per_page=100&filter=all", suites);
+        var notes = runs.Calls[1].Args;
+        Assert.Contains("--paginate", notes);
+        Assert.Contains("--hostname", notes);
+        Assert.Contains("repos/{owner}/{repo}/check-runs/11/annotations?per_page=100", notes);
+    }
+
+    [Fact]
+    public async Task Any_failed_call_fails_the_whole_read_of_marks()
+    {
+        var runs = new Runs
+        {
+            Answer = args => args.Any(a => a.Contains("/annotations", StringComparison.Ordinal))
+                ? new GhForge.Ran(1, "", "HTTP 502")
+                : new GhForge.Ran(0, "{\"id\":11,\"count\":1}\n", ""),
+        };
+
+        var answer = await runs.Forge().ReadRunMarksAsync(5, default);
+
+        Assert.Null(answer.Messages);
+        Assert.Equal("HTTP 502", answer.Why);
+    }
+
     private static void GitIn(string dir, params string[] args)
     {
         var start = new ProcessStartInfo { FileName = "git", WorkingDirectory = dir, UseShellExecute = false };
