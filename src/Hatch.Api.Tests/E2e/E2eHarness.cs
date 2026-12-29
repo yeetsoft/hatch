@@ -339,6 +339,8 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
             page.SetDefaultTimeout(0);
             page.SetDefaultNavigationTimeout(0);
             page.PageError += (_, message) => { lock (pageErrors) pageErrors.Add(message); };
+            // No crash means a close, not a crash: the next TargetClosedException then says which it was.
+            page.Crash += (_, _) => logs.CreateLogger("E2eHarness").LogWarning("the page crashed");
 
             await page.GotoAsync(path);
         });
@@ -696,13 +698,16 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <summary>The open page, for a case that fills, clicks or reads it directly; null until <see cref="OpenAsync"/> has run. Wrap each call in the case's own <c>deadline.BoundAsync</c>.</summary>
     public IPage? Page => page;
 
-    /// <summary>Saves the page as <c>{label}.png</c> in the case's artifact directory, whether or not the case fails, and returns the path.</summary>
-    public async Task<string> ScreenshotAsync(Deadline deadline, string label)
+    /// <summary>Saves the page as <c>{label}.png</c> in the case's artifact directory, whether or not the case fails, and returns the path. <paramref name="cssPixels"/> takes the shot at the page's CSS size rather than its device-scaled size, for a profile whose device scale would otherwise make the file (and the risk of a WebKit crash) needlessly large.</summary>
+    public async Task<string> ScreenshotAsync(Deadline deadline, string label, bool cssPixels = false)
     {
         var directory = ArtifactDirectory();
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, $"{label}.png");
-        await deadline.BoundAsync($"taking the {label} screenshot", () => page!.ScreenshotAsync(new() { Path = path }));
+        var options = new PageScreenshotOptions { Path = path };
+        if (cssPixels)
+            options.Scale = ScreenshotScale.Css;
+        await deadline.BoundAsync($"taking the {label} screenshot", () => page!.ScreenshotAsync(options));
         return path;
     }
 
