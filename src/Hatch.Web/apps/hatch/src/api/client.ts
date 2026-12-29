@@ -159,6 +159,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectFilesSecondTryTicketsWriteRequest,
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
   ProjectShapingWriteRequest,
@@ -389,6 +390,9 @@ export const putProjectFilesContributions = (id: number, request: ProjectFilesCo
 /** Sets whether a project allows unsigned commits. */
 export const putProjectAllowsUnsignedCommits = (id: number, request: ProjectAllowsUnsignedCommitsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/allows-unsigned-commits`, { method: 'PUT', ...asJson(request) });
+/** Sets whether the board files a bug for a test that keeps needing a second try. */
+export const putProjectFilesSecondTryTickets = (id: number, request: ProjectFilesSecondTryTicketsWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/files-second-try-tickets`, { method: 'PUT', ...asJson(request) });
 /** Sets whether an API key may set or lower an issue's picks. */
 export const putProjectKeysPickModels = (id: number, request: ProjectKeysPickModelsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/keys-pick-models`, { method: 'PUT', ...asJson(request) });

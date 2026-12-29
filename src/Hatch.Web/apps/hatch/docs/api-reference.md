@@ -89,6 +89,8 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/runners-work-contributions` | **person** | Sets `runnersWorkContributions` |
 | PUT | `/projects/{id}/files-contributions` | **person** | Sets `filesContributions` |
 | PUT | `/projects/{id}/allows-unsigned-commits` | **person** | Sets `allowsUnsignedCommits` |
+| PUT | `/projects/{id}/files-second-try-tickets` | **person** | Sets `filesSecondTryTickets`, whether a test that keeps needing a second try gets a bug |
+| POST | `/second-tries` | key | Records the tests one run passed only on a second try, and keeps one open bug for [a test that keeps needing one](review-pull-requests-and-the-merge-train#tests-that-need-a-second-try) |
 | PUT | `/projects/{id}/keys-pick-models` | **person** | Sets `keysPickModels`, whether a key may set or lower an issue's picks |
 | PUT | `/projects/{id}/decisions-limit` | **person** | Sets or clears `decisionsLimit`, how many decisions the project may owe a person at once |
 | PUT | `/projects/{id}/question-clock` | **person** | Sets or clears the question clock: `easyMinutes`, `hardMinutes` and `level`, how long an easy and a hard question wait before the board settles them, and to what level; and `awayEasyMinutes` and `awayHardMinutes`, the waits that apply instead while every owner of the project is away |
@@ -209,7 +211,18 @@ and off, the default, the project is left alone; resending the value a project a
 `ProjectAllowsUnsignedCommitsWriteRequest(AllowsUnsignedCommits)`; a project allows unsigned commits (`true`) until an
 owner says otherwise, every dispatch carries the value in `WorkDto.AllowsUnsignedCommits`, and resending the value a
 project already holds writes nothing, the audit fields included (`allowsUnsignedCommitsBy`, `allowsUnsignedCommitsAt`
-on the `ProjectDto`). The keys-pick-models PUT body is
+on the `ProjectDto`). The files-second-try-tickets PUT body is
+`ProjectFilesSecondTryTicketsWriteRequest(FilesSecondTryTickets)`, owner only; it is on until an owner turns it off, and
+resending the value a project already holds writes nothing, the audit fields included (`filesSecondTryTicketsBy`,
+`filesSecondTryTicketsAt` on the `ProjectDto`). The `/second-tries` body is
+`SecondTriesRequest(Remote, RunId, RunUrl, Branch?, RanAt, Cases, Runner?)`, each case a `SecondTryCase(Name, Error?)`,
+and the answer is one `SecondTryOutcomeDto(Case, Outcome, IssueKey?)` for each name, a name sent twice counting once.
+`Outcome` is `recorded` (stored, no ticket yet), `filed` (a bug was filed), `added` (the run was added to an open
+ticket), `capped` (the project has had three bugs for the day), `known` (this run was already reported for this case)
+or `off` (the project files none, and nothing was stored). A request is `400` for a remote no project you can see
+binds, for no cases or more than 50, for a name that is empty, over 500 characters or more than one line, for a
+`runId` that is not 1 to 100 letters, digits, `-`, `_` or `.`, and for a `runUrl` that is not an absolute http or
+https link of at most 2,000 characters; a longer branch or error is cut. The keys-pick-models PUT body is
 `ProjectKeysPickModelsWriteRequest(KeysPickModels)`, owner only; it is on by default and an owner can turn it off, and on, an API
 key may set an [issue's picks](#a-tickets-own-fields) where there is none or lower them. Resending the value a project already holds
 writes nothing, the audit fields included (`keysPickModelsBy`, `keysPickModelsAt` on the `ProjectDto`). The

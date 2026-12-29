@@ -1414,6 +1414,41 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// Whether <see cref="EfHatchProject.FilesSecondTryTickets"/> is on - the board
+    /// files a bug for a test of this project that keeps needing a second try. Only
+    /// an owner may call this, and never a key. Writing the value a project already
+    /// has changes nothing, the audit columns included. This route is the only way
+    /// to write the flag; <c>PATCH</c> and <c>POST</c> do not reach it.
+    /// </summary>
+    [HttpPut("{id:int}/files-second-try-tickets")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutFilesSecondTryTickets(int id, ProjectFilesSecondTryTicketsWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change whether it files bugs for second tries") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.FilesSecondTryTickets != project.FilesSecondTryTickets)
+        {
+            project.FilesSecondTryTickets = request.FilesSecondTryTickets;
+            project.FilesSecondTryTicketsBy = await caller.ActorNameAsync(ct);
+            project.FilesSecondTryTicketsAt = time.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} files second-try tickets set to {FilesSecondTryTickets} by {Actor}", project.Key, project.FilesSecondTryTickets, project.FilesSecondTryTicketsBy);
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Whether <see cref="EfHatchProject.KeysPickModels"/> is on - an API key
     /// may set an issue's picks in this project, only where there is none or
     /// lower (<see cref="PickWrites"/>). Only an owner may call this, and never
@@ -1804,7 +1839,8 @@ public class ProjectsController(
             project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes,
             project.ShapingDailyLimit,
             project.AreasClimbingAtOnce,
-            project.AgentAllowancePerDay, allowance.SetBy, allowance.HoldsNothing);
+            project.AgentAllowancePerDay, allowance.SetBy, allowance.HoldsNothing,
+            project.FilesSecondTryTickets, project.FilesSecondTryTicketsBy, project.FilesSecondTryTicketsAt);
     }
 
     /// <summary>

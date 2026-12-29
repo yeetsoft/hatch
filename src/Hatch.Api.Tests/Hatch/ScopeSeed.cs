@@ -68,6 +68,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         new("ProjectLogos", db => db.ProjectLogos.CountAsync(), 2, 1, 0),
         new("ProjectReportNotes", db => db.ProjectReportNotes.CountAsync(), 2, 1, 0),
         new("ProjectKnownFailures", db => db.ProjectKnownFailures.CountAsync(), 2, 1, 0),
+        new("SecondTries", db => db.SecondTries.CountAsync(), 2, 1, 0),
         new("Playbooks", db => db.Playbooks.CountAsync(), 3, 2, 1),
         new("Dreams", db => db.Dreams.CountAsync(), 3, 2, 1),
         // Two pitches each: the one a seed link starts from, and the seed it points at.
@@ -237,6 +238,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
             db.ProjectLogos.Add(new EfHatchProjectLogo { ProjectId = project.Id, Bytes = [1], ContentType = "image/png", UpdatedAt = At });
             db.ProjectReportNotes.Add(new EfHatchProjectReportNote { ProjectId = project.Id, Note = "a note", WrittenBy = "test", WrittenAt = At });
             db.ProjectKnownFailures.Add(new EfHatchProjectKnownFailure { ProjectId = project.Id, Name = "a check", Summary = "fails", Evidence = "ran it", ConfirmedBy = "test", ConfirmedAt = At });
+            db.SecondTries.Add(new EfHatchSecondTry { ProjectId = project.Id, Canonical = canonical, Case = "a case", RunId = "1", RunUrl = "https://ci.example/runs/1", RanAt = At, RecordedAt = At });
 
             db.Comments.Add(new EfHatchComment { IssueId = one.Id, Author = "test", Body = "hello", CreatedAt = At });
             db.IssueEvents.Add(new EfHatchIssueEvent { IssueId = one.Id, Actor = "test", Kind = EfHatchIssueEvent.Created, At = At });

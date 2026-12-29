@@ -221,6 +221,16 @@ Everything else is passed over, and said once per pull request per run with its 
 
 Adding the column, naming an approver and choosing the forge's own shape are covered start to finish elsewhere and not repeated here: [letting the loop merge for you](letting-the-loop-merge-for-you).
 
+## Tests that need a second try
+
+A test that fails and then passes within one run leaves the check green, so nobody has to look. Hatch files a bug when the same test does that in two runs within seven days, on any branch.
+
+**Saying so from CI.** Write a check annotation titled exactly `Passed on the second try`, one for each test. The first line of its message is the test's name. The rest is what the first try failed with. On GitHub Actions that is a `::warning title=Passed on the second try::` line. Any CI that writes the annotation is covered, and one that does not files nothing. The runner driving the project reads the finished runs and tells the board; CI needs no Hatch key. Runs from a forked repository are not counted.
+
+**What is filed.** One bug at normal priority, with no pre-approval, titled `Flaky test:` and the class and method. It links each run with its error, and it asks for the test to pass first time with none skipped, removed or weakened. Until that ticket closes, later runs are comments on it. Where an open ticket of the project already names the test, that ticket gets the runs and nothing is filed. After it closes, the count starts again. A project files at most three such bugs in a day; a test held back by that is filed by a later run.
+
+**Turning it off.** It is on by default. An owner clears **File a bug for a test that keeps needing a second try** in the project's edit dialog on the Projects page, and from then on nothing is recorded.
+
 ## Contributions
 
 A contribution is work that came from outside the board: a pull request somebody else opened, or the mirror of an issue on another Hatch. This section is the reading order for how one gets from the forge to Done; each step is told in full where it is linked, and not again here.

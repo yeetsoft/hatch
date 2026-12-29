@@ -417,6 +417,7 @@ public class AdminSurfaceTests
         // the same way. Filing the bug it can surface is key-accepting too, now
         // that the choice a key makes there is gated per project rather than
         // cut outright - see TrunkBuildBugController's own header for why.
+        "SecondTriesController.PostSecondTries",
         "TrunkBuildController.GetTrunkBuilds",
         "TrunkBuildController.PutTrunkBuild",
         "TrunkBuildBugController.PostBug",
@@ -1045,6 +1046,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutNoCodeCloses",
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
+        "ProjectsController.PutFilesSecondTryTickets",
         "ProjectsController.PutAllowsUnsignedCommits",
         "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
@@ -1384,6 +1386,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutNoCodeCloses",
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
+        "ProjectsController.PutFilesSecondTryTickets",
         "ProjectsController.PutAllowsUnsignedCommits",
         "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
@@ -1680,6 +1683,7 @@ public class AdminSurfaceTests
         "StatusesController.GetStatuses",
         "StatusesController.PatchStatus",
         "TrunkBuildBugController.PostBug",
+        "SecondTriesController.PostSecondTries",
         "TrunkBuildController.GetTrunkBuilds",
         "TrunkBuildController.PutTrunkBuild",
         "TrainsController.Get",

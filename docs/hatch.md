@@ -30,6 +30,8 @@ the next heading of the same level and stop.
   - [Logo](#logo) - How is a project's logo stored and its type decided?
   - [Known failure](#known-failure) - What is a recorded pre-existing failure,
     and how is one re-confirmed or retired?
+  - [Second try](#second-try) - What is kept about a test that passed only on a
+    second try, and when does it become a bug?
   - [Repository](#repository) - How does a project bind its git remotes?
   - [Status](#status) - What is a board column, and which flags make it
     behave?
@@ -489,6 +491,10 @@ nobody on the board knows as a task in review; off, the default, the project is 
 that are not signed), with `AllowsUnsignedCommitsBy` and `AllowsUnsignedCommitsAt`
 beside it - who changed it last and when, a name and an instant, null until the
 first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
+`FilesSecondTryTickets` (`bool`, default `true` - whether a test that keeps needing
+a [second try](#second-try) gets a bug), with `FilesSecondTryTicketsBy` and
+`FilesSecondTryTicketsAt` beside it. An owner writes it through
+`PUT /projects/{id}/files-second-try-tickets`, guarded as the flag above is.
 `KeysPickModels` (`bool`, default `true` - whether an API key may set an issue's
 picks, and then only where there is none or lower), with `KeysPickModelsBy` and
 `KeysPickModelsAt` beside it, a name and an instant, null until the first change.
@@ -1097,7 +1103,7 @@ read these four for a repository only a list binds. No route can bind one:
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
   `ProjectMembers`, `ListAgents`, `ProjectLogos`, `ProjectReportNotes`,
-  `ProjectKnownFailures`, `ProjectEvents`, `Areas`,
+  `ProjectKnownFailures`, `SecondTries`, `ProjectEvents`, `Areas`,
   `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
   `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
   a dream with no project, an unlinked attachment and a message about no project
@@ -1365,6 +1371,29 @@ remote, canonical, trunk, sha, the failing checks with their links, `Since`, the
 fix issue's key and `IsThisIssue`, true where the work item is the named fix. It
 is null, not an empty list, where none is failing. Unlike `OutageChecks` it keeps
 each check's link. `GET /work/queue` does not carry it.
+
+### Second try
+
+`EfHatchSecondTry` — one test that failed and then passed within one run of a
+project's checks. Table `SecondTries`: `Id`, `ProjectId` (FK, cascade,
+project-scoped like a known failure), `Canonical` (the repository), `Case`
+(500), `RunId` (100), `RunUrl` (2,000), `Branch` (255), `Error` (4,000),
+`RanAt`, `RecordedAt`, `IssueId` (null until there is a ticket, and again if it
+is deleted) and `Filed`. Unique on `(Canonical, Case, RunId)`. Rows are never
+pruned.
+
+`POST /second-tries` (`SecondTriesController`, a key may call it) reads each
+case in turn. A run already stored for the case is `known`. A case on a ticket
+that is not in a terminal column gets the run as a comment. Otherwise the runs
+of the last seven days, after the case's last ticket closed, are counted; at two,
+an open ticket of the project that names the test takes them, and failing that a
+bug is filed. At most three bugs are filed for a project in 24 hours, counted on
+rows with `Filed`, one per bug. A Postgres advisory lock per project keeps two
+reports at once from filing two. `Projects.FilesSecondTryTickets`, on by default
+and written by an owner through its own route, turns recording off.
+[Tests that need a second try](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#tests-that-need-a-second-try)
+is the person's account, the CI annotation included. `BoardVersion` ignores the
+table: the review answer does not read it.
 
 ### Repository
 
@@ -6554,6 +6583,8 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/files-contributions` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ filesContributions }` — whether the board files its repositories' outside pull requests as contributions (on, the project's elected driver files an open pull request nobody on the board knows as a task in review; off, the default, the project is left alone); this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `filesContributionsBy`/`filesContributionsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. A project that owes as many decisions as its limit holds its own stories and bugs out of the WIP section ([a project's limit on decisions owed](#a-projects-limit-on-decisions-owed)). This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/files-second-try-tickets` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ filesSecondTryTickets }` — whether a test that keeps needing a second try gets a bug, on until an owner says otherwise; the answer is the `ProjectDto`. A change stamps `filesSecondTryTicketsBy`/`filesSecondTryTicketsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/second-tries` | POST | A key may call it. The tests one run passed only on a second try; see [Second try](#second-try). `400` for a remote no project the caller can see binds, or a malformed request |
 | `/projects/{id}/screening` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ on }` — whether runners may read the project's pitches from outside, on until an owner says otherwise; the answer is the `ProjectDto`, with `screensPitches`. `403` with a sentence from a key or from anybody but an owner, `400` on a body without `on`, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/shaping` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ dailyLimit }` — how many shaping tickets the board files for the project in a day, 1 to 100 (default 5); `400` outside it. Answers the project |
 | `/projects/{id}/climbs` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only, no `AcceptKey`. `{ atOnce }` — how many of the project's areas climb at once, 1 to 100 (default 3); `400` outside it. Answers the project |
@@ -11012,6 +11043,10 @@ behind it while the others merge — `WorkControllerTests`'
 [Contributions](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#contributions).
 
 #### The merge train
+
+A project's driver also reads its finished CI runs for the
+`Passed on the second try` mark and reports what it finds
+([Second try](#second-try)).
 
 A runner's key calling `/api/work/review` or reporting a merge does not make that
 runner live: only its own beats do - see [Runners on the

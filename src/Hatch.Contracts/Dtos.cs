@@ -56,6 +56,9 @@ namespace Hatch.Contracts;
 /// <param name="AllowsUnsignedCommits">Whether the project allows commits that are not signed - see <see cref="EfHatchProject.AllowsUnsignedCommits"/>. On by default.</param>
 /// <param name="AllowsUnsignedCommitsBy">Who last changed <paramref name="AllowsUnsignedCommits"/>, or null until the first change - see <see cref="EfHatchProject.AllowsUnsignedCommitsBy"/>.</param>
 /// <param name="AllowsUnsignedCommitsAt">When <paramref name="AllowsUnsignedCommits"/> was last changed, or null until the first change - see <see cref="EfHatchProject.AllowsUnsignedCommitsAt"/>.</param>
+/// <param name="FilesSecondTryTickets">Whether the board files a bug for a test that keeps needing a second try - see <see cref="EfHatchProject.FilesSecondTryTickets"/>. On by default.</param>
+/// <param name="FilesSecondTryTicketsBy">Who last changed <paramref name="FilesSecondTryTickets"/>, or null until the first change - see <see cref="EfHatchProject.FilesSecondTryTicketsBy"/>.</param>
+/// <param name="FilesSecondTryTicketsAt">When <paramref name="FilesSecondTryTickets"/> was last changed, or null until the first change - see <see cref="EfHatchProject.FilesSecondTryTicketsAt"/>.</param>
 /// <param name="LastIssueNumber">The highest issue number this project has handed out, or 0 for none. Never lowered when an issue is deleted - see <see cref="EfHatchProject.NextIssueNumber"/>.</param>
 /// <param name="TrainDriver">This project's merge train's own last driver act, or null where nobody has acted - see <see cref="ProjectTrainActDto"/>.</param>
 /// <param name="Kind">What the project is - see <see cref="ProjectKinds"/> and <see cref="EfHatchProject.Kind"/>. A board by default.</param>
@@ -122,7 +125,8 @@ public record ProjectDto(
     // Written out for the same reason as the feed's defaults: see ProjectClimbs.
     int AreasClimbingAtOnce = 3,
     // And ProjectAgentAllowance.DefaultPerDay.
-    int AgentAllowancePerDay = 0, string? AgentAllowanceSetBy = null, bool AgentAllowanceHoldsNothing = false)
+    int AgentAllowancePerDay = 0, string? AgentAllowanceSetBy = null, bool AgentAllowanceHoldsNothing = false,
+    bool FilesSecondTryTickets = true, string? FilesSecondTryTicketsBy = null, DateTimeOffset? FilesSecondTryTicketsAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -602,6 +606,9 @@ public record ProjectFilesContributionsWriteRequest(bool FilesContributions);
 
 /// <summary>A write to whether a project allows unsigned commits - see <see cref="EfHatchProject.AllowsUnsignedCommits"/>.</summary>
 public record ProjectAllowsUnsignedCommitsWriteRequest(bool AllowsUnsignedCommits);
+
+/// <summary>A write to whether a project files a bug for a test that keeps needing a second try - see <see cref="EfHatchProject.FilesSecondTryTickets"/>.</summary>
+public record ProjectFilesSecondTryTicketsWriteRequest(bool FilesSecondTryTickets);
 
 /// <summary>A write to whether an API key may set picks in a project - see <see cref="EfHatchProject.KeysPickModels"/>.</summary>
 public record ProjectKeysPickModelsWriteRequest(bool KeysPickModels);
@@ -5028,6 +5035,71 @@ public record KnownFailureRequest(string? Name, string? Summary, string? Where, 
 
     /// <summary>The longest evidence the server will accept, measured after trimming.</summary>
     public const int MaxEvidence = 500;
+}
+
+/// <summary>The tests one finished run of a repository's checks passed only on a second try.</summary>
+/// <param name="Remote">The repository the run was for, in any spelling of its remote.</param>
+/// <param name="RunId">The forge's id for the run: 1 to 100 letters, digits, <c>-</c>, <c>_</c> and <c>.</c>.</param>
+/// <param name="RunUrl">An absolute http or https link to the run.</param>
+/// <param name="Branch">The branch the run was on, where known.</param>
+/// <param name="RanAt">When the run finished.</param>
+/// <param name="Cases">The tests that needed a second try, 1 to <see cref="MaxCases"/>.</param>
+/// <param name="Runner">The runner reporting it.</param>
+public record SecondTriesRequest(
+    string Remote, string RunId, string RunUrl, string? Branch, DateTimeOffset RanAt,
+    IReadOnlyList<SecondTryCase> Cases, string? Runner = null)
+{
+    /// <summary>The most cases one request may name.</summary>
+    public const int MaxCases = 50;
+
+    /// <summary>The longest run id the server will accept.</summary>
+    public const int MaxRunId = 100;
+
+    /// <summary>The longest run link the server will accept.</summary>
+    public const int MaxRunUrl = 2000;
+
+    /// <summary>A longer branch name is cut to this.</summary>
+    public const int MaxBranch = 255;
+}
+
+/// <summary>One test that failed and then passed within a run.</summary>
+/// <param name="Name">The test's full name, one line, at most <see cref="MaxName"/> characters.</param>
+/// <param name="Error">What the first try failed with. Cut to <see cref="MaxError"/> characters.</param>
+public record SecondTryCase(string Name, string? Error = null)
+{
+    /// <summary>The longest name the server will accept, measured after trimming.</summary>
+    public const int MaxName = 500;
+
+    /// <summary>A longer error is cut to this.</summary>
+    public const int MaxError = 4000;
+}
+
+/// <summary>What the board did with one case of a <see cref="SecondTriesRequest"/>.</summary>
+/// <param name="Case">The test's name, trimmed.</param>
+/// <param name="Outcome">One of <see cref="SecondTryOutcomes"/>.</param>
+/// <param name="IssueKey">The ticket the run is linked to, where it is.</param>
+public record SecondTryOutcomeDto(string Case, string Outcome, string? IssueKey = null);
+
+/// <summary>The words <see cref="SecondTryOutcomeDto.Outcome"/> may hold.</summary>
+public static class SecondTryOutcomes
+{
+    /// <summary>Stored, and no ticket yet.</summary>
+    public const string Recorded = "recorded";
+
+    /// <summary>A bug was filed for the case.</summary>
+    public const string Filed = "filed";
+
+    /// <summary>The run was added to a ticket that was already open.</summary>
+    public const string Added = "added";
+
+    /// <summary>A bug is owed, and the project has had its bugs for the day.</summary>
+    public const string Capped = "capped";
+
+    /// <summary>This run was reported for this case before; nothing was written.</summary>
+    public const string Known = "known";
+
+    /// <summary>The project files no such bugs; nothing was written.</summary>
+    public const string Off = "off";
 }
 
 /// <summary>Retires a known failure.</summary>

@@ -2721,6 +2721,126 @@ public class ProjectsControllerTests
         Assert.Equal(Now, read.AllowsUnsignedCommitsAt);
     }
 
+    // ---- Files second-try tickets ----
+
+    [Fact]
+    public async Task AKey_Is403OnPutFilesSecondTryTickets()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutFilesSecondTryTickets(h.ProjectId, new ProjectFilesSecondTryTicketsWriteRequest(false), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.True((await h.Db.Projects.FindAsync(h.ProjectId))!.FilesSecondTryTickets);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutFilesSecondTryTicketsNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutFilesSecondTryTickets(created.Id, new ProjectFilesSecondTryTicketsWriteRequest(false), default);
+
+        Assert.Contains("403", Reason(result.Result));
+        Assert.Contains("only an owner of TST may change whether it files bugs for second tries", Reason(result.Result));
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.True(row.FilesSecondTryTickets);
+        Assert.Null(row.FilesSecondTryTicketsBy);
+        Assert.Null(row.FilesSecondTryTicketsAt);
+    }
+
+    [Fact]
+    public async Task PutFilesSecondTryTickets_OnAnUnknownProject_IsNotFound()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Projects.PutFilesSecondTryTickets(h.ProjectId + 1000, new ProjectFilesSecondTryTicketsWriteRequest(false), default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task AnOwnerTurningSecondTryTicketsOff_StampsWhoAndWhen()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var written = Value(await h.Projects.PutFilesSecondTryTickets(created.Id, new ProjectFilesSecondTryTicketsWriteRequest(false), default));
+
+        Assert.False(written.FilesSecondTryTickets);
+        Assert.Equal(h.Nathan.Name, written.FilesSecondTryTicketsBy);
+        Assert.Equal(Now, written.FilesSecondTryTicketsAt);
+    }
+
+    [Fact]
+    public async Task AnOwnerTurningSecondTryTicketsBackOn_RestampsWhoAndWhen()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutFilesSecondTryTickets(created.Id, new ProjectFilesSecondTryTicketsWriteRequest(false), default);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        row.FilesSecondTryTicketsBy = "someone earlier";
+        row.FilesSecondTryTicketsAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        var written = Value(await h.Projects.PutFilesSecondTryTickets(created.Id, new ProjectFilesSecondTryTicketsWriteRequest(true), default));
+
+        Assert.True(written.FilesSecondTryTickets);
+        Assert.Equal(h.Nathan.Name, written.FilesSecondTryTicketsBy);
+        Assert.Equal(Now, written.FilesSecondTryTicketsAt);
+    }
+
+    [Fact]
+    public async Task ResendingTheSecondTryTicketsSettingAProjectAlreadyHolds_WritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        // The default is on, so sending on is the held value and stamps nothing.
+        var fresh = Value(await h.Projects.PutFilesSecondTryTickets(created.Id, new ProjectFilesSecondTryTicketsWriteRequest(true), default));
+        Assert.True(fresh.FilesSecondTryTickets);
+        Assert.Null(fresh.FilesSecondTryTicketsBy);
+        Assert.Null(fresh.FilesSecondTryTicketsAt);
+
+        await h.Projects.PutFilesSecondTryTickets(created.Id, new ProjectFilesSecondTryTicketsWriteRequest(false), default);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        row.FilesSecondTryTicketsBy = "someone earlier";
+        row.FilesSecondTryTicketsAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        var result = Value(await h.Projects.PutFilesSecondTryTickets(created.Id, new ProjectFilesSecondTryTicketsWriteRequest(false), default));
+
+        Assert.False(result.FilesSecondTryTickets);
+        Assert.Equal("someone earlier", result.FilesSecondTryTicketsBy);
+        Assert.Equal(Now.AddDays(-1), result.FilesSecondTryTicketsAt);
+    }
+
+    [Fact]
+    public async Task ProjectDto_RoundTripsFilesSecondTryTicketsFieldsThroughGetProjects()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.True(created.FilesSecondTryTickets);
+        Assert.Null(created.FilesSecondTryTicketsBy);
+        Assert.Null(created.FilesSecondTryTicketsAt);
+        var fresh = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.True(fresh.FilesSecondTryTickets);
+        Assert.Null(fresh.FilesSecondTryTicketsBy);
+        Assert.Null(fresh.FilesSecondTryTicketsAt);
+
+        await h.Projects.PutFilesSecondTryTickets(created.Id, new ProjectFilesSecondTryTicketsWriteRequest(false), default);
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.False(read.FilesSecondTryTickets);
+        Assert.Equal(h.Nathan.Name, read.FilesSecondTryTicketsBy);
+        Assert.Equal(Now, read.FilesSecondTryTicketsAt);
+    }
+
     // ---- Decisions limit ----
 
     private static ProjectDecisionsLimitWriteRequest Limit(int? limit) => new(limit);

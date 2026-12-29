@@ -7,6 +7,7 @@ import {
   projectRunnersWorkContributionsDiff,
   projectFilesContributionsDiff,
   projectAllowsUnsignedCommitsDiff,
+  projectFilesSecondTryTicketsDiff,
   projectKeysPickModelsDiff,
   projectOnePrPolicyDiff,
   projectStoriesOnEpicsDiff,
@@ -73,6 +74,9 @@ describe('openProjectDraft', () => {
       allowsUnsignedCommits: true,
       allowsUnsignedCommitsBy: null,
       allowsUnsignedCommitsAt: null,
+      filesSecondTryTickets: true,
+      filesSecondTryTicketsBy: null,
+      filesSecondTryTicketsAt: null,
       keysPickModels: false,
       keysPickModelsBy: null,
       keysPickModelsAt: null,
@@ -122,6 +126,7 @@ describe('openProjectDraft', () => {
       runnersWorkContributions: false,
       filesContributions: false,
       allowsUnsignedCommits: true,
+      filesSecondTryTickets: true,
       keysPickModels: false,
       screensPitches: true,
       onePullRequestPolicy: 'enforced',
@@ -187,6 +192,9 @@ describe('openProjectDraft', () => {
       allowsUnsignedCommits: true,
       allowsUnsignedCommitsBy: null,
       allowsUnsignedCommitsAt: null,
+      filesSecondTryTickets: true,
+      filesSecondTryTicketsBy: null,
+      filesSecondTryTicketsAt: null,
       keysPickModels: false,
       keysPickModelsBy: null,
       keysPickModelsAt: null,
@@ -233,6 +241,7 @@ describe('projectDraftDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -245,37 +254,37 @@ describe('projectDraftDiff', () => {
   };
 
   it('is empty when nothing changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectDraftDiff(draft)).toEqual({ patch: null, repositories: null });
   });
 
   it('carries only name when only name changed', () => {
-    const draft: ProjectDraft = { known, name: 'Renamed', key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: 'Renamed', key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectDraftDiff(draft)).toEqual({ patch: { name: 'Renamed' }, repositories: null });
   });
 
   it('carries only key when only key changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: 'NEW', color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: 'NEW', color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectDraftDiff(draft)).toEqual({ patch: { key: 'NEW' }, repositories: null });
   });
 
   it('carries only color when only color changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: '#111827', icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: '#111827', icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectDraftDiff(draft)).toEqual({ patch: { color: '#111827' }, repositories: null });
   });
 
   it('carries only icon when only icon changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: 'comet', repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: 'comet', repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectDraftDiff(draft)).toEqual({ patch: { icon: 'comet' }, repositories: null });
   });
 
   it('sends an empty string to clear color', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: null, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: null, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectDraftDiff(draft)).toEqual({ patch: { color: '' }, repositories: null });
   });
 
   it('sends an empty string to clear icon', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: null, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: null, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectDraftDiff(draft)).toEqual({ patch: { icon: '' }, repositories: null });
   });
 
@@ -307,6 +316,7 @@ describe('projectDraftDiff', () => {
       runnersWorkContributions: false,
       filesContributions: false,
       allowsUnsignedCommits: true,
+      filesSecondTryTickets: true,
       keysPickModels: false,
       onePullRequestPolicy: 'optional',
       runnerTags: '',
@@ -336,7 +346,7 @@ describe('projectDraftDiff', () => {
     { label: 'an edited baseBranch', repositories: [{ remote: 'a', baseBranch: 'develop' }] },
     { label: 'a ticked changelog', repositories: [{ remote: 'a', baseBranch: 'main', changelog: true }] },
   ])('reports a change on $label', ({ repositories }) => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
 
     const diff = projectDraftDiff(draft);
 
@@ -367,6 +377,7 @@ describe('projectDraftDiff', () => {
       runnersWorkContributions: known.runnersWorkContributions,
       filesContributions: known.filesContributions,
       allowsUnsignedCommits: true,
+      filesSecondTryTickets: true,
       keysPickModels: false,
       onePullRequestPolicy: 'optional',
       runnerTags: '',
@@ -406,6 +417,7 @@ describe('projectLandingDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -418,63 +430,63 @@ describe('projectLandingDiff', () => {
   };
 
   it('is null when nothing changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toBeNull();
   });
 
   it('carries only landing when only landing changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: 'trunk', checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: 'trunk', checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ landing: 'trunk' });
   });
 
   it('carries only checksRequired when only checksRequired changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: false, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: false, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ checksRequired: false });
   });
 
   it('carries both when both changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: 'trunk', checksRequired: false, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: 'trunk', checksRequired: false, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ landing: 'trunk', checksRequired: false });
   });
 
   it('carries only onePullRequest when only onePullRequest changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: true, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: true, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ onePullRequest: true });
   });
 
   it('carries only autoHealBugEnabled when only autoHealBugEnabled changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: false, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: false, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ autoHealBugEnabled: false });
   });
 
   it('carries only autoHealBugPriority when only autoHealBugPriority changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: 'expedited', autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: 'expedited', autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ autoHealBugPriority: 'expedited' });
   });
 
   it('carries only autoHealBugPreApproval when only autoHealBugPreApproval changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: 'preapproved', autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: 'preapproved', autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ autoHealBugPreApproval: 'preapproved' });
   });
 
   it('carries only autoHealBugStatusId as a string when only autoHealBugStatusId changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: 5, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: 5, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ autoHealBugStatusId: '5' });
   });
 
   it('carries only autoHealBugModel when only the model changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: 'opus', autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: 'opus', autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ autoHealBugModel: 'opus' });
   });
 
   it('carries only autoHealBugEffort when only the effort changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: 'high', repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: 'high', repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ autoHealBugEffort: 'high' });
   });
 
   it('clears autoHealBugStatusId with an empty string when set back to automatic', () => {
     const withColumn = { ...known, autoHealBugStatusId: 5 };
-    const draft: ProjectDraft = { known: withColumn, name: withColumn.name, key: withColumn.key, color: withColumn.color, icon: withColumn.icon, repositories: withColumn.repositories, landing: withColumn.landing, checksRequired: withColumn.checksRequired, onePullRequest: withColumn.onePullRequest, autoHealBugEnabled: withColumn.autoHealBugEnabled, autoHealBugPriority: withColumn.autoHealBugPriority, autoHealBugPreApproval: withColumn.autoHealBugPreApproval, autoHealBugStatusId: null, autoHealBugModel: withColumn.autoHealBugModel, autoHealBugEffort: withColumn.autoHealBugEffort, repoSourced: withColumn.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known: withColumn, name: withColumn.name, key: withColumn.key, color: withColumn.color, icon: withColumn.icon, repositories: withColumn.repositories, landing: withColumn.landing, checksRequired: withColumn.checksRequired, onePullRequest: withColumn.onePullRequest, autoHealBugEnabled: withColumn.autoHealBugEnabled, autoHealBugPriority: withColumn.autoHealBugPriority, autoHealBugPreApproval: withColumn.autoHealBugPreApproval, autoHealBugStatusId: null, autoHealBugModel: withColumn.autoHealBugModel, autoHealBugEffort: withColumn.autoHealBugEffort, repoSourced: withColumn.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ autoHealBugStatusId: '' });
   });
 
@@ -504,6 +516,7 @@ describe('projectLandingDiff', () => {
       runnersWorkContributions: false,
       filesContributions: false,
       allowsUnsignedCommits: true,
+      filesSecondTryTickets: true,
       keysPickModels: false,
       onePullRequestPolicy: 'optional',
       runnerTags: '',
@@ -518,23 +531,23 @@ describe('projectLandingDiff', () => {
   });
 
   it('is null when only the one-pull-request policy changed, which has its own route', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'enforced', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'enforced', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toBeNull();
   });
 
   it('carries only updateBeforeMerge when only it was turned off', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, updateBeforeMerge: false, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, updateBeforeMerge: false, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ updateBeforeMerge: false });
   });
 
   it('carries updateBeforeMerge back on against a project that had it off', () => {
     const off = { ...known, updateBeforeMerge: false };
-    const draft: ProjectDraft = { known: off, name: off.name, key: off.key, color: off.color, icon: off.icon, repositories: off.repositories, landing: off.landing, checksRequired: off.checksRequired, updateBeforeMerge: true, onePullRequest: off.onePullRequest, autoHealBugEnabled: off.autoHealBugEnabled, autoHealBugPriority: off.autoHealBugPriority, autoHealBugPreApproval: off.autoHealBugPreApproval, autoHealBugStatusId: off.autoHealBugStatusId, autoHealBugModel: off.autoHealBugModel, autoHealBugEffort: off.autoHealBugEffort, repoSourced: off.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known: off, name: off.name, key: off.key, color: off.color, icon: off.icon, repositories: off.repositories, landing: off.landing, checksRequired: off.checksRequired, updateBeforeMerge: true, onePullRequest: off.onePullRequest, autoHealBugEnabled: off.autoHealBugEnabled, autoHealBugPriority: off.autoHealBugPriority, autoHealBugPreApproval: off.autoHealBugPreApproval, autoHealBugStatusId: off.autoHealBugStatusId, autoHealBugModel: off.autoHealBugModel, autoHealBugEffort: off.autoHealBugEffort, repoSourced: off.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toEqual({ updateBeforeMerge: true });
   });
 
   it('reads a draft with no updateBeforeMerge, from a server that predates it, as on and unchanged', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, updateBeforeMerge: true, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, updateBeforeMerge: true, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectLandingDiff(draft)).toBeNull();
   });
 });
@@ -563,6 +576,7 @@ describe('projectRepoSourcedDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -575,18 +589,18 @@ describe('projectRepoSourcedDiff', () => {
   };
 
   it('is null when nothing changed', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectRepoSourcedDiff(draft)).toBeNull();
   });
 
   it('carries repoSourced when it changed from false to true', () => {
-    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: true, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: true, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectRepoSourcedDiff(draft)).toEqual({ repoSourced: true });
   });
 
   it('carries repoSourced when it changed from true to false', () => {
     const trueKnown = { ...known, repoSourced: true };
-    const draft: ProjectDraft = { known: trueKnown, name: trueKnown.name, key: trueKnown.key, color: trueKnown.color, icon: trueKnown.icon, repositories: trueKnown.repositories, landing: trueKnown.landing, checksRequired: trueKnown.checksRequired, onePullRequest: trueKnown.onePullRequest, autoHealBugEnabled: trueKnown.autoHealBugEnabled, autoHealBugPriority: trueKnown.autoHealBugPriority, autoHealBugPreApproval: trueKnown.autoHealBugPreApproval, autoHealBugStatusId: trueKnown.autoHealBugStatusId, autoHealBugModel: trueKnown.autoHealBugModel, autoHealBugEffort: trueKnown.autoHealBugEffort, repoSourced: false, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
+    const draft: ProjectDraft = { known: trueKnown, name: trueKnown.name, key: trueKnown.key, color: trueKnown.color, icon: trueKnown.icon, repositories: trueKnown.repositories, landing: trueKnown.landing, checksRequired: trueKnown.checksRequired, onePullRequest: trueKnown.onePullRequest, autoHealBugEnabled: trueKnown.autoHealBugEnabled, autoHealBugPriority: trueKnown.autoHealBugPriority, autoHealBugPreApproval: trueKnown.autoHealBugPreApproval, autoHealBugStatusId: trueKnown.autoHealBugStatusId, autoHealBugModel: trueKnown.autoHealBugModel, autoHealBugEffort: trueKnown.autoHealBugEffort, repoSourced: false, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' };
     expect(projectRepoSourcedDiff(draft)).toEqual({ repoSourced: false });
   });
 });
@@ -615,6 +629,7 @@ describe('projectCheckApprovesMergeDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -647,6 +662,7 @@ describe('projectCheckApprovesMergeDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional',
     runnerTags: '',
@@ -695,6 +711,7 @@ describe('projectNoCodeClosesDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -727,6 +744,7 @@ describe('projectNoCodeClosesDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional',
     runnerTags: '',
@@ -775,6 +793,7 @@ describe('projectRunnersWorkContributionsDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -807,6 +826,7 @@ describe('projectRunnersWorkContributionsDiff', () => {
     runnersWorkContributions,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional',
     runnerTags: '',
@@ -855,6 +875,7 @@ describe('projectFilesContributionsDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -887,6 +908,7 @@ describe('projectFilesContributionsDiff', () => {
     runnersWorkContributions: false,
     filesContributions,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional',
     runnerTags: '',
@@ -935,6 +957,7 @@ describe('projectAllowsUnsignedCommitsDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -967,6 +990,7 @@ describe('projectAllowsUnsignedCommitsDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional',
     runnerTags: '',
@@ -988,6 +1012,88 @@ describe('projectAllowsUnsignedCommitsDiff', () => {
 
   it('carries true when a signed-only project was ticked again', () => {
     expect(projectAllowsUnsignedCommitsDiff(draftOf(true, false))).toEqual({ allowsUnsignedCommits: true });
+  });
+});
+
+describe('projectFilesSecondTryTicketsDiff', () => {
+  const known = {
+    name: 'Alpha',
+    key: 'ALP',
+    color: '#123456',
+    icon: 'rocket',
+    repositories: [{ remote: 'git@example.com:acme/alpha.git', baseBranch: 'main' }],
+    landing: 'pull-request' as const,
+    checksRequired: true,
+    onePullRequest: false,
+    autoHealBugEnabled: true,
+    autoHealBugPriority: 'emergency' as const,
+    autoHealBugPreApproval: 'express' as const,
+    autoHealBugStatusId: null,
+    autoHealBugModel: 'fable',
+    autoHealBugEffort: 'max',
+    repoSourced: false,
+    bindsTracker: false,
+    storiesOnEpics: false,
+    checkApprovesMerge: false,
+    noCodeCloses: false,
+    runnersWorkContributions: false,
+    filesContributions: false,
+    allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
+    keysPickModels: false,
+    onePullRequestPolicy: 'optional' as const,
+    runnerTags: [],
+    reflectionCadenceDays: null,
+    feedFloor: null,
+    feedBatchSize: 10,
+    feedColumnIds: [],
+    feedBrief: '',
+    feedDailyLimit: 1,
+  };
+  const draftOf = (filesSecondTryTickets: boolean, was = true): ProjectDraft => ({
+    known: { ...known, filesSecondTryTickets: was },
+    name: known.name,
+    key: known.key,
+    color: known.color,
+    icon: known.icon,
+    repositories: known.repositories,
+    landing: known.landing,
+    checksRequired: known.checksRequired,
+    onePullRequest: known.onePullRequest,
+    autoHealBugEnabled: known.autoHealBugEnabled,
+    autoHealBugPriority: known.autoHealBugPriority,
+    autoHealBugPreApproval: known.autoHealBugPreApproval,
+    autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort,
+    repoSourced: known.repoSourced,
+    bindsTracker: false,
+    storiesOnEpics: false,
+    checkApprovesMerge: false,
+    noCodeCloses: false,
+    runnersWorkContributions: false,
+    filesContributions: false,
+    allowsUnsignedCommits: true,
+    filesSecondTryTickets,
+    keysPickModels: false,
+    onePullRequestPolicy: 'optional',
+    runnerTags: '',
+    reflectionCadenceDays: '',
+    feedFloor: '',
+    feedBatchSize: '10',
+    feedColumnIds: [],
+    feedBrief: '',
+    feedDailyLimit: '1',
+  });
+
+  it('is null when nothing changed', () => {
+    expect(projectFilesSecondTryTicketsDiff(draftOf(true))).toBeNull();
+  });
+
+  it('carries false when a project that files them was unticked', () => {
+    expect(projectFilesSecondTryTicketsDiff(draftOf(false))).toEqual({ filesSecondTryTickets: false });
+  });
+
+  it('carries true when a project with it off was ticked again', () => {
+    expect(projectFilesSecondTryTicketsDiff(draftOf(true, false))).toEqual({ filesSecondTryTickets: true });
   });
 });
 
@@ -1028,6 +1134,7 @@ describe('projectOnePrPolicyDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -1060,6 +1167,7 @@ describe('projectOnePrPolicyDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: policy,
     runnerTags: '',
@@ -1112,6 +1220,7 @@ describe('projectBindsTrackerDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -1144,6 +1253,7 @@ describe('projectBindsTrackerDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional',
     runnerTags: '',
@@ -1188,6 +1298,7 @@ describe('projectStoriesOnEpicsDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -1220,6 +1331,7 @@ describe('projectStoriesOnEpicsDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional',
     runnerTags: '',
@@ -1268,6 +1380,7 @@ describe('projectDraftKeyObjection', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -1278,7 +1391,7 @@ describe('projectDraftKeyObjection', () => {
     feedBrief: '',
     feedDailyLimit: 1,
   };
-  const withKey = (key: string): ProjectDraft => ({ known, name: known.name, key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' });
+  const withKey = (key: string): ProjectDraft => ({ known, name: known.name, key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, filesSecondTryTickets: true, keysPickModels: false, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '', feedFloor: '', feedBatchSize: '10', feedColumnIds: [], feedBrief: '', feedDailyLimit: '1' });
 
   it('is no objection when the key is unchanged', () => {
     expect(projectDraftKeyObjection(withKey('AER'), '')).toBeNull();
@@ -1325,6 +1438,7 @@ describe('projectRunnerTagsDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: ['macos', 'xcode'],
@@ -1357,6 +1471,7 @@ describe('projectRunnerTagsDiff', () => {
     runnersWorkContributions: known.runnersWorkContributions,
     filesContributions: known.filesContributions,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional',
     runnerTags,
@@ -1409,6 +1524,7 @@ describe('projectReflectionDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
@@ -1620,6 +1736,7 @@ describe('projectDecisionsLimitDiff', () => {
     runnersWorkContributions: false,
     filesContributions: false,
     allowsUnsignedCommits: true,
+    filesSecondTryTickets: true,
     keysPickModels: false,
     onePullRequestPolicy: 'optional' as const,
     runnerTags: [],
