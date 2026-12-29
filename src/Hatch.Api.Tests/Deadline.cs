@@ -12,6 +12,16 @@ internal sealed class Deadline(TimeSpan budget, Func<string> logsSoFar)
 {
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
 
+    /// <summary>What is left of the budget, never below zero.</summary>
+    public TimeSpan Remaining
+    {
+        get
+        {
+            var left = budget - elapsed.Elapsed;
+            return left < TimeSpan.Zero ? TimeSpan.Zero : left;
+        }
+    }
+
     public async Task<T> BoundAsync<T>(string phase, Func<Task<T>> work)
     {
         var left = budget - elapsed.Elapsed;

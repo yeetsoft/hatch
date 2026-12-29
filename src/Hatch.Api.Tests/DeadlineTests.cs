@@ -20,6 +20,23 @@ public class DeadlineTests
     }
 
     [Fact]
+    public void Remaining_ReadsWhatIsLeftOfTheBudget()
+    {
+        var deadline = new Deadline(TimeSpan.FromSeconds(10), () => "");
+
+        Assert.InRange(deadline.Remaining, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Remaining_OfASpentBudget_IsZero()
+    {
+        var deadline = new Deadline(TimeSpan.FromMilliseconds(1), () => "");
+        await Task.Delay(TimeSpan.FromMilliseconds(50));
+
+        Assert.Equal(TimeSpan.Zero, deadline.Remaining);
+    }
+
+    [Fact]
     public async Task WorkThatCompletesInTime_ReturnsItsValue()
     {
         var deadline = new Deadline(TimeSpan.FromSeconds(10), () => "");
