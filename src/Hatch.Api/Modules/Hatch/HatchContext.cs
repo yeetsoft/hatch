@@ -334,6 +334,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchLadderProposal> LadderProposals => Set<EfHatchLadderProposal>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchProjectKnownFailure> ProjectKnownFailures => Set<EfHatchProjectKnownFailure>();
+    public DbSet<EfHatchSecondTry> SecondTries => Set<EfHatchSecondTry>();
     public DbSet<EfHatchProjectEvent> ProjectEvents => Set<EfHatchProjectEvent>();
     public DbSet<EfHatchProjectRunnerAside> ProjectRunnerAsides => Set<EfHatchProjectRunnerAside>();
     public DbSet<EfHatchAttachment> Attachments => Set<EfHatchAttachment>();
@@ -1133,6 +1134,7 @@ public class HatchContext : DbContext, IModuleContext
             e.Property(p => p.RunnersWorkContributions).HasDefaultValue(false);
             e.Property(p => p.FilesContributions).HasDefaultValue(false);
             e.Property(p => p.AllowsUnsignedCommits).HasDefaultValue(true);
+            e.Property(p => p.FilesSecondTryTickets).HasDefaultValue(true);
             e.Property(p => p.KeysPickModels).HasDefaultValue(true);
             e.Property(p => p.ScreensPitches).HasDefaultValue(true);
 
@@ -1222,6 +1224,19 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(f => f.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(f => new { f.ProjectId, f.RetiredAt });
+        });
+
+        // Second tries go with their project. A deleted ticket leaves its runs behind, unlinked.
+        modelBuilder.Entity<EfHatchSecondTry>(e =>
+        {
+            e.HasOne(s => s.Project)
+                .WithMany()
+                .HasForeignKey(s => s.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(s => s.Issue)
+                .WithMany()
+                .HasForeignKey(s => s.IssueId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         // A pitch is put to one project and goes with it. A verdict goes with
@@ -2098,6 +2113,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectKnownFailure>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchSecondTry>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectEvent>().HasQueryFilter(e =>

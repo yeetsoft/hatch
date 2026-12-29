@@ -60,6 +60,9 @@ function project(overrides: Partial<Project>): Project {
     allowsUnsignedCommits: true,
     allowsUnsignedCommitsBy: null,
     allowsUnsignedCommitsAt: null,
+    filesSecondTryTickets: true,
+    filesSecondTryTicketsBy: null,
+    filesSecondTryTicketsAt: null,
     keysPickModels: false,
     keysPickModelsBy: null,
     keysPickModelsAt: null,
@@ -561,6 +564,50 @@ describe('ProjectEditDialog', () => {
 
     expect(html).not.toContain('signed commits');
     expect(html).not.toContain('Allow unsigned commits');
+  });
+
+  it('shows an owner the second-try checkbox, ticked, and its hint', () => {
+    const html = render(project({ canAdminister: true }));
+
+    expect(html).toMatch(
+      /<input[^>]*type="checkbox"[^>]*checked=""[^>]*\/>File a bug for a test that keeps needing a second try/,
+    );
+    expect(html).toContain('Off, second tries are not recorded.');
+  });
+
+  it('shows an owner who changed the second-try setting, and when', () => {
+    const html = render(
+      project({
+        canAdminister: true,
+        filesSecondTryTickets: false,
+        filesSecondTryTicketsBy: 'Dana',
+        filesSecondTryTicketsAt: '2026-03-09T00:00:00Z',
+      }),
+    );
+
+    expect(html).toContain(`set by Dana on ${new Date('2026-03-09T00:00:00Z').toLocaleDateString()}`);
+  });
+
+  it('shows anyone else a sentence, and no control, where no bugs are filed for second tries', () => {
+    const html = render(
+      project({
+        canAdminister: false,
+        filesSecondTryTickets: false,
+        filesSecondTryTicketsBy: 'Dana',
+        filesSecondTryTicketsAt: '2026-03-09T00:00:00Z',
+      }),
+    );
+
+    expect(html).toContain(
+      `Files no bugs for tests that need a second try, set by Dana on ${new Date('2026-03-09T00:00:00Z').toLocaleDateString()}.`,
+    );
+    expect(html).not.toContain('File a bug for a test');
+  });
+
+  it('shows anyone else nothing about it where bugs are filed for second tries', () => {
+    const html = render(project({ canAdminister: false, filesSecondTryTickets: true }));
+
+    expect(html).not.toContain('second try');
   });
 
   it('shows an owner the keys-pick checkbox and its hint', () => {

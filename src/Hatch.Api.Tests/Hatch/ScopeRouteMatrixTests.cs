@@ -462,6 +462,7 @@ public class ScopeRouteMatrixTests
         ("ChangelogFileController.PutChangelogFile", Rows(false, t => Put("/api/changelog-files", new { remote = t.Remote, trunk = "main", sha = "abc", runner = "r" }))),
 
         // A hidden repository answers what an unbound remote answers.
+        ("SecondTriesController.PostSecondTries", Rows(false, t => Post("/api/second-tries", new { remote = t.Remote, runId = "1", runUrl = "https://ci.example/runs/1", ranAt = "2026-01-01T00:00:00Z", cases = new[] { new { name = "a case" } } })) with { LikeUnbound = true }),
         ("TrunkBuildController.PutTrunkBuild", Rows(false, t => Put("/api/trunk-builds", new { remote = t.Remote, trunk = "main", sha = "abc", verdict = "passed", runner = "r" })) with { LikeUnbound = true }),
         ("PlaybookFileController.PutPlaybookFile", Rows(false, t => Put("/api/playbook-files", new { remote = t.Remote, trunk = "main", sha = "abc", runner = "r" })) with { LikeUnbound = true }),
         ("DependencyFileController.PutDependencyFile", Rows(false, t => Put("/api/dependency-files", new { remote = t.Remote, trunk = "main", sha = "abc", runner = "r" })) with { LikeUnbound = true }),
@@ -714,6 +715,7 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutRunnersWorkContributions", Lookup(t => Put($"/api/projects/{t.ProjectId}/runners-work-contributions", new { runnersWorkContributions = false }))),
         ("ProjectsController.PutFilesContributions", Lookup(t => Put($"/api/projects/{t.ProjectId}/files-contributions", new { filesContributions = false }))),
         ("ProjectsController.PutAllowsUnsignedCommits", Lookup(t => Put($"/api/projects/{t.ProjectId}/allows-unsigned-commits", new { allowsUnsignedCommits = true }))),
+        ("ProjectsController.PutFilesSecondTryTickets", Lookup(t => Put($"/api/projects/{t.ProjectId}/files-second-try-tickets", new { filesSecondTryTickets = true }))),
         ("ProjectsController.PutKeysPickModels", Lookup(t => Put($"/api/projects/{t.ProjectId}/keys-pick-models", new { keysPickModels = true }))),
         ("ProjectsController.PutDecisionsLimit", Lookup(t => Put($"/api/projects/{t.ProjectId}/decisions-limit", new { decisionsLimit = 3 }))),
         ("ProjectsController.PutQuestionClock", Lookup(t => Put($"/api/projects/{t.ProjectId}/question-clock", new { easyMinutes = 60, hardMinutes = 1440, level = "build" }))),

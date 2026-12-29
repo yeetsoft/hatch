@@ -19,6 +19,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectFilesSecondTryTicketsWriteRequest,
   ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
   ProjectQuestionClockWriteRequest,
@@ -61,6 +62,7 @@ export interface ProjectDraft {
     runnersWorkContributions: boolean;
     filesContributions: boolean;
     allowsUnsignedCommits: boolean;
+    filesSecondTryTickets: boolean;
     keysPickModels: boolean;
     /** Absent reads as on - see Project.screensPitches. */
     screensPitches?: boolean;
@@ -103,6 +105,7 @@ export interface ProjectDraft {
   runnersWorkContributions: boolean;
   filesContributions: boolean;
   allowsUnsignedCommits: boolean;
+  filesSecondTryTickets: boolean;
   keysPickModels: boolean;
   /** Absent reads as on - see Project.screensPitches. */
   screensPitches?: boolean;
@@ -169,6 +172,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
       runnersWorkContributions: project.runnersWorkContributions,
       filesContributions: project.filesContributions,
       allowsUnsignedCommits: project.allowsUnsignedCommits,
+      filesSecondTryTickets: project.filesSecondTryTickets,
       keysPickModels: project.keysPickModels,
       screensPitches: project.screensPitches ?? true,
       onePullRequestPolicy: project.onePullRequestPolicy,
@@ -211,6 +215,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
     runnersWorkContributions: project.runnersWorkContributions,
     filesContributions: project.filesContributions,
     allowsUnsignedCommits: project.allowsUnsignedCommits,
+    filesSecondTryTickets: project.filesSecondTryTickets,
     keysPickModels: project.keysPickModels,
     screensPitches: project.screensPitches ?? true,
     onePullRequestPolicy: project.onePullRequestPolicy,
@@ -320,6 +325,13 @@ export function projectFilesContributionsDiff(draft: ProjectDraft): ProjectFiles
 export function projectAllowsUnsignedCommitsDiff(draft: ProjectDraft): ProjectAllowsUnsignedCommitsWriteRequest | null {
   return draft.allowsUnsignedCommits !== draft.known.allowsUnsignedCommits
     ? { allowsUnsignedCommits: draft.allowsUnsignedCommits }
+    : null;
+}
+
+/** Whether the board files bugs for second tries, or null when it was not changed. */
+export function projectFilesSecondTryTicketsDiff(draft: ProjectDraft): ProjectFilesSecondTryTicketsWriteRequest | null {
+  return draft.filesSecondTryTickets !== draft.known.filesSecondTryTickets
+    ? { filesSecondTryTickets: draft.filesSecondTryTickets }
     : null;
 }
 

@@ -216,6 +216,12 @@ export interface Project {
   allowsUnsignedCommitsBy: string | null;
   /** When allowsUnsignedCommits was last changed on this project, or null until the first write. */
   allowsUnsignedCommitsAt: string | null;
+  /** Whether the board files a bug for a test that keeps needing a second try. On until an owner says otherwise. See ProjectDto.FilesSecondTryTickets. */
+  filesSecondTryTickets: boolean;
+  /** Who last changed filesSecondTryTickets, or null until the first write. */
+  filesSecondTryTicketsBy: string | null;
+  /** When filesSecondTryTickets was last changed on this project, or null until the first write. */
+  filesSecondTryTicketsAt: string | null;
   /** Whether an API key may set an issue's picks here, only where there is none or lower. On by default, and an owner can turn it off. */
   keysPickModels: boolean;
   /** Who last changed keysPickModels, or null until the first write. */
@@ -2249,6 +2255,11 @@ export interface ProjectFilesContributionsWriteRequest {
 /** A write to whether a project allows unsigned commits. See ProjectAllowsUnsignedCommitsWriteRequest (Hatch.Contracts). */
 export interface ProjectAllowsUnsignedCommitsWriteRequest {
   allowsUnsignedCommits: boolean;
+}
+
+/** A write to whether a project files bugs for second tries. See ProjectFilesSecondTryTicketsWriteRequest (Hatch.Contracts). */
+export interface ProjectFilesSecondTryTicketsWriteRequest {
+  filesSecondTryTickets: boolean;
 }
 
 export interface ProjectKeysPickModelsWriteRequest {

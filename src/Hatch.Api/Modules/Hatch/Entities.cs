@@ -493,6 +493,26 @@ public class EfHatchProject
     public DateTimeOffset? AllowsUnsignedCommitsAt { get; set; }
 
     /// <summary>
+    /// Whether the board files a bug for a test of this project that keeps needing a second try - see
+    /// <see cref="SecondTriesController"/>. On until an owner turns it off. Written only by
+    /// <see cref="ProjectsController.PutFilesSecondTryTickets"/>.
+    /// </summary>
+    public bool FilesSecondTryTickets { get; set; } = true;
+
+    /// <summary>
+    /// Who last changed <see cref="FilesSecondTryTickets"/>, as a name rather than a key, and null
+    /// until the first change. Written only by <see cref="ProjectsController.PutFilesSecondTryTickets"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? FilesSecondTryTicketsBy { get; set; }
+
+    /// <summary>
+    /// When <see cref="FilesSecondTryTickets"/> was last changed. Null until the
+    /// first change. Written only by <see cref="ProjectsController.PutFilesSecondTryTickets"/>.
+    /// </summary>
+    public DateTimeOffset? FilesSecondTryTicketsAt { get; set; }
+
+    /// <summary>
     /// Whether an API key may set an issue's picks in this project, and then
     /// only where there is none or lower than the one held. On by default, and
     /// an owner can turn it off. The rule is <see cref="PickWrites"/>. Written
@@ -1608,6 +1628,57 @@ public class EfHatchProjectKnownFailure
     /// <summary>Why it was retired, where a reason was given.</summary>
     [MaxLength(global::Hatch.Contracts.KnownFailureRetireRequest.MaxNote)]
     public string? RetiredNote { get; set; }
+}
+
+/// <summary>
+/// One test that needed a second try in one run of a project's checks. See <see cref="SecondTriesController"/>:
+/// the rows are what says a test has done it twice, and which ticket holds it. Never pruned.
+/// </summary>
+[Table("SecondTries")]
+[Index(nameof(Canonical), nameof(Case), nameof(RunId), IsUnique = true)]
+[Index(nameof(ProjectId), nameof(Case))]
+[Index(nameof(IssueId))]
+public class EfHatchSecondTry
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The project the repository bound when the run was reported.</summary>
+    public int ProjectId { get; set; }
+
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The repository, in <see cref="RemoteIdentity"/>'s form.</summary>
+    public required string Canonical { get; set; }
+
+    [MaxLength(global::Hatch.Contracts.SecondTryCase.MaxName)]
+    public required string Case { get; set; }
+
+    [MaxLength(global::Hatch.Contracts.SecondTriesRequest.MaxRunId)]
+    public required string RunId { get; set; }
+
+    [MaxLength(global::Hatch.Contracts.SecondTriesRequest.MaxRunUrl)]
+    public required string RunUrl { get; set; }
+
+    [MaxLength(global::Hatch.Contracts.SecondTriesRequest.MaxBranch)]
+    public string? Branch { get; set; }
+
+    [MaxLength(global::Hatch.Contracts.SecondTryCase.MaxError)]
+    public string? Error { get; set; }
+
+    /// <summary>When the run finished, as reported, in UTC.</summary>
+    public required DateTimeOffset RanAt { get; set; }
+
+    /// <summary>When the board stored the row.</summary>
+    public required DateTimeOffset RecordedAt { get; set; }
+
+    /// <summary>The ticket this run is on. Null until there is one, and again if that ticket is deleted.</summary>
+    public long? IssueId { get; set; }
+
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>Whether storing this row filed a new bug. One row per bug, which is what the daily limit counts.</summary>
+    public bool Filed { get; set; }
 }
 
 /// <summary>

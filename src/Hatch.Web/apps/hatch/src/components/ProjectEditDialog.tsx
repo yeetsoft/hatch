@@ -18,6 +18,7 @@ import {
   putProjectRunnersWorkContributions,
   putProjectFilesContributions,
   putProjectAllowsUnsignedCommits,
+  putProjectFilesSecondTryTickets,
   putProjectKeysPickModels,
   putProjectDecisionsLimit,
   putProjectQuestionClock,
@@ -55,6 +56,7 @@ import {
   projectRunnersWorkContributionsDiff,
   projectFilesContributionsDiff,
   projectAllowsUnsignedCommitsDiff,
+  projectFilesSecondTryTicketsDiff,
   projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
   projectQuestionClockDiff,
@@ -276,6 +278,7 @@ export function ProjectEditDialog({
     const runnersWorkContributionsDiff = projectRunnersWorkContributionsDiff(draft!);
     const filesContributionsDiff = projectFilesContributionsDiff(draft!);
     const allowsUnsignedCommitsDiff = projectAllowsUnsignedCommitsDiff(draft!);
+    const filesSecondTryTicketsDiff = projectFilesSecondTryTicketsDiff(draft!);
     const keysPickModelsDiff = projectKeysPickModelsDiff(draft!);
     const decisionsLimitDiff = projectDecisionsLimitDiff(draft!);
     const questionClockDiff = projectQuestionClockDiff(draft!);
@@ -298,6 +301,7 @@ export function ProjectEditDialog({
       runnersWorkContributionsDiff === null &&
       filesContributionsDiff === null &&
       allowsUnsignedCommitsDiff === null &&
+      filesSecondTryTicketsDiff === null &&
       keysPickModelsDiff === null &&
       decisionsLimitDiff === null &&
       questionClockDiff === null &&
@@ -342,6 +346,8 @@ export function ProjectEditDialog({
       if (filesContributionsDiff !== null) await putProjectFilesContributions(project!.id, filesContributionsDiff);
       if (allowsUnsignedCommitsDiff !== null)
         await putProjectAllowsUnsignedCommits(project!.id, allowsUnsignedCommitsDiff);
+      if (filesSecondTryTicketsDiff !== null)
+        await putProjectFilesSecondTryTickets(project!.id, filesSecondTryTicketsDiff);
       if (keysPickModelsDiff !== null) await putProjectKeysPickModels(project!.id, keysPickModelsDiff);
       if (decisionsLimitDiff !== null) await putProjectDecisionsLimit(project!.id, decisionsLimitDiff);
       if (storiesOnEpicsDiff !== null) await putProjectStoriesOnEpics(project!.id, storiesOnEpicsDiff);
@@ -872,6 +878,23 @@ export function ProjectEditDialog({
             <label>
               <input
                 type="checkbox"
+                checked={draft.filesSecondTryTickets}
+                onChange={(e) => setDraft((d) => d && { ...d, filesSecondTryTickets: e.target.checked })}
+              />
+              File a bug for a test that keeps needing a second try
+            </label>
+            <p className="hatch-section-hint text-muted">
+              Two such runs within seven days file one bug. Off, second tries are not recorded.
+            </p>
+            {(project.filesSecondTryTicketsBy || project.filesSecondTryTicketsAt) && (
+              <p className="hatch-section-hint text-muted">
+                set by {project.filesSecondTryTicketsBy} on{' '}
+                {project.filesSecondTryTicketsAt ? new Date(project.filesSecondTryTicketsAt).toLocaleDateString() : ''}
+              </p>
+            )}
+            <label>
+              <input
+                type="checkbox"
                 checked={draft.keysPickModels}
                 onChange={(e) => setDraft((d) => d && { ...d, keysPickModels: e.target.checked })}
               />
@@ -991,6 +1014,15 @@ export function ProjectEditDialog({
                 Allows only signed commits
                 {project.allowsUnsignedCommitsBy || project.allowsUnsignedCommitsAt
                   ? `, set by ${project.allowsUnsignedCommitsBy ?? 'unknown'} on ${project.allowsUnsignedCommitsAt ? new Date(project.allowsUnsignedCommitsAt).toLocaleDateString() : 'an unknown date'}`
+                  : ''}
+                .
+              </p>
+            )}
+            {!project.filesSecondTryTickets && (
+              <p>
+                Files no bugs for tests that need a second try
+                {project.filesSecondTryTicketsBy || project.filesSecondTryTicketsAt
+                  ? `, set by ${project.filesSecondTryTicketsBy ?? 'unknown'} on ${project.filesSecondTryTicketsAt ? new Date(project.filesSecondTryTicketsAt).toLocaleDateString() : 'an unknown date'}`
                   : ''}
                 .
               </p>

@@ -149,7 +149,7 @@ public sealed class BoardVersion
         typeof(EfHatchAwayReturnDecision),
         typeof(EfHatchPersonReadinessView), typeof(EfHatchPersonReadinessOpens),
         typeof(EfHatchPersonHome), typeof(EfHatchPersonClock), typeof(EfHatchPersonRounding), typeof(EfHatchPersonVisit), typeof(EfHatchWorkSession), typeof(EfHatchWorkSessionEntry),
-        typeof(EfHatchProjectLogo), typeof(EfHatchProjectLadder), typeof(EfHatchLadderProposal), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchProjectEvent), typeof(EfHatchArea), typeof(EfHatchAreaLevel), typeof(EfHatchAreaNumber), typeof(EfHatchAreaClimb), typeof(EfHatchAreaClimbIssue),
+        typeof(EfHatchProjectLogo), typeof(EfHatchProjectLadder), typeof(EfHatchLadderProposal), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchSecondTry), typeof(EfHatchProjectEvent), typeof(EfHatchArea), typeof(EfHatchAreaLevel), typeof(EfHatchAreaNumber), typeof(EfHatchAreaClimb), typeof(EfHatchAreaClimbIssue),
         typeof(EfHatchDream), typeof(EfHatchDreamThread), typeof(EfHatchDreamRemand),
         // Search vectors, on their main table's row. Postgres computes them, and nothing saves one.
         typeof(EfHatchIssueSearch), typeof(EfHatchCommentSearch), typeof(EfHatchWorkLogSearch), typeof(EfHatchDreamSearch),
