@@ -143,7 +143,7 @@ public class IssueTodosTests(ITestOutputHelper output)
             // A row opens its todo in Peck.
             await deadline.BoundAsync("following the waiting todo", () => harness.Page!.Locator($"{Rows} a:text-is(\"{waiting}\")").ClickAsync());
             await harness.WaitForVisibleAsync(deadline, ".peck-ticket-card");
-            await deadline.BoundAsync("waiting for Peck's address", () => harness.Page!.WaitForURLAsync($"**/peck/lists/HALL/todos/{waiting}"));
+            await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, $"**/peck/lists/HALL/todos/{waiting}");
 
             // Sam signs in on the same browser and opens the same page: it is drawn, with no section.
             await harness.OpenAsync(deadline, baseUrl, "/auth/");

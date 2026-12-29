@@ -86,7 +86,7 @@ public class NewIssueOneDialogTests(ITestOutputHelper output)
         await harness.WaitForVisibleAsync(deadline, Prompt);
         await deadline.BoundAsync($"typing {command}", () => page.Locator(Prompt).FillAsync(command));
         await deadline.BoundAsync("running the command", () => page.Keyboard.PressAsync("Enter"));
-        await deadline.BoundAsync("waiting for the page", () => page.WaitForURLAsync(urlGlob));
+        await E2eHarness.WaitForAddressAsync(deadline, page, urlGlob);
     }
 
     private static async Task SeedProjectAsync(IServiceProvider services)

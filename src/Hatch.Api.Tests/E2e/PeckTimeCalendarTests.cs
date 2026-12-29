@@ -174,7 +174,7 @@ public class PeckTimeCalendarTests(ITestOutputHelper output)
             // Calendar, at a computer's width.
             await harness.SetViewportAsync(deadline, 1280, 900);
             await deadline.BoundAsync("pressing Calendar", () => page.GetByRole(AriaRole.Button, new() { Name = "Calendar", Exact = true }).ClickAsync());
-            await deadline.BoundAsync("waiting for the address", () => page.WaitForURLAsync($"**/peck/time?month={before}&view=calendar"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, $"**/peck/time?month={before}&view=calendar");
             await harness.WaitForVisibleAsync(deadline, "[role=grid]");
             var calendar = await ReadAsync(harness, deadline);
             output.WriteLine($"calendar: {calendar}");
@@ -224,7 +224,7 @@ public class PeckTimeCalendarTests(ITestOutputHelper output)
 
             // Pressing +2 more opens the list at that day, with its heading focused.
             await deadline.BoundAsync("pressing +2 more", () => page.Locator($"[data-day='{Day(before, 10)}'] .peck-cal-more").ClickAsync());
-            await deadline.BoundAsync("waiting for the list", () => page.WaitForURLAsync($"**/peck/time?month={before}&day={Day(before, 10)}"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, $"**/peck/time?month={before}&day={Day(before, 10)}");
             await harness.WaitForVisibleAsync(deadline, $"#time-day-{Day(before, 10)}");
             var opened = await ReadAsync(harness, deadline);
             Assert.Equal($"time-day-{Day(before, 10)}", opened.GetProperty("focusedHeading").GetString());
@@ -236,19 +236,19 @@ public class PeckTimeCalendarTests(ITestOutputHelper output)
             await deadline.BoundAsync("going back", () => page.GoBackAsync());
             await harness.WaitForVisibleAsync(deadline, "[role=grid]");
             await deadline.BoundAsync("pressing a session", () => page.Locator($"[data-day='{Day(before, 20)}'] .peck-cal-session").ClickAsync());
-            await deadline.BoundAsync("waiting for the session's page", () => page.WaitForURLAsync("**/peck/time/*"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/peck/time/*");
             await deadline.BoundAsync("going back to the calendar", () => page.GoBackAsync());
             await harness.WaitForVisibleAsync(deadline, "[role=grid]");
 
             // Pressing a day's Add opens the form with that day filled in.
             await deadline.BoundAsync("pressing Add", () => page.Locator($"[data-day='{Day(before, 20)}'] .peck-cal-add").ClickAsync());
-            await deadline.BoundAsync("waiting for the form", () => page.WaitForURLAsync($"**/peck/time/new?day={Day(before, 20)}"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, $"**/peck/time/new?day={Day(before, 20)}");
             await deadline.BoundAsync("reading the form's day", () => Assertions.Expect(page.GetByLabel("Day")).ToHaveValueAsync(Day(before, 20)));
 
             // This month: today is marked, the running session is drawn on its day and in no total.
             await harness.SetViewportAsync(deadline, 1280, 900);
             await harness.GoToAsync(deadline, "/peck/time?view=calendar");
-            await deadline.BoundAsync("waiting for this month", () => page.WaitForURLAsync("**/peck/time?month=*&view=calendar"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/peck/time?month=*&view=calendar");
             await harness.WaitForVisibleAsync(deadline, ".peck-cal-session--running");
             var current = await ReadAsync(harness, deadline);
             output.WriteLine($"this month: {current}");

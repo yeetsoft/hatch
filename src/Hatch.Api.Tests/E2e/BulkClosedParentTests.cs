@@ -68,7 +68,7 @@ public class BulkClosedParentTests(ITestOutputHelper output)
             // The old address opens Search with bulk edit on, replacing its own history entry.
             await harness.OpenAsync(deadline, baseUrl, "/bulk");
             var page = harness.Page!;
-            // Polled, not WaitForURLAsync: with the address already /search?bulk=1 it never returned
+            // Polled, not the page's address wait: with the address already /search?bulk=1 it never returned
             // (HA-3485), the app having replaced the address in place rather than navigated.
             await harness.WaitForFunctionAsync(
                 deadline,

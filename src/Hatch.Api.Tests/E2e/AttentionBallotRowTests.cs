@@ -125,7 +125,7 @@ public class AttentionBallotRowTests(ITestOutputHelper output)
     }
 
     private static Task WaitForPathAsync(E2eHarness harness, Deadline deadline, string path) =>
-        deadline.BoundAsync($"waiting for {path}", () => harness.Page!.WaitForURLAsync($"**{path}"));
+        E2eHarness.WaitForAddressAsync(deadline, harness.Page!, $"**{path}");
 
     /// <summary>The attention read with <paramref name="count"/> questions waiting, oldest first.</summary>
     private static Task StubAttention(IBrowserContext context, int count)

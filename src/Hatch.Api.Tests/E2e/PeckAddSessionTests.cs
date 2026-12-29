@@ -149,12 +149,12 @@ public class PeckAddSessionTests(ITestOutputHelper output)
 
             // The way in, from this month: Add a session is in the masthead, and opens on today.
             await harness.GoToAsync(deadline, "/peck/time");
-            await deadline.BoundAsync("waiting for the month", () => page.WaitForURLAsync("**/peck/time?month=*"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/peck/time?month=*");
             await deadline.BoundAsync("waiting for the link", () => Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Add a session", Exact = true })).ToBeVisibleAsync());
             Assert.Equal("/peck/time/new", (await ReadAsync(harness, deadline)).GetProperty("addHref").GetString());
             await ShotsAsync(harness, deadline, "1-time-page");
             await deadline.BoundAsync("pressing Add a session", () => page.GetByRole(AriaRole.Link, new() { Name = "Add a session", Exact = true }).ClickAsync());
-            await deadline.BoundAsync("waiting for the form", () => page.WaitForURLAsync("**/peck/time/new"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/peck/time/new");
             await harness.WaitForVisibleAsync(deadline, ".peck-session-form");
             var blank = await ReadAsync(harness, deadline);
             output.WriteLine($"blank: {blank}");
@@ -213,7 +213,7 @@ public class PeckAddSessionTests(ITestOutputHelper output)
             await deadline.BoundAsync("typing a clear end", () => Box(page, "End").FillAsync("15:00"));
             await deadline.BoundAsync("moving the note back", () => Box(page, "Time of note 1").FillAsync("13:30"));
             await deadline.BoundAsync("saving", () => page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync());
-            await deadline.BoundAsync("landing on Time", () => page.WaitForURLAsync($"**/peck/time?month={month}"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, $"**/peck/time?month={month}");
             await deadline.BoundAsync("reading Time", () => Assertions.Expect(page.Locator(".peck-time-session")).ToHaveCountAsync(2));
             var landed = await ReadAsync(harness, deadline);
             output.WriteLine($"landed: {landed}");
@@ -225,7 +225,7 @@ public class PeckAddSessionTests(ITestOutputHelper output)
             await deadline.BoundAsync("pressing Add a session", () => page.GetByRole(AriaRole.Link, new() { Name = "Add a session", Exact = true }).ClickAsync());
             await harness.WaitForVisibleAsync(deadline, ".peck-session-form");
             await deadline.BoundAsync("pressing Cancel", () => page.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync());
-            await deadline.BoundAsync("back on Time", () => page.WaitForURLAsync($"**/peck/time?month={month}"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, $"**/peck/time?month={month}");
             await deadline.BoundAsync("reading Time again", () => Assertions.Expect(page.Locator(".peck-time-session")).ToHaveCountAsync(2));
 
             harness.AssertNoPageErrors();

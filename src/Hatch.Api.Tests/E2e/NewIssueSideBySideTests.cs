@@ -230,7 +230,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
 
             // File and open in the second: the page changes, the other two stay over it with what was typed.
             await deadline.BoundAsync("pressing File and open in the second", () => page.Locator(Panel).Nth(1).Locator("button:text-is(\"File and open\")").ClickAsync());
-            await deadline.BoundAsync("waiting for the issue's page", () => page.WaitForURLAsync("**/issues/*"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/issues/*");
             await PanelCountAsync(page, 2);
             Assert.Equal(["Refuse me", "Stay put"], new[] { await Title(page, 0).InputValueAsync(), await Title(page, 1).InputValueAsync() });
             output.WriteLine("over the issue: " + await harness.ScreenshotAsync(deadline, "1-over-the-issue"));

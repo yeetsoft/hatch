@@ -55,7 +55,7 @@ public class NewIssueFileAndOpenInNewTabTests(ITestOutputHelper output)
 
             var tab = await deadline.BoundAsync("pressing File and open in new tab", () =>
                 page.Context.RunAndWaitForPageAsync(() => page.Locator(FileInNewTab).ClickAsync()));
-            await deadline.BoundAsync("waiting for the issue's page in the new tab", () => tab.WaitForURLAsync("**/issues/*"));
+            await E2eHarness.WaitForAddressAsync(deadline, tab, "**/issues/*");
 
             var opened = new Uri(tab.Url);
             output.WriteLine($"tab: {opened.PathAndQuery}");
@@ -119,7 +119,7 @@ public class NewIssueFileAndOpenInNewTabTests(ITestOutputHelper output)
 
             var tab = await deadline.BoundAsync("pressing File and open in new tab", () =>
                 page.Context.RunAndWaitForPageAsync(() => page.Locator(FileInNewTab).ClickAsync()));
-            await deadline.BoundAsync("waiting for the issue's page in the new tab", () => tab.WaitForURLAsync("**/issues/*"));
+            await E2eHarness.WaitForAddressAsync(deadline, tab, "**/issues/*");
 
             var opened = new Uri(tab.Url);
             output.WriteLine($"tab: {opened.PathAndQuery}");

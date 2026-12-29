@@ -87,7 +87,7 @@ public class BoardHealthPastNormalTests(ITestOutputHelper output)
                 Assert.Equal("A", await Tag(harness, deadline, control));
                 await AssertFingerHighAsync(harness, deadline, control, phone);
                 await harness.ClickAsync(deadline, control);
-                await deadline.BoundAsync("waiting for the issue", () => page.WaitForURLAsync("**/issues/HLT-1"));
+                await E2eHarness.WaitForAddressAsync(deadline, page, "**/issues/HLT-1");
                 Assert.Equal(0, await page.Locator("[role='dialog']").CountAsync());
                 await harness.GoToAsync(deadline, "/");
                 await harness.WaitForFirstColumnAsync(deadline);

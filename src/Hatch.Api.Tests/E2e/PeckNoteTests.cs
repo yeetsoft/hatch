@@ -178,7 +178,7 @@ public class PeckNoteTests(ITestOutputHelper output)
             // The button opens the form, which has no such button of its own.
             await harness.ClickAsync(deadline, BarNoteButton);
             await harness.WaitForVisibleAsync(deadline, Box);
-            await deadline.BoundAsync("waiting for the address", () => page.WaitForURLAsync("**/peck/note"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/peck/note");
             Assert.Equal(0, await page.Locator(BarNoteButton).CountAsync());
             await deadline.BoundAsync("reading the empty notes", () => Assertions.Expect(page.GetByText("No notes yet.")).ToBeVisibleAsync());
             var empty = await ReadAsync(harness, deadline);
@@ -218,7 +218,7 @@ public class PeckNoteTests(ITestOutputHelper output)
             // A draft stays through leaving the form and through a reload, and goes on a save.
             await deadline.BoundAsync("typing a draft", () => page.Keyboard.TypeAsync("half a thought"));
             await harness.ClickAsync(deadline, ".peck-todo-back");
-            await deadline.BoundAsync("waiting for the list", () => page.WaitForURLAsync($"**/peck/lists/{ListKey}"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, $"**/peck/lists/{ListKey}");
             await harness.WaitForVisibleAsync(deadline, BarNoteButton);
             await harness.ClickAsync(deadline, BarNoteButton);
             await harness.WaitForVisibleAsync(deadline, Box);

@@ -111,7 +111,7 @@ public class AssistantPanelFocusTests(ITestOutputHelper output)
             Assert.False(await Focused(harness, deadline, Box), "the box took focus on a reload");
             await harness.ClickAsync(deadline, ".hatch-primary-nav button:text-is(\"Track\")");
             await harness.ClickAsync(deadline, ".hatch-primary-nav .hatch-menu__item[href$='/ambitions']");
-            await deadline.BoundAsync("waiting for Ambitions", () => page.WaitForURLAsync("**/ambitions**"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/ambitions**");
             await harness.WaitForVisibleAsync(deadline, Box);
             Assert.False(await Focused(harness, deadline, Box), "the box took focus on a change of page");
             await deadline.BoundAsync("pressing Escape", () => page.Keyboard.PressAsync("Escape"));
@@ -123,7 +123,7 @@ public class AssistantPanelFocusTests(ITestOutputHelper output)
                 await harness.ClickAsync(deadline, Entry);
                 await harness.WaitForVisibleAsync(deadline, Box);
                 await harness.ClickAsync(deadline, $"{Head} button[aria-label='Open as a page']");
-                await deadline.BoundAsync("waiting for the page", () => page.WaitForURLAsync("**/assistant"));
+                await E2eHarness.WaitForAddressAsync(deadline, page, "**/assistant");
                 await harness.WaitForVisibleAsync(deadline, EntryLink);
                 await deadline.BoundAsync("going back", () => page.GoBackAsync());
                 await harness.WaitForVisibleAsync(deadline, Entry);
@@ -164,7 +164,7 @@ public class AssistantPanelFocusTests(ITestOutputHelper output)
             await deadline.BoundAsync("typing", () => page.Locator(Prompt).FillAsync(">ask"));
             await deadline.BoundAsync("taking Ask the Assistant", () =>
                 page.Locator($"{Options}:has(.hatch-omni-title:text-is('Ask the Assistant'))").First.ClickAsync());
-            await deadline.BoundAsync("waiting for the page", () => page.WaitForURLAsync("**/assistant**"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/assistant**");
             await harness.WaitForVisibleAsync(deadline, Offer);
             Assert.Equal([$"Ask about {task.Key}"], await page.Locator(Offer).AllInnerTextsAsync());
             Assert.Equal(0, await Count(harness, deadline, Docked));
