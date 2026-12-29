@@ -831,6 +831,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<CommentDto?> CommentAsync(string key, string body, CancellationToken ct, string? kind = null) =>
         Client.PostAsync<CommentDto>($"/api/issues/{key}/comments", new CommentCreateRequest(body, Kind: kind), ct);
 
+    /// <summary>
+    /// The tests one finished run passed only on a second try - <c>POST /api/second-tries</c>. A non-2xx throws
+    /// <see cref="HatchException"/> carrying the status, for the caller to tell a board that does not know the
+    /// route (<c>404</c>) from one that refused this report.
+    /// </summary>
+    public Task<List<SecondTryOutcomeDto>?> SecondTriesAsync(SecondTriesRequest request, CancellationToken ct) =>
+        Client.PostAsync<List<SecondTryOutcomeDto>>("/api/second-tries", request, ct);
+
     /// <summary>The open todos the calling key or person has, in every list it was let into - <c>GET /api/todos/mine</c>.</summary>
     public Task<MineTodosDto?> MineTodosAsync(CancellationToken ct) =>
         Client.GetAsync<MineTodosDto>("/api/todos/mine", ct);

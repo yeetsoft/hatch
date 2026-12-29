@@ -147,6 +147,12 @@ internal sealed class WatchedForge(IForge inner, Runtime runtime, string path, s
     public async Task<PullRequestListAnswer> ReadOpenPullRequestsAsync(CancellationToken ct) =>
         await Watch(await inner.ReadOpenPullRequestsAsync(ct), a => a.Why, ct);
 
+    public async Task<FinishedRunsAnswer> ReadFinishedRunsAsync(CancellationToken ct) =>
+        await Watch(await inner.ReadFinishedRunsAsync(ct), a => a.Why, ct);
+
+    public async Task<RunMarksAnswer> ReadRunMarksAsync(long suite, CancellationToken ct) =>
+        await Watch(await inner.ReadRunMarksAsync(suite, ct), a => a.Why, ct);
+
     public async Task<AssociationAnswer> ReadAssociationAsync(long number, CancellationToken ct) =>
         await Watch(await inner.ReadAssociationAsync(number, ct), a => a.Why, ct);
 

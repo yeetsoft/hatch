@@ -672,6 +672,8 @@ public sealed class ForgeSignInTests
         h.Forge.UpdateAnswer = new UpdateAnswer(null, "no");
         h.Forge.RerunAnswer = new RerunAnswer(null, "no");
         h.Forge.OpenAnswer = new PullRequestOpenAnswer(null, "no");
+        h.Forge.FinishedRuns = new FinishedRunsAnswer(null, "no");
+        h.Forge.RunMarks = new RunMarksAnswer(null, "no");
 
         async Task Asks(Func<IForge, Task> call)
         {
@@ -683,6 +685,8 @@ public sealed class ForgeSignInTests
 
         await Asks(f => f.ReadPullRequestAsync("u", default));
         await Asks(f => f.ReadOpenPullRequestsAsync(default));
+        await Asks(f => f.ReadFinishedRunsAsync(default));
+        await Asks(f => f.ReadRunMarksAsync(1, default));
         await Asks(f => f.ReadAssociationAsync(1, default));
         await Asks(f => f.MergeAsync("u", "s", default));
         await Asks(f => f.ReadBodyAsync("u", default));

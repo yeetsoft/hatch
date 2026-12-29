@@ -54,6 +54,7 @@ public sealed class MergeTrain : IAsyncDisposable
     private bool _saidNoFinishedRoute;
     private HashSet<string> _saidBefore = [];
     private readonly OutsideFiler _filer = new();
+    private readonly SecondTrySweep _secondTries = new();
     private readonly PullRequestRepair _repair = new();
     private readonly WaitingPullRequestOpener _opener = new();
 
@@ -409,6 +410,10 @@ public sealed class MergeTrain : IAsyncDisposable
         // Last, and for the same reason: it writes to nothing but the board,
         // whose route re-judges the row itself.
         await CarryLandedAsync(runtime, complain, review, ct);
+
+        // After every merge step, so a look at the forge's finished runs never delays a merge. It reads the
+        // forge and writes the board, and touches no git and no tree.
+        await ReportSecondTriesAsync(runtime, complain, ct);
     }
 
     /// <summary>
@@ -682,6 +687,23 @@ public sealed class MergeTrain : IAsyncDisposable
         catch (Exception e) when (e is not OperationCanceledException)
         {
             complain($"hatch: could not file outside pull requests - {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The second-try half: the finished runs of a repository this runner drives are read for the tests that
+    /// passed only on a second try, and the board is told - see <see cref="SecondTrySweep"/>. The outer
+    /// try/catch keeps anything unanticipated here from ending the tick.
+    /// </summary>
+    private async Task ReportSecondTriesAsync(Runtime runtime, Action<string> complain, CancellationToken ct)
+    {
+        try
+        {
+            await _secondTries.SweepAsync(runtime, complain, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            complain($"hatch: could not report tests that needed a second try - {e.Message}");
         }
     }
 

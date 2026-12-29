@@ -138,6 +138,13 @@ started with, since there is no train for it to drive; a project named for it
 ends that wait at once. A runner older than the field
 sends none, and the board keeps what it last heard.
 
+**Finished test runs.** On the same ticks the driver of a project also reads
+the finished CI runs of its repositories, for the tests that passed only on a
+second try, and reports them to the board. It looks at each checkout every
+5 minutes, reads the checks of at most 10 runs a look, takes none older than 7
+days, and leaves out runs from forks. See
+[tests that need a second try](review-pull-requests-and-the-merge-train#tests-that-need-a-second-try).
+
 That page carries a command reference beneath the download, so a person who
 has just downloaded `hatch` has it in front of them. The whole reference is
 the [CLI reference](cli-reference).
