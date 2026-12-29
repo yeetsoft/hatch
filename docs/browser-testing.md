@@ -167,6 +167,13 @@ after 30s: ` followed by "nothing on the page matches it", "it is on the page
 but hidden", "it is visible but disabled", or "it is visible and enabled but
 something else was in the way". Read that sentence before touching the wait.
 
+`BrowserWaitRulesTests` fails the build on a new `WaitForURLAsync` call
+anywhere under `src/Hatch.Api.Tests/E2e/`, naming `WaitForAddressAsync`
+instead. It also counts every `Task.Delay`/`WaitForTimeoutAsync` against that
+file's number in `E2e/PauseCounts.txt` (0 where the file is unlisted); a
+deliberate pause clears it with a `// Pause: <reason>` comment on the line
+above it.
+
 ## Render any page with no code written
 
 The screenshot CLI renders one URL to one image. It is `playwright.ps1`, built
