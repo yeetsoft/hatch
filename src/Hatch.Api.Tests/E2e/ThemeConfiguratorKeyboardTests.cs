@@ -266,9 +266,9 @@ public class ThemeConfiguratorKeyboardTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The control and ten pixels around it, once two frames in a row agree, so a transition has finished easing in or out.
-    /// Two equal frames can also mean the transition has not started painting (the first time WebKit composites an element
-    /// on a page), so the comparison only begins after a pause longer than the outline's 0.2s transition.
+    /// The control and ten pixels around it, once two frames in a row agree. Animations are disabled for each shot: Playwright
+    /// finishes every running CSS transition (the outline's 0.2s ease) before it paints, so a shot shows the settled ring
+    /// however far WebKit has advanced the transition on a busy runner. The two-frame comparison stays as a backstop.
     /// </summary>
     private static async Task<byte[]> ClipAsync(E2eHarness harness, Deadline deadline, string selector)
     {
@@ -280,12 +280,12 @@ public class ThemeConfiguratorKeyboardTests(ITestOutputHelper output)
             X = Math.Max(0, box.X - pad), Y = Math.Max(0, box.Y - pad), Width = box.Width + 2 * pad, Height = box.Height + 2 * pad,
         };
 
-        await Task.Delay(250);
-
         byte[] last = [];
         for (var i = 0; i < 20; i++)
         {
-            var shot = await deadline.BoundAsync("shooting the control", () => harness.Page!.ScreenshotAsync(new() { Clip = clip }));
+            var shot = await deadline.BoundAsync(
+                "shooting the control",
+                () => harness.Page!.ScreenshotAsync(new() { Clip = clip, Animations = ScreenshotAnimations.Disabled }));
             if (shot.SequenceEqual(last)) return shot;
             last = shot;
             await Task.Delay(100);
