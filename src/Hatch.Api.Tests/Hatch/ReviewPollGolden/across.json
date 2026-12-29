@@ -50,7 +50,8 @@
     "branch": "ha-2-branch",
     "waitingPullRequest": null,
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   },
   {
     "key": "AER-3",
@@ -103,7 +104,8 @@
     "branch": "ha-3-branch",
     "waitingPullRequest": null,
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   },
   {
     "key": "BEE-3",
@@ -128,6 +130,7 @@
     "branch": null,
     "waitingPullRequest": null,
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   }
 ]

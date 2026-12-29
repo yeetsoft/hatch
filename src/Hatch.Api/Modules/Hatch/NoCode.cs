@@ -100,15 +100,18 @@ public static class NoCode
     }
 
     /// <summary>
-    /// Why a ticket whose pull request changes no files needed no code, in at
+    /// Why a ticket whose pull request had nothing to merge needed no code, in at
     /// most <see cref="NoCodeRequest.MaxLength"/> characters: a long branch
-    /// name is cut short, so the sentence still ends on the trunk.
+    /// name is cut short, so the sentence still ends on the trunk. A
+    /// <paramref name="closed"/> pull request is said to be closed, since it
+    /// still counts the files it had.
     /// </summary>
-    public static string EmptiedReason(string url, string branch, string trunk)
+    public static string EmptiedReason(string url, string branch, string trunk, bool closed = false)
     {
         var last = url.TrimEnd('/').Split('/')[^1];
         var named = last.Length > 0 && last.All(char.IsAsciiDigit) ? $"pull request #{last}" : "the pull request";
-        string Say(string name) => $"{named} changes no files: everything on {name} is already in {trunk}";
+        var what = closed ? "was closed unmerged" : "changes no files";
+        string Say(string name) => $"{named} {what}: everything on {name} is already in {trunk}";
 
         var reason = Say(branch);
         if (reason.Length <= NoCodeRequest.MaxLength) return reason;

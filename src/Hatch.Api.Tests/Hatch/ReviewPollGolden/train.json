@@ -28,7 +28,8 @@
     "branch": "ha-2-branch",
     "waitingPullRequest": null,
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   },
   {
     "key": "AER-4",
@@ -59,7 +60,8 @@
     "branch": "ha-4-branch",
     "waitingPullRequest": null,
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   },
   {
     "key": "AER-8",
@@ -112,7 +114,8 @@
     "branch": "ha-8-branch",
     "waitingPullRequest": null,
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   },
   {
     "key": "AER-5",
@@ -165,7 +168,8 @@
     "branch": "ha-5-branch",
     "waitingPullRequest": null,
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   },
   {
     "key": "AER-6",
@@ -196,7 +200,8 @@
     "branch": "ha-6-branch",
     "waitingPullRequest": null,
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   },
   {
     "key": "AER-7",
@@ -237,6 +242,7 @@
       "canonical": "forge.test/acme/widget"
     },
     "bringCurrent": false,
-    "approveHop": false
+    "approveHop": false,
+    "noCodeDeclared": false
   }
 ]

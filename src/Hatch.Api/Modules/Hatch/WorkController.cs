@@ -647,7 +647,7 @@ public class WorkController(
                     i.PullRequestHeadSince, i.PullRequestHeadBranch, i.PullRequestReviewDecision,
                     i.BroughtCurrentAt, i.BroughtCurrentTrunkSha, i.CreatedBy, i.CreatedAt, i.UpdatedAt,
                     i.WaitingPrTitle, i.WaitingPrBody, i.WaitingPrBranch, i.WaitingPrSha,
-                    i.WaitingPrRemote, i.WaitingPrRunner, i.WaitingPrWhy, i.WaitingPrAt,
+                    i.WaitingPrRemote, i.WaitingPrRunner, i.WaitingPrWhy, i.WaitingPrAt, i.NoCode,
                 })
                 .ToListAsync(ct))
             .Select(i => new EfHatchIssue
@@ -661,7 +661,7 @@ public class WorkController(
                 CreatedBy = i.CreatedBy, CreatedAt = i.CreatedAt, UpdatedAt = i.UpdatedAt,
                 WaitingPrTitle = i.WaitingPrTitle, WaitingPrBody = i.WaitingPrBody, WaitingPrBranch = i.WaitingPrBranch,
                 WaitingPrSha = i.WaitingPrSha, WaitingPrRemote = i.WaitingPrRemote, WaitingPrRunner = i.WaitingPrRunner,
-                WaitingPrWhy = i.WaitingPrWhy, WaitingPrAt = i.WaitingPrAt,
+                WaitingPrWhy = i.WaitingPrWhy, WaitingPrAt = i.WaitingPrAt, NoCode = i.NoCode,
             })
             .ToList();
 
@@ -820,7 +820,8 @@ public class WorkController(
                 recordedBranches.GetValueOrDefault(i.Id),
                 WaitingPullRequest.ToDto(i),
                 bringCurrent,
-                approveHop);
+                approveHop,
+                NoCode.Declared(i));
         }).ToList();
 
         return new ReviewShare.Built(answer, flips.Count > 0 ? flips.Min() : null);
@@ -1769,15 +1770,17 @@ public class WorkController(
     }
 
     /// <summary>
-    /// Declares a ticket whose open pull request changes no files finished with
-    /// no code. The pull request stays recorded, and the close hop carries the
+    /// Declares a ticket whose pull request has nothing to merge finished with
+    /// no code: an open one that changes no files, or one closed unmerged whose
+    /// branch adds nothing to the trunk. The pull request stays recorded, and the close hop carries the
     /// ticket as it does any declared one. A ticket in the merge column goes
     /// back to the review column in the same save, since nothing there is left
     /// to merge and the close hop only reads the review column.
     /// </summary>
     /// <remarks>
-    /// The board cannot see the forge, so "open, and no changed files" is the
-    /// runner's word. Everything the board can see has to agree with it: every
+    /// The board cannot see the forge, so "open, and no changed files" or
+    /// "closed unmerged" (<see cref="PullRequestEmptiedRequest.Closed"/>, which
+    /// changes only the recorded reason) is the runner's word. Everything the board can see has to agree with it: every
     /// bound repository's merge check reads <see cref="MergeVerdicts.None"/>,
     /// and the one branch among them stands at the head the runner read. Two
     /// named branches may mean code that merged in another repository, so that
@@ -1891,7 +1894,7 @@ public class WorkController(
         }
 
         issue.Events.Add(NoCode.Declare(
-            issue, NoCode.EmptiedReason(recorded, branch.Branch!, branch.Trunk), recorded, actor, now));
+            issue, NoCode.EmptiedReason(recorded, branch.Branch!, branch.Trunk, request.Closed), recorded, actor, now));
         await db.SaveChangesAsync(ct);
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);

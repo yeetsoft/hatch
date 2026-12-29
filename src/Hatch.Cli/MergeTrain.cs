@@ -377,7 +377,7 @@ public sealed class MergeTrain : IAsyncDisposable
         // passed a moment ago should not wait for one. It reads the forge and
         // writes the board and touches no git but, rarely, one fetch of origin's refs (a waiting pull request
         // whose branch moved on), which moves no branch and no tree, so it never overlaps a session's work.
-        await ReadBuildsAsync(runtime, complain, review, ct);
+        await ReadBuildsAsync(runtime, complain, review, answers, ct);
 
         // Before the merge half, so an empty pull request is closed and not merged. The list is stale for a
         // row this declares - the board has moved it - so no later half sees it.
@@ -772,8 +772,10 @@ public sealed class MergeTrain : IAsyncDisposable
     /// names. A review row's is <see cref="ReviewCheckDto.PullRequestHeadSha"/>, which the pull
     /// request half keeps current every tick - the clean check's sha is written by the poll, which
     /// does not run in a session, so it is missing or stale in the very case this exists for. A row
-    /// without that sha is skipped, and the pull request half supplies it within a tick. A verdict
-    /// that concluded (see <see cref="Poll.Concluded"/>) is remembered per sha in <c>_seenBuild</c>
+    /// without that sha is skipped, and the pull request half supplies it within a tick. So is a
+    /// review row whose pull request this tick read as closed: a closed one keeps the head it had, so
+    /// the poll's read at the branch tip stands alone. A verdict that concluded
+    /// (see <see cref="Poll.Concluded"/>) is remembered per sha in <c>_seenBuild</c>
     /// and not asked again. A <c>pending</c> one, a <c>none</c> inside <see cref="Poll.NoneWindow"/>
     /// and one the board refused are asked again every tick for the head, and no more often than
     /// <see cref="ReviewInterval"/> for a review row. <c>failed</c> is the same per-checkout dedupe
@@ -782,7 +784,8 @@ public sealed class MergeTrain : IAsyncDisposable
     /// that run after it.
     /// </remarks>
     private async Task ReadBuildsAsync(
-        Runtime runtime, Action<string> complain, IReadOnlyList<ReviewCheckDto> review, CancellationToken ct)
+        Runtime runtime, Action<string> complain, IReadOnlyList<ReviewCheckDto> review,
+        IReadOnlyDictionary<string, PullRequestAnswer> answers, CancellationToken ct)
     {
         var failed = new HashSet<string>();
         try
@@ -794,6 +797,7 @@ public sealed class MergeTrain : IAsyncDisposable
                 if (!head && !inReview) continue;
                 if (!runtime.Readout.Drives(issue.ProjectKey)) continue;
                 if (issue.PullRequestUrl is not { Length: > 0 } url) continue;
+                if (!head && answers.TryGetValue(issue.Key, out var pr) && pr.State == PullRequestStates.Closed) continue;
                 ct.ThrowIfCancellationRequested();
 
                 var where = Checkouts.ForPullRequest(url, issue.Repositories,
@@ -1062,8 +1066,10 @@ public sealed class MergeTrain : IAsyncDisposable
     private const string EmptyPullRequestSentence = "Its pull request changes no files, so no runner merges it.";
 
     /// <summary>
-    /// Finishes a ticket whose open pull request changes no files: declares it to the board, then closes
-    /// the pull request and keeps its branch. Only the project's driver does it. Returns the keys declared.
+    /// Finishes a ticket whose pull request has nothing to merge: an open one that changes no files is
+    /// declared to the board and then closed, its branch kept, and one already closed unmerged, whose
+    /// branch adds nothing to the trunk, is declared. Only the project's driver does it. Returns the keys
+    /// declared.
     /// </summary>
     /// <remarks>
     /// The stored merge check is only where a row is picked from, and <c>clean</c> is picked as well as
@@ -1073,6 +1079,11 @@ public sealed class MergeTrain : IAsyncDisposable
     /// fetch. Anything that cannot be read leaves the row as it is. A row is tried at most once a
     /// <see cref="ReviewInterval"/> at one head, and not again once declared, whether the forge closed the
     /// pull request or would not.
+    /// <para>A closed pull request keeps the head and the file count it had when it closed, so neither is
+    /// read: git is the whole answer. Its row is picked only on a stored <c>none</c>, so a branch that
+    /// still holds work costs no fetch, and only while the board says it is not declared, since a closed
+    /// pull request never changes and the board answers a second declaration as it did the first. A board
+    /// that does not say is left alone.</para>
     /// </remarks>
     private async Task<IReadOnlySet<string>> CloseEmptyAsync(
         Runtime runtime, Action<string> complain, IReadOnlyList<ReviewCheckDto> review,
@@ -1092,9 +1103,13 @@ public sealed class MergeTrain : IAsyncDisposable
                 var where = Checkouts.ForPullRequest(url, issue.Repositories, held);
                 if (where?.Remote is null) continue;
 
-                if (StoredCheck(issue, where) is not { Verdict: MergeVerdicts.None or MergeVerdicts.Clean, BranchSha: { } sha })
-                    continue;
-                if (!answers.TryGetValue(issue.Key, out var answer) || !IsEmptyAt(answer, sha)) continue;
+                if (StoredCheck(issue, where) is not { BranchSha: { } sha } check) continue;
+                if (!answers.TryGetValue(issue.Key, out var answer)) continue;
+
+                var alreadyClosed = answer.State == PullRequestStates.Closed;
+                if (alreadyClosed
+                    ? check.Verdict != MergeVerdicts.None || issue.NoCodeDeclared != false || !IsClosedUnmerged(answer)
+                    : check.Verdict is not (MergeVerdicts.None or MergeVerdicts.Clean) || !IsEmptyAt(answer, sha)) continue;
 
                 var key = (where.Path, issue.Key);
                 if (_emptyDeclared.TryGetValue(key, out var done) && done == sha) continue;
@@ -1121,7 +1136,7 @@ public sealed class MergeTrain : IAsyncDisposable
                     }
 
                     result = await runtime.QuietBoard.EmptiedAsync(
-                        issue.Key, new PullRequestEmptiedRequest(url, sha, runtime.RunnerName), ct);
+                        issue.Key, new PullRequestEmptiedRequest(url, sha, runtime.RunnerName, alreadyClosed), ct);
                 }
                 catch (HatchException e) when (e.Status == HttpStatusCode.NotFound)
                 {
@@ -1139,6 +1154,18 @@ public sealed class MergeTrain : IAsyncDisposable
                 // A 409, or nothing back: the row is not one the board will finish.
                 if (result.Issue is null) continue;
                 declared.Add(issue.Key);
+
+                if (alreadyClosed)
+                {
+                    _emptyDeclared[key] = sha;
+                    await runtime.QuietBoard.CommentAsync(
+                        issue.Key,
+                        $"Its pull request was closed without merging and its branch adds nothing to {check.Trunk}, "
+                        + "so this ticket is finished with no code. The branch is kept.",
+                        ct);
+                    runtime.Say.Line($"hatch: {issue.Key} pull request was closed unmerged and its branch adds nothing - finished with no code");
+                    continue;
+                }
 
                 var closed = await forge.CloseAsync(url, ct);
                 _emptyDeclared[key] = sha;
@@ -1173,12 +1200,13 @@ public sealed class MergeTrain : IAsyncDisposable
     }
 
     /// <summary>
-    /// The checks both halves make before a pull request that changes no files is closed. Asked of git
+    /// The checks made before a pull request with nothing to merge is closed or its ticket declared. Asked of git
     /// again, in every checkout the runner holds of the project, after a fetch, since a branch in a second
     /// repository may still hold work: each must say <c>none</c>, and the pull request's own branch, which
     /// need not be named for the key, must stand at <paramref name="sha"/>. Then the forge is asked a
-    /// second time and must still say open, empty and at <paramref name="sha"/>. Null where anything
-    /// cannot be read or does not agree; otherwise what git said, per checkout.
+    /// second time and must still say what <paramref name="answer"/> did: closed unmerged, or open, empty
+    /// and at <paramref name="sha"/>. Null where anything cannot be read or does not agree; otherwise what
+    /// git said, per checkout.
     /// </summary>
     private async Task<List<(Checkouts.Polled Checkout, Verdict Verdict)>?> ConfirmEmptyAsync(
         Runtime runtime, string key, IReadOnlyList<Checkouts.Polled> held, Checkouts.Polled where,
@@ -1204,7 +1232,9 @@ public sealed class MergeTrain : IAsyncDisposable
 
         if (found.Count != held.Count) return null;
 
-        return IsEmptyAt(await forge.ReadPullRequestAsync(url, ct), sha) ? found : null;
+        var again = await forge.ReadPullRequestAsync(url, ct);
+        var agrees = answer.State == PullRequestStates.Closed ? IsClosedUnmerged(again) : IsEmptyAt(again, sha);
+        return agrees ? found : null;
     }
 
     /// <summary>
@@ -1311,6 +1341,10 @@ public sealed class MergeTrain : IAsyncDisposable
     /// <summary>Whether the forge says this pull request is open, changes no files, and stands at <paramref name="sha"/> in its own repository.</summary>
     private static bool IsEmptyAt(PullRequestAnswer pr, string sha) =>
         pr.State == PullRequestStates.Open && pr.ChangedFiles == 0 && pr.HeadSha == sha && pr.IsCrossRepository != true;
+
+    /// <summary>Whether the forge says this pull request is closed without merging, and its head is in its own repository.</summary>
+    private static bool IsClosedUnmerged(PullRequestAnswer pr) =>
+        pr.State == PullRequestStates.Closed && pr.IsCrossRepository != true;
 
     /// <summary>The merge check the board holds for one checkout: its repository's, or, where the project binds nothing, the only one.</summary>
     private static MergeCheckDto? StoredCheck(ReviewCheckDto issue, Checkouts.Polled where) =>

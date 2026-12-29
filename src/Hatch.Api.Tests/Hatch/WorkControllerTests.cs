@@ -17711,6 +17711,32 @@ public class WorkControllerTests
         Assert.Single(row.Events);
     }
 
+    [Fact]
+    public async Task EmptiedWork_AClosedPullRequest_IsSaidToBeClosed()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+
+        var answer = Value(await h.Work.EmptiedWork(
+            Key(issue), new PullRequestEmptiedRequest(EmptyPr, EmptyHead, "somewhere:/checkouts/one", Closed: true), default));
+
+        Assert.Equal("pull request #1868 was closed unmerged: everything on aer-1-thing is already in main", answer.NoCode);
+        Assert.Equal(EmptyPr, answer.PullRequestUrl);
+    }
+
+    [Fact]
+    public async Task EmptiedWork_GetReviewSaysWhetherTheTicketIsDeclared()
+    {
+        var h = await NewAsync();
+        var issue = await EmptyRowAsync(h);
+        async Task<bool?> SaidAsync() =>
+            Value(await h.Work.GetReview([EmptyRemote], null, default)).Single(r => r.Key == Key(issue)).NoCodeDeclared;
+
+        Assert.False(await SaidAsync());
+        Value(await EmptiedAsync(h, issue));
+        Assert.True(await SaidAsync());
+    }
+
     /// <summary>A second bound repository the issue never touched: its check reads none and names no branch.</summary>
     [Fact]
     public async Task EmptiedWork_ASecondRepositoryWithNoBranch_Passes()
