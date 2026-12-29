@@ -385,7 +385,7 @@ public class AssistantEntryTests(ITestOutputHelper output)
 
             // Pressed, it goes to the page.
             await harness.ClickAsync(deadline, ".hatch-main-menu a");
-            await deadline.BoundAsync("reaching the page", () => harness.Page!.WaitForURLAsync("**/assistant"));
+            await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, "**/assistant");
 
             // Seen: the menu button and the row go plain, with no reload.
             Volatile.Write(ref unseen, 0);

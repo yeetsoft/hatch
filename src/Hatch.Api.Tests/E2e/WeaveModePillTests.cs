@@ -150,7 +150,7 @@ public class WeaveModePillTests(ITestOutputHelper output)
 
             // 4. Weave, unblocked with no seed needed, files the epic with mode next - the string the server itself received.
             await harness.ClickAsync(deadline, WeaveButton);
-            await deadline.BoundAsync("waiting for the epic's page", () => page.WaitForURLAsync($"**/issues/{projectKey}-*"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, $"**/issues/{projectKey}-*");
 
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
             var key = new Uri(page.Url).AbsolutePath.Split('/').Last();

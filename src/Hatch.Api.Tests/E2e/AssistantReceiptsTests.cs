@@ -184,7 +184,7 @@ public class AssistantReceiptsTests(ITestOutputHelper output)
             // A link the answer carries to a control stays in the app: the document is not reloaded.
             await deadline.BoundAsync("marking the document", () => harness.Page!.EvaluateAsync("window.__stayed = 1"));
             await harness.ClickAsync(deadline, ".hatch-assistant-answer a[href^=\"/issues/DEMO-2#priority\"]");
-            await deadline.BoundAsync("following the link", () => harness.Page!.WaitForURLAsync("**/issues/DEMO-2#priority"));
+            await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, "**/issues/DEMO-2#priority");
             var stayed = await harness.EvaluateAsync<int?>(deadline, "reading the marker", "() => window.__stayed ?? null");
             Assert.Equal(1, stayed);
 

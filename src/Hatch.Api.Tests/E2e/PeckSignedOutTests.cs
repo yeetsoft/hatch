@@ -153,8 +153,8 @@ public class PeckSignedOutTests(ITestOutputHelper output)
             await deadline.BoundAsync("going to sign in", async () =>
             {
                 await harness.Page!.GetByRole(AriaRole.Link, new() { Name = "Sign in", Exact = true }).ClickAsync();
-                await harness.Page!.WaitForURLAsync(new Regex(@"/auth/\?r=%2Fpeck%2F"));
             });
+            await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, new Regex(@"/auth/\?r=%2Fpeck%2F"));
             output.WriteLine($"on: {harness.Page!.Url}");
             Assert.Matches(@"/auth/\?r=%2Fpeck%2F", harness.Page!.Url);
 

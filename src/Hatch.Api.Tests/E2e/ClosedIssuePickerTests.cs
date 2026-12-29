@@ -159,7 +159,7 @@ public class ClosedIssuePickerTests(ITestOutputHelper output)
                 () => page.Locator(DialogParentOptions, new() { HasTextString = "CLO-2" }).First.ClickAsync());
             await deadline.BoundAsync("typing the title", () => page.Locator(DialogTitle).FillAsync("Filed from the console under the closed epic"));
             await harness.ClickAsync(deadline, FileAndOpen);
-            await deadline.BoundAsync("waiting for the new issue's page", () => page.WaitForURLAsync("**/issues/CLO-*"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/issues/CLO-*");
             Assert.Equal("/issues/CLO-4", new Uri(page.Url).AbsolutePath);
 
             var fromConsole = await http.GetFromJsonAsync<IssueDto>("/api/issues/CLO-4", Web);

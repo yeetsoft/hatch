@@ -172,9 +172,7 @@ public class PeckTodoPageTests(ITestOutputHelper output)
                     "(title) => [...document.querySelectorAll('.peck-row-title')].find((el) => el.textContent === title).closest('a').click()",
                     RichTitle));
 
-            await deadline.BoundAsync(
-                "waiting for the todo's address",
-                () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}/todos/{richKey}"));
+            await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, $"**/peck/lists/{ListKey}/todos/{richKey}");
             await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
 
             var read = await deadline.BoundAsync("reading the todo's page", () => harness.Page!.EvaluateAsync<JsonElement>(ReadPageScript));
@@ -214,7 +212,7 @@ public class PeckTodoPageTests(ITestOutputHelper output)
 
             // Back returns to the list, scrolled where it was.
             await harness.ClickAsync(deadline, ".peck-todo-back");
-            await deadline.BoundAsync("waiting for the list's address", () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}"));
+            await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, $"**/peck/lists/{ListKey}");
             await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
             var backScrollY = await deadline.BoundAsync("reading the scroll back on the list", async () =>
             {
@@ -231,9 +229,7 @@ public class PeckTodoPageTests(ITestOutputHelper output)
 
             // Focus opens the top todo above the line - the rich one, placed first.
             await harness.ClickAsync(deadline, ".peck-focus-button");
-            await deadline.BoundAsync(
-                "waiting for Focus's address",
-                () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}/focus"));
+            await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, $"**/peck/lists/{ListKey}/focus");
 
             // Fits at 390px, light and dark.
             var phone = harness.Page!.ViewportSize!;
@@ -451,7 +447,7 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             () => harness.Page!.EvaluateAsync(
                 "(title) => [...document.querySelectorAll('.peck-row-title')].find((el) => el.textContent === title).closest('a').click()",
                 title));
-        await deadline.BoundAsync("waiting for the todo's address", () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}/todos/{key}"));
+        await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, $"**/peck/lists/{ListKey}/todos/{key}");
         await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
     }
 

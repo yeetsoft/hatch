@@ -136,7 +136,7 @@ public class PeckMakesAListTests(ITestOutputHelper output)
             // A good key makes the list, and it opens at once, empty, with Mary as its owner.
             await FillAsync(harness, deadline, KeyField, ListKey);
             await harness.ClickAsync(deadline, MakeButton);
-            await deadline.BoundAsync("waiting for the new list", () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}"));
+            await E2eHarness.WaitForAddressAsync(deadline, harness.Page!, $"**/peck/lists/{ListKey}");
             await harness.WaitForVisibleAsync(deadline, Switcher);
             Assert.Equal(ListName, await harness.EvaluateOnAsync<string>(deadline, "reading the list's name", ".peck-list-switcher-name", "el => el.textContent"));
             await harness.WaitForVisibleAsync(deadline, ".peck-list-clear");

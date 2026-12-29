@@ -191,7 +191,7 @@ public class PeckTimeTests(ITestOutputHelper output)
             // The way in: Time stands in the list's masthead, and pressing the time on the bar opens it too.
             await harness.WaitForVisibleAsync(deadline, ".peck-list-links a:text-is(\"Time\")");
             await harness.ClickAsync(deadline, ".peck-list-links a:text-is(\"Time\")");
-            await deadline.BoundAsync("waiting for the page", () => page.WaitForURLAsync("**/peck/time?month=*"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/peck/time?month=*");
             await harness.WaitForVisibleAsync(deadline, ".peck-time-session");
 
             var month = await ReadAsync(harness, deadline);
@@ -234,7 +234,7 @@ public class PeckTimeTests(ITestOutputHelper output)
 
             // The month before: the previous-month control moves there, the address keeps it, and a reload shows the same.
             await deadline.BoundAsync("moving to the month before", () => page.Locator(".peck-time-step").First.ClickAsync());
-            await deadline.BoundAsync("waiting for the address", () => page.WaitForURLAsync($"**/peck/time?month={before}"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, $"**/peck/time?month={before}");
             await deadline.BoundAsync("reading the month before", () => Assertions.Expect(page.Locator(".peck-time-session")).ToHaveCountAsync(2));
             var earlier = await ReadAsync(harness, deadline);
             output.WriteLine($"the month before: {earlier}");
@@ -259,7 +259,7 @@ public class PeckTimeTests(ITestOutputHelper output)
             await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}");
             await harness.WaitForVisibleAsync(deadline, ".peck-clocked-in-line");
             await harness.ClickAsync(deadline, ".peck-clocked-in-line");
-            await deadline.BoundAsync("waiting for the page from the bar", () => page.WaitForURLAsync("**/peck/time?month=*"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/peck/time?month=*");
             await harness.WaitForVisibleAsync(deadline, ".peck-time-session");
 
             harness.AssertNoPageErrors();
@@ -286,7 +286,7 @@ public class PeckTimeTests(ITestOutputHelper output)
         {
             // No address month: the page puts this month in, and with nothing kept says so and offers Clock in, once.
             await harness.GoToAsync(deadline, "/peck/time");
-            await deadline.BoundAsync("waiting for the month", () => page.WaitForURLAsync("**/peck/time?month=*"));
+            await E2eHarness.WaitForAddressAsync(deadline, page, "**/peck/time?month=*");
             await deadline.BoundAsync("reading the empty month", () => Assertions.Expect(page.Locator(".peck-time-empty")).ToBeVisibleAsync());
             var read = await ReadAsync(harness, deadline);
             output.WriteLine($"empty: {read}");

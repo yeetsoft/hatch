@@ -431,8 +431,8 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
     /// <summary>
     /// Waits until <paramref name="page"/>'s address matches <paramref name="glob"/> (<c>**/issues/AAA-*</c>), by
-    /// polling it, so a <c>pushState</c> made just before the wait starts is seen: <c>WaitForURLAsync</c> listens
-    /// for navigations and can miss one. Static so a case can wait on a second tab. Gives up after
+    /// polling it, so a <c>pushState</c> made just before the wait starts is seen: Playwright's own address wait
+    /// listens for navigations and can miss one. Static so a case can wait on a second tab. Gives up after
     /// <paramref name="limit"/> or the deadline, whichever comes first, naming the address it was waiting for.
     /// </summary>
     public static Task WaitForAddressAsync(Deadline deadline, IPage page, string glob, TimeSpan? limit = null) =>
