@@ -16,6 +16,9 @@ const BATCH_LIMIT = 500;
 const INITIAL_WAIT_MS = 2_000;
 const MAX_WAIT_MS = 5 * 60_000;
 const LOCK_NAME = 'peck-send';
+/** Asking again for a lock another page is still letting go of: six tries after the first, a third of a second apart. */
+const LOCK_RETRIES = 6;
+const LOCK_RETRY_MS = 350;
 const COULD_NOT_READ = 'Hatch could not read this change';
 
 export type Locks = Pick<LockManager, 'request'>;
@@ -61,6 +64,7 @@ export function createSend(deps: SendDeps) {
   let running: Promise<boolean> | null = null;
   let again = false;
   let waitAbort: AbortController | null = null;
+  let lockAbort: AbortController | null = null;
   let halted = false;
 
   function broadcast() {
@@ -72,11 +76,31 @@ export function createSend(deps: SendDeps) {
     const locks = deps.locks;
     if (!locks) return body();
 
-    let result = false;
-    await locks.request(LOCK_NAME, { ifAvailable: true }, async (lock) => {
-      if (lock) result = await body();
-    });
-    return result;
+    // A page that has just been torn down may not have let go of the lock in the same tick, so a first answer of
+    // "held" is asked again a few times before it is believed. A tab that is truly busy is left to finish and broadcast.
+    for (let attempt = 0; attempt <= LOCK_RETRIES; attempt++) {
+      if (halted) return false;
+      let got = false;
+      let result = false;
+      await locks.request(LOCK_NAME, { ifAvailable: true }, async (lock) => {
+        if (!lock) return;
+        got = true;
+        result = await body();
+      });
+      if (got) return result;
+      if (attempt === LOCK_RETRIES) break;
+
+      const controller = new AbortController();
+      lockAbort = controller;
+      try {
+        await wait(LOCK_RETRY_MS, controller.signal);
+      } catch {
+        // Aborted by halt(): the loop's next turn sees it and stops.
+      } finally {
+        lockAbort = null;
+      }
+    }
+    return false;
   }
 
   function markSending(batch: readonly QueuedChange[]) {
@@ -279,6 +303,7 @@ export function createSend(deps: SendDeps) {
   function halt(): void {
     halted = true;
     waitAbort?.abort();
+    lockAbort?.abort();
   }
 
   return { kick, online, halt, state: () => state };

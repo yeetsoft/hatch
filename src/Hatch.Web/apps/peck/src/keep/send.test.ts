@@ -434,11 +434,50 @@ describe('the lock', () => {
   it('does not send without it, and sends where the browser has none', async () => {
     const locks = aLockManager();
     locks.held = true;
-    const { send, keepDb } = await setup({ locks });
+    const { send, keepDb, pending, resolveNext } = await setup({ locks });
     await withList(keepDb);
     await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'one' });
 
-    expect(await send.kick()).toBe(false);
+    // The lock stays held for the whole span, so every retry's wait runs out and the kick gives up.
+    const went = send.kick();
+    for (let retry = 0; retry < 6; retry++) {
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+      resolveNext();
+    }
+
+    expect(await went).toBe(false);
+    expect(pending).toHaveLength(0);
+    expect(await keepDb.readChanges()).toHaveLength(1);
+  });
+
+  it('asks again for a lock a closing page has not yet let go, and sends once it frees', async () => {
+    const locks = aLockManager();
+    locks.held = true;
+    const { send, keepDb, pending, resolveNext } = await setup({ locks });
+    await withList(keepDb);
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'one' });
+
+    const went = send.kick();
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    locks.held = false;
+    resolveNext();
+
+    expect(await went).toBe(true);
+    expect(await keepDb.readChanges()).toEqual([]);
+  });
+
+  it('stops asking for the lock once it is halted', async () => {
+    const locks = aLockManager();
+    locks.held = true;
+    const { send, keepDb, pending } = await setup({ locks });
+    await withList(keepDb);
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'one' });
+
+    const went = send.kick();
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    send.halt();
+
+    expect(await went).toBe(false);
     expect(await keepDb.readChanges()).toHaveLength(1);
   });
 
