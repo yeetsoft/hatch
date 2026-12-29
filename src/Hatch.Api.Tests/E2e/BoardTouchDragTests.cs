@@ -3,7 +3,6 @@ using Hatch.Api.Tests.Hatch;
 using Microsoft.Playwright;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Xunit.Abstractions;
 
 namespace Hatch.Api.Tests.E2e;
@@ -178,8 +177,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
                 TouchAsync(page, deadline, cdp, "touchEnd", from, "tap touchEnd"));
             await BoundedAsync(page, "waiting for the issue page", async () =>
             {
-                // Polls the address: WaitForURLAsync can lose a pushState that lands as it starts listening.
-                await Assertions.Expect(page).ToHaveURLAsync(new Regex("/issues/E2E-1"), new() { Timeout = StepTimeoutMs });
+                await E2eHarness.WaitForAddressAsync(deadline, page, "**/issues/E2E-1*", TimeSpan.FromMilliseconds(StepTimeoutMs));
                 await Assertions.Expect(page.Locator(".hatch-issue-page")).ToBeVisibleAsync(new() { Timeout = StepTimeoutMs });
                 return true;
             });

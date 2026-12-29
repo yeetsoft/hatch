@@ -147,6 +147,26 @@ own CI job runs, most likely a font-fallback difference between the two rather
 than a bug every browser hits - the phone case runs whole and holds the same
 bar the desktop case does, since the CI e2e gate fails on any skip.
 
+## Which wait to use
+
+The harness (`E2eHarness`) waits for the thing a case cares about, and every
+wait is bounded by the case's `Deadline`, so a stuck one fails naming its phase.
+
+| Waiting for | Use | Not |
+| --- | --- | --- |
+| An element to be shown, or gone | `WaitForVisibleAsync`, `WaitForHiddenAsync` | `Task.Delay` |
+| The address to change | `WaitForAddressAsync` with a glob (`**/issues/AAA-*`); the static form takes any page, for a second tab | `page.WaitForURLAsync`, which can lose a `pushState` made as it starts |
+| A save, or any call's answer | `ClickAndWaitForResponseAsync(deadline, selector, "PUT", "/api/path")`: it presses, then returns the answer, status unchecked | A hand `RunAndWaitForResponseAsync` |
+| A value the page works out | `WaitForFunctionAsync` | Reading it once and hoping |
+
+A press, fill or pick (`ClickAsync`, `FillAsync`, `SelectOptionAsync`) waits
+for its element to be there, visible and enabled, but gives up after
+`PressLimit` (30 s unless a case lowers it) or what is left of the deadline,
+whichever is less. It then says which was missing: `pressing <selector> gave up
+after 30s: ` followed by "nothing on the page matches it", "it is on the page
+but hidden", "it is visible but disabled", or "it is visible and enabled but
+something else was in the way". Read that sentence before touching the wait.
+
 ## Render any page with no code written
 
 The screenshot CLI renders one URL to one image. It is `playwright.ps1`, built
