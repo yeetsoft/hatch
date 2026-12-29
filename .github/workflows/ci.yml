@@ -745,7 +745,7 @@ jobs:
       # log which case it stopped after; the trx is only written at the end.
       #
       # Up to three failed cases are run once more, and a case that then passes
-      # is a warning on the run that names it, not a red check. There are over
+      # is a warning on the run that names it and carries its first error, not a red check. There are over
       # 800 cases with real browsers and real timing, and this check holds every
       # merge, so one that fails by chance would hold work that has nothing to do
       # with it. A broken case fails both times. More than three is not chance,
@@ -803,10 +803,10 @@ jobs:
           fi
 
           filter=$(sed 's/^/FullyQualifiedName=/' <<<"$failed" | paste -sd '|' -)
-          run again.trx "$filter" 1
-          while read -r name; do
-            echo "::warning title=Passed on the second try::$name"
-          done <<<"$failed"
+          code=0
+          run again.trx "$filter" 1 || code=$?
+          bash .github/second-try.sh "$results/again/again.trx" "$results"/phone/phone.trx "$results"/wide/wide.trx
+          exit "$code"
 
       # For the CI job to add up. Always, so a red one still says what it held.
       - name: Upload the shard report
