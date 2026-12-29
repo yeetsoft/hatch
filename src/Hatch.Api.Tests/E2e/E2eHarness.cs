@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Hatch.Api.Tests.E2e;
 
@@ -350,17 +351,125 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <summary>The running host's services, for a case that seeds its own rows once <see cref="StartHostAsync"/> has returned.</summary>
     public IServiceProvider Services => factory!.Services;
 
+    /// <summary>
+    /// The longest one press, fill or pick may wait for its element to be there, visible and enabled, before it
+    /// gives up and says which of those it was missing. Never more than what is left of the case's deadline.
+    /// A case that expects a press to fail lowers it.
+    /// </summary>
+    internal TimeSpan PressLimit { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Clicks the first element matching <paramref name="selector"/>, once it is visible and enabled.</summary>
     public Task ClickAsync(Deadline deadline, string selector) =>
-        deadline.BoundAsync($"clicking {selector}", () => page!.Locator(selector).First.ClickAsync());
+        ActAsync(deadline, $"clicking {selector}", "pressing", selector, (locator, timeout) => locator.ClickAsync(new() { Timeout = timeout }));
 
     /// <summary>Replaces what the first input matching <paramref name="selector"/> holds with <paramref name="text"/>, firing the events a person typing it would.</summary>
     public Task FillAsync(Deadline deadline, string selector, string text) =>
-        deadline.BoundAsync($"filling {selector}", () => page!.Locator(selector).First.FillAsync(text));
+        ActAsync(deadline, $"filling {selector}", "filling", selector, (locator, timeout) => locator.FillAsync(text, new() { Timeout = timeout }));
 
     /// <summary>Picks the option whose value is <paramref name="value"/> in the first <c>select</c> matching <paramref name="selector"/>, firing the events a person's pick would.</summary>
     public Task SelectOptionAsync(Deadline deadline, string selector, string value) =>
-        deadline.BoundAsync($"choosing {value} in {selector}", () => page!.Locator(selector).First.SelectOptionAsync(value));
+        ActAsync(deadline, $"choosing {value} in {selector}", "choosing in", selector, (locator, timeout) => locator.SelectOptionAsync(value, new() { Timeout = timeout }));
+
+    /// <summary>
+    /// One press, fill or pick on the first match of <paramref name="selector"/>, given <see cref="PressLimit"/> or
+    /// what is left of the deadline, whichever is less. Playwright reads a timeout of 0 as none, so the limit is
+    /// never below a millisecond. When Playwright gives up, the locator is asked, without waiting, why.
+    /// </summary>
+    private Task ActAsync(Deadline deadline, string phase, string verb, string selector, Func<ILocator, float, Task> act) =>
+        deadline.BoundAsync(phase, async () =>
+        {
+            var limit = Smaller(PressLimit, deadline.Remaining);
+            try
+            {
+                await act(page!.Locator(selector).First, (float)limit.TotalMilliseconds);
+            }
+            catch (System.TimeoutException)
+            {
+                throw new System.TimeoutException($"{verb} {selector} gave up after {limit.TotalSeconds:0.#}s: {await WhyStuckAsync(selector)}");
+            }
+        });
+
+    private static TimeSpan Smaller(TimeSpan limit, TimeSpan remaining)
+    {
+        var smaller = limit < remaining ? limit : remaining;
+        return smaller < TimeSpan.FromMilliseconds(1) ? TimeSpan.FromMilliseconds(1) : smaller;
+    }
+
+    /// <summary>Why a press found nothing to press: asks the locator right now, never waiting for it to be there.</summary>
+    private async Task<string> WhyStuckAsync(string selector)
+    {
+        var all = page!.Locator(selector);
+        if (await all.CountAsync() == 0) return "nothing on the page matches it";
+
+        var first = all.First;
+        if (!await first.IsVisibleAsync()) return "it is on the page but hidden";
+
+        // IsEnabledAsync waits for the element, so it is asked only of one that is there and shown.
+        if (!await first.IsEnabledAsync(new() { Timeout = 1000 })) return "it is visible but disabled";
+
+        return "it is visible and enabled but something else was in the way";
+    }
+
+    /// <summary>
+    /// Turns a Playwright URL glob into the regular expression that matches the same whole address: everything is
+    /// literal except <c>**</c>, which is any run of characters, and <c>*</c>, which is any run that has no slash.
+    /// A <c>?</c> stays a literal question mark, as it does in Playwright's own globs.
+    /// </summary>
+    internal static Regex GlobToRegex(string glob)
+    {
+        var pattern = new System.Text.StringBuilder("^");
+        for (var i = 0; i < glob.Length; i++)
+        {
+            if (glob[i] == '*' && i + 1 < glob.Length && glob[i + 1] == '*') { pattern.Append(".*"); i++; }
+            else if (glob[i] == '*') pattern.Append("[^/]*");
+            else pattern.Append(Regex.Escape(glob[i].ToString()));
+        }
+
+        // No options: Playwright takes only the flags a JavaScript expression has.
+        return new Regex(pattern.Append('$').ToString());
+    }
+
+    /// <summary>
+    /// Waits until <paramref name="page"/>'s address matches <paramref name="glob"/> (<c>**/issues/AAA-*</c>), by
+    /// polling it, so a <c>pushState</c> made just before the wait starts is seen: <c>WaitForURLAsync</c> listens
+    /// for navigations and can miss one. Static so a case can wait on a second tab. Gives up after
+    /// <paramref name="limit"/> or the deadline, whichever comes first, naming the address it was waiting for.
+    /// </summary>
+    public static Task WaitForAddressAsync(Deadline deadline, IPage page, string glob, TimeSpan? limit = null) =>
+        WaitForAddressAsync(deadline, page, GlobToRegex(glob), glob, limit);
+
+    /// <summary><see cref="WaitForAddressAsync(Deadline, IPage, string, TimeSpan?)"/> for an address a glob cannot say; the whole address is matched as <see cref="Regex.IsMatch(string)"/> does.</summary>
+    public static Task WaitForAddressAsync(Deadline deadline, IPage page, Regex address, TimeSpan? limit = null) =>
+        WaitForAddressAsync(deadline, page, address, address.ToString(), limit);
+
+    /// <summary><see cref="WaitForAddressAsync(Deadline, IPage, string, TimeSpan?)"/> on the harness's own page.</summary>
+    public Task WaitForAddressAsync(Deadline deadline, string glob, TimeSpan? limit = null) =>
+        WaitForAddressAsync(deadline, page!, glob, limit);
+
+    private static Task WaitForAddressAsync(Deadline deadline, IPage page, Regex address, string described, TimeSpan? limit) =>
+        deadline.BoundAsync($"waiting for the address {described}", async () =>
+        {
+            var wait = Smaller(limit ?? TimeSpan.MaxValue, deadline.Remaining);
+            try
+            {
+                await Assertions.Expect(page).ToHaveURLAsync(address, new() { Timeout = (float)wait.TotalMilliseconds });
+            }
+            catch (PlaywrightException)
+            {
+                throw new System.TimeoutException($"waiting for the address {described} gave up after {wait.TotalSeconds:0.#}s; the page is at {page.Url}");
+            }
+        });
+
+    /// <summary>
+    /// Presses <paramref name="selector"/> and returns the answer to the <paramref name="method"/> call to
+    /// <paramref name="path"/> that the press sets going, not before it has come. The status is not checked: a
+    /// case that expects a refusal reads it. For a button that disables itself while it saves, where waiting for
+    /// the page to settle would wait for a state that is never seen.
+    /// </summary>
+    public Task<IResponse> ClickAndWaitForResponseAsync(Deadline deadline, string selector, string method, string path) =>
+        deadline.BoundAsync($"pressing {selector} and waiting for the answer to {method} {path}", () => page!.RunAndWaitForResponseAsync(
+            () => ClickAsync(deadline, selector),
+            r => string.Equals(r.Request.Method, method, StringComparison.OrdinalIgnoreCase) && new Uri(r.Url).AbsolutePath == path));
 
     /// <summary>Hands the first file input matching <paramref name="selector"/> one file of <paramref name="bytes"/>, firing the <c>change</c> a person's pick from the file chooser would.</summary>
     public Task SetInputFilesAsync(Deadline deadline, string selector, string name, string mime, byte[] bytes) =>
