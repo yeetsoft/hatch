@@ -1,6 +1,7 @@
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.DependencyInjection;
+using System.Text.RegularExpressions;
 using Xunit.Abstractions;
 
 namespace Hatch.Api.Tests.E2e;
@@ -142,7 +143,7 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Panel);
             await deadline.BoundAsync("typing the title", () => page.Locator(Title).FillAsync("Opened from the console"));
             await harness.ClickAsync(deadline, FileAndOpen);
-            await deadline.BoundAsync("waiting for the issue's page", () => page.WaitForURLAsync("**/issues/AAA-*"));
+            await deadline.BoundAsync("waiting for the issue's page", () => Microsoft.Playwright.Assertions.Expect(page).ToHaveURLAsync(new Regex("/issues/AAA-"), new() { Timeout = 30_000 }));
             var url = new Uri(page.Url);
             Assert.Equal("/issues/AAA-3", url.AbsolutePath);
             Assert.Contains("scope=AAA", url.Query);
@@ -178,7 +179,7 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
             }
             // The WebKit profile does not drive Monaco anywhere in this suite, and a call into it never returned: the chord is pressed from the title box there.
             await deadline.BoundAsync("pressing Ctrl+Shift+Enter", () => page.Keyboard.PressAsync("ControlOrMeta+Shift+Enter"));
-            await deadline.BoundAsync("waiting for the issue's page", () => page.WaitForURLAsync("**/issues/BBB-*"));
+            await deadline.BoundAsync("waiting for the issue's page", () => Microsoft.Playwright.Assertions.Expect(page).ToHaveURLAsync(new Regex("/issues/BBB-"), new() { Timeout = 30_000 }));
             Assert.Equal("/issues/BBB-3", new Uri(page.Url).AbsolutePath);
             output.WriteLine("opened from the board: " + await harness.ScreenshotAsync(deadline, "opened-from-board"));
             await deadline.BoundAsync("going back", () => page.GoBackAsync());
