@@ -386,7 +386,7 @@ public sealed partial class GhForge(
         var flows = await RunAsync([
             "api", "--paginate", .. hostArgs,
             $"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100",
-            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id}",
+            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id,event:.event}",
         ], ct);
         var workflows = flows.Code == 0 ? flows.Out : "";
 
@@ -1123,7 +1123,7 @@ public sealed partial class GhForge(
     /// The verdict over what the three calls printed: one JSON object a line, each
     /// check run <c>{id,name,status,conclusion,url,suite,app,started}</c>, each
     /// status <c>{context,state,url}</c> and each workflow run
-    /// <c>{suite,workflow}</c>.
+    /// <c>{suite,workflow,event}</c>.
     /// </summary>
     /// <remarks>
     /// Only the <c>statuses</c> list counts, and never the endpoint's own
@@ -1137,8 +1137,10 @@ public sealed partial class GhForge(
     /// run's check suite, so a job that failed and passed when its workflow was
     /// started again reads passed. A run no workflow claims counts at its app's
     /// newest run of that name. With no workflow runs given - not asked for,
-    /// refused, or none on the sha - every failed run counts. A status counts at
-    /// the endpoint's latest per context.
+    /// refused, or none on the sha - every failed run counts. A check from a
+    /// workflow run whose event is <c>schedule</c> does not count at all, whether
+    /// it failed, passed or is running; a run started by hand, or with no event,
+    /// still counts. A status counts at the endpoint's latest per context.
     /// </remarks>
     public static BuildRead Classify(string checkRuns, string statuses, string workflowRuns = "")
     {
@@ -1146,23 +1148,31 @@ public sealed partial class GhForge(
         var pending = false;
         var failing = new List<FailingCheck>();
 
+        // The workflow runs are read first: a run a schedule started tests the
+        // world on that day, not the commit, so its checks are left out below
+        // before they can set pending, failing or any.
+        var suites = new Dictionary<long, long>();
+        var scheduled = new HashSet<long>();
+        foreach (var line in Lines(workflowRuns))
+        {
+            using var doc = JsonDocument.Parse(line);
+            if (Int(doc.RootElement, "suite") is { } suite && Int(doc.RootElement, "workflow") is { } workflow)
+            {
+                suites[suite] = workflow;
+                if (Text(doc.RootElement, "event") == "schedule") scheduled.Add(suite);
+            }
+        }
+
         var runs = new List<CheckRun>();
         foreach (var line in Lines(checkRuns))
         {
             using var doc = JsonDocument.Parse(line);
             var o = doc.RootElement;
+            if (Int(o, "suite") is { } checkSuite && scheduled.Contains(checkSuite)) continue;
             any = true;
             runs.Add(new CheckRun(
                 Text(o, "name") ?? "unnamed check", Text(o, "status"), Text(o, "conclusion"), Text(o, "url"),
                 Int(o, "id"), Int(o, "suite"), Int(o, "app"), Started(o)));
-        }
-
-        var suites = new Dictionary<long, long>();
-        foreach (var line in Lines(workflowRuns))
-        {
-            using var doc = JsonDocument.Parse(line);
-            if (Int(doc.RootElement, "suite") is { } suite && Int(doc.RootElement, "workflow") is { } workflow)
-                suites[suite] = workflow;
         }
 
         // The newest run of each check in each workflow is the one that judges.

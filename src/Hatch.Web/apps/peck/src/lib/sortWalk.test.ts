@@ -55,4 +55,16 @@ describe('sortWalk', () => {
 
     expect(sortWalk(inbox, ['A', 'B']).map((one) => one.key)).toEqual(['C', 'B']);
   });
+
+  it('leaves out a chosen todo the inbox still holds, as it does before the choice is sent', () => {
+    const inbox = [todo('A'), todo('B'), todo('C')];
+
+    expect(sortWalk(inbox, [], ['A']).map((one) => one.key)).toEqual(['B', 'C']);
+  });
+
+  it('leaves out a chosen todo that was skipped before it was chosen', () => {
+    const inbox = [todo('A'), todo('B'), todo('C')];
+
+    expect(sortWalk(inbox, ['A', 'B'], ['A']).map((one) => one.key)).toEqual(['C', 'B']);
+  });
 });

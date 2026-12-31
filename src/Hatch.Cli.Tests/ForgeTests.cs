@@ -25,6 +25,12 @@ public sealed class ForgeTests
     private static string Workflows(params (long Suite, long Workflow)[] runs) =>
         string.Join("\n", runs.Select(r => $$"""{"suite":{{r.Suite}},"workflow":{{r.Workflow}}}"""));
 
+    // A workflow run with the event that started it; a null event writes none, as an older answer does.
+    private static string WorkflowsOn(params (long Suite, long Workflow, string? Event)[] runs) =>
+        string.Join("\n", runs.Select(r => r.Event is null
+            ? $$"""{"suite":{{r.Suite}},"workflow":{{r.Workflow}}}"""
+            : $$"""{"suite":{{r.Suite}},"workflow":{{r.Workflow}},"event":"{{r.Event}}"}"""));
+
     private static string Lines(params string[] lines) => string.Join("\n", lines);
 
     private static string Status(string context, string state) =>
@@ -191,6 +197,105 @@ public sealed class ForgeTests
 
         var failing = Assert.Single(read.Failing);
         Assert.Equal(2, failing.JobId);
+    }
+
+    // ---- Scheduled runs are not the build ----
+
+    [Fact]
+    public void A_scheduled_runs_failure_beside_a_passing_build_is_passed()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("build", "completed", "success", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("nightly", "completed", "failure", 2, 20, 5, "2026-01-01T10:30:00Z")),
+            "", WorkflowsOn((10, 100, "push"), (20, 200, "schedule")));
+
+        Assert.Equal(BuildVerdicts.Passed, read.Verdict);
+        Assert.Empty(read.Failing);
+    }
+
+    [Fact]
+    public void A_scheduled_run_still_going_does_not_hold_the_verdict_pending()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("build", "completed", "success", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("nightly", "in_progress", null, 2, 20, 5, "2026-01-01T10:30:00Z")),
+            "", WorkflowsOn((10, 100, "push"), (20, 200, "schedule")));
+
+        Assert.Equal(BuildVerdicts.Passed, read.Verdict);
+        Assert.Empty(read.Failing);
+    }
+
+    [Fact]
+    public void A_failed_build_beside_a_scheduled_pass_is_failed_and_names_the_build()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("build", "completed", "failure", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("nightly", "completed", "success", 2, 20, 5, "2026-01-01T10:30:00Z")),
+            "", WorkflowsOn((10, 100, "push"), (20, 200, "schedule")));
+
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        var failing = Assert.Single(read.Failing);
+        Assert.Equal("build", failing.Name);
+    }
+
+    [Theory]
+    [InlineData("completed", "failure")]
+    [InlineData("completed", "success")]
+    [InlineData("in_progress", null)]
+    public void A_commit_with_only_scheduled_checks_is_none(string status, string? conclusion)
+    {
+        var read = GhForge.Classify(
+            RunIn("nightly", status, conclusion, 1, 20, 5, "2026-01-01T10:30:00Z"),
+            "", WorkflowsOn((20, 200, "schedule")));
+
+        Assert.Equal(BuildVerdicts.None, read.Verdict);
+        Assert.Empty(read.Failing);
+    }
+
+    [Fact]
+    public void A_failed_check_from_a_run_started_by_hand_still_counts()
+    {
+        var read = GhForge.Classify(
+            RunIn("build", "completed", "failure", 1, 10, 5, "2026-01-01T10:00:00Z"),
+            "", WorkflowsOn((10, 100, "workflow_dispatch")));
+
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        Assert.Equal("build", Assert.Single(read.Failing).Name);
+    }
+
+    [Fact]
+    public void A_failed_check_from_a_run_with_no_event_still_counts()
+    {
+        var read = GhForge.Classify(
+            RunIn("build", "completed", "failure", 1, 10, 5, "2026-01-01T10:00:00Z"),
+            "", WorkflowsOn((10, 100, null)));
+
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        Assert.Equal("build", Assert.Single(read.Failing).Name);
+    }
+
+    [Fact]
+    public void A_scheduled_run_and_a_push_run_of_one_workflow_leave_the_push_run_to_judge()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("build", "completed", "failure", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("build", "completed", "success", 2, 20, 5, "2026-01-01T10:30:00Z")),
+            "", WorkflowsOn((10, 100, "push"), (20, 100, "schedule")));
+
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        var failing = Assert.Single(read.Failing);
+        Assert.Equal(1, failing.JobId);
+    }
+
+    [Fact]
+    public void A_failed_status_beside_only_scheduled_checks_is_failed()
+    {
+        var read = GhForge.Classify(
+            RunIn("nightly", "completed", "success", 1, 20, 5, "2026-01-01T10:30:00Z"),
+            Status("deploy", "failure"), WorkflowsOn((20, 200, "schedule")));
+
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        Assert.Equal("deploy", Assert.Single(read.Failing).Name);
     }
 
     [Fact]

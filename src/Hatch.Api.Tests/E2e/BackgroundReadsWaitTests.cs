@@ -17,6 +17,11 @@ namespace Hatch.Api.Tests.E2e;
 /// lower bound only, never an upper bound a slow machine could miss: the slow
 /// board is held until the attention read has been seen, so the ceiling is what
 /// lets it through.</para>
+///
+/// <para>The cases that expect the attention read to follow the board's answer hold
+/// the page's own three-second timer, so a slow machine, where the board's answer
+/// takes over three seconds, cannot let the limit send the read first. The board's
+/// time is taken in the route, as the answer is handed over.</para>
 /// </summary>
 public class BackgroundReadsWaitTests(ITestOutputHelper output)
 {
@@ -27,6 +32,10 @@ public class BackgroundReadsWaitTests(ITestOutputHelper output)
 
     /// <summary>The ceiling is three seconds from the frame mounting; the stopwatch starts a little before that, so this is a safe floor.</summary>
     private static readonly TimeSpan CeilingFloor = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>Makes a <c>setTimeout</c> with a delay of exactly 3000 ms (the frame ceiling, the only one on the board's path) return an id and never fire.</summary>
+    private const string HoldTheFrameCeiling =
+        "(() => { const set = window.setTimeout.bind(window); let next = 2000000000; window.setTimeout = (handler, delay, ...rest) => delay === 3000 ? next++ : set(handler, delay, ...rest); })();";
 
     private static readonly Regex BoardRead = new(@"/api/board(\?.*)?$");
     private static readonly Regex AttentionRead = new(@"/api/attention(\?.*)?$");
@@ -80,10 +89,12 @@ public class BackgroundReadsWaitTests(ITestOutputHelper output)
                 {
                     if (request.Method == "GET" && AttentionRead.IsMatch(request.Url)) attentionSent.TrySetResult(clock.Elapsed);
                 };
-                context.RequestFinished += (_, request) =>
+
+                if (!boardHeldUntilAttention)
                 {
-                    if (request.Method == "GET" && BoardRead.IsMatch(request.Url)) boardAnswered.TrySetResult(clock.Elapsed);
-                };
+                    // The page's three-second limit (FRAME_CEILING_MS) cannot be let fire in a case about the board's own answer.
+                    await context.AddInitScriptAsync(HoldTheFrameCeiling);
+                }
 
                 await context.RouteAsync(BoardRead, async route =>
                 {
@@ -97,7 +108,11 @@ public class BackgroundReadsWaitTests(ITestOutputHelper output)
                         await Task.Delay(boardHold);
                     }
 
-                    await route.ContinueAsync();
+                    // The board's time is taken here, where the answer is handed to the page, and not from the
+                    // request-finished event, which may arrive after the page has already acted on it.
+                    var response = await route.FetchAsync();
+                    boardAnswered.TrySetResult(clock.Elapsed);
+                    await route.FulfillAsync(new() { Response = response });
                 });
 
                 clock.Start();

@@ -7,6 +7,7 @@ import { LocalModelControl, type LocalModel } from './LocalModelControl';
 import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { StatusPicker } from './StatusPicker';
+import { CategoryControl, type Category } from './CategoryControl';
 import { TitleLevelControl, type TitleLevel } from './TitleLevelControl';
 import type { AssigneeDirectory, Issue, Status } from '../types';
 
@@ -39,6 +40,7 @@ export function IssueStatusBar({
   designBusy,
   trunkFixBusy,
   titleLevelBusy,
+  categoryBusy,
   onMove,
   onRemand,
   blocked,
@@ -49,6 +51,7 @@ export function IssueStatusBar({
   onDesign,
   onTrunkFix,
   onTitleLevel,
+  onCategory,
 }: {
   issue: Issue;
   statuses: Status[];
@@ -64,6 +67,7 @@ export function IssueStatusBar({
   designBusy: boolean;
   trunkFixBusy: boolean;
   titleLevelBusy: boolean;
+  categoryBusy: boolean;
   onMove: (statusId: number) => void;
   /** Remand this issue to a dream in a deferred column. */
   onRemand?: (statusId: number) => void;
@@ -76,6 +80,7 @@ export function IssueStatusBar({
   onDesign: (on: boolean) => void;
   onTrunkFix: (on: boolean) => void;
   onTitleLevel: (level: TitleLevel) => void;
+  onCategory: (category: Category) => void;
 }) {
   const current = statuses.find((s) => s.id === issue.statusId);
   const said = inheritedSentences(issue, issue.projectKey);
@@ -190,6 +195,16 @@ export function IssueStatusBar({
         directory={directory}
         busy={titleLevelBusy}
         onChange={onTitleLevel}
+      />
+
+      <span className="hatch-status-bar-label">Category</span>
+      <CategoryControl
+        key={`category-${issue.key}`}
+        size="lg"
+        issueKey={issue.key}
+        category={issue.category ?? 'none'}
+        busy={categoryBusy}
+        onChange={onCategory}
       />
     </section>
   );
