@@ -117,7 +117,7 @@ function PlanContent() {
     <div className="hatch-page">
       <PageHeader
         title="Plan"
-        description="Every epic and ambition, and how far along it is. The nearest the line is at the top."
+        description="Every epic, ambition and work ticket with children, and how far along it is. The nearest the line is at the top."
         /* Only when there is a choice to make. One project makes this a
            control with a single option, and Hatch ships to operators who will
            have several - so it is written for both and shown for one. */
@@ -178,7 +178,9 @@ function PlanContent() {
               <div className="hatch-plan-head">
                 <span className="hatch-plan-title">Under no epic</span>
               </div>
-              <Text tone="muted">Work filed without an epic above it. It is on the board, but not on this page.</Text>
+              <Text tone="muted">
+                Work with no epic or parent work ticket above it. It is on the board, but has no row of its own here.
+              </Text>
               <StatusMeter rollup={plan.loose} statuses={statuses} size="lg" counts />
             </Card>
           )}

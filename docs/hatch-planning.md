@@ -103,7 +103,7 @@ request, one audit timestamp, and one place to read what did not apply.
 ## Where a project stands
 
 ```
-GET  ${HATCH_BASE}/api/plan             # every epic, and what it adds up to
+GET  ${HATCH_BASE}/api/plan             # every epic and work tree, and what it adds up to
 GET  ${HATCH_BASE}/api/plan/AER-12      # one issue, and each of its children
 ```
 
@@ -119,12 +119,14 @@ column), `waiting` (open questions on the issue and everything below it), and
 `slices`, one `{ statusId, count }` per column in board order with the empty
 ones left out.
 
-`/api/plan` answers with `epics` — the roots, which are the epics with no
-epic above them in the answer, each carrying the epics beneath it, so the tree
-is drawn once — and `loose`, the total of everything hanging under no epic at
-all, which stays the non-epic roots with no parent. `?projectId=` narrows both
-halves. A tree may cross projects. With no narrowing, an epic under an epic of
-another project is drawn nested under it, and its card says its own
+`/api/plan` answers with `epics`: the roots of the listed tickets, each
+carrying the listed tickets beneath it, so a tree is drawn once. Listed are
+every epic, every ambition and every `work` ticket that has children. A `work`
+ticket with none is never listed. The answer also has `loose`, the total of
+everything under no listed ticket: the other parentless issues and what hangs
+beneath them. Each leaf is in one root's total or in `loose`, never both.
+`?projectId=` narrows both halves. A tree may cross projects. With no
+narrowing, an epic under an epic of another project is drawn nested under it, and its card says its own
 `projectKey`. Narrowed to one project, an epic whose parent is outside the
 answer is a root of its own: its card has `parentKey` where the reader may see
 the parent, and `parentBeyondScope` where their scope hides it. A total counts
