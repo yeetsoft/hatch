@@ -15798,6 +15798,15 @@ button.hatch-steer-bar__item[aria-current='true'] {
   color: var(--primary);
 }
 
+/* Blocked human work: hollow and grey, so purple is left to what a person can do
+   now. The line height gives back the border, so the pill is no taller. */
+.hatch-card-humanwork.blocked {
+  background: none;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  line-height: calc(1.6em - 2px);
+}
+
 /* Design, beside Human work and drawn the same way, in --success so the two
    marks do not read as one fact. Present only on a card marked for design. */
 .hatch-card-design {
@@ -22443,14 +22452,14 @@ button.hatch-option-picture:hover {
   overflow: hidden;
 }
 
-/* Open human work somewhere beneath this card (lib/awaitsHuman.ts): a strong ring
+/* Ready human work somewhere beneath this card (lib/awaitsHuman.ts): a strong ring
    in the human-work colour, so an epic held up by a person reads so from across the
    board. An outline and not a border, because .asking and :hover own border-colour
    and .expedited an inset box-shadow, and the ring composes with all three. It is
    after the resting transparent ring above, and four classes deep, so it beats it;
    it steps aside for .found and for the browser's own keyboard ring, which both
    have to stay visible. The drag preview and the carried card wear it too: same
-   element, same class. A human card never carries the class - it keeps its wash. */
+   element, same class. A human card never carries the class - ready, it has its wash. */
 .hatch-card.awaits-human:not(.found):not(:focus-visible) {
   outline: 3px solid var(--flow-person);
   outline-offset: 0;
