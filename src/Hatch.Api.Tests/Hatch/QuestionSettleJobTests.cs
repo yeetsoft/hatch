@@ -663,6 +663,158 @@ public class QuestionSettleJobTests
         var back = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default, time));
         Assert.Equal(Now.AddMinutes(1440), back.Settle!.At);
     }
+
+    // ---- The board's human-work question settles to the action it stores ----
+
+    private static Task<List<EfHatchIssueEvent>> HumanWorkEventsAsync(QuestionSettleWorld w) =>
+        w.Db.IssueEvents.AsNoTracking().Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).ToListAsync();
+
+    [Fact]
+    public async Task AfterTheEasyWait_TheHumanWorkQuestion_MarksTheTicket_ByTheBoard_AndStaysUnanswered()
+    {
+        var (w, job, _) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var question = await w.AskHumanWorkAsync(issue, Now.AddMinutes(-61));
+
+        await job.RunAsync(default);
+
+        Assert.True((await w.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id)).HumanWork);
+        var e = Assert.Single(await HumanWorkEventsAsync(w));
+        Assert.Equal(DecisionsReport.BoardName, e.Actor);
+        Assert.Equal(Now, e.At);
+        using var payload = JsonDocument.Parse(e.Payload!);
+        Assert.Equal("inherit", payload.RootElement.GetProperty("from").GetString());
+        Assert.Equal("human", payload.RootElement.GetProperty("to").GetString());
+        Assert.Equal(question.Id, payload.RootElement.GetProperty("questionId").GetInt64());
+
+        var read = await ReadAsync(w, question);
+        Assert.Equal(HumanWorkAsks.MakeHumanWork, read.SettledOn);
+        Assert.Equal(Now, read.SettledAt);
+        Assert.Empty(await w.Db.Comments.AsNoTracking().Where(c => c.AnswersId == question.Id).ToListAsync());
+        Assert.Single(await LevelEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task BeforeTheEasyWait_TheHumanWorkQuestion_MarksNothing()
+    {
+        var (w, job, _) = await NewAsync();
+        var issue = await w.IssueAsync();
+        await w.AskHumanWorkAsync(issue, Now.AddMinutes(-59));
+
+        await job.RunAsync(default);
+
+        Assert.Null((await w.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id)).HumanWork);
+        Assert.Empty(await HumanWorkEventsAsync(w));
+    }
+
+    public enum Holds { NoWait, Dangerous, Parked, ClockStopped, NoGrade, NoPlaceStored }
+
+    [Theory]
+    [InlineData(Holds.NoWait)]
+    [InlineData(Holds.Dangerous)]
+    [InlineData(Holds.Parked)]
+    [InlineData(Holds.ClockStopped)]
+    [InlineData(Holds.NoGrade)]
+    public async Task TheHumanWorkQuestion_HoldsAsItAlwaysDid_AndMarksNothing(Holds hold)
+    {
+        var (w, job, _) = await NewAsync(easy: hold == Holds.NoWait ? null : 60);
+        var issue = await w.IssueAsync(dangerous: hold == Holds.Dangerous ? "runs a load test" : null);
+        var question = await w.AskHumanWorkAsync(issue, Now.AddDays(-2), undo: hold == Holds.NoGrade ? null : QuestionUndo.Easy);
+        if (hold == Holds.Parked) await w.SetPriorityAsync(issue, PriorityLevels.Paused, Now.AddDays(-2));
+        if (hold == Holds.ClockStopped)
+        {
+            var row = await w.Db.Comments.SingleAsync(c => c.Id == question.Id);
+            row.ClockStoppedAt = Now.AddDays(-1);
+            await w.Db.SaveChangesAsync();
+        }
+
+        await job.RunAsync(default);
+
+        Assert.Null((await w.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id)).HumanWork);
+        Assert.Empty(await HumanWorkEventsAsync(w));
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task TheStoredPlace_DecidesWhatSettlingDoes_NotTheWordsOfTheOption()
+    {
+        var (w, job, _) = await NewAsync();
+        var issue = await w.IssueAsync();
+        // The action is stored on the second option, and the board settles on the first: nothing acts.
+        var question = await w.AskHumanWorkAsync(issue, Now.AddMinutes(-61), place: 1);
+
+        await job.RunAsync(default);
+
+        Assert.NotNull((await ReadAsync(w, question)).SettledAt);
+        Assert.Null((await w.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id)).HumanWork);
+        Assert.Empty(await HumanWorkEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task ATicketAlreadyHumanWork_IsSettledOnce_WithNoSecondEvent()
+    {
+        var (w, job, _) = await NewAsync();
+        var issue = await w.IssueAsync();
+        var row = await w.Db.Issues.SingleAsync(i => i.Id == issue.Id);
+        row.HumanWork = true;
+        await w.Db.SaveChangesAsync();
+        var question = await w.AskHumanWorkAsync(issue, Now.AddMinutes(-61));
+
+        await job.RunAsync(default);
+        await job.RunAsync(default);
+
+        Assert.NotNull((await ReadAsync(w, question)).SettledAt);
+        Assert.Single(await LevelEventsAsync(w));
+        Assert.Empty(await HumanWorkEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task ASecondSweep_DoesNotMarkTheTicketAgain()
+    {
+        var (w, job, time) = await NewAsync();
+        var issue = await w.IssueAsync();
+        await w.AskHumanWorkAsync(issue, Now.AddMinutes(-61));
+
+        await job.RunAsync(default);
+        time.Advance(TimeSpan.FromMinutes(5));
+        await job.RunAsync(default);
+
+        Assert.Single(await HumanWorkEventsAsync(w));
+    }
+
+    [Fact]
+    public async Task TheSettledMessage_SaysTheTicketIsNowHumanWork()
+    {
+        var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var time = new FakeTimeProvider(Now);
+        var seed = new ChatOutboxSeed(db, Now);
+        var projectId = await seed.ProjectAsync("HA");
+        var workspace = await seed.WorkspaceAsync("TACME", projectId);
+        await seed.RoomAsync(workspace, "C1", questions: true);
+        var world = await QuestionSettleWorld.SeedAsync(db, Now, 60, 1440, QuestionLevels.BuildName, projectId);
+        var links = new ChatLinks(Options.Create(new HatchOptions()));
+        var outbox = new ChatOutbox(db, time);
+        var job = new QuestionSettleJob(db, time, NullLogger<QuestionSettleJob>.Instance, outbox, links);
+        var issue = await world.IssueAsync();
+        var question = await world.AskHumanWorkAsync(issue, Now.AddHours(-2));
+
+        await job.RunAsync(default);
+
+        var message = await db.ChatMessages.SingleAsync();
+        var text = SlackChatProvider.Format(ChatMessageContent.Read(message.Content)!);
+        Assert.Contains("The board went ahead on \"Make it human work\"", text);
+        Assert.Contains("The ticket is now human work.", text);
+        Assert.NotNull((await db.Comments.AsNoTracking().SingleAsync(c => c.Id == question.Id)).SettledAt);
+    }
+
+    [Fact]
+    public void AnOrdinarySettle_SaysNothingOfHumanWork()
+    {
+        var settling = new QuestionSettling.Settling("easy", 60, QuestionLevels.BuildName, "per-node", false);
+
+        Assert.DoesNotContain(QuestionSettleNotes.Settled(settling, Now).Lines, l => l.Contains("human work"));
+        Assert.Contains("The ticket is now human work.", QuestionSettleNotes.Settled(settling, Now, humanWork: true).Lines);
+    }
 }
 
 /// <summary>A project, its columns and a clock on a context, and the questions a sweep reads - shared by the sweep's tests.</summary>
@@ -776,6 +928,29 @@ internal sealed class QuestionSettleWorld
         Db.Issues.Add(issue);
         await Db.SaveChangesAsync();
         return issue;
+    }
+
+    /// <summary>
+    /// The board's own question about human work, as <see cref="HumanWorkAsks"/> stores it: the first option carries
+    /// the action, and it is graded <paramref name="undo"/> (easy, as it is asked).
+    /// </summary>
+    public async Task<EfHatchComment> AskHumanWorkAsync(
+        EfHatchIssue issue, DateTimeOffset at, string? undo = QuestionUndo.Easy, int place = 0)
+    {
+        var question = new EfHatchComment
+        {
+            IssueId = issue.Id, Author = "Hatch", Body = "3 runners have recused. Should it become human work?",
+            Kind = EfHatchComment.Question, Undo = undo, CreatedAt = at,
+            Options = Questions.WriteOptions(
+            [
+                new QuestionOptionDto(HumanWorkAsks.MakeHumanWork, "Marks it.", Recommended: true),
+                new QuestionOptionDto(HumanWorkAsks.LeaveToRunners, "Releases it."),
+            ]),
+            OnAnswer = EfHatchComment.OnAnswerHumanWork, OnAnswerOption = place,
+        };
+        Db.Comments.Add(question);
+        await Db.SaveChangesAsync();
+        return question;
     }
 
     /// <summary>A question at hold, as an agent asks it: with a recommendation unless <paramref name="options"/> or <paramref name="prose"/> says otherwise.</summary>
