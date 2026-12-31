@@ -8652,7 +8652,11 @@ public record MergeCheckRequest(
 /// which is the loop's own distinction and not a person's: a merge clicked by
 /// hand on the forge also leaves this absent. See <see cref="TrainActKinds.Merged"/>.
 /// </param>
-public record PullRequestMergedRequest(string Url, string Runner, bool? MadeMerge = null);
+/// <param name="Body">
+/// The pull request's description as the runner read it. The server comments its
+/// <see cref="MembersSection"/> on the issue. Null or absent comments nothing.
+/// </param>
+public record PullRequestMergedRequest(string Url, string Runner, bool? MadeMerge = null, string? Body = null);
 
 /// <summary>
 /// A runner reporting that the pull request recorded on an issue closed

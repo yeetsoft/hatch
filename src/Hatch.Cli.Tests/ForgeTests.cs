@@ -732,7 +732,7 @@ public sealed class ForgeTests
         Assert.Equal("abc123", answer.HeadSha);
         Assert.Null(answer.Why);
         var call = Assert.Single(runs.Calls);
-        Assert.Equal(["pr", "view", "https://forge.example/owner/repo/pull/7", "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,changedFiles,isCrossRepository"], call.Args);
+        Assert.Equal(["pr", "view", "https://forge.example/owner/repo/pull/7", "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,changedFiles,isCrossRepository,body"], call.Args);
         Assert.DoesNotContain("--hostname", call.Args);
         Assert.Equal("forge.example/owner/repo", call.Env["GH_REPO"]);
     }
@@ -1225,7 +1225,7 @@ public sealed class ForgeTests
 
         Assert.Equal(42, answer.Number);
         var call = Assert.Single(runs.Calls);
-        Assert.Equal(["pr", "view", "https://forge.example/owner/repo/pull/42", "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,changedFiles,isCrossRepository"], call.Args);
+        Assert.Equal(["pr", "view", "https://forge.example/owner/repo/pull/42", "--json", "state,headRefOid,headRefName,number,mergeStateStatus,reviewDecision,isDraft,baseRefName,baseRefOid,changedFiles,isCrossRepository,body"], call.Args);
     }
 
     [Fact]

@@ -127,14 +127,16 @@ public sealed partial class MergeTrainTests
         using var rig = new Rig().Board(Fixtures.Review("AER-1", pullRequestUrl: PrUrl));
         rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
         rig.H.Workspace.Verdicts[(rig.H.Root, "AER-1")] = Clean();
-        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null, Body: "what it says");
         rig.H.Wire.Json("POST", Merged("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 4 });
         rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
 
         await rig.RunAsync();
 
         Assert.Equal([$"{rig.H.Root} {PrUrl}"], rig.H.Forge.PullRequestReads);
-        Assert.Equal(PrUrl, Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>().Url);
+        var sent = Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>();
+        Assert.Equal(PrUrl, sent.Url);
+        Assert.Equal("what it says", sent.Body);
         Assert.Contains("hatch: AER-1 pull request merged -> Done", rig.H.Say.Said);
     }
 
@@ -145,7 +147,7 @@ public sealed partial class MergeTrainTests
         using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
         rig.Runtime.Readout.SetDrives(["AER"]);
         rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
-        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Body: "what it says");
         rig.H.Forge.MergeAnswer = new(true, null);
         rig.H.Wire.Json("POST", Merged("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 4 });
         rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
@@ -153,7 +155,9 @@ public sealed partial class MergeTrainTests
 
         await rig.RunAsync();
 
-        Assert.True(Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>().MadeMerge);
+        var sent = Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>();
+        Assert.True(sent.MadeMerge);
+        Assert.Equal("what it says", sent.Body);
     }
 
     [Fact]
@@ -166,7 +170,9 @@ public sealed partial class MergeTrainTests
 
         await rig.RunAsync();
 
-        Assert.Equal(PrUrl, Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>().Url);
+        var sent = Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>();
+        Assert.Equal(PrUrl, sent.Url);
+        Assert.Null(sent.Body);
         Assert.Contains("hatch: AER-1 pull request merged -> Done", rig.H.Say.Said);
         Assert.Empty(rig.H.Workspace.Calls);
     }
