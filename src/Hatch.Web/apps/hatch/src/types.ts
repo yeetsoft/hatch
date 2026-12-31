@@ -1396,6 +1396,16 @@ export type QuestionLevel = "hold" | "build" | "merge";
 
 /** A question with whatever has been said back to it. It is open where
     `answers` is empty and it was not asked again elsewhere. See QuestionDto. */
+/** Why a question is a person's. Mirrors QuestionReasons. */
+export type QuestionReason = 'user-sees' | 'money' | 'privacy-law' | 'hard-to-undo' | 'person-only';
+
+/** How many questions were asked for one reason; `reason` is null for the ones
+    that gave none. Mirrors DecisionReasonDto. */
+export interface DecisionReasonCount {
+  reason: QuestionReason | null;
+  count: number;
+}
+
 export interface Question {
   id: number;
   issueKey: string;
@@ -1417,6 +1427,8 @@ export interface Question {
   /** How hard the recommendation is to undo: `easy`, `hard`, or null where the
       asker said nothing. */
   undo?: 'easy' | 'hard' | null;
+  /** Why this is a person's question, or null where the asker gave none. */
+  reason?: QuestionReason | null;
   /** When the board settled this question after it waited too long, or null
       where it never did. A settled question with no answer is a look back. */
   settledAt?: string | null;
@@ -3713,6 +3725,9 @@ export interface DecisionsOwedWindow {
   answeredBy: DecisionActor[];
   approved: number;
   approvedBy: DecisionActor[];
+  /** The questions asked in the window, counted by reason: the five in order,
+      then none given. The six add up to `asked`. */
+  reasons: DecisionReasonCount[];
 }
 
 /** One project's decisions owed, or the board's. `projectId`, `key` and `limit`
