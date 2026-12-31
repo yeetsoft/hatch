@@ -136,6 +136,29 @@ public class QuestionForecastTests
         Assert.Equal("The clock is stopped. It waits for you.", QuestionSettling.Sentence(forecast.Why));
     }
 
+    [Theory]
+    [InlineData(QuestionUndo.Easy, 60, QuestionLevels.MergeName)]
+    [InlineData(QuestionUndo.Hard, 1440, QuestionLevels.BuildName)]
+    public void TheForecastLevel_FollowsTheGrade(string undo, int wait, string level)
+    {
+        var clock = Clock with { Level = QuestionLevels.MergeName, HardLevel = QuestionLevels.BuildName };
+
+        var forecast = QuestionSettling.Forecast(Facts(undo: undo), clock);
+
+        Assert.Equal(wait, forecast!.WaitMinutes);
+        Assert.Equal(level, forecast.Level);
+    }
+
+    [Fact]
+    public void AQuestionWithNoGrade_UnderTwoLevels_StillReadsNoGrade()
+    {
+        var clock = Clock with { HardLevel = QuestionLevels.MergeName };
+
+        var forecast = QuestionSettling.Forecast(Facts(undo: null), clock);
+
+        Assert.Equal(QuestionSettling.WhyCodes.NoGrade, forecast!.Why);
+    }
+
     [Fact]
     public void AProjectWithNoClockLevel_ReadsNoWait()
     {

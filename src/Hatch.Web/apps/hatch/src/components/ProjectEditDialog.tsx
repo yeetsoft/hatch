@@ -149,6 +149,7 @@ export function ProjectEditDialog({
   const landingName = useId();
   const policyName = useId();
   const clockLevelName = useId();
+  const clockHardLevelName = useId();
   const navigate = useNavigate();
 
   const { data: people } = useLoaded(getPeople);
@@ -1124,26 +1125,34 @@ export function ProjectEditDialog({
                   </Field>
                 );
               })}
-              <fieldset className="hatch-question-waits__level" aria-label="What happens when a wait ends">
-                <label>
-                  <input
-                    type="radio"
-                    name={clockLevelName}
-                    checked={draft.questionWaits.level === 'build'}
-                    onChange={() => writeWaits({ level: 'build' as QuestionLevel })}
-                  />
-                  Built, and the merge waits
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name={clockLevelName}
-                    checked={draft.questionWaits.level === 'merge'}
-                    onChange={() => writeWaits({ level: 'merge' as QuestionLevel })}
-                  />
-                  Built and merged
-                </label>
-              </fieldset>
+              {(
+                [
+                  ['level', clockLevelName, 'Easy to undo, when the wait ends'],
+                  ['hardLevel', clockHardLevelName, 'Hard to undo, when the wait ends'],
+                ] as const
+              ).map(([field, name, legend]) => (
+                <fieldset key={field} className="hatch-question-waits__level">
+                  <legend>{legend}</legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name={name}
+                      checked={draft.questionWaits![field] === 'build'}
+                      onChange={() => writeWaits({ [field]: 'build' as QuestionLevel })}
+                    />
+                    Built, and the merge waits
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name={name}
+                      checked={draft.questionWaits![field] === 'merge'}
+                      onChange={() => writeWaits({ [field]: 'merge' as QuestionLevel })}
+                    />
+                    Built and merged
+                  </label>
+                </fieldset>
+              ))}
               {clockError && <p className="text-danger">{clockError}</p>}
               <p className="hatch-section-hint text-muted">
                 A question nobody answers goes ahead on its recommendation after this long, unless the recommendation needs a
@@ -1165,6 +1174,7 @@ export function ProjectEditDialog({
                   project.questionClockLevel,
                   project.questionClockAwayEasyMinutes,
                   project.questionClockAwayHardMinutes,
+                  project.questionClockHardLevel,
                 )}
               </p>
               {(project.questionClockEasyMinutes != null ||

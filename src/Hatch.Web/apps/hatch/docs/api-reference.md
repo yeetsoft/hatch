@@ -93,7 +93,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | POST | `/second-tries` | key | Records the tests one run passed only on a second try, and keeps one open bug for [a test that keeps needing one](review-pull-requests-and-the-merge-train#tests-that-need-a-second-try) |
 | PUT | `/projects/{id}/keys-pick-models` | **person** | Sets `keysPickModels`, whether a key may set or lower an issue's picks |
 | PUT | `/projects/{id}/decisions-limit` | **person** | Sets or clears `decisionsLimit`, how many decisions the project may owe a person at once |
-| PUT | `/projects/{id}/question-clock` | **person** | Sets or clears the question clock: `easyMinutes`, `hardMinutes` and `level`, how long an easy and a hard question wait before the board settles them, and to what level; and `awayEasyMinutes` and `awayHardMinutes`, the waits that apply instead while every owner of the project is away |
+| PUT | `/projects/{id}/question-clock` | **person** | Sets or clears the question clock: `easyMinutes` and `hardMinutes`, how long an easy and a hard question wait before the board settles them; `level` and `hardLevel`, the level each settles to; and `awayEasyMinutes` and `awayHardMinutes`, the waits that apply instead while every owner of the project is away |
 | PUT | `/projects/{id}/one-pr-policy` | **person** | Sets `onePullRequestPolicy`, returning overrides nothing has started under to inherit on a tightening |
 | PUT | `/projects/{id}/priority` | **person** | Sets `priority` to `paused`, `low`, `normal` or `expedited`; each change writes one `priority_changed` project event, and a paused project's issues stop aging |
 | GET | `/projects/{id}/ladder` | key | The project's [ladder](readiness#a-projects-ladder): `{ version, stages, levels, yaml, updatedAt, updatedBy }`, empty at `version` 0 where none was ever written |
@@ -233,15 +233,18 @@ below one is a `400`), owner only; a change, a clear included, stamps `decisions
 carries `decisionsOwed` (null unless the project has a limit), and `GET /board` carries `wip.projects`, one
 `{ projectKey, owed, limit, questions, pullRequests }` row for each limited project the reader may see, even where no column
 is flagged WIP. The question-clock PUT body is
-`ProjectQuestionClockWriteRequest(EasyMinutes, HardMinutes, Level, AwayEasyMinutes, AwayHardMinutes)`: each wait is `null` (that grade never settles) or
-between 1 and 43200 minutes (30 days), and `level` is `build` or `merge`, `null` only where every wait is. The two away waits take
+`ProjectQuestionClockWriteRequest(EasyMinutes, HardMinutes, Level, AwayEasyMinutes, AwayHardMinutes, HardLevel)`: each wait is `null` (that grade never settles) or
+between 1 and 43200 minutes (30 days). `level` and `hardLevel` are each `build` or `merge`: `level` is what an easy
+question settles to, and a hard one too where `hardLevel` is left out, so a request with only `level` sets both. A grade
+with a usual or an away wait needs its level, and both are `null` where every wait is. The two away waits take
 the same bounds and count as waits; they apply in place of the usual ones while every owner of the project is away
 (`null` keeps the usual wait). The request is the whole setting, so a caller that leaves the away waits out clears them.
-`ProjectDto` carries `questionClockAwayEasyMinutes` and `questionClockAwayHardMinutes`. To clear the
-clock send all five as `null`. Anything else is a `400` with a sentence, `hold` included, since settling to hold
+`ProjectDto` carries `questionClockAwayEasyMinutes` and `questionClockAwayHardMinutes`, and `questionClockLevel`
+and `questionClockHardLevel`, the level for an easy and for a hard question. To clear the
+clock send every field as `null`. Anything else is a `400` with a sentence, `hold` included, since settling to hold
 settles nothing. Owner only; a change, a clear included, stamps `questionClockBy` and `questionClockAt` on the
-`ProjectDto`, and resending what a project already holds writes nothing. Every project starts with nothing set, and
-nothing acts on it yet. The one-pr-policy PUT body is
+`ProjectDto`, and resending what a project already holds writes nothing. Every project starts with nothing set.
+The one-pr-policy PUT body is
 `ProjectOnePrPolicyWriteRequest(Policy)`, `optional` or `enforced` and nothing else (a `400` names
 the bad value), owner only, and resending the value a project already holds writes nothing, the audit
 fields included. The priority PUT body is
