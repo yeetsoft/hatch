@@ -309,7 +309,7 @@ public sealed class IssueCommands(Cli cli)
         // the other, or where the project enforces it; a project that never
         // turned it on has nothing to report.
         if (issue.OnePr || issue.OnePrOwn is not null || (issue.OnePrEnforced && issue.Type is "story" or "bug")) cli.Say.Line(OnePrCommand.Draw(issue));
-        if (IssueTypeKinds.RunsChildren(issue.Type))
+        if (IssueTypeKinds.RunsChildren(issue.Type, hasChildren: false))
         {
             cli.Say.Line(issue.WipLimit is { } limit
                 ? $"stories at once: {limit}"

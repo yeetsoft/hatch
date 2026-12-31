@@ -4,6 +4,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Data;
 using System.Data.Common;
@@ -559,6 +560,7 @@ internal sealed class RowCountingReader(DbDataReader inner, ScanTally tally) : D
 public sealed class ConnectionTimer : DbConnectionInterceptor
 {
     private long waiting;
+    private readonly ConcurrentDictionary<string, int> waitingByRoute = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The opens in progress now, through this app's EF contexts: each is
@@ -569,14 +571,37 @@ public sealed class ConnectionTimer : DbConnectionInterceptor
     /// </summary>
     public long Waiting => Interlocked.Read(ref waiting);
 
+    /// <summary>
+    /// The opens in progress now that began inside a tally for
+    /// <paramref name="route"/>: a request's own, as against a job's or
+    /// another request's. An open outside any tally is counted in
+    /// <see cref="Waiting"/> alone.
+    /// </summary>
+    public int WaitingFor(string route) => waitingByRoute.TryGetValue(route, out var count) ? count : 0;
+
     private static void Add(TimeSpan duration) =>
         ScanTally.Current?.AddConnectionWait(StatementCounter.ToStopwatchTicks(duration));
 
-    // The count is moved before Add, so a throw out of Add cannot leak one.
+    // The tally current when an open ends is the one it began under: EF opens,
+    // awaits and reports in one method. Keys stay once seen; routes are a few
+    // hundred patterns.
+    private void Begin()
+    {
+        Interlocked.Increment(ref waiting);
+        if (ScanTally.Current is { } tally) waitingByRoute.AddOrUpdate(tally.Route, 1, static (_, n) => n + 1);
+    }
+
+    private void End()
+    {
+        Interlocked.Decrement(ref waiting);
+        if (ScanTally.Current is { } tally) waitingByRoute.AddOrUpdate(tally.Route, 0, static (_, n) => n - 1);
+    }
+
+    // The counts are moved before Add, so a throw out of Add cannot leak one.
     public override InterceptionResult ConnectionOpening(
         DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
     {
-        Interlocked.Increment(ref waiting);
+        Begin();
         return result;
     }
 
@@ -584,34 +609,34 @@ public sealed class ConnectionTimer : DbConnectionInterceptor
         DbConnection connection, ConnectionEventData eventData, InterceptionResult result,
         CancellationToken cancellationToken = default)
     {
-        Interlocked.Increment(ref waiting);
+        Begin();
         return ValueTask.FromResult(result);
     }
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
-        Interlocked.Decrement(ref waiting);
+        End();
         Add(eventData.Duration);
     }
 
     public override Task ConnectionOpenedAsync(
         DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
     {
-        Interlocked.Decrement(ref waiting);
+        End();
         Add(eventData.Duration);
         return Task.CompletedTask;
     }
 
     public override void ConnectionFailed(DbConnection connection, ConnectionErrorEventData eventData)
     {
-        Interlocked.Decrement(ref waiting);
+        End();
         Add(eventData.Duration);
     }
 
     public override Task ConnectionFailedAsync(
         DbConnection connection, ConnectionErrorEventData eventData, CancellationToken cancellationToken = default)
     {
-        Interlocked.Decrement(ref waiting);
+        End();
         Add(eventData.Duration);
         return Task.CompletedTask;
     }

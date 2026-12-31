@@ -19,7 +19,8 @@ import { localModelLevel } from '../lib/localModel';
 import { PRE_APPROVAL_LEVELS } from '../lib/preApproval';
 import { tileMarks } from '../lib/tileMarks';
 import { PRIORITY_LEVELS } from '../lib/priority';
-import { humanWorkValue, isHumanWork, keepsRunnersOff } from '../lib/humanWork';
+import { humanWorkValue, keepsRunnersOff } from '../lib/humanWork';
+import { humanWorkTitle, isBlockedHumanWork, isReadyHumanWork } from '../lib/humanWorkState';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { isPlainClick, type ClickIntent } from '../lib/pointer';
 import type { FlowBandKind } from '../lib/queue';
@@ -99,7 +100,28 @@ const agedClass = (age?: CardAge | null) => (age ? ' aged' : '');
 
 /** The age a card wears: none while it is parked, whatever the board worked out. */
 const ageOf = (card: IssueCard, age?: CardAge | null) => (card.parked ? null : age);
-const humanClass = (card: IssueCard) => (isHumanWork(card.humanWork) ? ' human' : '');
+
+/** The wash says a person can do this now, so only ready human work wears it. */
+const humanClass = (card: IssueCard) => (isReadyHumanWork(card) ? ' human' : '');
+
+/** The mark for who works it. Blocked human work is the same mark hollowed out. */
+function HumanWorkMark({ card }: { card: IssueCard }) {
+  const value = humanWorkValue(card.humanWork);
+  const local = card.humanWork === 'local';
+  const blocked = !local && isBlockedHumanWork(card);
+  return (
+    <span
+      className={`hatch-card-humanwork ${value.class}${blocked ? ' blocked' : ''}`}
+      title={
+        local
+          ? `Local work - somebody is working this outside the runners, and no runner picks it up${card.humanWorkFrom ? `, inherited from ${card.humanWorkFrom}` : ''}`
+          : humanWorkTitle(card)
+      }
+    >
+      {blocked ? '◇' : value.glyph}
+    </span>
+  );
+}
 
 /** Open human work somewhere beneath it. A ring in the human-work colour, drawn
     wherever the card is, the preview under the cursor included. */
@@ -460,14 +482,7 @@ function CardFace({
               {localModelLevel(card.localModel).glyph}
             </span>
           )}
-          {keepsRunnersOff(card.humanWork) && (
-            <span
-              className={`hatch-card-humanwork ${humanWorkValue(card.humanWork).class}`}
-              title={`${card.humanWork === 'local' ? 'Local work - somebody is working this outside the runners' : 'Human work - a person does this one'}, and no runner picks it up${card.humanWorkFrom ? `, inherited from ${card.humanWorkFrom}` : ''}`}
-            >
-              {humanWorkValue(card.humanWork).glyph}
-            </span>
-          )}
+          {keepsRunnersOff(card.humanWork) && <HumanWorkMark card={card} />}
           {card.design && (
             <span className="hatch-card-design" title={designMarkTitle(card.designedAt, card.designDoneAt)}>
               ✎

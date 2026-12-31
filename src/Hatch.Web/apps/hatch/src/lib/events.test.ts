@@ -463,6 +463,21 @@ describe('describe, title level events', () => {
   });
 });
 
+describe('describe, category events', () => {
+  it('says the two words', () => {
+    expect(describeEvent(event({ kind: 'category_changed', payload: { from: 'none', to: 'bug' } }))).toBe('None → Bug');
+    expect(describeEvent(event({ kind: 'category_changed', payload: { from: 'bug', to: 'feature' } }))).toBe('Bug → Feature');
+  });
+
+  it('reads a row with no sides as blank rather than throwing', () => {
+    expect(describeEvent(event({ kind: 'category_changed', payload: null }))).toBe('');
+  });
+
+  it('keeps a name it does not know', () => {
+    expect(describeEvent(event({ kind: 'category_changed', payload: { from: 'none', to: 'odd' } }))).toBe('None → odd');
+  });
+});
+
 describe('describe, a question the board settled', () => {
   const settled = (payload: Record<string, unknown>) =>
     describeEvent(event({ kind: 'question_level_changed', payload: { from: 'hold', to: 'build', ...payload } }));
@@ -547,6 +562,10 @@ describe('describe, pick events', () => {
 describe('kindBadge', () => {
   it('badges a title level change as title level, never title level changed', () => {
     expect(kindBadge('title_level_changed')).toBe('title level');
+  });
+
+  it('badges a category change as category', () => {
+    expect(kindBadge('category_changed')).toBe('category');
   });
 
   it('badges a split of the texts as texts split', () => {

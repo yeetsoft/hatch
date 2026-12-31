@@ -56,6 +56,9 @@ const card = (over: Partial<IssueCard> = {}): IssueCard => ({
   ...over,
 });
 
+const readyState = { ready: true, startsAt: null, waitsOn: [], waitsOnFrom: null, waitsOnBeyondScope: false };
+const blockedState = { ...readyState, ready: false, waitsOn: ['AER-12', 'AER-14'] };
+
 const project = (over: Partial<Project> = {}): Project => ({
   id: 1,
   key: 'AER',
@@ -390,14 +393,24 @@ describe('BoardCard CardFace', () => {
         '<div class="hatch-card-marks">',
       );
 
-    const inherited = draw({ humanWork: 'human', humanWorkFrom: 'HA-5' });
+    const inherited = draw({ humanWork: 'human', humanWorkFrom: 'HA-5', humanWorkState: readyState });
     expect(inherited).toContain('hatch-card-humanwork');
     expect(inherited).toContain(
-      'title="Human work - a person does this one, and no runner picks it up, inherited from HA-5"',
+      'title="Human work, ready - a person does this one now, and no runner picks it up, inherited from HA-5"',
     );
-    const own = draw({ humanWork: 'human', humanWorkOwn: 'human' });
-    expect(own).toContain('hatch-card-humanwork');
-    expect(own).toContain('title="Human work - a person does this one, and no runner picks it up"');
+    const own = draw({ humanWork: 'human', humanWorkOwn: 'human', humanWorkState: readyState });
+    expect(own).toContain('hatch-card-humanwork human');
+    expect(own).not.toContain('blocked');
+    expect(own).toContain('title="Human work, ready - a person does this one now, and no runner picks it up"');
+    const blocked = draw({ humanWork: 'human', humanWorkState: blockedState });
+    expect(blocked).toContain('hatch-card-humanwork human blocked');
+    expect(blocked).toContain('◇');
+    expect(blocked).not.toContain('◆');
+    expect(blocked).toContain('title="Human work, blocked - waits on AER-12 and AER-14. No runner picks it up."');
+    const settled = draw({ humanWork: 'human' });
+    expect(settled).toContain('◆');
+    expect(settled).not.toContain('blocked');
+    expect(settled).toContain('title="Human work - a person does this one, and no runner picks it up"');
     expect(
       renderToStaticMarkup(
         <CardPreview card={card({ humanWork: 'agent' })} waiting={false} terminal={false} project={project()} />,
@@ -751,13 +764,20 @@ describe('BoardCard, human work background', () => {
       'hatch-card hatch-card-preview',
     );
 
-  it('wears the human class on the card and on the drag preview, own or inherited', () => {
+  it('wears the human class on ready work, on the card and on the drag preview, own or inherited', () => {
     for (const over of [
-      { humanWork: 'human', humanWorkOwn: 'human' },
-      { humanWork: 'human', humanWorkFrom: 'HA-5' },
+      { humanWork: 'human', humanWorkOwn: 'human', humanWorkState: readyState },
+      { humanWork: 'human', humanWorkFrom: 'HA-5', humanWorkState: readyState },
     ] as Partial<IssueCard>[]) {
       expect(board(over)).toContain('human');
       expect(preview(over)).toContain('human');
+    }
+  });
+
+  it('leaves blocked and settled human work plain', () => {
+    for (const humanWorkState of [blockedState, null]) {
+      expect(board({ humanWork: 'human', humanWorkState })).not.toContain('human');
+      expect(preview({ humanWork: 'human', humanWorkState })).not.toContain('human');
     }
   });
 
@@ -769,7 +789,7 @@ describe('BoardCard, human work background', () => {
   });
 
   it('carries both asking and human on a human card that holds a question', () => {
-    const classes = board({ humanWork: 'human', openQuestions: 1 });
+    const classes = board({ humanWork: 'human', humanWorkState: readyState, openQuestions: 1 });
 
     expect(classes).toContain('asking');
     expect(classes).toContain('human');
@@ -802,7 +822,7 @@ describe('BoardCard, awaiting human work', () => {
   });
 
   it('sits beside asking and human together', () => {
-    const classes = board({ humanWork: 'human', openQuestions: 1 }, true);
+    const classes = board({ humanWork: 'human', humanWorkState: readyState, openQuestions: 1 }, true);
 
     expect(classes).toEqual(expect.arrayContaining(['asking', 'human', 'awaits-human']));
   });

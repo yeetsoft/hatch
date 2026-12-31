@@ -122,6 +122,7 @@ export const issuesLater: IssueSeed[] = [
   {
     key: 'CAFE-29',
     type: 'bug',
+    category: 'bug',
     title: 'Menu pictures flicker on reload',
     statusId: STATUS.todo,
     parentKey: 'CAFE-6',
@@ -133,6 +134,7 @@ export const issuesLater: IssueSeed[] = [
   {
     key: 'CAFE-30',
     type: 'bug',
+    category: 'bug',
     title: 'Order page is slow on the lower decks',
     statusId: STATUS.backlog,
     createdAt: ago('7d'),
@@ -147,6 +149,7 @@ export const issuesLater: IssueSeed[] = [
   {
     key: 'CAFE-31',
     type: 'bug',
+    category: 'bug',
     title: 'Reorder picks the wrong cup size',
     statusId: STATUS.done,
     createdAt: ago('18d'),

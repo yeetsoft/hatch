@@ -334,7 +334,7 @@ public static class Questions
                 c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
                 c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel,
                 c.Issue!.ProjectId, c.Issue!.Project!.QuestionClockAwayEasyMinutes, c.Issue!.Project!.QuestionClockAwayHardMinutes,
-                c.Issue!.Project!.Priority, c.AskedAgainId, c.Issue!.Project!.QuestionClockHardLevel))
+                c.Issue!.Project!.Priority, c.AskedAgainId, c.Issue!.Project!.QuestionClockHardLevel, c.Reason))
             .ToListAsync(ct);
 
         if (rows.Count == 0) return [];
@@ -441,6 +441,7 @@ public static class Questions
                     && IsLookBack(r.Level, r.IssueIsTerminal, answered.Select(a => a.AuthorKind).ToList(), r.SettledAt is not null),
                 AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
                 Undo: r.Undo,
+                Reason: r.Reason,
                 SettledAt: r.SettledAt,
                 // The board's settle stands only above hold: a level lowered since is a person's.
                 SettledOn: r.SettledAt is not null && QuestionLevels.Normalise(r.Level) != QuestionLevels.HoldName
@@ -485,7 +486,7 @@ public static class Questions
         int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
         int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel,
         int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes, string ProjectPriority, long? AskedAgainId,
-        string? ClockHardLevel);
+        string? ClockHardLevel, string? Reason);
 }
 
 /// <summary>Where a question stands: nobody has answered it, somebody has, the work went ahead on it and what is left is a look back, or it was set aside and asked again elsewhere.</summary>

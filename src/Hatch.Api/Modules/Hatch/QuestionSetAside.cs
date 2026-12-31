@@ -47,7 +47,7 @@ internal static class QuestionSetAside
 
         // A level a person set is theirs and moves with the question. One the board set, or none, does not.
         var asked = QuestionAsks.Stage(
-            db, toIssueId, author, authorKind, old.Body, old.Options, old.Undo,
+            db, toIssueId, author, authorKind, old.Body, old.Options, old.Undo, old.Reason,
             old.PersonLevelAt is null ? null : old.Level, now);
         asked.PersonLevelAt = old.PersonLevelAt;
         asked.OnAnswer = old.OnAnswer;

@@ -41,6 +41,16 @@ undo* or *hard to undo* under the question and *needs a person* or *goes on
 without a person* beside an option, and the board reads them [when a question
 waits too long](#when-a-question-waits-too-long).
 
+A question can also say why it is a person's, with one of five reasons:
+`user-sees` (what a user sees), `money` (what is paid), `privacy-law` (privacy or a
+legal line), `hard-to-undo` (hard to undo once merged) or `person-only` (only a person
+can do it). The API takes it as `reason` on the comment that asks, trimmed and
+lower-cased; any other word is refused with a sentence naming all five, and nothing is
+written. It is never required: a question with none reads as none given. `hatch ask`
+sends none yet. The board counts the questions asked in a window by reason in the
+decisions report, and the count for none given is there too, so the six add up to the
+number asked.
+
 An option can carry a picture, too. `--picture <image id or link>`, said straight
 after the `--option`, `--recommend` or `--fallback` it belongs to, ties an
 image attachment to that choice, so a decision about how something looks can be
