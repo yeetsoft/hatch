@@ -854,7 +854,7 @@ public sealed class PollTests
     }
 
     [Fact]
-    public async Task None_is_asked_about_again_until_ten_minutes_after_the_board_first_heard_of_the_sha_and_then_not()
+    public async Task None_is_asked_about_every_poll_for_ten_minutes_after_the_board_first_heard_of_the_sha_and_then_every_fifteen_minutes()
     {
         using var rig = Building();
         rig.H.Forge.Answer = Read(BuildVerdicts.None);
@@ -871,7 +871,7 @@ public sealed class PollTests
         await rig.Later(60).RunAsync();
         Assert.Equal(2, rig.H.Forge.Reads.Count);
 
-        // A read that was taken past the window is the last one.
+        // A read that was taken past the window is not asked again inside the interval.
         rig.Keeps("AER-1", None(10));
         await rig.Later(60).RunAsync();
         Assert.Equal(3, rig.H.Forge.Reads.Count);
@@ -879,6 +879,77 @@ public sealed class PollTests
         await rig.Later(60).RunAsync();
         await rig.Later(60).RunAsync();
         Assert.Equal(3, rig.H.Forge.Reads.Count);
+
+        // 14 minutes after the read at 02:02: not yet. At 15: again.
+        await rig.Later(12 * 60).RunAsync();
+        Assert.Equal(3, rig.H.Forge.Reads.Count);
+
+        await rig.Later(60).RunAsync();
+        Assert.Equal(4, rig.H.Forge.Reads.Count);
+
+        await rig.Later(14 * 60).RunAsync();
+        Assert.Equal(4, rig.H.Forge.Reads.Count);
+    }
+
+    [Fact]
+    public async Task A_none_read_again_past_the_interval_that_finds_the_build_failed_is_kept_and_not_read_again()
+    {
+        using var rig = Building(kept: NoneAt(15));
+        rig.H.Forge.Answer = Read(BuildVerdicts.None);
+
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+
+        await rig.Later(14 * 60).RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+
+        rig.Keeps("AER-1", Fixtures.Build(BuildVerdicts.Failed, "example.test/repo", Tip, failing: ["api"]));
+        rig.H.Forge.Answer = Failed("api");
+        await rig.Later(60).RunAsync();
+
+        Assert.Equal(2, rig.H.Forge.Reads.Count);
+        Assert.Equal(BuildVerdicts.Failed, rig.H.Wire.To("PUT", PutBuild("AER-1")).Last().Read<BuildCheckRequest>().Verdict);
+        Assert.Contains($"hatch: AER-1 build on {Tip[..7]} failed (api)", rig.H.Say.Said);
+
+        await rig.Later(60 * 60).RunAsync();
+        Assert.Equal(2, rig.H.Forge.Reads.Count);
+    }
+
+    /// <summary>A none the board took <paramref name="minutes"/> ago, on a sha it first heard of an hour before that.</summary>
+    private static BuildCheckDto StoredNoneTakenAgo(int minutes) =>
+        Fixtures.Build(BuildVerdicts.None, "example.test/repo", Tip, shaSince: HeardAt.AddMinutes(-60 - minutes)) with
+        {
+            Remote = "https://example.test/repo.git", CheckedAt = HeardAt.AddMinutes(-minutes),
+        };
+
+    [Fact]
+    public async Task A_runner_that_starts_with_a_stored_none_the_board_took_five_minutes_ago_waits_out_the_rest_of_the_interval()
+    {
+        using var rig = Building(StoredNoneTakenAgo(5));
+        rig.H.Forge.Answer = Read(BuildVerdicts.None);
+
+        await rig.RunAsync();
+        Assert.Empty(rig.H.Forge.Reads);
+
+        // 14 minutes after the board's reading: still inside it.
+        await rig.Later(9 * 60).RunAsync();
+        Assert.Empty(rig.H.Forge.Reads);
+
+        await rig.Later(60).RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+    }
+
+    [Fact]
+    public async Task A_runner_that_starts_with_a_stored_none_the_board_took_fifteen_minutes_ago_reads_it_once()
+    {
+        using var rig = Building(StoredNoneTakenAgo(15));
+        rig.H.Forge.Answer = Read(BuildVerdicts.None);
+
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+
+        await rig.Later().RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
     }
 
     [Fact]
@@ -887,7 +958,7 @@ public sealed class PollTests
         var heard = new DateTimeOffset(2026, 9, 27, 1, 0, 0, TimeSpan.Zero);
         var old = Fixtures.Build(BuildVerdicts.None, "example.test/repo", Tip, shaSince: heard) with
         {
-            Remote = "https://example.test/repo.git", CheckedAt = heard.AddMinutes(10),
+            Remote = "https://example.test/repo.git", CheckedAt = new DateTimeOffset(2026, 9, 27, 1, 55, 0, TimeSpan.Zero),
         };
         using (var rig = Building(old))
         {
@@ -1383,7 +1454,7 @@ public sealed class PollTests
     }
 
     [Fact]
-    public async Task A_trunk_none_is_asked_about_again_until_ten_minutes_after_the_board_first_heard_of_the_sha_and_then_not()
+    public async Task A_trunk_none_is_asked_about_every_poll_for_ten_minutes_after_the_board_first_heard_of_the_sha_and_then_every_fifteen_minutes()
     {
         using var rig = NoStoredTrunk();
         rig.H.Forge.Answer = Read(BuildVerdicts.None);
@@ -1405,6 +1476,77 @@ public sealed class PollTests
 
         await rig.Later(60).RunAsync();
         Assert.Equal(3, rig.H.Forge.Reads.Count);
+
+        // 14 minutes after the read at 02:02: not yet. At 15: again.
+        await rig.Later(13 * 60).RunAsync();
+        Assert.Equal(3, rig.H.Forge.Reads.Count);
+
+        await rig.Later(60).RunAsync();
+        Assert.Equal(4, rig.H.Forge.Reads.Count);
+
+        await rig.Later(14 * 60).RunAsync();
+        Assert.Equal(4, rig.H.Forge.Reads.Count);
+    }
+
+    [Fact]
+    public async Task A_trunk_none_read_again_past_the_interval_that_finds_the_build_failed_is_kept_and_read_on_the_failed_interval()
+    {
+        using var rig = NoStoredTrunk();
+        rig.H.Forge.Answer = Read(BuildVerdicts.None);
+        var heard = new DateTimeOffset(2026, 9, 27, 1, 0, 0, TimeSpan.Zero);
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.None, sha: Trunk, shaSince: heard) with { CheckedAt = heard.AddMinutes(30) });
+
+        await rig.RunAsync();
+        await rig.Later(14 * 60).RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+
+        rig.H.Forge.Answer = Failed("api");
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.Failed, failing: ["api"]));
+        await rig.Later(60).RunAsync();
+
+        Assert.Equal(2, rig.H.Forge.Reads.Count);
+        Assert.Equal(BuildVerdicts.Failed, rig.H.Wire.To("PUT", TrunkBuilds).Last().Read<TrunkBuildRequest>().Verdict);
+
+        // Failed is read on its own interval, and not on the none's.
+        await rig.Later((int)Poll.FailedTrunkInterval.TotalSeconds - Interval).RunAsync();
+        Assert.Equal(2, rig.H.Forge.Reads.Count);
+    }
+
+    private static TrunkBuildDto StoredTrunkNoneTakenAgo(int minutes) =>
+        Fixtures.TrunkBuild(BuildVerdicts.None, sha: Trunk, shaSince: HeardAt.AddMinutes(-60 - minutes)) with { CheckedAt = HeardAt.AddMinutes(-minutes) };
+
+    [Fact]
+    public async Task A_runner_that_starts_with_a_stored_trunk_none_the_board_took_five_minutes_ago_waits_out_the_rest_of_the_interval()
+    {
+        using var rig = new Rig().Board();
+        rig.StoresTrunks(StoredTrunkNoneTakenAgo(5));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads();
+        rig.H.Forge.Answer = Read(BuildVerdicts.None);
+
+        await rig.RunAsync();
+        Assert.Empty(rig.H.Forge.Reads);
+
+        await rig.Later(9 * 60).RunAsync();
+        Assert.Empty(rig.H.Forge.Reads);
+
+        await rig.Later(60).RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+    }
+
+    [Fact]
+    public async Task A_runner_that_starts_with_a_stored_trunk_none_the_board_took_fifteen_minutes_ago_reads_it_once()
+    {
+        using var rig = new Rig().Board();
+        rig.StoresTrunks(StoredTrunkNoneTakenAgo(15));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads();
+        rig.H.Forge.Answer = Read(BuildVerdicts.None);
+        rig.KeepsTrunk(StoredTrunkNoneTakenAgo(0));
+
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+
+        await rig.Later().RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
     }
 
     [Fact]

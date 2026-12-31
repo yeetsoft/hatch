@@ -4432,8 +4432,13 @@ overwrite a failing one. An issue's build failed if any of its rows says so.
 
 `ShaSince` is when the board first heard about the sha. A push's checks take a
 few seconds to appear, so a `none` read straight after a push is usually
-premature, and the runner keeps asking about a sha that reads `none` until ten
-minutes after `ShaSince`. `PushedByIncrement` records that a build increment
+premature, and the runner keeps asking about a sha that reads `none` at every
+poll until ten minutes after `ShaSince`. After that a branch in review is read
+again once every 15 minutes while the tip stays put (`Poll.ConcludedNoneInterval`),
+counted from `CheckedAt`, the board's own last reading, so runners share the
+interval and a restarted runner does not ask at once; a build that starts late is
+found, and kept like any other result. A row in the merges column keeps its own
+rule, every five minutes. `PushedByIncrement` records that a build increment
 pushed the sha, and is what tells a build that fails on an agent's own fix — a
 question — from one that fails on somebody else's push, which is new work.
 
@@ -4489,7 +4494,9 @@ of a repository's trunk rather than an issue's branch — a trunk build is
 nobody's issue, so it is not keyed on one. `Verdict` is the same four
 ([above](#build-check)), by the same rules: a check run or a commit status
 fails the same way, a pending build carries whatever has already failed, and a
-runner asks about `none` again until ten minutes after `ShaSince`. It counts
+runner asks about `none` at every poll until ten minutes after `ShaSince`, and
+then once every 15 minutes while the tip stays put, counted from `CheckedAt`
+(`Poll.ConcludedNoneInterval`). It counts
 checks by the same rule as a build check, so a failed scheduled run never reads
 as a broken trunk.
 
@@ -14159,7 +14166,8 @@ one. It follows the same rules asking `gh` again: `passed` is asked once,
 `failed` again every five minutes while the tip stays put (`FailedTrunkInterval`,
 remembered in memory per checkout, so a restarted runner reads a stored `failed`
 once at start and then waits the interval), `pending` every interval, `none`
-until ten minutes after `ShaSince`, and a forge or a board that cannot answer is
+every poll until ten minutes after `ShaSince` and then once every 15 minutes while
+the tip stays put, counted from the board's `CheckedAt`, and a forge or a board that cannot answer is
 one line per checkout. A trunk that failed and then reads `passed` is put to the
 board as `passed` with no new commit, which is how a check started again by
 hand clears it.
