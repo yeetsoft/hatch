@@ -51,7 +51,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
             waiting = waiting.Where(c => !parkedIds.Contains(c.IssueId));
         }
 
-        var questions = await Questions.ProjectAsync(db, waiting, ct, reader, time);
+        var questions = await Questions.ProjectAsync(db, waiting, ct, reader, time, actors);
 
         // A repository's trunk is nobody's issue, so this does not wait on
         // there being a review column at all - a person's row here even on a

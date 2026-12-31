@@ -34,6 +34,9 @@ internal sealed class AncestorChains
 
     private AncestorChains(PriorityTree tree) => _tree = tree;
 
+    /// <summary>The tree of these rows alone, for a walk this class does not name - <see cref="PauseTrail.ForAsync"/>'s.</summary>
+    internal PriorityTree Tree => _tree;
+
     /// <summary>The story or bug whose pull request this task is waiting on, or null - see <see cref="PriorityTree.WaitingOn"/>.</summary>
     public string? WaitingOn(long issueId, List<EfHatchStatus> statuses) => _tree.WaitingOn(issueId, statuses);
 
@@ -47,9 +50,10 @@ internal sealed class AncestorChains
     /// Reads <paramref name="ids"/> and then their parents, and theirs, a level
     /// at a time until no parent is new. Past every query filter: a level that
     /// comes from an ancestor in a project the caller cannot see still applies.
+    /// With no <paramref name="actors"/>, nothing is honoured across a project line.
     /// </summary>
     public static async Task<AncestorChains> ForAsync(
-        HatchContext db, IActorDirectory actors, IEnumerable<long> ids, List<EfHatchStatus> statuses, CancellationToken ct)
+        HatchContext db, IActorDirectory? actors, IEnumerable<long> ids, List<EfHatchStatus> statuses, CancellationToken ct)
     {
         var terminal = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToHashSet();
         var loaded = new Dictionary<long, Row>();
@@ -87,7 +91,7 @@ internal sealed class AncestorChains
 
         // Who may set a level across a project line is only asked when the
         // chains cross one, so a poll that stays in one project reads no more.
-        var authority = loaded.Values.Select(r => r.ProjectId).Distinct().Count() > 1
+        var authority = actors is not null && loaded.Values.Select(r => r.ProjectId).Distinct().Count() > 1
             ? await SetterAuthority.ReadAsync(db, actors, statuses, ct)
             : SetterAuthority.Nobody;
 

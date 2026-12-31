@@ -284,9 +284,10 @@ public static class Questions
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Every question ever asked about one issue, answers attached, oldest first.</summary>
-    public static Task<List<QuestionDto>> ForIssueAsync(HatchContext db, long issueId, CancellationToken ct, TimeProvider? time = null) =>
+    public static Task<List<QuestionDto>> ForIssueAsync(
+        HatchContext db, long issueId, CancellationToken ct, TimeProvider? time = null, IActorDirectory? actors = null) =>
         ProjectAsync(db, db.Comments.AsNoTracking()
-            .Where(c => c.IssueId == issueId && c.Kind == EfHatchComment.Question), ct, time: time);
+            .Where(c => c.IssueId == issueId && c.Kind == EfHatchComment.Question), ct, time: time, actors: actors);
 
     /// <summary>
     /// Questions with their answers attached, in two queries rather than one
@@ -306,7 +307,12 @@ public static class Questions
     /// <param name="time">
     /// The clock that says whether a project's owners are away right now; null reads the system's.
     /// </param>
-    public static async Task<List<QuestionDto>> ProjectAsync(HatchContext db, IQueryable<EfHatchComment> questions, CancellationToken ct, PriorityTree? reader = null, TimeProvider? time = null)
+    /// <param name="actors">
+    /// Read only for a parked level set across a project line; null reads none of those.
+    /// </param>
+    public static async Task<List<QuestionDto>> ProjectAsync(
+        HatchContext db, IQueryable<EfHatchComment> questions, CancellationToken ct, PriorityTree? reader = null,
+        TimeProvider? time = null, IActorDirectory? actors = null)
     {
         var rows = await questions
             .OrderBy(c => c.CreatedAt)
@@ -316,14 +322,17 @@ public static class Questions
                 c.PersonLevelAt, c.CreatedAt, c.IssueId, c.Issue!.ClosedAt, c.Issue!.Project!.Key, c.Issue!.Number, c.Issue!.Title,
                 c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
                 c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel,
-                c.Issue!.ProjectId, c.Issue!.Project!.QuestionClockAwayEasyMinutes, c.Issue!.Project!.QuestionClockAwayHardMinutes))
+                c.Issue!.ProjectId, c.Issue!.Project!.QuestionClockAwayEasyMinutes, c.Issue!.Project!.QuestionClockAwayHardMinutes,
+                c.Issue!.Project!.Priority))
             .ToListAsync(ct);
 
         if (rows.Count == 0) return [];
 
+        var now = (time ?? TimeProvider.System).GetUtcNow();
+
         // Which of these questions' projects have every owner away: one read for the distinct projects, never one per question.
         var awayProjects = rows.Any(r => r.ClockAwayEasyMinutes is not null || r.ClockAwayHardMinutes is not null)
-            ? await QuestionOwnersAway.ProjectsAsync(db, rows.Select(r => r.ProjectId), (time ?? TimeProvider.System).GetUtcNow(), ct)
+            ? await QuestionOwnersAway.ProjectsAsync(db, rows.Select(r => r.ProjectId), now, ct)
             : [];
 
         // One walk for all the issues the tree does not hold, and one key read for all the
@@ -384,6 +393,22 @@ public static class Questions
             ? await QuestionDanger.AmongAsync(db, dangerCandidates, ct)
             : new HashSet<long>();
 
+        QuestionSettling.Facts FactsOf(Row r) => new(
+            r.Level, r.Undo, r.Options, r.CreatedAt, Answered: false, r.SettledAt, r.IssueIsTerminal, r.IssueIsDeferred,
+            dangerousIssueIds.Contains(r.IssueId), r.ClockStoppedAt is not null, r.PersonLevelAt);
+
+        QuestionSettling.Clock ClockOf(Row r) => QuestionSettling.ClockFor(
+            r.ClockEasyMinutes, r.ClockHardMinutes, r.ClockAwayEasyMinutes, r.ClockAwayHardMinutes, r.ClockLevel,
+            awayProjects.Contains(r.ProjectId));
+
+        // The pause is asked only for the questions that would otherwise settle, once for all of them.
+        var parking = await QuestionParking.ReadAsync(
+            db, actors,
+            rows.Where(r => !byQuestion.ContainsKey(r.Id) && QuestionSettling.Forecast(FactsOf(r), ClockOf(r)) is { Why: null })
+                .Select(r => new QuestionParking.Asked(r.Id, r.IssueId, r.CreatedAt, r.ProjectPriority))
+                .ToList(),
+            now, ct);
+
         return rows.Select(r =>
         {
             var answered = byQuestion.TryGetValue(r.Id, out var found) ? found : [];
@@ -408,7 +433,12 @@ public static class Questions
                     ? r.SettledOn
                     : null,
                 OverturnedAt: r.OverturnedAt,
-                Settle: answered.Count > 0 ? null : SettleDto(r, dangerousIssueIds.Contains(r.IssueId), awayProjects.Contains(r.ProjectId)));
+                Settle: answered.Count > 0 ? null : SettleDto(
+                    r,
+                    parking.TryGetValue(r.Id, out var parked)
+                        ? FactsOf(r) with { Parked = parked.Parked, Paused = parked.Paused }
+                        : FactsOf(r),
+                    ClockOf(r)));
         }).ToList();
     }
 
@@ -417,7 +447,7 @@ public static class Questions
     /// <see cref="QuestionSettling.Forecast"/>. Null where the question has already settled with
     /// no column to say its wait, or where it is obviated: in either case there is nothing to say.
     /// </summary>
-    private static QuestionSettleDto? SettleDto(Row r, bool dangerous, bool ownersAway)
+    private static QuestionSettleDto? SettleDto(Row r, QuestionSettling.Facts facts, QuestionSettling.Clock clock)
     {
         var recommended = ReadOptions(r.Options)?.FirstOrDefault(o => o.Recommended);
         var needsPerson = recommended?.NeedsPerson ?? false;
@@ -425,13 +455,7 @@ public static class Questions
         if (r.SettledAt is not null)
             return new QuestionSettleDto(null, null, needsPerson, null, null, null, r.SettledWaitMinutes);
 
-        var forecast = QuestionSettling.Forecast(
-            new QuestionSettling.Facts(
-                r.Level, r.Undo, r.Options, r.CreatedAt, Answered: false, r.SettledAt, r.IssueIsTerminal, r.IssueIsDeferred,
-                dangerous, r.ClockStoppedAt is not null, r.PersonLevelAt),
-            QuestionSettling.ClockFor(
-                r.ClockEasyMinutes, r.ClockHardMinutes, r.ClockAwayEasyMinutes, r.ClockAwayHardMinutes, r.ClockLevel, ownersAway));
-        if (forecast is null) return null;
+        if (QuestionSettling.Forecast(facts, clock) is not { } forecast) return null;
 
         return forecast.Why is null
             ? new QuestionSettleDto(forecast.At, forecast.Option, needsPerson, null, null, null, null)
@@ -445,7 +469,7 @@ public static class Questions
         DateTimeOffset CreatedAt, long IssueId, DateTimeOffset? IssueClosedAt, string IssueProjectKey,
         int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
         int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel,
-        int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes);
+        int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes, string ProjectPriority);
 }
 
 /// <summary>Where a question stands: nobody has answered it, somebody has, or the work went ahead on it and what is left is a look back.</summary>

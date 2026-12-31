@@ -285,10 +285,11 @@ question only when all of this holds:
 - It is unanswered and at `hold`. A level a person set, `build` or `merge`, is
   left as it is, and so is a question already settled once, and so is a question a
   person has set a level on since, settled or not.
-- The project's wait for its grade has passed since it was asked, counted in plain
-  elapsed time. The grade is the question's `undo`: an easy question waits the easy
-  time, a hard one the hard time. A grade with no time set never settles, and a
-  question with no grade never does.
+- The project's wait for its grade has passed since it was asked, counted in elapsed
+  time, less any time its ticket was [parked](#while-the-ticket-is-parked). The grade is
+  the question's `undo`: an easy question waits the easy time, a hard one the hard time.
+  A grade with no time set never settles, and a question with no grade never does.
+- Its ticket is not parked.
 - Its ticket stands outside a terminal and a deferred column.
 - It has a recommended option that needs no person, or one that does and another
   option that goes on without one. A recommendation marked as needing a person is
@@ -324,6 +325,24 @@ Overturning a question stamps it (`overturnedAt` on the question). The
 [decisions owed report](watching-the-loop.md) counts, of the questions settled in
 its window, the ones that carry that mark.
 
+### While the ticket is parked
+
+A ticket is parked when it is paused: by its own priority, by the nearest ticket above it
+that sets one, or by its project's. The question clock does not run while a ticket is
+parked, so an open question is still yours to answer when you come back to it. A question
+on a parked ticket never settles, however long it has waited.
+
+The time parked is not part of the wait. A question with a 60 minute wait, asked 20 minutes
+before its ticket was parked, settles 40 minutes after the ticket comes back. Time parked
+before the question was asked changes nothing. A clock a person stopped stays stopped.
+
+While the ticket is parked, the question reads `The clock is stopped because the ticket is
+parked.` and names no time. The Ballot [leaves the question out](#parked-tickets) until then.
+When the ticket comes back, it names its new time. The question's
+[Slack message](hatch-in-slack#the-questions-clock) is put right within a few minutes each
+way. A level set on a ticket in another project parks only where the person
+who set it may set it here, the same as for sending work.
+
 Every open question's own read carries the forecast the sweep itself decides by, in
 `settle`: where it will settle, `at` and `option` (the recommendation, or the fallback where
 the recommendation needs a person); where it never will, `why`, a
@@ -332,8 +351,10 @@ way it carries `needsPerson`, the recommended option's own flag, true whether or
 settles. `why` is one of `stopped` (a person has stopped the clock), `level-set` (a person set its level), `no-wait` (the
 project has no clock, or none for this grade), `no-recommendation`, `needs-person` (the
 recommendation needs a person and there is no fallback),
-`dangerous` (the ticket or an ancestor is flagged) or `no-grade` (nobody said how hard the
-recommendation is to undo) - the first of these that applies. A question already settled
+`dangerous` (the ticket or an ancestor is flagged), `no-grade` (nobody said how hard the
+recommendation is to undo) or `parked` (the clock is stopped while the ticket is
+[parked](#while-the-ticket-is-parked)). Where more than one applies, `parked` gives way to
+every other. A question already settled
 carries only the wait it settled on and `needsPerson`; an answered question carries none
 of this, since there is nothing left to forecast.
 

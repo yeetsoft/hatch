@@ -46,7 +46,7 @@ public static class Ballot
             source = source.Where(c => !parked.Contains(c.IssueId));
         }
 
-        var questions = await Questions.ProjectAsync(db, source, ct);
+        var questions = await Questions.ProjectAsync(db, source, ct, time: time, actors: actors);
         if (questions.Count == 0) return new BallotDto([], []);
 
         // A level at a time, upward: the ids not yet loaded are the parents the

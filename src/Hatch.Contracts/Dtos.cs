@@ -3439,8 +3439,8 @@ public record QuestionDto(
 /// </param>
 /// <param name="Why">
 /// Why it never settles, one of <c>stopped</c>, <c>level-set</c>, <c>no-wait</c>, <c>no-recommendation</c>,
-/// <c>needs-person</c> (the recommendation needs a person and there is no fallback), <c>dangerous</c>
-/// or <c>no-grade</c> - or null where it will.
+/// <c>needs-person</c> (the recommendation needs a person and there is no fallback), <c>dangerous</c>,
+/// <c>no-grade</c> or <c>parked</c> (the clock is stopped while the ticket is parked) - or null where it will.
 /// </param>
 /// <param name="WhyText">The sentence for <paramref name="Why"/>, or null where it will settle.</param>
 /// <param name="StoppedAt">When a person stopped the clock, or null where nobody has.</param>
