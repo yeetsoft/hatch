@@ -44,7 +44,7 @@ public class HostsAtOnceTests
             Assert.NotSame(firstScheduler, secondScheduler);
             Assert.All(new[] { firstScheduler, secondScheduler }, s => Assert.True(s.IsStarted && !s.IsShutdown, $"{s.SchedulerName} is not running"));
 
-            await deadline.BoundAsync("letting the first host's jobs' first firings finish", () => FirstFirings.SettleAsync(firstScheduler));
+            await deadline.BoundAsync("letting the first host's jobs' first firings finish", () => FirstFirings.SettleAsync(first.Services));
             await deadline.BoundAsync("stopping the first host", () => first.DisposeAsync().AsTask());
             first = null;
 
@@ -60,8 +60,8 @@ public class HostsAtOnceTests
             var thirdScheduler = third.Services.GetRequiredService<IScheduler>();
             Assert.NotEqual(secondScheduler.SchedulerName, thirdScheduler.SchedulerName);
 
-            await deadline.BoundAsync("letting the second host's jobs' first firings finish", () => FirstFirings.SettleAsync(secondScheduler));
-            await deadline.BoundAsync("letting the third host's jobs' first firings finish", () => FirstFirings.SettleAsync(thirdScheduler));
+            await deadline.BoundAsync("letting the second host's jobs' first firings finish", () => FirstFirings.SettleAsync(second.Services));
+            await deadline.BoundAsync("letting the third host's jobs' first firings finish", () => FirstFirings.SettleAsync(third.Services));
         }
         finally
         {
