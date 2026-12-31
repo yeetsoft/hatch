@@ -206,6 +206,38 @@ public class IssueClaimPauseTests : IssueClaimTestBase
         Assert.Equal(0, await LetGoCountAsync(h, issue));
     }
 
+    // ---- A dropped release that made a split counts as worked (HA-4256) ----
+
+    [SkippableFact]
+    public async Task ADroppedReleaseThatMadeASplit_IsRecordedWorked_AndResetsThePauseStreak()
+    {
+        var (h, id) = await PausableAsync();
+        await using var _ = h;
+        await DropAsync(h, await h.FileAsync());
+        Assert.Equal(1, (await h.SessionAsync(id)).PauseStreak);
+
+        var issue = await h.FileAsync();
+        await DropWithSplitAsync(h, issue);
+
+        Assert.Equal(0, (await h.SessionAsync(id)).PauseStreak);
+        var payload = await ReleasePayloadAsync(h, issue);
+        Assert.Equal(ClaimOutcomes.Worked, payload.GetProperty("outcome").GetString());
+        Assert.False(payload.TryGetProperty("spentNothing", out var ignored));
+        Assert.Equal(0, await LetGoCountAsync(h, issue));
+    }
+
+    [SkippableFact]
+    public async Task ADroppedReleaseWithNoSplit_StaysDropped()
+    {
+        var (h, _) = await PausableAsync();
+        await using var _h = h;
+        var issue = await h.FileAsync();
+
+        await DropAsync(h, issue);
+
+        Assert.Equal(ClaimOutcomes.Dropped, (await ReleasePayloadAsync(h, issue)).GetProperty("outcome").GetString());
+    }
+
     [SkippableFact]
     public async Task TwoSessionsUnderOneKey_OnlyTheOneThatFailedIsPaused()
     {

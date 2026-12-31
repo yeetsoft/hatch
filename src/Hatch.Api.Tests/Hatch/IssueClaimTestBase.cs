@@ -674,4 +674,25 @@ public abstract class IssueClaimTestBase
         Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, outcome, default));
         h.Time.Advance(TimeSpan.FromSeconds(1));
     }
+
+    /// <summary>
+    /// A claim that made a split - a <c>split_off</c> event of role <c>made</c>, by this same caller, at or
+    /// after the claim was taken - then a dropped release. See <see cref="SpentNothing.MadeASplitAsync"/>.
+    /// </summary>
+    internal static async Task DropWithSplitAsync(Harness h, string issue, string where = PauseWhere)
+    {
+        var token = await h.TakeAsync(issue, where);
+        var db = h.Connect();
+        db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = (await h.RowAsync(issue)).Id,
+            Actor = h.Caller.Key!.Name,
+            Kind = EfHatchIssueEvent.SplitOff,
+            Payload = "{\"role\":\"made\",\"from\":\"AER-1\",\"to\":\"AER-2\"}",
+            At = h.Time.GetUtcNow(),
+        });
+        await db.SaveChangesAsync();
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Dropped, default));
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+    }
 }

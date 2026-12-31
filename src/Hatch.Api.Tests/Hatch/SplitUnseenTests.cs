@@ -32,6 +32,8 @@ public class SplitUnseenTests
     {
         var h = await AttentionControllerTests.NewAsync();
         var (epic, blocked) = await EpicAsync(h);
+        ClaimFor(epic, "a-session");
+        await h.Db.SaveChangesAsync();
 
         var result = await SplitAsync(h, epic, blocked, AKey());
 
@@ -428,6 +430,16 @@ public class SplitUnseenTests
     };
 
     private static Actor APerson() => new(ActorKind.Person, Guid.NewGuid(), "Ada");
+
+    /// <summary>A live claim on <paramref name="issue"/>, held by <paramref name="by"/> - the gate <see cref="IssueSplitWriteController"/> asks a key for.</summary>
+    private static void ClaimFor(EfHatchIssue issue, string by)
+    {
+        issue.ClaimToken = Guid.NewGuid();
+        issue.ClaimedBy = by;
+        issue.ClaimRunner = "runner-1";
+        issue.ClaimedAt = Now;
+        issue.ClaimHeartbeatAt = Now;
+    }
 
     private static HatchContext Fresh(AttentionControllerTests.Harness h) => new(h.Options);
 

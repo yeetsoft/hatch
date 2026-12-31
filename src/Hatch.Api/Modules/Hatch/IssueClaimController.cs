@@ -412,6 +412,13 @@ public class IssueClaimController(
         if (session is null && given is not null)
             session = await InferredSessionAsync(issue.Id, claim.ClaimedAt, ct);
 
+        // A release that made a split did real work, whatever outcome the runner sent: letting it go afterward
+        // is not a drop the board should count, or let a pause streak build on. Left untouched anywhere the
+        // runner's own outcome already says something happened.
+        var madeSplit = token is not null && given == ClaimOutcomes.Dropped
+            && await SpentNothing.MadeASplitAsync(db, issue.Id, claim.ClaimedBy, claim.ClaimedAt, ct);
+        if (madeSplit) given = ClaimOutcomes.Worked;
+
         if (session is not null
             && await db.WorkLog.FirstOrDefaultAsync(w => w.IssueId == issue.Id && w.SessionId == session, ct) is { } row)
         {
@@ -422,11 +429,14 @@ public class IssueClaimController(
         // The pause trusts the work log over the runner's word: every release made
         // with a token is read, whatever outcome it carries and also when it carries
         // none, since an older build sends none. Only a preempted release is left
-        // out, because the board itself ordered it.
+        // out, because the board itself ordered it. A release that made a split counts as spent outright - the
+        // claim did something, whatever its own work-log rows say.
         var counts = token is not null && given != ClaimOutcomes.Preempted;
-        var verdict = counts
-            ? await SpentNothing.ClaimVerdictAsync(db, issue.Id, claim.ClaimedAt, ct)
-            : SpentNothing.Verdict.NoRows;
+        var verdict = madeSplit
+            ? SpentNothing.Verdict.Spent
+            : counts
+                ? await SpentNothing.ClaimVerdictAsync(db, issue.Id, claim.ClaimedAt, ct)
+                : SpentNothing.Verdict.NoRows;
 
         // A dropped release by a claim that spent nothing is marked, so the
         // let-go count neither counts it nor stops at it - see SpentNothing.
