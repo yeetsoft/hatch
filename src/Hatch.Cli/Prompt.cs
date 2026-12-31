@@ -65,6 +65,9 @@ public static class Prompt
             : "_No brief. That is itself worth noting on the ticket._");
         lines.Add("");
 
+        // Straight after the brief, which may still ask for what left.
+        if (work.SplitOff is { Count: > 0 } splits) lines.AddRange(WhatWasSplitOff(splits));
+
         if (work.Ambition is { Principles.Count: > 0 } ambition) lines.AddRange(Principles(ambition));
 
         if (work.SinceBreakdown?.DescriptionWas is { } descriptionWas
@@ -604,6 +607,39 @@ public static class Prompt
     }
 
     private static string Folded(string? text) => (text ?? "").ReplaceLineEndings(" ");
+
+    /// <summary>
+    /// The work that left this ticket in a split, so that a session judging the
+    /// brief does not take it for work nobody did.
+    /// </summary>
+    private static IEnumerable<string> WhatWasSplitOff(IReadOnlyList<WorkSplitOffDto> splits)
+    {
+        yield return "## What was split off";
+        yield return "";
+        yield return "Work left this ticket in a split. It is not missing. Do not count a criterion met only";
+        yield return "by a moved ticket as missing, and do not file that work again. In your verdict, name it";
+        yield return "as moved to the new epic.";
+        yield return "";
+
+        foreach (var split in splits)
+        {
+            var on = split.On.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            yield return $"{on}, now {split.NewKey}. It waits for: {Folded(split.Question)}";
+
+            var moved = split.Moved.ToList();
+            if (split.Hidden > 0) moved.Add($"{(moved.Count > 0 ? "and " : "")}{split.Hidden} ticket(s) you cannot see");
+            yield return $"Moved: {string.Join(", ", moved)}.";
+
+            if (split.Shared.Count > 0)
+            {
+                var whose = split.Shared.Count == 1 ? "its" : "their";
+                yield return $"{string.Join(", ", split.Shared)} had begun on this ticket's branch. Any commits pushed there stay and ship with";
+                yield return $"this ticket's pull request; {whose} comments name them (`hatch comments {split.Shared[0]}`).";
+            }
+
+            yield return "";
+        }
+    }
 
     /// <summary>
     /// That the ticket was filed from chat, and so that its description is a

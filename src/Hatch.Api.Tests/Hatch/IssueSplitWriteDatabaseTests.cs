@@ -1,3 +1,7 @@
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Models.Auth;
+using Hatch.Api.Modules;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
@@ -5,6 +9,8 @@ using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -137,6 +143,87 @@ public class IssueSplitWriteDatabaseTests
         await AssertNothingOfferedAsync();
     }
 
+    /// <summary>
+    /// The first of HA-4134's two tests: eight stories done, one blocked and one waiting on it. Once a person splits
+    /// them off, the original goes to review and closes by itself, and nothing offers the parked half.
+    /// </summary>
+    [SkippableFact]
+    public async Task AnOriginalSplit_ClosesByItself_AndTheParkedHalfIsNeverOffered()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        var w = await World.SeedForClosingAsync();
+
+        await using (var db = w.Context())
+        {
+            var request = await w.RequestAsync("ignored");
+            var question = await db.Comments.AsNoTracking().SingleAsync(c => c.Kind == EfHatchComment.Question);
+            var split = await w.Controller(db).PostSplit(w.Epic.Key, request with { Question = null, QuestionId = question.Id }, default);
+            Assert.IsType<CreatedResult>(split.Result);
+        }
+
+        await using var read = w.Context();
+        var newEpic = await read.Issues.AsNoTracking().SingleAsync(i => i.Title == "Payments, part 2");
+        var parked = await read.Issues.AsNoTracking()
+            .Where(i => i.Id == newEpic.Id || i.ParentId == newEpic.Id).Select(i => i.Id).ToListAsync();
+        Assert.Equal(3, parked.Count);
+
+        async Task AssertParkedAsync()
+        {
+            foreach (var id in parked)
+            {
+                var row = await w.ScanRowAsync(id);
+                Assert.True(row is { Blocked: not null }, $"a parked ticket is offered ({id})");
+            }
+        }
+
+        await AssertParkedAsync();
+
+        // The closeout: the epic as any epic, with what left named and nothing to press again.
+        var key = IssueKey.Format("AER", (await read.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Epic.Id)).Number);
+        await using (var db = w.Context())
+        {
+            var work = (await w.Work(db).GetWork(key, null, default)).Value!;
+            Assert.Null(work.Blocked);
+            Assert.False(work.Hop);
+            Assert.Equal("review", work.ToStatus!.Name);
+            var split = Assert.Single(work.SplitOff!);
+            Assert.Equal("which processor?", split.Question);
+            Assert.Equal(IssueKey.Format("AER", newEpic.Number), split.NewKey);
+            Assert.Equal([w.Blocked.Key, w.Waiting.Key], split.Moved);
+        }
+
+        // The session's own move to review.
+        await using (var db = w.Context())
+        {
+            var epic = await db.Issues.SingleAsync(i => i.Id == w.Epic.Id);
+            epic.StatusId = (await db.Statuses.SingleAsync(s => s.Name == "review")).Id;
+            await db.SaveChangesAsync();
+        }
+
+        var closing = await w.ScanRowAsync(w.Epic.Id);
+        Assert.Equal((null, HopKinds.Close), (closing!.Blocked, closing.HopKind));
+
+        await using (var db = w.Context())
+        {
+            var hopped = await w.Work(db).HopWork(key, ct: default);
+            Assert.True(hopped.Result is null or OkObjectResult, $"the hop was refused: {(hopped.Result as ObjectResult)?.Value}");
+        }
+
+        var closed = await read.Issues.AsNoTracking().Include(i => i.Status).SingleAsync(i => i.Id == w.Epic.Id);
+        Assert.Equal("done", closed.Status!.Name);
+        await AssertParkedAsync();
+
+        // Answering the question lifts nothing: only a person does.
+        await using (var db = w.Context())
+        {
+            var asked = await db.Comments.AsNoTracking().SingleAsync(c => c.Kind == EfHatchComment.Question && c.AskedAgainId == null);
+            db.Comments.Add(new EfHatchComment { IssueId = newEpic.Id, Author = "Sam", Body = "this one", AnswersId = asked.Id, CreatedAt = Now });
+            await db.SaveChangesAsync();
+        }
+
+        await AssertParkedAsync();
+    }
+
     // ---- Harness ----
 
     private sealed record Seeded(long Id, string Key);
@@ -172,6 +259,84 @@ public class IssueSplitWriteDatabaseTests
             var read = new IssueSplitController(db, actors, claims, new Dispatch(db, actors, claims, time), time);
             var plan = (await read.GetSplit(Epic.Key, [Blocked.Key], null, default)).Value!;
             return new SplitRequest([Blocked.Key], null, null, question, null, plan.Stamp, null, false);
+        }
+
+        /// <summary>The board's own dispatcher, as a runner's key reaches it.</summary>
+        public WorkController Work(HatchContext db)
+        {
+            var time = new FakeTimeProvider(Now);
+            var caller = new WorkControllerTests.StubCallerIdentity
+            {
+                Key = new EfApiKey { Name = "hatch-loop", Prefix = "hatch_ak_", Hash = [], CreatedAt = Now },
+            };
+            var runners = new Runners(
+                Options.Create(new HatchOptions()), Options.Create(new AuthOptions()), new StubHatchRevision());
+            var coreDb = new AppDbContext(
+                new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+            var keys = new AuthService(coreDb, Options.Create(new AuthOptions()), time, NullLogger<AuthService>.Instance);
+
+            return new WorkController(
+                db, new StubActorDirectory(), TestClaims.With(), time, Options.Create(new HatchOptions()),
+                new RankService(db), caller, runners, keys, new RunnerSessions(runners));
+        }
+
+        /// <summary>
+        /// Eight stories done, one blocked and one waiting on it, under a pre-approved epic in progress that has a
+        /// question open, on a board with a review column.
+        /// </summary>
+        public static async Task<World> SeedForClosingAsync()
+        {
+            var connection = await HatchDatabase.PrepareAsync();
+            await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).Options);
+
+            var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
+            var todo = new EfHatchStatus { Name = "todo", SortOrder = 10 };
+            var doing = new EfHatchStatus { Name = "in progress", SortOrder = 20 };
+            var review = new EfHatchStatus { Name = "review", SortOrder = 25 };
+            var done = new EfHatchStatus { Name = "done", SortOrder = 30, IsTerminal = true };
+            db.AddRange(project, todo, doing, review, done);
+            await db.SaveChangesAsync();
+            foreach (var (from, to) in new[] { (todo, doing), (doing, review) })
+            {
+                db.Playbooks.Add(new EfHatchPlaybook
+                {
+                    FromStatusId = from.Id, ToStatusId = to.Id, Types = "", Shape = "any", Prompt = "do the thing",
+                    Model = "sonnet", Effort = "high", CreatedAt = Now, UpdatedAt = Now,
+                });
+            }
+
+            var number = 0;
+            EfHatchIssue Issue(string type, string title, EfHatchStatus status, EfHatchIssue? parent) => new()
+            {
+                ProjectId = project.Id, Number = ++number, Type = type, Title = title, StatusId = status.Id,
+                Parent = parent, Rank = number * RankService.Gap, CreatedBy = "a person", CreatedAt = Now, UpdatedAt = Now,
+            };
+
+            var epic = Issue("epic", "Payments", doing, null);
+            epic.PreApproval = PreApprovalLevels.PreApproved;
+            epic.StartedAt = Now.AddDays(-1);
+            db.Issues.Add(epic);
+            for (var n = 1; n <= 8; n++) db.Issues.Add(Issue("story", $"done {n}", done, epic));
+            var blocked = Issue("story", "the charge", todo, epic);
+            var waiting = Issue("story", "the receipt", todo, epic);
+            db.Issues.AddRange(blocked, waiting);
+            project.NextIssueNumber = number + 1;
+            await db.SaveChangesAsync();
+            db.Dependencies.Add(new EfHatchIssueDependency { IssueId = waiting.Id, DependsOnId = blocked.Id, CreatedBy = "a person", CreatedAt = Now });
+            db.Comments.Add(new EfHatchComment
+            {
+                IssueId = epic.Id, Author = "runner", Body = "which processor?",
+                Kind = EfHatchComment.Question, Level = QuestionLevels.HoldName, CreatedAt = Now,
+            });
+            await db.SaveChangesAsync();
+
+            return new World
+            {
+                Connection = connection,
+                Epic = new Seeded(epic.Id, $"AER-{epic.Number}"),
+                Blocked = new Seeded(blocked.Id, $"AER-{blocked.Number}"),
+                Waiting = new Seeded(waiting.Id, $"AER-{waiting.Number}"),
+            };
         }
 
         public async Task<ScanRow?> ScanRowAsync(long id)
