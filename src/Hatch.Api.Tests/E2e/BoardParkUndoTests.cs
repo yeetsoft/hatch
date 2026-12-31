@@ -13,7 +13,7 @@ namespace Hatch.Api.Tests.E2e;
 /// The board read, and where the case says so the priority write, are held back
 /// by the case, so nothing that waited for them could pass. Run at the desktop
 /// viewport and, for the stacked board, at the <c>iPhone 14 Pro</c> descriptor
-/// in Chromium, where the card stays in its column until the phone lot lands.
+/// in Chromium, where the card goes to the Parking Lot section.
 /// A screenshot of each state is left in the case's artifact directory.
 /// </summary>
 public class BoardParkUndoTests(ITestOutputHelper output)
@@ -26,6 +26,7 @@ public class BoardParkUndoTests(ITestOutputHelper output)
     private const string Prompt = ".hatch-omni-input";
     private const string Count = ".hatch-lot-head .hatch-lot-count";
     private const string PeekPill = ".hatch-peek .hatch-priority-pill-press";
+    private const string SectionCount = ".hatch-lot-section > summary .hatch-column-count";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -190,12 +191,14 @@ public class BoardParkUndoTests(ITestOutputHelper output)
             await ConsoleSetAsync(b, b.Held.Key, "Paused");
 
             await ExpectText(b, b.Said(b.Held.Key), $"{b.Held.Key} parked");
-            // The stacked board has no lot yet: the card stays in its column.
-            await ExpectCount(b, b.Card(b.Held.Key), 1);
+            await ExpectCount(b, b.Card(b.Held.Key), 0);
+            await ExpectText(b, b.Page.Locator(SectionCount), "1 parked");
             await b.Harness.ScreenshotAsync(b.Deadline, "1-parked");
 
             await b.Deadline.BoundAsync("pressing Undo", () => b.Toast(b.Held.Key).Locator(".hatch-confirmation-undo").ClickAsync());
             await ExpectText(b, b.Said(b.Held.Key), "no longer parked");
+            await ExpectCount(b, b.Card(b.Held.Key), 1);
+            await ExpectCount(b, b.Page.Locator(".hatch-lot-section"), 0);
             Assert.Equal("inherit", (await IssueAsync(b, b.Held.Key)).PriorityOwn);
             await b.Harness.ScreenshotAsync(b.Deadline, "2-taken-back");
         });

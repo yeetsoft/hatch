@@ -38,20 +38,16 @@ const COLUMNS = [status(1, 'Draft'), status(2, 'To Do'), status(3, 'Done', { isT
 const count = (statusId: number, n: number, projectKey = 'AER'): TerminalCount => ({ statusId, projectKey, count: n });
 
 describe('parkedRead', () => {
-  it('asks nothing for the stacked layout, open or filtered', () => {
-    expect(parkedRead(true, true, { ...DEFAULT_FILTER, query: 'x' })).toBeUndefined();
-  });
-
   it('asks for counts while closed, with nothing but the project filtering', () => {
-    expect(parkedRead(false, false, DEFAULT_FILTER)).toBe('counts');
-    expect(parkedRead(false, false, { ...DEFAULT_FILTER, project: 'AER' })).toBe('counts');
+    expect(parkedRead(false, DEFAULT_FILTER)).toBe('counts');
+    expect(parkedRead(false, { ...DEFAULT_FILTER, project: 'AER' })).toBe('counts');
   });
 
   it('asks for the cards while open, or while anything else filters', () => {
-    expect(parkedRead(false, true, DEFAULT_FILTER)).toBe('cards');
-    expect(parkedRead(false, false, { ...DEFAULT_FILTER, query: 'x' })).toBe('cards');
-    expect(parkedRead(false, false, { ...DEFAULT_FILTER, needsPerson: true })).toBe('cards');
-    expect(parkedRead(false, false, { ...DEFAULT_FILTER, types: ['bug'] })).toBe('cards');
+    expect(parkedRead(true, DEFAULT_FILTER)).toBe('cards');
+    expect(parkedRead(false, { ...DEFAULT_FILTER, query: 'x' })).toBe('cards');
+    expect(parkedRead(false, { ...DEFAULT_FILTER, needsPerson: true })).toBe('cards');
+    expect(parkedRead(false, { ...DEFAULT_FILTER, types: ['bug'] })).toBe('cards');
   });
 });
 
