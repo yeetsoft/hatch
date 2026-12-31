@@ -1261,6 +1261,7 @@ public class IssuesController(
                 new { from = PriorityLevels.OwnName(issue.Priority), to = PriorityLevels.OwnName(edit.Priority) }, now));
             issue.Priority = edit.Priority;
             issue.PrioritySetBy = edit.Priority is null ? null : who;
+            issue.SplitUnseenAt = null;
         }
 
         if (edit.SetPreApproval && edit.PreApproval != issue.PreApproval)

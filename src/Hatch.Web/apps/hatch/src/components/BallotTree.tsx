@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Button, ProjectMark } from '@hatch/ui';
 import { LookBackPresses } from './LookBackPresses';
 import { Asked } from './OpenQuestions';
+import { SplitUnseen } from './SplitUnseen';
 import { TypeBadge } from './TypeBadge';
 import { questionEmptyWords } from '../lib/attention';
 import { keepOption, programAnswer, settledWords } from '../lib/ballotCards';
@@ -12,7 +13,7 @@ import { fromQuestion } from '../lib/questions';
 import { scopedPath } from '../lib/scope';
 import { useScope } from '../lib/useScope';
 import { useStandalone } from '../lib/viewport';
-import type { BallotNode, Project, Question } from '../types';
+import type { BallotNode, BallotSplit, Project, Question } from '../types';
 
 /**
  * The ballot's drawing, apart from the page that fetches it, so it can be read
@@ -26,12 +27,15 @@ import type { BallotNode, Project, Question } from '../types';
  */
 export function BallotTree({
   roots,
+  splits,
   projects,
   onAnswered,
   onPreview,
   onNotNow,
 }: {
   roots: BallotNode[];
+  /** The splits nobody has seen, by question id: each such question says who parked what. */
+  splits?: ReadonlyMap<number, BallotSplit>;
   /** Every project, for each node's mark; a key naming none is drawn as letters. */
   projects: Project[];
   /** An answer landed: the page re-reads, and the question leaves. */
@@ -49,6 +53,7 @@ export function BallotTree({
         <BallotBranch
           key={root.key}
           node={root}
+          splits={splits}
           projects={projects}
           onAnswered={onAnswered}
           onPreview={onPreview}
@@ -62,6 +67,7 @@ export function BallotTree({
 
 function BallotBranch({
   node,
+  splits,
   projects,
   onAnswered,
   onPreview,
@@ -69,6 +75,7 @@ function BallotBranch({
   top = false,
 }: {
   node: BallotNode;
+  splits?: ReadonlyMap<number, BallotSplit>;
   projects: Project[];
   onAnswered: () => void;
   onPreview: (node: BallotNode) => void;
@@ -117,18 +124,27 @@ function BallotBranch({
 
       {node.questions.length > 0 && (
         <ul className="hatch-question-list">
-          {node.questions.map((q) => (
-            <Asked
-              key={q.id}
-              issueKey={q.issueKey}
-              question={fromQuestion(q)}
-              pictures={node.pictures}
-              onAnswered={onAnswered}
-              onLeveled={onAnswered}
-              after={q.lookBack && <LookBackAfter question={q} onAnswered={onAnswered} />}
-              onNotNow={onNotNow && !q.lookBack ? () => onNotNow(q) : undefined}
-            />
-          ))}
+          {node.questions.map((q) => {
+            const split = splits?.get(q.id);
+            return (
+              <Asked
+                key={q.id}
+                issueKey={q.issueKey}
+                question={fromQuestion(q)}
+                pictures={node.pictures}
+                onAnswered={onAnswered}
+                onLeveled={onAnswered}
+                after={
+                  split ? (
+                    <SplitUnseen split={split} onDone={onAnswered} />
+                  ) : (
+                    q.lookBack && <LookBackAfter question={q} onAnswered={onAnswered} />
+                  )
+                }
+                onNotNow={onNotNow && !q.lookBack && !split ? () => onNotNow(q) : undefined}
+              />
+            );
+          })}
         </ul>
       )}
 
@@ -138,6 +154,7 @@ function BallotBranch({
             <BallotBranch
               key={child.key}
               node={child}
+              splits={splits}
               projects={projects}
               onAnswered={onAnswered}
               onPreview={onPreview}

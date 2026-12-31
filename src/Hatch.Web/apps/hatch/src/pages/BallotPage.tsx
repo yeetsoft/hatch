@@ -146,6 +146,7 @@ function BallotContent() {
       {listView ? (
         <BallotTree
           roots={data.ballot.roots}
+          splits={new Map(data.ballot.questions.flatMap((q) => (q.split ? [[q.question.id, q.split] as const] : [])))}
           projects={scope.allProjects}
           onAnswered={answered}
           onPreview={(node) => setPeeking({ key: node.key, openQuestions: node.questions.length })}

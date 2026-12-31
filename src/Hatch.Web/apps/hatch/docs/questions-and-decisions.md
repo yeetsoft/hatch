@@ -167,6 +167,21 @@ still find it. When the ticket comes back, both count again, and the time it was
 parked is left out of how long they have waited. A ticket in a done column is
 never parked.
 
+One parked question is on the Ballot all the same: the question a session's
+[split](issues#splitting-an-epic) is waiting for, until a person has seen it. A
+person who parks work knows they did, and a session tells nobody, so the card
+says who split the ticket, from which one and how many tickets were set aside,
+and offers the question's options, the answer box and **Leave it parked**. It
+comes after the questions that hold work and before the look-backs. A person's
+answer takes it off, and so does **Leave it parked**, which leaves the question
+open. Neither lifts the pause. A person who lifts the pause, or changes the
+ticket's priority any other way, takes it off too, and the question is then
+waiting in the ordinary way. A session's answer does not take it off, and a
+session cannot press **Leave it parked**. Only the Ballot and the count on the
+attention panel's **Answer on the Ballot** row include these: not the panel's
+own list or the pill, the waiting list, the health strip, the decisions limit,
+the decisions reports or the goose.
+
 ## What an open question blocks
 
 A question is open when no comment answers it. That is worked out on each read
@@ -510,7 +525,8 @@ ambition's tree in a fifth:
   above the rows, each line linking to the Ballot.
 
 The panel and the Ballot leave out the questions on a
-[parked](#parked-tickets) ticket.
+[parked](#parked-tickets) ticket, but for a session's split that the Ballot
+[has not yet told anybody of](#parked-tickets).
 
 **Not now** is for a question you cannot answer yet. It sits under the options,
 or above the answer box where there are none, on the issue page's **Waiting on

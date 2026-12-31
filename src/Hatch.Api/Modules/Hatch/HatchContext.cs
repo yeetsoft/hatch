@@ -615,6 +615,12 @@ public class HatchContext : DbContext, IModuleContext
             .HasFilter("\"WaitsForQuestionId\" IS NOT NULL")
             .IsCreatedConcurrently();
 
+        // The split a session made and no person has seen yet. Partial and concurrent for the reason
+        // WaitsForQuestionId's is: almost no ticket holds one, and the table holds rows.
+        issue.HasIndex(i => i.SplitUnseenAt)
+            .HasFilter("\"SplitUnseenAt\" IS NOT NULL")
+            .IsCreatedConcurrently();
+
         // The claim heartbeat's one cheap question - is any open issue at
         // emergency level - reads only these rows (Preemption), so the index
         // holds only them: nearly every issue is normal and has no entry.

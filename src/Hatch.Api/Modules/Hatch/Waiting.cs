@@ -68,6 +68,7 @@ public sealed class Waiting(
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> LoopsOwn = new Dictionary<string, string>
     {
+        [nameof(AttentionDto.SplitsUnseen)] = "A count of splits a session made that no person has seen: the Ballot row counts them, and this list leaves parked work out.",
         [nameof(AttentionDto.Conflicts)] = "The loop rebases a branch that conflicts with the trunk.",
         [nameof(AttentionDto.FailingBuilds)] = "The loop fixes a build that fails on a branch in review.",
         [nameof(AttentionDto.ReviewsHeldBack)] = "A count of reviews the loop is mending, whose rows are conflicts and failing builds.",

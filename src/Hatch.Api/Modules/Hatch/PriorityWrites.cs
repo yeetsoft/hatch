@@ -44,6 +44,9 @@ internal static class PriorityWrites
         issue.Priority = level;
         issue.PrioritySetBy = level is null ? null : setBy;
 
+        // A person who moved this ticket's priority has seen it, so a session's split is no longer news.
+        issue.SplitUnseenAt = null;
+
         // A new pause is not the old one: an earlier question is never shown for it. Lifting a pause leaves it.
         if (level == PriorityLevels.Paused)
         {

@@ -305,3 +305,29 @@ describe('Not now by issue', () => {
     expect(presses([node({ questions: [question({ id: 1, lookBack: true, level: 'merge' }), question({ id: 2 })] })])).toBe(1);
   });
 });
+
+describe('BallotTree, a split a session made', () => {
+  const split = { key: 'PRJ-1', fromKey: null, by: 'a-session', setAside: 2 };
+
+  it('draws the note under the marked question, in place of a look-back’s', () => {
+    stubWindow(false);
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <BallotTree
+          roots={[node({ questions: [question({ lookBack: true, level: 'merge' }), question({ id: 2, body: 'Another?' })] })]}
+          splits={new Map([[1, split]])}
+          projects={[]}
+          onAnswered={noop}
+          onPreview={noop}
+          onNotNow={noop}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(html.split('>Leave it parked<').length - 1).toBe(1);
+    expect(html).toContain('set 2 tickets aside.');
+    expect(html).not.toContain('Decided without you');
+    // The other question only: the marked one is on a parked ticket.
+    expect(html.split('aria-label="Not now: set this work aside"').length - 1).toBe(1);
+  });
+});

@@ -127,6 +127,8 @@ public class QuestionOverturnController(
         var title = $"Bring {key} in line with the answer";
         var description = Describe(key, id, question.Body, wentAheadOn, programAnswer, answer, actor, now);
 
+        if (authorKind == ActorKind.Person) await SplitUnseen.ClearByAnswerAsync(db, id, ct);
+
         if (chatOutbox is not null && links is not null)
         {
             var lookBack = Questions.IsLookBack(
@@ -265,6 +267,7 @@ public class QuestionOverturnController(
             At = now,
         });
         question.OverturnedAt = now;
+        await SplitUnseen.ClearByAnswerAsync(db, id, ct);
 
         if (await BoardsMarkAsync(issue, id, ct) is { } restore)
             HumanWorkWrites.Stage(issue, restore.Value, actor, now, restore.Local);
