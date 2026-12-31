@@ -281,6 +281,64 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         });
     }
 
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task AParkedCard_SaysWhyItIsParked_AtTheDesktopProfile() =>
+        RunAsync("BoardParkingLotWhy", null, async (harness, deadline, baseUrl, seeded) =>
+        {
+            var page = harness.Page!;
+            var strip = page.Locator(Strip);
+            await deadline.BoundAsync("pressing the strip", () => strip.ClickAsync());
+            await deadline.BoundAsync("waiting for it to open", () => Attribute(strip, "aria-expanded", "true"));
+
+            // The mark is the first thing in the card's marks, and its title is the whole sentence.
+            var card = page.Locator($".hatch-lot-cell {Card(seeded.InToDo)}");
+            await deadline.BoundAsync("waiting for the parked card", () => card.WaitForAsync());
+            var mark = card.Locator(".hatch-card-marks > :first-child");
+            await deadline.BoundAsync("waiting for the mark", () => Assertions.Expect(mark).ToHaveClassAsync("hatch-card-parked", new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading its words", () => Assertions.Expect(mark).ToHaveTextAsync(MarkWords, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading its sentence", () => Assertions.Expect(mark).ToHaveAttributeAsync("title", ParkedSentence, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading its tab stop", () => Attribute(mark, "tabindex", "0"));
+            Assert.Equal(0, await card.Locator(".hatch-card-age").CountAsync());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "parked-mark")}");
+
+            // The peek says it in a line under the title, and what brings the ticket back.
+            await deadline.BoundAsync("peeking it", () => card.ClickAsync());
+            var line = page.Locator(".hatch-peek .hatch-parked-line");
+            await deadline.BoundAsync("waiting for the line", () => Assertions.Expect(line).ToContainTextAsync("Set its priority to bring it back.", new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading the line", () => Assertions.Expect(line).ToHaveTextAsync(ParkedLine, new() { Timeout = 20_000 }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "parked-peek")}");
+        });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task AParkedCard_SaysWhyItIsParked_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        return RunAsync("BoardParkingLotWhyPhone", DeviceProfile.IPhone14Pro, async (harness, deadline, _, seeded) =>
+        {
+            var page = harness.Page!;
+            await deadline.BoundAsync("opening the section", () => page.Locator($"{Section} > summary").ClickAsync());
+            var mark = page.Locator($"{Section} {Card(seeded.InToDo)} .hatch-card-parked");
+            await deadline.BoundAsync("waiting for the mark", () => mark.WaitForAsync());
+            await deadline.BoundAsync("reading its words", () => Assertions.Expect(mark).ToHaveTextAsync(MarkWords, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading its sentence", () => Assertions.Expect(mark).ToHaveAttributeAsync("title", ParkedSentence, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("bringing the mark into view", () =>
+                mark.EvaluateAsync("m => m.scrollIntoView({ block: 'center' })"));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-mark", cssPixels: true)}");
+
+            await harness.GoToAsync(deadline, $"/issues/{seeded.InToDo}");
+            var line = page.Locator(".hatch-parked-line");
+            await deadline.BoundAsync("waiting for the line", () => Assertions.Expect(line).ToHaveTextAsync(ParkedLine, new() { Timeout = 20_000 }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-page", cssPixels: true)}");
+        });
+    }
+
+    // Parked a moment ago by its own pause, so the span is minutes at most. Who set it depends on the key's person.
+    private static readonly System.Text.RegularExpressions.Regex MarkWords = new(@"^\s*⏸\s*(<1m|\d+m)\s*$");
+    private static readonly System.Text.RegularExpressions.Regex ParkedSentence = new(@"^Parked (just now|\d+ seconds? ago|1 minute ago|\d+ minutes ago)( by .+)?$");
+    private static readonly System.Text.RegularExpressions.Regex ParkedLine =
+        new(@"^\s*⏸\s*Parked (just now|\d+ seconds? ago|1 minute ago|\d+ minutes ago)( by .+)?\. Set its priority to bring it back\.\s*$");
+
     private async Task RunAsync(string name, DeviceProfile? profile, Func<E2eHarness, Deadline, string, Seeded, Task> act)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");

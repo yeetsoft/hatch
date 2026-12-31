@@ -1160,3 +1160,87 @@ describe('BoardCard, fixed', () => {
     expect(draw(false)).toContain('aria-roledescription="sortable"');
   });
 });
+
+describe('BoardCard, parked', () => {
+  const since = new Date(Date.now() - 12 * 86_400_000).toISOString();
+  const parked = { pause: 'own' as const, from: null, since, by: 'Cass Nebula' };
+  const age = { words: '14h 20m', title: 'In In Progress for 14h 20m.' };
+  const board = (over: Partial<IssueCard>, withAge: typeof age | null = null) =>
+    renderSortable(<BoardCard card={card({ parked, ...over })} age={withAge} />, ['AER-1']);
+  const marks = (html: string) => between(html, '<div class="hatch-card-marks">');
+
+  it('draws the mark first in the marks row, worded for its own pause, with the sentence as its title', () => {
+    const row = marks(board({ priority: 'paused', claim: null }));
+
+    expect(row.indexOf('hatch-card-parked')).toBeLessThan(row.indexOf('<span', row.indexOf('hatch-card-parked') + 1) + 1);
+    expect(row).toMatch(/<span class="hatch-card-parked" title="Parked 12 days ago by Cass Nebula" tabindex="0">/);
+    expect(row).toContain('12d');
+    expect(row.match(/⏸/g)).toHaveLength(1);
+  });
+
+  it('draws it before the priority marks, and keeps a low mark', () => {
+    const row = marks(board({ priority: 'low' }));
+
+    expect(row.indexOf('hatch-card-parked')).toBeLessThan(row.indexOf('hatch-card-expedited low'));
+  });
+
+  it('words an ancestor with its key, and a hidden one with no key', () => {
+    expect(marks(board({ parked: { pause: 'ancestor', from: 'AER-12', since, by: null } }))).toContain('with AER-12');
+
+    const hidden = marks(board({ parked: { pause: 'ancestor', from: null, since, by: null } }));
+    expect(hidden).toContain('with a ticket above it');
+    expect(hidden).not.toMatch(/[A-Z]+-\d+/);
+    expect(hidden).not.toContain(' by ');
+  });
+
+  it('words a project pause', () => {
+    expect(marks(board({ parked: { pause: 'project', from: null, since, by: null } }))).toContain('with its project');
+  });
+
+  it('wears no age chip and no aged tint', () => {
+    const html = board({}, age);
+
+    expect(html).not.toContain('hatch-card-age');
+    expect(html).not.toMatch(/class="hatch-card[^"]* aged/);
+  });
+
+  it('draws a due date as a date and never as late', () => {
+    const html = board({ dueAt: '2020-01-01T00:00:00Z' });
+
+    expect(html).toContain('hatch-chip');
+    expect(html).not.toContain('hatch-chip-overdue');
+    expect(html).toContain('hatch-chip-later');
+  });
+
+  it('keeps the ? mark and is not tinted as asking', () => {
+    const html = board({ openQuestions: 1 });
+
+    expect(html).toContain('hatch-card-asking');
+    expect(html).not.toMatch(/class="hatch-card[^"]* asking/);
+  });
+
+  it('keeps the runner mark of a claim', () => {
+    const html = board({
+      claim: { claimedBy: 'hatch', runner: 'Jeff Winger', claimedAt: since, heartbeatAt: since, chatter: null, chatterAt: null, ttlSeconds: 300, stallLapseSeconds: 600 },
+    });
+
+    expect(html).toContain('Jeff Winger');
+    expect(html).toContain('hatch-card-parked');
+  });
+
+  it('draws a card with no parked as it always was: the bare glyph and its age', () => {
+    const html = board({ parked: null, priority: 'paused' }, age);
+
+    expect(html).not.toContain('hatch-card-parked');
+    expect(marks(html)).toContain('hatch-card-expedited paused');
+    expect(html).toContain('hatch-card-age');
+  });
+
+  it('draws the card under the cursor bare: faint, with the glyph and none of the words', () => {
+    const html = renderToStaticMarkup(<CardPreview card={card({ parked, priority: 'paused' })} />);
+
+    expect(html).not.toContain('hatch-card-parked');
+    expect(html).toContain('hatch-card-expedited paused');
+    expect(html).toContain('paused');
+  });
+});

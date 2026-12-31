@@ -147,6 +147,7 @@ import { hasOlder, mergeEvents, olderCursor, refreshEvents } from '../lib/eventP
 import { message } from '../lib/errors';
 import { agoPhrase } from '../lib/claim';
 import { DatedAt } from '../components/DatedAt';
+import { ParkedLine } from '../components/ParkedMark';
 import { heldBy } from '../lib/stall';
 import { claimMessages, messageState, watchEvery, watching } from '../lib/messages';
 import { mayRefresh } from '../lib/refresh';
@@ -1594,6 +1595,9 @@ export function IssuePage() {
           <IssueActions peck={peck} onPullIn={() => pullIn.start(issue.key, issue.title)} onDelete={() => void remove()} />
         }
       />
+
+      {/* A block beside the subheader, which sits inside a <p>. */}
+      <ParkedLine card={issue} />
 
       <IssueScopeNotice projectKey={issue.projectKey} />
 
