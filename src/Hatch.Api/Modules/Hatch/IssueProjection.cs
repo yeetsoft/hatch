@@ -31,8 +31,8 @@ public static class IssueProjection
     /// </remarks>
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
-        CancellationToken ct, int offsetMinutes = 0) =>
-        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true, parked: true, splitLineage: true, offsetMinutes: offsetMinutes))[issue.Id]
+        CancellationToken ct, int offsetMinutes = 0, bool splitLineage = true) =>
+        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true, parked: true, splitLineage: splitLineage, offsetMinutes: offsetMinutes))[issue.Id]
         with
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
@@ -290,7 +290,7 @@ public static class IssueProjection
                 projects.ToDictionary(p => p.Key, p => (p.Value.Priority, p.Value.PriorityBy, p.Value.PriorityAt)))
             : [];
 
-        // Only the single issue read says where the rest of a split is: a list or a search asks no such thing.
+        // Only the single issue read says where the rest of a split is: a list, a search or a dispatch asks no such thing.
         var splitsOf = splitLineage ? await SplitLineageRead.ForAsync(db, ids, ct) : [];
 
         // Only the single read says whether human work is ready, off the family tree and its own edges.
