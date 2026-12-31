@@ -183,7 +183,9 @@ public class DreamsScopeTests(ITestOutputHelper output)
     {
         if (touch)
         {
-            await harness.ClickAsync(deadline, ".hatch-dream-composer__box textarea");
+            // Focus, not click: the press only gave the box focus before the text goes in, and a click waits for the
+            // box to be stable, which needs an animation frame the phone page has not always been given (HA-4138).
+            await harness.FocusAsync(deadline, ".hatch-dream-composer__box textarea");
         }
         else
         {
