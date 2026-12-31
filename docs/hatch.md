@@ -11183,7 +11183,11 @@ behind it while the others merge — `WorkControllerTests`'
 
 A project's driver also reads its finished CI runs for the
 `Passed on the second try` mark and reports what it finds
-([Second try](#second-try)).
+([Second try](#second-try)), and for a `Nightly run failed` mark, which it
+turns into the project's one bug a failing run's name - filing it, or
+commenting on it where one is already open - in the same look, with no extra
+call to the forge
+([A nightly run that fails](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#a-nightly-run-that-fails)).
 
 A runner's key calling `/api/work/review` or reporting a merge does not make that
 runner live: only its own beats do - see [Runners on the
