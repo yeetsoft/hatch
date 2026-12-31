@@ -1690,7 +1690,7 @@ through the gate that was supposed to stop it.
 `ClosedAt`, `ModelOverride`, `EffortOverride`, `AssigneePersonId`/`AssigneeApiKeyId`,
 `GivenByPersonId`/`GivenByApiKeyId`/`GivenAt`/`GivenCommentId` (who gave a todo to
 whoever has it, beside the assignee, set and cleared by `TodoGiving`),
-`CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `TitleStandIn`,
+`CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `Category`, `TitleStandIn`,
 `LeftWholeReason`, `LeftWholeName`, `AskedByName`/`AskedByPersonId`,
 `SourceKind`/`SourceQuote`/`SourceLink`/`SourceName` (a todo's alone, all nullable:
 [who asked and where from](#issue)).
@@ -1723,6 +1723,23 @@ person never is (and leaves the level locked), a locked stand-in still refuses a
 and at `rewrite` and `tidy` nothing is refused: the API judges locked alone, and the
 bulk edit takes no title. `TitleWriteAuditTests` lists every line that retitles an
 existing issue. Every session is told the level in its prompt, by name and with what it allows (`Prompt.TitleWords`), and the issue page shows it as a pill in the status band that a person presses to set it. It is stored, served and shown, in `hatch show` as a `title level:` line.
+
+**An issue carries a category - a new feature, a bug fix, or none said -
+whatever its type.** `Category` is an integer column on the issue, one of three
+(`Categories` in `Hatch.Contracts`): `none` (0, the default), `feature` (1) and
+`bug` (2). None is zero, so every issue filed before the column existed reads
+`none`, old bugs included, and it is a name like the other two, so a child can be
+filed with none under a parent that has one. It is taken once, at filing
+(`Categories.AtFiling`): the one named wins, else `bug` for a `bug` type, else
+the parent's, else `none`. A later retype, reparent or change to a parent changes
+nothing. `POST /issues`, `PATCH /issues/{key}` and `POST /issues/bulk` take it from
+a person or a key alike, since a breakdown sets it on the children it files; any
+other name is a `400`, `"x" is not a category - feature, bug or none`. A change
+writes `category_changed` with `{ from, to }` by name; sending the held one writes
+nothing, and filing writes no such event. A todo carries none: `PATCH` refuses it
+with `a todo has no category`, and the bulk edit does not reach a list's todos.
+The issue read, every card and `hatch show` carry it, and a
+search's `category` field reads the ticket's own.
 
 **An issue marks a title the board made up itself.** `TitleStandIn` is a boolean
 column, false by default, true on an issue the board filed under a title it
@@ -5835,7 +5852,8 @@ each side `{ title, branch, sha }` or null, and `pullRequest` carrying the url o
 pick - payload `{ model, effort }`, each `{ from, to }` and present only when that field changed),
 `assignee_changed`,
 `priority_changed`, `express_changed`, `title_level_changed` (a person set how far a session may change the
-title - payload `{ from, to }`, both by name: `rewrite`, `tidy` or `locked`), `question_level_changed` (a person set a
+title - payload `{ from, to }`, both by name: `rewrite`, `tidy` or `locked`), `category_changed` (a person or a
+key changed a ticket's category - payload `{ from, to }`, both by name: `feature`, `bug` or `none`), `question_level_changed` (a person set a
 question's level - payload `{ questionId, from, to }`, both by name; or the board settled a
 question that waited past its project's question clock, with the board as actor and the payload
 `{ questionId, from: "hold", to, settled: true, grade, waitMinutes, option, needsPerson }`), `wip_limit_changed` (an epic's [Stories

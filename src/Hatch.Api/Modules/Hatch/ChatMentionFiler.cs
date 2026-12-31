@@ -899,6 +899,7 @@ public sealed class ChatMentionFiler(
                 ProjectId = project.Id,
                 Number = project.NextIssueNumber,
                 Type = filing.Type,
+                Category = Categories.AtFiling(null, filing.Type, null),
                 Title = filing.Title,
                 Description = filing.Description,
                 TitleLevel = filing.TitleGiven ? TitleLevels.Tidy : TitleLevels.Rewrite,

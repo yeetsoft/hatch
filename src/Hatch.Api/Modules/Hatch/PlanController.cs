@@ -95,6 +95,7 @@ public class PlanController(
                 i.ClosedAt,
                 i.NoCode,
                 i.CreatedBy,
+                i.Category,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -158,6 +159,7 @@ public class PlanController(
                     ClosedAt: c.ClosedAt,
                     NoCode: NoCode.OnCard(c.NoCode, c.Id, priorities),
                     CreatedBy: c.CreatedBy,
+                    Category: Categories.Name(c.Category),
                     ParentBeyondScope: disclosed.ParentBeyondScope,
                     ChildBeyondScope: disclosed.ChildBeyondScope,
                     FromBeyondScope: disclosed.FromBeyondScope),
@@ -222,6 +224,7 @@ public class PlanController(
                 i.ClosedAt,
                 i.NoCode,
                 i.CreatedBy,
+                i.Category,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -352,6 +355,7 @@ public class PlanController(
                         ClosedAt: row.ClosedAt,
                         NoCode: NoCode.OnCard(row.NoCode, id, priorities),
                         CreatedBy: row.CreatedBy,
+                        Category: Categories.Name(row.Category),
                         ParentBeyondScope: disclosed.ParentBeyondScope,
                         ChildBeyondScope: disclosed.ChildBeyondScope,
                         FromBeyondScope: disclosed.FromBeyondScope),

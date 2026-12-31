@@ -109,6 +109,25 @@ public class SearchHqlTests : SearchHqlTestBase
         Assert.Equal(keys, await h.KeysAsync(q));
     }
 
+    [Theory]
+    [InlineData("category = feature", new[] { "AER-3" })]
+    [InlineData("CATEGORY = Bug", new[] { "AER-2" })]
+    [InlineData("category in (FEATURE, bug)", new[] { "AER-3", "AER-2" })]
+    [InlineData("category != none", new[] { "AER-3", "AER-2" })]
+    [InlineData("category not in (none, feature)", new[] { "AER-2" })]
+    [InlineData("category = bug and type = bug", new string[0])]
+    [InlineData("category = none and type = bug", new[] { "OPS-3", "AER-5" })]
+    public async Task Category_ReadsTheTicketsOwn(string q, string[] keys)
+    {
+        var h = await NewAsync();
+        Value(await h.Issues.BulkEdit(new IssueBulkEditRequest(["AER-3"], Category: "feature"), default));
+        Value(await h.Issues.BulkEdit(new IssueBulkEditRequest(["AER-2"], Category: "bug"), default));
+        foreach (var bug in await h.Db.Issues.Where(i => i.Type == "bug").ToListAsync()) bug.Category = Categories.None;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(keys, await h.KeysAsync(q));
+    }
+
     [Fact]
     public async Task ATwoColumnsOfOneSquashedName_AreBothMatched()
     {
