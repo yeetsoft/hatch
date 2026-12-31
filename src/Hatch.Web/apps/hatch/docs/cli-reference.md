@@ -925,7 +925,10 @@ hatch show AER-12
 hatch show AER-12 --brief
 ```
 
-The brief, its edges and where it is, followed by every comment on it. A ticket
+The brief, its edges and where it is, followed by every comment on it. An epic,
+a reflection or an ambition prints `stories at once: 3` (or `no limit`), and a
+work ticket with children prints `children at once: 2` (or `no limit`); a work
+ticket with none prints no such line. A ticket
 that was filed from another says so on a `filed from:` line, and one with
 tickets filed from it lists them on a `filed:` line; both are provenance only,
 and absent where they do not apply. A ticket a [climb](readiness) filed names what

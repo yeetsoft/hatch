@@ -44,6 +44,56 @@ public class IssueWipLimitControllerTests
     }
 
     [Fact]
+    public async Task ALimit_IsSetAndReadBack_OnAWorkTicketWithAChild()
+    {
+        var h = await NewAsync();
+        var parent = await h.FileAsync("work", "the parent");
+        await h.FileAsync("work", "the child", parent.Key);
+
+        var patched = await h.SetAsync(parent.Key, "2");
+
+        Assert.Equal(2, patched.WipLimit);
+        Assert.Equal(2, (await h.ReadAsync(parent.Key)).WipLimit);
+        Assert.Single(await h.EventsAsync(parent.Key));
+    }
+
+    [Fact]
+    public async Task AWorkTicketWithNoChildren_IsRefusedAndWritesNothing()
+    {
+        var h = await NewAsync();
+        var work = await h.FileAsync("work", "alone");
+
+        var refusal = await h.Wip.PatchIssueWipLimit(work.Key, new IssueWipLimitRequest("2"), default);
+
+        Assert.Equal(
+            $"only an epic, a reflection, an ambition or a work ticket with children takes a limit on its children at once - {work.Key} is a work ticket with none",
+            Reason(refusal.Result));
+        Assert.Null((await h.ReadAsync(work.Key)).WipLimit);
+        Assert.Empty(await h.EventsAsync(work.Key));
+    }
+
+    [Fact]
+    public async Task AWorkTicketWhoseOnlyChildIsOutOfTheCallersScope_StillTakesALimit()
+    {
+        var h = await NewAsync();
+        var parent = await h.FileAsync("work", "the parent");
+        var other = new EfHatchProject { Key = "OTH", Name = "Other", CreatedAt = Now };
+        h.Db.Add(other);
+        await h.Db.SaveChangesAsync();
+        var hidden = Created(await h.Issues.CreateIssue(
+            new IssueCreateRequest(other.Id, "work", "a child out of sight", null, parent.Key, null, null), default));
+        Assert.NotNull(hidden);
+
+        await using var scoped = new HatchContext(
+            h.Options, new RequestScope { Current = new VisibleProjects(false, new HashSet<int> { h.ProjectId }) });
+        var wip = new IssueWipLimitController(scoped, new StubActorDirectory(), TestClaims.With(), h.Caller, h.Time);
+
+        var patched = Value(await wip.PatchIssueWipLimit(parent.Key, new IssueWipLimitRequest("1"), default));
+
+        Assert.Equal(1, patched.WipLimit);
+    }
+
+    [Fact]
     public async Task AnEmptyString_ClearsIt()
     {
         var h = await NewAsync();
@@ -123,7 +173,7 @@ public class IssueWipLimitControllerTests
         var refusal = await h.Wip.PatchIssueWipLimit(issue.Key, new IssueWipLimitRequest("2"), default);
 
         Assert.Equal(
-            $"only an epic, a reflection or an ambition takes a limit on its children at once - {issue.Key} is a {type}",
+            $"only an epic, a reflection, an ambition or a work ticket with children takes a limit on its children at once - {issue.Key} is a {type}",
             Reason(refusal.Result));
         Assert.Empty(await h.EventsAsync(issue.Key));
     }
@@ -275,9 +325,11 @@ public class IssueWipLimitControllerTests
         public required StubCallerIdentity Caller { get; init; }
         public required FakeTimeProvider Time { get; init; }
         public required int ProjectId { get; init; }
+        public required HatchContext Db { get; init; }
+        public required DbContextOptions<HatchContext> Options { get; init; }
 
-        public async Task<IssueDto> FileAsync(string type = "task", string title = "a thing") =>
-            Created(await Issues.CreateIssue(new IssueCreateRequest(ProjectId, type, title, null, null, null, null), default));
+        public async Task<IssueDto> FileAsync(string type = "task", string title = "a thing", string? parentKey = null) =>
+            Created(await Issues.CreateIssue(new IssueCreateRequest(ProjectId, type, title, null, parentKey, null, null), default));
 
         public async Task<IssueDto> SetAsync(string key, string limit) =>
             Value(await Wip.PatchIssueWipLimit(key, new IssueWipLimitRequest(limit), default));
@@ -294,8 +346,8 @@ public class IssueWipLimitControllerTests
 
     private static async Task<Harness> NewAsync()
     {
-        var db = new HatchContext(
-            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var db = new HatchContext(options);
 
         var hatch = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         db.Add(hatch);
@@ -314,6 +366,8 @@ public class IssueWipLimitControllerTests
             Caller = caller,
             Time = time,
             ProjectId = hatch.Id,
+            Db = db,
+            Options = options,
         };
     }
 

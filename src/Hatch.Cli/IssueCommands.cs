@@ -309,11 +309,12 @@ public sealed class IssueCommands(Cli cli)
         // the other, or where the project enforces it; a project that never
         // turned it on has nothing to report.
         if (issue.OnePr || issue.OnePrOwn is not null || (issue.OnePrEnforced && issue.Type is "story" or "bug")) cli.Say.Line(OnePrCommand.Draw(issue));
-        if (IssueTypeKinds.RunsChildren(issue.Type, hasChildren: false))
+        if (IssueTypeKinds.RunsChildren(issue.Type, issue.ChildKeys.Count > 0 || issue.ChildBeyondScope))
         {
+            var noun = issue.Type == "work" ? "children" : "stories";
             cli.Say.Line(issue.WipLimit is { } limit
-                ? $"stories at once: {limit}"
-                : "stories at once: no limit");
+                ? $"{noun} at once: {limit}"
+                : $"{noun} at once: no limit");
         }
         // A link with a hidden side is told as a sentence and never as a key:
         // the reader's scope does not hold that project.

@@ -238,6 +238,12 @@ describe('IssueFacts', () => {
     expect(render(issue({ type: 'epic', parentKey: 'AER-0', wipLimit: 2 }))).toContain('Stories at once');
   });
 
+  it('labels the WIP field "Children at once" for a work ticket with children, and draws none without', () => {
+    expect(render(issue({ type: 'work', childKeys: ['AER-2'], wipLimit: 2 }))).toContain('Children at once');
+    expect(render(issue({ type: 'work', childBeyondScope: true, wipLimit: 2 }))).toContain('Children at once');
+    expect(render(issue({ type: 'work', wipLimit: 2 }))).not.toContain('Children at once');
+  });
+
   it('draws a Local model field at prefer, naming the ancestor it came from, and none at none', () => {
     const prefer = render(issue({ localModel: 'prefer', localModelFrom: 'AER-9' }));
     expect(prefer).toContain('Local model');

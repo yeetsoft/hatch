@@ -2755,8 +2755,9 @@ see [the dispatcher](#the-dispatcher), item 10.
 #### Stories at once
 
 **One epic's own ceiling on how many of its stories run at once.** `WipLimit`
-is a nullable int on the issue, meaning something on an epic and nothing on
-any other type; null is **no limit** — as many of its stories at once as the
+is a nullable int on the issue, meaning something on an epic, a reflection, an
+ambition and a work ticket that has children, and nothing on any other type;
+a work ticket's field reads *Children at once*. Null is **no limit** — as many of its stories at once as the
 board's other rules allow (dependencies, the section-wide slice, claims).
 Holding stories to it — folding a story past the first N in
 progress — is a separate mechanism, [an epic's own
@@ -2776,8 +2777,12 @@ other's load twice.
 Written only through `PATCH /api/issues/{key}/wip` with `{ limit }` as a
 string — `""` clears it to no limit, a whole number of one or more
 sets it, anything else is refused with a sentence, and anything but an epic,
-a reflection or an ambition is refused with a sentence saying only an epic, a
-reflection or an ambition takes a limit on its children at once — by a person and
+a reflection, an ambition or a work ticket with children is refused with a
+sentence saying only those take a limit on its children at once, then what the
+ticket is (`HA-1 is a work ticket with none`, or `HA-1 is a story`). A child in
+a project the caller cannot see still counts as a child. The limit stays
+stored when a work ticket's last child goes; nothing reads it until it has a
+child again — by a person and
 never a key, the same cut as [expedite](#expedite) and
 [express](#pre-approval): see [The one edge that is deliberately
 cut](#the-one-edge-that-is-deliberately-cut). Each change writes
@@ -2788,7 +2793,9 @@ competing against, and it rides `IssueDto` like `ModelOverride` does.
 It follows that there is no `hatch` verb that sets it, as none sets expedite,
 express or a playbook — the CLI authenticates with a key, so `hatch show`
 prints it on an epic (`stories at once: 3`, or `stories at once: no limit`
-where none is set) and sets it nowhere.
+where none is set) and on a work ticket with children (`children at once: 2`,
+or `children at once: no limit`), prints no such line for a work ticket with
+none, and sets it nowhere.
 
 #### Issue numbering
 
@@ -3844,7 +3851,8 @@ with `wipOverride: true` - the event that follows names who pressed it.
 **Held beside the section-wide slice above, not instead of it.** After the
 section-wide check has had its say, a story or a bug moving from outside the
 section to inside it, whose parent is an epic, is further held to that epic's
-own [`WipLimit`](#stories-at-once) - null reading as **no limit**, in
+own [`WipLimit`](#stories-at-once) - a work ticket with children is held the same way, its
+direct children counted in the same slice - null reading as **no limit**, in
 which case it holds nothing. A task, an epic moving itself, a move within
 the section or out of it, and an issue the section already counts are never
 held by this either, for the same reasons the section-wide slice never holds
@@ -6747,7 +6755,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
 | `/issues/{key}/picks` | PATCH | A person, as `/playbook`, or a key where the project's `keysPickModels` is on - `[RequireRole(User, AcceptKey)]`; a call with no key and no `Sec-Fetch-Mode` is refused. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A key may only set an empty field or lower one; a raise or a clear is `403`. A pick lowers the model or effort of the moves on its side of the board, and never raises either |
-| `/issues/{key}/wip` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ limit }` — see [Stories at once](#stories-at-once). `""` clears it to no limit; a number below one, or not a number, is `400`; anything but an epic is `400` naming its type |
+| `/issues/{key}/wip` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ limit }` — see [Stories at once](#stories-at-once). `""` clears it to no limit; a number below one, or not a number, is `400`; anything but an epic, a reflection, an ambition or a work ticket with children is `400` naming what it is |
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
 | `/issues/{key}/priority` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ priority }` — `"paused"`, `"economy"`, `"low"`, `"normal"`, `"expedited"` or `"emergency"`. Every level but paused floats on the board and is taken first by the dispatcher, most severe first; paused sinks to the bottom and is folded by every dispatch with its own sentence. Setting what it already holds writes nothing; an unknown name is `400` |
