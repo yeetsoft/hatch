@@ -192,9 +192,9 @@ public sealed class PassTurnTests : IDisposable
     /// <summary>A stand-in for the CLI: it writes where it stood to a file named by <c>$0</c>, then runs <paramref name="body"/>.</summary>
     private static string StandIn(string body)
     {
-        var path = Path.GetTempFileName();
-        File.WriteAllText(path, $"#!/bin/sh\ncat > \"$0.prompt\"\nls -A | wc -l > \"$0.files\"\npwd > \"$0.where\"\n{body}\n");
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // A fresh path, so the test host never opens the file that is started.
+        var path = Path.Combine(Path.GetTempPath(), $"hatch-standin-{Guid.NewGuid():N}");
+        RunnableFile.Script(path, $"#!/bin/sh\ncat > \"$0.prompt\"\nls -A | wc -l > \"$0.files\"\npwd > \"$0.where\"\n{body}\n");
         return path;
     }
 

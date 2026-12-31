@@ -807,9 +807,9 @@ public sealed class ConversationTurnTests : IDisposable
     /// <summary>A stand-in for the CLI: reads its prompt, then runs <paramref name="body"/>.</summary>
     private static string StandIn(string body)
     {
-        var path = Path.GetTempFileName();
-        File.WriteAllText(path, $"#!/bin/sh\ncat > \"$0.prompt\"\n{body}\n");
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // A fresh path, so the test host never opens the file that is started.
+        var path = Path.Combine(Path.GetTempPath(), $"hatch-standin-{Guid.NewGuid():N}");
+        RunnableFile.Script(path, $"#!/bin/sh\ncat > \"$0.prompt\"\n{body}\n");
         return path;
     }
 

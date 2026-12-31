@@ -15,6 +15,7 @@ public class IssueTypeKindsTests
     [InlineData("brainstorm", false)]
     [InlineData("screening", false)]
     [InlineData("shaping", false)]
+    [InlineData("work", false)]
     [InlineData("story", false)]
     [InlineData("task", false)]
     [InlineData("bug", false)]
