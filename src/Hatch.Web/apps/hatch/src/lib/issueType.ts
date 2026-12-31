@@ -5,7 +5,7 @@ import type { IssueType } from '../types';
     types that are not one. */
 export type TypeOutline = 'rounded' | 'disc';
 
-export type TypePicture = 'layers' | 'bookmark' | 'tick' | 'beetle' | 'sun' | 'bulb' | 'funnel' | 'ladder' | 'egg';
+export type TypePicture = 'layers' | 'bookmark' | 'tick' | 'beetle' | 'sun' | 'bulb' | 'funnel' | 'ladder' | 'briefcase' | 'egg';
 
 export interface IssueTypeRow {
   name: IssueType;
@@ -62,6 +62,13 @@ const ROWS: Record<IssueType, Omit<IssueTypeRow, 'name'>> = {
     picture: 'ladder',
     class: 'shaping',
     title: "A draft of an area's next levels, for a person to read.",
+  },
+  work: {
+    word: 'work',
+    outline: 'rounded',
+    picture: 'briefcase',
+    class: 'work',
+    title: 'A size of work that holds other work, to any depth, down to the stories, tasks and bugs.',
   },
   story: {
     word: 'story',

@@ -232,6 +232,7 @@ const TYPE_OPTIONS: { value: ConsumptionType; text: string }[] = [
   { value: 'brainstorm', text: 'Brainstorm' },
   { value: 'screening', text: 'Screening' },
   { value: 'shaping', text: 'Shaping' },
+  { value: 'work', text: 'Work' },
   { value: 'story', text: 'Story' },
   { value: 'task', text: 'Task' },
   { value: 'bug', text: 'Bug' },

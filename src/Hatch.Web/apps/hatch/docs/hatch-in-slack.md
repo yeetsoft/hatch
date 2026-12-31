@@ -391,7 +391,7 @@ changes.
   `feature request` for an epic, `chore` for a task and `idea` for a
   brainstorm. A message that names no type files a **story**: Hatch never
   guesses the type from the words, so `@Quacker The export page will not load`
-  is a story. Say `bug` to get a bug, or `epic` for something big. A story
+  is a story. Say `bug` to get a bug, or `epic` for something big. `work` is an ordinary word, so a message names a work ticket only on a `type: work` line, after "as" (`file this as work`), before a colon (`work: split up search`) or before a ticket word (`a work ticket for faster search`); `make this work on phones` and `Work queue is slow` file what they always did. A story
   that turns out bigger is retyped an epic when it is broken down.
 - **A front is a request only when it reads as one.** A type or ticket word
   after `the`, or one that starts a longer name, is part of the work:
@@ -854,7 +854,7 @@ shipped 📘 story DEMO-12 Tickets in a human voice
 ```
 
 Each type has its own emoji: 🎯 ambition, 🏛️ epic, 📘 story, 🔧 task, 🪲 bug,
-💭 reflection, 💡 brainstorm, 🔍 screening and 📐 shaping. A workspace with its own emoji for the types names the type
+💭 reflection, 💡 brainstorm, 🔍 screening, 📐 shaping and 🧩 work. A workspace with its own emoji for the types names the type
 with its emoji alone, since hovering one in Slack shows its name: see
 [Your own emoji for the types](#your-own-emoji-for-the-types).
 
@@ -1575,7 +1575,7 @@ A changelog message names the issue's type with a standard emoji and the word,
 `shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
 type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
 `:issue-story:`, `:issue-task:`, `:issue-bug:`, `:issue-reflection:`,
-`:issue-brainstorm:`, `:issue-screening:` and `:issue-shaping:`. Then,
+`:issue-brainstorm:`, `:issue-screening:`, `:issue-shaping:` and `:issue-work:`. Then,
 on the workspace's card on the Chat screen, under **Type emoji** in the **Messages** group,
 type the name with `{type}` where the type goes, here `issue-{type}`, and save. The box says
 **Not saved** beside it while it differs from what is saved, and **Saved** after **Save**. From then on its

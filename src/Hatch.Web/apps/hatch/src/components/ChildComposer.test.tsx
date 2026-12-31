@@ -55,7 +55,7 @@ describe('ChildComposer', () => {
 
     expect(seen.map((s) => s.types)).toEqual([
       ['epic'],
-      ['epic', 'reflection', 'story', 'task', 'bug'],
+      ['epic', 'reflection', 'work', 'story', 'task', 'bug'],
       ['task', 'bug'],
       ['task'],
     ]);

@@ -11,7 +11,7 @@ namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
 /// HA-2380: the Progress card's child composer, rendered and driven against the real host
-/// and the built bundle. Under an epic the pill opens a band of all five types; under a
+/// and the built bundle. Under an epic the pill opens a band of all six types; under a
 /// story, task and bug only. Picking bug, typing a title and pressing File it clears the
 /// title box and leaves the pill wearing bug. A screenshot with the band open is left in
 /// the case's artifact directory, with the band's place in the card's row written to the
@@ -94,7 +94,7 @@ public class ChildComposerPillTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             var (epic, story, task) = await deadline.BoundAsync("filing the issues", () => SeedAsync(baseUrl, harness.Services));
 
-            // 1. Under an epic the pill opens a band of all five.
+            // 1. Under an epic the pill opens a band of all six.
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{epic}");
             var page = harness.Page!;
             await harness.WaitForVisibleAsync(deadline, Pill);
@@ -110,7 +110,7 @@ public class ChildComposerPillTests(ITestOutputHelper output)
             var read = await harness.EvaluateAsync<JsonElement>(deadline, "reading the band", ReadScript);
             output.WriteLine(read.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-epic-open");
-            Assert.Equal(["epic", "reflection", "story", "task", "bug"], Steps(read));
+            Assert.Equal(["epic", "reflection", "work", "story", "task", "bug"], Steps(read));
             Assert.Equal("epic", read.GetProperty("pill").GetString());
             Assert.Equal("Type: epic. Type of the new child", read.GetProperty("pillLabel").GetString());
             Assert.Equal(0, read.GetProperty("overflow").GetInt32());
