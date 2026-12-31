@@ -102,7 +102,8 @@ playbook names the issue types it applies to. Rename **Breakdown** to
 anything you like and it is still a session's; add a column nobody writes a
 playbook for and it is a person's.
 
-The hops the board makes are:
+The hops the board makes are below. A work ticket with children is an epic
+wherever they say epic, and one with none is a story wherever they say story.
 
 - **Express skips** — an express issue is carried past a column ticked
   **Express skips**.

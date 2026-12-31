@@ -628,10 +628,10 @@ describe('NewIssueDialog field order', () => {
 
   const label = (text: string) => `hatch-field__label">${text}<`;
 
-  it('runs Type, Title, Priority, Pre-approval, Description, Parent, Starts in, Who works it, Ready to start, Due', () => {
+  it('runs Type, Category, Title, Priority, Pre-approval, Description, Parent, Starts in, Who works it, Ready to start, Due', () => {
     const html = opened();
 
-    const at = ['Type', 'Title', 'Priority', 'Pre-approval', 'Description', 'Parent', 'Starts in', 'Who works it', 'Ready to start', 'Due'].map((text) =>
+    const at = ['Type', 'Category', 'Title', 'Priority', 'Pre-approval', 'Description', 'Parent', 'Starts in', 'Who works it', 'Ready to start', 'Due'].map((text) =>
       html.indexOf(label(text)),
     );
 
@@ -678,10 +678,21 @@ describe('NewIssueDialog field order', () => {
     expect(html).toContain('The card is folded off the board until this day.');
   });
 
-  it('puts Priority and Pre-approval in one paired row, after the title row and before Description', () => {
+  it('puts Type and Category in one paired row, first, and the category as None for a story under no parent', () => {
     const html = opened();
 
     const pair = html.indexOf('hatch-field-pair"');
+
+    expect(pair).toBeLessThan(html.indexOf(label('Type')));
+    expect(html.indexOf(label('Type'))).toBeLessThan(html.indexOf(label('Category')));
+    expect(html.indexOf(label('Category'))).toBeLessThan(html.indexOf('hatch-newissue-title-row'));
+    expect(html).toContain('aria-label="Category: None. Set the new issue&#x27;s category"');
+  });
+
+  it('puts Priority and Pre-approval in one paired row, after the title row and before Description', () => {
+    const html = opened();
+
+    const pair = html.indexOf('hatch-field-pair"', html.indexOf('hatch-newissue-title-row'));
     const description = html.indexOf(label('Description'));
     const row = html.indexOf('hatch-newissue-title-row');
 
@@ -692,10 +703,10 @@ describe('NewIssueDialog field order', () => {
     expect(html.indexOf(label('Pre-approval'))).toBeLessThan(description);
   });
 
-  it('gains no new labelled row for the title-level pill or the Dates heading - twelve rows on the default story, its one-PR row among them', () => {
+  it('gains no new labelled row for the title-level pill or the Dates heading, only the Category one - thirteen rows on the default story, its one-PR row among them', () => {
     const html = opened();
 
-    expect(html.match(/hatch-field__label/g)).toHaveLength(12);
+    expect(html.match(/hatch-field__label/g)).toHaveLength(13);
   });
 
   it('puts the title-level pill beside the Title field, in one row', () => {
