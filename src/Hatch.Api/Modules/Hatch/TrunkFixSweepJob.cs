@@ -17,12 +17,14 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para><b>An elected issue is let go.</b> The board chose it (<see cref="TrunkFixReasons.Elected"/>), so the board
 /// takes it back: it is let go with <see cref="TrunkFixReasons.Quiet"/>, the trunk's election is closed
 /// (<see cref="EfHatchTrunkBuild.ElectionClosed"/>, until a build passes) so no other issue is chosen, a comment on
-/// the issue says so, and the bug is filed in its place the way the runner's own call files it. An issue whose build
-/// is still running, or that has left review for the merge column or beyond, keeps the fix.</para>
+/// the issue says so, and the bug is filed in its place the way the runner's own call files it.</para>
 ///
 /// <para><b>A bug filed for the trunk, or an issue a person named, is never let go by the clock.</b> The people who
 /// can act are told instead, once for each spell of quiet: in the rooms that carry the project's problems, and in a
 /// comment on the issue.</para>
+///
+/// <para>Neither happens while the fix is moving, which <see cref="TrunkFixWork"/> says: a runner or a person has it, its
+/// build is still running, or it only waits to be merged.</para>
 ///
 /// <para>Never throws, because Quartz re-fires a job that does: a failure is a log line and the next minute tries
 /// again. One trunk that fails does not stop the others.</para>
@@ -87,28 +89,18 @@ public class TrunkFixSweepJob(
             .Include(t => t.FixIssue).ThenInclude(i => i!.Status)
             .FirstOrDefaultAsync(t => t.Id == id, ct);
         if (row?.FixIssue is not { } issue || !TrunkBuildFailing.Is(row.Verdict, row.Failing)) return;
-        if (!TrunkFixQuiet.IsQuiet(row, issue, now)) return;
+        if (await TrunkFixWork.QuietSinceAsync(db, actors, claims, row, issue, now, ct) is not { } since
+            || now - since < TrunkFixQuiet.Window)
+            return;
 
         if (row.FixWhy == TrunkFixReasons.Elected)
             await LetGoAsync(row, issue, now, ct);
         else
-            await TellAsync(row, issue, now, ct);
+            await TellAsync(row, issue, since, now, ct);
     }
 
     private async Task LetGoAsync(EfHatchTrunkBuild row, EfHatchIssue issue, DateTimeOffset now, CancellationToken ct)
     {
-        var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
-        if (issue.Status is { IsTerminal: true }) return;
-
-        // On its way to merging: it has left review for the column that merges, or one beyond it.
-        var review = Columns.AwaitingReview(statuses);
-        if (review is not null && issue.StatusId != review.Id && Columns.AtOrPastReview(statuses, issue.StatusId)) return;
-
-        // Its build is still running: the answer is not in yet.
-        if (await db.BuildChecks.AsNoTracking().AnyAsync(
-                b => b.IssueId == issue.Id && b.Canonical == row.Canonical && b.Verdict == BuildVerdicts.Pending, ct))
-            return;
-
         var key = TrunkOutages.FixKey(row)!;
         var minutes = (int)TrunkFixQuiet.Window.TotalMinutes;
         var trunk = row.Trunk;
@@ -154,10 +146,8 @@ public class TrunkFixSweepJob(
             : result.Result is CreatedAtActionResult { Value: IssueDto created } ? created.Key : null;
     }
 
-    private async Task TellAsync(EfHatchTrunkBuild row, EfHatchIssue issue, DateTimeOffset now, CancellationToken ct)
+    private async Task TellAsync(EfHatchTrunkBuild row, EfHatchIssue issue, DateTimeOffset last, DateTimeOffset now, CancellationToken ct)
     {
-        var last = TrunkFixQuiet.LastWorked(row, issue);
-
         // Once for each spell of quiet: a runner working it again opens the way to a new notice.
         if (row.FixQuietToldAt is { } told && told >= last) return;
 

@@ -387,19 +387,4 @@ public static class TrunkFixQuiet
 {
     /// <summary>How long no runner may have worked the named issue.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(30);
-
-    /// <summary>
-    /// When a runner last worked <paramref name="issue"/> as the named fix: the later of its last heartbeat and the
-    /// moment it was named, so a fix is given the whole window from the day it is named. A fix named before the name's
-    /// time was kept counts from when the trunk began failing, else from the sha's first sighting.
-    /// </summary>
-    public static DateTimeOffset LastWorked(EfHatchTrunkBuild row, EfHatchIssue issue)
-    {
-        var named = row.FixNamedAt ?? row.FailingSince ?? row.ShaSince;
-        return issue.ClaimHeartbeatAt is { } beat && beat > named ? beat : named;
-    }
-
-    /// <summary>Whether no runner has worked the named issue for <see cref="Window"/>.</summary>
-    public static bool IsQuiet(EfHatchTrunkBuild row, EfHatchIssue issue, DateTimeOffset now) =>
-        now - LastWorked(row, issue) >= Window;
 }

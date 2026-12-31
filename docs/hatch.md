@@ -7403,9 +7403,17 @@ words for either.
 #### When no runner works the fix
 
 The board checks every failing trunk that names a fix once a minute
-(`TrunkFixSweepJob`). A fix is **quiet** when no runner has worked it for 30
-minutes: the later of the issue's last heartbeat and the moment it was named is
-that old. The trunk build keeps why the issue was named (`FixWhy`: `filed`,
+(`TrunkFixSweepJob`). A fix is **quiet** when nobody has worked it for 30
+minutes, counted from the latest of when it was named, its last heartbeat, and
+the last claim taken or let go on it or a child of it. The claim events count
+because letting a claim go clears the heartbeat.
+
+A fix is never quiet while it is moving (`TrunkFixWork`): a runner holds it or a
+child of it; a person is assigned, or it is human work; it is finished or past
+review; or it is in review and its build or its checks are still to be read, its
+build is running, or it only waits to be merged.
+
+The trunk build keeps why the issue was named (`FixWhy`: `filed`,
 `elected` or `ticked`) and when (`FixNamedAt`); a fix named before they were kept
 counts as a person's, and reads its quiet from when the trunk began failing.
 
@@ -7415,10 +7423,7 @@ counts as a person's, and reads its quiet from when the trunk began failing.
   from the project's auto-heal settings and as `Hatch`. The bug is named with `why`
   `filed`. Where the project has since turned auto-filing off, nothing is filed
   and the comment says so; the next key's call is refused as it is whenever
-  auto-filing is off. Two things keep the fix, however long the quiet: the issue's
-  own build is still running (a `pending` build check on the trunk's repository),
-  and the issue is on its way to merging, that is, it has left the review column
-  for the column that merges, or one past it.
+  auto-filing is off.
 - **A bug filed for the trunk, or an issue a person named (`ticked`), is never
   let go by the clock.** It is the board's own bug, or a person's call. When no
   runner has worked it for 30 minutes the people who can act are told, once for

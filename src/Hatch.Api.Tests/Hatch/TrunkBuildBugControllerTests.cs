@@ -1160,6 +1160,99 @@ public class TrunkBuildBugControllerTests
         Assert.Equal(2, await f.H.Db.Comments.CountAsync());
     }
 
+    [Fact]
+    public async Task ASweep_CountsFromWhenASessionEnded_ThoughReleasingClearsTheHeartbeat()
+    {
+        var f = await FlightAsync();
+        var carrier = await ElectedAsync(f);
+
+        // Forty minutes of work, and then the claim is let go: no token and no heartbeat are left, only the event.
+        f.H.Time.Advance(TimeSpan.FromMinutes(40));
+        await ClaimEventAsync(f, carrier.Id, EfHatchIssueEvent.ClaimReleased);
+        f.H.Time.Advance(TimeSpan.FromMinutes(29));
+        await f.H.SweepAsync();
+        Assert.Equal(carrier.Id, (await RowAsync(f)).FixIssueId);
+
+        f.H.Time.Advance(TimeSpan.FromMinutes(1));
+        await f.H.SweepAsync();
+        Assert.True((await RowAsync(f)).ElectionClosed);
+    }
+
+    [Theory]
+    [InlineData("filed")]
+    [InlineData("ticked")]
+    public async Task ASweep_TellsNobody_WhileTheFixIsWorked_OrItsChildIs(string why)
+    {
+        var f = await FlightAsync();
+        var issue = await NamedAsync(f, await IssueAsync(f.H, f.Doing), why);
+        var child = await IssueAsync(f.H, f.Doing);
+        child.ParentId = issue.Id;
+        child.ClaimToken = Guid.NewGuid();
+        child.ClaimedAt = child.ClaimChatterAt = child.ClaimHeartbeatAt = Now.AddMinutes(60);
+        await f.H.Db.SaveChangesAsync();
+
+        f.H.Time.Advance(TimeSpan.FromMinutes(60));
+        await f.H.SweepAsync();
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+
+        // The child's session ends, and nobody comes for thirty minutes.
+        (child.ClaimToken, child.ClaimHeartbeatAt) = (null, null);
+        await ClaimEventAsync(f, child.Id, EfHatchIssueEvent.ClaimReleased);
+        f.H.Time.Advance(TimeSpan.FromMinutes(29));
+        await f.H.SweepAsync();
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+
+        f.H.Time.Advance(TimeSpan.FromMinutes(1));
+        await f.H.SweepAsync();
+        Assert.Single(await f.H.Db.Comments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ASweep_TellsNobody_WhileTheFiledBugsBuildIsRunning_ButDoesOnceItFails()
+    {
+        var f = await FlightAsync();
+        var bug = await NamedAsync(f, await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Pending, rank: 1), "filed");
+
+        f.H.Time.Advance(TimeSpan.FromHours(1));
+        await f.H.SweepAsync();
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+
+        (await f.H.Db.BuildChecks.SingleAsync(b => b.IssueId == bug.Id)).Verdict = BuildVerdicts.Failed;
+        await f.H.Db.SaveChangesAsync();
+        await f.H.SweepAsync();
+        Assert.Single(await f.H.Db.Comments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ASweep_TellsNobody_OfAFixPastReview_OrOneAPersonHas()
+    {
+        var f = await FlightAsync();
+        var merging = await f.H.AddStatusAsync("merging", sortOrder: 18, isProtected: true);
+        var bug = await NamedAsync(f, await IssueAsync(f.H, merging), "filed");
+        f.H.Time.Advance(TimeSpan.FromHours(1));
+        await f.H.SweepAsync();
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+
+        (bug.StatusId, bug.AssigneePersonId) = (f.Doing.Id, Guid.NewGuid());
+        await f.H.Db.SaveChangesAsync();
+        await f.H.SweepAsync();
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+    }
+
+    /// <summary>Names <paramref name="issue"/> as the failing trunk's fix now, for <paramref name="why"/>.</summary>
+    private static async Task<EfHatchIssue> NamedAsync(Flight f, EfHatchIssue issue, string why)
+    {
+        TrunkFixes.Name(f.H.Db, await f.H.Db.TrunkBuilds.SingleAsync(), issue, "AER", why, "runner", f.H.Time.GetUtcNow());
+        await f.H.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    private static async Task ClaimEventAsync(Flight f, long issueId, string kind)
+    {
+        f.H.Db.IssueEvents.Add(new EfHatchIssueEvent { IssueId = issueId, Actor = "runner", Kind = kind, At = f.H.Time.GetUtcNow() });
+        await f.H.Db.SaveChangesAsync();
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
