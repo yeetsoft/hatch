@@ -145,7 +145,7 @@ public sealed class ProcessPressureTests : IDisposable
     }
 
     private static DiagnosticsController Controller(ControlGroupReader reader, DatabaseConnections connections, PoolExhaustedCount count) =>
-        new(new RequestTable(TimeProvider.System), new ProcessPressure(reader, connections, count, TimeProvider.System));
+        new(new RequestTable(TimeProvider.System), new ProcessPressure(reader, connections, count, new ConnectionTimer(), TimeProvider.System));
 }
 
 /// <summary>The route over the real host and the real wall (HA-3216): a key reads it, a signed-out browser does not.</summary>

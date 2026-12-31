@@ -122,6 +122,9 @@ public class PeckMeetingReviewTests(ITestOutputHelper output)
             }
             async Task Notes(int count) =>
                 await deadline.BoundAsync($"waiting for {count} notes", () => Assertions.Expect(page.Locator(".peck-meeting-note")).ToHaveCountAsync(count));
+            // A chip is drawn once its place or person is queued after the todo is made, so it is waited for before it is read.
+            async Task Chip(string phase, ILocator row, string text) =>
+                await deadline.BoundAsync(phase, () => Assertions.Expect(row.Locator(".peck-capture-chip").Filter(new() { HasText = text })).ToHaveCountAsync(1));
             async Task Dark(Func<Task> look)
             {
                 await deadline.BoundAsync("emulating dark", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
@@ -139,6 +142,7 @@ public class PeckMeetingReviewTests(ITestOutputHelper output)
             await Notes(1);
             await Say("second line", "Fix the gate !");
             await Notes(2);
+            await Chip("waiting for the today chip on the note", page.Locator(".peck-meeting-note").Nth(1), "today");
             await Say("third line", $"Book the hall >{member.Split(' ')[0]}");
             await Notes(3);
             await Say("fourth line", "Call the plumber");
@@ -153,6 +157,8 @@ public class PeckMeetingReviewTests(ITestOutputHelper output)
             // End meeting opens the review, and nothing has changed yet.
             await Click("ending", "button:text-is(\"End meeting\")");
             await harness.WaitForVisibleAsync(deadline, ".peck-review-row");
+            await Chip("waiting for the today chip on the review row", page.Locator(".peck-review-row").Nth(1), "today");
+            await Chip("waiting for the member chip on the review row", page.Locator(".peck-review-row").Nth(2), member.Split(' ')[0]);
             var review = await Read();
             output.WriteLine($"review: {review}");
             Assert.Equal($"/peck/lists/{ListKey}/meeting/review", review.GetProperty("path").GetString());

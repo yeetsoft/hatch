@@ -254,6 +254,31 @@ public class StandingStillCheckTests
         Assert.Single(await h.OpenFindingsAsync());
     }
 
+    /// <summary>
+    /// HA-4185: a blocked human ticket answers the kind of what it waits on, not the person kind,
+    /// and is still a person's: no clock starts on it and no finding is raised.
+    /// </summary>
+    [Fact]
+    public async Task AHumanTicketWaitingOnAnotherTicket_IsNotWatched()
+    {
+        var h = new Harness();
+        var blocker = await h.SeedAsync("task", h.Todo);
+        var human = await h.SeedAsync("task", h.InProgress);
+        (await h.Db.Issues.SingleAsync(i => i.Id == human.Id)).HumanWork = true;
+        h.Db.Dependencies.Add(new EfHatchIssueDependency
+        {
+            IssueId = human.Id, DependsOnId = blocker.Id, CreatedBy = "test", CreatedAt = h.Time.GetUtcNow(),
+        });
+        await h.Db.SaveChangesAsync();
+
+        await h.SweepAsync();
+        h.Time.Advance(Bound + TimeSpan.FromHours(1));
+        await h.SweepAsync();
+
+        Assert.DoesNotContain(await h.OpenFindingsAsync(), f => f.Subject == h.KeyOf(human));
+        Assert.Empty(await h.Db.GooseSightings.Where(s => s.Check == "standing-still" && s.Subject == h.KeyOf(human)).ToListAsync());
+    }
+
     [Fact]
     public async Task AFindingCloses_WhenTheIssueStopsBeingACandidate()
     {

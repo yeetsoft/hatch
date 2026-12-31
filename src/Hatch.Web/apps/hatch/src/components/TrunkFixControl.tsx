@@ -11,6 +11,7 @@ import type { AssigneeDirectory, Issue, Status } from '../types';
  * `main: build, test`.
  *
  * Unticked and refused by the server's own rules - an epic or ambition, a
+ * work ticket with children, a
  * finished or deferred column, no failing trunk - it is disabled and its title
  * gives the reason. A ticked box is never disabled for those, so a finished
  * issue can be let go.
@@ -25,7 +26,7 @@ export function TrunkFixControl({
   busy = false,
   onChange,
 }: {
-  issue: Pick<Issue, 'key' | 'type' | 'projectKey' | 'trunkFix' | 'failingTrunks'>;
+  issue: Pick<Issue, 'key' | 'type' | 'projectKey' | 'trunkFix' | 'failingTrunks' | 'childKeys' | 'childBeyondScope'>;
   /** The column the issue is in, or undefined where it is not known. */
   status: Pick<Status, 'isTerminal' | 'isDeferred'> | undefined;
   /** Everybody who could own an issue, and who the caller is. Null while it is

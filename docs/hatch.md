@@ -2657,10 +2657,25 @@ loop-only one.** An issue whose `EffectiveHumanWork` reads `human` is
 refused by `work/next`, `work/queue`, `work/{key}` and a hop alike, with
 kind `BlockedKinds.Person`: *"human work - a person does this one, and
 no runner picks it up"*, or *"human work from `HA-12` - ..."* when the
-value is inherited from an ancestor. A local issue is refused the same way,
+value is inherited from an ancestor. That is **ready** human work. Human work
+that cannot be started yet is still refused, and says what it waits on, in the
+words an agent's row gets for the same hold with *"human work, "* in front: a
+start date ahead reads *"human work, not workable until ..."* with kind
+`other`, and a ticket it waits on that is not done reads *"human work, `HA-12`
+is not done, and this cannot be implemented until it is"* with kind
+`dependency` and the blocker ids, in any column. The date is judged first, then
+the dependencies; a pause is folded before either, as for any ticket. The test
+is `HumanWorkStates.Read`, the one the card's `humanWorkState` reads, so the
+queue row and the card cannot disagree. A named dispatch takes no loop and
+judges no start date, as for any row. Only ready human work is kind `person`,
+so only it wears **Needs you** in the flow view. A scan row carries
+`HumanWork`, set whatever kind the fold answered, and a reader that means
+"human work" asks it and not the kind: the goose's standing-still check and the
+train read do. A local issue is refused the same way,
 in the same place and with the same kind, with its own words: *"worked
 locally - somebody is working this outside the runners, and no runner picks
-it up"*, or *"worked locally from `HA-12` - ..."* when inherited. Not conditional on a hop the way the
+it up"*, or *"worked locally from `HA-12` - ..."* when inherited, and says
+nothing of what it waits on. Not conditional on a hop the way the
 economy and low-priority folds are: a hop is exactly a move with no
 session, and a human issue gets none. Moving it by hand - the board, or
 `hatch move` - is unaffected; dispatch is the only reader of the override,
@@ -4402,6 +4417,13 @@ Two workflows that both fail a `build` job still show one `build` row. A run no
 workflow claims counts at its app's newest run of that name. Where the workflow
 runs cannot be read, every failed run counts, as before.
 
+A check from a workflow run whose event is `schedule` does not count, whether
+it failed, passed or is still running: GitHub puts a scheduled run's checks on
+the newest commit of the trunk, and a nightly job tests the world on that day,
+not the commit. A run started by hand still counts, and so does a run whose
+event cannot be read. Where only scheduled checks are left, the verdict is
+`none`. Commit statuses are not workflow runs and count as before.
+
 **One verdict per issue per repository**, unique on `(IssueId, Canonical)`, for
 the reason the [merge check](#merge-check) is: a passing repository must not
 overwrite a failing one. An issue's build failed if any of its rows says so.
@@ -4465,7 +4487,9 @@ of a repository's trunk rather than an issue's branch — a trunk build is
 nobody's issue, so it is not keyed on one. `Verdict` is the same four
 ([above](#build-check)), by the same rules: a check run or a commit status
 fails the same way, a pending build carries whatever has already failed, and a
-runner asks about `none` again until ten minutes after `ShaSince`.
+runner asks about `none` again until ten minutes after `ShaSince`. It counts
+checks by the same rule as a build check, so a failed scheduled run never reads
+as a broken trunk.
 
 **One verdict per repository per trunk**, unique on `(Canonical, Trunk)`: two
 projects may bind one repository with different base branches, and a single
@@ -6692,7 +6716,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
 | `/issues/{key}/priority` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ priority }` — `"paused"`, `"economy"`, `"low"`, `"normal"`, `"expedited"` or `"emergency"`. Every level but paused floats on the board and is taken first by the dispatcher, most severe first; paused sinks to the bottom and is folded by every dispatch with its own sentence. Setting what it already holds writes nothing; an unknown name is `400` |
-| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
+| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, a work ticket with a child, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
 | `/issues/{key}/expedite` | PUT | **Person only** — plain `[RequireRole(User)]`. Legacy two-level alias for `/priority` above. `{ expedited }` — `true` sets expedited, `false` sets normal. Setting what it already holds writes nothing |
 | `/issues/{key}/pre-approval` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action so it holds with the wall off. `{ level }` — `"none"`, `"express"` or `"preapproved"` — see [Express](#pre-approval). Express needs the same permission a move into the column that feeds implementation needs; preapproved needs an approver. Setting what it already holds writes nothing; an unknown name is `400` |
 | `/issues/{key}/one-pr` | PUT | **Open to a key** — `[RequireRole(User, AcceptKey = true)]`. `{ value }` — `"on"`, `"off"` or `"inherit"` (the project's default) — see [One pull request](#one-pull-request). A story only: anything else is `400` naming its type; an unknown value is `400`. `409` once work under the story has started. Setting what it already holds writes nothing |
@@ -7337,7 +7361,8 @@ this.
 
 An issue is a candidate when all of these hold:
 
-- It is in the project the bug would be filed in, and is a story, a bug or a task.
+- It is in the project the bug would be filed in, and is a story, a bug, a task, or a work ticket with no children (one with a child,
+  visible to the caller or not, is never a candidate).
 - It stands in the review column, or in a code column — board order from where
   code is written up to, not including, review.
 - It is not held, has no person assigned (a key assigned is a runner and does
@@ -10106,6 +10131,14 @@ and the queue says "pre-approved on AER-1, not honoured in OPS - its setter has
 no say there, so a person moves it". Runner tags, a dangerous reason, omitted
 runners, the epic's story limit and the local-model level still cross.
 
+**A [work ticket](#issue) is read by its shape, on every pass.** With something
+filed under it — any child, in any column — it is an epic wherever these kinds
+say epic. With nothing under it, it is a story wherever they say story. The
+shape is never stored, so a ticket that gains its first child is run as a parent
+from the next pass. The kinds keep their names, `epic` and `under`, since they
+are stored on events. A playbook row still matches on the ticket's own type,
+`work`.
+
 1. **express** — an issue that is [express](#pre-approval) and stands in a column
    marked [`ExpressSkips`](#status), with no unanswered question, and that is
    not a [stopgap](#stopgap) with no cause issue - that one waits for a
@@ -10139,7 +10172,8 @@ runners, the epic's story limit and the local-model level still cross.
    and none of whose own [dependencies](#dependency) is unmet, which folds the
    pull instead (HA-1017). Out of the column that feeds the implementation
    column (`Columns.SendBack`) it carries a child only when the parent is not a
-   type that runs children (a task under a story, not a story under an epic)
+   type that runs children (a task under a story, not a story under an epic or
+   a work ticket)
    and the child is not over the `BriefLimit` the implementation column's
    playbook would send it back on; either is analysed instead, so the
    sendback hop never carries a pulled child straight back (AR-52). A
@@ -10557,6 +10591,13 @@ re-deriving either here.
 Setting a board up so this whole path runs for one epic, start to finish,
 with nobody pressing anything but the one drag nothing skips, is [its own
 walkthrough](#a-night-mode-board).
+
+**A work ticket with children runs the same way.** It is carried in, carries
+what is under it, waits for its children and closes as an epic does, at any
+depth. Its own sentences are two: *"a work ticket is verified once its children
+are"*, and, on a ticket filed under one that is not running, *"its parent is not
+running, so nothing pulls it in"*. It counts in no WIP slice yet. One with no
+children is moved as a story is.
 
 ### Running a pass
 
@@ -12132,7 +12173,9 @@ epic is never itself the thing being implemented. It names how many of the
 epic's counted children are still open — `{n} of its {m} children {is/are} not
 done`, `its only child is not done` for exactly one, or `nothing is filed under
 it` for none at all — each closing with "an epic is verified once its stories
-are".
+are". A [work ticket](#issue) with children is held by the same rule, and its
+sentences close with "a work ticket is verified once its children are". One
+with no children is held by the generic fold, as a story is.
 
 **An ambition's own pass has its own five sentences, from `FamilyGate.PassFold`.**
 Where fewer epics are open than the ambition's own limit allows, it is clear;
@@ -13192,7 +13235,10 @@ sentence saying which one it failed is what `work/queue` reports:
     the value is inherited, kind `person`; where the value found is `local`,
     with *worked locally - somebody is working this outside the runners, and
     no runner picks it up*, or *worked locally from `HA-12` - ...* when
-    inherited, kind `person` as well; asked beside the paused fold,
+    inherited, kind `person` as well. Human work that cannot start yet says what
+    it waits on, behind *human work, *, with kind `other` for a start date ahead
+    and `dependency` for a ticket not done (see [Human work](#human-work));
+    only ready human work is kind `person`. Asked beside the paused fold,
     ahead of every loop-only one, and not conditional on a hop — a hop is a
     move with no session, and a human issue gets none. Unlike the paused
     fold, an explicit `agent` on a nearer row stops the walk the same as an
