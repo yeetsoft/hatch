@@ -423,6 +423,9 @@ function BoardContent() {
     [board?.issues, board?.parkedCards, extra],
   );
   const scoped = useMemo(() => cardsInScope(all, scope.keys), [all, scope.keys]);
+  /* The same cards by key, for the peek's strip to draw what a card waits on. A card the
+     reader's scope does not hold is not in it, so the strip never names one. */
+  const scopedByKey = useMemo(() => new Map(scoped.map((card) => [card.key, card])), [scoped]);
   /* Which cards have open human work somewhere beneath them. Worked out on `scoped`
      - never filtered - so a filter hiding the human card does not take
      the border off the epic it is holding up. */
@@ -1357,6 +1360,7 @@ function BoardContent() {
         statuses={board.statuses}
         directory={directory}
         humanBelow={peeked ? humanWorkBeneath(scoped, board.statuses, peeked.key) : []}
+        cards={scopedByKey}
         project={peeked && showProjectMark ? (projectsByKey.get(peeked.projectKey) ?? null) : null}
         projectsByKey={projectsByKey}
         onExpedited={() => void reload()}
