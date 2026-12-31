@@ -85,8 +85,19 @@ const card = (key: string, statusId: number, parentKey: string | null, humanWork
   projectPriority: 'normal',
 });
 
+/** An open human-work card as the server sends it: ready, or waiting on a ticket. */
+const ready = (key: string, statusId: number, parentKey: string | null): IssueCard => ({
+  ...card(key, statusId, parentKey, 'human'),
+  humanWorkState: { ready: true, startsAt: null, waitsOn: [], waitsOnFrom: null, waitsOnBeyondScope: false },
+});
+const blocked = (key: string, statusId: number, parentKey: string | null): IssueCard => ({
+  ...card(key, statusId, parentKey, 'human'),
+  humanWorkState: { ready: false, startsAt: null, waitsOn: ['AER-9'], waitsOnFrom: null, waitsOnBeyondScope: false },
+});
+
+/* The rollup's cards carry no humanWorkState, so the rows must read it off `cards`. */
 const row = (issue: IssueCard): ChildRollup => ({
-  issue,
+  issue: { ...issue, humanWorkState: undefined },
   isLeaf: true,
   rollup: { leaves: 1, done: 0, waiting: 0, slices: [] },
 });
@@ -94,8 +105,8 @@ const row = (issue: IssueCard): ChildRollup => ({
 /** The page's Progress section for `parentKey`, drawing `children` as its rows
     and reading the whole `cards` list for what lies beneath them. */
 const render = (parentKey: string, parentType: IssueType, beneath: IssueCard[]): string => {
-  // The board holds the issue itself, which is where the climb from below ends.
-  const cards = [card(parentKey, TODO, null), ...beneath];
+  // As the page reads them: what is under the issue, and not the issue itself.
+  const cards = beneath;
   const children = cards.filter((c) => c.parentKey === parentKey).map(row);
   const rollup: IssueRollup = {
     key: parentKey,
@@ -121,20 +132,20 @@ const render = (parentKey: string, parentType: IssueType, beneath: IssueCard[]):
   );
 };
 
-const chips = (html: string) => [...html.matchAll(/<span class="hatch-human-chip"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+const chips = (html: string) => [...html.matchAll(/<span class="hatch-human-chip[^"]*"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
 const marked = (html: string) => html.includes('hatch-issue-section--human');
 const rows = (html: string) => (html.match(/hatch-progress-row--human/g) ?? []).length;
 
 describe('Progress: the way to human work', () => {
   const under = (taskStatus: number, humanWork: HumanWork = 'human') => [
     card('S', TODO, 'E'),
-    card('T', taskStatus, 'S', humanWork),
+    taskStatus === TODO && humanWork === 'human' ? ready('T', TODO, 'S') : card('T', taskStatus, 'S', humanWork),
   ];
 
-  it('marks the section and says so when human work waits two levels down', () => {
+  it('marks the section and says so when ready human work waits two levels down', () => {
     const html = render('E', 'epic', under(TODO));
     expect(marked(html)).toBe(true);
-    expect(html).toContain('human work below');
+    expect(html).toContain('human work ready below');
     expect(html).toContain('Progress');
   });
 
@@ -150,32 +161,61 @@ describe('Progress: the way to human work', () => {
   });
 
   it('marks an ambition\'s Epics section the same way', () => {
-    const html = render('A', 'ambition', [card('E', TODO, 'A'), card('T', TODO, 'E', 'human')]);
+    const html = render('A', 'ambition', [card('E', TODO, 'A'), ready('T', TODO, 'E')]);
     expect(marked(html)).toBe(true);
     expect(html).toContain('Epics');
-    expect(html).toContain('human work below');
+    expect(html).toContain('human work ready below');
   });
 
-  it('gives a child that is open human work the chip "human work"', () => {
-    const html = render('S', 'story', [card('T', TODO, 'S', 'human')]);
-    expect(chips(html)).toEqual(['human work']);
+  it('gives a ready child the chip "human work · ready"', () => {
+    const html = render('S', 'story', [ready('T', TODO, 'S')]);
+    expect(chips(html)).toEqual(['human work · ready']);
     expect(rows(html)).toBe(1);
   });
 
-  it('gives its agent parent the chip "human work below", and leaves a sibling plain', () => {
-    const html = render('E', 'epic', [card('S', TODO, 'E'), card('P', TODO, 'E'), card('T', TODO, 'S', 'human')]);
-    expect(chips(html)).toEqual(['human work below']);
+  it('gives its agent parent the chip "human work ready below", and leaves a sibling plain', () => {
+    const html = render('E', 'epic', [card('S', TODO, 'E'), card('P', TODO, 'E'), ready('T', TODO, 'S')]);
+    expect(chips(html)).toEqual(['human work ready below']);
     expect(rows(html)).toBe(1);
   });
 
-  it('says "human work" alone for a human row with human work beneath it', () => {
-    const html = render('E', 'epic', [card('S', TODO, 'E', 'human'), card('T', TODO, 'S', 'human')]);
-    expect(chips(html)).toEqual(['human work']);
+  it('says "human work · ready" alone for a ready row with ready work beneath it', () => {
+    const html = render('E', 'epic', [ready('S', TODO, 'E'), ready('T', TODO, 'S')]);
+    expect(chips(html)).toEqual(['human work · ready']);
   });
 
-  it('marks a Done story over an open human task', () => {
-    const html = render('E', 'epic', [card('S', DONE, 'E'), card('T', TODO, 'S', 'human')]);
-    expect(chips(html)).toEqual(['human work below']);
+  it('gives a blocked child a grey chip that says what it waits on, and no edge, wash or heading', () => {
+    const html = render('E', 'epic', [blocked('S', TODO, 'E')]);
+    expect(chips(html)).toEqual(['human work · blocked']);
+    expect(html).toContain('class="hatch-human-chip hatch-human-chip--blocked" title="Waits on 1 ticket that is not done."');
+    expect(rows(html)).toBe(0);
+    expect(marked(html)).toBe(false);
+    expect(html).not.toContain('human work ready below');
+  });
+
+  it('says nothing on a row above blocked work only', () => {
+    const html = render('E', 'epic', [card('S', TODO, 'E'), blocked('T', TODO, 'S')]);
+    expect(chips(html)).toEqual([]);
+    expect(rows(html)).toBe(0);
+    expect(marked(html)).toBe(false);
+  });
+
+  it('gives a blocked row over ready work both chips and the edge', () => {
+    const html = render('E', 'epic', [blocked('S', TODO, 'E'), ready('T', TODO, 'S')]);
+    expect(chips(html)).toEqual(['human work · blocked', 'human work ready below']);
+    expect(rows(html)).toBe(1);
+  });
+
+  it('marks only the ready row among blocked ones', () => {
+    const html = render('E', 'epic', [ready('A', TODO, 'E'), blocked('B', TODO, 'E'), blocked('C', TODO, 'E')]);
+    expect(chips(html)).toEqual(['human work · ready', 'human work · blocked', 'human work · blocked']);
+    expect(rows(html)).toBe(1);
+    expect(marked(html)).toBe(true);
+  });
+
+  it('marks a Done story over a ready human task', () => {
+    const html = render('E', 'epic', [card('S', DONE, 'E'), ready('T', TODO, 'S')]);
+    expect(chips(html)).toEqual(['human work ready below']);
     expect(marked(html)).toBe(true);
   });
 
@@ -188,6 +228,6 @@ describe('Progress: the way to human work', () => {
 
 describe('Progress: the jump target', () => {
   it('carries the id the page\'s "and N more" line jumps to', () => {
-    expect(render('E', 'epic', [card('T', TODO, 'E', 'human')])).toContain('id="progress"');
+    expect(render('E', 'epic', [ready('T', TODO, 'E')])).toContain('id="progress"');
   });
 });

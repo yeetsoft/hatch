@@ -67,6 +67,16 @@ const card = (key: string, statusId: number, parentKey: string | null, humanWork
   projectPriority: 'normal',
 });
 
+/** An open human-work card as the server sends it: ready, or waiting on a ticket. */
+const ready = (key: string, statusId: number, parentKey: string | null): IssueCard => ({
+  ...card(key, statusId, parentKey, 'human'),
+  humanWorkState: { ready: true, startsAt: null, waitsOn: [], waitsOnFrom: null, waitsOnBeyondScope: false },
+});
+const blocked = (key: string, statusId: number, parentKey: string | null): IssueCard => ({
+  ...card(key, statusId, parentKey, 'human'),
+  humanWorkState: { ready: false, startsAt: null, waitsOn: ['AER-9'], waitsOnFrom: null, waitsOnBeyondScope: false },
+});
+
 const awaiting = (cards: IssueCard[]) => [...awaitingHuman(cards, statuses)].sort();
 
 describe('awaitingHuman', () => {
@@ -140,16 +150,16 @@ const beneath = (cards: IssueCard[], key: string) => humanWorkBeneath(cards, sta
 
 describe('humanWorkBeneath', () => {
   it('finds a human task under an agent story under an agent epic', () => {
-    const cards = [card('E', TODO, null), card('S', TODO, 'E'), card('T', TODO, 'S', 'human')];
+    const cards = [card('E', TODO, null), card('S', TODO, 'E'), ready('T', TODO, 'S')];
     expect(beneath(cards, 'E')).toEqual(['T']);
   });
 
-  it('returns a human story alone, and its tasks when asked by the story', () => {
+  it('stops at the first ready ticket on each path, and finds a story\'s tasks when asked by the story', () => {
     const cards = [
       card('E', TODO, null),
-      card('S', TODO, 'E', 'human'),
-      card('T1', TODO, 'S', 'human'),
-      card('T2', TODO, 'S', 'human'),
+      ready('S', TODO, 'E'),
+      ready('T1', TODO, 'S'),
+      ready('T2', TODO, 'S'),
     ];
     expect(beneath(cards, 'E')).toEqual(['S']);
     expect(beneath(cards, 'S')).toEqual(['T1', 'T2']);
@@ -166,8 +176,17 @@ describe('humanWorkBeneath', () => {
   });
 
   it('walks through a settled card to the open human work under it', () => {
-    expect(beneath([card('E', TODO, null), card('S', DONE, 'E'), card('T', TODO, 'S', 'human')], 'E')).toEqual(['T']);
-    expect(beneath([card('E', TODO, null), card('S', DONE, 'E', 'human'), card('T', TODO, 'S', 'human')], 'E')).toEqual(['T']);
+    expect(beneath([card('E', TODO, null), card('S', DONE, 'E'), ready('T', TODO, 'S')], 'E')).toEqual(['T']);
+    expect(beneath([card('E', TODO, null), card('S', DONE, 'E', 'human'), ready('T', TODO, 'S')], 'E')).toEqual(['T']);
+  });
+
+  it('finds a ready task under a blocked story', () => {
+    expect(beneath([card('E', TODO, null), blocked('S', TODO, 'E'), ready('T', TODO, 'S')], 'E')).toEqual(['T']);
+  });
+
+  it('is empty where all the human work is blocked', () => {
+    const cards = [card('E', TODO, null), blocked('S', TODO, 'E'), blocked('T', TODO, 'S'), blocked('U', TODO, 'E')];
+    expect(beneath(cards, 'E')).toEqual([]);
   });
 
   it('does not return local work', () => {
@@ -178,14 +197,14 @@ describe('humanWorkBeneath', () => {
     const cards = [
       card('E', TODO, null),
       card('S2', TODO, 'E'),
-      card('T2', TODO, 'S2', 'human'),
-      card('T1', TODO, 'E', 'human'),
+      ready('T2', TODO, 'S2'),
+      ready('T1', TODO, 'E'),
     ];
     expect(beneath(cards, 'E')).toEqual(['T2', 'T1']);
   });
 
   it('is empty for an unknown key and for a parent cycle of agent cards', () => {
-    expect(beneath([card('E', TODO, null), card('T', TODO, 'E', 'human')], 'GONE')).toEqual([]);
+    expect(beneath([card('E', TODO, null), ready('T', TODO, 'E')], 'GONE')).toEqual([]);
     expect(beneath([card('A', TODO, 'B'), card('B', TODO, 'A')], 'A')).toEqual([]);
   });
 });
@@ -194,18 +213,26 @@ const above = (cards: IssueCard[]) => [...aboveHumanWork(cards, statuses)].sort(
 
 describe('aboveHumanWork', () => {
   it('marks every ancestor of an open human task', () => {
-    const cards = [card('E', TODO, null), card('S', TODO, 'E'), card('T', TODO, 'S', 'human')];
+    const cards = [card('E', TODO, null), card('S', TODO, 'E'), ready('T', TODO, 'S')];
     expect(above(cards)).toEqual(['E', 'S']);
   });
 
   it('marks a done story above an open human task', () => {
-    const cards = [card('E', TODO, null), card('S', DONE, 'E'), card('T', TODO, 'S', 'human')];
+    const cards = [card('E', TODO, null), card('S', DONE, 'E'), ready('T', TODO, 'S')];
     expect(above(cards)).toEqual(['E', 'S']);
   });
 
   it('marks a human story above a human task', () => {
-    const cards = [card('E', TODO, null), card('S', TODO, 'E', 'human'), card('T', TODO, 'S', 'human')];
+    const cards = [card('E', TODO, null), ready('S', TODO, 'E'), ready('T', TODO, 'S')];
     expect(above(cards)).toEqual(['E', 'S']);
+  });
+
+  it('marks nothing above blocked work alone', () => {
+    expect(above([card('E', TODO, null), blocked('S', TODO, 'E'), blocked('T', TODO, 'S')])).toEqual([]);
+  });
+
+  it('marks a blocked story above a ready task', () => {
+    expect(above([card('E', TODO, null), blocked('S', TODO, 'E'), ready('T', TODO, 'S')])).toEqual(['E', 'S']);
   });
 
   it('marks nothing for done, won\'t-do, deferred or local human cards', () => {
@@ -220,17 +247,17 @@ describe('aboveHumanWork', () => {
   });
 
   it('does not mark the human card itself, or a sibling', () => {
-    const cards = [card('E', TODO, null), card('T', TODO, 'E', 'human'), card('U', TODO, 'E')];
+    const cards = [card('E', TODO, null), ready('T', TODO, 'E'), card('U', TODO, 'E')];
     expect(above(cards)).toEqual(['E']);
   });
 
   it('ends the climb at a parent the board does not hold', () => {
-    const cards = [card('S', TODO, 'GONE'), card('T', TODO, 'S', 'human')];
+    const cards = [card('S', TODO, 'GONE'), ready('T', TODO, 'S')];
     expect(above(cards)).toEqual(['S']);
   });
 
   it('terminates on a parent cycle', () => {
-    const cards = [card('A', TODO, 'B'), card('B', TODO, 'A'), card('T', TODO, 'A', 'human')];
+    const cards = [card('A', TODO, 'B'), card('B', TODO, 'A'), ready('T', TODO, 'A')];
     expect(above(cards)).toEqual(['A', 'B']);
   });
 
@@ -242,18 +269,22 @@ describe('aboveHumanWork', () => {
     const cards = [
       card('E', TODO, null),
       card('S1', DONE, 'E'),
-      card('T1', TODO, 'S1', 'human'),
-      card('S2', TODO, 'E', 'human'),
-      card('T2', TODO, 'S2', 'human'),
+      ready('T1', TODO, 'S1'),
+      ready('S2', TODO, 'E'),
+      ready('T2', TODO, 'S2'),
       card('S3', TODO, 'E'),
       card('T3', DONE, 'S3', 'human'),
       card('T4', SHELVED, 'S3', 'human'),
       card('T5', TODO, 'S3', 'local'),
       card('S4', DOING, 'E', 'local'),
       card('T6', TODO, 'S4'),
+      card('S5', TODO, 'E'),
+      blocked('T7', TODO, 'S5'),
+      blocked('S6', TODO, 'E'),
+      ready('T8', TODO, 'S6'),
       card('O', TODO, null),
-      card('P', TODO, 'O', 'human'),
-      card('Q', TODO, 'GONE', 'human'),
+      ready('P', TODO, 'O'),
+      ready('Q', TODO, 'GONE'),
     ];
     const marked = aboveHumanWork(cards, statuses);
     for (const c of cards) {
@@ -266,9 +297,8 @@ describe('parked human work', () => {
   const parked = { pause: 'own', from: null, since: '2026-01-01T00:00:00Z', by: null } as const;
   const epic = card('AER-1', DOING, null);
   // The server reads parked work as not ready.
-  const open = card('AER-2', TODO, 'AER-1', 'human');
-  const story = { ...open, parked, humanWorkState: { ...open.humanWorkState!, ready: false } };
-  const task = card('AER-3', TODO, 'AER-2', 'human');
+  const story = { ...blocked('AER-2', TODO, 'AER-1'), parked };
+  const task = ready('AER-3', TODO, 'AER-2');
 
   it('marks nothing and is never named below', () => {
     expect([...awaitingHuman([epic, story], statuses)]).toEqual([]);
