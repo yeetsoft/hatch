@@ -45,7 +45,7 @@ public class ReportsControllerTimeSplitTests
         public TimeSplitController SplitAt(DateTimeOffset now) => Build(new HatchContext(Options), now);
     }
 
-    private static TimeSplitController Build(HatchContext db, DateTimeOffset? now = null)
+    internal static TimeSplitController Build(HatchContext db, DateTimeOffset? now = null)
     {
         var time = new FakeTimeProvider(now ?? Now);
         var actors = new StubActorDirectory();
@@ -328,6 +328,94 @@ public class ReportsControllerTimeSplitTests
 
         Assert.Empty(bugs.Tickets);
         Assert.Single(stories.Tickets);
+    }
+
+    // ---- Parked time ----
+
+    /// <summary>The three pauses a ticket can be under.</summary>
+    public enum PausedBy
+    {
+        Itself,
+        AnAncestor,
+        ItsProject,
+    }
+
+    [Theory]
+    [InlineData(PausedBy.Itself)]
+    [InlineData(PausedBy.AnAncestor)]
+    [InlineData(PausedBy.ItsProject)]
+    public async Task TimeParked_GoesToNoReason_WhicheverPauseParkedIt(PausedBy by)
+    {
+        var h = await NewAsync();
+        var issue = await FinishedAsync(h, h.ProjectId, "parked a while", claimed: true);
+
+        // Paused from twenty-nine hours ago to twenty-seven, inside the three a runner held it.
+        var from = Now.AddHours(-29);
+        var to = Now.AddHours(-27);
+
+        if (by == PausedBy.ItsProject)
+        {
+            h.Db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = h.ProjectId, Actor = "ann", Kind = EfHatchProjectEvent.PriorityChanged, At = to,
+                Payload = System.Text.Json.JsonSerializer.Serialize(
+                    new { from = ProjectPriorities.Paused, to = ProjectPriorities.Normal, since = from }),
+            });
+            await h.Db.SaveChangesAsync();
+        }
+        else
+        {
+            var pausedId = issue.Id;
+            if (by == PausedBy.AnAncestor)
+            {
+                var epic = new EfHatchIssue
+                {
+                    ProjectId = h.ProjectId, Number = 2, Type = "epic", Title = "above", Description = "",
+                    StatusId = h.Status["doing"], Rank = 2048, CreatedBy = "ann",
+                    CreatedAt = Now.AddDays(-60), UpdatedAt = Now.AddDays(-60),
+                };
+                h.Db.Issues.Add(epic);
+                await h.Db.SaveChangesAsync();
+                issue.ParentId = epic.Id;
+                await h.Db.SaveChangesAsync();
+                pausedId = epic.Id;
+            }
+
+            await EventAsync(h, pausedId, EfHatchIssueEvent.PriorityChanged, from, """{"from":"inherit","to":"paused"}""", "ann");
+            await EventAsync(h, pausedId, EfHatchIssueEvent.PriorityChanged, to, """{"from":"paused","to":"inherit"}""", "ann");
+        }
+
+        var report = Value(await h.Split.GetTimeSplit(null, null, null, null, default));
+
+        var ticket = Assert.Single(report.Tickets);
+        Assert.Equal(Now.AddHours(-30), ticket.SpanStart);
+        Assert.Equal(Now.AddHours(-24), ticket.SpanEnd);
+        Assert.Equal(1 * 3600, ticket.Seconds[TimeSplitReport.Agent]);
+        Assert.Equal(4 * 3600, ticket.Seconds.Values.Sum());
+    }
+
+    [Fact]
+    public async Task AKeptWeekOfAnOlderRule_IsWorkedOutAgain_LeavingParkedTimeOut()
+    {
+        var h = await NewAsync();
+        var finished = ThisMonday.AddDays(-5);
+        var issue = await WaitedAsync(h, h.ProjectId, finished, heldHours: 4);
+
+        // Held from the second hour to the sixth, and parked for the third.
+        await EventAsync(h, issue.Id, EfHatchIssueEvent.PriorityChanged, finished.AddHours(-8), """{"from":"inherit","to":"paused"}""", "ann");
+        await EventAsync(h, issue.Id, EfHatchIssueEvent.PriorityChanged, finished.AddHours(-7), """{"from":"paused","to":"inherit"}""", "ann");
+
+        h.Db.WaitWeeks.Add(new EfHatchWaitWeek
+        {
+            ProjectId = h.ProjectId, WeekStart = ThisMonday.AddDays(-7), Tickets = 1, Waited = 1,
+            PersonSeconds = 4 * 3600, SpanSeconds = 10 * 3600, Rule = 1,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var weeks = await WeeksAsync(h.SplitAt(Now));
+
+        Assert.Equal(3, weeks[^2].PersonHours);
+        Assert.Equal(3d / 9, weeks[^2].Share, 9);
     }
 
     // ---- Week by week ----
