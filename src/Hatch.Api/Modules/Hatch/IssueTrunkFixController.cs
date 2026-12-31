@@ -41,7 +41,7 @@ public class IssueTrunkFixController(
     /// <para>On names the issue for every failing trunk of its project's
     /// repositories, taking the name from any other issue that held it. A trunk
     /// it already fixes is left alone, so ticking twice writes nothing. It is
-    /// refused, writing nothing, for an epic or an ambition, for an issue in a
+    /// refused, writing nothing, for an epic or an ambition, for a work ticket that has a child, for an issue in a
     /// finished or deferred column, and where no trunk of the project is
     /// failing.</para>
     ///
@@ -71,6 +71,12 @@ public class IssueTrunkFixController(
         {
             if (issue.Type is Epic or Ambition)
                 return Conflict($"{ticket} is an {issue.Type}, and no session writes code on one");
+
+            // A work ticket takes the fix as a story does, only while it has no children.
+            // The tree reads every project, so a child out of the caller's sight counts.
+            if (issue.Type == "work"
+                && (await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true)).HasChildren(issue.Id))
+                return Conflict($"{ticket} has children, and no session writes code on it");
 
             if (issue.Status is { IsTerminal: true } or { IsDeferred: true })
                 return Conflict($"{ticket} stands in a finished or deferred column, so it cannot fix the trunk");
