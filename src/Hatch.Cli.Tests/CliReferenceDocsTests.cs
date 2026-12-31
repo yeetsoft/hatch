@@ -21,6 +21,7 @@ public sealed class CliReferenceDocsTests
         ["install"] = InstallCommand.InstallUsage,
         ["version"] = VersionCommand.VersionUsage,
         ["standby"] = StandbyCommand.StandbyUsage,
+        ["split"] = SplitCommand.SplitUsage,
         ["board"] = BoardCommands.BoardUsage,
         ["next"] = BoardCommands.NextUsage,
         ["queue"] = BoardCommands.QueueUsage,
