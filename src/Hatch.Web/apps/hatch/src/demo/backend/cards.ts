@@ -64,6 +64,7 @@ export function cardOf(state: DemoState, issue: Issue): IssueCard {
     readyAt: issue.readyAt,
     dueAt: issue.dueAt,
     openQuestions: openQuestionsOf(state.questions, issue.key).length,
+    category: issue.category ?? 'none',
     enteredColumnAt: enteredColumnAt(state, issue),
     activityAt: issue.updatedAt,
     aged: false,

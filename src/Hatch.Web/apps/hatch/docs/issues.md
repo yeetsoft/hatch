@@ -729,7 +729,25 @@ nothing. A todo carries no category.
 
 A search reads it: [`category = bug`](hql#fields). It reads the ticket's own, so
 a `bug`-type ticket at `none` is not among them. `hatch show` prints it on a
-`category:` line. No page draws it.
+`category:` line.
+
+On the issue page the status band ends with a **Category** pill, after Title level,
+under its own label. It wears the category's word and a shape of its own: `✦` Feature
+in green, `✖` Bug in red and `○` None in grey. The word and the shape say the
+category too, so it never rests on colour alone. Pressed, it opens a band with one
+step for each category, each with its word and a sentence, and a press saves it and
+the pill shows it. The step for the category the ticket holds is marked and cannot be
+pressed. It works from the keyboard, and on a phone the steps stack to a column. A
+person who may edit the ticket may press it, and so may a key holder, since the API
+lets both. The history says the change in words, `None → Bug`, under a `category`
+badge.
+
+The New issue dialog has the same pill beside Type, on one row, which stacks on a
+phone. Until it is pressed it shows what the ticket will be filed with: Bug for the
+bug type, else the chosen parent's category, else None. It files no category until
+pressed, so the server's own rule decides; a press files that category in the one
+save, and the history holds no `category_changed` for it. The child composer has no
+category pill: a child takes its parent's.
 
 ## Human work
 
@@ -1201,7 +1219,7 @@ where more than 500 match, the page says so and the search needs narrowing,
 since one bulk edit takes 500 issues at most.
 
 The **Change** form is drawn above the table: type, column, parent,
-**Priority**, **Pre-approval**, **Human work**, project (with the choice to
+**Priority**, **Pre-approval**, **Human work**, **Category**, project (with the choice to
 move the issues under them too), ready date and due date.
 Every field starts at *leave alone*, and a column that one of the ticked issues
 may not move into is disabled, with a reason that names that issue. The parent
@@ -1212,7 +1230,8 @@ beside *An issue*.
 The three new fields offer the choices an issue's own page does, in the same
 words and order: Priority is Inherit, Emergency, Expedited, Normal, Low,
 Economy or Paused; Pre-approval is Inherit, None, Express or Pre-approved;
-Human work is Inherit, Human, Local or Agent. *Leave alone* sends nothing for the
+Human work is Inherit, Human, Local or Agent. **Category** is Feature, Bug or None,
+the same three words as its pill, and has no Inherit. *Leave alone* sends nothing for the
 field. Any other choice sends its name, and **Inherit** takes the issue's own
 setting off so it follows its nearest ancestor again. All three go in the same
 request as every other field chosen, so one **Apply** is one request.

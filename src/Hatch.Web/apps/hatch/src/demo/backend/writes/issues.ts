@@ -1,7 +1,8 @@
 /* The writes on an issue: move it, edit it, file a new one. The checks and the
    sentences are IssuesController's own, so a refusal reads as the server's. */
 
-import type { Issue, IssueEventKind, IssueType } from '../../../types';
+import { categoryAtFiling } from '../../../lib/category';
+import type { Category, Issue, IssueEventKind, IssueType } from '../../../types';
 import { blankIssue, PROJECT_ID } from '../../sample/build';
 import { badRequest, conflict, json, NOT_DONE, refuse, write, type Route, type RouteContext } from '../router';
 import { columnsOf } from '../reads/columns';
@@ -115,6 +116,13 @@ function withoutChild(state: DemoState, parentKey: string | null, key: string): 
   if (parent !== undefined) parent.childKeys = parent.childKeys.filter((child) => child !== key);
 }
 
+/** The category a name stands for, or null for anything that is not exactly one of the three. */
+function categoryOf(name: string): Category | null {
+  return name === 'feature' || name === 'bug' || name === 'none' ? name : null;
+}
+
+const unknownCategory = (name: string): string => `"${name}" is not a category - feature, bug or none`;
+
 function patch(issue: Issue, ctx: RouteContext): Response {
   const { state, body } = ctx;
   // A column, a project and a WIP override each have a door of their own, and the demo has shut it.
@@ -130,6 +138,7 @@ function patch(issue: Issue, ctx: RouteContext): Response {
   const readyAt = dateOf(textField(body, 'readyAt'));
   const dueAt = dateOf(textField(body, 'dueAt'));
   const pullRequestUrl = textField(body, 'pullRequestUrl');
+  const categoryText = textField(body, 'category');
 
   const text = invalidText(title, description, specification);
   if (text !== null) return badRequest(text);
@@ -145,6 +154,7 @@ function patch(issue: Issue, ctx: RouteContext): Response {
     if (issueOf(state, filedFromKey) === undefined) return badRequest(`there is no issue ${filedFromKey}`);
     if (filedFromKey === issue.key) return badRequest(`${issue.key} cannot be filed from itself`);
   }
+  if (categoryText !== null && categoryOf(categoryText) === null) return badRequest(unknownCategory(categoryText));
   if (readyAt === 'bad') return badRequest('readyAt is not a date');
   if (dueAt === 'bad') return badRequest('dueAt is not a date');
   if (pullRequestUrl !== null && pullRequestUrl !== '' && !isAbsoluteWebUrl(pullRequestUrl)) {
@@ -173,6 +183,11 @@ function patch(issue: Issue, ctx: RouteContext): Response {
   if (type !== null && type !== issue.type) {
     note('retyped', issue.type, type);
     issue.type = type;
+  }
+  const category = categoryText === null ? null : categoryOf(categoryText);
+  if (category !== null && category !== (issue.category ?? 'none')) {
+    note('category_changed', issue.category ?? 'none', category);
+    issue.category = category;
   }
   if (parentKey !== null) {
     const next = parentKey === '' ? null : parentKey;
@@ -231,6 +246,9 @@ function create(ctx: RouteContext): Response {
   const parent = parentKey === null || parentKey === '' ? undefined : issueOf(state, parentKey);
   if (parentKey !== null && parentKey !== '' && parent === undefined) return badRequest(`there is no issue ${parentKey}`);
 
+  const categoryText = textField(body, 'category');
+  if (categoryText !== null && categoryOf(categoryText) === null) return badRequest(unknownCategory(categoryText));
+
   const readyAt = dateOf(textField(body, 'readyAt'));
   const dueAt = dateOf(textField(body, 'dueAt'));
   if (readyAt === 'bad') return badRequest('readyAt is not a date');
@@ -254,6 +272,7 @@ function create(ctx: RouteContext): Response {
     statusId: column.id,
     rank: last + STEP,
     parentKey: parent?.key ?? null,
+    category: categoryAtFiling(categoryText === null ? null : categoryOf(categoryText), type, parent === undefined ? null : parent.category ?? 'none'),
     readyAt: readyAt ?? null,
     dueAt: dueAt ?? null,
     createdBy: state.me.name,

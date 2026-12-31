@@ -12,7 +12,7 @@
    `parentKey: ''` where it meant to send nothing does not fail - it quietly
    outdents fifty issues. */
 
-import type { HumanWork, IssueBulkEditRequest, IssueBulkRekeyed, IssueBulkResult, IssueType } from '../types';
+import type { Category, HumanWork, IssueBulkEditRequest, IssueBulkRekeyed, IssueBulkResult, IssueType } from '../types';
 import type { PreApprovalOwn } from './preApproval';
 import type { PriorityOwn } from './priority';
 
@@ -58,6 +58,8 @@ export interface BulkForm {
   preApproval: PreApprovalOwn | typeof KEEP;
   /** As priority. */
   humanWork: HumanWork | typeof KEEP;
+  /** As priority. */
+  category: Category | typeof KEEP;
 }
 
 export const EMPTY_FORM: BulkForm = {
@@ -73,6 +75,7 @@ export const EMPTY_FORM: BulkForm = {
   priority: KEEP,
   preApproval: KEEP,
   humanWork: KEEP,
+  category: KEEP,
 };
 
 /** Whether the form would change anything, which is what enables the button. */
@@ -85,7 +88,8 @@ export const isEmptyForm = (form: BulkForm): boolean =>
   !form.setDue &&
   form.priority === KEEP &&
   form.preApproval === KEEP &&
-  form.humanWork === KEEP;
+  form.humanWork === KEEP &&
+  form.category === KEEP;
 
 /**
  * The request, or null when there is nothing to send - no issues chosen, or a
@@ -110,6 +114,7 @@ export function buildBulkEdit(keys: string[], form: BulkForm): IssueBulkEditRequ
   if (form.priority !== KEEP) request.priority = form.priority;
   if (form.preApproval !== KEEP) request.preApproval = form.preApproval;
   if (form.humanWork !== KEEP) request.humanWork = form.humanWork;
+  if (form.category !== KEEP) request.category = form.category;
 
   return request;
 }

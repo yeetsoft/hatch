@@ -57,6 +57,7 @@ export const issuesFirst: IssueSeed[] = [
   {
     key: 'CAFE-3',
     type: 'story',
+    category: 'feature',
     title: 'Scan a table code to start',
     statusId: STATUS.done,
     parentKey: 'CAFE-2',
@@ -95,6 +96,7 @@ export const issuesFirst: IssueSeed[] = [
   {
     key: 'CAFE-6',
     type: 'story',
+    category: 'feature',
     title: 'Pick drinks from the menu',
     statusId: STATUS.inReview,
     planningModel: 'sonnet',
@@ -161,6 +163,7 @@ export const issuesFirst: IssueSeed[] = [
   {
     key: 'CAFE-9',
     type: 'story',
+    category: 'feature',
     title: 'Pay with a station credit',
     statusId: STATUS.todo,
     parentKey: 'CAFE-2',
@@ -192,6 +195,7 @@ export const issuesFirst: IssueSeed[] = [
   {
     key: 'CAFE-11',
     type: 'bug',
+    category: 'bug',
     title: 'Total drops a cent on rounding',
     statusId: STATUS.todo,
     parentKey: 'CAFE-2',
