@@ -3668,8 +3668,9 @@ public record QuestionPromoteDto(string AmbitionKey, string Principle);
 /// </param>
 /// <param name="Questions">
 /// The same waiting questions as one list, in the order to answer them: those
-/// that are not look-backs first, the one holding the most work at the top, and
-/// the look-backs after, oldest first.
+/// that are not look-backs first, the one holding the most work at the top, then
+/// those a session parked and nobody has seen, the oldest split first, and the
+/// look-backs after, oldest first.
 /// </param>
 public record BallotDto(IReadOnlyList<BallotNodeDto> Roots, IReadOnlyList<BallotQuestionDto> Questions);
 
@@ -3703,6 +3704,10 @@ public record PictureDto(string Id, string Name);
 /// The landings recorded on a look-back's issue, by repository. Empty when
 /// none is; null on any other question.
 /// </param>
+/// <param name="Split">
+/// Set where the question is on the Ballot only because a session split a ticket, parked part of it and no
+/// person has seen that yet. Null on any other question.
+/// </param>
 public record BallotQuestionDto(
     QuestionDto Question,
     int Holds,
@@ -3711,7 +3716,15 @@ public record BallotQuestionDto(
     string? IssueStatus = null,
     DateTimeOffset? ClosedAt = null,
     bool? Merged = null,
-    IReadOnlyList<BallotLandingDto>? Landings = null);
+    IReadOnlyList<BallotLandingDto>? Landings = null,
+    BallotSplitDto? Split = null);
+
+/// <summary>A split a session made that no person has seen, as the card on the Ballot says it.</summary>
+/// <param name="Key">The ticket the split made, which is parked.</param>
+/// <param name="FromKey">The ticket it was split from, or null where the reader cannot see it.</param>
+/// <param name="By">Who split it.</param>
+/// <param name="SetAside">How many tickets the split moved under <paramref name="Key"/>.</param>
+public record BallotSplitDto(string Key, string? FromKey, string By, int SetAside);
 
 /// <summary>A landing recorded on an issue: the repository, and the sha its work reached the trunk at.</summary>
 public record BallotLandingDto(string Canonical, string Sha);
@@ -4222,6 +4235,11 @@ public record ReviewDto(
 /// narrowed, and null for everybody else. Adds to no count here: the page does. Defaults
 /// to null so an older client still reads.
 /// </param>
+/// <param name="SplitsUnseen">
+/// How many questions are on the Ballot only because a session split a ticket, parked part of it and no person
+/// has seen that yet. Not among <paramref name="Questions"/>, and counted by the Ballot's row alone. Defaults
+/// to 0 so an older client still reads.
+/// </param>
 public record AttentionDto(
     IReadOnlyList<ReviewDto> Reviews,
     int InReviewWithoutPullRequest,
@@ -4250,7 +4268,8 @@ public record AttentionDto(
     IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null,
     IReadOnlyList<string>? StandingTrains = null,
     IReadOnlyList<HumanWorkRowDto>? HumanWork = null,
-    PartStateDto? Part = null);
+    PartStateDto? Part = null,
+    int SplitsUnseen = 0);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see

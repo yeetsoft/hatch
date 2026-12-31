@@ -856,6 +856,11 @@ export const stopQuestionClock = (key: string, id: number) =>
     ...asJson({ stopped: true }),
   });
 
+/** **Leave it parked** on the card for a split a session made: a person has seen it.
+    The question stays open and the pause stands. */
+export const leaveSplitParked = (key: string) =>
+  fetchJson<void>(`/api/issues/${seg(key)}/split/seen`, { method: 'POST' });
+
 /** Overturn a look-back question: the person's own answer in place of the
     option the work went ahead on, and one task filed to bring the work in
     line. A refusal comes back as a plain sentence - see

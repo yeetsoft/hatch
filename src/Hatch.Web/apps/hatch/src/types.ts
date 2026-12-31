@@ -1856,6 +1856,17 @@ export interface BallotLanding {
   sha: string;
 }
 
+/** A split a session made that no person has seen: the card on the Ballot says it. */
+export interface BallotSplit {
+  /** The ticket the split made, which is parked. */
+  key: string;
+  /** The ticket it was split from, or null where this reader cannot see it. */
+  fromKey: string | null;
+  by: string;
+  /** How many tickets the split moved under `key`. */
+  setAside: number;
+}
+
 /** One waiting question and the work it holds. The look-back fields are null on any other question. */
 export interface BallotQuestion {
   question: Question;
@@ -1870,6 +1881,8 @@ export interface BallotQuestion {
   /** Whether the merged route carried the issue to its column. */
   merged: boolean | null;
   landings: BallotLanding[] | null;
+  /** Set where the question is on the Ballot only because a session split a ticket and nobody has seen it. */
+  split: BallotSplit | null;
 }
 
 export type IssueEventKind =
@@ -1917,6 +1930,7 @@ export type IssueEventKind =
   | 'human_note_changed'
   | 'wip_limit_changed'
   | 'dependency_added'
+  | 'split_seen'
   | 'dependency_removed'
   | 'capability_added'
   | 'capability_edited'
@@ -4706,6 +4720,10 @@ export interface Attention {
   /** Every open goose finding the reader may see, longest-standing first. Absent
       from a board that predates it. */
   findings?: AttentionFinding[];
+  /** How many questions are on the Ballot only because a session split a ticket
+      nobody has seen. Not among `questions`: only the Ballot's own row counts
+      them. Absent from a board that predates it. */
+  splitsUnseen?: number;
   /** The goose's own state: when it last swept, and whether it has stopped.
       Absent from a board that predates it. */
   goose?: AttentionGoose;

@@ -81,6 +81,8 @@ public class SplitCopiesTests
         nameof(EfHatchIssue.WaitsForQuestionId), nameof(EfHatchIssue.WaitsForQuestion),
         // The write sets Paused.
         nameof(EfHatchIssue.Priority), nameof(EfHatchIssue.PrioritySetBy),
+        // A split a session made, not yet seen: the split sets it on the new epic itself.
+        nameof(EfHatchIssue.SplitUnseenAt),
         // Computed from the pull request fields above, and not stored.
         nameof(EfHatchIssue.RecordedBranch),
         // Collections and navigations.

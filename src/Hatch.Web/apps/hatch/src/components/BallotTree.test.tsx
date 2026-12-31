@@ -291,3 +291,26 @@ describe('BallotTree', () => {
     expect(render([node()])).toContain('title="PRJ"');
   });
 });
+
+describe('BallotTree, a split a session made', () => {
+  const split = { key: 'PRJ-1', fromKey: null, by: 'a-session', setAside: 2 };
+
+  it('draws the note under the marked question, in place of a look-back’s', () => {
+    stubWindow(false);
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <BallotTree
+          roots={[node({ questions: [question({ lookBack: true, level: 'merge' }), question({ id: 2, body: 'Another?' })] })]}
+          splits={new Map([[1, split]])}
+          projects={[]}
+          onAnswered={noop}
+          onPreview={noop}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(html.split('>Leave it parked<').length - 1).toBe(1);
+    expect(html).toContain('set 2 tickets aside.');
+    expect(html).not.toContain('Decided without you');
+  });
+});
