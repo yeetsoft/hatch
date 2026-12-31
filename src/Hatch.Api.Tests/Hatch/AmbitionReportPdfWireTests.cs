@@ -62,7 +62,7 @@ public class AmbitionReportPdfWireTests
         }
         finally
         {
-            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
+            await FirstFirings.SettleAsync(factory.Services);
             await factory.DisposeAsync();
             await MinimalDatabases.DropAsync(hatch, quartz);
         }

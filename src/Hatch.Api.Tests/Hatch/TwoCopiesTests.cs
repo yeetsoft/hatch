@@ -80,7 +80,7 @@ public class TwoCopiesTests
             Assert.Equal(fireTimes.Distinct().Count(), fireTimes.Count);
 
             // Stop the first copy cleanly: its own row goes, the second's does not.
-            await deadline.BoundAsync("letting the first copy's other jobs settle", () => FirstFirings.SettleAsync(firstScheduler));
+            await deadline.BoundAsync("letting the first copy's other jobs settle", () => FirstFirings.SettleAsync(first.Services));
             await deadline.BoundAsync("stopping the first copy", () => first.DisposeAsync().AsTask());
             first = null;
 

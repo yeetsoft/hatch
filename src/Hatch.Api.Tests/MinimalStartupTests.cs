@@ -118,7 +118,7 @@ public class MinimalStartupTests
             var providers = factory.Services.GetServices<ILoggerProvider>().ToList();
             Assert.Same(logs, Assert.Single(providers));
 
-            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
+            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services));
         }
         finally
         {
@@ -197,7 +197,7 @@ public class MinimalStartupTests
             Assert.Contains("/apps/chrome/topbar.js", html);
             Assert.Contains("window.hatchTopBar", html);
 
-            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
+            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services));
         }
         finally
         {

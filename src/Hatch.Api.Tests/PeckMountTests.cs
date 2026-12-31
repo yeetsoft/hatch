@@ -60,7 +60,7 @@ public class PeckMountTests
 
             // These reads are over in less time than the jobs' first firings take, and a host
             // stopped mid-firing fails its own teardown.
-            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
+            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services));
         }
         finally
         {

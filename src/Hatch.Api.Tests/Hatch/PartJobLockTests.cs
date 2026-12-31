@@ -31,7 +31,7 @@ public class PartJobLockTests
 
         // The host's own first look is waited out, and no later one begins: only the case's jobs run.
         await deadline.BoundAsync("letting the jobs' first firings finish",
-            () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
+            () => FirstFirings.SettleAsync(factory.Services));
 
         await using var first = factory.Services.CreateAsyncScope();
         await using var second = factory.Services.CreateAsyncScope();

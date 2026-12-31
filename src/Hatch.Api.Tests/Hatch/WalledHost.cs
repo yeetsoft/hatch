@@ -602,7 +602,7 @@ internal sealed class WalledHost : IAsyncDisposable
                 // Both taken while the host is up: a diagnosis asked once the stop has begun resolves nothing.
                 scheduler = factory.Services.GetRequiredService<IScheduler>();
                 lifetime = factory.Services.GetRequiredService<IHostApplicationLifetime>();
-                return FirstFirings.SettleAsync(scheduler);
+                return FirstFirings.SettleAsync(factory.Services);
             }, Diagnosis));
         phases.Add(new TeardownPhase("stopping the host", TimeSpan.FromSeconds(StopSeconds), () => factory.DisposeAsync().AsTask(), Diagnosis));
         phases.Add(new TeardownPhase("dropping the scratch databases", TimeSpan.FromSeconds(DropSeconds), () => MinimalDatabases.DropAsync(hatch, quartz)));

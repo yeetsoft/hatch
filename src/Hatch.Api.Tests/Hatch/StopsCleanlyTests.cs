@@ -83,7 +83,7 @@ public class StopsCleanlyTests
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
 
             // Before stopping, not after: the scheduler is gone once the host is.
-            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
+            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services));
 
             var ready = client.GetAsync("/hold/health/ready");
             var live = client.GetAsync("/hold/health/live");

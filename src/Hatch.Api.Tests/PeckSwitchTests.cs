@@ -130,7 +130,7 @@ public class PeckSwitchTests
         {
             // A host stopped mid-firing fails its own teardown, and would do it over the
             // top of whatever assertion brought the case here.
-            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
+            await FirstFirings.SettleAsync(factory.Services);
             await factory.DisposeAsync();
             await MinimalDatabases.DropAsync(hatch, quartz);
             Delete(webRoot);

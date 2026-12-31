@@ -142,7 +142,7 @@ public class MigrationHealthCheckTests
 
             await body(client, hatch, deadline);
 
-            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
+            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services));
         }
         finally
         {

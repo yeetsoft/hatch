@@ -287,7 +287,7 @@ public class SecretKeyStartupTests
             // shutdown for the rest of the budget, so they finish first, as MinimalStartupTests
             // has them finish. A host that did not come up has no scheduler to wait on.
             if (failure is null)
-                await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(derived.Services.GetRequiredService<IScheduler>()));
+                await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(derived.Services));
         }
         finally
         {
