@@ -1,0 +1,95 @@
+# Builds and proves the runner image every night, on the trunk as it stands. The
+# image installs packages from other people's servers, so it can stop building
+# with no commit here; this finds that within a day.
+#
+# A failed or cancelled job makes the `report` job write one annotation titled
+# `Nightly run failed`. The runner that drives the project reads it and files one
+# bug, so nobody has to watch this workflow.
+#
+# The trunk's build does not count these runs: checks from a scheduled run are
+# left out. A run started by hand still counts.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '23 13 * * *'
+  workflow_dispatch:
+    inputs:
+      fail:
+        description: Fail the run on purpose, to try the failure report
+        type: boolean
+        default: false
+
+# A run that is under way is never cancelled: a cancelled job is reported as a
+# failure.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  # The hatch binary the image jobs run. No tests: the trunk's build runs those.
+  cli:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail on request
+        if: inputs.fail
+        run: |
+          echo "This run was asked to fail."
+          exit 1
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # No cache: ci.yml's cache keys belong to the jobs that write them.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      # The same publish as ci.yml's `cli` job.
+      - name: Publish linux-x64
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          dotnet publish src/Hatch.Cli/Hatch.Cli.csproj \
+            --runtime linux-x64 \
+            --configuration Release \
+            --output artifacts/hatch/linux-x64 \
+            -p:PublishSingleFile=true \
+            -p:SelfContained=true \
+            -p:PublishTrimmed=true \
+            -p:HatchLauncher=true
+          test -f artifacts/hatch/linux-x64/hatch || { echo "no hatch was published"; ls -R artifacts/hatch; exit 1; }
+          ls -lh artifacts/hatch/linux-x64/hatch
+
+      - name: Hand the linux-x64 binary on
+        uses: actions/upload-artifact@v7
+        with:
+          name: hatch-linux-x64
+          path: artifacts/hatch/linux-x64/hatch
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  images:
+    needs: cli
+    uses: ./.github/workflows/image-jobs.yml
+
+  # The title and the message's first line are read by the runner: it matches the
+  # title exactly and names the bug from the first line.
+  report:
+    needs: [cli, images]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report the failed run
+        env:
+          CLI: ${{ needs.cli.result }}
+          IMAGES: ${{ needs.images.result }}
+        run: |
+          line='::error title=Nightly run failed::Runner image'
+          if [[ "$CLI" != success ]]; then line+="%0Acli: $CLI"; fi
+          if [[ "$IMAGES" != success ]]; then line+="%0Aimages: $IMAGES"; fi
+          echo "$line"
