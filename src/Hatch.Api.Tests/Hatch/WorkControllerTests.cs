@@ -7315,6 +7315,112 @@ public class WorkControllerTests
         Assert.False(entry.Hop);
     }
 
+    // ---- HA-4185: human work that cannot start says what it waits on ----
+
+    [Fact]
+    public async Task ABlockedHumanIssue_SaysWhatItWaitsOn_AndIsStillNeverOffered()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review, rank: 512);
+        var human = await h.FileAsync("story", "a person does this one", h.Todo, rank: 1024);
+        var next = await h.FileAsync("story", "unrelated", h.Todo, rank: 2048);
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal($"human work, {Key(blocker)} is not done, and this cannot be implemented until it is", entry.Blocked);
+        Assert.Equal(BlockedKinds.Dependency, entry.BlockedKind);
+
+        // The blocker is clear on its own account, and the pass never offers the human one.
+        Assert.Equal(Key(next), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task ABlockedHumanIssue_InAnyColumn_SaysWhatItWaitsOn()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var human = await h.FileAsync("story", "already started", h.InProgress);
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal($"human work, {Key(blocker)} is not done, and this cannot be implemented until it is", entry.Blocked);
+        Assert.Equal(BlockedKinds.Dependency, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task AHumanIssueWithADateAhead_SaysWhenItIsWorkable_AndTheDateBeatsADependency()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var human = await h.FileAsync("story", "not yet", h.Todo, readyAt: Now.AddDays(3));
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal($"human work, not workable until {IssueMoment.Format(human.ReadyAt, human.ReadyAtHasTime)}", entry.Blocked);
+        Assert.Equal(BlockedKinds.Other, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task APausedHumanIssue_IsFoldedByThePause_AheadOfWhatItWaitsOn()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var human = await h.FileAsync("story", "set aside", h.Todo);
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+        await h.PauseAsync(human);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal("paused - a person set it aside, and nothing picks it up until they set it back", entry.Blocked);
+    }
+
+    [Fact]
+    public async Task AHumanIssue_WhoseBlockerIsDone_IsReadyAndKeepsItsKind()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "shipped", h.Done);
+        var human = await h.FileAsync("story", "a person does this one", h.Todo);
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal("human work - a person does this one, and no runner picks it up", entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task ALocalIssue_WithAnUnmetDependency_KeepsTheLocalSentence()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var local = await h.FileAsync("story", "worked on a laptop", h.Todo);
+        await h.HumanWorkAsync(local, true, local: true);
+        await h.DependsAsync(local, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(local));
+        Assert.Equal("worked locally - somebody is working this outside the runners, and no runner picks it up", entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task AStoryUnderAHumanEpic_WaitingOnATicket_NamesWhatItWaitsOn()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var epic = await h.FileAsync("epic", "a person works this epic", h.Todo);
+        await h.HumanWorkAsync(epic, true);
+        var story = await h.FileAsync("story", "inherits the override", h.InProgress, parentId: epic.Id);
+        await h.DependsAsync(epic, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(story));
+        Assert.StartsWith("human work, ", entry.Blocked);
+        Assert.Contains(Key(blocker), entry.Blocked);
+        Assert.Equal(BlockedKinds.Dependency, entry.BlockedKind);
+    }
+
     private const string LocalSentence = "worked locally - somebody is working this outside the runners, and no runner picks it up";
 
     [Fact]
