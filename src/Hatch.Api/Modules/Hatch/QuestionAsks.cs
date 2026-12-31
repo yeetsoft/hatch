@@ -17,10 +17,11 @@ internal static class QuestionAsks
     /// caller saves, and then has the question's id for its chat message.
     /// </summary>
     /// <param name="options">The options as <see cref="Questions.WriteOptions"/> keeps them, or null.</param>
+    /// <param name="reason">Why the question is a person's, one of <see cref="QuestionReasons"/>, or null for none given.</param>
     /// <param name="level">The question's level, or null to leave it unset, which reads as the strictest.</param>
     public static EfHatchComment Stage(
         HatchContext db, long issueId, string author, string? authorKind, string body, string? options, string? undo,
-        string? level, DateTimeOffset now)
+        string? reason, string? level, DateTimeOffset now)
     {
         var question = new EfHatchComment
         {
@@ -31,6 +32,7 @@ internal static class QuestionAsks
             Kind = EfHatchComment.Question,
             Options = options,
             Undo = undo,
+            Reason = reason,
             Level = level,
             CreatedAt = now,
         };
