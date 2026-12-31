@@ -4502,8 +4502,8 @@ the same pair replaces the first.
 bug* button filed while it was failing (HA-95), until another story lets a
 person name one. Nullable, `SetNull` on the issue's own delete. It stays
 attached across new failing shas, because a fix that fails again is the same
-outage. It is let go in three cases, each writing a `trunk_fix_changed` event on
-the issue let go: a verdict for the pair reading `passed` (`why` `passed`, so the
+outage. It is let go in four cases, each writing a `trunk_fix_changed` event on
+the issue let go (the fourth, `quiet`, is [the sweep's](#when-no-runner-works-the-fix)): a verdict for the pair reading `passed` (`why` `passed`, so the
 next failure offers the button again); the issue moving to a deferred column
 (`deferred`, by whoever moved it); and a `failed` verdict for a sha first heard
 after the issue reached a terminal column — `ShaSince` later than the issue's
@@ -4512,8 +4512,18 @@ follows it is still building: a `pending` verdict never lets it go. A verdict
 lets go as actor `Hatch`. Filing the bug writes the same event on the bug, with
 `from` null and `why` `filed`, as the caller. A key's call that elects an issue in
 flight instead writes it on that issue with `why` `elected`
-([below](#the-trunk-build-that-fails)). A column whose flags are turned to
+([below](#the-trunk-build-that-fails)), and the board's sweep may let it go with `why` `quiet`
+([below](#when-no-runner-works-the-fix)). A column whose flags are turned to
 deferred afterwards does not let the trunk go.
+
+Four more columns keep what the name needs. `FixWhy` is why the issue was named
+(`filed`, `elected` or `ticked`) and `FixNamedAt` when; both are null where none
+is named, or where it was named before they were kept, and a fix with no reason
+counts as a person's. `ElectionClosed` is true once an elected issue was let go
+for want of a runner, so no other is elected for this outage; a `passed` verdict
+clears it. `FixQuietToldAt` is when the people who can act were last told that
+nobody works the named issue, so each quiet spell is told once. Naming and
+letting go set and clear `FixWhy`, `FixNamedAt` and `FixQuietToldAt` together.
 
 `OutageChecks` is every check name that has failed since `FailingSince`, a JSON
 array sorted ordinally: each failing verdict (`failed`, or `pending` with a
@@ -5954,7 +5964,7 @@ ticket — payload `{ runner, by }`),
 `{ verdict, playbookId }`, written on every call, a replace under the same claim
 included), `verdict_held` (the apply found a second consecutive fail and moved
 nothing - payload `{ verdict, playbookId }`, `verdict` always `fail`, written
-beside the `asked` for the question it posts), `merge_check_changed`, `build_check_changed`, `trunk_fix_changed` (the issue fixing a failing trunk changed - payload `{ trunk, repository, sha, from, to, why }`, `repository` the canonical remote, `from` and `to` issue keys or null, `why` one of `filed`, `elected`, `passed`, `closed-before-sha`, `deferred`, `ticked`, `unticked`, `replaced`; the issue named reads `from` null, the issue let go reads `to` null; the actor is the caller, or `Hatch` where a verdict let it go), `contribution_filed` (a runner recorded that the issue came from outside - payload `{ pullRequestUrl, headBranch, authorLogin, authorAssociation, originInstance, originProjectKey, originKey }`, each null where the record holds none; written once, by the write that creates the record), `pull_request_state_changed` (the
+beside the `asked` for the question it posts), `merge_check_changed`, `build_check_changed`, `trunk_fix_changed` (the issue fixing a failing trunk changed - payload `{ trunk, repository, sha, from, to, why }`, `repository` the canonical remote, `from` and `to` issue keys or null, `why` one of `filed`, `elected`, `passed`, `closed-before-sha`, `deferred`, `ticked`, `unticked`, `replaced`, `quiet` (an elected issue no runner worked for 30 minutes was let go); the issue named reads `from` null, the issue let go reads `to` null; the actor is the caller, or `Hatch` where a verdict or the sweep let it go), `contribution_filed` (a runner recorded that the issue came from outside - payload `{ pullRequestUrl, headBranch, authorLogin, authorAssociation, originInstance, originProjectKey, originKey }`, each null where the record holds none; written once, by the write that creates the record), `pull_request_state_changed` (the
 forge's last word on the recorded pull request - its merge state, its review
 decision, or the head sha they were read at - differs from what the board
 held, the first read counting; payload `{ from, to }`, each side `{ mergeState,
@@ -6541,7 +6551,7 @@ itself still goes through `IssuesController.CreateIssueAsync`'s internal,
 level-aware overload, so the bug's number, rank, column and `created` event
 are the ordinary ones and the level is set in the same save rather than a
 second write after. The same standing permission lets a key's call carry the fix on an
-issue already in flight instead of filing ([below](#the-issue-in-flight-that-carries-the-fix)):
+issue in review instead of filing ([below](#the-issue-in-flight-that-carries-the-fix)):
 it sets nothing on that issue - no level, no priority, no column - and only names it on the
 trunk build, with a comment and an event, so it takes nothing a person did not already
 approve. Reading the trunk builds themselves stays open to a key,
@@ -6756,7 +6766,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/build-check` | PUT | Keeps a runner's [build verdict](#build-check) for one repository. `{ remote, branch, sha, verdict, failing?, runner, pushedByIncrement? }`; answers with what it now holds. Refused, in a sentence, for a remote that does not canonicalise, an unknown verdict, no branch or sha, and `failed` with no failing checks; a link that is not `http(s)` is stored as null; `404` on an unknown key. The column is not checked. A verdict that repeats the stored one writes no event, and one that moves the row into failed-and-flagged marks the issue stalled with it |
 | `/trunk-builds` | PUT | Keeps a runner's [trunk build verdict](#trunk-build) for one repository's trunk. `{ remote, trunk, sha, verdict, failing?, runner }`; answers with what it now holds. The same refusals the build check's write takes, naming the trunk rather than the branch. No event and no question — there is no issue to write either on. `passed` lets an attached bug go |
 | `/trunk-builds` | GET | Every stored [trunk verdict](#trunk-build), ordered by canonical then trunk — what a runner's poll reads once a poll, since a trunk carries no issue for the verdict to ride in on |
-| `/trunk-builds/{id}/bug` | POST | No class-level `RequireRole`, the way expedite is cut, but the method itself accepts a key, and is gated again at runtime, since the attribute cannot vary by project — see [the one edge that is deliberately cut](#the-one-edge-that-is-deliberately-cut). Files the bug a failing trunk's *File a bug* button asks for (HA-95), in the project that binds the repository (lowest project id first, else the lowest-id project that binds it at all) — see [what is waiting on you](#what-is-waiting-on-you). A person's own call is unchanged: expedited, no pre-approval, the board's first column, each overridable in the body. **A key's priority, pre-approval level and column come from the project instead, never from the body** — its own `AutoHealBugPriority`, `AutoHealBugPreApproval` and `AutoHealBugStatusId`, written only through the owner-only `PUT .../landing`. `409` once the row is no longer failing; `400` naming the Projects page when no project binds it, or when a key's project has auto-filing off; a second call answers the bug already filed rather than filing another. **A key's call elects first**: where a pre-approved issue in flight in the same project can carry the fix (see [the trunk build that fails](#the-trunk-build-that-fails)) the route files nothing, names that issue on the trunk build, comments on it and answers it with `trunkFixWhy` `elected`; otherwise it files as above and answers `trunkFixWhy` `filed`. A person's call never elects |
+| `/trunk-builds/{id}/bug` | POST | No class-level `RequireRole`, the way expedite is cut, but the method itself accepts a key, and is gated again at runtime, since the attribute cannot vary by project — see [the one edge that is deliberately cut](#the-one-edge-that-is-deliberately-cut). Files the bug a failing trunk's *File a bug* button asks for (HA-95), in the project that binds the repository (lowest project id first, else the lowest-id project that binds it at all) — see [what is waiting on you](#what-is-waiting-on-you). A person's own call is unchanged: expedited, no pre-approval, the board's first column, each overridable in the body. **A key's priority, pre-approval level and column come from the project instead, never from the body** — its own `AutoHealBugPriority`, `AutoHealBugPreApproval` and `AutoHealBugStatusId`, written only through the owner-only `PUT .../landing`. `409` once the row is no longer failing; `400` naming the Projects page when no project binds it, or when a key's project has auto-filing off; a second call answers the bug already filed rather than filing another. **A key's call elects first**: where a pre-approved issue in review in the same project, whose own build fails every check the trunk fails, can carry the fix (see [the trunk build that fails](#the-trunk-build-that-fails)) the route files nothing, names that issue on the trunk build, comments on it and answers it with `trunkFixWhy` `elected`; otherwise it files as above and answers `trunkFixWhy` `filed`. A person's call never elects |
 | `/playbook-files` | GET | Every stored [playbook file](#playbook-file), ordered by canonical then trunk, with the path itself alongside them — what the Playbooks page reads once a load, and what a runner's poll reads once a poll to know whether it has already put this sha |
 | `/playbook-files` | PUT | Keeps a runner's [playbook file](#playbook-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Hashes and parses the content itself rather than trusting a client-sent verdict. The same refusals the trunk build's write takes, naming the trunk, plus content that is not valid base64 or over the parser's own size limit. No event and no question — there is no issue to write either on |
 | `/dependency-files` | GET | Every stored [dependency file](#dependency-file), ordered by canonical then trunk, with the path itself alongside them, each entry's id resolved to its current label |
@@ -7414,39 +7424,78 @@ it (`TrunkFixElection`). The first candidate is elected: it is named on the
 trunk build (`trunkFixWhy` `elected` in the answer, `why` `elected` on the
 `trunk_fix_changed` event), one comment by the key says that it carries the fix
 and no bug was filed — naming the trunk, the short sha and the failing checks,
-and saying the fix is wanted first — and nothing is created. A call that finds
-no candidate files the bug as above. **A person's press never elects**: it
-files, whatever stands in flight. **A project that lands on the trunk never
-elects** either, since its work has no pull request to ride; it files.
-Auto-filing off still refuses a key, with the same sentence, before any of
-this.
+and saying the fix is wanted first and that the board takes it back if no runner
+works it ([below](#when-no-runner-works-the-fix)) — and nothing is created. A call
+that finds no candidate files the bug as above. **A person's press never
+elects**: it files, whatever stands in flight. **A project that lands on the trunk
+never elects** either, since its work has no pull request to ride; it files.
+**Once an elected issue has been let go for want of a runner, the trunk elects
+no other** until a build passes (`ElectionClosed` on the trunk build), so the
+call files. Auto-filing off still refuses a key, with the same sentence, before
+any of this.
 
 An issue is a candidate when all of these hold:
 
 - It is in the project the bug would be filed in, and is a story, a bug, a task, or a work ticket with no children (one with a child,
   visible to the caller or not, is never a candidate).
-- It stands in the review column, or in a code column — board order from where
-  code is written up to, not including, review.
-- It is not held, has no person assigned (a key assigned is a runner and does
+- It stands in the review column. **An issue in a code column is never chosen**:
+  nothing says a runner is working it, and the first time one was chosen, it was
+  a story waiting on a person, and five pull requests waited behind it.
+- It is not held, **is not stalled**, has no person assigned (a key assigned is a runner and does
   not block), is not waiting on a future ready date, and is not a stopgap with
   no cause linked.
 - Its effective pre-approval is `preapproved` or higher, its priority is not
   paused, it is not human work or dangerous, and it has no open question — each
   read through its ancestors, as the loop reads it. A task that rides its
   story's one pull request is passed over: its fix lands on the story's.
-- Where it is in review, [the review judge](#checking-the-branches-in-review)
-  says a session will work it: its branch conflicts, or its build failed. That
-  session carries the fix. A clean, green row is not a candidate, and nor is a
-  row the judge folds for another reason (its build still running or unread,
-  no branch, no code) — the conservative reading, since nothing is coming to
+- [The review judge](#checking-the-branches-in-review) says a session will work
+  its build: its branch merges cleanly and **its own build, on the branch's tip,
+  failed every check the trunk fails** (it may fail more). A branch that only
+  conflicts is not a candidate, since mending the conflict mends nothing on the
+  trunk; nor is a build that fails other checks, a clean, green row, or a row
+  the judge folds for another reason (its build still running or unread, no
+  branch, no code) — the conservative reading, since nothing is coming to
   work it.
 
-Review rows come first, then code columns left to right; inside a column, rank
-order, then id. An issue elected in a code column carries the fix only when its
-own pull request merges, and its comment says so. The poll prints
+Candidates come in rank order, then id. The poll prints
 `hatch: main build on 1a2b3c4 failed (api) - AER-12 carries the fix`, or
 `- filed AER-99` as before; a runner built before the field reads the older
 words for either.
+
+#### When no runner works the fix
+
+The board checks every failing trunk that names a fix once a minute
+(`TrunkFixSweepJob`). A fix is **quiet** when nobody has worked it for 30
+minutes, counted from the latest of when it was named, its last heartbeat, and
+the last claim taken or let go on it or a child of it. The claim events count
+because letting a claim go clears the heartbeat.
+
+A fix is never quiet while it is moving (`TrunkFixWork`): a runner holds it or a
+child of it; a person is assigned, or it is human work; it is finished or past
+review; or it is in review and its build or its checks are still to be read, its
+build is running, or it only waits to be merged.
+
+The trunk build keeps why the issue was named (`FixWhy`: `filed`,
+`elected` or `ticked`) and when (`FixNamedAt`); a fix named before they were kept
+counts as a person's, and reads its quiet from when the trunk began failing.
+
+- **An elected issue is let go.** The board writes `trunk_fix_changed` on it with
+  `why` `quiet`, as actor `Hatch`, closes the election for this outage, comments on
+  the issue to say so and files the bug in its place, the way a key's call does,
+  from the project's auto-heal settings and as `Hatch`. The bug is named with `why`
+  `filed`. Where the project has since turned auto-filing off, nothing is filed
+  and the comment says so; the next key's call is refused as it is whenever
+  auto-filing is off.
+- **A bug filed for the trunk, or an issue a person named (`ticked`), is never
+  let go by the clock.** It is the board's own bug, or a person's call. When no
+  runner has worked it for 30 minutes the people who can act are told, once for
+  each quiet spell: a problem message in the rooms that carry the project's
+  problems, and a comment by `Hatch` on the issue saying the board does not let
+  it go and a person has to move it or name another. A runner working it again
+  and going quiet again is a new spell.
+
+The election stays closed until a build on the trunk passes, which also clears the
+name's reason, time and notice.
 
 #### The model and effort a trunk bug runs on
 

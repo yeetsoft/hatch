@@ -300,6 +300,11 @@ public class QueryFilterAuditTests
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "
             + "id, so the response reads as an insert would."
             + " List: an id alone is read, no list content, and a list holds no trunk of its own that this could reveal."),
+        ["TrunkFixSweepJob.TellAsync"] = (1, ListRule.LeftOut,
+            "The projects that bind the repository whose fix has sat quiet, so the notice reaches the people who "
+            + "can act in each one. The sweep runs on the clock with no caller, and which projects a person may see "
+            + "decides nothing here: the notice names the trunk and the ticket. The read narrows to boards, so a "
+            + "list is never told."),
         ["TrunkOutage.OpenFixesAsync"] = (1, ListRule.Reads,
             "The trunks that name an issue as their fix, so the order of the board, the walk and "
             + "the merge train does not depend on which repositories the caller can see (HA-3324), and the merge "
