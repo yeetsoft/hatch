@@ -151,6 +151,8 @@ public class OmittedRunnersTests(ITestOutputHelper output)
             Assert.Equal(0, await deadline.BoundAsync("counting the inherited buttons", () => inherited.Locator("button").CountAsync()));
             Assert.Equal(1, await deadline.BoundAsync("counting the ancestor link", () => inherited.Locator($"a[href$='/issues/{parent}']").CountAsync()));
             Assert.Equal(2, await deadline.BoundAsync("counting every Lift", () => p.GetByRole(AriaRole.Button, new() { Name = "Lift", Exact = true }).CountAsync()));
+            // The badge is drawn only once the live-runners read lands, which can be after the rows: wait for the third.
+            await deadline.BoundAsync("waiting for the badges", () => p.Locator(".hatch-omission .hatch-badge", new() { HasTextString = "not a runner on this board" }).Nth(2).WaitForAsync());
             Assert.True(
                 await deadline.BoundAsync("looking for the badge", () => p.Locator(".hatch-omission .hatch-badge", new() { HasTextString = "not a runner on this board" }).CountAsync()) >= 3,
                 "no runner is registered on this board, so each of the three rows should carry the 'not a runner on this board' badge");
