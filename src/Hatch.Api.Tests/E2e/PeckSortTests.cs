@@ -154,7 +154,8 @@ public class PeckSortTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Today);
             await harness.SetViewportAsync(deadline, 390, 844);
 
-            // The banner says five, in words that never mention the length of the list.
+            // The banner says five, in words that never mention the length of the list. The phone's copy may not hold all five when the heading shows, so wait for the count.
+            await deadline.BoundAsync("waiting for the banner", () => Assertions.Expect(harness.Page!.Locator(".peck-inbox-banner-count")).ToHaveTextAsync("5"));
             var banner = await harness.EvaluateAsync<JsonElement>(deadline, "reading the banner", ReadBannerScript);
             output.WriteLine($"banner: {banner}");
             Assert.Equal("5", banner.GetProperty("count").GetString());
@@ -327,6 +328,11 @@ public class PeckSortTests(ITestOutputHelper output)
 
             await harness.ClickAsync(deadline, "a.peck-button");
             await harness.WaitForVisibleAsync(deadline, Today);
+
+            // Each choice is in the queue once: Today's place and line, Later's place and the drop. Offline, nothing drains it, so a choice sent twice is still there to count.
+            var queue = await harness.EvaluateAsync<JsonElement>(deadline, "reading the queue", PeckSendsQueueTests.ReadQueueScript);
+            output.WriteLine($"queue: {queue}");
+            Assert.Equal(4, queue.GetProperty("changes").GetInt32());
 
             await deadline.BoundAsync("coming back online", () => harness.Page!.Context.SetOfflineAsync(false));
 
