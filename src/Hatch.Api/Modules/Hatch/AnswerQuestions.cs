@@ -55,7 +55,7 @@ public static class AnswerQuestions
         var open = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(c => c.Kind == EfHatchComment.Question)
             .Where(c => c.Level == QuestionLevels.BuildName || c.Level == QuestionLevels.MergeName)
-            .Where(c => !db.Comments.Any(a => a.AnswersId == c.Id))
+            .StillOpen(db.Comments)
             .Where(c => !c.Issue!.Status!.IsTerminal)
             .Select(c => new
             {

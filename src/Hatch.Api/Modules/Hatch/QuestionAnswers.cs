@@ -53,7 +53,8 @@ public sealed class QuestionAnswers(
     /// <summary>
     /// Writes <paramref name="body"/> as <paramref name="by"/>'s answer to the
     /// question <paramref name="questionId"/> on <paramref name="issueId"/>, and
-    /// returns the comment. Null when that is not a question on that issue;
+    /// returns the comment. Null when that is not a question on that issue, or
+    /// it was set aside and is asked elsewhere (<see cref="QuestionAskedAgain"/>);
     /// nothing is written then.
     /// </summary>
     /// <param name="via">Where the answer came from when it was not the Ballot or a key; see <see cref="AnswerVia"/>.</param>
@@ -74,10 +75,10 @@ public sealed class QuestionAnswers(
         // an answer on a thread nobody reading the question can see.
         var question = await db.Comments.AsNoTracking()
             .Where(c => c.Id == questionId && c.IssueId == issueId && c.Kind == EfHatchComment.Question)
-            .Select(c => new { c.Id, c.Body, c.Options, c.Level, c.OnAnswer, c.OnAnswerOption })
+            .Select(c => new { c.Id, c.Body, c.Options, c.Level, c.OnAnswer, c.OnAnswerOption, c.AskedAgainId })
             .FirstOrDefaultAsync(ct);
 
-        if (question is null) return null;
+        if (question is null || question.AskedAgainId is not null) return null;
 
         var now = time.GetUtcNow();
 

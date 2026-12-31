@@ -3210,6 +3210,9 @@ public record IssueBulkEditRequest(
 /// only on the answer to asking a question, and null on everything else and on a question with none beneath it. Names only
 /// tickets the caller can see.
 /// </param>
+/// <param name="AskedAgain">
+/// Set only on a question that was set aside and asked again elsewhere: where it is asked now. Null on everything else.
+/// </param>
 public record CommentDto(
     long Id,
     string Author,
@@ -3225,7 +3228,12 @@ public record CommentDto(
     string? AuthorKind = null,
     DateTimeOffset? SentAt = null,
     string? SentBy = null,
-    IReadOnlyList<string>? AlsoHolds = null);
+    IReadOnlyList<string>? AlsoHolds = null,
+    AskedAgainDto? AskedAgain = null);
+
+/// <summary>Where a question that was set aside is asked now. Such a question is not open, and nothing was decided on it.</summary>
+/// <param name="Key">The ticket the newer question is on, or null where the reader may not see it.</param>
+public record AskedAgainDto(string? Key);
 
 /// <summary>One dream: a line somebody wanted said, leaning toward a project or loose.</summary>
 /// <param name="WovenInto">The keys of the issues that drew on this dream, ordered by project key then issue number. Never null.</param>
@@ -3511,6 +3519,9 @@ public record CommentCreateRequest(
 /// How long the question's issue was paused since the question was asked, which a wait leaves out.
 /// Filled by the Ballot alone; 0 elsewhere.
 /// </param>
+/// <param name="AskedAgain">
+/// Set only on a question that was set aside and asked again elsewhere: where it is asked now. Null on every other.
+/// </param>
 public record QuestionDto(
     long Id,
     string IssueKey,
@@ -3529,7 +3540,8 @@ public record QuestionDto(
     string? SettledOn = null,
     DateTimeOffset? OverturnedAt = null,
     QuestionSettleDto? Settle = null,
-    long ParkedSeconds = 0);
+    long ParkedSeconds = 0,
+    AskedAgainDto? AskedAgain = null);
 
 /// <summary>
 /// When an open question will settle, and on which option, or why it never will - what

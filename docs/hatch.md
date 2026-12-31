@@ -4720,7 +4720,7 @@ gap](#the-changelog-task).
 ### Comment, question and answer
 
 `EfHatchComment` — `IssueId`, `Author`, `Body` (markdown), `Kind`, `AnswersId`,
-`Options`, `Level`, `DeliveredAt`, `DeliveredTo`, `CreatedAt`.
+`AskedAgainId`, `Options`, `Level`, `DeliveredAt`, `DeliveredTo`, `CreatedAt`.
 
 `Level` is how far work may go before a question is answered: `hold`, `build`
 or `merge`, strictest first. It is null on everything that is not a question and
@@ -4769,9 +4769,24 @@ has to be able to *act* on it. Prose in a thread can be searched; it cannot be
 counted, and it cannot block a dispatch.
 
 **Open is computed, never stored** — a question is open when no comment points
-at it. That is why the link runs answer→question rather than the other way: a
+at it and it was not set aside (`Questions.StillOpen`, the one place that says
+so). That is why the link runs answer→question rather than the other way: a
 decision can be refined by a second answer without editing the first, and a
 question can never be open and answered at once because two writes disagreed.
+
+**A question set aside points at the one that took its place.** `AskedAgainId`
+is null on every other comment, and runs old→new, to a question on any ticket.
+`QuestionSetAside.StageAsync` writes it, for the split of a ticket alone: it
+stages the new question with the same body, options, undo grade and stored
+action, copies `Level` only where `PersonLevelAt` is set, saves nothing and
+queues no chat message. It is a column and not an answer saying "not now",
+which would be read under *Decisions already made*, counted as a decision by
+the reports and, written by a session, offered on the Ballot as a look back. A
+set-aside question is not open, waiting or a look back; answering it, changing
+its level, stopping its clock and overturning it are `409`s. `QuestionDto` and
+`CommentDto` carry `AskedAgain` (`{ key }`, the key null where the reader may
+not see the ticket). The foreign key is `ON DELETE SET NULL`, so deleting the
+new question opens the old one again.
 
 **Waiting on somebody is open, and either outside a terminal column or asked
 at `merge`.** A `hold` or `build` question on a ticket that has shipped is

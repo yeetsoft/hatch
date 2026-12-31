@@ -21,7 +21,7 @@ public sealed record QuestionSettleRead(
         HatchContext db, DateTimeOffset now, long id, CancellationToken ct, IActorDirectory? actors = null)
     {
         var q = await db.Comments.AsNoTracking()
-            .Where(c => c.Id == id && c.Kind == EfHatchComment.Question)
+            .Where(c => c.Id == id && c.Kind == EfHatchComment.Question && c.AskedAgainId == null)
             .Select(c => new
             {
                 c.IssueId,

@@ -452,6 +452,16 @@ public sealed class PromptTests
     }
 
     [Fact]
+    public void A_question_set_aside_is_no_decision_already_made()
+    {
+        var aside = Fixtures.Question(7, body: "Which way?") with { AskedAgain = new AskedAgainDto("AER-40") };
+
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", questions: [aside]));
+
+        Assert.DoesNotContain("## Decisions already made", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_row_that_does_not_deny_git_writes_keeps_todays_branch_and_pull_request_text()
     {
         var branches = new[] { new BranchEntry { Path = "/checkouts/repo", Kind = BranchKind.None, Cut = "aer-12-x" } };

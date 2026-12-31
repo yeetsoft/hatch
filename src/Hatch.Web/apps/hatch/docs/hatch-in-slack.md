@@ -1710,7 +1710,8 @@ the channel shows it. Each reply is below, headed by its title, then what it
 means and what to do.
 
 **Stop the clock** shares them: no link, a project you cannot see, a question
-already answered, a question the board has already settled (**The work already
+[set aside and asked again](questions-and-decisions#where-the-answer-lives-afterwards)
+(**Not decided now. Asked again on `AER-40`**), a question already answered, a question the board has already settled (**The work already
 went ahead on this question**), and a message Hatch did not send. It picks no
 option, so a missing option never refuses it.
 
@@ -1729,6 +1730,11 @@ one, stands. If you see no reply, answer from the ticket or the
 - **Your Hatch account cannot see this project.** Ask an admin to add you to it,
   then press the button again. The reply names no ticket, project or question,
   because you cannot see them.
+- **Not decided now. Asked again on `AER-40`.** The question was
+  [set aside](questions-and-decisions#where-the-answer-lives-afterwards), so
+  there is nothing to answer here. The reply links to the ticket it is asked on
+  now. Where you may not see that ticket, it says **Asked again on another
+  ticket** and links to the one you pressed about.
 - **This question already has an answer.** It says who answered and with what,
   the same way the question's message does: a program is not named. Nothing is
   needed. To change the answer, use the ticket or the Ballot.

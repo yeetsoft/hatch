@@ -619,3 +619,21 @@ An overturn leaves the same answer comment and nothing more on the question
 itself. The rework it files is a separate ticket, [filed
 from](issues#filed-from) the issue the question was on — that task, not the
 question, is where to look for what an overturn set in motion.
+
+A question can also be **set aside**: nothing was decided, and it is asked again
+on another ticket, with the same words, options, recommendation and undo grade,
+and the level only where a person had set it. Splitting a ticket is what does
+this; there is no press and no route for it on its own. The old question stays
+in the thread with its options and reads *Not decided now. Asked again on
+`AER-40`*, with a link. A reader who may not see that ticket is told *Asked
+again on another ticket*, with no key.
+
+A question set aside is not open. It holds no ticket, waits on nobody, never
+settles, is on neither the Ballot nor the waiting list, and counts in no
+decisions limit. It is not a decision either: a session is not handed it under
+*Decisions already made*, and the decisions reports count it as neither answered
+nor owed. Answering it, changing its level, stopping its clock or overturning it
+is refused with a `409` that names where it is asked now, and a press on its old
+Slack message says the same. Asking it again on a parked ticket sends no Slack
+message, since it waits on nobody there. Where the new question is deleted, the
+old one is open again.

@@ -263,6 +263,9 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         browser = await deadline.BoundAsync($"launching {engine}", () => SharedBrowsers.BrowserAsync(engine));
     }
 
+    /// <summary>The scratch <c>hatch</c> database's connection string, for a case that seeds what no route writes.</summary>
+    public string HatchConnection => hatch ?? throw new InvalidOperationException("CreateDatabasesAsync has not run");
+
     /// <summary>A migrated pair, each a copy of the process's one migrated template (see <see cref="MinimalDatabases.CreateMigratedAsync"/>).</summary>
     public async Task CreateDatabasesAsync(Deadline deadline) =>
         (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateMigratedAsync);

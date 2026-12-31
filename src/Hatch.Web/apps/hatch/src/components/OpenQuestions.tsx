@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Button, Card } from '@hatch/ui';
 import { PictureRow } from './PictureRow';
 import { PictureViewer } from './PictureViewer';
@@ -8,7 +9,7 @@ import { message } from '../lib/errors';
 import { renderMarkdown } from '../lib/markdown';
 import { canRaise, LEVEL_WORDS, strictestLevel, type AskedQuestion } from '../lib/questions';
 import { picturesOffOptions } from '../lib/ticketPictures';
-import type { Picture, QuestionLevel, QuestionOption } from '../types';
+import type { AskedAgain, Picture, QuestionLevel, QuestionOption } from '../types';
 
 const LEVELS: QuestionLevel[] = ['hold', 'build', 'merge'];
 
@@ -290,6 +291,24 @@ export function QuestionLevelControl({
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * Under a question that was set aside: nothing was decided on it, and this says
+ * where it is asked now. No key where the reader may not see that ticket.
+ */
+export function AskedAgainLine({ askedAgain }: { askedAgain: AskedAgain }) {
+  return (
+    <p className="text-muted hatch-question-asked-again">
+      {askedAgain.key ? (
+        <>
+          Not decided now. Asked again on <Link to={`/issues/${askedAgain.key}`}>{askedAgain.key}</Link>
+        </>
+      ) : (
+        'Asked again on another ticket'
+      )}
+    </p>
   );
 }
 

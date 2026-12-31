@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Tests.Hatch;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,6 +48,27 @@ public class QuestionPressesTests
             Assert.Equal(before[i].Revision + 1, after[i].Revision);
             Assert.Contains("--&gt; _picked by Ada_", SlackChatProvider.Format(ChatMessageContent.Read(after[i].Content)!));
         }
+    }
+
+    [Fact]
+    public async Task APressOnASetAsideQuestion_WritesNothing_AndSaysWhereItIsAskedNow()
+    {
+        var (db, appDb, w) = await NewAsync();
+        await QuestionSetAsideTests.SetAsideAsync(db, w.QuestionId, w.IssueId);
+        var snapshot = await PressWorld.SnapshotAsync(db);
+
+        var presses = PressWorld.Presses(db, appDb);
+        var answer = await presses.AnswerAsync(w.WorkspaceId, w.Press(1), default);
+        var clock = await presses.StopClockAsync(w.WorkspaceId, w.PressClock(), default);
+
+        foreach (var outcome in new[] { answer, clock })
+        {
+            Assert.Equal(PressCase.AskedAgain, outcome.Case);
+            var reply = QuestionPressReplyContent.Build(new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())), outcome)!;
+            Assert.Equal($"Not decided now. Asked again on {w.IssueKey}", reply.Title);
+        }
+
+        Assert.Equal(snapshot, await PressWorld.SnapshotAsync(db));
     }
 
     [Fact]
