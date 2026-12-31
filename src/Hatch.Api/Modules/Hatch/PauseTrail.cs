@@ -23,7 +23,7 @@ internal static class PauseTrail
         var rows = await db.IssueEvents.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(e => e.Kind == EfHatchIssueEvent.PriorityChanged && ids.Contains(e.IssueId)
                 && (since == null || e.At >= since))
-            .Select(e => new { e.IssueId, e.Id, e.At, e.Payload })
+            .Select(e => new { e.IssueId, e.Id, e.At, e.Payload, e.Actor })
             .ToListAsync(ct);
 
         var changes = new List<PauseHistory.Change>(rows.Count);
@@ -32,7 +32,7 @@ internal static class PauseTrail
             if (BoardHealthTrail.Sides(e.Payload) is not { } sides) continue;
             if (!PriorityLevels.TryParseOwn(sides.From, out var from)) continue;
             if (!PriorityLevels.TryParseOwn(sides.To, out var to)) continue;
-            changes.Add(new PauseHistory.Change(e.IssueId, e.Id, e.At, from, to));
+            changes.Add(new PauseHistory.Change(e.IssueId, e.Id, e.At, from, to, e.Actor));
         }
 
         return changes.ToLookup(c => c.IssueId);

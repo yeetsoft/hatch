@@ -53,7 +53,7 @@ public class BoardReadCostTests(ITestOutputHelper output)
     /// cards that are not on the board change nothing the board says. A deliberate change to what
     /// the board answers re-records it, from the figure the failure prints.
     /// </summary>
-    private const string Digest = "F51168208567CF591110748B90C56A5F7D49CA9A301B1489F2327CB9BDB26A3E";
+    private const string Digest = "5BDBC189D4C62817BA3D207FD98A8E3BA44E533A6D8646DFF47FB3E02D42CB34";
 
     [SkippableFact]
     public async Task TheBoardRead_CostsWhatTheBoardHolds_AndNotWhatTheHistoryHolds()
@@ -256,6 +256,61 @@ public class BoardReadCostTests(ITestOutputHelper output)
 
     /// <summary>The limit the second read asks for.</summary>
     private const int LimitedCards = 30;
+
+    /// <summary>
+    /// Parked tickets (HA-4120): a board with some paused costs at most two statements more than the pinned
+    /// board with none - the priority changes of the tickets whose level it is, and the paused projects' rows -
+    /// whichever way `parked` is asked. The seed has no paused ticket, so this one pauses some, and gives half
+    /// of them a change to read.
+    /// </summary>
+    [SkippableFact]
+    public async Task TheBoardRead_WithParkedTickets_CostsAtMostTwoStatementsMore()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres. Run `make test-api-db`, " +
+            "or point the variable at a scratch database that may be dropped.");
+
+        var (connectionString, _) = await ReadCostSeed.SeedAsync(
+            ReadCostSeed.Small, Now, SeedIssues, async (db, board, issues) =>
+            {
+                await ExtendAsync(db, board, issues, 0);
+
+                var paused = issues.Where(i => i.StatusId != board.Done && i.StatusId != board.Later).Take(40).Select(i => i.Id).ToList();
+                await db.Issues.Where(i => paused.Contains(i.Id)).ExecuteUpdateAsync(s => s.SetProperty(i => i.Priority, PriorityLevels.Paused));
+                db.IssueEvents.AddRange(paused.Take(20).Select(id => new EfHatchIssueEvent
+                {
+                    IssueId = id, Actor = ReadCostSeed.Actor, Kind = EfHatchIssueEvent.PriorityChanged, At = Now.AddDays(-2),
+                    Payload = "{\"from\":\"inherit\",\"to\":\"paused\"}",
+                }));
+                await db.SaveChangesAsync();
+            });
+
+        var normals = new ColumnNormals();
+        await using (var warm = Open(connectionString))
+            Assert.NotNull((await Build(warm, normals).GetBoard(default)).Value);
+
+        var baseline = Pinned[0].Statements;
+        var failures = new List<string>();
+        foreach (var parked in new string?[] { null, "counts", "cards" })
+        {
+            BoardDto? answer = null;
+            var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+            {
+                answer = (await Build(db, normals).GetBoard(default, parked: parked)).Value
+                    ?? throw new InvalidOperationException("the read was refused");
+            });
+
+            var held = answer!.Issues.Count(i => i.Parked is not null) + (answer.ParkedCards?.Count ?? 0) + (answer.ParkedCounts?.Sum(c => c.Count) ?? 0);
+            output.WriteLine($"parked={parked ?? "(none)"}: {measured.Cost.Statements} statements, {held} parked cards, read: {measured.Cost.Read}");
+
+            if (held == 0) failures.Add($"parked={parked}: the seed paused tickets and the board holds no parked card");
+            if (measured.Cost.Statements > baseline + 2)
+                failures.Add($"parked={parked}: {measured.Cost.Statements} statements, over {baseline} and two more");
+        }
+
+        if (failures.Count > 0) Assert.Fail(string.Join(Environment.NewLine, failures));
+    }
 
     /// <summary>
     /// What the board sends and Postgres reads on the seed, by old moves a closed task. The two

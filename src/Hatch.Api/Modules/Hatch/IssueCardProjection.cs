@@ -56,6 +56,7 @@ internal static class IssueCardProjection
                 i.InboxAt,
                 i.NoCode,
                 i.CreatedBy,
+                i.CreatedAt,
                 i.ActivityAt,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
@@ -69,6 +70,10 @@ internal static class IssueCardProjection
 
         var contributions = await IssueContributions.ForIssuesAsync(db, actors, rows.Select(r => r.Id).ToList(), ct);
         var trunkFixes = await TrunkOutages.FixesAsync(db, rows.Select(r => r.Id).ToList(), ct);
+        // Why a ticket is parked, for the cards that are: nothing is read for a page with none.
+        var parked = await ParkedRead.ForAsync(
+            db, actors, priorities, priorities.Statuses,
+            rows.Select(r => new ParkedRead.Subject(r.Id, r.StatusId, r.CreatedAt)), ct);
         var columns = rows.Any(r => r.Type == EfHatchIssue.Todo)
             ? await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct)
             : new Dictionary<int, EfHatchStatus>();
@@ -91,6 +96,7 @@ internal static class IssueCardProjection
             var omittedRunnersOwn = priorities.OwnOmittedRunners(i.Id);
             var omittedRunners = priorities.EffectiveOmittedRunners(i.Id);
             var disclosed = priorities.Disclose(i.Id);
+            var parkedShown = ParkedRead.Shown(parked.GetValueOrDefault(i.Id), disclosed);
 
             cards.Add(new IssueCardDto(
                 IssueKey.Format(i.ProjectKey, i.Number),
@@ -159,7 +165,8 @@ internal static class IssueCardProjection
                 Design: i.Design,
                 DesignedAt: i.DesignedAt,
                 DesignDoneAt: i.DesignDoneAt,
-                ActivityAt: i.ActivityAt));
+                ActivityAt: i.ActivityAt,
+                Parked: parkedShown));
         }
 
         return cards;

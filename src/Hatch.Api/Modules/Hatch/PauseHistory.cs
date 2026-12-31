@@ -10,7 +10,7 @@ namespace Hatch.Api.Modules.Hatch;
 internal static class PauseHistory
 {
     /// <summary>One change to an issue's own priority; a null side is <c>inherit</c>.</summary>
-    internal sealed record Change(long IssueId, long EventId, DateTimeOffset At, int? From, int? To);
+    internal sealed record Change(long IssueId, long EventId, DateTimeOffset At, int? From, int? To, string? By = null);
 
     /// <summary>A stretch of paused time, the project's or the issue's: <see cref="From"/> inside it, <see cref="To"/> outside.</summary>
     internal sealed record Span(DateTimeOffset From, DateTimeOffset To)

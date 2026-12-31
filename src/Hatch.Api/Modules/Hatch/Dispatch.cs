@@ -5665,6 +5665,7 @@ public static class DisclosedValues
     public const string PreApprovalPassedOver = "preApprovalPassedOver";
     public const string PriorityPassedOver = "priorityPassedOver";
     public const string PullPassedOver = "pullPassedOver";
+    public const string Parked = "parked";
 }
 
 /// <summary>
@@ -6607,6 +6608,34 @@ public sealed class PriorityTree
 
         return (PriorityLevels.Normal, null);
     }
+
+    /// <summary>The pause that holds an issue - see <see cref="PriorityTree.Pause"/>: its kind, and the issue whose level it is (none for a project's).</summary>
+    internal readonly record struct PauseSource(string Kind, long? IssueId);
+
+    /// <summary>
+    /// The pause that holds this issue, or null where none does. The project's is named first, then the
+    /// issue's own, then an ancestor's - the order the dispatcher reads them. An ancestor's counts as
+    /// <see cref="Effective"/> finds it: the nearest honoured link that sets a level, and only where that
+    /// level is paused. Paused here is paused there, so the two cannot disagree.
+    /// <paramref name="projectPaused"/> answers whether the issue's project is paused where this tree holds no
+    /// project levels (the family tree does not); null reads the tree's own.
+    /// </summary>
+    internal PauseSource? Pause(long issueId, Func<long, bool>? projectPaused = null)
+    {
+        if (projectPaused?.Invoke(issueId) ?? ProjectLevel(issueId) == ProjectPriorities.Paused) return new PauseSource(ParkedPauses.Project, null);
+
+        foreach (var (id, priority) in PriorityChain(issueId))
+        {
+            if (priority is not { } level) continue;
+            if (level != PriorityLevels.Paused) return null;
+            return new PauseSource(id == issueId ? ParkedPauses.Own : ParkedPauses.Ancestor, id);
+        }
+
+        return null;
+    }
+
+    /// <summary>The person who set this issue's own priority, or null where nobody is recorded - every level set before setters were kept.</summary>
+    internal Guid? PrioritySetter(long id) => _setters.GetValueOrDefault(id).PrioritySetBy;
 
     /// <summary>
     /// The issues whose own priority can decide this one's, nearest first: the
