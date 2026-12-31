@@ -474,6 +474,18 @@ public class ChatMentionFilerTests
 
     // ---- filing ----
 
+    [Theory]
+    [InlineData("bug The page will not load", Categories.Bug)]
+    [InlineData("A list of runners", Categories.None)]
+    public async Task AMentionsTicket_IsFiledAsABug_OnlyWhereItsTypeIsOne(string text, int category)
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said(text), default);
+
+        Assert.Equal(category, (await t.Db.Issues.SingleAsync()).Category);
+    }
+
     [Fact]
     public async Task AMention_FilesATicket_RepliesInTheThread_AndMarksTheMessage()
     {

@@ -166,6 +166,23 @@ public class TodosControllerTests
     }
 
     [Fact]
+    public async Task ATodo_TakesNoCategory_ByTheEditOrInBulk()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("t", null, null, null), default));
+
+        var patch = await mary.Issues.PatchIssue(todo.Key, new IssuePatchRequest("renamed", null, null, null, null, null, null, null, null, null, Category: "bug"), default);
+        var bulk = Value(await mary.Issues.BulkEdit(new IssueBulkEditRequest([todo.Key], Category: "bug"), default));
+
+        Assert.Equal("a todo has no category", Assert.IsType<BadRequestObjectResult>(patch.Result).Value);
+        Assert.Equal("a todo has no category", Assert.Single(bulk.Failures).Reason);
+        Assert.Empty(bulk.Changed);
+        var row = await w.RowAsync(todo.Key);
+        Assert.Equal(("t", Categories.None), (row.Title, row.Category));
+    }
+
+    [Fact]
     public async Task AListsId_IsNoProjectToFileAnIssueOn()
     {
         var w = await TodoWorld.NewAsync();

@@ -942,7 +942,9 @@ ticket at `none` prints nothing. A ticket with a [pick](#pick) prints a `plannin
 prints a `title level:` line on its own, `tidy` included, with a few words on what
 the level allows: `title level:  locked - a session may not change it`. It is the
 ticket's own level, so no ancestor is named, and against a board that sends no
-level there is no such line. A ticket whose title the board made up itself, and
+level there is no such line. A `category:` line follows it, with the ticket's
+[category](issues#category), `none` included: `category:     feature`. A board
+that sends none gets no line. A ticket whose title the board made up itself, and
 which nobody has retitled, prints a `stand-in:` line beside it - `stand-in:     the
 title is one the board made up - a session may replace it` - and a ticket the board
 marks false, or sends no mark for, prints nothing. A ticket the board left whole

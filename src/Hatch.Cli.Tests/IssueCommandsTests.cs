@@ -731,6 +731,26 @@ public sealed class IssueCommandsTests
         Assert.DoesNotContain("inherited", line);
     }
 
+    [Theory]
+    [InlineData("feature")]
+    [InlineData("bug")]
+    [InlineData("none")]
+    [InlineData(null)]
+    public async Task Show_says_the_category_under_the_title_level_and_nothing_where_the_board_sends_none(string? category)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { TitleLevel = "tidy", Category = category });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        var lines = h.Said.Split((char)10).Select(l => l.TrimEnd((char)13)).ToList();
+        var level = lines.FindIndex(l => l.StartsWith("title level:"));
+        if (category is null) Assert.DoesNotContain("category:", h.Said);
+        else Assert.Equal($"category:     {category}", lines[level + 1]);
+    }
+
     [Fact]
     public async Task Show_says_no_title_level_when_the_board_sends_none()
     {
