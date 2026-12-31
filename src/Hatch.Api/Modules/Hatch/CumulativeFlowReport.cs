@@ -43,7 +43,7 @@ public static class CumulativeFlowReport
     public static Result Fold(
         IReadOnlyList<TimelineReport.Row> rows, IReadOnlyList<TimelineReport.Change> changes,
         IReadOnlyList<EfHatchStatus> statuses, DateTimeOffset start, DateTimeOffset to, DateTimeOffset now,
-        IReadOnlySet<string>? projectKeys = null)
+        IReadOnlySet<string>? projectKeys = null, int? category = null)
     {
         var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
         var columns = Columns.Board(ordered).Select(s => s.Id).ToList();
@@ -51,6 +51,7 @@ public static class CumulativeFlowReport
         for (var i = 0; i < columns.Count; i++) slot[columns[i]] = i;
 
         var scoped = projectKeys is null ? rows : rows.Where(r => projectKeys.Contains(r.ProjectKey)).ToList();
+        if (category is { } asked) scoped = scoped.Where(r => ReportCategory.Counts(r.Category, r.Type, asked)).ToList();
 
         var projects = scoped.Select(r => r.ProjectKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
         var projectSlot = new Dictionary<string, int>();

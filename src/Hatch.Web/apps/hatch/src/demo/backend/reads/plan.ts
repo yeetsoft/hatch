@@ -12,12 +12,17 @@ import { isParked, pausedFor } from './boardHealth';
 import { isOpen } from './columns';
 import { byKey, childIndexOf, rollupOf, rollupOver, subtreeOf, type ChildIndex } from './rollup';
 
-/** The nearest epic above `issue`, or null where none stands above it. */
-function epicAbove(byKeyMap: Map<string, Issue>, issue: Issue): Issue | null {
+/** Whether the plan lists `issue` with a meter of its own: an epic, or a work ticket with children. */
+function isRow(index: ChildIndex, issue: Issue): boolean {
+  return issue.type === 'epic' || (issue.type === 'work' && (index.get(issue.key) ?? []).length > 0);
+}
+
+/** The nearest row above `issue`, or null where none stands above it. */
+function rowAbove(byKeyMap: Map<string, Issue>, index: ChildIndex, issue: Issue): Issue | null {
   const seen = new Set<string>();
   let parent = issue.parentKey === null ? undefined : byKeyMap.get(issue.parentKey);
   while (parent !== undefined && !seen.has(parent.key)) {
-    if (parent.type === 'epic') return parent;
+    if (isRow(index, parent)) return parent;
     seen.add(parent.key);
     parent = parent.parentKey === null ? undefined : byKeyMap.get(parent.parentKey);
   }
@@ -30,23 +35,27 @@ function planOf(state: DemoState, projectIds: number[]): Plan {
   const inScope = (issue: Issue): boolean => projectIds.length === 0 || projectIds.includes(issue.projectId);
   const scoped = state.issues.filter(inScope).sort(byKey);
 
-  const entryOf = (epic: Issue): PlanEntry => ({
-    issue: cardOf(state, epic),
-    isLeaf: (index.get(epic.key) ?? []).length === 0,
-    rollup: rollupOf(state, epic, index),
-    children: scoped.filter((other) => other.type === 'epic' && epicAbove(byKeyMap, other)?.key === epic.key).map(entryOf),
+  const rows = scoped.filter((issue) => isRow(index, issue));
+  const entryOf = (row: Issue): PlanEntry => ({
+    issue: cardOf(state, row),
+    isLeaf: (index.get(row.key) ?? []).length === 0,
+    rollup: rollupOf(state, row, index),
+    children: rows.filter((other) => rowAbove(byKeyMap, index, other)?.key === row.key).map(entryOf),
   });
 
-  const epics = scoped.filter((issue) => issue.type === 'epic' && epicAbove(byKeyMap, issue) === null).map(entryOf);
-
-  // The roots of what hangs under no epic: not an epic or an ambition, with no
-  // epic above, and no loose parent of its own.
-  const isLoose = (issue: Issue): boolean => issue.type !== 'epic' && issue.type !== 'ambition' && epicAbove(byKeyMap, issue) === null;
+  // The roots of what hangs under no row: not a row or an ambition, with no row
+  // above, and no loose parent of its own.
+  const isLoose = (issue: Issue): boolean =>
+    !isRow(index, issue) && issue.type !== 'ambition' && rowAbove(byKeyMap, index, issue) === null;
   const looseRoots = scoped.filter((issue) => {
     if (!isLoose(issue)) return false;
     const parent = issue.parentKey === null ? undefined : byKeyMap.get(issue.parentKey);
     return parent === undefined || !isLoose(parent);
   });
+
+  // A row under a loose root is counted there, and has no meter of its own too.
+  const underLoose = new Set(looseRoots.flatMap((root) => subtreeOf(index, root)).map((issue) => issue.key));
+  const epics = rows.filter((issue) => rowAbove(byKeyMap, index, issue) === null && !underLoose.has(issue.key)).map(entryOf);
   return { epics, loose: rollupOver(state, looseRoots, index) };
 }
 

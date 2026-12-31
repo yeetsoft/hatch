@@ -228,15 +228,19 @@ public class ReportsController(
     /// <param name="from">The start of the range; ninety days before <paramref name="to"/> when absent.</param>
     /// <param name="to">The end of the range; now when absent.</param>
     /// <param name="project">Narrows every count to these projects' issues, repeatable; every project when absent or empty.</param>
+    /// <param name="category"><c>feature</c>, <c>bug</c> or <c>none</c>: narrows every count to the tickets that count as it (<see cref="ReportCategory"/>); every ticket when absent.</param>
     [HttpGet("cumulative-flow")]
     public async Task<ActionResult<CumulativeFlowDto>> GetCumulativeFlow(
         [FromQuery] string? from, [FromQuery] string? to,
-        [FromQuery] List<string>? project, CancellationToken ct)
+        [FromQuery] List<string>? project, CancellationToken ct, [FromQuery] string? category = null)
     {
         var now = time.GetUtcNow();
 
         if (RangeBounds.Resolve(from, to, now, DefaultRange, out var start, out var end) is { } refusal)
             return BadRequest(refusal);
+
+        var (asked, categoryRefusal) = ReportCategory.Parse(category);
+        if (categoryRefusal is not null) return BadRequest(categoryRefusal);
 
         var keys = WorkController.ProjectKeys(project);
         if (keys.Count > 0)
@@ -247,7 +251,7 @@ public class ReportsController(
         }
 
         var (_, charts) = await CumulativeFlowRead.ReadAsync(
-            db, [(start, end)], now, keys.ToHashSet(), ct);
+            db, [(start, end)], now, keys.ToHashSet(), ct, asked);
 
         return charts[0];
     }
@@ -320,6 +324,7 @@ public class ReportsController(
     /// nothing and is not a refusal.
     /// </param>
     /// <param name="type">Narrows every count to one issue type.</param>
+    /// <param name="category"><c>feature</c>, <c>bug</c> or <c>none</c>: narrows every count to the tickets that count as it (<see cref="ReportCategory"/>); every ticket when absent.</param>
     /// <remarks>
     /// Read for the range alone (<see cref="FlowRead"/>), and answers what a read
     /// of every move and question on the board would. Each issue's moves are the
@@ -334,7 +339,7 @@ public class ReportsController(
     [HttpGet("flow")]
     public async Task<ActionResult<FlowDto>> GetFlow(
         [FromQuery] string? from, [FromQuery] string? to,
-        [FromQuery] List<int>? projectId, [FromQuery] string? type, CancellationToken ct)
+        [FromQuery] List<int>? projectId, [FromQuery] string? type, CancellationToken ct, [FromQuery] string? category = null)
     {
         var now = time.GetUtcNow();
 
@@ -344,6 +349,9 @@ public class ReportsController(
         if (type is not null && !EfHatchIssue.IsBoardType(type))
             return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
+        var (asked, categoryRefusal) = ReportCategory.Parse(category);
+        if (categoryRefusal is not null) return BadRequest(categoryRefusal);
+
         var ids = (projectId ?? []).Distinct().ToList();
 
         var (statuses, rows) = await LoadBoardAsync(ct);
@@ -351,7 +359,7 @@ public class ReportsController(
         DateTimeOffset? first = rows.Count > 0 ? rows.Min(r => r.CreatedAt) : null;
         start = RangeBounds.ClampStart(start, end, first);
 
-        var result = await FlowRead.ReadAsync(db, rows, statuses, start, end, ids, type, actors, ct);
+        var result = await FlowRead.ReadAsync(db, rows, statuses, start, end, ids, type, actors, ct, asked);
 
         // Decoration only: the fold answers non-deferred board columns, every
         // one of which is in the board just loaded.
@@ -906,13 +914,14 @@ public class ReportsController(
     /// <param name="from">The start of the range; ninety days before <paramref name="to"/> when absent.</param>
     /// <param name="to">The end of the range; now when absent.</param>
     /// <param name="type">One of the issue types, or <c>all</c>; <c>epic</c> when absent.</param>
+    /// <param name="category"><c>feature</c>, <c>bug</c> or <c>none</c>: counts only the sessions run on tickets that count as it (<see cref="ReportCategory"/>); the rows keep the type filter and lose only cost. A blank value reads as left out.</param>
     /// <param name="sort"><c>activity</c> (default, <c>lastSessionAt</c> descending), <c>tokens</c>, <c>cost</c> (unpriced rows last) or <c>time</c>.</param>
     /// <param name="limit">How many rows to list, 1 to <see cref="MaxConsumptionRows"/>.</param>
     /// <param name="offsetMinutes">Minutes east of UTC, aligning the history's daily buckets to the reader's own midnight.</param>
     /// <param name="statusId">Narrows to issues sitting in any of these columns, repeatable; every column when absent or empty. An id naming no column is a <c>400</c>.</param>
     /// <param name="projectId">Narrows to these projects' issues, repeatable; every project when absent or empty. An id naming no project is a <c>400</c>.</param>
     /// <remarks>
-    /// Refused in this order: the bound, the offset, the type, the sort, the
+    /// Refused in this order: the bound, the offset, the type, the category, the sort, the
     /// limit, the status, the project - so a request wrong in several places
     /// always comes back with the same sentence.
     /// </remarks>
@@ -920,13 +929,14 @@ public class ReportsController(
     public async Task<ActionResult<ConsumptionReportDto>> GetConsumption(
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? type, [FromQuery] string? sort,
         [FromQuery] int limit = DefaultConsumptionRows, [FromQuery] int offsetMinutes = 0,
-        [FromQuery] List<int>? statusId = null, [FromQuery] List<int>? projectId = null, CancellationToken ct = default)
+        [FromQuery] List<int>? statusId = null, [FromQuery] List<int>? projectId = null,
+        [FromQuery] string? category = null, CancellationToken ct = default)
     {
         var now = time.GetUtcNow();
 
-        var (bounds, boundsRefusal) = ParseConsumptionBounds(from, to, type, sort, offsetMinutes, now);
+        var (bounds, boundsRefusal) = ParseConsumptionBounds(from, to, type, category, sort, offsetMinutes, now);
         if (boundsRefusal is not null) return BadRequest(boundsRefusal);
-        var (start, end, resolvedType, resolvedSort) = bounds!.Value;
+        var (start, end, resolvedType, resolvedCategory, resolvedSort) = bounds!.Value;
 
         if (limit is < 1 or > MaxConsumptionRows)
             return BadRequest($"a limit is between 1 and {MaxConsumptionRows} - not {limit}");
@@ -935,7 +945,7 @@ public class ReportsController(
         if (scopeRefusal is not null) return BadRequest(scopeRefusal);
         var (statusIds, projectIds) = scope!.Value;
 
-        var inputs = await LoadConsumptionInputsAsync(resolvedType, statusIds, projectIds, start, end, offsetMinutes, ct);
+        var inputs = await LoadConsumptionInputsAsync(resolvedType, resolvedCategory, statusIds, projectIds, start, end, offsetMinutes, ct);
 
         var result = ConsumptionReport.FoldSums(inputs.Sums, inputs.Candidates, inputs.ParentOf, inputs.Window, resolvedSort);
 
@@ -944,8 +954,8 @@ public class ReportsController(
         // scoped to every candidate and everything beneath it, so "nothing has
         // ever run here" reads apart from "nothing ran in the range asked for".
         var candidateIds = inputs.Candidates.Select(c => c.Id).ToHashSet();
-        var firstSessionAt = await BoundSessionAsync(inputs.ParentOf, candidateIds, projectIds, ascending: true, ct);
-        var lastSessionAt = await BoundSessionAsync(inputs.ParentOf, candidateIds, projectIds, ascending: false, ct);
+        var firstSessionAt = await BoundSessionAsync(inputs.ParentOf, candidateIds, projectIds, resolvedCategory, ascending: true, ct);
+        var lastSessionAt = await BoundSessionAsync(inputs.ParentOf, candidateIds, projectIds, resolvedCategory, ascending: false, ct);
 
         var rows = result.Rows
             .Take(limit)
@@ -973,7 +983,8 @@ public class ReportsController(
                 result.Totals,
                 firstSessionAt,
                 lastSessionAt,
-                result.Buckets.Select(b => new WorkLogBucketDto(b.Start, b.End, b.Totals)).ToList()));
+                result.Buckets.Select(b => new WorkLogBucketDto(b.Start, b.End, b.Totals)).ToList()),
+            resolvedCategory is { } named ? Categories.Name(named) : null);
     }
 
     /// <summary>
@@ -985,6 +996,7 @@ public class ReportsController(
     /// <param name="from">The start of the range; ninety days before <paramref name="to"/> when absent.</param>
     /// <param name="to">The end of the range; now when absent.</param>
     /// <param name="type">One of the issue types, or <c>all</c>; <c>epic</c> when absent.</param>
+    /// <param name="category"><c>feature</c>, <c>bug</c> or <c>none</c>: counts only the sessions run on tickets that count as it (<see cref="ReportCategory"/>); the rows keep the type filter and lose only cost. A blank value reads as left out.</param>
     /// <param name="sort"><c>activity</c> (default, <c>lastSessionAt</c> descending), <c>tokens</c>, <c>cost</c> (unpriced rows last) or <c>time</c>.</param>
     /// <param name="offsetMinutes">Minutes east of UTC, the same bound as the JSON route's - this route folds no history, so it affects nothing here but is still refused out of range.</param>
     /// <param name="statusId">Narrows to issues sitting in any of these columns, repeatable; every column when absent or empty. An id naming no column is a <c>400</c>.</param>
@@ -993,19 +1005,20 @@ public class ReportsController(
     public async Task<IActionResult> GetConsumptionCsv(
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? type, [FromQuery] string? sort,
         [FromQuery] int offsetMinutes = 0,
-        [FromQuery] List<int>? statusId = null, [FromQuery] List<int>? projectId = null, CancellationToken ct = default)
+        [FromQuery] List<int>? statusId = null, [FromQuery] List<int>? projectId = null,
+        [FromQuery] string? category = null, CancellationToken ct = default)
     {
         var now = time.GetUtcNow();
 
-        var (bounds, boundsRefusal) = ParseConsumptionBounds(from, to, type, sort, offsetMinutes, now);
+        var (bounds, boundsRefusal) = ParseConsumptionBounds(from, to, type, category, sort, offsetMinutes, now);
         if (boundsRefusal is not null) return BadRequest(boundsRefusal);
-        var (start, end, resolvedType, resolvedSort) = bounds!.Value;
+        var (start, end, resolvedType, resolvedCategory, resolvedSort) = bounds!.Value;
 
         var (scope, scopeRefusal) = await ResolveConsumptionScopeAsync(statusId, projectId, ct);
         if (scopeRefusal is not null) return BadRequest(scopeRefusal);
         var (statusIds, projectIds) = scope!.Value;
 
-        var inputs = await LoadConsumptionInputsAsync(resolvedType, statusIds, projectIds, start, end, offsetMinutes, ct);
+        var inputs = await LoadConsumptionInputsAsync(resolvedType, resolvedCategory, statusIds, projectIds, start, end, offsetMinutes, ct);
 
         var result = ConsumptionReport.FoldSums(inputs.Sums, inputs.Candidates, inputs.ParentOf, inputs.Window, resolvedSort);
 
@@ -1015,9 +1028,9 @@ public class ReportsController(
         return File(bytes, "text/csv; charset=utf-8", fileName);
     }
 
-    /// <summary>The bound, the offset, the type and the sort - the first of the consumption filter's refusals, shared by <see cref="GetConsumption"/> and <see cref="GetConsumptionCsv"/>.</summary>
+    /// <summary>The bound, the offset, the type, the category and the sort - the first of the consumption filter's refusals, shared by <see cref="GetConsumption"/> and <see cref="GetConsumptionCsv"/>.</summary>
     private (ConsumptionBounds? Bounds, string? Refusal) ParseConsumptionBounds(
-        string? from, string? to, string? type, string? sort, int offsetMinutes, DateTimeOffset now)
+        string? from, string? to, string? type, string? category, string? sort, int offsetMinutes, DateTimeOffset now)
     {
         if (RangeBounds.Resolve(from, to, now, DefaultRange, out var start, out var end) is { } refusal)
             return (null, refusal);
@@ -1036,6 +1049,9 @@ public class ReportsController(
         else
             return (null, $"a type is {string.Join(", ", EfHatchIssue.BoardTypes)} or all - not \"{type}\"");
 
+        var (resolvedCategory, categoryRefusal) = ReportCategory.Parse(category, blankIsLeftOut: true);
+        if (categoryRefusal is not null) return (null, categoryRefusal);
+
         var trimmedSort = sort?.Trim();
         ConsumptionReport.ConsumptionSort resolvedSort;
         if (string.IsNullOrEmpty(trimmedSort) || string.Equals(trimmedSort, "activity", StringComparison.OrdinalIgnoreCase))
@@ -1049,7 +1065,7 @@ public class ReportsController(
         else
             return (null, $"a sort is activity, tokens, cost or time - not \"{sort}\"");
 
-        return (new ConsumptionBounds(start, end, resolvedType, resolvedSort), null);
+        return (new ConsumptionBounds(start, end, resolvedType, resolvedCategory, resolvedSort), null);
     }
 
     /// <summary>The status and the project existence checks - the consumption filter's second pair of refusals, shared the same way.</summary>
@@ -1071,7 +1087,7 @@ public class ReportsController(
 
     /// <summary>The candidates, every issue's parent, the work log summed per issue per bucket and the window itself - what <see cref="ConsumptionReport.FoldSums"/> needs, loaded once for both routes.</summary>
     private async Task<ConsumptionInputs> LoadConsumptionInputsAsync(
-        string resolvedType, List<int> statusIds, List<int> projectIds,
+        string resolvedType, int? category, List<int> statusIds, List<int> projectIds,
         DateTimeOffset start, DateTimeOffset end, int offsetMinutes, CancellationToken ct)
     {
         var candidateQuery = db.Issues.AsNoTracking().AsQueryable();
@@ -1089,15 +1105,23 @@ public class ReportsController(
         // Every issue's parent, not only candidates' - a session or an
         // intervening ancestor need not be a candidate for one further up to
         // earn the credit.
-        var parentOf = await db.Issues.AsNoTracking()
-            .Select(i => new { i.Id, i.ParentId })
-            .ToDictionaryAsync(i => i.Id, i => i.ParentId, ct);
+        var everyIssue = await db.Issues.AsNoTracking()
+            .Select(i => new { i.Id, i.ParentId, i.Category, i.Type })
+            .ToListAsync(ct);
+        var parentOf = everyIssue.ToDictionary(i => i.Id, i => i.ParentId);
 
         var bucketSize = WorkLogRollup.ChooseBucketSize(start, end);
         var window = WorkLogRollup.Align(start, end, bucketSize, offsetMinutes);
 
         var sums = await WorkLogSums.ReadAsync(
             db, start, end, window.From, window.Length, projectIds, groupByIssue: true, ct);
+
+        // A category drops the sessions of tickets that do not count as it; the candidates stay as they are.
+        if (category is { } asked)
+        {
+            var counted = everyIssue.Where(i => ReportCategory.Counts(i.Category, i.Type, asked)).Select(i => i.Id).ToHashSet();
+            sums = sums.Where(s => counted.Contains(s.IssueId)).ToList();
+        }
 
         return new ConsumptionInputs(candidates, parentOf, sums, window);
     }
@@ -1126,11 +1150,19 @@ public class ReportsController(
     /// filter matches within the first page.
     /// </remarks>
     private async Task<DateTimeOffset?> BoundSessionAsync(
-        Dictionary<long, long?> parentOf, HashSet<long> candidateIds, List<int> projectIds,
+        Dictionary<long, long?> parentOf, HashSet<long> candidateIds, List<int> projectIds, int? category,
         bool ascending, CancellationToken ct)
     {
         var scoped = db.WorkLog.AsNoTracking().AsQueryable();
         if (projectIds.Count > 0) scoped = scoped.Where(w => projectIds.Contains(w.Issue!.ProjectId));
+
+        // In the query and not in the in-memory test below: every ticket filed before categories existed
+        // reads none, so asking for features would page through the whole history.
+        if (category is { } asked)
+        {
+            var counted = db.Issues.AsNoTracking().Where(ReportCategory.Matches(asked)).Select(i => i.Id);
+            scoped = scoped.Where(w => counted.Contains(w.IssueId));
+        }
 
         var ordered = ascending ? scoped.OrderBy(w => w.EndedAt) : scoped.OrderByDescending(w => w.EndedAt);
 
@@ -1151,7 +1183,7 @@ public class ReportsController(
 
     /// <summary>The bound, the offset, the type and the sort, resolved - <see cref="ParseConsumptionBounds"/>'s own success shape.</summary>
     private readonly record struct ConsumptionBounds(
-        DateTimeOffset Start, DateTimeOffset End, string Type, ConsumptionReport.ConsumptionSort Sort);
+        DateTimeOffset Start, DateTimeOffset End, string Type, int? Category, ConsumptionReport.ConsumptionSort Sort);
 
     /// <summary>The status and project ids, resolved - <see cref="ResolveConsumptionScopeAsync"/>'s own success shape.</summary>
     private readonly record struct ConsumptionScope(List<int> StatusIds, List<int> ProjectIds);

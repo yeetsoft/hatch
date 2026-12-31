@@ -68,6 +68,45 @@ describe('GET /api/plan', () => {
   });
 });
 
+describe('GET /api/plan and work tickets', () => {
+  /* Work W1 holds work W2, which holds work W3, and a childless work W4. Epic
+     E1 holds a childless work W5. A parentless story S holds epic E2 and work
+     W6, each with one task. A childless work W7 hangs under nothing. */
+  const trees = {
+    ...blankState(),
+    issues: issuesOf([
+      { key: 'T-1', type: 'work', title: 'W1', statusId: COLUMN.doing },
+      { key: 'T-2', type: 'work', title: 'W2', statusId: COLUMN.doing, parentKey: 'T-1' },
+      { key: 'T-3', type: 'work', title: 'W3', statusId: COLUMN.done, parentKey: 'T-2' },
+      { key: 'T-4', type: 'epic', title: 'E1', statusId: COLUMN.doing },
+      { key: 'T-5', type: 'work', title: 'W5', statusId: COLUMN.todo, parentKey: 'T-4' },
+      { key: 'T-6', type: 'story', title: 'S', statusId: COLUMN.doing },
+      { key: 'T-7', type: 'epic', title: 'E2', statusId: COLUMN.todo, parentKey: 'T-6' },
+      { key: 'T-8', type: 'task', title: 'E2a', statusId: COLUMN.todo, parentKey: 'T-7' },
+      { key: 'T-9', type: 'work', title: 'W6', statusId: COLUMN.todo, parentKey: 'T-6' },
+      { key: 'T-10', type: 'task', title: 'W6a', statusId: COLUMN.todo, parentKey: 'T-9' },
+      { key: 'T-11', type: 'work', title: 'W7', statusId: COLUMN.review },
+    ]),
+  };
+  type Drawn = [string, Drawn[]];
+  const drawn = (entries: Plan['epics']): Drawn[] => entries.map((entry) => [entry.issue.key, drawn(entry.children)]);
+
+  it('draws a work ticket with children once, nested, and a childless one never', async () => {
+    const { body } = await readFrom<Plan>(trees, '/api/plan');
+    expect(drawn(body.epics)).toEqual([
+      ['T-1', [['T-2', []]]],
+      ['T-4', []],
+    ]);
+  });
+
+  it('counts every leaf once, a row under a parentless story with the loose work', async () => {
+    const { body } = await readFrom<Plan>(trees, '/api/plan');
+    expect(body.epics.map((entry) => entry.rollup.leaves)).toEqual([1, 1]);
+    // E2's task, W6's task and W7.
+    expect(body.loose.leaves).toBe(3);
+  });
+});
+
 describe('GET /api/ballot and parked issues', () => {
   const paused = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
     id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),

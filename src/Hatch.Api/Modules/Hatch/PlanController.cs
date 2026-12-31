@@ -24,10 +24,16 @@ namespace Hatch.Api.Modules.Hatch;
 public class PlanController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time) : ControllerBase
 {
-    /// <summary>The types the Plan page is a list of: an epic, and an ambition above its epics. Everything else is what they are a total over.</summary>
+    /// <summary>
+    /// The types the Plan page is a list of: an epic, an ambition above its
+    /// epics, and a <c>work</c> ticket that has children. Everything else is
+    /// what they are a total over.
+    /// </summary>
     private const string Epic = "epic";
 
     private const string Ambition = "ambition";
+
+    private const string Work = "work";
 
     /// <summary>
     /// One issue's progress and its children's, in one request - what the issue
@@ -172,9 +178,9 @@ public class PlanController(
     }
 
     /// <summary>
-    /// Every epic in the tracker with what it adds up to: the Plan page's one
-    /// request, so a screen of twenty-eight meters is not twenty-eight
-    /// questions.
+    /// Every epic, ambition and work ticket with children in the tracker, with
+    /// what it adds up to: the Plan page's one request, so a screen of
+    /// twenty-eight meters is not twenty-eight questions.
     /// </summary>
     /// <param name="projectId">
     /// Whose epics to list, or every project's when absent or empty; repeatable
@@ -196,7 +202,16 @@ public class PlanController(
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
         var projectIds = (projectId ?? []).Distinct().ToList();
 
-        var epics = await InProject(db.Issues.AsNoTracking().Where(i => i.Type == Epic || i.Type == Ambition), projectIds)
+        // A work ticket is a row only when it has children, which the tree
+        // knows and a query cannot ask. A child the reader cannot see counts:
+        // the ticket is still a row, and says its tree goes on.
+        var workIds = await InProject(db.Issues.AsNoTracking().Where(i => i.Type == Work), projectIds)
+            .Select(i => i.Id)
+            .ToListAsync(ct);
+        var workRows = workIds.Where(priorities.HasChildren).ToList();
+
+        var epics = await InProject(
+                db.Issues.AsNoTracking().Where(i => i.Type == Epic || i.Type == Ambition || workRows.Contains(i.Id)), projectIds)
             .Select(i => new
             {
                 i.Id,
@@ -233,11 +248,13 @@ public class PlanController(
             })
             .ToListAsync(ct);
 
-        // The work hanging under no epic at all, which is the roots that are
-        // neither epics nor ambitions - a bug filed on its own, a story somebody forgot to
-        // parent, and everything beneath them.
+        // The work hanging under no row at all, which is the parentless issues
+        // that are not listed above - a bug filed on its own, a story somebody
+        // forgot to parent, and everything beneath them.
         var looseRoots = await InProject(
-                db.Issues.AsNoTracking().Where(i => i.ParentId == null && i.Type != Epic && i.Type != Ambition), projectIds)
+                db.Issues.AsNoTracking().Where(i =>
+                    i.ParentId == null && i.Type != Epic && i.Type != Ambition && !workRows.Contains(i.Id)),
+                projectIds)
             .Select(i => i.Id)
             .ToListAsync(ct);
 
