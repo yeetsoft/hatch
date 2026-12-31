@@ -46,10 +46,10 @@ internal static class FlowRead
     internal static async Task<FlowReport.Result> ReadAsync(
         HatchContext db, IReadOnlyList<TimelineReport.Row> rows, IReadOnlyList<EfHatchStatus> statuses,
         DateTimeOffset start, DateTimeOffset end, IReadOnlyList<int>? projectIds, string? type,
-        IActorDirectory actors, CancellationToken ct)
+        IActorDirectory actors, CancellationToken ct, int? category = null)
     {
-        var kept = FlowReport.Kept(rows, projectIds, type).ToList();
-        var narrowed = (projectIds is not null && projectIds.Count > 0) || type is not null;
+        var kept = FlowReport.Kept(rows, projectIds, type, category).ToList();
+        var narrowed = (projectIds is not null && projectIds.Count > 0) || type is not null || category is not null;
         var issueIds = narrowed ? kept.Select(r => r.Id).ToList() : null;
 
         var events = await MovesAsync(db, kept, statuses, start, end, issueIds, false, ct);
@@ -57,16 +57,16 @@ internal static class FlowRead
         var questions = await QuestionTrail.ReadAsync(db, start, end, ct, laterAnswerBeatsLapse: true);
 
         // The chains are read only when some stay left, so a quiet window costs nothing more.
-        var needs = FlowReport.PauseNeeds(rows, events, statuses, start, end, projectIds, type);
+        var needs = FlowReport.PauseNeeds(rows, events, statuses, start, end, projectIds, type, category);
         var paused = needs.Count == 0
             ? null
             : await PauseTrail.BetweenAsync(db, await PriorityTree.ForChainsAsync(db, actors, statuses, ct), needs, ct);
 
         // No claim events and no sessions go in: those three counts are set below.
-        var result = FlowReport.Fold(rows, events, questions, [], statuses, start, end, projectIds, type, paused);
+        var result = FlowReport.Fold(rows, events, questions, [], statuses, start, end, projectIds, type, paused, category);
 
-        var dropped = await CountDroppedAsync(db, start, end, projectIds, type, ct);
-        var (sessions, errors) = await CountSessionsAsync(db, start, end, projectIds, type, ct);
+        var dropped = await CountDroppedAsync(db, start, end, projectIds, type, category, ct);
+        var (sessions, errors) = await CountSessionsAsync(db, start, end, projectIds, type, category, ct);
 
         return result with { Window = result.Window with { Dropped = dropped, Sessions = sessions, SessionErrors = errors } };
     }
@@ -142,7 +142,7 @@ internal static class FlowRead
 
     /// <summary>The <c>claim_released</c> events in the window that dropped the claim, over the kept issues.</summary>
     private static async Task<int> CountDroppedAsync(
-        HatchContext db, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<int>? projectIds, string? type, CancellationToken ct)
+        HatchContext db, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<int>? projectIds, string? type, int? category, CancellationToken ct)
     {
         var released = db.IssueEvents.AsNoTracking()
             .Where(e => e.Kind == EfHatchIssueEvent.ClaimReleased && e.At >= start && e.At < end);
@@ -154,6 +154,12 @@ internal static class FlowRead
         }
 
         if (type is not null) released = released.Where(e => e.Issue!.Type == type);
+
+        if (category is { } asked)
+        {
+            var counted = db.Issues.AsNoTracking().Where(ReportCategory.Matches(asked)).Select(i => i.Id);
+            released = released.Where(e => counted.Contains(e.IssueId));
+        }
 
         if (db.Database.IsNpgsql())
             return await released.CountAsync(e => EF.Functions.JsonContains(e.Payload!, DroppedJson), ct);
@@ -168,7 +174,7 @@ internal static class FlowRead
 
     /// <summary>Sessions that ended in the window over the kept issues, and how many of them were errors: two rows at most.</summary>
     private static async Task<(int Sessions, int Errors)> CountSessionsAsync(
-        HatchContext db, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<int>? projectIds, string? type, CancellationToken ct)
+        HatchContext db, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<int>? projectIds, string? type, int? category, CancellationToken ct)
     {
         var sessions = db.WorkLog.AsNoTracking().Where(w => w.EndedAt >= start && w.EndedAt < end);
 
@@ -179,6 +185,12 @@ internal static class FlowRead
         }
 
         if (type is not null) sessions = sessions.Where(w => w.Issue!.Type == type);
+
+        if (category is { } asked)
+        {
+            var counted = db.Issues.AsNoTracking().Where(ReportCategory.Matches(asked)).Select(i => i.Id);
+            sessions = sessions.Where(w => counted.Contains(w.IssueId));
+        }
 
         var counts = await sessions
             .GroupBy(w => w.IsError)

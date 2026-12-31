@@ -116,7 +116,7 @@ public static class TimeSplitReport
         IReadOnlyList<BoardHealthReport.PreApprovalChange> levels, IReadOnlyList<BoardHealthReport.PullRequestChange> prRecords,
         WipReport.Result? wip, IReadOnlyList<DecisionsReport.Project> projects,
         DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type,
-        IReadOnlyDictionary<long, IReadOnlyList<Pause>>? pauses = null)
+        IReadOnlyDictionary<long, IReadOnlyList<Pause>>? pauses = null, int? category = null)
     {
         var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
         var board = Columns.Board(ordered);
@@ -133,7 +133,7 @@ public static class TimeSplitReport
                 moves.Select(m => new FlowReport.Event(m.IssueId, m.EventId, EfHatchIssueEvent.StatusChanged, m.At, m.Payload)).ToList(),
                 statuses)
             .Done;
-        var kept = FlowReport.Kept(plain, projectIds, type).Select(r => r.Id).ToHashSet();
+        var kept = FlowReport.Kept(plain, projectIds, type, category).Select(r => r.Id).ToHashSet();
 
         var wanted = projectIds is { Count: > 0 } ? projects.Where(p => projectIds.Contains(p.Id)).ToList() : projects.ToList();
         var wantedIds = wanted.Select(p => p.Id).ToHashSet();

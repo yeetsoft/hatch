@@ -112,14 +112,15 @@ public class ReportsControllerTimeSplitTests
     /// A story that entered the section thirty hours ago and finished twenty-four hours ago, so its span
     /// is six hours; when <paramref name="claimed"/> it held a claim for three of them.
     /// </summary>
-    private static async Task<EfHatchIssue> FinishedAsync(Harness h, int projectId, string title, bool claimed)
+    private static async Task<EfHatchIssue> FinishedAsync(
+        Harness h, int projectId, string title, bool claimed, string type = "story", int category = Categories.None)
     {
         var issue = new EfHatchIssue
         {
             ProjectId = projectId,
             Number = await h.Db.Issues.CountAsync(i => i.ProjectId == projectId) + 1,
-            Type = "story", Title = title, Description = "", StatusId = h.Status["done"], Rank = 1024,
-            CreatedBy = "ann", CreatedAt = Now.AddDays(-60), UpdatedAt = Now.AddDays(-60),
+            Type = type, Title = title, Description = "", StatusId = h.Status["done"], Rank = 1024,
+            CreatedBy = "ann", CreatedAt = Now.AddDays(-60), UpdatedAt = Now.AddDays(-60), Category = category,
         };
         h.Db.Issues.Add(issue);
         await h.Db.SaveChangesAsync();
@@ -328,6 +329,46 @@ public class ReportsControllerTimeSplitTests
 
         Assert.Empty(bugs.Tickets);
         Assert.Single(stories.Tickets);
+    }
+
+    [Fact]
+    public async Task AnUnknownCategory_IsRefused_NamingTheChoices()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Split.GetTimeSplit(null, null, null, null, default, "chore");
+
+        Assert.Equal(Categories.Unknown("chore"), Refusal(result));
+    }
+
+    [Fact]
+    public async Task ACategory_NarrowsTheTickets_AndABugTypeAtNoneIsABug()
+    {
+        var h = await NewAsync();
+        await FinishedAsync(h, h.ProjectId, "a feature", claimed: true, category: Categories.Feature);
+        await FinishedAsync(h, h.ProjectId, "a bug", claimed: true, type: "bug");
+        await FinishedAsync(h, h.ProjectId, "a story", claimed: true);
+
+        async Task<TimeSplitDto> Split(string? category) =>
+            Value(await h.Split.GetTimeSplit(null, null, null, null, default, category));
+
+        Assert.Equal(3, (await Split(null)).Tickets.Count);
+        Assert.Equal(["a feature"], (await Split("feature")).Tickets.Select(t => t.Title));
+        Assert.Equal(["a bug"], (await Split("bug")).Tickets.Select(t => t.Title));
+        Assert.Equal(["a story"], (await Split("none")).Tickets.Select(t => t.Title));
+        Assert.Equal(1, (await Split("bug")).Board.Tickets);
+    }
+
+    [Fact]
+    public async Task ACategoryNoTicketCountsAs_AnswersNoTickets()
+    {
+        var h = await NewAsync();
+        await FinishedAsync(h, h.ProjectId, "a story", claimed: true);
+
+        var report = Value(await h.Split.GetTimeSplit(null, null, null, null, default, "bug"));
+
+        Assert.Empty(report.Tickets);
+        Assert.Equal(0, report.Board.Tickets);
     }
 
     // ---- Parked time ----

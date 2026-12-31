@@ -62,15 +62,15 @@ public class ReportsControllerFlowTests
         Assert.IsType<string>(Assert.IsType<BadRequestObjectResult>(result.Result).Value);
 
     private static async Task<EfHatchIssue> AddIssueAsync(
-        Harness h, int statusId, DateTimeOffset createdAt, int? projectId = null)
+        Harness h, int statusId, DateTimeOffset createdAt, int? projectId = null, string type = "task", int category = Categories.None)
     {
         var project = projectId ?? h.ProjectId;
         var issue = new EfHatchIssue
         {
             ProjectId = project,
             Number = await h.Db.Issues.CountAsync(i => i.ProjectId == project) + 1,
-            Type = "task", Title = "task", Description = "", StatusId = statusId, Rank = 1024,
-            CreatedBy = "ann", CreatedAt = createdAt, UpdatedAt = createdAt,
+            Type = type, Title = type, Description = "", StatusId = statusId, Rank = 1024,
+            CreatedBy = "ann", CreatedAt = createdAt, UpdatedAt = createdAt, Category = category,
         };
         h.Db.Issues.Add(issue);
         await h.Db.SaveChangesAsync();
@@ -408,6 +408,71 @@ public class ReportsControllerFlowTests
         var flow = Value(await h.Reports.GetFlow(null, null, null, "epic", default));
 
         Assert.All(flow.Columns, c => Assert.Equal(0, c.Entered));
+    }
+
+    [Fact]
+    public async Task AnUnknownCategory_IsRefused_NamingTheChoices()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Reports.GetFlow(null, null, null, null, default, "chore");
+
+        Assert.Equal(Categories.Unknown("chore"), Refusal(result));
+    }
+
+    [Fact]
+    public async Task ABlankCategory_IsRefused()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Reports.GetFlow(null, null, null, null, default, "");
+
+        Assert.Equal(Categories.Unknown(""), Refusal(result));
+    }
+
+    [Fact]
+    public async Task ACategoryFilter_KeepsTheTicketsThatCountAsIt_AndABugTypeAtNoneIsABug()
+    {
+        var h = await NewAsync();
+        var feature = await AddIssueAsync(h, h.Status["todo"], Now.AddDays(-5), category: Categories.Feature);
+        var bug = await AddIssueAsync(h, h.Status["todo"], Now.AddDays(-5), type: "bug");
+        var plain = await AddIssueAsync(h, h.Status["todo"], Now.AddDays(-5));
+        foreach (var issue in new[] { feature, bug, plain }) await MoveAsync(h, issue.Id, "backlog", "todo", 4);
+
+        async Task<int> Entered(string? category) =>
+            Value(await h.Reports.GetFlow(null, null, null, null, default, category))
+                .Columns.Single(c => c.StatusId == h.Status["todo"]).Entered;
+
+        Assert.Equal(3, await Entered(null));
+        Assert.Equal(1, await Entered("feature"));
+        Assert.Equal(1, await Entered("bug"));
+        Assert.Equal(1, await Entered("none"));
+    }
+
+    [Fact]
+    public async Task ACategoryFilter_NarrowsTheSessionsAndTheirErrors()
+    {
+        var h = await NewAsync();
+        var bug = await AddIssueAsync(h, h.Status["doing"], Now.AddDays(-5), type: "bug");
+        var plain = await AddIssueAsync(h, h.Status["doing"], Now.AddDays(-5));
+        foreach (var (issue, isError) in new[] { (bug, true), (plain, false), (plain, false) })
+        {
+            h.Db.WorkLog.Add(new EfHatchWorkLogEntry
+            {
+                IssueId = issue.Id, SessionId = $"s-{Guid.NewGuid():N}", StartedAt = Now.AddDays(-2), EndedAt = Now.AddDays(-2), DurationMs = 1_000,
+                IsError = isError, CreatedAt = Now.AddDays(-2),
+            });
+        }
+
+        await h.Db.SaveChangesAsync();
+
+        var all = Value(await h.Reports.GetFlow(null, null, null, null, default)).Window;
+        var bugs = Value(await h.Reports.GetFlow(null, null, null, null, default, "bug")).Window;
+        var none = Value(await h.Reports.GetFlow(null, null, null, null, default, "none")).Window;
+
+        Assert.Equal((3, 1), (all.Sessions, all.SessionErrors));
+        Assert.Equal((1, 1), (bugs.Sessions, bugs.SessionErrors));
+        Assert.Equal((2, 0), (none.Sessions, none.SessionErrors));
     }
 
     // ---- Who may read it ----

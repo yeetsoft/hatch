@@ -55,6 +55,69 @@ public class ConsumptionSumsDatabaseTests
         return new Harness { ConnectionString = await HatchDatabase.PrepareAsync() };
     }
 
+    // ---- A category, in the query and not in memory ----
+
+    [SkippableFact]
+    public async Task ACategory_NarrowsTheSums_AndTheFirstAndLastSession_OnPostgres()
+    {
+        await using var h = await NewAsync();
+        var db = h.Connect();
+
+        var project = new EfHatchProject { Key = "TCC", Name = "Gamma", CreatedAt = Now };
+        var doing = new EfHatchStatus { Name = "doing", SortOrder = 10 };
+        db.AddRange(project, doing);
+        await db.SaveChangesAsync();
+
+        var number = 0;
+        async Task<EfHatchIssue> IssueAsync(string type, long? parentId, int category = Categories.None)
+        {
+            var issue = new EfHatchIssue
+            {
+                ProjectId = project.Id, Number = ++number, Type = type, Title = type, Description = "",
+                StatusId = doing.Id, ParentId = parentId, Rank = 1024, CreatedBy = "ann", CreatedAt = Now, UpdatedAt = Now,
+                Category = category,
+            };
+            db.Issues.Add(issue);
+            await db.SaveChangesAsync();
+            return issue;
+        }
+
+        var epic = await IssueAsync("epic", null);
+        var feature = await IssueAsync("task", epic.Id, Categories.Feature);
+        var bug = await IssueAsync("bug", epic.Id);
+        var plain = await IssueAsync("task", epic.Id);
+
+        void Spend(EfHatchIssue issue, DateTimeOffset endedAt, long tokens) =>
+            db.WorkLog.Add(new EfHatchWorkLogEntry
+            {
+                IssueId = issue.Id, SessionId = $"s-{Guid.NewGuid():N}", StartedAt = endedAt, EndedAt = endedAt,
+                DurationMs = 1_000, InputTokens = tokens, CreatedAt = endedAt,
+            });
+
+        // More plain sessions than one page of the bound read, either side of the one feature session.
+        for (var i = 0; i < 30; i++) Spend(plain, Now.AddDays(-20).AddHours(i), 1);
+        Spend(feature, Now.AddDays(-10), 10);
+        Spend(bug, Now.AddDays(-9), 100);
+        for (var i = 0; i < 30; i++) Spend(plain, Now.AddDays(-3).AddHours(i), 1);
+        await db.SaveChangesAsync();
+
+        async Task<ConsumptionReportDto> Read(string? category) =>
+            (await h.Reports().GetConsumption(null, null, null, null, category: category, ct: default)).Value
+                ?? throw new InvalidOperationException("expected a value");
+
+        var whole = await Read(null);
+        var features = await Read("feature");
+        var bugs = await Read("bug");
+        var none = await Read("none");
+
+        Assert.Equal((10, 100, 60), (features.Totals.InputTokens, bugs.Totals.InputTokens, none.Totals.InputTokens));
+        Assert.Equal(
+            whole.Totals.InputTokens, features.Totals.InputTokens + bugs.Totals.InputTokens + none.Totals.InputTokens);
+        Assert.Equal((Now.AddDays(-10), Now.AddDays(-10)), (features.FirstSessionAt, features.LastSessionAt));
+        Assert.Equal((Now.AddDays(-9), Now.AddDays(-9)), (bugs.FirstSessionAt, bugs.LastSessionAt));
+        Assert.Equal(Now.AddDays(-20), none.FirstSessionAt);
+    }
+
     // ---- One seeded log, with every edge case the plan names ----
 
     /// <summary>What the log holds, and the handles a test reads off it.</summary>

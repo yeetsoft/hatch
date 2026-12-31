@@ -1,4 +1,5 @@
 using Hatch.Api.Modules.Hatch;
+using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -29,8 +30,8 @@ public class CumulativeFlowReportTests
 
     private static TimelineReport.Row Issue(
         long id, string type, int status, DateTimeOffset createdAt, long? parent = null, int project = 1,
-        string key = "HA", string by = "ann", long? rank = null, int? number = null) =>
-        new(id, parent, project, key, number ?? (int)id, type, status, rank ?? id, createdAt, by);
+        string key = "HA", string by = "ann", long? rank = null, int? number = null, int category = Categories.None) =>
+        new(id, parent, project, key, number ?? (int)id, type, status, rank ?? id, createdAt, by, category);
 
     private static string NameOf(int id) => Board().Single(s => s.Id == id).Name;
 
@@ -49,11 +50,11 @@ public class CumulativeFlowReportTests
     private static CumulativeFlowReport.Result Fold(
         TimelineReport.Row[] rows, TimelineReport.Change[]? changes = null,
         DateTimeOffset? from = null, DateTimeOffset? to = null, DateTimeOffset? now = null,
-        List<EfHatchStatus>? board = null, IReadOnlySet<string>? projectKeys = null)
+        List<EfHatchStatus>? board = null, IReadOnlySet<string>? projectKeys = null, int? category = null)
     {
         var resolvedTo = to ?? Day(5);
         return CumulativeFlowReport.Fold(
-            rows, changes ?? [], board ?? Board(), from ?? Day(-5), resolvedTo, now ?? resolvedTo, projectKeys);
+            rows, changes ?? [], board ?? Board(), from ?? Day(-5), resolvedTo, now ?? resolvedTo, projectKeys, category);
     }
 
     [Fact]
@@ -265,6 +266,36 @@ public class CumulativeFlowReportTests
 
         var scoped = Fold(rows, from: Day(-9), to: Day(0), now: Day(0), projectKeys: new HashSet<string> { "HA" });
         Assert.Equal(1, scoped.Points.Last().Counts[2]);
+    }
+
+    [Fact]
+    public void ACategory_CountsOnlyTheTicketsThatCountAsIt_AndABugTypeAtNoneIsABug()
+    {
+        var rows = new[]
+        {
+            Issue(1, "story", 3, Day(-10), category: Categories.Feature),
+            Issue(2, "bug", 3, Day(-10)),
+            Issue(3, "task", 3, Day(-10)),
+            Issue(4, "bug", 3, Day(-10), category: Categories.Feature),
+        };
+
+        int Counted(int? category) => Fold(rows, from: Day(-9), to: Day(0), now: Day(0), category: category).Points.Last().Counts[2];
+
+        Assert.Equal(4, Counted(null));
+        Assert.Equal(2, Counted(Categories.Feature));
+        Assert.Equal(1, Counted(Categories.Bug));
+        Assert.Equal(1, Counted(Categories.None));
+    }
+
+    [Fact]
+    public void ACategoryNoTicketCountsAs_AnswersNoPoints()
+    {
+        var rows = new[] { Issue(1, "story", 3, Day(-10)) };
+
+        var result = Fold(rows, from: Day(-9), to: Day(0), now: Day(0), category: Categories.Bug);
+
+        Assert.Empty(result.Points);
+        Assert.Empty(result.Projects);
     }
 
     [Fact]
@@ -664,6 +695,16 @@ public class CumulativeFlowControllerTests
             Now.AddDays(-15).ToString("O"), Now.ToString("O"), null, default));
         Assert.Equal(2, unscoped.Points.Last().Counts[0]);
         Assert.Equal(["AER", "OTHER"], unscoped.Projects);
+    }
+
+    [Fact]
+    public async Task AnUnknownCategory_IsRefused_NamingTheChoices()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Reports.GetCumulativeFlow(null, null, null, default, "chore");
+
+        Assert.Equal(Categories.Unknown("chore"), Assert.IsType<string>(Assert.IsType<BadRequestObjectResult>(result.Result).Value));
     }
 
     [Fact]
