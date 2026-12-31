@@ -3440,6 +3440,17 @@ public class EfHatchComment
     [MaxLength(MaxUndoLength)]
     public string? Undo { get; set; }
 
+    public const int MaxReasonLength = 16;
+
+    /// <summary>
+    /// Why the question is a person's: one of <see cref="QuestionReasons"/>. Null on every
+    /// non-question, on every question asked before the column existed, and on one whose asker
+    /// gave none - all of which the decisions report counts as none given. Set by whoever asks,
+    /// never after, and kept when a question is asked again elsewhere.
+    /// </summary>
+    [MaxLength(MaxReasonLength)]
+    public string? Reason { get; set; }
+
     /// <summary>
     /// When the board settled this question - moved it to its project's question-clock level because
     /// it waited past the project's time with nobody answering - or null where it never did. Written
