@@ -1072,6 +1072,23 @@ function BoardContent() {
     />
   );
 
+  /* The phone's view switch: inside the Filters section while the board is
+     stacked, and above the columns on the full board, so the way back is in
+     sight with Filters closed. Only one of the two is ever drawn. */
+  const viewToggle = (
+    <button
+      type="button"
+      className="hatch-board-view-toggle"
+      onClick={() => {
+        const next: BoardView = stacked ? 'full' : 'stacked';
+        setView(next);
+        writeBoardView(next);
+      }}
+    >
+      {stacked ? 'Full board' : 'Stacked view'}
+    </button>
+  );
+
   /* The queue's dialog is drawn outside the Filters section on a phone: Modal
      renders in place, and a dialog inside a hidden section would never show.
      The handle is the same one either way, so `>queue` finds it. */
@@ -1139,17 +1156,7 @@ function BoardContent() {
                 {!stacked && <FlowVizControl named on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
                 <TrainsButton onOpen={() => trains.current?.open()} named />
                 {healthToggle}
-                <button
-                  type="button"
-                  className="hatch-board-view-toggle"
-                  onClick={() => {
-                    const next: BoardView = stacked ? 'full' : 'stacked';
-                    setView(next);
-                    writeBoardView(next);
-                  }}
-                >
-                  {stacked ? 'Full board' : 'Stacked view'}
-                </button>
+                {stacked && viewToggle}
               </div>
             </>
           )
@@ -1169,6 +1176,8 @@ function BoardContent() {
 
       {isPhone && queueControl}
       {isPhone && trainsControl}
+
+      {isPhone && !stacked && viewToggle}
 
       {stripShown && <BoardHealthStrip />}
 
