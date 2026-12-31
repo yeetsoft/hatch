@@ -81,7 +81,7 @@ internal static class QuestionTrail
             askedQuery = askedQuery.Where(c => !allComments.Any(a => a.AnswersId == c.Id && a.CreatedAt < answeredFrom));
 
         var asked = await askedQuery
-            .Select(c => new { c.Id, c.IssueId, c.CreatedAt, c.SettledAt, c.OverturnedAt })
+            .Select(c => new { c.Id, c.IssueId, c.CreatedAt, c.SettledAt, c.OverturnedAt, c.Reason })
             .ToListAsync(ct);
 
         var answerQuery = allComments.AsNoTracking().Where(c => c.AnswersId != null);
@@ -144,11 +144,12 @@ internal static class QuestionTrail
                         if (to is { } beforeEnd) questionsQuery = questionsQuery.Where(c => c.CreatedAt < beforeEnd);
 
                         restored = (await questionsQuery
-                                .Select(c => new { c.Id, c.IssueId, c.CreatedAt })
+                                .Select(c => new { c.Id, c.IssueId, c.CreatedAt, c.Reason })
                                 .ToListAsync(ct))
                             .Select(q => new FlowReport.Question(
                                 q.IssueId, q.Id, q.CreatedAt, earliestAnswer[q.Id], null,
-                                firstAnswer[q.Id].Author, firstAnswer[q.Id].AuthorKind))
+                                firstAnswer[q.Id].Author, firstAnswer[q.Id].AuthorKind,
+                                Reason: q.Reason))
                             .ToList();
                     }
                 }
@@ -163,7 +164,8 @@ internal static class QuestionTrail
                 firstAnswer.TryGetValue(q.Id, out var first) ? first.Author : null,
                 firstAnswer.TryGetValue(q.Id, out var firstKind) ? firstKind.AuthorKind : null,
                 q.SettledAt,
-                q.OverturnedAt))
+                q.OverturnedAt,
+                q.Reason))
             .Concat(restored)
             .ToList();
     }
