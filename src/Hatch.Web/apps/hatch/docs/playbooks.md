@@ -422,7 +422,7 @@ flagged row, whatever its types say, so the row's empty types do not make it the
 breakdown row for every type. Hatch does not yet send a session to the row on its
 own, so for now it is only listed. A file on a project's trunk cannot flag a row.
 
-## The eighteen rows Hatch seeds
+## The nineteen rows Hatch seeds
 
 The column names below are the stock ones.
 
@@ -430,6 +430,7 @@ The column names below are the stock ones.
 |---|---|---|---|
 | Breakdown → Backlog | epics | Keeps to the title's level and asks for a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them; keeps a `## Design` word for word and gives each story its part and its pictures; gives each story a [planning pick](#the-picks-a-session-makes); leaves no question for a later session | Judges |
 | Breakdown → Backlog | stories | Keeps to the title's level and asks for a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks, each with its part of any `## Design` and its pictures, which it keeps word for word; a story that needs more becomes an epic; gives each task or story it files a [planning pick](#the-picks-a-session-makes); leaves no question for a later session | Judges |
+| Breakdown → Backlog | work | Keeps to the title's level, then chooses for itself, with no person to ask, between building the ticket in one go and breaking it down: one go is the default, for a ticket one session can carry and test, with five criteria or fewer and no open question that would change what is built. Built in one go, it writes at most five criteria (or one technical criterion for a fix), names the files and the pattern to copy, and files nothing. Broken down, along a real seam and never into one piece per criterion or a single child, it writes a short summary, the criteria, the decisions and the order, and files work tickets under it, each opening with who gets what. A ready child waits in the backlog and an unready one in the breakdown column, to pass through this row on its own turn. Each child gets a category, and a ready one a coding pick; keeps a `## Design` word for word; gives each child a [planning pick](#the-picks-a-session-makes); leaves no question for a later session | Judges |
 | Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion; keeps a `## Design` word for word; leaves no question for a later session | Judges |
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
 | Breakdown → Review | brainstorms | Reads one call for the project's brief, how many ideas are asked for, what it has filed and pitched, the open epics, the decisions on the last three earlier brainstorms and the verdicts, with their reasons, on their pitches, then files the rest of the ideas as pitches, writes the Specification, and declares no code | Judges, with denied tools |
@@ -447,7 +448,7 @@ The column names below are the stock ones.
 | In Progress → In Review | epics | Verifies the epic's own criteria against the trunk, comments the verdict opening with one sentence saying whether it holds, and files what is missing | Judges |
 | In Review → In Review | every type | The review row: fixes a conflict or a failing build on the branch, and nothing else | **Edits** |
 
-The four stock rows that give the ticket in hand a title - the epic, story and task
+The five stock rows that give the ticket in hand a title - the epic, story, work and task
 breakdown rows and the row that shapes an ambition - keep to its
 [title level](issues#title-level), which the prompt names. At `rewrite`, or where the
 prompt says the board made the title up, the row asks for the title it always did: a
@@ -460,7 +461,7 @@ the session all the same, and at `locked` the API refuses the change.
 
 A row that writes a ticket's text writes it in the
 [Specification](issues#description-and-specification) and leaves the description
-as the person wrote it: breaking down an epic, a story or a task, reflecting,
+as the person wrote it: breaking down an epic, a story, a work ticket or a task, reflecting,
 shaping an ambition and the final analysis. The rows that implement a ticket,
 close out a parent, verify an epic and answer a question only read that text, and
 call it the brief, which is what
@@ -472,7 +473,8 @@ hypothesis block as the issue's text, which a key files as its Specification.
 The *Breakdown → Backlog, epics* row also searches [the Dream Board](dreams)
 for dreams that bear on the epic it is turning into a plan — woven or
 hand-written alike — quotes the ones that do into the brief, and records
-which it drew on.
+which it drew on. The *work* row does the same, but only where the ticket has no
+parent.
 
 Fifteen rows are seeded, but a stock board ends with fourteen. The epic row on **To Do →
 In Progress** is retired wherever the board pulls an epic across that move
@@ -492,11 +494,26 @@ transition is worse than an empty table. Nothing re-seeds a row afterwards
 either. Deleting one is how an operator takes a column back from the loop, and
 nothing puts it back.
 
+A board whose rows a person narrowed to `story`, `task` and `bug` does not cover a
+`work` ticket with the build row or the review row, though a new board's rows name
+no type and do. When it first met work tickets, Hatch added the *Breakdown →
+Backlog, work* row to every board that had a story row on that move, taking its
+model and effort from that row. Where a board's rows were narrowed, it also copied
+each row that names `story` on a move out of the column that feeds implementation, or
+any column right of it, with types `work`, unless a row already covers work there,
+and kept the words, model, limits and denied tools of the row it copied. A copy takes
+the shape only it covers: `leaf` where a closing check of shape `parent` already
+covers work tickets with children, and `parent` or `any` in the same way, because a
+copy of shape `any` would otherwise beat the closing check and a work ticket with
+children would be built. Rows for designs, ambition work and answers are left out
+both as sources and as cover. A board with no story row on a move gets no row for it:
+deleting one is how a person takes a column back.
+
 ### The picks a session makes
 
-Three of these rows ask a session to lower the model for work that does not need
+Four of these rows ask a session to lower the model for work that does not need
 the big one, with a [pick](#when-one-issue-says-the-matrix-is-wrong-about-it)
-and one line in the Specification saying why. The epic and story breakdown rows
+and one line in the Specification saying why. The epic, story and work breakdown rows
 give each ticket they file a planning pick: `sonnet` at `medium` effort where
 it is trivial and already fully specified, `sonnet` where it is clear and
 contained, and none for anything else, such as dispatch, permissions,
@@ -506,7 +523,10 @@ ticket it did not cut into tasks: `haiku` where the plan names every file and
 what changes in it, the change is mechanical and the tests are named, and
 `sonnet` for the ordinary case. A hard ticket gets no pick, and its
 Specification says it needs `opus` or more, for a person to raise. The final
-analysis adds an effort only where the case is plainly small. No row picks
+analysis adds an effort only where the case is plainly small. The work breakdown
+row sets the coding pick on each child that is ready to build, by the same rule, and
+on no child that is not: a pick only ever lowers, so a guess made early on a child
+that comes back through the row would stick. No row picks
 `fable`. A
 session picks only where the prompt says the project
 [lets keys set picks](people-roles-and-keys#owners-and-approvers). A row a
