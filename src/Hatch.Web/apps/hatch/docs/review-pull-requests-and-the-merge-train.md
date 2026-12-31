@@ -36,6 +36,24 @@ nor the build is read from it — the merge check is made on the issue's
 branch, and the build is asked of the forge for the repository — so a pull
 request nobody recorded still has its build read.
 
+### What members will see
+
+A pull request's description can say what a change should look like to the
+people who use it, under a level 2 heading reading `## What members will see`.
+When the pull request merges and closes its ticket, the board comments that
+section on the ticket, under a line linking the pull request. The text is as it
+stood at the merge, whether the merge train or a person merged it. A repository
+opts in by using the heading, and no project setting turns it on or off.
+
+The section ends at the next level 1 or 2 heading, at Hatch's envelope block or
+a `🤖 Generated with` line, or where the description does. A section holding
+only HTML comments counts as none, and one over 4,000 characters is cut short.
+No comment is written when the ticket's description, Specification or a comment
+already holds the section word for word. Only the ticket the pull request is
+recorded on gets one, not the tasks closed with it, and a ticket moved on by
+hand before a runner saw the merge gets none. The section never holds up a
+merge.
+
 ### A pull request on the wrong ticket
 
 A pull request can end up recorded on a ticket it does not belong to. The
