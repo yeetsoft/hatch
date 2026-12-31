@@ -1055,6 +1055,8 @@ export interface Issue {
   key: string;
   /** Why the ticket is parked, or null where it is not. See IssueCard.parked. */
   parked?: Parked | null;
+  /** Why the board calls this open ticket under an epic stuck, one sentence, or null. The single issue read alone carries it. */
+  stuck?: string | null;
   /** See IssueCard.humanWorkState. */
   humanWorkState?: HumanWorkState | null;
   /** A todo's alone, and absent or null where it does not say. */

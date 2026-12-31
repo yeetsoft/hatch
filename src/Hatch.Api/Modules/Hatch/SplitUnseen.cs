@@ -82,7 +82,7 @@ public static class SplitUnseen
             if (IssueEventPayload.Parse(e.Payload) is not { ValueKind: JsonValueKind.Object } payload) continue;
             if (!payload.TryGetProperty("role", out var role) || role.ValueKind != JsonValueKind.String || role.GetString() != "new") continue;
 
-            made[e.IssueId] = (e.Actor, payload.TryGetProperty("moved", out var moved) && moved.TryGetInt32(out var count) ? count : 0);
+            made[e.IssueId] = (e.Actor, payload.TryGetProperty("setAside", out var kept) && kept.TryGetInt32(out var count) ? count : 0);
         }
 
         return splits.ToDictionary(

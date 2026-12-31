@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -28,18 +27,6 @@ public static class SentBack
         }
 
         return null;
-    }
-
-    /// <summary>The single-issue query <see cref="From"/> is run against, for a named dispatch.</summary>
-    public static async Task<Info?> ForIssueAsync(HatchContext db, long issueId, CancellationToken ct)
-    {
-        var events = await db.IssueEvents.AsNoTracking()
-            .Where(e => e.IssueId == issueId)
-            .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
-            .Select(e => new { e.Kind, e.Payload })
-            .ToListAsync(ct);
-
-        return From(events.Select(e => (e.Kind, e.Payload)));
     }
 
     private static Info? Parse(string? payload)

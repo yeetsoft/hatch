@@ -219,7 +219,7 @@ public class IssueSplitWriteController(
         var bottoms = new ColumnBottoms(ranks);
 
         // Read before anything is written: where a task shares its story's branch decides whether a second story waits.
-        var tree = cutOrder.Count == 0 ? null : await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
 
         // ---- The new epic, and a second story for each story cut in two ----
 
@@ -370,19 +370,34 @@ public class IssueSplitWriteController(
                 if (!notWaiting.Contains(waiter)) Wait(waiter, second.Id, secondKey);
 
             // Work begun on the shared branch has to land before the second half starts on top of it.
-            if (tree is not null && moved.Values.Any(t => t.StartedAt is not null && tree.SharedStoryOf(t.Id) == id))
+            if (moved.Values.Any(t => t.StartedAt is not null && tree.SharedStoryOf(t.Id) == id))
                 Wait(second.Id, id, read.Rows[id].Key);
         }
 
         // ---- History ----
 
-        original.Events.Add(SplitEvent(actor, "original", originalKey, epicKey, now));
-        // The count is kept here so the Ballot card does not drift as tickets move later.
+        // What left a ticket, kept on the event its sessions are told it from - see SplitOffRead.
+        EfHatchIssueEvent LeftBehind(string role, long id, string from, string to, IReadOnlyList<long> left) => new()
+        {
+            Actor = actor,
+            Kind = EfHatchIssueEvent.SplitOff,
+            Payload = new SplitOffPayload(
+                role, from, to, question, epicKey,
+                left.Select(t => read.Rows[t].Key).ToList(),
+                left.Where(t => moved[t].StartedAt is not null && tree.SharedStoryOf(t) == id)
+                    .Select(t => read.Rows[t].Key).ToList()).Serialize(),
+            At = now,
+        };
+
+        original.Events.Add(LeftBehind("original", original.Id, originalKey, epicKey, movedOrder));
+        // The count is kept here so the Ballot card does not drift as tickets move later. It is not `moved`,
+        // which is the list of keys that left a ticket.
         epic.Events.Add(IssueMoves.Event(
-            actor, EfHatchIssueEvent.SplitOff, new { role = "new", from = originalKey, to = epicKey, moved = movedOrder.Count }, now));
+            actor, EfHatchIssueEvent.SplitOff, new { role = "new", from = originalKey, to = epicKey, setAside = movedOrder.Count }, now));
         foreach (var id in cutOrder)
         {
-            cuts[id].Events.Add(SplitEvent(actor, "cut", read.Rows[id].Key, SecondKey(id), now));
+            cuts[id].Events.Add(LeftBehind(
+                "cut", id, read.Rows[id].Key, SecondKey(id), movedOrder.Where(t => IsUnder(t, id, read)).ToList()));
             seconds[id].Events.Add(SplitEvent(actor, "second", read.Rows[id].Key, SecondKey(id), now));
         }
 
@@ -465,6 +480,18 @@ public class IssueSplitWriteController(
         }
 
         return depth;
+    }
+
+    private static bool IsUnder(long id, long above, SplitRead read)
+    {
+        var at = read.Rows[id].ParentId;
+        for (var step = 0; at is { } parent && step < 1000; step++)
+        {
+            if (parent == above) return true;
+            at = read.Rows.TryGetValue(parent, out var row) ? row.ParentId : null;
+        }
+
+        return false;
     }
 
     private async Task LockAsync(int projectId, CancellationToken ct)

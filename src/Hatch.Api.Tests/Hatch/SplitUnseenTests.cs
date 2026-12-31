@@ -43,7 +43,7 @@ public class SplitUnseenTests
         var payloads = await db.IssueEvents.AsNoTracking()
             .Where(e => e.IssueId == made.Id && e.Kind == EfHatchIssueEvent.SplitOff).Select(e => e.Payload!).ToListAsync();
         var payload = JsonDocument.Parse(Assert.Single(payloads)).RootElement;
-        Assert.Equal(("new", 1), (payload.GetProperty("role").GetString(), payload.GetProperty("moved").GetInt32()));
+        Assert.Equal(("new", 1), (payload.GetProperty("role").GetString(), payload.GetProperty("setAside").GetInt32()));
     }
 
     [Fact]
@@ -381,7 +381,7 @@ public class SplitUnseenTests
             IssueId = marked.Id,
             Actor = "a-session",
             Kind = EfHatchIssueEvent.SplitOff,
-            Payload = JsonSerializer.Serialize(new { role = "new", from = Key(from), to = Key(marked), moved = setAside }),
+            Payload = JsonSerializer.Serialize(new { role = "new", from = Key(from), to = Key(marked), setAside }),
             At = Now,
         });
         await h.Db.SaveChangesAsync();

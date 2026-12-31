@@ -77,7 +77,44 @@ public class IssuesController(
     public async Task<ActionResult<IssueDto>> GetIssue(string key, CancellationToken ct, [FromQuery] int offsetMinutes = 0)
     {
         var issue = await LoadAsync(key, ct);
-        return issue is null ? NotFound() : await ToDtoAsync(issue, ct, offsetMinutes);
+        if (issue is null) return NotFound();
+
+        var shown = await ToDtoAsync(issue, ct, offsetMinutes);
+        return await StuckAsync(issue, ct) is { } why ? shown with { Stuck = why } : shown;
+    }
+
+    /// <summary>
+    /// Why the board calls an open ticket under an epic stuck, by the rule the split plan uses
+    /// (<see cref="SplitStuck"/>), or null. Null too where the controller has no dispatch to ask,
+    /// and for an epic or a ticket with no epic above it, which cost no further read.
+    /// </summary>
+    private async Task<string?> StuckAsync(EfHatchIssue issue, CancellationToken ct)
+    {
+        if (dispatch is null || issue.Type == "epic" || issue.ParentId is null) return null;
+
+        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        if (!tree.TryGetFamily(issue.Id, out var own)) return null;
+
+        var seen = new HashSet<long> { issue.Id };
+        var epicAbove = false;
+        for (var at = own.ParentId; at is { } up && seen.Add(up) && tree.TryGetFamily(up, out var above) && !epicAbove; at = above.ParentId)
+            epicAbove = above.Type == "epic";
+        if (!epicAbove) return null;
+
+        var statuses = tree.Statuses;
+        var held = statuses.First(st => st.Id == own.StatusId);
+        if (held.IsDeferred) return null;
+
+        var family = await FamilyGate.ForAsync(db, actors, statuses, ct, tree, structureOnly: true);
+        if (held.IsTerminal || family.IsWaiting(issue.Id)) return null;
+
+        var parents = new Dictionary<long, long?>();
+        foreach (var id in tree.OrderedIds)
+            if (tree.TryGetFamily(id, out var row))
+                parents[id] = row.ParentId;
+
+        var why = await SplitStuck.ReadAsync(db, claims, dispatch, time, tree, statuses, parents, [issue.Id], ct);
+        return why.GetValueOrDefault(issue.Id);
     }
 
     /// <summary>
