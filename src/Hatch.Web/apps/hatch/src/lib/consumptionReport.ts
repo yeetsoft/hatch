@@ -9,6 +9,7 @@
 
 import type { ConsumptionReport, ConsumptionSort, IssueType, WorkLogTotals } from '../types';
 import { ISSUE_TYPES } from '../types';
+import type { Category } from './category';
 import { DEFAULT_MEASURE, MEASURE, dayLabel, parseMeasure, type SpendMeasure } from './leaderboard';
 import { UNPRICED_TITLE, moneyPhrase, totalsPhrase } from './workLog';
 
@@ -93,6 +94,8 @@ export interface ConsumptionFilterQuery {
   from?: string | null;
   to?: string | null;
   type?: ConsumptionType | null;
+  /** Counts only work on tickets of this category; unset or empty counts all. */
+  category?: Category | null;
   sort?: ConsumptionSort | null;
   offsetMinutes: number;
   statusId?: number[] | null;
@@ -110,9 +113,26 @@ export function consumptionFilterQuery(query: ConsumptionFilterQuery): URLSearch
   for (const id of query.projectId ?? []) params.append('projectId', String(id));
   for (const id of query.statusId ?? []) params.append('statusId', String(id));
   if (query.type) params.set('type', query.type);
+  if (query.category) params.set('category', query.category);
   if (query.sort) params.set('sort', query.sort);
   params.set('offsetMinutes', String(query.offsetMinutes));
   return params;
+}
+
+/** What a chosen category narrows the count to, as a sentence for under the
+    title - a row's figure is smaller than its ticket's own page shows, and this
+    says why. Empty where no category is chosen. */
+export function describeCategory(category: Category | null | undefined): string {
+  switch (category) {
+    case 'bug':
+      return 'Only work on bug fixes is counted.';
+    case 'feature':
+      return 'Only work on features is counted.';
+    case 'none':
+      return 'Only work on tickets with no category is counted.';
+    default:
+      return '';
+  }
 }
 
 /** The CSV route's address for the same filter the JSON read used, uncapped -

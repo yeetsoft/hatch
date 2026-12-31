@@ -5,6 +5,8 @@ import { getCumulativeFlow, getProjects, getStatuses } from '../api/client';
 import { CumulativeFlowChart } from '../components/CumulativeFlowChart';
 import { Facet } from '../components/Facet';
 import { ProjectsFacet } from '../components/ProjectsFacet';
+import type { Category } from '../lib/category';
+import { CATEGORY_OPTIONS, resolveCategory, withCategory } from '../lib/reportCategory';
 import { isEmpty, resolveColourBy, withColourBy } from '../lib/cumulativeFlow';
 import type { ColourBy } from '../lib/cumulativeFlow';
 import type { ReportWindow } from '../lib/reportWindow';
@@ -122,6 +124,7 @@ function CumulativeFlowReader({ keys }: { keys: string[] }) {
       from,
       to,
       project: narrowed?.map((p) => p.key),
+      category: resolveCategory(new URLSearchParams(search)),
     });
 
     return { answer, statuses, projects };
@@ -146,6 +149,7 @@ function CumulativeFlowReader({ keys }: { keys: string[] }) {
 
   const { offered, chosen } = reportProjects(params, data.projects, keys);
   const by = resolveColourBy(params);
+  const category = resolveCategory(params);
 
   return (
     <div className="hatch-page">
@@ -162,25 +166,36 @@ function CumulativeFlowReader({ keys }: { keys: string[] }) {
               offsetMinutes={offsetMinutes}
               onMove={move}
             />
-            {hasMultipleProjects(offered) && (
-              <div className="hatch-timeline-controls" role="group" aria-label="Filters">
-                <ProjectsFacet
-                  projects={offered}
-                  chosen={chosen.map((p) => p.key)}
-                  onChange={chooseProjects}
-                />
-                <Facet
-                  label="Colour by"
-                  lit={by === 'project'}
-                  value={by}
-                  options={[
-                    { value: 'column', text: 'Column' },
-                    { value: 'project', text: 'Project' },
-                  ]}
-                  onChange={chooseBy}
-                />
-              </div>
-            )}
+            <div className="hatch-timeline-controls" role="group" aria-label="Filters">
+              {hasMultipleProjects(offered) && (
+                <>
+                  <ProjectsFacet
+                    projects={offered}
+                    chosen={chosen.map((p) => p.key)}
+                    onChange={chooseProjects}
+                  />
+                  <Facet
+                    label="Colour by"
+                    lit={by === 'project'}
+                    value={by}
+                    options={[
+                      { value: 'column', text: 'Column' },
+                      { value: 'project', text: 'Project' },
+                    ]}
+                    onChange={chooseBy}
+                  />
+                </>
+              )}
+              <Facet
+                label="Category"
+                lit={category !== null}
+                value={category ?? ''}
+                options={CATEGORY_OPTIONS}
+                onChange={(value) =>
+                  setParams(withCategory(params, value === '' ? null : (value as Category)), { replace: true })
+                }
+              />
+            </div>
           </>
         }
       />

@@ -452,7 +452,10 @@ Beside **Projects**, a
 **Colour by** control (also drawn only where there is more than one project)
 cuts the same stack by project instead of by column. Hovering a row of
 **Projects** shows **Only**, which keeps that project alone (on a touch screen
-it is always shown). Dragging across the ruler above the Cumulative flow frames
+it is always shown). Last comes a **Category** control, drawn with one project
+too: **Any** to begin with, or **Feature**, **Bug** or **None**, which counts
+only the tickets filed with that category. The choice is kept in the address bar
+as `category=bug`, and **Any** writes nothing. Dragging across the ruler above the Cumulative flow frames
 the window: a highlight follows the pointer, and releasing sets the window to
 the two instants dragged, whichever way the drag went, and **Length** reads
 **Custom** (or the matching preset). A drag too short to mean anything does
@@ -511,7 +514,12 @@ an epic. It opens on the last three months, with the same window controls -
 where there is more than one) is the same checkbox per project, with **All** and
 **None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, brainstorm, screening, shaping, work, story,
 task, bug, or **All**; **Status** keeps the issues now standing in one column,
-**Any** to begin with. The table is sorted by clicking a column head - **Tokens**,
+**Any** to begin with; **Category**, after **Type**, counts only the sessions of
+tickets with that category - **Feature**, **Bug** or **None**, **Any** to begin
+with - and the line under the title then ends "Only work on bug fixes is
+counted." (or the same for features, or for tickets with no category), since a
+row's figures are then smaller than its ticket's own page shows. The choice is in
+the address bar as `category=bug`, and the **Download CSV** link holds it too. The table is sorted by clicking a column head - **Tokens**,
 **Notional USD**, **Runner time** or **Last session**, the most recent first to
 begin with - and the head of the sort in use says so. A row whose sessions
 reported no price draws a dash rather than `$0`, and one with some unpriced
@@ -637,13 +645,14 @@ hours in all, its share of the time and the median ticket's hours; a tap does
 the same, and Escape closes it. **Show** switches the bars between the **Share
 of hours** and the **Median ticket**; medians are each taken on their own, so
 they do not add up to one ticket, and the page says so under the bars. **Type**
-narrows to one kind of ticket. A table under the legend lists the tickets
+narrows to one kind of ticket, and **Category** (**Any**, **Feature**, **Bug** or
+**None**) to the tickets filed with that category. A table under the legend lists the tickets
 that took longest first, by their span less the time parked, with what each mostly waited on; pressing a ticket's
 button draws its own bar under the board's. A project with no finished ticket
 says "No tickets" in place of a bar, and a window with none says so in place
 of the chart. It opens on the last seven days, with the same window controls
 as the other reports, and every control - window, **Projects**, **Type**,
-**Show** and the chosen ticket - is kept in the address bar. The gaps in how
+**Category**, **Show** and the chosen ticket - is kept in the address bar. The gaps in how
 the reasons are judged are listed under `/reports/time-split` in the
 [API reference](api-reference).
 

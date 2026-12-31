@@ -4,6 +4,8 @@ import { EmptyState, PageHeader, Table } from '@hatch/ui';
 import { getProjects, getTimeSplit } from '../api/client';
 import { Facet } from '../components/Facet';
 import { ProjectsFacet } from '../components/ProjectsFacet';
+import type { Category } from '../lib/category';
+import { CATEGORY_OPTIONS, resolveCategory, withCategory } from '../lib/reportCategory';
 import { ReportWindowControls } from '../components/ReportWindowControls';
 import { TimeSplitChart, TimeSplitLegend } from '../components/TimeSplitChart';
 import { shortDay } from '../lib/ambitionReport';
@@ -124,7 +126,7 @@ const MEASURES: { value: Measure; text: string }[] = [
  *
  * The window comes off the URL's `from` and `to`, or a `range` shorthand, and
  * falls back to the last seven days; the controls write `from` and `to`. The
- * URL also carries `project` (repeated keys), `type`, `measure` and `ticket`,
+ * URL also carries `project` (repeated keys), `type`, `category`, `measure` and `ticket`,
  * which their own controls write - every choice is in the address bar.
  *
  * Under a scoped tab it offers, reads and filters only the scope's projects.
@@ -161,7 +163,13 @@ function TimeSplitReader({ keys }: { keys: string[] }) {
 
     /* The server's types equal `ISSUE_TYPES`, and `resolveType` only returns
        one of them, so the type cannot be refused. */
-    const answer = await getTimeSplit({ from, to, projectId: narrowed?.map((p) => p.id), type: resolveType(query) });
+    const answer = await getTimeSplit({
+      from,
+      to,
+      projectId: narrowed?.map((p) => p.id),
+      type: resolveType(query),
+      category: resolveCategory(query),
+    });
 
     return { answer, projects };
   }, [from, to, search, keys]);
@@ -177,6 +185,7 @@ function TimeSplitReader({ keys }: { keys: string[] }) {
   }
 
   const type = resolveType(params);
+  const category = resolveCategory(params);
   const measure = resolveMeasure(params);
   const ticket = params.get(TICKET) || null;
 
@@ -211,6 +220,15 @@ function TimeSplitReader({ keys }: { keys: string[] }) {
                 options={[{ value: '', text: 'All' }, ...ISSUE_TYPES.map((t) => ({ value: t, text: t }))]}
                 onChange={(value) =>
                   setParams(withType(params, value === '' ? null : (value as IssueType)), { replace: true })
+                }
+              />
+              <Facet
+                label="Category"
+                lit={category !== null}
+                value={category ?? ''}
+                options={CATEGORY_OPTIONS}
+                onChange={(value) =>
+                  setParams(withCategory(params, value === '' ? null : (value as Category)), { replace: true })
                 }
               />
               <Facet

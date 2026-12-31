@@ -49,6 +49,8 @@ import {
   getPlan,
   getQueue,
   getTimeline,
+  getTimeSplit,
+  getCumulativeFlow,
   getWorkLogHistory,
   getWorkLogSessions,
   liftRunnerOmission,
@@ -843,6 +845,35 @@ describe('getBallot', () => {
 
   it('treats an empty list as none', async () => {
     expect(await urlOf([])).toBe('/api/ballot');
+  });
+});
+
+describe('the category on the reports', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const urlOf = async (read: () => Promise<unknown>) => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await read();
+
+    return (fetchMock.mock.calls[0] as unknown[])[0];
+  };
+
+  it('sends the category to the time split, and nothing for Any', async () => {
+    expect(await urlOf(() => getTimeSplit({ type: 'story', category: 'bug' }))).toBe(
+      '/api/reports/time-split?type=story&category=bug',
+    );
+    expect(await urlOf(() => getTimeSplit({ category: null }))).toBe('/api/reports/time-split');
+  });
+
+  it('sends the category to the cumulative flow, and nothing for Any', async () => {
+    expect(await urlOf(() => getCumulativeFlow({ project: ['HA'], category: 'feature' }))).toBe(
+      '/api/reports/cumulative-flow?project=HA&category=feature',
+    );
+    expect(await urlOf(() => getCumulativeFlow({ category: null }))).toBe('/api/reports/cumulative-flow');
   });
 });
 

@@ -393,6 +393,11 @@ describe('GET /api/reports/changelog', () => {
   });
 });
 
+/** `state` with the tickets named given a category, the rest left as filed. */
+function categorised(state: DemoState, categories: Record<string, 'feature' | 'bug' | 'none'>): DemoState {
+  return { ...state, issues: state.issues.map((issue) => (issue.key in categories ? { ...issue, category: categories[issue.key] } : issue)) };
+}
+
 describe('GET /api/reports/consumption', () => {
   const sessions = withSessions(base, [
     ['T-1', sessionOf(1, 5 * DAY, 10)],
@@ -411,6 +416,35 @@ describe('GET /api/reports/consumption', () => {
     ]);
     expect(body.totals.sessions).toBe(3);
     expect(body.history.totals.sessions).toBe(3);
+  });
+
+  it('counts only the sessions of tickets in the category: a row keeps its descendants and loses its own', async () => {
+    const filed = categorised(sessions, { 'T-1': 'feature', 'T-2': 'bug', 'T-3': 'bug' });
+    const { body } = await readFrom<ConsumptionReport>(filed, '/api/reports/consumption?type=all&limit=10&category=bug');
+
+    expect(body.rows.map((row) => [row.key, row.totals.sessions])).toEqual([
+      ['T-3', 1],
+      ['T-1', 1],
+      ['T-2', 1],
+    ]);
+    expect(body.totals.sessions).toBe(2);
+    expect(body.history.totals.sessions).toBe(2);
+  });
+
+  it('leaves a row out when none of its sessions are in the category', async () => {
+    const filed = categorised(sessions, { 'T-1': 'feature', 'T-2': 'feature', 'T-3': 'bug' });
+    const { body } = await readFrom<ConsumptionReport>(filed, '/api/reports/consumption?type=all&limit=10&category=bug');
+
+    expect(body.rows.map((row) => row.key)).toEqual(['T-3']);
+  });
+
+  it('reads a bug type with no category as a bug, and a word it does not know as no filter', async () => {
+    const filed = categorised(sessions, { 'T-1': 'none' });
+    const none = await readFrom<ConsumptionReport>(filed, '/api/reports/consumption?type=all&limit=10&category=none');
+    expect(none.body.rows.map((row) => row.key).sort()).toEqual(['T-1', 'T-2', 'T-3']);
+
+    const unknown = await readFrom<ConsumptionReport>(filed, '/api/reports/consumption?type=all&limit=10&category=chore');
+    expect(unknown.body.totals.sessions).toBe(3);
   });
 
   it('ranks by tokens and caps at the limit, counting what matched before the cap', async () => {
@@ -482,6 +516,28 @@ describe('GET /api/reports/rework', () => {
   });
 });
 
+describe('GET /api/reports/cumulative-flow by category', () => {
+  const total = (points: CumulativeFlow['points']): number => points[points.length - 1].counts.reduce((sum, n) => sum + n, 0);
+
+  it('counts only the tickets in the category', async () => {
+    const filed = categorised(base, { 'T-1': 'feature', 'T-2': 'bug', 'T-3': 'bug' });
+    const all = await readFrom<CumulativeFlow>(filed, '/api/reports/cumulative-flow');
+    const bugs = await readFrom<CumulativeFlow>(filed, '/api/reports/cumulative-flow?category=bug');
+    const features = await readFrom<CumulativeFlow>(filed, '/api/reports/cumulative-flow?category=feature');
+
+    expect(total(all.body.points)).toBe(3);
+    expect(total(bugs.body.points)).toBe(2);
+    expect(total(features.body.points)).toBe(1);
+  });
+
+  it('has no points where nothing is in the category', async () => {
+    const filed = categorised(base, { 'T-1': 'feature', 'T-2': 'feature', 'T-3': 'feature' });
+    const { body } = await readFrom<CumulativeFlow>(filed, '/api/reports/cumulative-flow?category=bug');
+
+    expect(body.points).toEqual([]);
+  });
+});
+
 describe('GET /api/reports/time-split', () => {
   const REASON_ORDER = ['agent', 'person', 'dependency', 'wip', 'build', 'train', 'runner'];
   const wide = `from=${encodeURIComponent(before(60 * DAY))}`;
@@ -519,6 +575,19 @@ describe('GET /api/reports/time-split', () => {
     const mine = await readFrom<TimeSplit>(state, `/api/reports/time-split?${wide}&projectId=${state.project.id}`);
     expect(mine.body.projects).toHaveLength(1);
     expect(mine.body.projects[0].projectId).toBe(state.project.id);
+  });
+
+  it('narrows to a category, and the three add up to every ticket', async () => {
+    const all = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}`);
+    const counts = await Promise.all(
+      ['feature', 'bug', 'none'].map(async (category) => {
+        const { body } = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}&category=${category}`);
+        return body.tickets.length;
+      }),
+    );
+
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(all.body.tickets.length);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(all.body.tickets.length);
   });
 
   it('narrows to a type', async () => {
