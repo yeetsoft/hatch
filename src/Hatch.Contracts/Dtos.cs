@@ -2959,7 +2959,7 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// </param>
 public record IssueCreateRequest(
     int ProjectId,
-    string Type,
+    string? Type,
     string Title,
     string? Description,
     string? ParentKey,

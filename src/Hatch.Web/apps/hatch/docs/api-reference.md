@@ -622,7 +622,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `unwait` | `todo`, `ticket`. No `was`, for the same reason | `DELETE /todos/{key}/waits/{ticketKey}` |
 | `sent` | `todo`, `comment`: the id of the [draft](#drafts), a whole number. No `was`: two people who both say a draft was sent say the same thing, so it is written once and never clashes | `PUT /issues/{key}/comments/{id}/sent` |
 | `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
-| `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it), `title?`, `description?` | `POST /issues`, filed from the todo; then the todo waits on the ticket; then its `needsTicket` is cleared |
+| `file` | `todo`, `project` (a board's key), `type?` (`work` where left out or blank), `title?`, `description?` | `POST /issues`, filed from the todo; then the todo waits on the ticket; then its `needsTicket` is cleared |
 | `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
 | `time` | `todo`, `startedAt`, `ranSeconds`, optionally `countedSeconds` | Keeps a stretch of the caller's time. No single route - see [Time on a todo](#time-on-a-todo) |
 | `clock` | `on`: `true` or `false`. No `todo`, and no `was`: it names a setting of the sender's own, never a todo | `PUT /me/clock`. A key is refused with the queue's own sentence, `a key may only comment on a todo it has`, as for every kind but `comment`. Its answer's `key` is the empty text |
@@ -1194,7 +1194,8 @@ two dispatch reads (`GET /work/{key}` and `GET /work/next`) carry none. `filedFr
 filed from a todo reads `filedFromKey: null`, and its todo is in `todos`. A todo's own read still says
 what it waits on in `dependsOnKeys` and the ticket it was pulled from in `filedFromKey`.
 
-`IssueCreateRequest` is `ProjectId`, `Type`, `Title`, an optional
+`IssueCreateRequest` is `ProjectId`, `Title`, an optional `Type` (`work` where
+it is left out or `null`; `""` is refused like any unknown type), an optional
 `Description`, `ParentKey`, `ReadyAt`, `DueAt`, `OnePr`, `Priority`,
 `PreApproval`, `FiledFromKey`, `LocalModel` and `TitleLevel` - `OnePr` only on a `story` or a `bug`, refused on anything else,
 `inherit`/`on`/`off` (`on` and `off` 409 under a project whose one-PR policy is

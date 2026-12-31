@@ -4905,6 +4905,21 @@ public class IssuesControllerTests
         Assert.Contains(expected, Reason(result.Result));
     }
 
+    // The request is read from JSON, as the route reads it, so a member left out and a null one are both held.
+    [Theory]
+    [InlineData("""{ "projectId": 0, "title": "a thing" }""")]
+    [InlineData("""{ "projectId": 0, "type": null, "title": "a thing" }""")]
+    public async Task AFilingWithNoType_IsAWorkTicket(string json)
+    {
+        var h = await NewAsync();
+        var request = JsonSerializer.Deserialize<IssueCreateRequest>(json, JsonSerializerOptions.Web)!;
+
+        var result = await h.Issues.CreateIssue(request with { ProjectId = h.ProjectId }, default);
+
+        var filed = Assert.IsType<IssueDto>(Assert.IsType<CreatedAtActionResult>(result.Result).Value);
+        Assert.Equal("work", filed.Type);
+    }
+
     [Fact]
     public async Task AnIssueInAProjectThatDoesNotExist_IsA404()
     {
