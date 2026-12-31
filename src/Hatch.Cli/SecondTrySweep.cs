@@ -3,16 +3,20 @@ using System.Net;
 namespace Hatch.Cli;
 
 /// <summary>
-/// Reads the finished CI runs of every repository this runner drives and tells the board which tests passed
-/// only on a second try - <c>POST /api/second-tries</c>. The merge train calls <see cref="SweepAsync"/> last
+/// Reads the finished CI runs of every repository this runner drives: tells the board which tests passed
+/// only on a second try - <c>POST /api/second-tries</c> - and keeps the project's one bug a nightly run's
+/// failure open, through <see cref="NightlyRunBugs"/>. The merge train calls <see cref="SweepAsync"/> last
 /// on each tick, so a look never delays a merge.
 /// </summary>
 /// <remarks>
 /// <para>What was reported is kept in memory only. After a restart a run is read again and the board answers
-/// <c>known</c> for each case it already holds, which costs the forge calls and nothing else.</para>
+/// <c>known</c> for each second-try case it already holds, and <see cref="NightlyRunBugs"/> finds its bug
+/// already holds the run's link, which costs the forge calls and nothing else.</para>
 ///
 /// <para>The forge is read at most once every <see cref="Every"/> for a checkout, for at most
-/// <see cref="MaxRunsRead"/> runs of the newest hundred, none older than <see cref="Window"/>.</para>
+/// <see cref="MaxRunsRead"/> runs of the newest hundred, none older than <see cref="Window"/>. A project
+/// with its second tries turned off (<c>FilesSecondTryTickets</c>) still gets its runs read for a nightly
+/// failure - the switch governs the second-try half alone.</para>
 /// </remarks>
 public sealed class SecondTrySweep
 {
@@ -30,6 +34,7 @@ public sealed class SecondTrySweep
 
     private readonly Dictionary<string, DateTimeOffset> _lookedAt = new(StringComparer.Ordinal);
     private readonly HashSet<(string Path, long Id, int Attempt)> _done = [];
+    private readonly HashSet<(string Path, long Id, int Attempt)> _nightlyDone = [];
 
     // A complaint that stands between looks, per checkout. The train says a line only when the last tick did
     // not, so one that is not handed over every tick would be said again at every look.
@@ -80,7 +85,6 @@ public sealed class SecondTrySweep
 
             if (OutsidePullRequests.Resolve(checkout.Remote, trunks, projects) is not { } home) continue;
             if (!runtime.Readout.Drives(home.Project.Key)) continue;
-            if (!home.Project.FilesSecondTryTickets) continue;
 
             var canonical = trunks.First(t => t.Remote == checkout.Remote).Canonical;
             var forge = runtime.Forge(checkout.Path, canonical);
@@ -89,7 +93,7 @@ public sealed class SecondTrySweep
             var goOn = true;
             try
             {
-                goOn = await LookAsync(runtime, forge, checkout, said, now, ct);
+                goOn = await LookAsync(runtime, forge, checkout, home.Project.FilesSecondTryTickets, home.Project.Id, said, now, ct);
             }
             catch (Exception e) when (e is HatchException or HttpRequestException)
             {
@@ -102,11 +106,13 @@ public sealed class SecondTrySweep
     }
 
     /// <summary>
-    /// One checkout's look. False where the board does not know the route, and nothing more is worth asking it
-    /// this time.
+    /// One checkout's look: the second-try pass, then - over the same runs, oldest first - the nightly pass.
+    /// False where the board does not know the second-try route, and nothing more is worth asking it about
+    /// second tries this time; the nightly pass still runs first.
     /// </summary>
     private async Task<bool> LookAsync(
-        Runtime runtime, IForge forge, CheckoutEntry checkout, List<string> said, DateTimeOffset now, CancellationToken ct)
+        Runtime runtime, IForge forge, CheckoutEntry checkout, bool filesSecondTries, int projectId,
+        List<string> said, DateTimeOffset now, CancellationToken ct)
     {
         var name = NameOf(checkout);
 
@@ -118,13 +124,20 @@ public sealed class SecondTrySweep
         }
 
         var read = 0;
+        var goOn = true;
+        var nightlyRuns = new List<(FinishedRun Run, IReadOnlyList<string> Messages)>();
+
         foreach (var run in listed.Runs.OrderByDescending(r => r.RanAt))
         {
             ct.ThrowIfCancellationRequested();
 
             // Newest first, so every run after this one is older still.
             if (now - run.RanAt > Window) break;
-            if (_done.Contains((checkout.Path, run.Id, run.Attempt))) continue;
+
+            // The second-try half counts as done where the project has it turned off.
+            var secondTryDone = !filesSecondTries || _done.Contains((checkout.Path, run.Id, run.Attempt));
+            var nightlyDone = _nightlyDone.Contains((checkout.Path, run.Id, run.Attempt));
+            if (secondTryDone && nightlyDone) continue;
             if (read++ >= MaxRunsRead) break;
 
             var marks = await forge.ReadRunMarksAsync(run.Suite, ct);
@@ -133,6 +146,9 @@ public sealed class SecondTrySweep
                 Note(said, $"hatch: could not read the checks of a run in {name} - {marks.Why}");
                 continue;
             }
+
+            if (!nightlyDone) nightlyRuns.Add((run, marks.Nightly ?? []));
+            if (secondTryDone) continue;
 
             var cases = Cases(marks.Messages);
             if (cases.Count == 0)
@@ -160,7 +176,9 @@ public sealed class SecondTrySweep
                         runtime.Say.Complain("hatch: the board cannot take tests that needed a second try yet, so none is reported");
                     }
 
-                    return false;
+                    accepted = false;
+                    goOn = false;
+                    break;
                 }
                 catch (Exception e) when (e is HatchException or HttpRequestException)
                 {
@@ -171,9 +189,27 @@ public sealed class SecondTrySweep
             }
 
             if (accepted) _done.Add((checkout.Path, run.Id, run.Attempt));
+            if (!goOn) break;
         }
 
-        return true;
+        // Oldest first, so a run from before a close is never put on the bug a later run filed.
+        foreach (var (run, messages) in nightlyRuns.OrderBy(r => r.Run.RanAt))
+        {
+            ct.ThrowIfCancellationRequested();
+
+            try
+            {
+                await NightlyRunBugs.LookAsync(runtime, projectId, run, messages, ct);
+                _nightlyDone.Add((checkout.Path, run.Id, run.Attempt));
+            }
+            catch (Exception e) when (e is HatchException or HttpRequestException)
+            {
+                Note(said, $"hatch: could not report a failed nightly run in {name} - {e.Message}");
+                break;
+            }
+        }
+
+        return goOn;
     }
 
     /// <summary>
