@@ -198,6 +198,18 @@ describe('the pages beyond the board', () => {
       expect(['haiku', 'sonnet', 'opus', 'fable'], `playbook ${playbook.id}`).toContain(playbook.model);
     }
   });
+
+  it('builds a work ticket the way it builds a story, To Do to In Progress and In Progress to In Review', () => {
+    // No work ticket is in the sample (HA-3855), so the playbook rows are checked directly: a story
+    // on each row is the proof that a work ticket, which the row names beside it, would be built the same way.
+    const byName = new Map(resolved.statuses.map((s) => [s.name, s.id]));
+    const toInProgress = resolved.playbooks.find((p) => p.fromStatusId === byName.get('To Do') && p.toStatusId === byName.get('In Progress'));
+    const toInReview = resolved.playbooks.find((p) => p.fromStatusId === byName.get('In Progress') && p.toStatusId === byName.get('In Review'));
+    expect(toInProgress?.types, 'To Do -> In Progress').toContain('work');
+    expect(toInProgress?.types, 'To Do -> In Progress').toContain('story');
+    expect(toInReview?.types, 'In Progress -> In Review').toContain('work');
+    expect(toInReview?.types, 'In Progress -> In Review').toContain('story');
+  });
 });
 
 describe('time', () => {

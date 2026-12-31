@@ -1019,8 +1019,8 @@ dropped, not shown off.
 - **Project.** It starts on **Choose a project** the first time, and on the
   project you filed into last for this list after that. The choices are the
   boards you can see, as the phone last read them.
-- **Type.** **epic**, **story**, **task** or **bug**. It starts on **epic**, and
-  on the type you used last for this list after that.
+- **Type.** **work**, **epic**, **story**, **task** or **bug**. It starts on
+  **work**, and on the type you used last for this list after that.
 - **Title** and **Description.** They start as the todo's title and its notes,
   and you can change either before you file. The ticket gets what is in the
   boxes, not what the todo says.
@@ -1918,7 +1918,7 @@ Beside the database, the phone keeps small choices in the browser's own
 storage: whether each fold is open, [the look](#focus-on-one-todo) Focus
 wears, under `peck.focus.look`, and, for each list, the project and type a
 ticket was last filed into, under `peck.hatchit.` and the list's key (the type
-starts on `epic`, and a project Hatch no longer offers reads as none chosen).
+starts on `work`, and a project Hatch no longer offers reads as none chosen).
 None is a todo, so signing out leaves them.
 
 The database also holds the board projects you may file a ticket into, each as

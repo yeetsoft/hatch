@@ -129,7 +129,7 @@ export function HatchItForm({
 
 /**
  * The sheet Hatch it opens: a dialog titled Hatch it, over `todo`. It starts from the todo's title and notes and
- * from the project and type last filed into for `list` (none the first time, and `epic`). Pressing Hatch it queues
+ * from the project and type last filed into for `list` (none the first time, and `work`). Pressing Hatch it queues
  * one `file` change, remembers the choice, shuts, and tells `onFiled`. It changes nothing on the todo, and the
  * ticket files when the change is sent, with signal or without.
  */

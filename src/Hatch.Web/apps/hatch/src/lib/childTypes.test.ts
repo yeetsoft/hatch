@@ -12,8 +12,8 @@ describe('childTypes', () => {
     expect(childTypes('screening')).toEqual([]);
     expect(childTypes('shaping')).toEqual([]);
     expect(childTypes('work')).toEqual(['work', 'story', 'task', 'bug']);
-    expect(childTypes('epic')).toEqual(['epic', 'reflection', 'work', 'story', 'task', 'bug']);
-    expect(childTypes('reflection')).toEqual(['epic', 'work', 'story', 'task', 'bug']);
+    expect(childTypes('epic')).toEqual(['work', 'epic', 'reflection', 'story', 'task', 'bug']);
+    expect(childTypes('reflection')).toEqual(['work', 'epic', 'story', 'task', 'bug']);
     expect(childTypes('story')).toEqual(['task', 'bug']);
     expect(childTypes('bug')).toEqual(['task']);
   });
@@ -52,7 +52,7 @@ describe('clampChild', () => {
   });
 
   it('falls to the first legal type when nothing is picked', () => {
-    expect(clampChild(null, childTypes('epic'))).toBe('epic');
+    expect(clampChild(null, childTypes('epic'))).toBe('work');
     expect(clampChild(null, childTypes('bug'))).toBe('task');
   });
 });

@@ -83,10 +83,11 @@ public class NewIssueWorkTests(ITestOutputHelper output)
             output.WriteLine(steps.ToString());
             await harness.ScreenshotAsync(deadline, "NewIssueWork-band");
             var words = steps.EnumerateArray().Select(s => s.GetProperty("word").GetString()).ToArray();
-            Assert.Equal(["ambition", "epic", "reflection", "brainstorm", "screening", "shaping", "work", "story", "task", "bug"], words);
+            Assert.Equal(["work", "ambition", "epic", "reflection", "brainstorm", "screening", "shaping", "story", "task", "bug"], words);
             Assert.All(steps.EnumerateArray(), s => Assert.True(s.GetProperty("hasTile").GetBoolean(), $"a step has no tile: {steps}"));
 
-            await deadline.BoundAsync("pressing work", () => page.Locator(TypeBand).GetByRole(AriaRole.Button, new() { Name = "work", Exact = true }).ClickAsync());
+            // Work is already the dialog's default, marked and disabled in the band: closing the pill leaves it chosen.
+            await harness.ClickAsync(deadline, TypePill);
             await harness.WaitForHiddenAsync(deadline, TypeBand);
             await deadline.BoundAsync("typing the title", () => page.Locator(Title).FillAsync("The whole of ordering"));
             await harness.ClickAsync(deadline, FileIt);
@@ -100,8 +101,8 @@ public class NewIssueWorkTests(ITestOutputHelper output)
             output.WriteLine("types: " + string.Join("|", rows));
             await harness.ScreenshotAsync(deadline, "NewIssueWork-types");
             Assert.Equal(10, rows.Length);
-            Assert.Contains("work", rows[6], StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("shaping", rows[5], StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("work", rows[0], StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("shaping", rows[6], StringComparison.OrdinalIgnoreCase);
 
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
             var top = await http.GetFromJsonAsync<IssueDto>("/api/issues/ORD-1", Web);

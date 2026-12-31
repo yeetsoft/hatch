@@ -16,14 +16,14 @@ const offered = ['HA', 'AER'];
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the project and type last used for a list', () => {
-  it('is none chosen and an epic, where nothing was kept', () => {
+  it('is none chosen and work, where nothing was kept', () => {
     vi.stubGlobal('localStorage', store());
 
-    expect(readChoice('FERN', offered)).toEqual({ project: null, type: 'epic' });
+    expect(readChoice('FERN', offered)).toEqual({ project: null, type: 'work' });
   });
 
-  it('offers the types the board does, epic first', () => {
-    expect(TYPES).toEqual(['epic', 'story', 'task', 'bug']);
+  it('offers the types the board does, work first', () => {
+    expect(TYPES).toEqual(['work', 'epic', 'story', 'task', 'bug']);
   });
 
   it('is kept under peck.hatchit and the list key, and read back', () => {
@@ -45,7 +45,7 @@ describe('the project and type last used for a list', () => {
 
     expect(readChoice('FERN', offered)).toEqual({ project: 'AER', type: 'task' });
     expect(readChoice('MOSS', offered)).toEqual({ project: 'HA', type: 'bug' });
-    expect(readChoice('OAK', offered)).toEqual({ project: null, type: 'epic' });
+    expect(readChoice('OAK', offered)).toEqual({ project: null, type: 'work' });
   });
 
   it('keeps none chosen as none', () => {
@@ -64,12 +64,12 @@ describe('the project and type last used for a list', () => {
   });
 
   it.each([
-    ['not JSON', 'story', { project: null, type: 'epic' }],
-    ['not an object', '"story"', { project: null, type: 'epic' }],
-    ['null', 'null', { project: null, type: 'epic' }],
-    ['an empty object', '{}', { project: null, type: 'epic' }],
-    ['a type off the list', '{"project":"HA","type":"ambition"}', { project: 'HA', type: 'epic' }],
-    ['a type that is not text', '{"project":"HA","type":3}', { project: 'HA', type: 'epic' }],
+    ['not JSON', 'story', { project: null, type: 'work' }],
+    ['not an object', '"story"', { project: null, type: 'work' }],
+    ['null', 'null', { project: null, type: 'work' }],
+    ['an empty object', '{}', { project: null, type: 'work' }],
+    ['a type off the list', '{"project":"HA","type":"ambition"}', { project: 'HA', type: 'work' }],
+    ['a type that is not text', '{"project":"HA","type":3}', { project: 'HA', type: 'work' }],
     ['a project that is not text', '{"project":7,"type":"bug"}', { project: null, type: 'bug' }],
   ])('reads %s as the default, keeping whichever half is good', (_, stored, expected) => {
     vi.stubGlobal('localStorage', store({ 'peck.hatchit.FERN': stored }));
@@ -88,14 +88,14 @@ describe('the project and type last used for a list', () => {
     };
     vi.stubGlobal('localStorage', broken);
 
-    expect(readChoice('FERN', offered)).toEqual({ project: null, type: 'epic' });
+    expect(readChoice('FERN', offered)).toEqual({ project: null, type: 'work' });
     expect(() => writeChoice('FERN', 'HA', 'story')).not.toThrow();
   });
 
   it('reads as the default where there is no store at all', () => {
     vi.stubGlobal('localStorage', undefined);
 
-    expect(readChoice('FERN', offered)).toEqual({ project: null, type: 'epic' });
+    expect(readChoice('FERN', offered)).toEqual({ project: null, type: 'work' });
     expect(() => writeChoice('FERN', 'HA', 'story')).not.toThrow();
   });
 });

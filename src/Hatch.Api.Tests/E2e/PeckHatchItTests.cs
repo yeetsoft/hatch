@@ -137,7 +137,7 @@ public class PeckHatchItTests(ITestOutputHelper output)
             var started = await MeasureAsync(harness, deadline);
             Assert.Equal("", started.GetProperty("project").GetString());
             Assert.Equal("Choose a project", started.GetProperty("projectShown").GetString());
-            Assert.Equal("epic", started.GetProperty("type").GetString());
+            Assert.Equal("work", started.GetProperty("type").GetString());
             Assert.Equal(Titles[0], started.GetProperty("title").GetString());
             Assert.Equal(Notes[0], started.GetProperty("description").GetString());
             Assert.True(started.GetProperty("sendDisabled").GetBoolean(), "Hatch it was on with no project chosen");

@@ -212,13 +212,13 @@ describe('coverage', () => {
   describe('coverageCells', () => {
     it('Covers: no types listed covers every type', () => {
       expect(coverageCells(row(T, U, [], 'leaf')).map((c) => c.type)).toEqual([
+        'work',
         'ambition',
         'epic',
         'reflection',
         'brainstorm',
         'screening',
         'shaping',
-        'work',
         'story',
         'task',
         'bug',
@@ -346,7 +346,7 @@ describe('coverage', () => {
 
     it('never reads a partly overridden every-type row as unnarrowed', () => {
       expect(note(row(T, U, []), [row(T, U, ['task'], 'leaf')])).toBe(
-        'for leaf ambitions, epics, reflections, brainstorms, screenings, shapings, work tickets, stories and bugs; parent ambitions, epics, reflections, brainstorms, screenings, shapings, work tickets, stories, tasks and bugs',
+        'for leaf work tickets, ambitions, epics, reflections, brainstorms, screenings, shapings, stories and bugs; parent work tickets, ambitions, epics, reflections, brainstorms, screenings, shapings, stories, tasks and bugs',
       );
     });
 

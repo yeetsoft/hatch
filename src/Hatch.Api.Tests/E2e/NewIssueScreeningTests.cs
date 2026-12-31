@@ -93,8 +93,8 @@ public class NewIssueScreeningTests(ITestOutputHelper output)
             output.WriteLine("types: " + string.Join("|", rows));
             await harness.ScreenshotAsync(deadline, "NewIssueScreening-types");
             Assert.Equal(10, rows.Length);
-            Assert.Contains("screening", rows[4], StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("brainstorm", rows[3], StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("screening", rows[5], StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("brainstorm", rows[4], StringComparison.OrdinalIgnoreCase);
 
             // The server took it, with no parent; its page has the pill and no child composer.
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };

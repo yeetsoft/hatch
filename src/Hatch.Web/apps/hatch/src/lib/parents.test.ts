@@ -71,8 +71,8 @@ describe('parentCandidates', () => {
   });
 
   it('offers an epic the ambitions, and an ambition nothing', () => {
-    expect(keys(parentCandidates(board, 'HATCH', 'epic'))).toContain('HATCH-1');
-    expect(board[0].type).toBe('ambition');
+    expect(keys(parentCandidates(board, 'HATCH', 'epic'))).toContain('HATCH-2');
+    expect(board[1].type).toBe('ambition');
     expect(parentCandidates(board, 'HATCH', 'ambition')).toEqual([]);
     expect(parentCandidates(board, 'HATCH', 'brainstorm')).toEqual([]);
     expect(parentCandidates(board, 'HATCH', 'screening')).toEqual([]);

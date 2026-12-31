@@ -110,9 +110,9 @@ public class ChildComposerPillTests(ITestOutputHelper output)
             var read = await harness.EvaluateAsync<JsonElement>(deadline, "reading the band", ReadScript);
             output.WriteLine(read.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-epic-open");
-            Assert.Equal(["epic", "reflection", "work", "story", "task", "bug"], Steps(read));
-            Assert.Equal("epic", read.GetProperty("pill").GetString());
-            Assert.Equal("Type: epic. Type of the new child", read.GetProperty("pillLabel").GetString());
+            Assert.Equal(["work", "epic", "reflection", "story", "task", "bug"], Steps(read));
+            Assert.Equal("work", read.GetProperty("pill").GetString());
+            Assert.Equal("Type: work. Type of the new child", read.GetProperty("pillLabel").GetString());
             Assert.Equal(0, read.GetProperty("overflow").GetInt32());
             AssertBandIsOnItsOwnRow(read);
 
