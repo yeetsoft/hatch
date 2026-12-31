@@ -32,7 +32,10 @@ public static class TrunkFixReasons
     /// <summary>A pre-approved issue already in flight was elected to carry the fix, and no bug was filed.</summary>
     public const string Elected = "elected";
 
-    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred, Elected, Ticked, Unticked, Replaced];
+    /// <summary>An elected issue was let go because no runner worked it for <see cref="TrunkFixQuiet.Window"/>; a bug is filed in its place.</summary>
+    public const string Quiet = "quiet";
+
+    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred, Elected, Ticked, Unticked, Replaced, Quiet];
 }
 
 /// <summary>
@@ -350,12 +353,18 @@ public static class TrunkFixes
         Stage(db, issue.Id, row, TrunkOutages.FixKey(row), null, why, actor, now);
         row.FixIssueId = null;
         row.FixIssue = null;
+        row.FixWhy = null;
+        row.FixNamedAt = null;
+        row.FixQuietToldAt = null;
     }
 
     /// <summary>Names <paramref name="issue"/> as the fix for <paramref name="row"/> and stages the event on it. Not saved.</summary>
     public static void Name(HatchContext db, EfHatchTrunkBuild row, EfHatchIssue issue, string projectKey, string why, string actor, DateTimeOffset now)
     {
         row.FixIssueId = issue.Id;
+        row.FixWhy = why;
+        row.FixNamedAt = now;
+        row.FixQuietToldAt = null;
         Stage(db, issue.Id, row, null, IssueKey.Format(projectKey, issue.Number), why, actor, now);
     }
 
@@ -369,4 +378,28 @@ public static class TrunkFixes
             Payload = JsonSerializer.Serialize(IssueEventPayload.TrunkFixChanged(row.Trunk, row.Canonical, row.Sha, from, to, why)),
             At = now,
         });
+}
+
+/// <summary>
+/// How long a named fix may go without a runner before the board acts on it (<see cref="TrunkFixSweepJob"/>).
+/// </summary>
+public static class TrunkFixQuiet
+{
+    /// <summary>How long no runner may have worked the named issue.</summary>
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// When a runner last worked <paramref name="issue"/> as the named fix: the later of its last heartbeat and the
+    /// moment it was named, so a fix is given the whole window from the day it is named. A fix named before the name's
+    /// time was kept counts from when the trunk began failing, else from the sha's first sighting.
+    /// </summary>
+    public static DateTimeOffset LastWorked(EfHatchTrunkBuild row, EfHatchIssue issue)
+    {
+        var named = row.FixNamedAt ?? row.FailingSince ?? row.ShaSince;
+        return issue.ClaimHeartbeatAt is { } beat && beat > named ? beat : named;
+    }
+
+    /// <summary>Whether no runner has worked the named issue for <see cref="Window"/>.</summary>
+    public static bool IsQuiet(EfHatchTrunkBuild row, EfHatchIssue issue, DateTimeOffset now) =>
+        now - LastWorked(row, issue) >= Window;
 }

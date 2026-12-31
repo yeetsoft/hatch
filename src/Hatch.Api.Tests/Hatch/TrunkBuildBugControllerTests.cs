@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -640,13 +642,13 @@ public class TrunkBuildBugControllerTests
 
     private static async Task<EfHatchIssue> IssueAsync(
         Harness h, EfHatchStatus status, long rank = 1, string type = "story", int preApproval = PreApprovalLevels.PreApproved,
-        long? parentId = null)
+        long? parentId = null, int? projectId = null)
     {
-        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == (projectId ?? h.ProjectId));
         var number = project.NextIssueNumber++;
         var issue = new EfHatchIssue
         {
-            ProjectId = h.ProjectId, Number = number, Type = type, Title = $"issue {number}", StatusId = status.Id, Rank = rank,
+            ProjectId = project.Id, Number = number, Type = type, Title = $"issue {number}", StatusId = status.Id, Rank = rank,
             PreApproval = preApproval, ParentId = parentId, CreatedBy = "t", CreatedAt = Now, UpdatedAt = Now,
         };
         h.Db.Issues.Add(issue);
@@ -654,11 +656,16 @@ public class TrunkBuildBugControllerTests
         return issue;
     }
 
-    /// <summary>A review row whose branch merges cleanly, with its build at <paramref name="build"/>, or unread when null.</summary>
+    /// <summary>
+    /// A review row whose branch merges cleanly, with its build at <paramref name="build"/>, or unread when null. A
+    /// failed build fails <paramref name="buildFails"/>, which is what the trunk fails unless said otherwise.
+    /// </summary>
     private static async Task<EfHatchIssue> ReviewRowAsync(
-        Harness h, EfHatchStatus review, string? build, long rank = 1, string merge = MergeVerdicts.Clean)
+        Harness h, EfHatchStatus review, string? build, long rank = 1, string merge = MergeVerdicts.Clean,
+        string[]? buildFails = null, string type = "story", int preApproval = PreApprovalLevels.PreApproved,
+        long? parentId = null, int? projectId = null)
     {
-        var issue = await IssueAsync(h, review, rank);
+        var issue = await IssueAsync(h, review, rank, type, preApproval, parentId, projectId);
         var sha = new string('b', 40);
         h.Db.MergeChecks.Add(new EfHatchMergeCheck
         {
@@ -670,7 +677,11 @@ public class TrunkBuildBugControllerTests
             h.Db.BuildChecks.Add(new EfHatchBuildCheck
             {
                 IssueId = issue.Id, Remote = Canonical, Canonical = Canonical, Branch = "aer-1-thing", Sha = sha, ShaSince = Now,
-                Verdict = build, CheckedAt = Now, Runner = "box:/work/repo", CheckedBy = "runner",
+                Verdict = build,
+                Failing = build == BuildVerdicts.Failed
+                    ? EfHatchBuildCheck.WriteFailing((buildFails ?? ["api", "CI"]).Select(n => new FailingCheckDto(n, null)).ToList())
+                    : null,
+                CheckedAt = Now, Runner = "box:/work/repo", CheckedBy = "runner",
             });
         await h.Db.SaveChangesAsync();
         return issue;
@@ -723,17 +734,61 @@ public class TrunkBuildBugControllerTests
     }
 
     [Fact]
-    public async Task AKey_ElectsAConflictedReviewRow()
+    public async Task ABranchThatOnlyConflicts_IsNotElected_AndABugIsFiled()
     {
         var f = await FlightAsync();
-        var carrier = await ReviewRowAsync(f.H, f.Review, null, merge: MergeVerdicts.Conflicted);
+        await ReviewRowAsync(f.H, f.Review, null, merge: MergeVerdicts.Conflicted);
+
+        await AssertFiledAsync(f);
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ABuildThatFailsMoreThanTheTrunkDoes_IsElected()
+    {
+        var f = await FlightAsync();
+        var carrier = await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, buildFails: ["api", "CI", "lint"]);
 
         Assert.Equal("elected", (await PressAsync(f)).TrunkFixWhy);
         Assert.Equal(carrier.Id, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
     }
 
+    [Theory]
+    [InlineData("api")]
+    [InlineData("lint")]
+    public async Task ABuildThatDoesNotFailEveryCheckTheTrunkFails_IsNotElected_AndABugIsFiled(string fails)
+    {
+        var f = await FlightAsync();
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, buildFails: [fails]);
+
+        await AssertFiledAsync(f);
+    }
+
     [Fact]
-    public async Task AReviewRow_BeatsACodeColumnRow_WhateverTheirRanks()
+    public async Task AStalledReviewRow_IsNotElected_AndABugIsFiled()
+    {
+        var f = await FlightAsync();
+        var stalled = await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed);
+        stalled.StalledAt = Now.AddMinutes(-5);
+        await f.H.Db.SaveChangesAsync();
+
+        await AssertFiledAsync(f);
+    }
+
+    [Fact]
+    public async Task OnceAnElectedIssueHasBeenLetGo_NoOtherIsElected_AndABugIsFiled()
+    {
+        var f = await FlightAsync();
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed);
+        f.Row.ElectionClosed = true;
+        await f.H.Db.SaveChangesAsync();
+
+        await AssertFiledAsync(f);
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AReviewRow_IsElected_AndACodeColumnRowRankedBeforeItIsLeftAlone()
     {
         var f = await FlightAsync();
         await IssueAsync(f.H, f.Doing, rank: 1);
@@ -757,16 +812,13 @@ public class TrunkBuildBugControllerTests
     }
 
     [Fact]
-    public async Task ARowInACodeColumn_IsElected_AndTheCommentSaysItCarriesTheFixOnceItsPullRequestMerges()
+    public async Task ARowInACodeColumn_IsNeverElected_AndABugIsFiled()
     {
         var f = await FlightAsync();
-        var building = await IssueAsync(f.H, f.Doing);
+        await IssueAsync(f.H, f.Doing);
 
-        var dto = await PressAsync(f);
-
-        Assert.Equal("elected", dto.TrunkFixWhy);
-        Assert.Equal(building.Id, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
-        Assert.Contains("own pull request merges", (await f.H.Db.Comments.SingleAsync()).Body);
+        await AssertFiledAsync(f);
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
     }
 
     [Fact]
@@ -814,8 +866,8 @@ public class TrunkBuildBugControllerTests
         var inbox = await f.H.Db.Statuses.SingleAsync(s => s.Name == "inbox");
         var parent = why == Passed.OnePrTask ? await IssueAsync(f.H, inbox, rank: 1) : null;
         if (parent is not null) parent.OnePullRequest = true;
-        var issue = await IssueAsync(
-            f.H, f.Doing, type: why == Passed.OnePrTask ? "task" : "story",
+        var issue = await ReviewRowAsync(
+            f.H, f.Review, BuildVerdicts.Failed, type: why == Passed.OnePrTask ? "task" : "story",
             preApproval: why == Passed.Express ? PreApprovalLevels.Express : PreApprovalLevels.PreApproved,
             parentId: parent?.Id);
 
@@ -849,8 +901,8 @@ public class TrunkBuildBugControllerTests
     public async Task APassedOverIssue_DoesNotStopALaterOneBeingElected()
     {
         var f = await FlightAsync();
-        await IssueAsync(f.H, f.Doing, rank: 1, preApproval: PreApprovalLevels.Express);
-        var next = await IssueAsync(f.H, f.Doing, rank: 2);
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, rank: 1, preApproval: PreApprovalLevels.Express);
+        var next = await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, rank: 2);
 
         await PressAsync(f);
 
@@ -862,12 +914,7 @@ public class TrunkBuildBugControllerTests
     {
         var f = await FlightAsync();
         var otherId = await f.H.NewProjectAsync("OTH");
-        f.H.Db.Issues.Add(new EfHatchIssue
-        {
-            ProjectId = otherId, Number = 1, Type = "story", Title = "elsewhere", StatusId = f.Doing.Id, Rank = 1,
-            PreApproval = PreApprovalLevels.PreApproved, CreatedBy = "t", CreatedAt = Now, UpdatedAt = Now,
-        });
-        await f.H.Db.SaveChangesAsync();
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, projectId: otherId);
 
         await AssertFiledAsync(f);
     }
@@ -889,7 +936,7 @@ public class TrunkBuildBugControllerTests
     public async Task AKeyWithAutoFilingOff_IsRefusedWithTodaysSentence_EvenWhereACandidateStands()
     {
         var f = await FlightAsync(autoFiling: false);
-        await IssueAsync(f.H, f.Doing);
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed);
 
         var reason = Assert.IsType<BadRequestObjectResult>((await f.H.Bug.PostBug(f.Row.Id, null, default)).Result).Value!.ToString();
 
@@ -919,7 +966,7 @@ public class TrunkBuildBugControllerTests
         var f = await FlightAsync();
         (await f.H.Db.Projects.SingleAsync(p => p.Id == f.H.ProjectId)).Landing = Landings.Trunk;
         await f.H.Db.SaveChangesAsync();
-        await IssueAsync(f.H, f.Doing);
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed);
 
         await AssertFiledAsync(f);
     }
@@ -938,9 +985,194 @@ public class TrunkBuildBugControllerTests
         Assert.Single(await f.H.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.TrunkFixChanged).ToListAsync());
     }
 
+
+    // ---- The sweep: an elected issue no runner works is let go ----
+
+    private static readonly TimeSpan Quiet = TimeSpan.FromMinutes(31);
+
+    private static async Task<EfHatchTrunkBuild> RowAsync(Flight f) => await f.H.Db.TrunkBuilds.AsNoTracking().SingleAsync();
+
+    private static async Task<EfHatchIssue> ElectedAsync(Flight f)
+    {
+        var carrier = await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed);
+        Assert.Equal("elected", (await PressAsync(f)).TrunkFixWhy);
+        return carrier;
+    }
+
+    [Fact]
+    public async Task ASweep_LetsGoAnElectedIssueNoRunnerHasWorked_FilesTheBug_AndClosesTheElection()
+    {
+        var f = await FlightAsync();
+        var carrier = await ElectedAsync(f);
+
+        f.H.Time.Advance(Quiet);
+        await f.H.SweepAsync();
+
+        var row = await RowAsync(f);
+        Assert.True(row.ElectionClosed);
+        Assert.Equal("filed", row.FixWhy);
+        var bug = await f.H.Db.Issues.SingleAsync(i => i.Id == row.FixIssueId);
+        Assert.Equal("bug", bug.Type);
+        Assert.Equal("Build failing on main", bug.Title);
+
+        var letGo = Assert.Single(await f.H.Db.IssueEvents
+            .Where(e => e.IssueId == carrier.Id && e.Kind == EfHatchIssueEvent.TrunkFixChanged && e.Actor == "Hatch").ToListAsync());
+        var payload = IssueEventPayload.Parse(letGo.Payload)!.Value;
+        Assert.Equal("quiet", payload.GetProperty("why").GetString());
+        Assert.Equal(JsonValueKind.Null, payload.GetProperty("to").ValueKind);
+
+        var comment = Assert.Single(await f.H.Db.Comments.Where(c => c.IssueId == carrier.Id && c.Author == "Hatch").ToListAsync());
+        Assert.Contains("no longer carries the fix", comment.Body);
+        Assert.Contains("30 minutes", comment.Body);
+        Assert.Contains(await KeyOfAsync(f.H, bug.Id), comment.Body);
+    }
+
+    [Fact]
+    public async Task AfterAQuietLetGo_NoOtherIssueIsElected_UntilTheTrunkPasses()
+    {
+        var f = await FlightAsync();
+        await ElectedAsync(f);
+        f.H.Time.Advance(Quiet);
+        await f.H.SweepAsync();
+
+        // The filed bug is let go again, and another good candidate stands: still none is chosen.
+        var other = await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, rank: 2);
+        var tracked = await f.H.Db.TrunkBuilds.SingleAsync();
+        tracked.FixIssueId = null;
+        await f.H.Db.SaveChangesAsync();
+
+        var dto = await PressAsync(f);
+
+        Assert.Equal("filed", dto.TrunkFixWhy);
+        Assert.NotEqual(other.Id, (await RowAsync(f)).FixIssueId);
+    }
+
+    [Fact]
+    public async Task ASweep_LeavesAnElectedIssue_ThatHasBeenWorkedWithinTheWindow()
+    {
+        var f = await FlightAsync();
+        var carrier = await ElectedAsync(f);
+
+        f.H.Time.Advance(TimeSpan.FromMinutes(29));
+        await f.H.SweepAsync();
+        Assert.Equal(carrier.Id, (await RowAsync(f)).FixIssueId);
+
+        // A runner heard from at minute 25 starts the window again.
+        (await f.H.Db.Issues.SingleAsync(i => i.Id == carrier.Id)).ClaimHeartbeatAt = Now.AddMinutes(25);
+        await f.H.Db.SaveChangesAsync();
+        f.H.Time.Advance(TimeSpan.FromMinutes(10));
+        await f.H.SweepAsync();
+        var row = await RowAsync(f);
+        Assert.Equal(carrier.Id, row.FixIssueId);
+        Assert.False(row.ElectionClosed);
+
+        f.H.Time.Advance(TimeSpan.FromMinutes(25));
+        await f.H.SweepAsync();
+        Assert.True((await RowAsync(f)).ElectionClosed);
+    }
+
+    [Fact]
+    public async Task ASweep_KeepsTheFix_OnAnIssueWhoseBuildIsStillRunning()
+    {
+        var f = await FlightAsync();
+        var carrier = await ElectedAsync(f);
+        (await f.H.Db.BuildChecks.SingleAsync(b => b.IssueId == carrier.Id)).Verdict = BuildVerdicts.Pending;
+        await f.H.Db.SaveChangesAsync();
+
+        f.H.Time.Advance(Quiet);
+        await f.H.SweepAsync();
+
+        var row = await RowAsync(f);
+        Assert.Equal(carrier.Id, row.FixIssueId);
+        Assert.False(row.ElectionClosed);
+    }
+
+    [Fact]
+    public async Task ASweep_KeepsTheFix_OnAnIssueOnItsWayToMerging()
+    {
+        var f = await FlightAsync();
+        var carrier = await ElectedAsync(f);
+        var merging = await f.H.AddStatusAsync("merging", sortOrder: 18, isProtected: true);
+        (await f.H.Db.Issues.SingleAsync(i => i.Id == carrier.Id)).StatusId = merging.Id;
+        await f.H.Db.SaveChangesAsync();
+
+        f.H.Time.Advance(Quiet);
+        await f.H.SweepAsync();
+
+        var row = await RowAsync(f);
+        Assert.Equal(carrier.Id, row.FixIssueId);
+        Assert.False(row.ElectionClosed);
+    }
+
+    [Fact]
+    public async Task ASweep_LetsGoWithNoBug_WhereAutoFilingHasSinceBeenTurnedOff()
+    {
+        var f = await FlightAsync();
+        var carrier = await ElectedAsync(f);
+        await f.H.ConfigureAutoHealAsync(false);
+
+        f.H.Time.Advance(Quiet);
+        await f.H.SweepAsync();
+
+        var row = await RowAsync(f);
+        Assert.Null(row.FixIssueId);
+        Assert.True(row.ElectionClosed);
+        Assert.Equal(1, await f.H.Db.Issues.CountAsync());
+        Assert.Contains("No bug was filed", (await f.H.Db.Comments.SingleAsync(c => c.IssueId == carrier.Id && c.Author == "Hatch")).Body);
+    }
+
+    [Theory]
+    [InlineData("filed")]
+    [InlineData("ticked")]
+    public async Task ASweep_NeverLetsGoABugOrATickedIssue_ButTellsPeopleOnceForEachQuietSpell(string why)
+    {
+        var f = await FlightAsync();
+        var issue = await IssueAsync(f.H, f.Doing);
+        var row = await f.H.Db.TrunkBuilds.SingleAsync();
+        row.FixIssueId = issue.Id;
+        row.FixWhy = why;
+        row.FixNamedAt = Now;
+        await f.H.Db.SaveChangesAsync();
+
+        f.H.Time.Advance(TimeSpan.FromMinutes(29));
+        await f.H.SweepAsync();
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+
+        f.H.Time.Advance(TimeSpan.FromMinutes(2));
+        await f.H.SweepAsync();
+        await f.H.SweepAsync();
+
+        var stored = await RowAsync(f);
+        Assert.Equal(issue.Id, stored.FixIssueId);
+        Assert.False(stored.ElectionClosed);
+        Assert.NotNull(stored.FixQuietToldAt);
+        var told = Assert.Single(await f.H.Db.Comments.ToListAsync());
+        Assert.Equal("Hatch", told.Author);
+        Assert.Equal(issue.Id, told.IssueId);
+        Assert.Contains("does not let it go", told.Body);
+
+        // A runner works it, goes quiet again, and people hear of that spell too.
+        f.H.Time.Advance(TimeSpan.FromMinutes(1));
+        (await f.H.Db.Issues.SingleAsync(i => i.Id == issue.Id)).ClaimHeartbeatAt = f.H.Time.GetUtcNow();
+        await f.H.Db.SaveChangesAsync();
+        f.H.Time.Advance(Quiet);
+        await f.H.SweepAsync();
+        Assert.Equal(2, await f.H.Db.Comments.CountAsync());
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
+
+    private sealed class FailureLog(List<Exception> failures) : ILogger<TrunkFixSweepJob>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (exception is not null) failures.Add(exception);
+        }
+    }
 
     private sealed class Harness
     {
@@ -949,6 +1181,17 @@ public class TrunkBuildBugControllerTests
         public required StubActorDirectory Actors { get; init; }
         public required int ProjectId { get; init; }
         public required MergeCheckControllerTests.StubCallerIdentity Caller { get; init; }
+        public required FakeTimeProvider Time { get; init; }
+
+        public List<Exception> Failures { get; } = [];
+
+        /// <summary>The sweep, which swallows what it cannot do and says so in its log: a failure is kept here and fails the test.</summary>
+        public async Task SweepAsync()
+        {
+            var logger = new FailureLog(Failures);
+            await new TrunkFixSweepJob(Db, new RankService(Db), Actors, TestClaims.With(), Time, logger).RunAsync(default);
+            Assert.Empty(Failures);
+        }
 
         private int nextRepoOrder = 1;
 
@@ -1051,6 +1294,7 @@ public class TrunkBuildBugControllerTests
             Actors = actors,
             ProjectId = hatch.Id,
             Caller = caller,
+            Time = time,
         };
     }
 
