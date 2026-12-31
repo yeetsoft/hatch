@@ -2041,7 +2041,7 @@ public class EfHatchIssue
     /// report's filter - it is this set that is meant. Declared before
     /// <see cref="Types"/>, which is built from it.
     /// </summary>
-    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "screening", "shaping", "story", "task", "bug"];
+    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "screening", "shaping", "work", "story", "task", "bug"];
 
     /// <summary>
     /// The types a changelog leaves out: they ship nothing, so closing one is
@@ -2080,11 +2080,13 @@ public class EfHatchIssue
             ["screening"] = [],
             // A shaping drafts an area's next levels and files nothing under itself: it hangs under nothing, and no type lists it.
             ["shaping"] = [],
+            // A work ticket hangs under another work ticket at any depth, or under an epic or a reflection.
+            ["work"] = ["work", "epic", "reflection"],
             ["epic"] = ["epic", "reflection", "ambition"],
             ["reflection"] = ["epic"],
-            ["story"] = ["epic", "reflection"],
-            ["task"] = ["story", "bug", "epic", "reflection"],
-            ["bug"] = ["epic", "story", "reflection"],
+            ["story"] = ["work", "epic", "reflection"],
+            ["task"] = ["work", "story", "bug", "epic", "reflection"],
+            ["bug"] = ["work", "epic", "story", "reflection"],
             // A todo hangs under nothing, and no type lists it as a parent.
             ["todo"] = [],
         };

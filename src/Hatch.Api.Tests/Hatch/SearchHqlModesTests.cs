@@ -63,6 +63,20 @@ public class SearchHqlModesTests : SearchHqlTestBase
         Assert.Equal(9, (await h.SearchAsync(null, mode: "TEXT")).Total);
     }
 
+    [Fact]
+    public async Task AWorkTicket_IsFoundByTypeEqualsWork_AndByTypeIn()
+    {
+        var h = await NewAsync();
+        var work = await h.FileAsync(h.AerId, "work", "a size of work");
+        await h.FileAsync(h.AerId, "work", "a part of it", parentKey: work.Key);
+
+        var key = work.Key;
+        Assert.Equal(2, (await h.SearchAsync("type = work", mode: "hql")).Total);
+        Assert.Equal(2, (await h.SearchAsync("type in (work, bug)", mode: "hql")).Hits.Count(x => x.Card.Type == "work"));
+        Assert.Equal(2, (await h.SearchAsync("type = work", mode: null)).Total);
+        Assert.Contains(key, await h.KeysAsync("type = work"));
+    }
+
     // ---- Auto ----
 
     [Fact]
@@ -95,7 +109,7 @@ public class SearchHqlModesTests : SearchHqlTestBase
     }
 
     [Theory]
-    [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, brainstorm, screening, shaping, story, task, bug - not \"epik\"")]
+    [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, brainstorm, screening, shaping, work, story, task, bug - not \"epik\"")]
     [InlineData("status = nowhere", "column 10: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
     [InlineData("type < epic", "column 6: type does not take < - it takes =, !=, in, not in")]
     public async Task NoMode_RefusesAQueryOfFieldsWithABadValueOrOperator_AsHqlModeDoes(string q, string sentence)
@@ -162,9 +176,9 @@ public class SearchHqlModesTests : SearchHqlTestBase
     [InlineData("type = epic)", "column 12: this closing bracket has no opening bracket")]
     [InlineData("type in ()", "column 10: a list needs at least one value")]
     [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, question, contribution, created, updated, closed, ready, due, text, title, creator, priority")]
-    [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, brainstorm, screening, shaping, story, task, bug - not \"epik\"")]
-    [InlineData("type = todo", "column 8: an issue is one of ambition, epic, reflection, brainstorm, screening, shaping, story, task, bug - not \"todo\"")]
-    [InlineData("type in (epic, todo)", "column 16: an issue is one of ambition, epic, reflection, brainstorm, screening, shaping, story, task, bug - not \"todo\"")]
+    [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, brainstorm, screening, shaping, work, story, task, bug - not \"epik\"")]
+    [InlineData("type = todo", "column 8: an issue is one of ambition, epic, reflection, brainstorm, screening, shaping, work, story, task, bug - not \"todo\"")]
+    [InlineData("type in (epic, todo)", "column 16: an issue is one of ambition, epic, reflection, brainstorm, screening, shaping, work, story, task, bug - not \"todo\"")]
     [InlineData("status = nowhere", "column 10: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
     [InlineData("project = ZZZ", "column 11: there is no project ZZZ")]
     [InlineData("key = ZZZ-1", "column 7: there is no ZZZ-1")]

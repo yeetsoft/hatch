@@ -15460,6 +15460,11 @@ button.hatch-steer-bar__item[aria-current='true'] {
   border-left-color: var(--type-shaping);
 }
 
+.hatch-type-pill-band.work {
+  background: color-mix(in srgb, var(--type-work) 10%, var(--card));
+  border-left-color: var(--type-work);
+}
+
 .hatch-type-pill-band.story {
   background: color-mix(in srgb, var(--type-story) 10%, var(--card));
   border-left-color: var(--type-story);

@@ -288,6 +288,53 @@ public class ChatMentionFilerTests
     }
 
     [Theory]
+    [InlineData("make this work on phones")]
+    [InlineData("Work queue is slow")]
+    [InlineData("Make the work list sortable")]
+    [InlineData("Work on the login page")]
+    [InlineData("Add a way to work offline")]
+    public void TheBareWordWork_IsJustAWord(string text)
+    {
+        var read = ChatFilingText.Read(text, ["HA"], null);
+
+        Assert.Equal("story", read.Type);
+        Assert.Equal(char.ToUpperInvariant(text[0]) + text[1..], read.Title);
+    }
+
+    [Theory]
+    [InlineData("type: work\nLogin is slow", "Login is slow")]
+    [InlineData("file this as work", "")]
+    [InlineData("work: split up search", "Split up search")]
+    [InlineData("a work ticket for faster search", "Faster search")]
+    [InlineData("create a work ticket for faster search", "Faster search")]
+    [InlineData("work ticket: faster search", "Faster search")]
+    public void WorkSaidAsAType_FilesAWorkTicket(string text, string title)
+    {
+        var read = ChatFilingText.Read(text, ["HA"], null);
+
+        Assert.Equal("work", read.Type);
+        Assert.Equal(title, read.Title);
+    }
+
+    [Fact]
+    public void TheMessageThatSaysAsWork_ButTitlesTheRest_FilesAWorkTicket()
+    {
+        var read = ChatFilingText.Read("Faster search, file this as work", ["HA"], null);
+
+        Assert.Equal("work", read.Type);
+        Assert.Equal("Faster search", read.Title);
+    }
+
+    [Fact]
+    public void TheWorkspacesOwnEmoji_StillNamesAWorkTicket()
+    {
+        var read = ChatFilingText.Read("🧩 faster search", ["HA"], null);
+
+        Assert.Equal("work", read.Type);
+        Assert.Equal("Faster search", read.Title);
+    }
+
+    [Theory]
     [InlineData("make an ha epic for faster search", "HA", "epic", "Faster search")]
     [InlineData("create a ha issue for faster search", "HA", "story", "Faster search")]
     [InlineData("map bug: search ignores case", "MAP", "bug", "Search ignores case")]
@@ -864,6 +911,8 @@ public class ChatMentionFilerTests
     [InlineData("Fix the MAP spacing", null)]
     [InlineData("like HA-12, the page is blank", null)]
     [InlineData("a map page", null)]
+    [InlineData("a MAP work ticket for the page", "MAP")]
+    [InlineData("a MAP work queue", null)]
     [InlineData("QZ ticket for the clutch project", null)]
     public void TheMessage_NamesAProject_ByKeyThenByName(string text, string? key)
     {

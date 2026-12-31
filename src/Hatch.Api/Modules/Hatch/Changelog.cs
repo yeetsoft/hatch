@@ -13,9 +13,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public static class Changelog
 {
-    /// <summary>Story, bug, task - the brief's reading order for a day's fixes.
+    /// <summary>Work, story, bug, task - the brief's reading order for a day's fixes, the work ticket first as the largest.
     /// Deliberately not <see cref="EfHatchIssue.Types"/>, which is a picker's order.</summary>
-    private static readonly string[] FixTypeOrder = ["story", "bug", "task"];
+    private static readonly string[] FixTypeOrder = ["work", "story", "bug", "task"];
 
     /// <summary>
     /// What a file Hatch wrote opens with - what the judge of a stored file

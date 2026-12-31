@@ -263,12 +263,14 @@ public static class ChatFilingText
             var word = end < 0 ? rest : rest[..end];
             var bare = word.TrimEnd(':', ',', '.');
             var after = end < 0 ? "" : rest[end..].TrimStart(Spaces);
-            var next = Bare(Regex.Match(after, @"^\S*", RegexOptions.None, Limit).Value);
+            var nextRaw = Regex.Match(after, @"^\S*", RegexOptions.None, Limit).Value;
+            var next = Bare(nextRaw);
+            var nextAfter = Bare(Regex.Match(after[nextRaw.Length..].TrimStart(Spaces), @"^\S*", RegexOptions.None, Limit).Value);
 
             // An emoji's name ends in a colon of its own, so it is read whole.
-            if (type is null && (TypeWord(bare) ?? ChatTypeEmoji.TypeOf(word.TrimEnd(',', '.'), typeEmoji) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)) is { } named)
+            if (type is null && (TypeWordHere(word, bare, next) ?? ChatTypeEmoji.TypeOf(word.TrimEnd(',', '.'), typeEmoji) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)) is { } named)
                 type = named;
-            else if (key is null && FrontKey(bare, word, next, projectKeys, typeEmoji) is { } found)
+            else if (key is null && FrontKey(bare, word, nextRaw, nextAfter, projectKeys, typeEmoji) is { } found)
                 key = found;
             else
                 break;
@@ -404,15 +406,19 @@ public static class ChatFilingText
     /// in another case only where a colon or a type follows it ("demo: ...", "demo bug ..."), since a
     /// short key in lower case is often just a word ("it crashes").
     /// </summary>
-    private static string? FrontKey(string bare, string word, string next, IReadOnlyList<string> projectKeys, string? typeEmoji)
+    private static string? FrontKey(string bare, string word, string nextRaw, string nextAfter, IReadOnlyList<string> projectKeys, string? typeEmoji)
     {
         if (projectKeys.FirstOrDefault(k => string.Equals(k, bare, StringComparison.Ordinal)) is { } exact) return exact;
-        if (!word.EndsWith(':') && !NamesAType(next, typeEmoji) && !TicketWords.Contains(next)) return null;
+        if (!word.EndsWith(':') && !NamesAType(nextRaw, nextAfter, typeEmoji) && !TicketWords.Contains(Bare(nextRaw))) return null;
         return projectKeys.FirstOrDefault(k => string.Equals(k, bare, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static bool NamesAType(string word, string? typeEmoji) =>
-        word.Length > 0 && (TypeWord(word) ?? Synonym(word) ?? ChatTypeEmoji.TypeOf(word, typeEmoji)) is not null;
+    /// <summary>
+    /// Whether <paramref name="raw"/>, as written and so with any colon, names a type, given the bare
+    /// word after it. See <see cref="TypeWordHere"/> for "work".
+    /// </summary>
+    private static bool NamesAType(string raw, string following, string? typeEmoji) =>
+        Bare(raw) is { Length: > 0 } word && (TypeWordHere(raw, word, following) ?? Synonym(word) ?? ChatTypeEmoji.TypeOf(word, typeEmoji)) is not null;
 
     /// <summary>
     /// The first line with the request taken off its front - "create a new DEMO ticket for" - and the
@@ -441,6 +447,7 @@ public static class ChatFilingText
         var end = 0;
 
         string BareAt(int at) => at < words.Count ? Bare(words[at].Value) : "";
+        string NextRaw(int at) => at + 1 < words.Count ? words[at + 1].Value : "";
         bool PunctuationAt(int at) => at < words.Count && BareAt(at).Length == 0;
         string? KeyAt(int at, bool anyCase) => at < words.Count
             ? projectKeys.FirstOrDefault(k => string.Equals(k, BareAt(at), anyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
@@ -463,7 +470,7 @@ public static class ChatFilingText
 
             var next = BareAt(i + 1);
             var ticket = TicketWords.Contains(bare);
-            var named = TypeWord(bare) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)
+            var named = TypeWordHere(word, bare, next) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)
                 ?? (Synonym(bare) is { } like && (word.EndsWith(':') || PunctuationAt(i + 1) || Joins.Contains(next) || TypeTails.Contains(next)) ? like : null);
 
             if (!asked && (named is not null || ticket))
@@ -509,9 +516,9 @@ public static class ChatFilingText
 
             if (!asked && KeyAt(i, anyCase: false) is { } exact)
                 key ??= exact;
-            else if (!asked && (NamesAType(next, typeEmoji) || TicketWords.Contains(next)) && KeyAt(i, anyCase: true) is { } any)
+            else if (!asked && (NamesAType(NextRaw(i), BareAt(i + 2), typeEmoji) || TicketWords.Contains(next)) && KeyAt(i, anyCase: true) is { } any)
                 key ??= any;
-            else if (!asked && KeyLike.IsMatch(bare) && (TicketWords.Contains(next) || NamesAType(next, typeEmoji)))
+            else if (!asked && KeyLike.IsMatch(bare) && (TicketWords.Contains(next) || NamesAType(NextRaw(i), BareAt(i + 2), typeEmoji)))
             {
                 // A key the workspace does not carry: part of the request, never the project.
             }
@@ -554,8 +561,15 @@ public static class ChatFilingText
             && (b.Length == 0 || Verbs.Contains(b) || Articles.Contains(b) || Polite.Contains(b) || TicketWords.Contains(b)));
 
     /// <summary>A word that names a ticket: a type, a type in other words, or "ticket" or "issue".</summary>
-    internal static bool NamesATicket(string word) =>
-        TypeWord(word) is not null || Synonym(word) is not null || TicketWords.Contains(word);
+    /// <param name="word">The word itself.</param>
+    /// <param name="rest">What follows it on the line, where there is more: "work" names a ticket only before a ticket word or a colon.</param>
+    internal static bool NamesATicket(string word, string rest = "")
+    {
+        var tail = rest.TrimStart(Spaces);
+        var following = Bare(Regex.Match(tail, @"^\S*", RegexOptions.None, Limit).Value);
+        var raw = rest.StartsWith(':') ? word + ":" : word;
+        return TypeWordHere(raw, word, following) is not null || Synonym(word) is not null || TicketWords.Contains(word);
+    }
 
     private static string Bare(string word) => word.Trim('-', '–', '—', ':', ',', '.', '!', '?', ';');
 
@@ -679,6 +693,22 @@ public static class ChatFilingText
 
     private static string? TypeWord(string word) =>
         Types.FirstOrDefault(t => string.Equals(t, word, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The type a word names where it stands in a sentence, not on a <c>type:</c> line or after "as",
+    /// where it is plainly one. "work" is an ordinary word - "make this work on phones", "Work queue is
+    /// slow" - so it names a type only before a colon ("work: ...") or a ticket word ("a work ticket
+    /// for ..."). Every other type's word names it wherever it stands.
+    /// </summary>
+    /// <param name="raw">The word as written, so with a colon where it has one.</param>
+    /// <param name="bare">The word as the caller reads it, without its punctuation.</param>
+    /// <param name="following">The bare word after it.</param>
+    private static string? TypeWordHere(string raw, string bare, string following)
+    {
+        var type = TypeWord(bare);
+        if (type != "work") return type;
+        return raw.EndsWith(':') || TicketWords.Contains(following) ? type : null;
+    }
 
     private static string? Synonym(string word) => Synonyms.GetValueOrDefault(word);
 

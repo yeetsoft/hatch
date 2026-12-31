@@ -1914,6 +1914,171 @@ public class IssuesControllerTests
     }
 
     [Fact]
+    public async Task AWorkTicket_IsFiledUnderNothing_AWorkTicketAnEpicOrAReflection_AndFoundBySearch()
+    {
+        var h = await NewAsync();
+        var top = await h.CreateAsync("work", "the whole of it");
+        Assert.Equal("work", top.Type);
+        Assert.Null(top.ParentKey);
+
+        await h.CreateAsync("epic", "a plan");
+        await h.CreateAsync("reflection", "a look back", parentKey: "AER-2");
+        Assert.Equal("AER-1", (await h.CreateAsync("work", "under work", parentKey: "AER-1")).ParentKey);
+        Assert.Equal("AER-2", (await h.CreateAsync("work", "under an epic", parentKey: "AER-2")).ParentKey);
+        Assert.Equal("AER-3", (await h.CreateAsync("work", "under a reflection", parentKey: "AER-3")).ParentKey);
+
+        var found = await h.Issues.SearchIssues(null, "work", null, null, null, null, null, default);
+        Assert.Equal(4, Value(found).Count);
+    }
+
+    [Theory]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    public async Task AStoryATaskOrABug_MayHangUnderAWorkTicket(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("work", "the whole of it");
+
+        Assert.Equal("AER-1", (await h.CreateAsync(type, "a part", parentKey: "AER-1")).ParentKey);
+    }
+
+    [Theory]
+    [InlineData("story", "a work ticket hangs under a work ticket or an epic or a reflection, not a story")]
+    [InlineData("task", "a work ticket hangs under a work ticket or an epic or a reflection, not a task")]
+    [InlineData("bug", "a work ticket hangs under a work ticket or an epic or a reflection, not a bug")]
+    public async Task AWorkTicket_FiledUnderAStoryATaskOrABug_IsRefused_SayingAWorkTicket(string parentType, string sentence)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync(parentType, "the parent");
+
+        var result = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "work", "beneath", null, "AER-1", null, null), default);
+
+        Assert.Contains(sentence, Reason(result.Result));
+        Assert.DoesNotContain("a work,", Reason(result.Result));
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("ambition")]
+    [InlineData("reflection")]
+    public async Task AnIssue_FiledUnderAWorkTicket_IsRefused_ForATypeThatDoesNotTakeIt(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("work", "the whole of it");
+
+        var result = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, type, "under the work", null, "AER-1", null, null), default);
+
+        Assert.Contains(type == "ambition" ? "an ambition takes no parent" : "not a work ticket", Reason(result.Result));
+    }
+
+    [Fact]
+    public async Task AStoryWithTasks_RetypesToWork_AndBack()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+        await h.CreateAsync("task", "a task", parentKey: "AER-2");
+
+        Assert.Equal("work", Value(await h.Issues.PatchIssue("AER-2", Patch(type: "work"), default)).Type);
+        Assert.Equal("story", Value(await h.Issues.PatchIssue("AER-2", Patch(type: "story"), default)).Type);
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("reflection")]
+    public async Task AnEpic_WithAnEpicOrAReflectionBeneath_IsRefusedAsWork(string child)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync(child, "beneath", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-1", Patch(type: "work"), default);
+
+        Assert.Contains($"AER-2 is {(child == "epic" ? "an epic" : "a reflection")}, which cannot hang under a work ticket", Reason(result.Result));
+        Assert.Equal("epic", Value(await h.Issues.GetIssue("AER-1", default)).Type);
+    }
+
+    [Theory]
+    [InlineData("story")]
+    [InlineData("bug")]
+    public async Task ATask_UnderAStoryOrABug_IsRefusedAsWork(string parent)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync(parent, "the parent");
+        await h.CreateAsync("task", "a task", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-2", Patch(type: "work"), default);
+
+        Assert.Contains("a work ticket cannot hang under", Reason(result.Result));
+        Assert.Equal("task", Value(await h.Issues.GetIssue("AER-2", default)).Type);
+    }
+
+    [Fact]
+    public async Task ATask_UnderAnEpic_RetypesToWork()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("task", "a task", parentKey: "AER-1");
+
+        Assert.Equal("work", Value(await h.Issues.PatchIssue("AER-2", Patch(type: "work"), default)).Type);
+    }
+
+    [Theory]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    public async Task AWorkTicket_WithAWorkTicketBeneath_IsRefusedAsAnythingButAnEpic(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("work", "the whole of it");
+        await h.CreateAsync("work", "a part", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-1", Patch(type: type), default);
+
+        Assert.Contains($"AER-2 is a work ticket, which cannot hang under {(type == "story" ? "a story" : $"a {type}")}", Reason(result.Result));
+        Assert.Equal("work", Value(await h.Issues.GetIssue("AER-1", default)).Type);
+    }
+
+    [Fact]
+    public async Task AWorkTicket_WithAWorkTicketBeneath_RetypesToAnEpic()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("work", "the whole of it");
+        await h.CreateAsync("work", "a part", parentKey: "AER-1");
+
+        Assert.Equal("epic", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "epic"), default)).Type);
+    }
+
+    [Theory]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    public async Task AWorkTicket_UnderAWorkTicket_RetypesToAStoryATaskOrABug(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("work", "the whole of it");
+        await h.CreateAsync("work", "a part", parentKey: "AER-1");
+
+        Assert.Equal(type, Value(await h.Issues.PatchIssue("AER-2", Patch(type: type), default)).Type);
+    }
+
+    [Fact]
+    public async Task AWorkTicket_UnderAWorkTicket_IsRefusedAsAnEpic()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("work", "the whole of it");
+        await h.CreateAsync("work", "a part", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-2", Patch(type: "epic"), default);
+
+        Assert.Contains("an epic cannot hang under a work ticket", Reason(result.Result));
+        Assert.Equal("work", Value(await h.Issues.GetIssue("AER-2", default)).Type);
+    }
+
+    [Fact]
     public async Task AnEpicOfEpics_RetypesToAnAmbition_WithOneEventAndItsDescriptionUntouched()
     {
         var h = await NewAsync();
@@ -5807,7 +5972,7 @@ public class IssuesControllerTests
 
         var result = await h.Issues.SearchIssues(null, "epicc", null, null, null, null, null, default);
 
-        Assert.Contains("epic, reflection, brainstorm, screening, shaping, story, task, bug", Reason(result.Result));
+        Assert.Contains("epic, reflection, brainstorm, screening, shaping, work, story, task, bug", Reason(result.Result));
     }
 
     [Fact]
