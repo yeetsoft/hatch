@@ -297,6 +297,21 @@ lot is read and opened like any other, but it cannot be dragged, and nothing can
 be dropped there. Its status can still be set from its peek or its page. A story
 that its epic draws as a dot goes where the epic goes.
 
+A card in the lot says why it is parked. Its first mark is a `⏸` and a few
+words: the time it has been parked (`12d`) where the ticket was paused itself,
+`with AER-12` where a ticket above it was, and `with its project` where its
+project was. Where the ticket above is one you may not see, the mark reads
+`with a ticket above it` and shows no key. Hovering or focusing the mark gives
+the whole sentence, such as *Parked 12 days ago by Cass Nebula*, and leaves out
+*by* where nobody is recorded. The peek and the issue page say the
+same in one line under the title, and add what brings the ticket back: set its
+priority, resume the ticket above it, or ask an owner to resume the project.
+A ticket that is not parked has no such line.
+
+A parked card wears no age chip and no aged tint, and a due date on it is drawn
+as a date and never as late. Its `?` mark for an open question and the runner's
+mark for a claim stay as they are.
+
 Nothing in the lot is worked, counted or timed. No runner picks up a parked
 ticket, the column counts leave it out, its card wears no
 [age](#cards-show-their-age), the flow view draws no band or arrow for it, and
@@ -313,9 +328,13 @@ A phone's stacked board draws the lot as one more section after the last
 column, not as a strip. Its head reads **Parking Lot** and how many are parked,
 and it is closed until it is pressed. Open, the cards are grouped under the dot,
 name and count of each column that has any, and a tap on a card opens the issue.
-A group with more cards than the page loads has **Show all**. It stays open
-through **Back** and follows the filters and the console as the strip does. The
-**Full board** on a phone draws the strip and cells.
+A card there wears the same `⏸` mark and words. A group with more cards than the
+page loads has **Show all**. It stays open through **Back** and follows the
+filters and the console as the strip does. The **Full board** on a phone draws
+the strip and cells.
+
+A paused card in a done column is not parked: it stays there, faded, with the
+bare `⏸`, as the card under the cursor in a drag is drawn.
 
 ## Narrowing the board
 

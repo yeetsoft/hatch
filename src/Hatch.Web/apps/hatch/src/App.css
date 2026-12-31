@@ -15097,6 +15097,32 @@ button.hatch-steer-bar__item[aria-current='true'] {
   color: var(--muted);
 }
 
+/* Why a card is parked: the pill `.paused` draws, at full ink, since the lane
+   already says paused. Focusable, so focus shows the title as hover does. */
+.hatch-card-parked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: var(--line-strong);
+  color: var(--ink);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+/* The same words in a sentence, under the title on the peek and the issue page. */
+.hatch-parked-line {
+  margin: 0;
+  padding: var(--sp-1-5) var(--sp-2-5);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-in);
+  color: var(--muted);
+  font-size: var(--t-label);
+  line-height: var(--lh-tight);
+}
+
 /* The pill, on the issue page and in the summary: pixel for pixel what
    `ExpediteControl`'s button drew at rest, now opening a band instead of
    cycling - see PriorityControl. Each level owns one class and one face
