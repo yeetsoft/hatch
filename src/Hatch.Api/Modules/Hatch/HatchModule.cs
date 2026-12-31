@@ -239,6 +239,7 @@ public static class HatchModule
         services.AddScoped<IWaitingFinisher, AmbitionFinisher>();
         // A stalled ticket resumes or becomes human work, and a goose finding gets its bug: the writes the issue page makes.
         services.AddScoped<FindingBugFiler>();
+        services.AddScoped<TrunkBugFiler>();
         services.AddScoped<IWaitingFinisher, StalledFinisher>();
         services.AddScoped<IWaitingFinisher, FindingFinisher>();
         services.AddScoped<ChatWaitingRun>();
@@ -335,6 +336,9 @@ public static class HatchModule
         // Settles the questions that waited past their project's time, once a minute. Scoped like the goose:
         // it holds a database context, and its locking is the row's own, not a singleton's.
         services.AddScoped<IAppJob, QuestionSettleJob>();
+
+        // Takes back a trunk's elected fix that no runner works, and tells people of a named one that nobody works, once a minute.
+        services.AddScoped<IAppJob, TrunkFixSweepJob>();
 
         // Sends a question whose project's owners are all away to an approver who is there, once a minute.
         services.AddScoped<IAppJob, AwayQuestionJob>();

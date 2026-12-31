@@ -95,7 +95,8 @@ person can tell a runner's gap from the ticket's.
 
 It is written by the board, not by the runner whose recusal set it off, and it
 names no person. It is asked at `hold`, so no runner is sent to the ticket until
-somebody answers. It offers **Make it human work**, recommended, and **Leave it
+somebody answers or the project's easy wait passes. It is graded easy to undo,
+so [that wait applies](#when-a-question-waits-too-long). It offers **Make it human work**, recommended, and **Leave it
 to runners**, and it reaches every room that takes questions for the project, with
 a button for each answer.
 
@@ -115,6 +116,25 @@ runners** releases the hold and changes nothing else.
 Which answer acts is stored on the question, not read from its words, and
 nothing in a request can set it. A question asked by a session is only ever a
 question.
+
+**When nobody answers.** After the project's easy wait the board settles the
+question on **Make it human work** and marks the ticket as human work, in the
+same save. No runner is sent to it. The `human_work_changed` event names the
+board (`Hatch`) as its actor and its payload carries `questionId`; the Ballot and
+the chat message say the board did it. The board settles the question and does
+not answer it, so it stays a decision to look back on. With no easy wait set, with
+the ticket flagged dangerous or parked, or with the clock stopped, the question
+holds as it always did. A question asked before this was added has no grade and
+keeps holding until a person answers.
+
+**Keep or overturn.** Keeping the board's decision changes nothing else, and
+never sets human work again: a person who has changed the ticket's human work
+since keeps their choice. **Overturn** takes the board's mark off and files no
+rework task, since nothing was built. It restores what the ticket held before, but
+only where the mark is still the board's: the ticket's newest human-work change
+is the board's for this question and the ticket still reads `human`. A choice a
+person made since stands. Only a person may lift it; a key is refused with
+`403`, "lifting human work is a person's call, not an agent's".
 
 `Hatch__HumanWorkAskAfterRecusals` is the number of recusals that makes the board
 ask. It is `3` by default. `0` turns the question off. See
@@ -258,13 +278,17 @@ ticket's trail as `question_level_changed`, with both levels and the person's na
 ## When a question waits too long
 
 A project's owner may set a question clock: how many minutes an easy and a hard
-question wait before the board settles them, and whether they settle to `build` or
-`merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`).
+question wait before the board settles them, and for each of the two whether it
+settles to `build` or `merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`).
 A project with no clock never settles anything, however long a question waits.
 
 An owner sets it on Manage → Projects, under **Edit**, in **Question waits**: a
 wait for questions that are easy to undo, one for hard ones, each a number of
-minutes, hours or days, and whether the work is then built or also merged. An
+minutes, hours or days. Two more choices say what happens when a wait ends, one
+for easy to undo and one for hard: the work is built with the merge waiting, or
+it is built and merged. So easy questions can go all the way to a merge while
+hard ones are only built. A project that set one level before reads it for both
+until an owner changes one. An
 empty wait means that kind of question is never settled, and clearing both
 waits clears the clock. Nothing changes until **Save**. A wait the server
 refuses, such as one over 30 days, is shown in the server's own words beside
@@ -276,9 +300,9 @@ where none is set.
 owner is away**: an easy and a hard wait that replace the usual ones for as long as
 every owner of the project has an away date in the future (a project with no owner
 is never away). Each box left empty means the usual wait applies to that kind, so
-the pair can name one grade alone. The away pair uses the same level, and it may be
+the pair can name one grade alone. The away pair uses the same two levels, and it may be
 set with the usual pair empty. It is saved with the rest of the waits as one
-setting: a save sends all four waits and the level, so changing only the usual pair
+setting: a save sends all four waits and both levels, so changing only the usual pair
 keeps a saved away pair, and emptying all four clears the clock. Anyone who cannot
 edit the project reads the away pair in the one sentence the dialog already shows.
 When an owner is back, by clearing their away date or by its time passing, the
@@ -287,7 +311,7 @@ asked. A question already settled stays settled. A person sets their own away
 date on Settings, under **Away**; see [people, roles and keys](people-roles-and-keys).
 
 Once a minute the board sweeps for questions that have waited past their project's
-time and settles each one. It moves the question to the clock's level, stamps when it
+time and settles each one. It moves the question to the clock's level for its grade, stamps when it
 did (`settledAt` on the question), writes one `question_level_changed` event, and
 sends the question's chat message again at the new level. The board settles a
 question only when all of this holds:
@@ -306,6 +330,12 @@ question only when all of this holds:
   never taken: the board takes the fallback instead, and where there is none the
   question holds.
 - Neither the ticket nor any ancestor above it is flagged dangerous.
+
+A question that stores an action does it when it settles, as an answer would:
+the board's [human-work question](#the-boards-own-question) marks its ticket as
+human work in the same save, and that `human_work_changed` event has the board as its
+actor and `questionId` in its payload. A person's answer after that does not act
+again.
 
 Nothing else changes about how work is sent. The dispatcher already reads a
 question's stored level, so what a level lets go ahead is what it always was: at

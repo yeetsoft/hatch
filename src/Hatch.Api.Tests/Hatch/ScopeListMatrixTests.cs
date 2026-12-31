@@ -318,6 +318,7 @@ public class ScopeListMatrixTests
         "AreaNumbersController.PostNumbers",
         "AreaNumbersController.PutNumber",
         "IssueChangeDecisionController.PostDecision",
+        "IssueSplitWriteController.PostSplit",
         "IssueChangesController.GetChanges",
         "IssueChangesController.PostOutcome",
         "IssueClaimController.Heartbeat",

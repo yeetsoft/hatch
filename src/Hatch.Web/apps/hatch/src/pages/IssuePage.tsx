@@ -95,6 +95,7 @@ import { StatusMeter } from '../components/StatusMeter';
 import { StatusPicker } from '../components/StatusPicker';
 import { StatusPill } from '../components/StatusPill';
 import { HumanWorkBelow } from '../components/HumanWorkBelow';
+import { HumanWorkStrip } from '../components/HumanWorkStrip';
 import { IssueStatusBar } from '../components/IssueStatusBar';
 import { HumanNote } from '../components/HumanNote';
 import { ContributionBadge } from '../components/ContributionMark';
@@ -121,7 +122,7 @@ import { dangerousDraft, dangerousRequest } from '../lib/dangerous';
 import { originChain } from '../lib/contribution';
 import { bulkBlocked, columnBlocked, confirmMove, moveBlocked } from '../lib/protectedColumns';
 import { aboveHumanWork, humanWorkBeneath } from '../lib/awaitsHuman';
-import { isHumanWork } from '../lib/humanWork';
+import { blockedReasons, isBlockedHumanWork, isReadyHumanWork } from '../lib/humanWorkState';
 import { closeOffer, closeSubtree } from '../lib/closeSubtree';
 import type { CloseOffer } from '../lib/closeSubtree';
 import type { PreApprovalOwn } from '../lib/preApproval';
@@ -1541,6 +1542,8 @@ export function IssuePage() {
      lands after the issue, so the set grows and is read again. */
   const { byKey: relatives } = useBoardCards([
     ...(issue?.dependsOnKeys ?? []),
+    /* An ancestor's dependencies, which the human work strip lists and the issue's own do not. */
+    ...(issue?.humanWorkState?.waitsOn ?? []),
     ...(issue?.dependentKeys ?? []),
     ...(issue?.filedKeys ?? []),
     ...(issue?.filedFromKey ? [issue.filedFromKey] : []),
@@ -1671,6 +1674,16 @@ export function IssuePage() {
       <NeedsSubtree cards={subtree} error={subtreeError} id="human-work" title="Human work" quiet when={subtreeError === null}>
         {(below) => <HumanWorkAtop cards={below} statuses={statuses} issueKey={key} scopeKeys={scope.keys} />}
       </NeedsSubtree>
+
+      {/* Whether a person can do this now, or what it waits on. Draws nothing
+          unless the ticket is open human work, and is not an IssueSection for
+          the same reason as the blocks around it. */}
+      <HumanWorkStrip
+        subject={issue}
+        cards={relatives}
+        statuses={statuses}
+        dependsOnKeys={issue.dependsOnKeys}
+      />
 
       {/* Not an IssueSection either, the same reason as Waiting and ClaimPanel
           above it: the column this ticket is in right now is not content to
@@ -2341,7 +2354,7 @@ export function Dependencies({
 
   return (
     <>
-      <IssueSection id="depends-on" title="Depends on" count={issue.dependsOnKeys.length}>
+      <IssueSection id="depends-on" domId="depends-on" title="Depends on" count={issue.dependsOnKeys.length}>
         <p className="hatch-section-hint text-muted">
           Done before this is implemented. Everything to the left of that still moves.
         </p>
@@ -3513,7 +3526,7 @@ function ServedByLink({
 }
 
 /**
- * The open human work beneath this issue, at the top of its page.
+ * The ready human work beneath this issue, at the top of its page.
  *
  * The page's own use of the list the card's peek draws. A component rather than
  * a hook in `IssuePage`, since the page returns early while it loads and a hook
@@ -3630,8 +3643,9 @@ export function Progress({
   rollup: IssueRollup | null;
   error: string | null;
   statuses: Status[];
-  /** The cards under this issue, which say where open human work sits beneath it
-      at any depth - the rollup only carries the direct children. */
+  /** The cards under this issue, which say where ready human work sits beneath it
+      at any depth - the rollup only carries the direct children, and not their
+      `humanWorkState`. */
   cards: IssueCard[];
   next: NextAnswer | null;
   /** Whether anything is filed under this issue, off the issue rather than off
@@ -3652,10 +3666,13 @@ export function Progress({
       too, for the projects a refusal is read against. Absent, there is no Select. */
   bulk?: ChildBulk;
 }) {
-  // Every card with open human work beneath it, settled and human ones too: the
-  // section and each row mark the way to drill, so they share this one answer.
+  // Every card with ready human work beneath it, settled and human ones too: each
+  // row marks the way to drill. The section asks downward instead, since `cards`
+  // does not hold the issue itself and the climb up would end below it.
   const above = aboveHumanWork(cards, statuses);
-  const marked = above.has(parentKey);
+  const marked = humanWorkBeneath(cards, statuses, parentKey).length > 0;
+  // A row's own state is read off these: the rollup's child cards carry none.
+  const byKey = new Map(cards.map((card) => [card.key, card]));
 
   return (
     <IssueSection
@@ -3664,7 +3681,7 @@ export function Progress({
       title={
         <>
           {parentType === 'ambition' ? 'Epics' : 'Progress'}
-          {marked && <span className="hatch-human-below"> - human work below</span>}
+          {marked && <span className="hatch-human-below"> - human work ready below</span>}
         </>
       }
       count={rollup ? rollup.children.length : undefined}
@@ -3702,6 +3719,7 @@ export function Progress({
                   <ChildRow
                     key={child.issue.key}
                     child={child}
+                    card={byKey.get(child.issue.key)}
                     statuses={statuses}
                     below={above.has(child.issue.key)}
                     moves={moves}
@@ -3890,12 +3908,16 @@ function Next({ answer, rollup }: { answer: NextAnswer | null; rollup: IssueRoll
 /** One direct child: what it is, and either how far along it is or where it sits. */
 function ChildRow({
   child,
+  card,
   statuses,
   below,
   moves,
   bulk,
 }: {
   child: ChildRollup;
+  /** The child as the cards under the issue hold it, which says whether its
+      human work is ready or blocked. */
+  card: IssueCard | undefined;
   statuses: Status[];
   below: boolean;
   moves?: ChildMoves;
@@ -3927,10 +3949,12 @@ function ChildRow({
       />
     ) : null;
   const waiting = child.rollup.waiting;
-  // Open human work itself, or open human work somewhere beneath. A row that is
-  // both says the first: the work is here, not further down.
-  const own = isHumanWork(child.issue.humanWork) && !isSettled(status);
-  const marked = own || below;
+  // Ready human work itself, or ready human work somewhere beneath; a row that
+  // is both says only the first. A blocked row with ready work beneath says
+  // both, and keeps the purple edge: the edge says which way to drill.
+  const ready = card !== undefined && isReadyHumanWork(card);
+  const blocked = card !== undefined && isBlockedHumanWork(card) ? card : null;
+  const marked = ready || below;
 
   return (
     <li
@@ -3966,16 +3990,26 @@ function ChildRow({
 
       {/* Which way to drill. Said in words as well as the wash, so the colour is
           never the only signal. */}
+      {blocked && (
+        <span
+          className="hatch-human-chip hatch-human-chip--blocked"
+          title={blockedReasons(blocked)
+            .map((reason) => reason.text)
+            .join(' ')}
+        >
+          human work · blocked
+        </span>
+      )}
       {marked && (
         <span
           className="hatch-human-chip"
           title={
-            own
+            ready
               ? `${child.issue.key} is open human work: a person has to do it`
-              : `Open human work waits somewhere beneath ${child.issue.key}`
+              : `Ready human work waits somewhere beneath ${child.issue.key}`
           }
         >
-          {own ? 'human work' : 'human work below'}
+          {ready ? 'human work · ready' : 'human work ready below'}
         </span>
       )}
 
