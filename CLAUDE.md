@@ -150,9 +150,10 @@ how far along a project is.
 A separate file, since an implementation increment never needs it and this
 one loads on every increment. Two rules from it matter enough to repeat:
 
-- **An epic takes stories; a story takes tasks.** Plan on the ticket, not in a
-  chat log — acceptance criteria go in the Specification, in a form somebody else
-  could check.
+- **New work is a work ticket** (`"type":"work"`); one too big to build in one go
+  takes smaller work tickets beneath it, at any depth. An epic still takes
+  stories, and a story tasks. Plan on the ticket, not in a chat log — acceptance
+  criteria go in the Specification, in a form somebody else could check.
 - **Filing stories in order is not saying they are ordered.** Work that must
   land in sequence says so with `./scripts/hatch.sh depends`, one call per edge.
 

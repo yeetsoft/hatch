@@ -177,7 +177,9 @@ ten minutes; `queue` is where the counts turn back into tickets.
   the outcome, then the sha and branch.
 - **Plan on the ticket, not in a chat log.** A planning session `PATCH`es
   acceptance criteria into the description and `POST`s the stories or tasks the
-  work breaks into. An epic takes stories; a story takes tasks.
+  work breaks into. New work is a work ticket (`"type":"work"`); one too big to
+  build in one go takes smaller work tickets beneath it, at any depth. An epic
+  still takes stories, and a story tasks.
 - **File the wait, don't write it down.** Something that cannot start until a
   soak test finishes or a renewal window opens gets a `readyAt`, not a sentence
   in a description saying "not until March".
