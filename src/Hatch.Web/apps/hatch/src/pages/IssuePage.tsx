@@ -55,7 +55,7 @@ import { NeedsSubtree } from '../components/NeedsSubtree';
 import { useFrameDrawn } from '../lib/useFrameGateContext';
 import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
-import { QuestionOptions, Waiting } from '../components/OpenQuestions';
+import { AskedAgainLine, QuestionOptions, Waiting } from '../components/OpenQuestions';
 import { OmittedRunners } from '../components/OmittedRunners';
 import { RunnerTagsField } from '../components/RunnerTagsField';
 import { NoCodeField } from '../components/NoCodeField';
@@ -4219,6 +4219,7 @@ export function Comments({
               className={comment.kind === 'question' ? 'hatch-question-body' : undefined}
             />
             {comment.options && <QuestionOptions options={comment.options} />}
+            {comment.askedAgain && <AskedAgainLine askedAgain={comment.askedAgain} />}
             {comment.kind === 'answer' &&
               answered
                 .filter((q) => q.id === comment.answersId && promotableAnswer(q.answers)?.id === comment.id)

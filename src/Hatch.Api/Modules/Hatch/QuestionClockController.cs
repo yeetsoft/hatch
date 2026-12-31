@@ -55,6 +55,9 @@ public class QuestionClockController(
         var outcome = await QuestionClockStop.StopAsync(
             db, issue.Id, id, await caller.ActorNameAsync(ct), time.GetUtcNow(), chatOutbox, links, ct);
 
+        if (outcome == QuestionClockStopOutcome.AskedAgain && await QuestionAskedAgain.ForAsync(db, issue.Id, id, ct) is { } gone)
+            return Conflict(QuestionAskedAgain.Sentence(gone.Key));
+
         var sentence = outcome switch
         {
             QuestionClockStopOutcome.NotAQuestion => $"comment {id} is not a question on {key}",

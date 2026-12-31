@@ -3361,6 +3361,15 @@ public class EfHatchComment
     public long? AnswersId { get; set; }
     public EfHatchComment? Answers { get; set; }
 
+    /// <summary>
+    /// The question that took this one's place, on any ticket, or null. A question with this set was not decided:
+    /// it was asked again elsewhere, so it is not open and it is no decision either (<see cref="Questions.StillOpen"/>).
+    /// Written only by <see cref="QuestionSetAside"/>, and cleared by the database where the newer question is
+    /// deleted, which opens this one again. Null on everything that is not a question.
+    /// </summary>
+    public long? AskedAgainId { get; set; }
+    public EfHatchComment? AskedAgain { get; set; }
+
     /// <summary>The answers to this question, if it is one.</summary>
     public ICollection<EfHatchComment> AnsweredBy { get; set; } = [];
 

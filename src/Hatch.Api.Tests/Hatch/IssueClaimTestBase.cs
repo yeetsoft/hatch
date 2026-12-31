@@ -98,8 +98,8 @@ public abstract class IssueClaimTestBase
 
         /// <summary>
         /// <paramref name="count"/> more normal issues in one write, then
-        /// <c>VACUUM (ANALYZE)</c> so the planner has the same statistics on
-        /// every run, as <see cref="ReadCostSeed"/> does.
+        /// settles the database's statistics so the planner has the same
+        /// statistics on every run, as <see cref="ReadCostSeed"/> does.
         /// </summary>
         public async Task FillAsync(int count)
         {
@@ -122,7 +122,7 @@ public abstract class IssueClaimTestBase
             }
 
             await db.SaveChangesAsync();
-            await db.Database.ExecuteSqlRawAsync("VACUUM (ANALYZE)");
+            await SettledStatistics.SettleAsync(db);
         }
 
         public IssueThreadController Thread => new(Connect(), Caller, Time);

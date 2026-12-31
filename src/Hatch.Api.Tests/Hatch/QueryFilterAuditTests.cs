@@ -447,6 +447,16 @@ public class QueryFilterAuditTests
             + "whoever asks, and a scoped read would find different neighbours for different people. What is kept is the ids of "
             + "the neighbours, in the proposal's own row; no key, title or column of another ticket leaves."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionAskedAgain.ReadAsync"] = (1, ListRule.LeftOut,
+            "Which ticket holds the question asked in a set-aside one's place, read past the filters so a reader who "
+            + "may not see it is told it was asked elsewhere rather than nothing. What leaves is an issue id, and the "
+            + "key is then read through the filters, so a hidden ticket is named to nobody."
+            + " List: the read is narrowed to boards, so a list's comment never leaves it."),
+        ["QuestionAskedAgain.ForAsync"] = (2, ListRule.LeftOut,
+            "Whether the question a caller has already reached was set aside, and, for a press with no request behind "
+            + "it, the project the newer one is in, which the presser's own scope is then asked about. What leaves is "
+            + "an id and a project id, and the key only where ReadAsync may name it."
+            + " List: both reads are narrowed to boards, so a list's comment never leaves them."),
         ["QuestionAsks.OpenBodiesAsync"] = (1, ListRule.LeftOut,
             "The words of a board ticket's unanswered questions, read when the part proposes asking one and again when a person "
             + "presses, to see that the same question is not already open. The ticket's own comments are one thread whoever asks, "

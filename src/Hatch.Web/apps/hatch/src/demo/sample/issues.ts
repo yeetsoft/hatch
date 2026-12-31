@@ -266,6 +266,10 @@ export const issuesFirst: IssueSeed[] = [
     parentKey: 'CAFE-12',
     createdAt: ago('20d'),
     updatedAt: ago('4d'),
+    // A person's own work that cannot start yet, beside CAFE-13, which can.
+    humanWork: 'human',
+    humanWorkFrom: 'CAFE-12',
+    dependsOnKeys: ['CAFE-9'],
     // Marked and designed, so the board shows both states of the mark.
     design: true,
     designedAt: ago('9d'),

@@ -91,8 +91,8 @@ public class AwayQuestionJob(
                 && c.SettledAt == null
                 && (c.Level == null || c.Level == QuestionLevels.HoldName || c.Level == QuestionLevels.BuildName)
                 && projects.Contains(c.Issue!.ProjectId)
-                && !c.Issue.Status!.IsTerminal && !c.Issue.Status.IsDeferred
-                && !db.Comments.Any(a => a.AnswersId == c.Id))
+                && !c.Issue.Status!.IsTerminal && !c.Issue.Status.IsDeferred)
+            .StillOpen(db.Comments)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => new { c.Id, c.IssueId, c.Issue!.ProjectId, ProjectPriority = c.Issue.Project!.Priority })
             .ToListAsync(ct);

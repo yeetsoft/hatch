@@ -3,6 +3,7 @@
 import type { Capability, Dream, Issue, IssueEvent, ServedCapability, WorkLog, WorkLogTotals } from '../../../types';
 import { cardsOf, openQuestionsOf, parkedOf } from '../cards';
 import { countOf, holds, isUnder, numbersOf } from '../filters';
+import { humanWorkStateOf } from '../humanWorkState';
 import { badRequest, get, json, notFound, type Route, type RouteContext } from '../router';
 
 /** The server's own defaults and limits - `IssueThreadController`'s. */
@@ -147,7 +148,11 @@ export const routes: Route[] = [
     // Paged in the order the cards come in, so a page and the whole read agree.
     return json(cardsOf(ctx.state, filtered(ctx)).slice(offset, offset + limit));
   }),
-  get('/api/issues/:key', forIssue((issue, ctx) => ({ ...issue, parked: parkedOf(ctx.state, issue) }))),
+  get('/api/issues/:key', forIssue((issue, ctx) => ({
+    ...issue,
+    parked: parkedOf(ctx.state, issue),
+    humanWorkState: humanWorkStateOf(ctx.state, issue),
+  }))),
   get('/api/issues/:key/questions', forIssue((issue, ctx) =>
     ctx.query.get('open') === 'false'
       ? ctx.state.questions.filter((question) => question.issueKey === issue.key)

@@ -75,6 +75,10 @@ public class QuestionOverturnController(
             c => c.Id == id && c.IssueId == issue.Id && c.Kind == EfHatchComment.Question, ct);
         if (question is null) return BadRequest($"comment {id} is not a question on {key}");
 
+        // One the board settled would otherwise read as a decision to look back on.
+        if (question.AskedAgainId is not null && await QuestionAskedAgain.ForAsync(db, issue.Id, id, ct) is { } gone)
+            return Conflict(QuestionAskedAgain.Sentence(gone.Key));
+
         var answers = await db.Comments.AsNoTracking()
             .Where(a => a.AnswersId == id)
             .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)

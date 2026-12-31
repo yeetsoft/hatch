@@ -8,15 +8,14 @@
    day they disagreed the page would show a question as open while the board
    showed it answered.
 
-   "Open" is the same definition in both places and it is the only one worth
-   having: a question with nothing pointing at it. Never a flag, so it cannot be
-   set wrong. */
+   "Open" is the same definition in both places: a question with nothing
+   pointing at it, that was not set aside and asked again elsewhere. */
 
 import type { Comment, IssueCard, Question, QuestionLevel, QuestionOption } from '../types';
 
 export interface QuestionThread {
   question: Comment;
-  /** Oldest first. Empty is what open means. */
+  /** Oldest first. */
   answers: Comment[];
 }
 
@@ -93,9 +92,10 @@ export function threadQuestions(comments: Comment[]): QuestionThread[] {
     .map((question) => ({ question, answers: answers.get(question.id) ?? [] }));
 }
 
-/** The ones nobody has answered - what a person is being asked to decide. */
+/** The ones nobody has answered or set aside - what a person is being asked to
+    decide. */
 export const openQuestions = (comments: Comment[]): QuestionThread[] =>
-  threadQuestions(comments).filter((thread) => thread.answers.length === 0);
+  threadQuestions(comments).filter((thread) => thread.answers.length === 0 && !thread.question.askedAgain);
 
 /**
  * How many of a column's cards are owed an answer.

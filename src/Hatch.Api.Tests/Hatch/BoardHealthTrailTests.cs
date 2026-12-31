@@ -127,10 +127,7 @@ public class BoardHealthTrailTests
         }
 
         await db.SaveChangesAsync();
-        await db.Database.OpenConnectionAsync();
-        await using var vacuum = db.Database.GetDbConnection().CreateCommand();
-        vacuum.CommandText = "VACUUM (ANALYZE)";
-        await vacuum.ExecuteNonQueryAsync();
+        await SettledStatistics.SettleAsync(db);
 
         return new Trail(connectionString, issues.ToDictionary(i => i.Key, i => i.Value.Id), p1.Id);
     }
