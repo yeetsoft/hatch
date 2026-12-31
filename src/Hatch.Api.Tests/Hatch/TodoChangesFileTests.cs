@@ -260,6 +260,21 @@ public class TodoChangesFileTests
         Assert.Equal(TodoTestClock.Now, (await w.RowAsync("AER-2")).CreatedAt);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task NoType_FilesAWorkTicket(string? type)
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await WithATodoAsync(w);
+
+        var result = Assert.Single(await Send(mary, File(Guid.NewGuid(), "TODO-1", type: type)));
+
+        Assert.Equal("written", result.Outcome);
+        Assert.Equal("work", (await w.RowAsync(result.Key!)).Type);
+    }
+
     [Fact]
     public async Task SentAgain_FilesNothing_AndAnswersAlreadyWrittenWithTheSameKey()
     {
@@ -330,7 +345,6 @@ public class TodoChangesFileTests
             ("no project", mary, File(Guid.NewGuid(), "TODO-1", null), "a ticket is filed into a project: name a board's key in project"),
             ("an unknown todo", mary, File(Guid.NewGuid(), "TODO-99"), ActionOutcome.NoSuchTodo),
             ("a board issue as the todo", mary, File(Guid.NewGuid(), "AER-1"), ActionOutcome.NoSuchTodo),
-            ("no type", mary, File(Guid.NewGuid(), "TODO-1", type: null), "a ticket has a type: name it in type"),
             ("type todo", mary, File(Guid.NewGuid(), "TODO-1", type: "todo"), ""),
             ("type nonsense", mary, File(Guid.NewGuid(), "TODO-1", type: "nonsense"), ""),
             ("a person outside the list", await w.OpenAsync(w.Joe), File(Guid.NewGuid(), "TODO-1"), ActionOutcome.NoSuchTodo),

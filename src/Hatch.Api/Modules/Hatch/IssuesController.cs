@@ -395,6 +395,9 @@ public class IssuesController(
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
         IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool humanWorkLocal = false, bool design = false, IssuePicksRequest? picks = null)
     {
+        // A filing that names no type is a work ticket. "" is a named type, and is refused below.
+        request = request with { Type = request.Type ?? "work" };
+
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
             return BadRequest(invalid);
