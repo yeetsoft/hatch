@@ -389,7 +389,7 @@ public class BoardParkingLotTests(ITestOutputHelper output)
             new System.Text.RegularExpressions.Regex($@"^Split on \d{{1,2}} \w+\. The rest waits in {seeded.SplitEpic}\.$"), new() { Timeout = 20_000 }));
         await deadline.BoundAsync("reading its link", () => Assertions.Expect(stayed.Locator("a"))
             .ToHaveAttributeAsync("href", $"/issues/{seeded.SplitEpic}", new() { Timeout = 20_000 }));
-        Assert.Equal(1, await stayed.CountAsync());
+        await deadline.BoundAsync("counting where the rest waits", () => Assertions.Expect(stayed).ToHaveCountAsync(1, new() { Timeout = 20_000 }));
 
         await deadline.BoundAsync("following it", () => stayed.Locator("a").ClickAsync());
         await harness.WaitForAddressAsync(deadline, $"**/issues/{seeded.SplitEpic}");
@@ -404,7 +404,7 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         await deadline.BoundAsync("reading the page's question", () => Assertions.Expect(waits).ToHaveTextAsync(SplitQuestion, new() { Timeout = 20_000 }));
         await deadline.BoundAsync("reading its link", () => Assertions.Expect(waits.Locator("a"))
             .ToHaveAttributeAsync("href", $"/issues/{seeded.SplitEpic}", new() { Timeout = 20_000 }));
-        Assert.Equal(0, await page.Locator(".hatch-parked-waits-clamped").CountAsync());
+        await deadline.BoundAsync("reading that it is not clamped", () => Assertions.Expect(page.Locator(".hatch-parked-waits-clamped")).ToHaveCountAsync(0, new() { Timeout = 20_000 }));
     }
 
     // Parked a moment ago by its own pause, so the span is minutes at most. Who set it depends on the key's person.
